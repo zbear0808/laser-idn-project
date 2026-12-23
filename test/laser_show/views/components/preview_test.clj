@@ -41,6 +41,7 @@
   (testing "blank before any stats exist"
     (is (= "" (preview/frame-stats-label nil)))
     (is (= "" (preview/frame-stats-label {})))))
+
 (deftest thumbnail-freshness-boundary-test
   (let [a (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
         dark (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]])

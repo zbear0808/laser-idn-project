@@ -11,14 +11,9 @@
 
 (def ^:private ^:const capacity 1000)
 
-(def window-ns
-  "How far back recent-stats reads the samples."
-  1000000000)
+(def ^:private ^:const window-ns 1000000000)
 
-(def ^:const lookup-ticks
-  "The newest ticks recent-stats reads at most: two windows at 60 Hz, the
-   ticks of the window and those its oldest sends drew."
-  120)
+(def ^:private ^:const lookup-ticks 120)
 
 (defrecord TickSample [tick ^long at-ns ^long render-ns])
 
@@ -54,8 +49,9 @@
         (let [sample (.get slots (int (rem i capacity)))]
           (cond
             (nil? sample) (recur (dec i) acc)
-            (< (long (time-of sample)) from-ns) (vec acc)
-            :else (recur (dec i) (conj acc sample))))))))
+            (>= (long (time-of sample)) from-ns) (recur (dec i) (conj acc sample))
+            (empty? acc) (recur (dec i) acc)
+            :else (vec acc)))))))
 
 (defonce ^:private tick-ring
   (new-ring nil nil nil))
@@ -90,28 +86,27 @@
   []
   (samples tick-ring))
 
-(defn send-samples
-  "Every send ring as {:driver-id :projector-id :label :samples}, its samples
-   oldest first."
-  []
+(defn- rings-with
+  [samples-of]
   (mapv (fn [^Ring ring]
           {:driver-id (.-driver-id ring)
            :projector-id (.-projector-id ring)
            :label (.-label ring)
-           :samples (samples ring)})
+           :samples (samples-of ring)})
         (vals @!send-rings)))
 
+(defn send-samples
+  "Every send ring as {:driver-id :projector-id :label :samples}, its samples
+   oldest first."
+  []
+  (rings-with samples))
+
 (defn recent-stats
-  "The frame stats of the last window-ns before now-ns (latency/summarize),
-   nil with no tick in it. Reads only the window's sends, and at most the
-   newest lookup-ticks ticks."
+  "The frame stats of the second before now-ns (latency/summarize), nil with
+   no tick in it. Reads only that second's sends, and at most the newest 120
+   ticks: the second's at 60 Hz, and those its oldest sends drew."
   [now-ns]
-  (let [from (- (long now-ns) (long window-ns))]
-    (latency/summarize (samples-since tick-ring :at-ns (- from (long window-ns)) lookup-ticks)
-                       (mapv (fn [^Ring ring]
-                               {:driver-id (.-driver-id ring)
-                                :projector-id (.-projector-id ring)
-                                :label (.-label ring)
-                                :samples (samples-since ring :sent-ns from capacity)})
-                             (vals @!send-rings))
+  (let [from (- (long now-ns) window-ns)]
+    (latency/summarize (samples-since tick-ring :at-ns (- from window-ns) lookup-ticks)
+                       (rings-with #(samples-since % :sent-ns from capacity))
                        now-ns window-ns)))

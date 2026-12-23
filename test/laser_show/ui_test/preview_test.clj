@@ -111,10 +111,10 @@
 (deftest preview-timers-stop-with-their-cells-test
   (let [robot (ui/robot)
         with-preview (clock-view/running-timers)]
-    (is (<= 4 with-preview) "one for each cell of the 2x2 grid, and the timeline editor's")
+    (is (<= 5 with-preview) "one for each cell of the 2x2 grid, the header's frame time, and the timeline editor's")
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(not (ui/visible? "#preview-panel")))
-    (ui/wait-for! #(= (- with-preview 4) (clock-view/running-timers)))
+    (ui/wait-for! #(= (- with-preview 5) (clock-view/running-timers)))
     (ui/click! robot "#grid-tab")
     (ui/wait-for! #(ui/visible? "#preview-panel"))
     (ui/wait-for! #(= with-preview (clock-view/running-timers)))))

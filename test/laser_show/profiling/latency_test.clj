@@ -30,6 +30,9 @@
 (defn- close? [a b]
   (< (Math/abs (- (double a) (double b))) 1e-6))
 
+(deftest ms-text-test
+  (is (= ["0.0" "0.4" "1.2" "15.0"] (map latency/ms-text [0 350 1200 15000]))))
+
 (deftest summarize-examples-test
   (testing "no ticks, no sends: nothing to show"
     (is (nil? (latency/summarize [] [] now window))))

@@ -14,6 +14,7 @@
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.common.util :as u]
+            [laser-show.profiling.latency :as latency]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.zone-chips :as zone-chips]
@@ -430,9 +431,9 @@
    sends; blank without stats."
   [{:keys [render outputs]}]
   (if-let [{:keys [label total]} (when (seq outputs) (apply max-key (comp :avg-us :total) outputs))]
-    (format "%.1f ms/frame · %s" (/ (double (:avg-us total)) 1000.0) label)
+    (str (latency/ms-text (:avg-us total)) " ms/frame · " label)
     (if render
-      (format "%.1f ms/frame" (/ (double (:avg-us render)) 1000.0))
+      (str (latency/ms-text (:avg-us render)) " ms/frame")
       "")))
 
 (defn- redraw-frame-stats-label!

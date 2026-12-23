@@ -8,15 +8,6 @@
             [laser-show.views.status-bar :as status-bar]
             [clojure.string :as str]))
 
-(def format-ms #'laser-show.views.status-bar/format-ms)
-
-(deftest format-ms-test
-  (testing "microseconds as milliseconds, one decimal"
-    (is (= "0.0" (format-ms 0)))
-    (is (= "0.4" (format-ms 350)))
-    (is (= "1.2" (format-ms 1200)))
-    (is (= "15.0" (format-ms 15000)))))
-
 (deftest status-item-test
   (testing "renders default status-item without fixed width, its label and value never cut off"
     (let [rendered (status-bar/status-item {:label "Test" :value "123"})
@@ -59,7 +50,7 @@
                                           {:id 1 :text "Could not open a.zip" :level :error})
                                 state/cache-factory)})]
       (is (= 13 (font-size (:style (second (:children notice))))))))
-  (testing "the frame times, for developers, stay small"
+  (testing "the frame times stay small"
     (let [items (map #((:fx/type %) %) (get-in (status-bar/frame-stats-status {}) [:desc :children]))]
       (is (= 2 (count items)))
       (doseq [[label value] (map :children items)]
@@ -80,16 +71,16 @@
     (is (= {:render "2.1 ms (p95 3.4, max 6.1)"
             :outputs "FB3 3.6 ms +29 ms queued · IDN 3.1 ms"
             :outputs-tooltip (str "FB3, 1 laser, 61 sends/s: 3.6 ms (p95 5.2, max 9.0) = render 2.1 + frame 0.7 + send 0.8;"
-                                  " the tick waited 8.1 ms; 29.4 ms queued on the device\n"
+                                  " waited 8.1 ms for its laser's thread; 29.4 ms queued on the device\n"
                                   "IDN, 2 lasers, 120 sends/s: 3.1 ms (p95 4.1, max 7.2) = render 2.1 + frame 0.6 + send 0.3;"
-                                  " the tick waited 0.2 ms")}
+                                  " waited 0.2 ms for its laser's thread")}
            (status-bar/frame-stats-texts two-drivers))))
   (testing "nothing sends: the render alone"
     (is (= {:render "2.1 ms (p95 3.4, max 6.1)"} (status-bar/frame-stats-texts (assoc two-drivers :outputs [])))))
   (testing "no stats yet: nothing to show"
     (is (nil? (status-bar/frame-stats-texts nil)))
     (is (nil? (status-bar/frame-stats-texts {}))))
-  (is (= ["Render" "Outputs"] (map :label (get-in (status-bar/frame-stats-status {}) [:desc :children])))))
+  (is (= ["Render" "Latency"] (map :label (get-in (status-bar/frame-stats-status {}) [:desc :children])))))
 
 (defn- cue
   [col row preset-id preset-count]

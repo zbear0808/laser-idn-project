@@ -235,7 +235,6 @@
          runtime (assoc runtime :preset-frames preset-frames :chain-frames chain-frames)
          pictures (delay (compose/cue-pictures cues routing))
          composed (frame-service/laser-frames cues pictures routing)
-         [runtime stats-due?] (stats-step runtime now-ms)
          target-steps (cue-steps cues)
          snapshot (show-time/publish! (cond-> (assoc (dissoc rendered :preset-frames :chain-frames)
                                                      :at-ns (System/nanoTime)
@@ -256,6 +255,7 @@
                                                      :preview (delay (frame-service/preview-data cues composed)))
                                         (seq target-steps) (assoc :target-steps target-steps)))
          _ (profiler/record-tick! (:tick snapshot) started (:at-ns snapshot))
+         [runtime stats-due?] (stats-step runtime now-ms)
          [runtime status] (status-step runtime state snapshot timecode
                                        (midi-clock/position (midi-clock/decoder) now-ns) now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]

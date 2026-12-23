@@ -111,6 +111,7 @@
                                                                 :total {:avg-us 3600.0 :p95-us 5200.0 :max-us 9000.0}
                                                                 :render-us 346.0 :frame-us 700.0 :send-us 2554.0
                                                                 :wait-us 8100.0 :queued-us 29400.0}]})]
+      (show-clock/tick! (System/nanoTime))
       (show-clock/tick! (System/nanoTime)))
     (ui/wait-for! #(= "0.3 ms (p95 1.0, max 2.2)" (ui/node-text "#status-frame-render")))
     (ui/wait-for! #(= "60.4–60.7 fps · 3 errors" (ui/node-text "#status-output-health")))
@@ -124,11 +125,11 @@
       (is (<= 8 (count labels)) "Playing, the render, the outputs and Output, each a label and a value, for every user")
       (doseq [^Labeled l labels :when (not (#{summary outputs} l))]
         (is (= (.getText l) (ui/shown-text l)) (str "\"" (.getText l) "\" isn't cut off")))
-      (testing "the outputs' times give way too, each driver's whole line in their tooltip"
+      (testing "the latency gives way too, each driver's whole line in its tooltip"
         (is (= "IDN 0.9 ms · FB3 3.6 ms +29 ms queued" (ui/node-text "#status-frame-outputs")))
         (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled outputs) .getText)))
                            "FB3, 1 laser, 61 sends/s: 3.6 ms (p95 5.2, max 9.0) = render 0.3 + frame 0.7 + send 2.6")))
-      (testing "the output summary gives way first, all of it in its tooltip"
+      (testing "the output summary gives way, all of it in its tooltip"
         (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled summary) .getText)))
                            "60.4–60.7 fps · 3 errors"))
         (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled summary) .getText)))
