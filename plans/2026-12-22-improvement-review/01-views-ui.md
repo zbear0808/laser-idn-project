@@ -19,6 +19,7 @@ The view layer is sound. Subscriptions are narrow, native listeners read their t
 
 ### 1. A double-click on a filled cell still does the click first
 **High** · *Read* (ran on 2026-12-03, and the code path is the same) · prior 01 #1, alpha survey 1.6
+- **Checked ([verify-a](verify-a.md)): confirmed, High at the low end.** The jump in brightness needs fader 1 learned and below full, and right-click → Edit avoids it. A plain click also switches the Master off, and undo does not bring it back.
 - **Where:** `views/components/grid_cell.clj:98-120`. A first click (count 1) dispatches `on-click`; the second opens the editor. Nothing undoes the first.
 - **It is the advertised gesture:** "Double-click or right-click: edit" in `views/tabs/grid.clj:31` and `views/tabs/effects.clj:24`.
 - **Why it matters:** opening a stopped cue's editor lights the lasers. Opening the Master's editor switches the dimmer off, so the cues go back to full brightness while fader 1 is down.

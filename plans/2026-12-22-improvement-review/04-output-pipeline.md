@@ -19,6 +19,7 @@ Counts: 1 High, 8 Med, 6 Low.
 ### New
 
 **1. High · A picture over 50 ms long overfills a buffered DAC, then gets dark frames in the middle of it.** *Ran.*
+- **Checked ([verify-c](verify-c.md)): confirmed, lowered to Med.** Default settings reach it only above 2,083 composed points at 25,000 pts/s. ILDAWave goes black for about 51 ms every 1.4 s; FB3 and FB4 blank between whole frames. The contract does not ask for 200 ms in place of 50: it says "at least every 200 ms". FB3 and FB4 have no flush, so BLACKOUT and E-STOP wait behind the overfilled queue (up to about 150 ms on FB3, *Read*).
 - **Where:** `backend/streaming_engine.clj:554` (`keepalive-ns`), `:606` (`due-ns`), `:622-623` (a send when due), `:585-589` (`[]` when the frame is longer than the room).
 - **What happens:** `max-gap-ns` gives 50 ms at 60 fps. When 50 ms have passed since the last send, the pull loop sends another whole frame, even with the queue far above its target. A frame of more than `scan-rate / 20` points takes longer than 50 ms to draw, so each keepalive adds more than has played. The queue grows until the frame no longer fits, and from then on the keepalive is `[]`.
 - **Measured:** Lead 30 ms, 60 fps, a provider that always returns a lit frame:

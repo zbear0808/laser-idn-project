@@ -25,6 +25,8 @@ Counts: **1 High, 6 Med, 6 Low.**
 ### 1. The oracle and docs checks run only after the land, and the workflow never reads them
 **High** · `.github/workflows/commit-trailers.yml:14-18`, `:95`, `:111`; `scripts/ci-failures:27`; `.agents/skills/integrate/SKILL.md:63`, `:78` · *Ran* (run history, failed logs) and *Read*
 
+- **Checked ([verify-d](verify-d.md)): confirmed for trailers, lowered to Med.** "Green while red" happened once (`7edc4a30`), and the docs test is already in the unit suite, so it misses only docs-only lands and the plan-deletion commit. Also: Git does not parse a trailer wrapped over unindented lines, and the check skips trailers on merge messages.
+
 - **Problem.** `commit-trailers.yml` runs on a push to master or a PR. There are no PRs, and it has no `workflow_dispatch`, so a branch can't run it before landing. Afterwards `scripts/ci-failures` reads only `build-and-test.yml`, so it prints "green" while Commit trailers is red. The integrate skill also says a docs-only land "starts no run, so there is none to check". That is wrong: the `docs` job runs on it.
 - **It has happened three times on master:**
 
@@ -51,6 +53,8 @@ Counts: **1 High, 6 Med, 6 Low.**
 ### 3. Both formal models are behind master, and no gate says so
 **Med** · `.agents/skills/verify-output-lifecycle/SKILL.md:136`, `.agents/skills/verify-safety-stage/SKILL.md:79`; `scripts/tlc.clj:391` (`stale`) · *Ran* (`git log <sync>..HEAD` on the covered files)
 
+- **Checked ([verify-d](verify-d.md)): lowered to Low.** The sync commits are behind, but no commit changed anything either model describes. M1 as a failing gate would have been noise on all 14 safety-stage commits: warn instead.
+
 - **Problem.** The integrate skill says a branch that touches a covered file runs TLC and moves the sync commit. Neither happened in the record for the last lands:
   - **Output lifecycle**, sync `bf5f03c3`: `45be46cf` and `b42371e8` changed `streaming_engine.clj` and `output_runtime.clj` after it. `83bde21a` changed `docs/OUTPUT_DRIVERS.md`.
   - **Safety stage**, sync `ba03c275`: at least `e397b071`, `b375ba41`, `799344df`, `f398a33e`, `a984ac77`, `b2038cf2` and `b42371e8` changed covered files.
@@ -60,6 +64,8 @@ Counts: **1 High, 6 Med, 6 Low.**
 
 ### 4. The safety trailer check doesn't know the newer safety tests
 **Med** · `.github/workflows/commit-trailers.yml:46-58` · *Ran* (trailers of each commit) and *Read*
+
+- **Checked ([verify-d](verify-d.md)): lowered to Low.** Neither commit changed an expected value, tolerance or seed count, or deleted an assertion, so no rule was broken.
 
 - **Problem.** AGENTS.md puts the safety stage's tests under "ask first", but the list predates several of them. Missing:
   - `animation/safety_frame_test.clj`, `safety_as_before_test.clj`, `safety_as_before.clj`, `safety_frame_golden.edn`
