@@ -18,7 +18,7 @@
    device worker calls it."
   []
   (try
-    (m/midi-sources)
+    (vec (m/midi-sources))
     (catch Exception e
       (log/error "Error listing MIDI devices:" (.getMessage e))
       nil)))

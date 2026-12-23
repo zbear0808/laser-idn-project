@@ -203,15 +203,16 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 
 ## H31 · A MIDI cable pulled mid-press (P2)
 
-**Why:** while a MIDI input is connected, the device worker lists the inputs every 3 s and lets go of what a missing one held (`plans/2026-12-22-improvement-review/as-built-w2-inputs.md`, 1.17). The tests pull a fake input. Whether macOS and Windows drop a pulled input from Java's list (`MidiSystem`) while the app runs is *unverified*, and so is whether listing every 3 s disturbs MIDI that is playing.
+**Why:** while a MIDI input is connected, the device worker lists the inputs every 3 s and lets go of what a missing one held (`plans/2026-12-22-improvement-review/as-built-w2-inputs.md`, 1.17). The tests pull a fake input. On macOS a probe removed a virtual CoreMIDI source from the real start path and put it back: noticed after 4 s, connected again after 3 s, because the first listing is on the FX thread. Still *unverified*: a real USB cable on macOS, anything on Windows (whether Java's list, `MidiSystem`, drops a pulled input there while the app runs), and whether listing every 3 s disturbs MIDI that is playing.
 
 On macOS and on Windows, with a controller connected in **Settings → MIDI Configuration** and one of its pads learned to a cue as **While held (momentary)**:
 
-1. Hold the pad, and pull the USB cable while holding it. Within about 3 s the cue switches off, the status bar says "MIDI input … is gone", and its row leaves the device list.
-2. Plug it in again. Within about 3 s it is connected, and the pad plays the cue.
+1. Hold the pad, and pull the USB cable while holding it. Within about 6 s the cue switches off, the status bar says "MIDI input … is gone", and its row says "Unplugged: connects when it is back".
+2. Plug it in again. Within about 6 s it is connected, and the pad plays the cue.
 3. With a second controller holding another While-held cue during step 1: that cue stays on.
-4. Hold a pad for over 60 s with the cable in: the cue switches off at 60 s, letting go does nothing, and the next press plays it.
+4. Hold a pad for over 60 s with the cable in: the cue switches off at 60 s and the status bar says so, letting go does nothing, and the next press plays it.
 5. Play fast notes and send MIDI Clock for a minute: no note is late or lost, and the BPM is steady.
+6. Known limits, to note rather than fix: pull and replug within 3 s, and see whether the pad still plays; with two controllers of the same name, pull the connected one (its name stays listed, so nothing is let go of before 60 s).
 
 **If not:** in step 1, a cue that goes off only at 60 s means the OS or Java keeps the pulled input listed: the 60 s limit is then the only guard on that OS. Note which, and look at `check-plugs!` in `input/devices.clj`. In step 5, raise `plug-check-ms` there.
 
