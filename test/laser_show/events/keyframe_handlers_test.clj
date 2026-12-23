@@ -8,6 +8,7 @@
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
@@ -230,7 +231,7 @@
                                              [1 1 0 "the middle, selected: the one before"]
                                              [0 0 0 "the first, selected: the new first"]
                                              [nil 0 0 "none picked yet: the first"]
-                                             [9 0 1 "a selection past the end, as an Undo leaves: the last"]]]
+                                             [9 0 1 "a selection past the end: the last"]]]
       (let [state (with-selected (make-test-state [sample-effect-with-keyframes]) selected)
             result (keyframe/handle-delete-keyframe state sample-config [0] deleted)]
         (is (= expected (selected-of result)) why))))
@@ -406,11 +407,11 @@
       (let [both (-> clean (select fx-address 2) (select cue-address 1))]
         (is (= 2 (selected-in both :effect-chains effect-id)))
         (is (= 1 (selected-in both :cue-chains effect-id)) "though a copy holds the same id")))
-    (testing "Undo and Redo change the keyframes and leave the pick"
+    (testing "Undo and Redo of an added keyframe: each state's own pick"
       (let [added (run clean (merge fx-address {:event/type :keyframe/add :position 0.75}))
             undone (run added {:event/type :edit/undo})
             redone (run undone {:event/type :edit/redo})]
-        (is (= [2 2 2] (mapv #(get-in % (conj selections-path effect-id)) [added undone redone])))
+        (is (= [2 nil 2] (mapv #(get-in % (conj selections-path effect-id)) [added undone redone])))
         (is (= (:chains clean) (:chains undone)))
         (is (= (:chains added) (:chains redone)))))
     (testing "a pasted copy starts at its first keyframe; the original keeps its pick"
@@ -429,6 +430,78 @@
           (is (nil? (get-in after selections-path)) what))))
     (testing "a pick for an effect that is gone changes nothing"
       (is (identical? clean (select clean (assoc fx-address :effect-instance-id (random-uuid)) 1))))))
+
+(deftest undo-and-redo-select-what-was-selected-test
+  (let [id (:id panel-effect)
+        other-id #uuid "88888888-8888-8888-8888-000000000002"
+        address (assoc (first (first panel-targets)) :effect-instance-id id)
+        other (assoc address :effect-path [1] :effect-instance-id other-id)
+        run (fn [state event] (second (pipeline state event)))
+        press (random-uuid)
+        tagged #(assoc % :history/gesture-id press)
+        select (fn [idx] (assoc address :event/type :keyframe/select :keyframe-idx idx))
+        undo {:event/type :edit/undo}
+        redo {:event/type :edit/redo}
+        start (-> (panel-state)
+                  (tg/with-fx [0 0] {:active? false :items [panel-effect (assoc panel-effect :id other-id)]})
+                  history/mark-clean)
+        picked (fn [state effect-id]
+                 (let [kfs (:keyframes (:keyframe-modulator (first (filter #(= effect-id (:id %))
+                                                                           (:items (grid/chain-at state :effects [0 0]))))))]
+                   (get-in kfs [(kf/selected-index kfs (get-in state (conj selections-path effect-id))) :position])))
+        drag-first [(tagged {:event/type :history/begin-transaction :label "Canvas Edit"})
+                    (tagged (select 0))
+                    (tagged (assoc address :event/type :keyframe/move :keyframe (first panel-frames) :new-position 0.75))
+                    (tagged {:event/type :history/commit-transaction})]
+        delete-first (assoc address :event/type :keyframe/delete :keyframe-idx 0)]
+    (doseq [[what edits edited undone] [["the 0 % one dragged to 75 %" drag-first 0.75 0.0]
+                                        ["the 0 % one dragged, 100 % selected until its press" (into [(select 2)] drag-first) 0.75 0.0]
+                                        ["0 % deleted, 100 % selected" [(select 2) delete-first] 1.0 1.0]
+                                        ["one added at 25 %, 50 % selected"
+                                         [(select 1) (assoc address :event/type :keyframe/add :position 0.25)] 0.25 0.5]]]
+      (testing what
+        (let [states (reductions run (reduce run start edits) [undo redo undo])]
+          (is (= [edited undone edited undone] (mapv #(picked % id) states)))
+          (is (= [1 0 1 0] (mapv #(count (get-in % [:history :undo-stack])) states)))
+          (is (= [true false true false] (mapv #(get-in % [:project :dirty?]) states))))))
+    (testing "an aborted drag selects what was selected at its press"
+      (let [aborted (-> (reduce run start (pop drag-first))
+                        (run (tagged {:event/type :history/abort-transaction})))]
+        (is (= 0.0 (picked aborted id)))))
+    (testing "a pick on another effect after the edit stays"
+      (let [states (reductions run (reduce run start [(select 2) delete-first
+                                                      (assoc other :event/type :keyframe/select :keyframe-idx 1)])
+                               [undo redo])]
+        (is (= [1.0 1.0 1.0] (mapv #(picked % id) states)))
+        (is (= [0.5 0.5 0.5] (mapv #(picked % other-id) states)))))
+    (testing "an undo of something unrelated moves no pick"
+      (doseq [[what edit] [["another effect's keyframe" (assoc other :event/type :keyframe/add :position 0.25)]
+                           ["the effect's own Period" (assoc address :event/type :keyframe/update-setting
+                                                             :setting-key :period :fx/event 8.0)]]]
+        (let [states (reductions run (reduce run start [(select 1) edit (select 2)]) [undo redo])]
+          (is (= 1 (count (get-in (first states) [:history :undo-stack]))) what)
+          (is (= [1.0 1.0 1.0] (mapv #(picked % id) states)) what))))))
+
+(deftest undo-in-a-timeline-selects-what-was-selected-test
+  (let [show #uuid "77777777-7777-7777-7777-000000000001"
+        clip #uuid "77777777-7777-7777-7777-000000000002"
+        track #uuid "77777777-7777-7777-7777-000000000003"
+        run (fn [state event] (second (pipeline state event)))
+        start (-> (panel-state)
+                  (assoc-in [:chains :shows show] {:editor-type :timeline
+                                                   :tracks [{:id track :name "Track" :effects [(assoc panel-effect :id track)]}]
+                                                   :items [{:id clip :type :preset :preset-id :circle :enabled? true :track-id track
+                                                            :timeline/start 0.0 :timeline/duration 4.0 :effects [panel-effect]}]})
+                  history/mark-clean)]
+    (doseq [[domain owner effect-id] [[:timeline-items clip (:id panel-effect)] [:timeline-tracks track track]]]
+      (testing domain
+        (let [address {:domain domain :entity-key [:show show] :owner-id owner :effect-path [0 :effects 0]
+                       :effect-instance-id effect-id}
+              states (reductions run start [(assoc address :event/type :keyframe/select :keyframe-idx 2)
+                                            (assoc address :event/type :keyframe/delete :keyframe-idx 0)
+                                            {:event/type :edit/undo}
+                                            {:event/type :edit/redo}])]
+          (is (= [nil 2 1 2 1] (mapv #(selected-in % domain effect-id) states))))))))
 
 (deftest keyframes-made-again-start-at-the-first-test
   (let [state (-> (make-test-state [(assoc sample-effect-with-keyframes :keyframe-modulator nil)])
