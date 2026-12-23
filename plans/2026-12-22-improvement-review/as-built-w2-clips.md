@@ -37,7 +37,7 @@ A clip's time in seconds is the real time its show has played since the clip's f
 - `show_time.clj` and `offline_render.clj` needed no change: both go through `update-cue-timing`.
 
 ## Red runs
-- Before the fix, 16 assertions failed: tempo set mid-clip, Link nudges, a changed lock, pause, seek while paused, wrap, a moved clip, the look clock, a recorded press's age. The taps case was not seen red: my test didn't deliver the taps until after the fix.
+- Before the fix, 15 assertions failed (the commit body says 16: one was the taps test's own mistake): tempo set mid-clip, Link nudges, a changed lock, pause, seek while paused, wrap, a moved clip, the look clock, a recorded press's age. The taps case was not seen red: my test didn't deliver the taps until after the fix.
 - Green before and after, as guards: locked show, timecode with and without a lock, Retrigger, offline render against the clock, beats and one-tempo seconds bit for bit.
 
 ## Checks
