@@ -1,10 +1,9 @@
 (ns laser-show.events.handlers.grid
-  "Grid cell events: triggering and selection (toggle, retrigger, or held from
-   a pad's press to its release; in a one-at-a-time column a press lets go of
-   the others there, playback/press-cue), by slot from the views and by cue
-   key from a binding (:grid/*-key); a column's target and one-at-a-time
-   switch; clear and move (the layout only, state.grid); the clipboard; and
-   cue files (state.cell-file), saved from or loaded into a cell."
+  "Grid cell events: triggering and selection (toggle, retrigger, or held; a
+   press goes through playback/press-cue), by slot from the views and by cue
+   key from a binding (:grid/*-key); a column's target and one-at-a-time switch;
+   clear and move (the layout only, state.grid); the clipboard; and cue files
+   (state.cell-file), saved from or loaded into a cell."
   (:require [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.common.timing :as timing]

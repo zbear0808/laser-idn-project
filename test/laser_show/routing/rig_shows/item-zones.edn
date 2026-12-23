@@ -27,6 +27,7 @@
   :timing {:bpm 120.0},
   :grid
   {:column-targets {},
+   :one-at-a-time #{},
    :effects {},
    :cues
    {[0 0] #uuid "63756500-0000-0000-0000-000000000000",

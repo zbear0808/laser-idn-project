@@ -1,10 +1,9 @@
 (ns laser-show.events.trigger-walk-test
-  "A seeded walk of the trigger layer, every action type bound on every source,
-   each message built as its library builds it and run the app's way. I-1 a
-   held cell or show has a key, a click or a vibe voice holding it; I-2 no activation outlives
-   its source's retire; I-3 a press drops only while its key's last press holds;
-   I-4 an unbound input changes only :held-inputs; I-5 right after a grid press starts a cue
-   in a one-at-a-time column, it is the only cue there. TRIGGER_FUZZ_SEED(S)."
+  "A seeded walk of the trigger layer, every action type bound on every source, each message
+   built as its library builds it and run the app's way. I-1 a held cell or show has a key, a
+   click or a vibe voice holding it; I-2 no activation outlives its source's retire; I-3 a press
+   drops only while its key's last press holds; I-4 an unbound input changes only :held-inputs;
+   I-5 a grid press's cue in a one-at-a-time column is alone there. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
