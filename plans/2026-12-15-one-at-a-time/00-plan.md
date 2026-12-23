@@ -1,6 +1,6 @@
 # One at a time: a grid column that plays one cue
 
-**Status:** Ready (owner: all ★, 2026-12-15; go, 2026-12-22; unblocked: grid-addressing P1 landed in `6770f13d`, estop-and-blackout in `dce04a40`)   **Last verified against:** 853fac6b (start path re-checked: it still fits; §1 to §8 cite HEAD)
+**Status:** In progress on `one-at-a-time/build`: P0 done (`d6904671`), P1 done (`2ecc39a9`, `2d3b930b`, `673af2d2`, `2169dc13`, `199bef93`, `372c620e`), P2 next (owner: all ★, 2026-12-15; go, 2026-12-22)   **Last verified against:** 853fac6b (start path re-checked: it still fits; §1 to §8 cite HEAD)
 **Depends on:** none (grid-addressing P1 is on master, `6770f13d`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-7; ux-review 04 LV-11 (`plans/2026-12-03-ux-review/04-live-operation.md:185-189`), its feature 3 sketch (`:263-264`) and Q6 (`:327`)
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. The frozen rows and EDN are in [01-contract.md](01-contract.md).
@@ -14,7 +14,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 - **This app's version.** A column can be set to **One at a time**, from the column number's menu, where its target is set. A press on a cue in that column then stops every other cue in that column, in the same event that starts the pressed one. The show clock's next frame draws the new cue and not the old one, so there's no gap and no doubled frame. With a column target (column 1 → Left), it's also "one cue on Left at a time".
 - **Tier 2:** a new saved key in the show (the `[:grid]` row of `project-metadata.edn`, `persistent-state-mapping`), and it changes what a start does to held cues under BLACKOUT and E-STOP (tier 2 item 5). It only ever stops cues. It never lights one.
 - **Phases:** P0 pins today's layering. P1 is the rule, the saved switch, Show Lock, undo, Save and Open. P2 is the menu item and the header's mark. P3 exists only if Q4 isn't ★.
-- **Next is** P0–P2 in order, by one agent, on one branch `one-at-a-time/build` (from 853fac6b). The start path (`grid.clj`, `cue_timing.clj`) was re-read at 853fac6b and still fits: since 113fbdec a cue's own `:held` mode plays while its pad or key is held, through `activate-key`, so `press-cue` there covers it too.
+- **Built:** P0 `d6904671` (the pin). P1 `2ecc39a9` (`let-go`), `2d3b930b` (`press-cue`), `673af2d2` (the saved switch, undo, Show Lock, Open), `2169dc13` (the handlers, O1–O17), `199bef93` (dark contract, open sweep, trigger walk I-5, vibe walk), `372c620e` (rig shows, history-test). **Next is** P2, on the same branch. P0–P2 were built in order by one agent on one branch `one-at-a-time/build` (from 853fac6b). The start path (`grid.clj`, `cue_timing.clj`) was re-read at 853fac6b and still fits: since 113fbdec a cue's own `:held` mode plays while its pad or key is held, through `activate-key`, so `press-cue` there covers it too.
 
 ### Questions for the owner (rule 13)
 
