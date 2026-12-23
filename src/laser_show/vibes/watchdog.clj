@@ -2,7 +2,7 @@
   "The stuck-key guard: a role held :max-hold-secs or longer is let go of as if released.
    HIT, ACCENT and FLASH are timed by their pulses' age on the show clock, which never times
    a press held across a clock restart and drops tick gaps over 1 s; VIBE and E-STOP by
-   their hold's :at on the wall clock. A While-held cell is let go of after the same time on the show clock
+   their hold's :at on the wall clock. A While-held cue or show is let go of after the same time on the show clock
    (held-since, due-holds). Pure: the show clock asks each tick; engine/release asks stuck? before it lets go."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.vibes.library :as library]))
@@ -10,10 +10,16 @@
 (def ^:private default-secs
   (get-in library/empty-library [:settings :max-hold-secs]))
 
+(defn limit-secs
+  "How long a hold may last, in seconds: the show's :max-hold-secs when it is
+   a finite number above 0, else the default."
+  ^double [state]
+  (double (or (cue-timing/positive (-> state :config :vibes :settings :max-hold-secs))
+              default-secs)))
+
 (defn- limit-ms
   ^double [state]
-  (* 1000.0 (double (or (cue-timing/positive (-> state :config :vibes :settings :max-hold-secs))
-                        default-secs))))
+  (* 1000.0 (limit-secs state)))
 
 (defn- expired?
   [now-ms ttl-ms last-seen-ms]
@@ -48,7 +54,7 @@
                  {:event/type :vibe/release :role role :reason :watchdog :pulse id})))))))
 
 (defn held-since
-  "{key {:at :ms}} of the While-held cells held in state: each press (:at,
+  "{key {:at :ms}} of the While-held cues and shows held in state: each press (:at,
    triggers.bindings/hold) with the show clock's ms at the first tick that saw it, kept from
    since, the last tick's. Allocates nothing while no key is down."
   [since state now-ms]
