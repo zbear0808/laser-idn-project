@@ -428,7 +428,8 @@
             window (model/window-beat beat cue-chain)]
         (if (replay/dark? index window)
           {:ctx ctx :render-ctx (assoc rc :dark? true)}
-          (let [own (replay/pulses-at index beat {:bpm cue-bpm :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
+          (let [own (replay/pulses-at index beat {:bpm cue-bpm :tempos (:tempos cue-timing)
+                                                  :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
                 joined (pulses/join-views (:pulses render-ctx) own)
                 overridden (:overridden replay)
                 grid (when (and (replay/look? index) (not (contains? overridden :look)))
