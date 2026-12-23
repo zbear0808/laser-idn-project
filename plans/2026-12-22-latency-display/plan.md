@@ -1,6 +1,6 @@
 # Latency display: each output's whole frame time, per driver
 
-**Status:** In progress (2026-12-22: approved, Q1-Q5 ★, Q6 B)   **Last verified against:** `f48d2485` (host); laser-show-pangolin-addon `fdba087`
+**Status:** In progress (2026-12-22: built on `latency-display/build`, b42371e8..4b793139; in the gate)   **Last verified against:** `f48d2485` (host); laser-show-pangolin-addon `fdba087`
 **Depends on:** none   **Supersedes:** the profiling part of `plans/2026-12-03-improvement-review/04-output-pipeline.md` QW5 (#13: "Effects" always 0, the "Send" ring mixing every driver under an IDN name)   **Related findings:** 04-output-pipeline #13; 2026-12-17-latency-bench §2; 2026-12-21-sender-pool (on branch `sender-pool/plan`, rewrites `streaming-loop` and `pull-loop` into turns)
 
 Tier 2: it edits the engine's send path (`send-provided!`, `streaming-loop`, `pull-loop`), though no byte on any wire changes and no driver API changes.
@@ -13,7 +13,9 @@ Today the status bar's "Total" is only the show clock's cue rendering, and "Send
 
 **Decisions (owner, 2026-12-22):** Q1-Q5 as ★; Q6 **B**: the numbers show for every user, not only in dev mode, in the status bar and the preview header. And: measure what the monitoring itself costs on the frame path (§8 Cost).
 
-**Next is** P1.
+P1 and P2 are built on one branch, `latency-display/build` (they share `:frame-stats`'s shape): P1 b42371e8, P2 7a20b19c, fixes 22496901, e0fdfdbf, 4b793139. See As built (§12).
+
+**Next is** the gate on `latency-display/build`, then the land.
 
 ## 1. Current behaviour (file:line)
 
@@ -84,8 +86,8 @@ The timings were added one at a time for the show clock (render) and for IDN (se
 
 **P2: show** (always, Q6 B)
 - `laser-show.views.status-bar` (existing):
-  - `status-bar` (`:225-244`): `frame-stats-status` for every user, not only under `subs/dev-mode?`. The Outputs value is `:shrink?` (it gives way with the output's health when the bar is narrow, all of it in its tooltip).
-  - `frame-stat-items` (`:106-112`): two items, `[:render "Render"]` and `[:outputs "Outputs"]`, ids `status-frame-render` and `status-frame-outputs`.
+  - `status-bar` (`:225-244`): `frame-stats-status` for every user, not only under `subs/dev-mode?`. The Latency value is `:shrink?` (it gives way with the output's health when the bar is narrow, all of it in its tooltip).
+  - `frame-stat-items` (`:106-112`): two items, `[:render "Render"]` and `[:outputs "Latency"]`, ids `status-frame-render` and `status-frame-outputs`.
   - `frame-stats-texts` (`:114-134`): returns `{:render :outputs :outputs-tooltip}` (§7); times in ms with one decimal.
   - `redraw-frame-stats!` (`:136-145`): also sets the outputs value's tooltip text.
   - `format-us` (`:102`): replaced by **NEW** `format-ms`.
@@ -144,10 +146,10 @@ None. No event, effect or handler changes: the numbers go from runtime rings to 
 - Recording a send allocates one sample and copies nothing (as `record-idn-streaming!` does now).
 - `summarize` never throws on an empty, partial or torn ring.
 
-**Status bar texts** (dev mode):
+**Status bar texts** (every user):
 - Render: `2.1 ms (p95 3.4, max 6.1)`
-- Outputs: `IDN 3.1 ms · FB3 3.6 ms +29 ms queued · FB4 3.9 ms +30 ms queued` (Q2)
-- Outputs tooltip, one line per driver: `FB3, 1 laser, 61 sends/s: 3.6 ms (p95 5.2, max 9.0) = render 2.1 + frame 0.7 + send 0.8; the tick waited 8.1 ms; 29.4 ms queued on the device`
+- Latency: `IDN 3.1 ms · FB3 3.6 ms +29 ms queued · FB4 3.9 ms +30 ms queued` (Q2)
+- Latency tooltip, one line per driver: `FB3, 1 laser, 61 sends/s: 3.6 ms (p95 5.2, max 9.0) = render 2.1 + frame 0.7 + send 0.8; waited 8.1 ms for its laser's thread; 29.4 ms queued on the device`
 
 ## 8. Tests (named test vars + fixtures)
 
@@ -156,7 +158,7 @@ None. No event, effect or handler changes: the numbers go from runtime rings to 
 - `laser-show.profiling.frame-profiler-test/recording-an-idn-sample-allocates-only-the-sample-test` → **NEW** `…/recording-a-send-allocates-only-the-sample-test` (same bound, 512 bytes); `…/idn-samples-keep-the-last-1000-test` → **NEW** `…/send-rings-keep-the-last-1000-test`; `…/recording-a-frame-sample-copies-none-of-the-kept-test` and `…/frame-samples-keep-the-last-1000-test` → **NEW** `…/tick-ring-keeps-the-last-1000-test`.
 - **NEW** `laser-show.backend.streaming-engine-test/sends-record-each-part-test`: a recording driver whose `:send-frame!` parks 2 ms and a provider that parks 1 ms; push and pull: send-ns ≥ 2 ms, frame-ns ≥ 1 ms, samples = `:frames-sent`, the pull sample has the step's `:queued-us`.
 - **NEW** `laser-show.backend.streaming-engine-test/recovery-and-dark-frames-record-nothing-test`.
-- `laser-show.backend.output-runtime-walk-test`: **NEW** check after every step: a projector's ring never holds more samples than its engines' `:frames-sent`, and none is added after `drain!`.
+- `laser-show.backend.output-runtime-walk-test`: **NEW** check in `check-off`: no send of the walk's projectors is timed while streaming is off (after a stop or `drain!`). That a ring holds one sample for each `:frames-sent` is `sends-record-each-part-test`'s and `recovery-and-dark-frames-record-nothing-test`'s.
 - `laser-show.services.show-clock-test/snapshot-carries-the-beat-and-the-stats-test` (`show_clock_test.clj:660-675`): redefs `profiler/recent-stats`, new shape. **NEW** `…/tick-records-its-render-time-test`. `…/app-state-is-quiet-while-a-cue-plays-test` unchanged.
 - `laser-show.views.status-bar-test/frame-stats-texts-test` (`status_bar_test.clj:73-91`) rewritten to the §7 texts; `…/status-text-is-13-px-test` (`:66-71`): 2 items, not 6.
 - `laser-show.views.components.preview-test/frame-stats-label-test` (`preview_test.clj:33-39`).
@@ -219,3 +221,21 @@ Before the land: `OUTPUT_WALK_SEEDS=200` walk, `clj -M:tlc .agents/skills/verify
   - B. Always.
 
 All answered (2026-12-22).
+
+## 12. As built
+
+- **Render** times the tick from its first line to the `:at-ns` stamp. The stats (`stats-step`) moved after `publish!`, so neither Render nor any frame waits for the profiler; the published snapshot carries the stats computed one tick earlier (`show_clock_test/snapshot-carries-the-beat-and-the-stats-test`).
+- `recent-stats` reads only the window's sends and at most 120 ticks (`lookup-ticks`), and reads past a stale head slot (`frame_profiler_test/recent-stats-reads-past-a-stale-head-test`). `summarize` sums each driver's sends into arrays.
+- Status-bar label is **Latency** (not "Outputs", which sat beside "Output"). `latency/ms-text` is the one µs → "1.2" formatter (status bar and preview).
+- Also changed: `ui-test.preview-test/preview-timers-stop-with-their-cells-test` counts the header's frame-time timer, now always on.
+
+**Cost** (the owner's question). Allocation, the scorecard with escape analysis off, macOS arm64: every tick metric fell about 7.5 KB a tick against a run of `f48d2485` the same day (`tick` 447,174 → 439,607; `tick-ilda` 46,283 → 38,846); baselines lowered in 22496901. Time, a probe (`~/bench/latency-display/`, outside the repo) of old against new, Apple M1, load 1.5-2.5, "no other busy JVM", the app's JVM flags, median of 7, two runs each:
+
+| Runs | Old | New |
+|---|---|---|
+| per send, on the streaming thread | 125 ns, 128 B (4 `nanoTime` + `record-idn-streaming!`) | 103 ns, 96 B (5 `nanoTime` + `record-send!`) |
+| per tick, on the clock thread | 138 ns, 637 B (`record-frame-timing!`) | 59-72 ns, 72 B (`record-tick!`) |
+| per 250 ms, on the clock thread | 27-32 µs, 205 KB (`get-recent-stats 60`), before publish | 68-69 µs, 71-77 KB (`recent-stats`, 4 lasers × 60 sends/s), after publish |
+| same, worst case | | 0.75-0.77 ms, 0.74-0.80 MB (4 lasers × 1000 sends/s, a pull driver's ceiling) |
+
+Against a 16.7 ms frame the monitoring costs about 0.1 µs a send and a tick, and 0.07 ms every 250 ms off the frame's path: less garbage than before, and nothing new before a frame goes out.
