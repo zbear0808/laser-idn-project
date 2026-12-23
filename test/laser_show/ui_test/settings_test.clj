@@ -123,6 +123,27 @@
     (ui/assert-enabled! "#midi-disconnect-all-button")
     (is (= "#505050" (fill-hex "#midi-disconnect-all-button")) "Auto-Connect's look")))
 
+(deftest a-pulled-inputs-row-stops-the-wait-test
+  (let [pad (input-fixtures/midi-source "Pad")
+        listed (atom [pad])
+        midi-status #(get-in (state/get-raw-state) [:backend :input :midi])
+        saved #(get-in (state/get-raw-state) [:config :midi :devices])]
+    (with-redefs [devices/plug-check-ms 10
+                  midi/list-devices #(deref listed)]
+      (open-settings!)
+      (events/dispatch! {:event/type :input/midi-connect-device :device-name "Pad"})
+      (ui/wait-for! #(= #{"Pad"} (:connected-devices (midi-status))))
+      (reset! listed [])
+      (ui/wait-for! #(contains? (texts) "Unplugged: connects when it is back"))
+      (is (= #{"Pad"} (saved)) "still saved while it is out")
+      (ui/assert-enabled! "#midi-disconnect-all-button")
+      (fire! "Disconnect")
+      (ui/wait-for! #(not (contains? (texts) "Unplugged: connects when it is back")))
+      (is (= #{} (:pulled-devices (midi-status)) (saved)))
+      (reset! listed [pad])
+      (is (events/flush!))
+      (is (= #{} (:connected-devices (midi-status)))))))
+
 (deftest refresh-and-connect-go-through-the-device-worker-test
   (let [pad (input-fixtures/midi-source "Pad")
         midi-status #(get-in (state/get-raw-state) [:backend :input :midi])]

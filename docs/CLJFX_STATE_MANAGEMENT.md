@@ -67,7 +67,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 | `:window/set-fullscreen` | FX thread | true or false | `:view/fullscreen-changed` `{:fullscreen?}` when it isn't what was asked |
 | `:dispatch-later` | timer thread (`events.effects.timers`) | `{:event :delay-ms}` or a vector of them | each event once, after its delay |
 | `:history/gesture-alarm` | timer thread | `{:cancel-id :arm {:gesture-id :delay-ms}}` | `:history/gesture-timeout` |
-| `:input/midi-*`, `:input/osc-*`, `:input/ltc-*` | input-devices worker (`input.devices`) | the request; `:input/ltc-open` `{:device :channel}` | its result; `:timecode/ltc-listed`, `-opened`, `-closed` for LTC; later, `:input/midi-plugged` `{:gone :connected-devices :available-devices}` when a connected MIDI input is pulled out or back |
+| `:input/midi-*`, `:input/osc-*`, `:input/ltc-*` | input-devices worker (`input.devices`) | the request; `:input/ltc-open` `{:device :channel}` | its result; `:timecode/ltc-listed`, `-opened`, `-closed` for LTC; later, `:input/midi-plugged` `{:gone :connected-devices :pulled-devices :available-devices}` when a connected MIDI input is pulled out, back, or back and won't open |
 | `:link/connect` | Link thread (`input.link`) | the request | `:timing/carabiner-connected` (false at once when it can't start), the status reports, the beat corrections (`:timing/align-to-link-beat`) |
 | `:djlink/start`, `:djlink/stop` | djlink worker (`input.djlink`) | the request | `:djlink/status`, `:djlink/decks` |
 | `:rig/write` | the rig writer | `{:path :doc :seq :then :now?}` | `:rig/written` `{:path :seq :at}` (with `:then`), or `:rig/write-failed` `{:path :seq :error}` |
