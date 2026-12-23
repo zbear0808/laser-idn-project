@@ -14,6 +14,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.timeline.playback :as playback]
+            [laser-show.triggers.bindings :as bindings]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.pointer :as pointer]
             [clojure.tools.logging :as log])
@@ -43,9 +44,9 @@
     (selected state k)))
 
 (defn- activate-key
-  [state k]
+  [state k run]
   (if (and (grid/cue-key? k) (cue-content? state k))
-    (playback/press-cue (selected state k) k (ex/start-opts state))
+    (playback/press-cue (selected state k) k (assoc (ex/start-opts state) :run run))
     state))
 
 (defn- release-key
@@ -64,12 +65,13 @@
 (defn- pad-key [col row] {:source :pad :id [col row]})
 
 (defn- pad-press
-  [state col row]
+  [state col row t]
   (let [k (grid/key-at state :cues [col row])]
     (if (and k (= :held (ex/trigger-mode state (grid/chain state k))) (cue-content? state k))
-      {:state (activate-key (assoc-in state [:trigger-runtime :activations (pad-key col row)]
-                                      {:type :trigger-cue :target k :behavior :momentary})
-                            k)}
+      (let [held (bindings/hold {:type :trigger-cue :target k :behavior :momentary} t)]
+        {:state (-> state
+                    (assoc-in [:trigger-runtime :activations (pad-key col row)] held)
+                    (activate-key k (:run held)))})
       {})))
 
 (defn- handle-grid-pad-release
@@ -85,7 +87,7 @@
 (defn- handle-grid-pointer
   [{:keys [col row state] e :fx/event :as event}]
   (case (pointer/action e)
-    :press (if (edits? e) {} (pad-press state col row))
+    :press (if (edits? e) {} (pad-press state col row (timing/event-time event)))
     :release (handle-grid-pad-release event)
     {}))
 
@@ -207,7 +209,7 @@
   (case type
     :grid/trigger-cell (handle-grid-trigger-cell event)
     :grid/trigger-key {:state (trigger-key (:state event) (:key event))}
-    :grid/activate-key {:state (activate-key (:state event) (:key event))}
+    :grid/activate-key {:state (activate-key (:state event) (:key event) (:run event))}
     :grid/release-key {:state (release-key (:state event) (:key event))}
     :grid/pointer (handle-grid-pointer event)
     :grid/pad-release (handle-grid-pad-release event)

@@ -1,9 +1,9 @@
 (ns laser-show.events.trigger-walk-test
-  "A seeded walk of the trigger layer, every action type on every source, each message run the app's way.
-   I-1 a held cell or show has a key, a click or a vibe voice holding it; I-2 no activation outlives its
-   source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds; I-4 an unbound input changes only
-   :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
-   on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned. TRIGGER_FUZZ_SEED(S)."
+  "A seeded walk of every action type on every source. I-1 a held cell or show has a key, a click or a vibe voice holding it;
+   I-2 no activation outlives its source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds;
+   I-4 an unbound input changes only :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
+   on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned; I-7 no While-held activation
+   outlives the hold limit on the show clock. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -159,6 +159,7 @@
      :due #{}
      :kb-held {}
      :clicked #{}
+     :seen {}
      :presses {}
      :counts {}
      :trace []}))
@@ -381,6 +382,22 @@
        :osc (c-osc world (input-fixtures/osc-msg "/1/fader1" (float value)))
        :axis (c-poll (assoc world :axis value))))))
 
+(defn- c-see-holds
+  [{:keys [state show-ms] :as world}]
+  (update world :seen (fn [seen]
+                        (into {}
+                              (keep (fn [[k {:keys [at]}]]
+                                      (when at [k (let [was (get seen k)] (if (= at (:at was)) was {:at at :ms show-ms}))])))
+                              (get-in state [:trigger-runtime :activations])))))
+
+(defn- c-check-limit
+  [{:keys [state show-ms seen]}]
+  (for [[k {:keys [at]}] (get-in state [:trigger-runtime :activations])
+        :let [limit-ms (* 1000.0 (get-in state [:config :vibes :settings :max-hold-secs]))
+              {seen-at :at :keys [ms]} (get seen k)]
+        :when (and at (= at seen-at) (> (- show-ms ms) (+ limit-ms (* 3 c-tick-ms))))]
+    (str "I-7: " (pr-str k) " has held for " (- show-ms ms) " ms")))
+
 (defn- c-tick
   [world n]
   (reduce (fn [w _]
@@ -388,12 +405,14 @@
                   state (:state w)
                   wall (long (:wall-ms w))
                   {:keys [runtime reports]} (show-time/step (:rt w) state nil (:show-ms w))
-                  stuck (watchdog/due state wall (show-time/pulse-view runtime))
+                  held-since (watchdog/held-since (:held-since (:rt w)) state (:show-ms w))
+                  stuck (into (vec (watchdog/due state wall (show-time/pulse-view runtime)))
+                              (watchdog/due-holds state held-since (:show-ms w)))
                   report (rotation/due state wall (ex/bpm state))
-                  [vibe-sent vibe-reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (vec stuck) report (conj report))
+                  [vibe-sent vibe-reports] (show-time/due-reports (:vibe-sent runtime) (cond-> stuck report (conj report))
                                                                   (:show-ms w))]
-              (reduce c-handle (assoc w :rt (assoc runtime :vibe-sent vibe-sent)) (concat reports vibe-reports))))
-          world
+              (reduce c-handle (assoc w :rt (assoc runtime :vibe-sent vibe-sent :held-since held-since)) (concat reports vibe-reports))))
+          (c-see-holds world)
           (range n)))
 
 (defn- c-playing? [state k] (contains? (get-in state [:playback :active-cues]) (tg/k k)))
@@ -503,21 +522,20 @@
           :when (and on? (not (key-holds? type target)) (not (contains? clicked [grid target])))]
       (str "I-1: " (pr-str target) " plays with no key holding it and no click that started it"))))
 
-(defn- c-cut-source
-  [{:keys [event/type source]}]
+(defn- c-cut?
+  [{:keys [event/type source device]} k]
   (case type
-    :trigger/retire source
-    :input/midi-set-channel-filter :midi
-    (:input/osc-remove-address-mapping :input/osc-load-default-mappings) :osc
-    nil))
+    :trigger/retire (and (= source (:source k)) (or (nil? device) (= device (:device k))))
+    :input/midi-set-channel-filter (= :midi (:source k))
+    (:input/osc-remove-address-mapping :input/osc-load-default-mappings) (= :osc (:source k))
+    false))
 
 (defn- c-check-retires
   [trace state]
   (for [event (distinct (map :event trace))
-        :let [source (c-cut-source event)]
         [k action] (get-in state [:trigger-runtime :activations])
-        :when (= source (:source k))]
-    (str "I-2: " (pr-str k) " still holds " (pr-str action) " after " (:event/type event) " of " source)))
+        :when (c-cut? event k)]
+    (str "I-2: " (pr-str k) " still holds " (pr-str action) " after " (:event/type event))))
 
 (defn- c-held-by
   [{:keys [event/type col row show-id role] :as event}]
@@ -552,7 +570,12 @@
          [{} problems counts]
 
          (= :trigger/retire type)
-         [(into {} (remove #(= (:source event) (:source (key %)))) presses) problems counts]
+         [(into {} (remove #(c-cut? event (key %))) presses) problems counts]
+
+         (= :trigger/expire type)
+         (if (get-in after [:trigger-runtime :activations (:key event)])
+           [presses problems counts]
+           [(dissoc presses (:key event)) problems (cond-> counts (:dispatch effects) (update :expired (fnil inc 0)))])
 
          (and (= :vibe/release type) (= :watchdog reason))
          [presses problems (cond-> counts
@@ -571,6 +594,7 @@
                bound (get-in before [:config :input :trigger-map k])
                activation (get-in before [:trigger-runtime :activations k])
                activation' (get-in after [:trigger-runtime :activations k])
+               played #(dissoc % :at :run)
                sent (:dispatch effects)]
            (cond
              (and held (c-still-held? before held))
@@ -584,7 +608,7 @@
              bound
              [(assoc presses k (c-held-by sent))
               (cond-> problems
-                (not (and (= bound (:source-trigger sent)) (= bound activation')))
+                (not (= bound (played (:source-trigger sent)) (played activation')))
                 (conj (str "I-3: a press of " (pr-str k) " didn't play its binding " (pr-str bound)
                            (when (seq held) (str ": what its last press held, " (pr-str held) ", is held no more")))))
               (cond-> counts (seq held) (update :replayed (fnil inc 0)))]
@@ -766,6 +790,7 @@
                (c-check-one-at-a-time (:trace world))
                (c-check-osc-presses before world)
                (c-check-activations presses after)
+               (when (= :tick (:kind step)) (c-check-limit world))
                (when unbound? (c-check-unbound before after (= :cc (:kind step)))))])
     (catch Throwable e
       [world [(str "exception: " e)]])))
@@ -829,6 +854,7 @@
          (doseq [[k what] [[:dropped "presses dropped while what their last press held still held"]
                            [:replayed "presses that played after the hold of their last press had ended"]
                            [:let-go "holds the watchdog let go of"]
+                           [:expired "While-held cells switched off at the limit"]
                            [:swapped "presses that swapped a one-at-a-time column's cue"]]]
            (is (pos? (get counts k 0)) (str "the default seeds reach no " what))))))))
 
