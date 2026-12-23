@@ -2,7 +2,7 @@
 
 **Branch:** `improvement-review/state`, from `improvement-review/integration` at `35b3104f`. All four items are built. Nothing in the safety stage was touched.
 
-**Red until a request is applied:** `laser-show.views.applied-controls-test/timeline-window-test` fails on this branch alone. Apply `state-views-request.diff` (§ Requests) when the lanes meet.
+The views request below is applied on the integration branch, and its diff file deleted.
 
 ## Commits
 
