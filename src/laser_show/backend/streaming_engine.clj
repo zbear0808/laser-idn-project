@@ -405,9 +405,9 @@
         (swap! (:stats engine) #(update-stats % sent duration-us packet-count target-us tick-to-send fit))
         sent))))
 
-(defn- take-dead-session!
+(defn- mark-dead!
   [engine session dead]
-  (vreset! dead (if (compare-and-set! (:session engine) session nil) :taken :lost)))
+  (vreset! dead (if (and @(:running? engine) (compare-and-set! (:session engine) session nil)) :taken :left)))
 
 (defn- recover!
   [engine session owner e {:keys [last-sent dead await-gap!]}]
@@ -417,7 +417,7 @@
     (record-outcome! engine owner :unknown)
     (report-error! engine run e)
     (cond
-      (reopen? e) (take-dead-session! engine session dead)
+      (reopen? e) (mark-dead! engine session dead)
       (not @running?) nil
       :else
       (do
@@ -434,7 +434,7 @@
           (catch Throwable e2
             (report-error! engine run e2)
             (when (reopen? e2)
-              (take-dead-session! engine session dead))))))))
+              (mark-dead! engine session dead))))))))
 
 (defn- end-loop!
   [engine session owner interval-ns {:keys [dead sent? last-sent]}]

@@ -287,12 +287,29 @@ OnErrorReturns ==
                    ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
-TakeSession ==
+TakeSeesRunning ==
     /\ spc = "take"
+    /\ running
+    /\ spc' = "takeCas"
+    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
+
+TakeLeaves ==
+    /\ spc = "take"
+    /\ ~running
+    /\ dead' = "left"
+    /\ spc' = "loop"
+    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, threw, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
+
+TakeSession ==
+    /\ spc = "takeCas"
     /\ IF session = ss
        THEN /\ session' = 0
             /\ dead' = "taken"
-       ELSE /\ dead' = "lost"
+       ELSE /\ dead' = "left"
             /\ UNCHANGED session
     /\ spc' = "loop"
     /\ UNCHANGED <<running, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
@@ -497,7 +514,7 @@ StopAgain ==
 Gap == spc \in {"lateReady", "lateDark"}
 
 Steady ==
-    \/ spc \in {"info", "opened", "ready", "bufferState", "send", "onError", "take", "recoverySend", "drop", "darkReady", "dark"}
+    \/ spc \in {"info", "opened", "ready", "bufferState", "send", "onError", "take", "takeCas", "recoverySend", "drop", "darkReady", "dark"}
     \/ spc = "tail" /\ tailDeadline # 2
     \/ spc \in {"open", "loop", "recovery"} /\ ~running
     \/ lpc \in {"cas", "close"}
@@ -575,7 +592,7 @@ Next ==
     \/ LoopSeesRunning \/ LoopEnds \/ LoopReady \/ LoopReadyReturns \/ LoopReadyThrows
     \/ PullSeesRunning \/ LoopBufferState \/ BufferStateReturns \/ LoopBufferStateThrows
     \/ SendSeesRunning \/ SendSkipped \/ SendLit \/ SendReturns \/ SendThrows \/ SendThrowsReopen
-    \/ OnError \/ OnErrorReturns \/ TakeSession \/ RecoverySeesRunning \/ RecoverySkipped \/ SendRecovery \/ SendRecoveryReturns
+    \/ OnError \/ OnErrorReturns \/ TakeSeesRunning \/ TakeLeaves \/ TakeSession \/ RecoverySeesRunning \/ RecoverySkipped \/ SendRecovery \/ SendRecoveryReturns
     \/ DropSession
     \/ TailInTime \/ TailEnds \/ TailLate \/ LateReady \/ LateReadyReturns \/ DarkReady \/ DarkReadyReturns \/ SendDark \/ SendDarkReturns \/ SendDarkThrows
     \/ StopSetsDeadline \/ StopClearsRunning \/ StopAgain

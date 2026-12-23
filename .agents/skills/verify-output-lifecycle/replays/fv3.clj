@@ -8,7 +8,7 @@
             [replays.support :as r]))
 
 (defn replay []
-  (println "\n== FV3, NoLoopCallAfterClose (16 steps): a :ready? throws, its :on-error outlasts STOP_JOIN_MS, then the recovery []")
+  (println "\n== FV3, NoLoopCallAfterClose (fixed): a :ready? throws, its :on-error outlasts STOP_JOIN_MS, and no recovery [] follows the close")
   (let [h (r/hold)
         armed (atom false)
         rec (rd/recording-driver {:ready (constantly true) :fail-ready? (fn [_] @armed)})
@@ -29,5 +29,5 @@
       (.join stopper 3000)
       (r/log t0 "8-11, 13-15. StopSetsDeadline, StopClearsRunning, PassCutoff, PassDeadline, JoinTimesOut, CloseClearsSession, DriverClose: stop-all! returned")
       (r/pause! 500)
-      (r/log t0 "12, 16. OnErrorReturns, SendRecovery (12 commutes with 13-15)")
+      (r/log t0 "OnErrorReturns, RecoverySkipped: @running? is false, so no [] after the close")
       (r/report t0 rec e))))
