@@ -101,11 +101,9 @@
               (keys (get-in state [:playback :active-cues]))))))
 
 (defn press-cue
-  "A grid press's start of the cue under key k (start-cue, opts as its): in a
-   one-at-a-time column, every other cue there, lit or held, chased ones
-   too, is let go first (cue-timing/let-go), in the same step. A show key is
-   in no column, and a cue that follows timecode starts nothing, so it lets
-   go of nothing."
+  "A grid press's start-cue of key k: in a one-at-a-time column it first lets go
+   of every other cue there, lit, held or chased (cue-timing/let-go). A show key
+   is in no column; a cue following timecode starts nothing and lets go of none."
   [state k opts]
   (let [mates (when-not (chases? (shows/cue-at state k)) (column-mates state k))]
     (start-cue (cond-> state (seq mates) (update :playback cue-timing/let-go mates)) k opts)))
