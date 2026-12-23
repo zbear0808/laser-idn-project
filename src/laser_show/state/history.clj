@@ -300,6 +300,7 @@
     (-> state
         (assoc :config restored-config)
         (assoc-in [:grid :column-targets] (:column-targets grid))
+        (assoc-in [:grid :one-at-a-time] (:one-at-a-time grid))
         (assoc-in [:grid :cues] (:cues grid))
         (assoc-in [:grid :effects] (:effects grid))
         (assoc :projectors projectors)

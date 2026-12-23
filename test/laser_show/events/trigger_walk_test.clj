@@ -1,9 +1,9 @@
 (ns laser-show.events.trigger-walk-test
-  "A seeded walk of the trigger layer, every action type bound on every source,
-   each message built as its library builds it and run the app's way. I-1 a
-   held cell or show has a key, a click or a vibe voice holding it; I-2 no activation outlives
-   its source's retire; I-3 a press drops only while its key's last press holds;
-   I-4 an unbound input changes only :held-inputs. TRIGGER_FUZZ_SEED(S)."
+  "A seeded walk of the trigger layer, every action type bound on every source, each message
+   built as its library builds it and run the app's way. I-1 a held cell or show has a key, a
+   click or a vibe voice holding it; I-2 no activation outlives its source's retire; I-3 a press
+   drops only while its key's last press holds; I-4 an unbound input changes only :held-inputs;
+   I-5 a grid press's cue in a one-at-a-time column is alone there. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -18,6 +18,7 @@
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
@@ -86,6 +87,8 @@
 
 (def ^:private c-held-fx [[1 3]])
 
+(def ^:private c-one-at-a-time #{0 3})
+
 (def ^:private c-bindings
   (let [k #(get-in c-controls [% :key])]
     {(k :m60) {:type :trigger-cue :target (tg/ck 0 1) :behavior :momentary}
@@ -122,6 +125,7 @@
         (tg/with-fx [2 3] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
         (assoc-in [:chains :shows c-show-id] (assoc (model/convert-to-timeline c-shape {}) :name "Walk"))
         (assoc-in [:config :input :trigger-map] c-bindings)
+        (assoc-in [:grid :one-at-a-time] c-one-at-a-time)
         (update-in [:backend :input :midi] assoc :enabled? true :connected-devices #{c-device c-device-2})
         (update-in [:backend :input :osc] assoc :enabled? true :server-running? true :listening-port c-osc-port
                    :address-mappings {"/1/fader1" {:type :control-change :control 1}})
@@ -589,6 +593,42 @@
         (not (identical? (get-in before [:trigger-runtime :activations]) (get-in after [:trigger-runtime :activations])))
         (conj "I-4: an unbound input changed the activations")))))
 
+(defn- c-pressed-key
+  [before {:keys [event/type col row key]}]
+  (case type
+    :grid/trigger-cell (grid/key-at before :cues [col row])
+    (:grid/trigger-key :grid/activate-key) key
+    nil))
+
+(defn- c-column-cues
+  [state col]
+  (filterv #(and (grid/cue-key? %) (= col (grid/column state %))) (keys (get-in state [:playback :active-cues]))))
+
+(defn- c-check-one-at-a-time
+  [trace]
+  (for [{:keys [event before effects]} trace
+        :let [k (c-pressed-key before event)
+              after (:state effects)
+              col (when k (grid/column before k))]
+        :when (and (some? col) (grid/one-at-a-time? after col)
+                   (contains? (get-in after [:playback :active-cues]) k))
+        :let [there (c-column-cues after col)]
+        :when (not= [k] there)]
+    (str "I-5: " (:event/type event) " started " (pr-str k) " in one-at-a-time column " col
+         ", which plays " (pr-str there))))
+
+(defn- c-swaps
+  [trace]
+  (count (for [{:keys [event before effects]} trace
+               :let [k (c-pressed-key before event)
+                     after (:state effects)
+                     col (when k (grid/column before k))
+                     others (fn [s] (remove #{k} (c-column-cues s col)))]
+               :when (and (some? col) (some? after) (grid/one-at-a-time? after col)
+                          (contains? (get-in after [:playback :active-cues]) k)
+                          (seq (others before)) (empty? (others after)))]
+           k)))
+
 (defn- c-one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
 (def ^:private c-control-ids (vec (sort (keys (dissoc c-controls :fader)))))
@@ -664,10 +704,12 @@
           world (c-forget-clicks (c-take world step))
           after (:state world)
           [presses press-problems counts] (c-follow-presses (:presses world) (:trace world) (:counts world))]
-      [(assoc world :next (:next step) :presses presses :counts counts)
+      [(assoc world :next (:next step) :presses presses
+              :counts (update counts :swapped (fnil + 0) (c-swaps (:trace world))))
        (concat (c-check-held world)
                (c-check-retires (:trace world) after)
                press-problems
+               (c-check-one-at-a-time (:trace world))
                (c-check-activations presses after)
                (when unbound? (c-check-unbound before after (= :cc (:kind step)))))])
     (catch Throwable e
@@ -731,7 +773,8 @@
        (when (= c-default-seeds c-seeds)
          (doseq [[k what] [[:dropped "presses dropped while what their last press held still held"]
                            [:replayed "presses that played after the hold of their last press had ended"]
-                           [:let-go "holds the watchdog let go of"]]]
+                           [:let-go "holds the watchdog let go of"]
+                           [:swapped "presses that swapped a one-at-a-time column's cue"]]]
            (is (pos? (get counts k 0)) (str "the default seeds reach no " what))))))))
 
 (deftest every-effect-key-is-registered-test
