@@ -110,21 +110,38 @@
   {:type :control-change :source :osc :path path :value (t/clamp-unit value) :timestamp timestamp})
 
 (def ^:private nothing-heard
-  {:raised #{} :faders #{}})
+  {:raised #{} :faders #{} :wide #{}})
+
+(defn- above?
+  [arg limit]
+  (and (number? arg) (> arg limit)))
+
+(defn- hear
+  [heard {:keys [path args]}]
+  (let [value (first args)]
+    (cond-> (update heard :raised (if (above? value 0) conj disj) path)
+      (and (above? value 0) (not (== value 1))) (update :faders conj path)
+      (some #(above? % 1) args) (update :wide conj path))))
+
+(defn- in-range
+  [{:keys [wide]} {:keys [path] :as msg}]
+  (cond-> msg
+    (contains? wide path) (update :args (partial mapv #(if (and (integer? %) (== % 1)) (input-events/midi-to-normalized %) %)))))
 
 (defn step
-  "One message after heard, {:raised, the unmapped addresses above 0, :faders, those
-   that ever sent a value between 0 and 1}: [heard' events]. A rise from 0 presses, and
-   so does a non-fader's every 1; any other value above 0 is a control change by :path."
-  [{:keys [raised faders] :as heard} {address :path :as msg} address-mappings]
-  (let [[{:keys [value] :as event} & more :as evts] (osc-msg->events msg address-mappings)]
+  "One message after heard: [heard' events]. An address that ever sent a value above 0 but
+   1 is a fader (its events say :fader?): unmapped, it presses only on a rise from 0, a
+   button on every 1. After a value above 1, an address's integer 1 is 1/127."
+  [heard {address :path :as msg} address-mappings]
+  (let [heard' (hear heard msg)
+        [event & more :as evts] (osc-msg->events (in-range heard' msg) address-mappings)
+        fader? (contains? (:faders heard') address)]
     (cond
       (nil? event) [heard evts]
-      (or (contains? address-mappings address) more (input-events/trigger-release? event)) [(update heard :raised disj address) evts]
-      :else (let [fader? (or (< value 1.0) (contains? faders address))]
-              [(cond-> (update heard :raised conj address)
-                 fader? (update :faders conj address))
-               (if (and fader? (contains? raised address)) [(value-only event)] evts)]))))
+      (not fader?) [heard' evts]
+      (and (contains? (:raised heard) address) (not (contains? address-mappings address))
+           (not more) (input-events/trigger? event)) [heard' [(value-only event)]]
+      :else [heard' (mapv #(assoc % :fader? true) evts)])))
 
 (defn create-osc-handler
   "A server's handler of raw OSC messages, which remembers what it heard (step):

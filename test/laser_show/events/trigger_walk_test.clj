@@ -3,7 +3,7 @@
    I-1 a held cell or show has a key, a click or a vibe voice holding it; I-2 no activation outlives its
    source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds; I-4 an unbound input changes only
    :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
-   on each rise from 0 and, until it sends a value between 0 and 1, on each 1; never else. TRIGGER_FUZZ_SEED(S)."
+   on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -264,12 +264,12 @@
         value (first args)
         presses? (or (nil? value)
                      (and (pos? value) (not (pos? (get levels path 0.0))))
-                     (and (>= value 1.0) (not (contains? faders path))))]
+                     (and (== value 1) (not (contains? faders path))))]
     (if (and (:enabled? osc-state) (:server-running? osc-state) (= c-osc-port (:listening-port osc-state)))
       (do (vreset! !state osc-state)
           (handler msg)
           (cond-> (assoc-in world [:osc :levels path] (or value 0.0))
-            (and value (< 0.0 value 1.0)) (update-in [:osc :faders] conj path)
+            (and value (pos? value) (not (== value 1))) (update-in [:osc :faders] conj path)
             (and presses? (not (contains? (:address-mappings osc-state) path))) (update :due conj path)))
       world)))
 
@@ -367,7 +367,7 @@
         down? (pos? value)
         world (assoc-in world [:controls :fader :down?] down?)]
     (cond
-      down? (assoc-in (c-flush (c-osc world (input-fixtures/osc-msg (:id key) (float value)))) [:controls :fader :lost?] false)
+      down? (assoc-in (c-flush (c-osc world (input-fixtures/osc-msg (:id key) (if (int? value) (int value) (float value))))) [:controls :fader :lost?] false)
       lose? (assoc-in world [:controls :fader :lost?] true)
       :else (let [world (c-flush (c-osc world (input-fixtures/osc-msg (:id key) (float value))))]
               (assoc-in world [:controls :fader :lost?] (not (c-released? world key)))))))
@@ -650,14 +650,18 @@
          ", which plays " (pr-str there))))
 
 (defn- c-check-osc-presses
-  [before {:keys [trace due]}]
+  [before {:keys [trace due osc]}]
   (let [pressed (keep (fn [{:keys [event]}]
                         (let [{:keys [source id] :as input} (:input-event event)]
                           (when (and (= :trigger/input (:event/type event)) (= :osc source) (input-events/trigger? input))
                             id)))
                       trace)
         learning? (some? (get-in before [:ui :input-learn :active]))]
-    (concat (for [id pressed :when (not (contains? due id))]
+    (concat (for [{:keys [event]} trace
+                  :let [{:keys [source path]} (:input-event event)]
+                  :when (and (= :input/learn-captured (:event/type event)) (= :osc source) (contains? (:faders osc) path))]
+              (str "I-6: the fader " (pr-str path) " was learned as a press"))
+            (for [id pressed :when (not (contains? due id))]
               (str "I-6: " (pr-str id) " pressed with no rise from 0, nor a button's 1"))
             (for [id due :when (not (or learning? (some #{id} pressed)))]
               (str "I-6: " (pr-str id) " rose from 0, or sent a button's 1, and didn't press")))))
@@ -716,7 +720,12 @@
                              (< (.nextInt rng 10) 3))
                         (assoc :next {:kind :control :id id :quick? true})))
           (< r 450) {:kind :control :id (if (seq down) (c-one-of rng down) (c-one-of rng c-control-ids)) :edge :press}
-          (< r 500) {:kind :fader :value (if (< (.nextInt rng 10) 4) 0.0 (/ (inc (.nextInt rng 100)) 100.0))
+          (< r 500) {:kind :fader :value (case (.nextInt rng 10)
+                                                  (0 1 2 3) 0.0
+                                                  (4 5 6) (/ (inc (.nextInt rng 100)) 100.0)
+                                                  7 (inc (.nextInt rng 3))
+                                                  8 (inc (.nextInt rng 200))
+                                                  (double (inc (.nextInt rng 100))))
                      :lose? (< (.nextInt rng 10) 2)}
           (< r 530) {:kind :cc :what (c-one-of rng [:midi :osc :axis]) :value (/ (.nextInt rng 101) 100.0)}
           (< r 640) {:kind :tick :ticks (inc (.nextInt rng 60))}
