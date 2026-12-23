@@ -23,7 +23,7 @@
    effect) with the effect's :id is how each edit finds it; :dialog-data, the editor's UI
    state (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
   [{:keys [domain entity-key effect-path item-path owner-id
-           effect effect-def dialog-data current-phase size]}]
+           effect effect-def dialog-data size]}]
   (let [dims (sizing/dims size)
         full-effect-path (compute-full-effect-path domain item-path effect-path)
 
@@ -85,7 +85,6 @@
                            :keyframe-modulator keyframe-mod
                            :selected-idx selected-kf-idx
                            :effect-keys base-event-params
-                           :current-phase current-phase
                            :effect-def effect-def
                            :size size})
         header (when (:titles? dims)
