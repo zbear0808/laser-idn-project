@@ -43,7 +43,7 @@
       (learn/retire!)
       (run! router/dispatch! discrete)
       (is (= 4 (count @sent)) "not learning: each goes to the trigger map")
-      (is (= {:event/type :trigger/input :input-event (first discrete) :time 1000} (first @sent)))
+      (is (= {:event/type :trigger/input :input-event (first discrete)} (first @sent)))
       (learning! :press)
       (run! router/dispatch! discrete)
       (is (= [:note-off :trigger-release] (mapv (comp :type :input-event) (drop 4 @sent)))

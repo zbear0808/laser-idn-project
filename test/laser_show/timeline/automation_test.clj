@@ -263,6 +263,19 @@
     (is (= "Delete Automation" (model/op-label {:op :set-envelope :edit :replace :points []})))
     (is (= "Edit Automation" (model/op-label {:op :set-automation-points :edit :replace :points [[0.0 0.5]]})))))
 
+(deftest crossed-points-test
+  (let [crossed (fn [span db window] (filterv #(#'automation/crossed? [% 0.5] span db window) (range 0.0 8.5 0.5)))]
+    (doseq [[span db window expected why]
+            [[[2.0 4.0] 3.0 [0.0 8.0] [4.5 5.0 5.5 6.0 6.5] "later: what it passed over and what it landed on, not its ends"]
+             [[2.0 4.0] 1.0 [0.0 8.0] [3.5 4.0 4.5] "later by less than its length"]
+             [[4.0 6.0] -3.0 [0.0 8.0] [1.5 2.0 2.5 3.0 3.5] "earlier"]
+             [[4.0 6.0] -1.0 [0.0 8.0] [3.5 4.0 4.5] "earlier by less than its length"]
+             [[2.0 2.0] 3.0 [0.0 8.0] [2.5 3.0 3.5 4.0 4.5] "one point: between where it was and where it is"]
+             [[2.0 2.0] 0.0 [0.0 8.0] [] "one point, in value only"]
+             [[2.0 4.0] 3.0 [0.0 5.0] [4.5 5.0] "none outside the window"]
+             [[4.0 6.0] -3.0 [2.0 8.0] [2.0 2.5 3.0 3.5] "none before it"]]]
+      (is (= expected (crossed span db window)) why))))
+
 (deftest move-span-edit-test
   (let [move (fn [o] (automation/edit-points env-pts (assoc o :edit :move-span) [0.0 8.0]))]
     (testing "a segment, a time selection and selected points, moved in value"

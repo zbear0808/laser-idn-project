@@ -387,7 +387,7 @@
         skip? (or (:history/skip? event)
                   (:history/skip? effects)
                   (some? (:source-trigger event)))
-        coalesce-key (or (:history/coalesce-key event) (:history/coalesce-key effects))
+        coalesce-key (or (:history/coalesce-key effects) (:history/coalesce-key event))
         description (or (:history/description effects) (:history/description event))
         recording (:history/recording effects)
         recording-write (:history/recording-write effects)

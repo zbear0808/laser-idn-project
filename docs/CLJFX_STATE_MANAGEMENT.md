@@ -90,7 +90,7 @@ Nothing on the event thread may block waiting for an event it dispatched: that e
 | Key | On | Does |
 |---|---|---|
 | `:history/skip?` | event or effects | never push a snapshot |
-| `:history/coalesce-key` | event or effects | merge a burst into one step |
+| `:history/coalesce-key` | event or effects (the effects win) | merge a burst into one step |
 | `:history/description` | event or effects | the undo label |
 | `:history/backfill` | effects | `(fn [document] document)` for content that isn't a user edit, applied to every snapshot and the saved baseline, so it is never undone or unsaved |
 | `:history/recording` | effects | `{:session id :moves #{[effect-id key]}}`: a hand move a recording session records; its step is tagged so the pass's write folds it in, and an Undo of it drops those moves from the pass |

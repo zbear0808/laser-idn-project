@@ -2,13 +2,26 @@
   "Every input event goes to each registered handler, and first to the one
    learn slot's listener (input.learn fills it). While an attempt binds a
    control, a press reaches the handlers marked :learn-only?, so the old
-   binding doesn't play."
+   binding doesn't play. A handler that throws is logged at most every 5 s."
   (:require [clojure.tools.logging :as log]
             [laser-show.input.events :as input-events]))
 
 (defonce !router-state
   (atom {:global-handlers {}
          :learn-listener nil}))
+
+(def ^:private failure-log-ns
+  (* 5 1000000000))
+
+(defonce ^:private !logged-at (atom {}))
+
+(defn- log-failure!
+  [handler-id e]
+  (let [now (System/nanoTime)
+        due? #(let [at (get % handler-id)] (or (nil? at) (<= failure-log-ns (- now (long at)))))
+        [before _] (swap-vals! !logged-at #(if (due? %) (assoc % handler-id now) %))]
+    (when (due? before)
+      (log/error e (str "Input handler " handler-id " failed")))))
 
 (defn register-global-handler!
   "Registers a handler that receives every event.
@@ -50,7 +63,7 @@
     (do (try
           (offer event)
           (catch Exception e
-            (log/error "Error in the learn listener:" (.getMessage e))))
+            (log-failure! ::learn-listener e)))
         (cond-> event
           (and binding? (or (input-events/note-on? event) (input-events/trigger? event)))
           (assoc :learn-only? true)))
@@ -64,9 +77,9 @@
   (when event
     (let [state @!router-state
           routed (offered state event)]
-      (doseq [[_id handler-fn] (:global-handlers state)]
+      (doseq [[handler-id handler-fn] (:global-handlers state)]
         (try
           (handler-fn routed)
           (catch Exception e
-            (log/error "Error in global handler:" (.getMessage e)))))))
+            (log-failure! handler-id e))))))
   event)

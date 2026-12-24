@@ -97,7 +97,7 @@ clj -M:win:repl
 ### VS Code with Calva
 
 1. Ctrl+Shift+P → "Calva: Start a Project REPL and Connect (Jack-In)"
-2. With this repo's configuration, Calva should automatically choose "deps.edn" and select the right aliases
+2. With this repo's configuration, Calva chooses "deps.edn" and asks for the aliases: your platform's (`win`, `mac`, `mac-arm` or `linux`), `dev`, `laser-show` and `repl`
 
 ### Test Laser Show in REPL
 
@@ -125,7 +125,7 @@ clj -M:win:test
 clj -M:win:test -n laser-show.events.grid-handlers-test
 ```
 
-See the Testing section of [README.md](README.md) for UI, integration and timing tests.
+See the Testing section of [README.md](README.md) for UI and timing tests.
 
 ### Building Uber JARs
 

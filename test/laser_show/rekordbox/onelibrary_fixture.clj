@@ -140,8 +140,8 @@
 (defn build!
   "Write <stick>/PIONEER/rekordbox/exportLibrary.db and return stick. opts:
    :key (default the published one), :leave-wal? (rows only in the -wal, as
-   on a stick pulled before a checkpoint)."
-  [^File stick & {:keys [key leave-wal?] :or {key rekordbox-key}}]
+   on a stick pulled before a checkpoint), :edits (SQL run after the rows go in)."
+  [^File stick & {:keys [key leave-wal? edits] :or {key rekordbox-key}}]
   (let [staging (test-files/temp-dir! "onelibrary-build")
         target (File. stick "PIONEER/rekordbox")
         db (File. staging "exportLibrary.db")
@@ -151,6 +151,7 @@
         (exec! conn "PRAGMA journal_mode=WAL")
         (when leave-wal? (exec! conn "PRAGMA wal_autocheckpoint=0"))
         (fill! conn)
+        (run! #(exec! conn %) edits)
         (when leave-wal? (copy-files! staging target names)))
       (when-not leave-wal? (copy-files! staging target names))
       stick

@@ -5,24 +5,11 @@
    carry a :request-id and only the latest's answer counts. :timecode/sync
    (at start) opens the saved line when LTC is the source."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.events.helpers :as h]
             [laser-show.input.status :as status]
             [laser-show.input.timecode-hub :as timecode-hub]))
 
 (defn- config [state] (get-in state [:config :timecode]))
-
-(defn- request
-  [state kind]
-  (let [id (random-uuid)]
-    [(assoc-in state [:backend :input :ltc :requests kind] id) id]))
-
-(defn- latest?
-  [state kind {:keys [request-id]}]
-  (and (some? request-id)
-       (= request-id (get-in state [:backend :input :ltc :requests kind]))))
-
-(defn- answered
-  [state kind]
-  (update-in state [:backend :input :ltc :requests] dissoc kind))
 
 (defn- channel? [c] (= c (status/ltc-channel c)))
 
@@ -33,14 +20,14 @@
 (defn- line-effects
   [state]
   (let [line (when (= :ltc (:source (config state))) (saved-line state))
-        [state id] (request state :line)]
+        [state id] (h/input-request state :ltc :line)]
     (if line
       {:state state :input/ltc-open (assoc line :request-id id)}
       {:state state :input/ltc-close {:request-id id}})))
 
 (defn- list-request
   [state]
-  (let [[state id] (request state :list)]
+  (let [[state id] (h/input-request state :ltc :list)]
     {:state state :input/ltc-list {:request-id id}}))
 
 (defn- handle-set-source
@@ -70,15 +57,15 @@
 
 (defn- handle-ltc-listed
   [{:keys [state devices] :as event}]
-  (if (latest? state :list event)
-    {:state (-> state (answered :list) (assoc-in [:backend :input :ltc :devices] (vec devices)))}
+  (if (h/latest-request? state :ltc :list event)
+    {:state (-> state (h/answered-request :ltc :list) (assoc-in [:backend :input :ltc :devices] (vec devices)))}
     {}))
 
 (defn- handle-ltc-opened
   [{:keys [state device channel error] :as event}]
-  (if (latest? state :line event)
+  (if (h/latest-request? state :ltc :line event)
     {:state (-> state
-                (answered :line)
+                (h/answered-request :ltc :line)
                 (update-in [:backend :input :ltc] assoc
                            :open (when device {:device device :channel channel})
                            :error error))}
@@ -86,8 +73,8 @@
 
 (defn- handle-ltc-closed
   [{:keys [state] :as event}]
-  (if (latest? state :line event)
-    {:state (-> state (answered :line) (update-in [:backend :input :ltc] assoc :open nil :error nil))}
+  (if (h/latest-request? state :ltc :line event)
+    {:state (-> state (h/answered-request :ltc :line) (update-in [:backend :input :ltc] assoc :open nil :error nil))}
     {}))
 
 (defn handle
