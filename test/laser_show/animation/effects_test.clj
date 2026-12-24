@@ -414,23 +414,27 @@
 
 (deftest chain-without-errors-is-unchanged-test
   (with-test-effects
-    (let [frame (make-test-frame [-0.8 -0.3 0.0 0.4 0.9])
-          chain {:effects [{:id :e1 :effect-id :set-hue :enabled? true
-                            :params {:hue {:type :pos-x :min 0.0 :max 360.0}}}
-                           {:type :group :id "g" :enabled? true
-                            :items [{:id :e2 :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}
-                                    {:id :e3 :effect-id :test-fails-per-point :enabled? false :params {}}]}
-                           {:id :e4 :effect-id :test-shift-x :enabled? true :params {}}
-                           {:id :e5 :effect-id :test-halve-red :enabled? true :params {}}]}
-          timing-ctx {:time-ms 250 :bpm 120.0}
-          composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
-                                    (fn [& _] (throw (ex-info "the single pass fell back" {})))}
-                     #(points/run-chain frame chain timing-ctx))
-          one-by-one (with-redefs-fn {#'effects/chain-stages
-                                      (fn [& _] (throw (ex-info "the composed pass fails" {})))}
-                       #(points/run-chain frame chain timing-ctx))]
-      (is (= composed one-by-one)
-          "applying the effects one at a time gives the same frame"))))
+    (doseq [[label frame effects]
+            [["kernels" (make-test-frame [-0.8 -0.3 0.0 0.4 0.9])
+              [{:id :e1 :effect-id :set-hue :enabled? true
+                :params {:hue {:type :pos-x :min 0.0 :max 360.0}}}
+               {:type :group :id "g" :enabled? true
+                :items [{:id :e2 :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}
+                        {:id :e3 :effect-id :test-fails-per-point :enabled? false :params {}}]}
+               {:id :e4 :effect-id :test-shift-x :enabled? true :params {}}
+               {:id :e5 :effect-id :test-halve-red :enabled? true :params {}}]]
+             ["Decimate, which drops points, between two" (mapv (fn [i] [(Math/cos i) (Math/sin i) 1.0 1.0 1.0]) (range 0.0 6.28 0.0628))
+              [(instance :test-halve-red) (assoc (instance :decimate) :params {:kpps 1 :fps 60}) (instance :test-shift-x)]]]]
+      (let [chain {:effects effects}
+            timing-ctx {:time-ms 250 :bpm 120.0}
+            composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
+                                      (fn [& _] (throw (ex-info "the single pass fell back" {})))}
+                       #(points/run-chain frame chain timing-ctx))
+            one-by-one (with-redefs-fn {#'effects/chain-stages
+                                        (fn [& _] (throw (ex-info "the composed pass fails" {})))}
+                         #(points/run-chain frame chain timing-ctx))]
+        (is (= composed one-by-one)
+            (str label ": applying the effects one at a time gives the same frame"))))))
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
 
