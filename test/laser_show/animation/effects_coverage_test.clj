@@ -60,7 +60,7 @@
                           vs (cond-> [min max mid]
                                (= type :int) (->> (map long)))]
                       (remove #(== (double %) (double default)) vs)))
-    (:bool :boolean) [(not default)]
+    :boolean [(not default)]
     :choice (remove #{default} choices)
     :curve-points [[[0.0 0.0] [0.5 0.2] [1.0 1.0]]]
     :mesh [(assoc-in default [:points 4] [0.2 0.1])]

@@ -37,7 +37,7 @@
   :reads-time? false
   :name "Blackout"
   :category :intensity
-  :parameters [{:key :enabled :label "Enabled" :type :bool :default false}]
+  :parameters [{:key :enabled :label "Enabled" :type :boolean :default false}]
   :touches :rgb-write
   :point-kernel blackout-kernel})
 
