@@ -12,8 +12,8 @@
   {:fx/type :v-box
    :spacing 2
    :padding {:top 8 :left 10 :right 10 :bottom 4}
-   :children [{:fx/type :label :text title :style-class "tl-section-label"}
-              {:fx/type :label :id id :style-class "tl-hint" :wrap-text true :text hint}]})
+   :children [{:fx/type :label :text title :style-class "section-title"}
+              {:fx/type :label :id id :style-class "hint" :wrap-text true :text hint}]})
 
 (defn browser
   "Props: :show-id :preset-tab :effect-tab :cursor-label :insert-track-id

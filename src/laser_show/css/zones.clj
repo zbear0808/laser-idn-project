@@ -22,12 +22,17 @@
         :-fx-text-fill blue
         :-fx-cursor "hand"
         :-fx-mark-color "transparent"}
-       ".target-chip .label"
+       ".target-chip:hover"
+       {:-fx-background-color (str blue "66")}
+       ".target-chip:pressed"
+       {:-fx-background-color (str blue "66")}
+       ".menu-button.target-chip > .label"
        {:-fx-text-fill "inherit"}
-       ".target-chip .arrow-button"
+       ".menu-button.target-chip > .arrow-button"
        {:-fx-padding 0}
-       ".target-chip .arrow"
-       {:-fx-padding 0}
+       ".menu-button.target-chip > .arrow-button > .arrow"
+       {:-fx-padding 0
+        :-fx-background-color "transparent"}
        ".target-chip.target-chip-compact"
        {:-fx-font-size 10}
        ".target-chip.target-chip-inherited"
@@ -83,10 +88,10 @@
        {:-fx-text-fill blue}
        ".grid-column-header.grid-column-header-one"
        {:-fx-border-color ["transparent" "transparent" accent-success "transparent"]}
-       ".grid-column-header .arrow-button"
+       ".menu-button.grid-column-header > .arrow-button"
        {:-fx-padding 0
         :-fx-background-color "transparent"}
-       ".grid-column-header .arrow"
+       ".menu-button.grid-column-header > .arrow-button > .arrow"
        {:-fx-padding 0
         :-fx-background-color "transparent"}
 
@@ -100,9 +105,6 @@
         :-fx-padding [1 2 1 8]}
        ".reroute-arrow"
        {:-fx-text-fill text-secondary}
-       ".zone-hint"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 11}
        ".zone-now"
        {:-fx-text-fill text-primary
         :-fx-font-weight "bold"}
@@ -128,8 +130,8 @@
         :-fx-font-weight "bold"}
        ".step-pad"
        {:-fx-background-color bg-interactive
-        :-fx-background-radius 8
-        :-fx-border-radius 8
+        :-fx-background-radius 4
+        :-fx-border-radius 4
         :-fx-border-color border
         :-fx-border-width 1
         :-fx-text-fill text-primary
@@ -182,17 +184,4 @@
        {:-fx-text-fill text-secondary
         :-fx-font-weight "bold"}
        ".step-playhead"
-       {:-fx-background-color "transparent"}
-       ".button.step-grid-button"
-       {:-fx-background-color bg-interactive
-        :-fx-text-fill text-primary
-        :-fx-padding [3 9 3 9]
-        :-fx-font-size 11
-        :-fx-background-radius 4
-        :-fx-cursor "hand"}
-       ".button.step-grid-button:hover"
-       {:-fx-background-color (colors/with-alpha blue 0.35)}
-       ".button.step-grid-button.step-grid-button-selected"
-       {:-fx-background-color (colors/with-alpha blue 0.6)}
-       ".button.step-grid-button:disabled"
-       {:-fx-opacity 0.45}})))
+       {:-fx-background-color "transparent"}})))

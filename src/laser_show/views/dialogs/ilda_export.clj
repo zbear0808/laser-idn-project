@@ -80,14 +80,14 @@
                    :id "ilda-export-cancel"
                    :text "Cancel"
                    :cancel-button true
-                   :style-class ["button-secondary"]
+                   :style-class ["button"]
                    :on-action {:event/type :ui/close-dialog :dialog-id :ilda-export}}
                   {:fx/type :button
                    :id "ilda-export-save"
                    :text "Export…"
                    :default-button true
                    :disable (nil? projector)
-                   :style-class ["button-primary"]
+                   :style-class ["button" "primary"]
                    :on-action {:event/type :ilda/export-save}}]}]}))
 
 (defn ilda-export-dialog

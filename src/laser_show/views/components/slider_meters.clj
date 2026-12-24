@@ -68,6 +68,7 @@
             :focus-traversable false
             :pick-on-bounds true
             :min-width 120
+            :min-height :use-pref-size
             :pref-width 120
             :max-width Double/MAX_VALUE
             :content-display :graphic-only
