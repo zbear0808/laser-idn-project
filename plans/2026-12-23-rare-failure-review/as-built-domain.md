@@ -30,7 +30,7 @@
 
 ## Tests run
 
-- 21 namespaces together at the end: every `events/` namespace this lane changed, plus `refs`, `engine`, `engine-fuzz`, `history`, `state.grid`, `history-handlers`, `grid-addressing`, `trigger-walk`, `comments` and `or-defaults`. 566 tests, 4,903 assertions, 0 failures. The walks ran on their default seeds.
+- 23 namespaces together at the end: every `events/` namespace this lane changed, plus `refs`, `engine`, `engine-fuzz`, `history`, `state.grid`, `history-handlers`, `grid-addressing`, `trigger-walk`, `comments` and `or-defaults`. 566 tests, 4,903 assertions, 0 failures. The walks ran on their default seeds.
 - kondo on `src test scripts` at warning level: 0. `scripts/check-trailers rare-failure-review/review HEAD`: no error; its one warning is about `docs/OUTPUT_DRIVERS.md`, not this lane.
 - Not run: UI tests (no view or subscription changed) and the reflection check (`vibes/` isn't a hinted directory).
 
