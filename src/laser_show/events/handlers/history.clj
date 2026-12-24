@@ -372,6 +372,13 @@
                 after-id (assoc :arm {:gesture-id after-id
                                       :delay-ms (max 0 (- (history/transaction-deadline after) now))}))))))
 
+(defn- follow-selection
+  [state new-state]
+  (let [followed (history/follow-selected-keyframes state new-state)]
+    (if (identical? followed (:history new-state))
+      new-state
+      (assoc new-state :history followed))))
+
 (defn- record
   [event state effects now]
   (let [type (:event/type event)
@@ -398,7 +405,7 @@
           (history/document-roots-identical? state new-state)
           (not (history/undoable-changed? (history/extract-document-state state)
                                           (history/extract-document-state new-state))))
-      effects
+      (assoc effects :state (follow-selection state new-state))
 
       recording-write
       (assoc effects :state (assoc new-state :history (history/recording-step (:history new-state)

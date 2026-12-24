@@ -111,8 +111,9 @@
   (let [frames #(mapv (fn [kf] (select-keys (:params kf) [:red :green :blue])) (get-in (effect) [:keyframe-modulator :keyframes]))]
     (open-set-color! {:id (random-uuid) :effect-id :set-color :enabled? true :params white
                       :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
-                                           :selected-keyframe 1
                                            :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}})
+    (fixtures/select-keyframe! (:id (effect)) 1)
+    (is (ui/wait-for! #(= "Selected: Keyframe 2 @ 100%" (ui/node-text ".keyframe-panel-actions .label-secondary"))))
     (ui/on-fx-thread #(ui/pick-color! (picker) Color/LIME))
     (is (ui/wait-for! #(and (= [white {:red 0.0 :green 1.0 :blue 0.0}] (frames)) (= Color/LIME (shown (picker)))))
         "the selected keyframe's colour")
@@ -129,7 +130,7 @@
 (deftest pick-queued-behind-a-reorder-colours-its-own-effect-test
   (doseq [[what keyframes] [["the effect's own colour" nil]
                             ["the selected keyframe's" {:enabled? true :driver :time :period 4.0 :time-unit :beats
-                                                        :loop-mode :loop :selected-keyframe 1
+                                                        :loop-mode :loop
                                                         :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}]]]
     (testing what
       (let [a (random-uuid)
@@ -145,6 +146,9 @@
                                   (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
         (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
         (ui/wait-for! #(some? (picker)))
+        (when keyframes
+          (fixtures/select-keyframe! a 1)
+          (is (ui/wait-for! #(= "Selected: Keyframe 2 @ 100%" (ui/node-text ".keyframe-panel-actions .label-secondary")))))
         (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 0 0)
                                                  :items [(set-color b) (set-color a)]})
                               (ui/pick-color! (picker) Color/RED)))

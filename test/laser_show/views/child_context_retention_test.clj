@@ -127,7 +127,7 @@
 (defn- keyframed-hue
   [id]
   {:id id :type :effect :effect-id :set-hue :enabled? true :params {:hue 0.0}
-   :keyframe-modulator {:enabled? true :driver :time :period 4.0 :selected-keyframe 0
+   :keyframe-modulator {:enabled? true :driver :time :period 4.0
                         :keyframes [{:position 0.0 :params {:hue 0.0}}
                                     {:position 1.0 :params {:hue 180.0}}]}})
 
