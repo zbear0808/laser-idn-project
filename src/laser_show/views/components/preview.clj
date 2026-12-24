@@ -288,7 +288,8 @@
 (defn- popup-header [text]
   {:fx/type :label
    :text text
-   :style-class ["label" "section-title"] :padding {:top 4 :right 8 :bottom 2 :left 8}})
+   :style-class ["label" "section-title"]
+   :padding {:top 4 :right 8 :bottom 2 :left 8}})
 
 (defn- zone-selector-popup
   [{:keys [fx/context cell-index]}]

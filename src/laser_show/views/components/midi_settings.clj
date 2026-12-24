@@ -95,7 +95,8 @@
                                rows
                                [{:fx/type :label
                                  :text "No MIDI devices found. Click 'Refresh' to scan."
-                                 :style-class ["label" "hint"] :padding 8}])}]}
+                                 :style-class ["label" "hint"]
+                                 :padding 8}])}]}
       
       {:fx/type :v-box
        :spacing 4

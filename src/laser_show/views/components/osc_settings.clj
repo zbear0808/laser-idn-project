@@ -143,4 +143,5 @@
                                                (sort-by first address-mappings))
                                          [{:fx/type :label
                                            :text "No mappings configured.\nClick 'Load Defaults' for TouchOSC-style mappings."
-                                           :style-class ["label" "hint"] :padding 8}])}}]}])))
+                                           :style-class ["label" "hint"]
+                                           :padding 8}])}}]}])))

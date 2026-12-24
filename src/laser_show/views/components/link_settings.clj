@@ -77,7 +77,8 @@
                 (when description
                   {:fx/type :label
                    :text description
-                   :style-class ["label" "hint"] :padding {:left 24}})])})
+                   :style-class ["label" "hint"]
+                   :padding {:left 24}})])})
 
 (defn- latency-input
   [{:keys [latency-ms disabled?]}]
@@ -168,4 +169,5 @@
                   
                   {:fx/type :label
                    :text "Positive values = packets arrive late, negative = early: the aligned beats run that far ahead of Link"
-                   :style-class ["label" "hint"] :padding {:left 8}}]}])))
+                   :style-class ["label" "hint"]
+                   :padding {:left 8}}]}])))
