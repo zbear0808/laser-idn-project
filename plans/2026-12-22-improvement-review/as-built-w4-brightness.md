@@ -57,6 +57,7 @@ In this worktree's `debug-output/` (gitignored), from `sheets.clj` there; `-befo
 - Two lit Masters still dim twice, as before. **Add master intensity** won't make a second; copying the cell does.
 - A calibration effect that brightens still runs after fader 1, in the engine.
 - A cell in the live FX set that mixes a Master with other effects still reaches a show playing its own look whole, as before; only its order changed.
+- A live Threshold cell now sees the picture before the dims, so a level it used to cut to black can go out dimmed (Master 0.8, curve 0.2, Threshold 0.3: 0 before, 0.16 now). Never above live × recorded (`review-wave4-r1-behaviour.md` F4).
 
 ## Requests for other lanes (not this lane's files)
 - `views/tabs/effects.clj:27` and `test/laser_show/views/grid_desc_test.clj:25,27`: "A cell with only the Master runs last and dims the others." becomes "The Master runs last and dims the others, whatever cell it is in."
