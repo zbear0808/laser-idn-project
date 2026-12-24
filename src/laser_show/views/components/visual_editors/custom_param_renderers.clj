@@ -548,9 +548,10 @@
       (hint-line dims hint "visual-editor-hint")])))
 
 (defn rgb-curves-visual-editor
-  "RGB curves' editor with R/G/B tabs, :active-channel's (:r, :g or :b) open."
-  [{:keys [current-params event-template active-channel size]}]
-  (let [r-points (get current-params :r-curve-points curves/identity-points)
+  "RGB curves' editor with R/G/B tabs; :ui-mode holds the one that is open."
+  [{:keys [current-params event-template ui-mode size]}]
+  (let [active-channel (:active-curve-channel ui-mode :r)
+        r-points (get current-params :r-curve-points curves/identity-points)
         g-points (get current-params :g-curve-points curves/identity-points)
         b-points (get current-params :b-curve-points curves/identity-points)
 

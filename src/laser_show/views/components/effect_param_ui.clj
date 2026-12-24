@@ -55,7 +55,7 @@
       {:fx/type custom-renderers/rgb-curves-visual-editor
        :current-params current-params
        :event-template (assoc address :event/type :chain/update-curve-point)
-       :active-channel (:active-curve-channel ui-mode :r)
+       :ui-mode ui-mode
        :size size}
 
       :else
