@@ -5,6 +5,7 @@
    exports each example; (default-show!) then puts default-cues into the default show,
    beside its vibes and effects, and exports it. Dev only."
   (:require [clojure.java.io :as io]
+            [laser-show.animation.warp :as warp]
             [laser-show.default-show :as default-show]
             [laser-show.state.domains :as domains]
             [laser-show.state.examples :as examples]
@@ -64,9 +65,36 @@
    :abstracts-2
    {[3 3] "Twilight Ring" [3 4] "Colour Dots"}})
 
+(defn- bent-handles
+  [{:keys [amount squareness]}]
+  (into {}
+        (for [j (range warp/handle-size) i [1 2]
+              :let [x-key (warp/handle-key :x i j)
+                    y-key (warp/handle-key :y i j)
+                    x (warp/handle-identity x-key)
+                    off (- 1.0 (* x x))]
+              entry [[x-key (+ x (* 0.5 squareness x off))]
+                     [y-key (+ (warp/handle-identity y-key) (* amount off))]]]
+          entry)))
+
+(defn bend->warp
+  "The converter's Bend, {:amount :squareness} (y + amount·(1 - x²), x +
+   (squareness/2)·x·(1 - x²)), as the Warp that draws the same, its keyframes too; any
+   other effect as it is."
+  [effect]
+  (if (= :bend (:effect-id effect))
+    (cond-> (-> effect (assoc :effect-id :warp) (update :params bent-handles))
+      (:keyframe-modulator effect)
+      (update-in [:keyframe-modulator :keyframes] (partial mapv #(update % :params bent-handles))))
+    effect))
+
+(defn- without-bend
+  [cue]
+  (update cue :items (partial mapv (fn [item] (update item :effects (partial mapv bend->warp))))))
+
 (def bend-cues
   "The cues whose BEYOND Bend surface warp the converter once wrote as chords, {id [col row]}:
-   a new conversion of one replaces it only as one line with a Bend effect."
+   a new conversion of one replaces it only as one line with a Warp effect."
   {:sheets-1 [1 2] :classic-statics [0 4]})
 
 (def default-cues
@@ -80,11 +108,11 @@
    [0 3] [:sheets-1 [0 0]] [1 3] [:sheets-1 [4 0]] [2 3] [:sheets-1 [6 1]] [3 3] [:sheets-1 [0 2]]
    [4 3] [:sheets-1 [1 2]] [5 3] [:sheets-1 [4 2]] [6 3] [:sheets-1 [5 2]] [7 3] [:sheets-1 [2 4]]})
 
-(defn- one-bend-line?
+(defn- one-warp-line?
   [{:keys [items]}]
   (and (= 1 (count items))
        (= :horizontal-line (:preset-id (first items)))
-       (some #(= :bend (:effect-id %)) (:effects (first items)))
+       (some #(= :warp (:effect-id %)) (:effects (first items)))
        (not-any? #(= :corner-pin (:effect-id %)) (:effects (first items)))))
 
 (defn- cue-name
@@ -96,8 +124,8 @@
 (defn- named-cues
   [id cues current]
   (let [bend (bend-cues id)
-        named (into {} (for [[cell cue] cues]
-                         [cell (if (and (= cell bend) (not (one-bend-line? cue)))
+        named (into {} (for [[cell cue] (update-vals cues without-bend)]
+                         [cell (if (and (= cell bend) (not (one-warp-line? cue)))
                                  (get current cell)
                                  (-> cue
                                      (update :items (fn [items] (mapv #(dissoc % :target) items)))
