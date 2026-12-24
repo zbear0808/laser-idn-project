@@ -1,6 +1,6 @@
 # As built: the render lane
 
-Branch `rare-failure-review/render`, from `81e91e9e`. 17 commits before this note. Tests +298 / −1,237 lines, src +69 / −89 (`git diff --shortstat`). About 80 of the added test lines are the rig-shows and walk re-keys, not new checks.
+Branch `rare-failure-review/render`, from `81e91e9e`. 17 commits before this note. Tests +298 / −1,237 lines, src +69 / −89 (`git diff --shortstat`).
 
 **Two tests in the domain lane's files are red on this branch until their cut lands:** `grid-handlers-test/save-cue-to-project-test` and `timeline-handlers-test/reconcile-chase-sources-test`. Exact text under Requests.
 
@@ -34,7 +34,7 @@ No finding was left because of wave 4. No safety-stage file or test changed.
 - `cue-domains` still lists the grid for normalizing and loop fitting: not in R1's list, so left. It is dead for the same reason.
 - The rig-shows fixture `timeline.edn` held four timelines in the grid, which no report names. They moved to the show library under the same ids. `golden.edn`: only the four keys changed, every digest is as it was, so this is also the contact-sheet check that nothing draws otherwise. The fourth, "A plain cue with tracks", had no `:editor-type`; it is now "One track, three clips" with one.
 
-**The transport walk's re-key first weakened it.** With the grid follower simply made a show, the walk stayed green at its default seeds with the `:restart` check out of `install-chase` (the light case), and found it at 12 of 163 seeds. The old walk found it at 12 of 43. Two causes:
+**The transport walk's re-key first weakened it.** With the grid follower simply made a show, the walk stayed green at its default seeds with the `:restart` check out of `install-chase` (the light case). With only cause 1 below mended, 12 of 163 seeds found it. The old walk found it at 12 of 43. Two causes:
 1. A timecode show may not overlap another, so the follower's window moved from 3,604 s to 3,608 s.
 2. `:timeline/stop` does nothing to a chased show, so "let go of everything" (`:quiet`) let go of no follower. It now presses the show twice, as an operator would.
 
