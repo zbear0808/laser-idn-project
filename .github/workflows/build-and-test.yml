@@ -234,18 +234,6 @@ jobs:
         LASER_SHOW_TEST_TIME_SCALE: ${{ matrix.time_scale || 1 }}
       run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' --shard '${{ matrix.shard }}/${{ matrix.shards }}' -e '${{ matrix.skip }}' ${{ (matrix.only && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && format('-i ''{0}''', matrix.only) || '' }}
 
-    # The tests macOS skips (:flaky-mac), run on the nightly and manual runs
-    # only, in macOS's first shard, and never failing the job: the log says
-    # whether each passes there now, which is how a :flaky-mac tag can go
-    # (improvement review 06 Q4 step 3). Runs even when the UI tests failed.
-    - name: Report the :flaky-mac UI tests (non-gating)
-      if: ${{ !cancelled() && matrix.platform == 'mac-arm' && matrix.shard == 1 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-      continue-on-error: true
-      timeout-minutes: 10
-      env:
-        LASER_SHOW_TEST_TIME_SCALE: ${{ matrix.time_scale || 1 }}
-      run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' -i ':flaky-mac' --times-file test-results/test-times-flaky-mac.tsv
-
     # The add-on loader's tests (output drivers D3) on macOS and Windows too,
     # where jars get locked, paths have drive letters and folders have their
     # own hidden files; the rest of the unit suite runs on Ubuntu only (and

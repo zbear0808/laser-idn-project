@@ -5,7 +5,8 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.svg :as svg]
             [laser-show.animation.types :as t]
-            [laser-show.test-support.points :as points])
+            [laser-show.test-support.points :as points]
+            [laser-show.test-support.walk :as walk])
   (:import [java.io File]
            [java.nio.file Files]))
 
@@ -252,16 +253,13 @@
                (str "<polyline stroke='#00f' points='" x "," y " " (+ x 30) "," (- y 10) " " (- x 5) "," (+ y 50) "'/>"))))))
 
 (deftest budget-property-test
-  (let [seeds (if-let [n (System/getenv "SVG_FUZZ_SEEDS")]
-                (range 1 (inc (Long/parseLong n)))
-                [(if-let [s (System/getenv "SVG_FUZZ_SEED")] (Long/parseLong s) 20261215)])]
-    (doseq [seed seeds]
-      (let [rnd (java.util.Random. (long seed))]
-        (dotimes [i 4]
-          (let [data (svgt-random-doc rnd)
-                {:keys [frame notes]} (svgt-frame-of data)]
-            (is (svgt-well-made? frame) (str "SVG_FUZZ_SEED=" seed " doc " i))
-            (is (every? #(pos? (long (:count %))) notes) (str "SVG_FUZZ_SEED=" seed " doc " i))))))))
+  (doseq [seed (walk/seeds "SVG_FUZZ" [20261215])]
+    (let [rnd (java.util.Random. (long seed))]
+      (dotimes [i 4]
+        (let [data (svgt-random-doc rnd)
+              {:keys [frame notes]} (svgt-frame-of data)]
+          (is (svgt-well-made? frame) (str "SVG_FUZZ_SEED=" seed " doc " i))
+          (is (every? #(pos? (long (:count %))) notes) (str "SVG_FUZZ_SEED=" seed " doc " i)))))))
 
 (deftest many-small-shapes-are-left-out-test
   (let [rnd (java.util.Random. 3)
