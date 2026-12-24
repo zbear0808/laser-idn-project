@@ -250,7 +250,7 @@
     {:fx/type :label
      :id "output-held-chip"
      :text (str chip)
-     :style-class "output-held-chip"
+     :style-class ["label" "chip" "warning"]
      :tooltip {:fx/type :tooltip :text (str tooltip)}
      :visible shown?
      :managed shown?}))
@@ -260,7 +260,7 @@
   (let [lows (fx/sub-ctx context projector-subs/low-fps-projectors)
         text (load-warning/low-fps-text lows)]
     (text/optional-label text {:id "low-fps-chip"
-                               :style-class "low-fps-chip"
+                               :style-class ["label" "chip" "warning"]
                                :tooltip {:fx/type :tooltip :text (load-warning/low-fps-tooltip lows)}
                                :on-mouse-clicked {:event/type :ui/reveal-projector :projector-id (:id (first lows))}})))
 

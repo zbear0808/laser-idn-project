@@ -85,5 +85,5 @@
                                           :id "rig-report-link"
                                           :text (str "What doesn't fit (" warnings ")")
                                           :min-width :use-pref-size
-                                          :style (str "-fx-text-fill: " (css/orange) ";")
+                                          :style-class ["hyperlink" "text-warning"]
                                           :on-action {:event/type :rig/open-report}}))})))

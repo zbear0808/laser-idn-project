@@ -9,7 +9,6 @@
             [laser-show.animation.safety :as safety]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
-            [laser-show.css.core :as css]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
@@ -173,6 +172,7 @@
    :id id
    :text (fmt value)
    :pref-width 56
+   :style-class ["text-input" "text-field" "compact"]
    :disable disable
    :on-commit (fn [typed]
                 (when-let [v (parse-coord typed)]
@@ -201,7 +201,8 @@
                  (conj {:fx/type :button
                         :id (str "safety-remove-blocked-" removable-index)
                         :text "✕"
-                        :style-class ["button"]
+                        :min-width :use-pref-size
+                        :style-class ["button" "quiet" "compact"]
                         :tooltip {:fx/type :tooltip :text "Remove this blocked area"}
                         :on-action {:event/type :projectors/remove-blocked-area
                                     :projector-id projector-id
@@ -256,7 +257,7 @@
      :children
      (filterv some?
               [{:fx/type :label :text "SAFETY ZONE"
-                :style "-fx-text-fill: #808080; -fx-font-size: 11; -fx-font-weight: bold;"}
+                :style-class ["label" "section-title"]}
                (when never-set?
                  {:fx/type :h-box
                   :spacing 8
@@ -266,7 +267,7 @@
                               :wrap-text true
                               :max-width 160
                               :min-height :use-pref-size
-                              :style (str "-fx-text-fill: " (css/orange) ";")}
+                              :style-class ["label" "text-warning"]}
                              {:fx/type :button
                               :id "safety-keep-whole-range"
                               :text "Keep the whole range"
@@ -276,7 +277,7 @@
                (when-not stored
                  {:fx/type :label :id "safety-unreadable"
                   :text "This safety zone can't be read, so the projector stays dark. Reset it to draw a new one."
-                  :wrap-text true :style "-fx-text-fill: #E57373;"})
+                  :wrap-text true :style-class ["label" "label-error"]})
                {:fx/type ci/interactive-canvas
                 :id "safety-canvas"
                 :width canvas-size
@@ -331,7 +332,7 @@
                                                  :projector-id projector-id}}
                                     (when full?
                                       {:fx/type :label :id "safety-full-note" :text "Up to 8 blocked areas"
-                                       :style-class ["label-hint"]})
+                                       :style-class ["hint"]})
                                     {:fx/type :button
                                      :id "safety-reset-button"
                                      :text "Reset"

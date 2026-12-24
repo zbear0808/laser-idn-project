@@ -22,12 +22,13 @@
         :-fx-text-fill blue
         :-fx-cursor "hand"
         :-fx-mark-color "transparent"}
-       ".target-chip .label"
+       ".menu-button.target-chip > .label"
        {:-fx-text-fill "inherit"}
-       ".target-chip .arrow-button"
+       ".menu-button.target-chip > .arrow-button"
        {:-fx-padding 0}
-       ".target-chip .arrow"
-       {:-fx-padding 0}
+       ".menu-button.target-chip > .arrow-button > .arrow"
+       {:-fx-padding 0
+        :-fx-background-color "transparent"}
        ".target-chip.target-chip-compact"
        {:-fx-font-size 10}
        ".target-chip.target-chip-inherited"
@@ -83,10 +84,10 @@
        {:-fx-text-fill blue}
        ".grid-column-header.grid-column-header-one"
        {:-fx-border-color ["transparent" "transparent" accent-success "transparent"]}
-       ".grid-column-header .arrow-button"
+       ".menu-button.grid-column-header > .arrow-button"
        {:-fx-padding 0
         :-fx-background-color "transparent"}
-       ".grid-column-header .arrow"
+       ".menu-button.grid-column-header > .arrow-button > .arrow"
        {:-fx-padding 0
         :-fx-background-color "transparent"}
 
@@ -100,9 +101,6 @@
         :-fx-padding [1 2 1 8]}
        ".reroute-arrow"
        {:-fx-text-fill text-secondary}
-       ".zone-hint"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 11}
        ".zone-now"
        {:-fx-text-fill text-primary
         :-fx-font-weight "bold"}

@@ -158,7 +158,7 @@
                    :style-class ["text-monospace"]}]]
     (editor-box
      dims (:translate-box-class dims)
-     (into [(hint-line dims hint "label-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -228,7 +228,7 @@
 
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint-text "visual-editor-hint")]
+     (into [(hint-line dims hint-text "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint-text
@@ -286,7 +286,7 @@
                 [(chip :inside "Keep inside") (chip :outside "Keep outside")])]
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -343,7 +343,7 @@
     (assoc
      (editor-box
       dims (:box-class dims)
-      [(hint-line dims hint "visual-editor-hint")
+      [(hint-line dims hint "hint")
        (with-hint dims hint
          {:fx/type spatial-canvas/spatial-canvas
           :fx/key fx-key
@@ -397,7 +397,7 @@
        [header
         params
         (when-not modulated?
-          (hint-line dims hint "visual-editor-hint"))
+          (hint-line dims hint "hint"))
         canvas
         (readout-row dims [readout])]))))
 
@@ -440,7 +440,7 @@
 
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -483,7 +483,7 @@
         readouts [(readout #'amount-text) (readout #'squareness-text)]]
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -546,7 +546,7 @@
          :on-add-point add-event
          :on-update-point update-event
          :on-remove-point remove-event})
-      (hint-line dims hint "visual-editor-hint")])))
+      (hint-line dims hint "hint")])))
 
 (defn rgb-curves-visual-editor
   "RGB curves' editor with R/G/B tabs; :dialog-data holds the effect's active channel
@@ -599,7 +599,7 @@
      [header
       params
       (when-not modulated?
-        (hint-line dims hint "visual-editor-hint"))
+        (hint-line dims hint "hint"))
       (with-hint dims hint
         {:fx/type hue-canvas/hue-canvas
          :fx/key fx-key
@@ -629,7 +629,7 @@
      dims (:box-class dims)
      [header
       (when-not modulated?
-        (hint-line dims hint "visual-editor-hint"))
+        (hint-line dims hint "hint"))
       (with-hint dims hint
         {:fx/type hue-shift-canvas/hue-shift-canvas
          :fx/key fx-key
@@ -693,6 +693,6 @@
                                                      :style-class ["text-monospace" "text-small"]}]}])}]
     (editor-box
      dims (:box-class dims)
-     [(hint-line dims hint "visual-editor-hint")
+     [(hint-line dims hint "hint")
       swatch-row
       (when-not (:readouts-beside? dims) picker)])))

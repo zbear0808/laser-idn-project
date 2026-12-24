@@ -8,7 +8,8 @@
 (def shows
   (css/register ::shows
     (let [{:keys [bg-base text-muted]} theme/base-colors
-          {:keys [text-primary text-secondary selection-bg accent-info accent-warning accent-success]} theme/semantic-colors]
+          {:keys [text-primary text-secondary bg-panel border-panel accent-info accent-warning accent-success]} theme/semantic-colors
+          {:keys [on-bg-hover]} theme/computed-colors]
       {".shows-header"
        {:-fx-background-color bg-base
         :-fx-padding [0 0 4 0]
@@ -25,16 +26,16 @@
        ".shows-table"
        {:-fx-background-color bg-base
         :-fx-control-inner-background bg-base
-        :-fx-control-inner-background-alt "#161616"
-        :-fx-table-cell-border-color "#262626"
-        :-fx-border-color "#262626"}
+        :-fx-control-inner-background-alt bg-panel
+        :-fx-table-cell-border-color border-panel
+        :-fx-border-color border-panel}
        ".shows-table .column-header-background"
-       {:-fx-background-color "#161616"}
+       {:-fx-background-color bg-panel}
        ".shows-table .column-header"
-       {:-fx-background-color "#161616"
-        :-fx-border-color ["transparent" "#262626" "#262626" "transparent"]}
+       {:-fx-background-color bg-panel
+        :-fx-border-color ["transparent" border-panel border-panel "transparent"]}
        ".shows-table .filler"
-       {:-fx-background-color "#161616"}
+       {:-fx-background-color bg-panel}
        ".shows-table .column-header .label"
        {:-fx-text-fill text-secondary
         :-fx-font-size 11
@@ -43,11 +44,11 @@
        {:-fx-background-color text-secondary}
        ".shows-table .table-row-cell"
        {:-fx-background-color bg-base
-        :-fx-border-color ["transparent" "transparent" "#1E1E1E" "transparent"]}
+        :-fx-border-color ["transparent" "transparent" border-panel "transparent"]}
        ".shows-table .table-row-cell:odd"
-       {:-fx-background-color "#151515"}
+       {:-fx-background-color bg-panel}
        ".shows-table .table-row-cell:selected"
-       {:-fx-background-color (str selection-bg "55")}
+       {:-fx-background-color on-bg-hover}
        ".shows-table .table-cell"
        {:-fx-text-fill text-primary
         :-fx-padding [0 6 0 6]
@@ -63,34 +64,19 @@
        ".shows-table .table-cell .label.shows-cell-approx"
        {:-fx-opacity 0.6}
        ".shows-table .table-cell .label.shows-cell-mono"
-       {:-fx-font-family "monospace"}
+       {:-fx-font-family theme/mono-family}
        ".shows-status"
        {:-fx-text-fill accent-success
         :-fx-font-size 11}
        ".shows-tc-problem"
        {:-fx-text-fill accent-warning}
 
-       ".shows-tc-chip"
-       {:-fx-font-family "monospace"
-        :-fx-font-size 11
-        :-fx-padding [2 6 2 6]
-        :-fx-background-radius 3
-        :-fx-text-fill "#101010"
-        :-fx-background-color "#5A5A5A"}
-       ".shows-tc-chip.shows-tc-running"
-       {:-fx-background-color accent-success}
-       ".shows-tc-chip.shows-tc-freewheel"
-       {:-fx-background-color accent-warning}
-       ".shows-tc-chip.shows-tc-stopped"
-       {:-fx-text-fill text-secondary
-        :-fx-background-color "#2A2A2A"}
-
        ".shows-edit-field"
        {:-fx-padding [0 4 0 4]
         :-fx-font-size 12}
 
        ".shows-anchor"
-       {:-fx-font-family "monospace"
+       {:-fx-font-family theme/mono-family
         :-fx-text-fill text-primary
         :-fx-font-size 12}
        ".shows-track"

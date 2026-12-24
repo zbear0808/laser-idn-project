@@ -44,7 +44,7 @@
   {:fx/type :button
    :fx/key id
    :id (str "vibe-card-" (name id))
-   :style-class (cond-> ["vibe-card"] selected? (conj "vibe-card-selected"))
+   :style-class (cond-> ["button" "row"] selected? (conj "selected"))
    :focus-traversable true
    :max-width Double/MAX_VALUE
    :alignment :center-left
@@ -63,7 +63,7 @@
      :id "vibe-list"
      :spacing 6
      :padding {:right 8}
-     :children [{:fx/type :label :style-class "vibe-section-title" :text "VIBES"}
+     :children [{:fx/type :label :style-class "section-title" :text "VIBES"}
                 {:fx/type :split-menu-button
                  :id "vibe-add"
                  :style-class ["split-menu-button" "primary"]
@@ -77,7 +77,7 @@
                  :spacing 4
                  :children (if (seq vibes)
                              (u/mapv-indexed #(vibe-card %1 (count vibes) %2) vibes)
-                             [{:fx/type :label :style-class "label-hint" :text "No vibes yet"}])}]}))
+                             [{:fx/type :label :style-class "hint" :text "No vibes yet"}])}]}))
 
 (defn- name-field
   [{:keys [vibe text]}]
@@ -96,7 +96,7 @@
    :children (u/mapv-indexed (fn [i c]
                                  {:fx/type :button
                                   :id (str "vibe-color-" i)
-                                  :style-class (cond-> ["vibe-swatch"] (= c color) (conj "vibe-swatch-selected"))
+                                  :style-class (cond-> ["button" "vibe-swatch"] (= c color) (conj "vibe-swatch-selected"))
                                   :style (str "-fx-background-color: " c ";")
                                   :focus-traversable false
                                   :min-width 18 :min-height 18 :max-width 18 :max-height 18
@@ -141,7 +141,7 @@
      :children [(tap-menu vibe (str "vibe-tap-menu-" (name role)) roles)
                 {:fx/type :label
                  :id (str "vibe-reactions-" (name role))
-                 :style-class (if (seq moves) "label-secondary" "label-hint")
+                 :style-class (if (seq moves) "label-secondary" "hint")
                  :text (if (seq moves) (str/join " · " (map :name moves)) "none yet")}]}))
 
 (def ^:private audience-tip
@@ -315,7 +315,7 @@
      :spacing 3
      :visible (boolean (seq rows))
      :managed (boolean (seq rows))
-     :children (into [{:fx/type :label :style-class "vibe-section-title" :text "BEFORE THE SHOW"}]
+     :children (into [{:fx/type :label :style-class "section-title" :text "BEFORE THE SHOW"}]
                      (map (fn [{:keys [level text]}]
                             {:fx/type :label
                              :style-class ["vibe-lint-row" (str "vibe-lint-" (name level))]
@@ -328,7 +328,7 @@
 
 (defn- no-vibes [_]
   {:fx/type :label
-   :style-class "label-hint"
+   :style-class "hint"
    :wrap-text true
    :text "No vibes yet. Click New vibe, or its arrow for one per grid row."})
 

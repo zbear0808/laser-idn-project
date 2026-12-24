@@ -287,7 +287,7 @@
         chip (fn [text tip]
                {:fx/type :label :id (str "shows-status-" show-id) :text text
                 :min-width Region/USE_PREF_SIZE
-                :style-class ["label" "shows-tc-chip" "shows-tc-running"]
+                :style-class ["label" "chip" "running"]
                 :tooltip {:fx/type :tooltip :text tip}})]
     (cond
       (fx/sub-ctx context input-subs/learn-for-target (learn-target show-id))
@@ -381,16 +381,16 @@
 
 (def ^:private columns
   [[:status (column :status "▶" 64 status-cell-desc :min-width 64 :max-width 64 :resizable false)]
-   [:sync (column :sync "Sync" 112 sync-cell-desc :min-width 112 :max-width 112 :resizable false)]
+   [:sync (column :sync "Sync" 120 sync-cell-desc :min-width 120 :max-width 120 :resizable false)]
    [:title (column :title "Title" 220 (partial text-cell :title) :min-width 120)]
-   [:artist (column :artist "Artist" 160 (partial text-cell :artist))]
-   [:album (column :album "Album" 160 (partial text-cell :album))]
+   [:artist (column :artist "Artist" 140 (partial text-cell :artist))]
+   [:album (column :album "Album" 140 (partial text-cell :album))]
    [:bpm (column :bpm "BPM" 64 (partial text-cell :bpm))]
    [:key (column :key "Key" 56 (partial text-cell :key))]
    [:genre (column :genre "Genre" 100 (partial text-cell :genre))]
    [:duration (column :duration "Dur." 64 duration-cell)]
-   [:tc-start (column :tc-start "TC start" 110 (partial text-cell :tc-start))]
-   [:tc-end (column :tc-end "TC end" 110 (partial text-cell :tc-end))]])
+   [:tc-start (column :tc-start "TC start" 130 (partial text-cell :tc-start))]
+   [:tc-end (column :tc-end "TC end" 130 (partial text-cell :tc-end))]])
 
 (def column-descs
   "{ref description} of every column, for tests."
@@ -542,7 +542,7 @@
        :alignment :center
        :children [{:fx/type :label
                    :id "shows-empty"
-                   :style-class ["label" "label-hint"]
+                   :style-class ["label" "hint"]
                    :wrap-text true
                    :text "No shows yet. + New Show, or New Show from Cue in the cue editor."}]}
       {:fx/type :v-box
@@ -551,7 +551,7 @@
        :spacing 4
        :children [{:fx/type :label
                    :id "shows-no-match-text"
-                   :style-class ["label" "label-hint"]
+                   :style-class ["label" "hint"]
                    :text (str "No shows match '" (str/trim (str query)) "'")}
                   {:fx/type :hyperlink
                    :id "shows-clear-search"

@@ -552,7 +552,7 @@
      :children
      [{:fx/type :h-box
        :style-class "tl-header-corner"
-       :children [{:fx/type :label :text "TRACKS" :style-class "tl-section-label"}
+       :children [{:fx/type :label :text "TRACKS" :style-class "section-title"}
                   {:fx/type :region :h-box/hgrow :always}
                   {:fx/type automation-arm-toggle}
                   (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]

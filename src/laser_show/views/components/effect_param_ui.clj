@@ -70,8 +70,7 @@
                                       [(when (:titles? dims)
                                          {:fx/type :label
                                           :text "Edit Mode:"
-                                          :style-class ["label-hint"]
-                                          :style "-fx-font-size: 10; -fx-font-style: normal;"})
+                                          :style-class ["hint"]})
                                        (let [disable-visual? (and has-modulators? (not single-param-visual-editor?))]
                                          (cond-> {:fx/type :button
                                                   :text "Visual"
@@ -91,8 +90,7 @@
                                        (when (and has-modulators? (not single-param-visual-editor?))
                                          {:fx/type :label
                                           :text "(modulators active)"
-                                          :style-class ["label-hint"]
-                                          :style "-fx-font-size: 9;"})])}
+                                          :style-class ["hint"]})])}
 
                   (if (= actual-mode :visual)
                     (case renderer-type

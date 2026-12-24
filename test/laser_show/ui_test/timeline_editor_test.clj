@@ -1003,7 +1003,7 @@
     (is (nil? (ui/query "#pattern-chip-cue"))))
   (testing "no trigger mode and no way to the cue chain editor"
     (let [texts (into [] (mapcat #(labeled-texts (str ".dialog-footer " %)))
-                      [".label" ".button" ".button-primary" ".button-secondary"])]
+                      [".label" ".button"])]
       (is (some #{"Close"} texts))
       (is (not-any? #(and % (str/starts-with? % "Trigger")) texts))
       (is (not-any? #{"Open in Cue Chain Editor"} texts))))

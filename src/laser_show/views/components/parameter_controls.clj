@@ -126,7 +126,6 @@
                         (int-text value)
                         (format "%.2f" (double value)))
                 :pref-width 55
-                :style "-fx-font-size: 11; -fx-padding: 2 4;"
                 :event (assoc on-text-event
                               :param-key param-key
                               :min min
@@ -297,7 +296,7 @@
                                                 (conj {:fx/type :label
                                                        :id (str "reroute-idle-" i)
                                                        :text "moves nothing"
-                                                       :style-class ["label" "zone-hint"]}))})
+                                                       :style-class ["label" "hint"]}))})
                                  (table-entries table order))
                                 {:fx/type :button
                                  :id "reroute-add-row"

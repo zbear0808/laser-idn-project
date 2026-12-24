@@ -75,7 +75,7 @@
      :children [{:fx/type :label
                  :text "Trigger:"
                  :min-width :use-pref-size
-                 :style-class "zone-picker-label"}
+                 :style-class "field-label"}
                 (text/cells {:fx/type :combo-box
                              :id "cue-trigger-mode"
                              :value current-option

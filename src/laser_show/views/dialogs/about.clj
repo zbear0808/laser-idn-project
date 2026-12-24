@@ -40,7 +40,7 @@
                :id "about-licence"
                :text "Free software under the GNU General Public License v3."
                :wrap-text true
-               :style-class ["label-hint"]}
+               :style-class ["hint"]}
               {:fx/type :h-box
                :alignment :center-right
                :spacing 8

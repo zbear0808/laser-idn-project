@@ -82,7 +82,7 @@
                   :id "confirm-details"
                   :text details
                   :wrap-text true
-                  :style-class ["label-hint"]})
+                  :style-class ["hint"]})
                (when choice
                  {:fx/type choice-row
                   :choice choice

@@ -20,7 +20,7 @@
         text-id (text/ref-text id)]
     {:fx/type :h-box
      :id (str "zone-group-item-" text-id)
-     :style-class ["zone-group-item" (if selected? "list-item-selected" "list-item")]
+     :style-class (cond-> ["zone-group-item" "row"] selected? (conj "selected"))
      :spacing 8
      :alignment :center-left
      :padding 8
@@ -36,7 +36,7 @@
                                                          :style-class ["label-bold"]}]
                                                  (zone-chips/locked? group) (conj (zone-chips/lock-graphic group)))}]
                              (and description (= :custom (:kind group)))
-                             (conj {:fx/type :label :text description :style-class ["text-description"]}))}
+                             (conj {:fx/type :label :text description :style-class ["hint"]}))}
                 {:fx/type :label
                  :id (str "zone-group-count-" text-id)
                  :text (str reach)
@@ -45,8 +45,8 @@
 (defn- section-header [text]
   {:fx/type :label
    :text text
-   :style-class ["header-section"]
-   :style "-fx-font-size: 10; -fx-padding: 6 0 0 4;"})
+   :style-class ["section-title"]
+  :padding {:top 6 :left 4}})
 
 (defn- zone-groups-panel
   [{:keys [fx/context]}]
@@ -65,7 +65,7 @@
                  :padding {:right 8}
                  :children [{:fx/type :label
                              :text "GROUPS"
-                             :style-class ["header-section"]}
+                             :style-class ["section-title"]}
                             {:fx/type :region :h-box/hgrow :always}
                             {:fx/type :button
                              :id "zone-groups-add-button"
@@ -87,7 +87,7 @@
                                                     (map item yours)
                                                     [{:fx/type :label
                                                       :text "None yet: + makes one"
-                                                      :style-class ["label-hint"]}]))}}]}))
+                                                      :style-class ["hint"]}]))}}]}))
 
 (defn group-explanation
   "The sentence under a group's lasers, saying why they are in it.
@@ -136,7 +136,7 @@
         event (member-event group laser)]
     (cond-> {:fx/type :v-box
              :id (str "zone-output-" (text/id-text id))
-             :style-class ["zone-output" "list-item"]
+             :style-class ["zone-output" "row"]
              :spacing 4
              :padding 8
              :min-width 110
@@ -147,7 +147,7 @@
                                  :alignment :center
                                  :children [{:fx/type :label
                                              :text (if position (str position) "–")
-                                             :style "-fx-text-fill: #A0A0A0; -fx-font-weight: bold;"}
+                                             :style-class ["label" "section-title"]}
                                             {:fx/type :label
                                              :text (:name laser)
                                              :style-class ["label-bold"]}]}
@@ -177,7 +177,7 @@
   (let [event {:event/type :projectors/vp-toggle-zone-group :vp-id (:id vp) :zone-group-id (:id group)}]
     {:fx/type :h-box
      :id (str "zone-output-" (text/id-text (:id vp)))
-     :style-class ["list-item"]
+     :style-class ["row"]
      :spacing 8
      :alignment :center-left
      :padding 6
@@ -199,7 +199,7 @@
        :padding 16
        :children [{:fx/type :label
                    :text "Select a group to see its lasers"
-                   :style-class ["label-hint"]}]}
+                   :style-class ["hint"]}]}
       (let [{:keys [lasers vps]} (fx/sub-ctx context routing-subs/group-members (:id group))
             settings (fx/sub-ctx context projector-subs/rig-settings)]
         {:fx/type :v-box
@@ -208,7 +208,7 @@
          :children (cond-> [{:fx/type :label
                              :id "zone-group-members-title"
                              :text (str "LASERS IN " (.toUpperCase ^String (str (:name group))))
-                             :style-class ["header-section"]}
+                             :style-class ["section-title"]}
                             (if (seq lasers)
                               {:fx/type :scroll-pane
                                :fit-to-height true
@@ -221,7 +221,7 @@
                                                          lasers)}}
                               {:fx/type :label
                                :text "No lasers yet: Scan on the Projectors tab finds them."
-                               :style-class ["label-hint"]})
+                               :style-class ["hint"]})
                             {:fx/type :label
                              :id "zone-group-explanation"
                              :text (group-explanation group settings (:middle-name settings))
@@ -238,12 +238,11 @@
                                         :on-action {:event/type :ui/set-active-tab :tab-id :projectors}}
                                        {:fx/type :label
                                         :text "to change the order or the middle laser."
-                                        :style-class ["label-hint"]}]})
+                                        :style-class ["hint"]}]})
                      (and (= :custom (:kind group)) (seq vps))
                      (into (cons {:fx/type :label
                                   :text "Virtual projectors (not sent to any laser yet)"
-                                  :style-class ["header-section"]
-                                  :style "-fx-font-size: 10;"}
+                                  :style-class ["section-title"]}
                                  (map (fn [vp] {:fx/type vp-item :fx/key (:id vp) :group group :vp vp}) vps))))}))))
 
 (defn- outputs-panel
@@ -307,7 +306,7 @@
                   {:fx/type :label
                    :id "zone-group-kind"
                    :text (if crowd? "built in" (kind-texts (:kind group) ""))
-                   :style-class ["label-hint"]}
+                   :style-class ["hint"]}
                   {:fx/type :label
                    :id "zone-group-description"
                    :text (cond
@@ -315,7 +314,7 @@
                            (= :custom (:kind group)) (or (not-empty (:description group)) "No description")
                            :else (str (:description group)))
                    :wrap-text true
-                   :style-class ["label-hint"]}
+                   :style-class ["hint"]}
                   {:fx/type :separator}
                   {:fx/type :label
                    :id "zone-group-cue-usage"
@@ -337,7 +336,7 @@
                                    :id "zone-group-built-in"
                                    :text "Built in: can't be deleted. Tick a laser here, or Scans the audience on its card."
                                    :wrap-text true
-                                   :style-class ["label-hint"]}
+                                   :style-class ["hint"]}
                                   {:fx/type :button
                                    :id "zone-group-delete-button"
                                    :text "Delete..."
@@ -348,11 +347,11 @@
                      :id "zone-group-cannot-delete"
                      :text "Automatic: can't be renamed or deleted."
                      :wrap-text true
-                     :style-class ["label-hint"]})]}
+                     :style-class ["hint"]})]}
       {:fx/type :v-box
        :children [{:fx/type :label
                    :text "Select a zone group to view details"
-                   :style-class ["label-hint"]}]})))
+                   :style-class ["hint"]}]})))
 
 (defn- details-panel
   [{:keys [fx/context]}]
@@ -361,7 +360,7 @@
    :pref-width 260
    :children [{:fx/type :label
                :text "DETAILS"
-               :style-class ["header-section"]}
+               :style-class ["section-title"]}
               {:fx/type :scroll-pane
                :fit-to-width true
                :fit-to-height true

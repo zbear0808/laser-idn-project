@@ -115,7 +115,7 @@
 (deftest disconnect-all-is-a-button-test
   (open-settings!)
   (testing "nothing connected: a secondary button, disabled, beside Auto-Connect"
-    (is (ui/has-style-class? "#midi-disconnect-all-button" "button-secondary"))
+    (is (ui/has-style-class? "#midi-disconnect-all-button" "button"))
     (is (not (ui/enabled? "#midi-disconnect-all-button")))
     (is (= "#404040" (fill-hex "#midi-disconnect-all-button")) "a button's background, not bare text"))
   (testing "a controller connected: it can be clicked"

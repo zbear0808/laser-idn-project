@@ -32,6 +32,7 @@
                        {:-fx-text-fill text-primary
                         :-fx-padding ["4px" "7px"]
                         :-fx-cursor "text"
+                        :-fx-prompt-text-fill text-muted
                         :-fx-highlight-fill border-field-hover
                         :-fx-highlight-text-fill text-primary})
           fields [".text-input"]
@@ -74,6 +75,16 @@
                 ":hover > .arrow-button > .arrow" {:-fx-background-color text-primary}
                 ":focused" (framed focus-ring bg-field)
                 ":showing" (framed focus-ring bg-field)})
+
+        ".color-picker" (framed border-field bg-field)
+        ".color-picker:hover" (framed border-field-hover bg-field)
+        ".color-picker:focused" (framed focus-ring bg-field)
+        ".color-picker > .arrow-button" {:-fx-background-color "transparent"}
+        ".color-picker > .arrow-button > .arrow" {:-fx-shape controls/chevron
+                                                  :-fx-background-color text-secondary
+                                                  :-fx-background-insets 0
+                                                  :-fx-padding ["2.5px" "4px"]}
+        ".color-picker > .color-picker-label" {:-fx-text-fill text-primary}
 
         ".combo-box-popup > .list-view"
         (merge (framed border-popup bg-popup)

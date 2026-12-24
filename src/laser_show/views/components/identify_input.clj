@@ -3,7 +3,6 @@
    source while that source can send one (Cancel while it waits), then says what came
    in, or that nothing did. It binds nothing."
   (:require [cljfx.api :as fx]
-            [laser-show.css.core :as css]
             [laser-show.subs.input :as input-subs]))
 
 (defn input-label
@@ -62,9 +61,9 @@
                                         :fill "#2196F3"}
                                        {:fx/type :label
                                         :text (str "Waiting for " source-name " input...")
-                                        :style (str "-fx-text-fill: " (css/selection-bg) ";")}]})
+                                        :style-class ["label" "text-info"]}]})
                          (when (and (not waiting?) text)
                            {:fx/type :label
                             :id (str id "-result")
                             :text text
-                            :style (str "-fx-text-fill: " (css/text-secondary) ";")})])}))
+                            :style-class ["label" "text-secondary"]})])}))

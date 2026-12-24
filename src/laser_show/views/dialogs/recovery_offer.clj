@@ -46,7 +46,7 @@
       {:fx/type :label
        :text "Restore opens the copy with its changes unsaved. Don't restore keeps it in the recovery folder."
        :wrap-text true
-       :style-class "label-hint"}
+       :style-class "hint"}
       {:fx/type :h-box
        :alignment :center-right
        :spacing 8
