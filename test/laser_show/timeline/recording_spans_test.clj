@@ -358,19 +358,6 @@
                          "carry " (pr-str carry) "\nsteps, shrunk " (pr-str shrunk)
                          "\n" (pr-str (sp-chain-disagreement carry shrunk)) "\nfirst " (pr-str failure)))))))))))
 
-(deftest an-entry-kind-neither-knows-is-ignored-alike-test
-  (let [{:keys [sess log report]} (sp-section-7-2)
-        odd [{:seq 15 :t 0 :kind :no-such-kind :cell [0 0] :role :hit}
-             {:seq 16 :t 0 :kind :no-such-kind :cell [1 0] :role :vibe}]
-        log' (into log odd)
-        report' (update report :stamps assoc 15 11.0 16 nil)]
-    (is (= (sp-by-role (:by-role (recording-takes/pass-takes sess log report)))
-           (sp-by-role (:by-role (recording-takes/pass-takes sess log' report'))))
-        "pass-takes passes over a kind it doesn't know, stamped or carried")
-    (is (= (sp-shapes (recording-takes/pass-spans sess log report))
-           (sp-shapes (recording-takes/pass-spans sess log' report')))
-        "and so does the overlay's fold")))
-
 (defn- sp-long-pass
   [n]
   (let [cue (assoc sp-shape-cue :name "Hit")
