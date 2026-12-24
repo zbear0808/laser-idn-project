@@ -14,7 +14,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
-[laser-show.timeline.recording-capture :as recording-capture]
+            [laser-show.timeline.recording-capture :as recording-capture]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows])
   (:import [java.util.concurrent.atomic AtomicLong]))
