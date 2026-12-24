@@ -146,7 +146,8 @@
     {:fx/type :v-box
      :id "timecode-settings"
      :spacing 10
-     :style-class ["card"] :padding 16
+     :style-class ["card"]
+     :padding 16
      :children
      (filterv some?
               [{:fx/type :label

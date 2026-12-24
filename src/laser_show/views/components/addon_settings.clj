@@ -104,7 +104,8 @@
                      :id "addons-empty"
                      :text "No add-ons yet. Install one, or put its .jar in the folder and restart Laser Show."
                      :wrap-text true
-                     :style-class ["label" "hint"] :padding 8}])}
+                     :style-class ["label" "hint"]
+                     :padding 8}])}
 
       {:fx/type :label
        :id "addons-remove-hint"

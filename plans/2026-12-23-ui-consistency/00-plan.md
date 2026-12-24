@@ -1,11 +1,16 @@
 # One look: VS Code tabs, Ableton timeline, Photoshop fields
 
-**Status:** Proposed (2026-12-23)   **Last verified against:** `dc7a1a80`
+**Status:** Done (2026-12-24)   **Last verified against:** `dc7a1a80`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-22-improvement-review/01-views-ui.md` #12, L2
 
 ## Start here
 
-- Nothing is built. **Next is** the owner's answers to § Decisions; P1 needs none of them and can start first.
+- **Decided (the owner, 2026-12-24):** all ★, and every size change has to look good at different window sizes too.
+- **As built:** all five phases on `ui-consistency/build`, one land. The gallery takes window sizes and lists what is cut off; before and after at 1000x640, 1024x700, 1366x740, 1920x1050 and 2560x1400.
+  - Before, the toolbar cut E-STOP to "E-S…" and BLACKOUT to "BLACK…" at 1024 px on every tab. It now fits at 1000. Perform fits at 640 px high; it ran past the window's foot.
+  - The size check caught three breaks of this change's own, fixed before landing: the safety zone's coordinates, the Shows tab's Sync buttons, and the fit guard pushed below the fold at 1200x800 (the inspector is `dense`).
+  - Left cut off below 1366 px: the Shows table's TC start and duration, as before.
+  - Kept: `.target-chip`, `.rig-badge`, the timeline's track rows and the status bar's computed styles; `chain-item` and `group-header` keep their drag states over `.row`.
 - **Kept as they are, and used as the reference:** the main tabs (`.tab-btn`), the timeline editor, and the dropdowns, menus and sliders (`css/forms.clj`, `css/title_bar.clj`). E-STOP, BLACKOUT and the cue grid's pads also stay.
 - Once approved, this replaces what is left of `plans/2026-12-04-tech-debt/01-theme-tokens.md` (§ 8 says why); P1 marks that one Superseded.
 - Tier 1 by path (CSS and view styling). It is longer than a brief because § 3 and § 4 are tables.

@@ -7,7 +7,8 @@
   [props title header-right children]
   (merge {:fx/type :v-box
           :spacing 12
-          :style-class ["card"] :padding 16}
+          :style-class ["card"]
+          :padding 16}
          props
          {:children (into [{:fx/type :h-box
                             :spacing 8
