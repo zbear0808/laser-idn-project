@@ -5,18 +5,19 @@
    interactive-canvas would, then its :dispatch runs through the event
    pipeline."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.warp :as warp]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.test-support.grid :as tg]
-            [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.curve-canvas :as curve-canvas]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
-            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
+            [laser-show.views.components.visual-editors.warp-canvas :as warp-canvas])
   (:import [javafx.scene.input MouseButton]))
 
 (def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000b2")
@@ -77,18 +78,23 @@
         (let [{:keys [preview-value dispatch]} (drag opts handle to)
               {:keys [x-scale y-scale]} (:params (stored s dispatch))]
           (is (= preview-value {:x x-scale :y y-scale}) (str to))))))
-  (testing "bend: the amount and squareness it shows are the ones stored, clamped past their ranges"
-    (let [opts (opts-of bend-canvas/bend-canvas {:width 280 :height 280 :pick-radius 15 :amount 0.5 :squareness 0.0
-                                                 :bounds {:amount [-2.0 2.0] :squareness [-1.0 1.0]}
-                                                 :on-bend-change (assoc address :event/type :chain/update-spatial-params
-                                                                        :point-id :bend
-                                                                        :param-map {:bend {:x :squareness :y :amount}})})
-          s (state-with {:effect-id :bend :params {:amount 0.5 :squareness 0.0}})
-          k (/ 140.0 1.3)
-          px (fn [[wx wy]] [(+ 140.0 (* wx k)) (- 140.0 (* wy k))])]
-      (doseq [[from to] [[[0.0 0.5] [0.0 0.9]] [[0.0 0.5] [0.0 -3.0]] [[0.5 0.375] [0.6 0.375]] [[-0.5 0.375] [-1.2 0.0]]]]
+  (testing "warp: the handles it shows are the ones stored, clamped past their range, the view still while one drags"
+    (let [opts (opts-of warp-canvas/warp-canvas {:side 280.0 :pick-radius 15.0 :handles warp/handle-identity :bounds [-2.0 2.0]
+                                                 :on-handle-change (assoc address :event/type :chain/update-spatial-params
+                                                                          :param-map warp-canvas/param-map)})
+          s (state-with {:effect-id :warp :params warp/handle-identity})
+          px (fn [[wx wy]] [(+ 140.0 (* wx (/ 124.0 1.1))) (- 134.0 (* wy (/ 124.0 1.1)))])]
+      (doseq [[from to] [[[1.0 1.0] [0.5 0.9]] [[-1.0 1.0] [-3.0 5.0]] [[(/ 1.0 3.0) (/ -1.0 3.0)] [0.0 0.0]]]]
         (let [{:keys [preview-value dispatch]} (drag opts (px from) (px to))]
-          (is (= preview-value (select-keys (:params (stored s dispatch)) [:amount :squareness])) (str from " to " to))))))
+          (is (= preview-value (:params (stored s dispatch))) (str from " to " to))
+          (is (not= warp/handle-identity preview-value) (str from " to " to))))
+      (let [pressed ((:on-press opts) 258.0 22.0 MouseButton/PRIMARY (:value opts) {})
+            info (merge {:dragging? true :drag-id (:drag-id pressed)} (:drag-updates pressed))
+            [x y] (px [0.5 0.5])
+            out ((:on-drag opts) 900.0 y (:value opts) info)
+            back ((:on-drag opts) x y (:preview-value out) info)]
+        (is (= 2.0 (:x-3-3 (:preview-value out))))
+        (is (< (abs (- 0.5 (:x-3-3 (:preview-value back)))) 1e-9) "dragged out to 2 and back, it is under the pointer"))))
   (testing "clip: the corner it shows is the bounds stored, held to -2..2"
     (let [opts (opts-of spatial-canvas/spatial-canvas {:width 280 :height 280
                                                        :bounds {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0}
