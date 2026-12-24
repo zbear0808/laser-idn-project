@@ -272,17 +272,20 @@
 
 (defn read-loop!
   "Read line in 256-frame chunks, calling (on-chunk samples frames end-ns)
-   with each, until running? is false or the read ends. Blocks on the read:
-   close-line! ends it."
-  [{:keys [^TargetDataLine line channels]} on-chunk running?]
+   with each, until running? is false or the read ends. end-ns is when the
+   chunk's last sample came in: now, less the audio still queued in the line.
+   Blocks on the read: close-line! ends it."
+  [{:keys [^TargetDataLine line channels sample-rate]} on-chunk running?]
   (let [frame-bytes (* 2 (long channels))
+        ns-per-frame (/ 1e9 (double sample-rate))
         buf (byte-array (* frame-bytes (long chunk-frames)))
         samples (short-array (* (long channels) (long chunk-frames)))]
     (try
       (loop []
         (when @running?
           (let [n (.read line buf 0 (alength buf))
-                end-ns (System/nanoTime)
+                queued (quot (.available line) frame-bytes)
+                end-ns (- (System/nanoTime) (long (* queued ns-per-frame)))
                 frames (quot n frame-bytes)]
             (when (pos? frames)
               (dotimes [i (* frames (long channels))]
