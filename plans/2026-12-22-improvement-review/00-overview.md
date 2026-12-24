@@ -98,7 +98,7 @@ Effort is S, M or L. "Needs" names a decision in § 5.
 | # | Item | Areas | Effort | Needs |
 |---|---|---|---|---|
 | 2.1 | Pace buffered DACs by their queue: stops the overfill and the empty-frame flood | 04 M1 | M | its own tier 2 plan; D13 sets its place; agree files with `output-lifecycle-fixes/plan` |
-| 2.2 | A hung add-on can't freeze every status | 04 M2 | M | inside `output-lifecycle-fixes/plan` |
+| 2.2 | A hung add-on can't freeze every status | 04 M2 | M | **dropped** by the owner, 2026-12-23: both current add-ons' `:status` reads only memory |
 | 2.3 | IDN discovery inside its deadline | 04 M4 | M | – |
 | 2.4 | A clip's seconds are real time | 03 M1 | M | D4; after `one-at-a-time/build` |
 | 2.5 | MIDI Clock keeps the beat; LTC stamps count queued audio | 05 M3, M4 | M | after 1.7 |
@@ -123,7 +123,7 @@ Effort is S, M or L. "Needs" names a decision in § 5.
 ## 4. Dependencies
 
 - **`one-at-a-time/build`** changes `timeline/playback.clj` and the cue start paths: land it before 1.15 and 2.4, and rebase 1.6's walk step on it.
-- **`output-lifecycle-fixes/plan`** has no commits. It should take 2.2, and say which lines of `streaming_engine.clj` it needs before 2.1 starts.
+- **`output-lifecycle-fixes`** is built and deleted. It took no part of 2.2 (dropped); `streaming_engine.clj` is free for 2.1.
 - **`sender-pool/plan`** measures the same pull loop: at frames over 50 ms, and while dark, its numbers include the two faults 2.1 fixes.
 - **`plans/2026-12-14-cljfx-review/`** has 38 of 39 rechecked findings still open. 3.1 is the best part of it.
 - 1.1 and 1.13 touch the same control: ship them close together.

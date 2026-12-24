@@ -350,7 +350,7 @@
       false)))
 
 (defn- send-dark-tail!
-  [engine session owner interval-ns last-sent]
+  [engine session owner interval-ns first-at]
   (let [{:keys [driver]} engine
         ready? (:ready? driver)
         deadline (long @(:stop-deadline engine))
@@ -362,7 +362,7 @@
         late-ready? (fn [] (or (nil? ready?)
                                (and (driver/with-loader driver #(ready? session)) (late?))))]
     (loop [i 0
-           at (+ (long last-sent) (quot (long interval-ns) 2))]
+           at (long first-at)]
       (when (< i DARK_FRAMES)
         (timing/park-until (if (< at cutoff) at (System/nanoTime)) in-time?)
         (let [woke (System/nanoTime)]
@@ -381,8 +381,8 @@
   (let [running? (:running? engine)
         last-sent (volatile! nil)]
     {:last-sent last-sent
-     :last-threw (volatile! false)
-     :reopen (volatile! false)
+     :sent? (volatile! false)
+     :dead (volatile! nil)
      :await-gap! (fn []
                    (when-let [prev @last-sent]
                      (timing/park-until (+ (long prev) (long gap-ns)) (fn [] @running?))))}))
@@ -405,17 +405,20 @@
         (swap! (:stats engine) #(update-stats % sent duration-us packet-count target-us tick-to-send fit))
         sent))))
 
+(defn- mark-dead!
+  [engine session dead]
+  (vreset! dead (if (and @(:running? engine) (compare-and-set! (:session engine) session nil)) :taken :left)))
+
 (defn- recover!
-  [engine session owner e {:keys [last-sent last-threw reopen await-gap!]}]
+  [engine session owner e {:keys [last-sent dead await-gap!]}]
   (let [{:keys [running? driver]} engine
         [run] owner
         on-error (:on-error driver)]
-    (vreset! last-threw true)
     (record-outcome! engine owner :unknown)
     (report-error! engine run e)
     (cond
+      (reopen? e) (mark-dead! engine session dead)
       (not @running?) nil
-      (reopen? e) (vreset! reopen true)
       :else
       (do
         (when on-error
@@ -425,21 +428,22 @@
               (report-error! engine run e2))))
         (try
           (await-gap!)
-          (send-frame! engine (t/empty-frame) session owner :recovery (instant-ctx))
-          (vreset! last-sent (System/nanoTime))
-          (vreset! last-threw false)
+          (when @running?
+            (send-frame! engine (t/empty-frame) session owner :recovery (instant-ctx))
+            (vreset! last-sent (System/nanoTime)))
           (catch Throwable e2
             (report-error! engine run e2)
-            (when (and @running? (reopen? e2))
-              (vreset! reopen true))))))))
+            (when (reopen? e2)
+              (mark-dead! engine session dead))))))))
 
 (defn- end-loop!
-  [engine session owner interval-ns {:keys [reopen last-sent last-threw]}]
-  (if @reopen
+  [engine session owner interval-ns {:keys [dead sent? last-sent]}]
+  (if-let [d @dead]
     (do (log/info "Output driver" (:driver-id engine) "asked to reopen" (:id engine))
-        true)
-    (do (when (and @last-sent (not @last-threw))
-          (send-dark-tail! engine session owner interval-ns @last-sent))
+        d)
+    (do (when @sent?
+          (send-dark-tail! engine session owner interval-ns
+                           (if-let [t @last-sent] (+ (long t) (quot (long interval-ns) 2)) (System/nanoTime))))
         nil)))
 
 (defn- streaming-loop
@@ -454,7 +458,7 @@
         deadline (volatile! (System/nanoTime))
         last-attempt (volatile! nil)
         seen (volatile! -1)
-        {:keys [last-sent last-threw reopen await-gap!] :as loop-state} (new-loop-state engine (quot interval-ns 2))
+        {:keys [last-sent sent? dead await-gap!] :as loop-state} (new-loop-state engine (quot interval-ns 2))
         clock-opts {:max-points (session-max-points engine)
                     :target-us (timing/nanos->micros interval-ns)
                     :prepare identity
@@ -466,7 +470,7 @@
     
     (log/info (format "Streaming loop started: %s @ %d FPS" (describe engine) fps))
     
-    (while (and @running? (not @reopen))
+    (while (and @running? (nil? @dead))
       (let [paced? (clock-paced?)]
         (if paced?
           ((:await frame-signal) @seen
@@ -486,11 +490,11 @@
                                provided (System/nanoTime)
                                frame-tick (:tick (meta frame))
                                _ (when frame-tick (vreset! tick frame-tick))
+                               _ (vreset! sent? true)
                                sent (send-provided! engine session owner frame produce-start provided
                                                     (if paced? clock-opts self-opts))]
                            (when sent
                              (vreset! last-sent sent)
-                             (vreset! last-threw false)
                              (report-ok! engine run))
                            sent))
                        (catch Throwable e
@@ -558,7 +562,7 @@
         keep-running? (fn [] @running?)
         last-attempt (volatile! (System/nanoTime))
         was-empty? (volatile! true)
-        {:keys [last-sent last-threw reopen await-gap!] :as loop-state} (new-loop-state engine gap-ns)
+        {:keys [last-sent sent? dead await-gap!] :as loop-state} (new-loop-state engine gap-ns)
         send-opts {:max-points (:max-points info)
                    :target-us (timing/nanos->micros interval-ns)
                    :tick-to-send-us (constantly nil)}
@@ -578,6 +582,7 @@
                       frame (frame-provider {:point-budget budget :present-at-ns present-at-ns
                                              :max-points max-points})
                       provided (System/nanoTime)
+                      _ (vreset! sent? true)
                       sent (send-provided! engine session owner frame produce-start provided
                                            (assoc send-opts
                                                   :max-points max-points
@@ -590,7 +595,6 @@
                                                   :ctx-of (fn [t start] (send-ctx t start present-at-ns budget))))]
                   (when sent
                     (vreset! last-sent sent)
-                    (vreset! last-threw false)
                     (report-ok! engine run))
                   (cond
                     (pos? (long @over))
@@ -601,7 +605,7 @@
                     sent (vreset! last-attempt sent)
                     :else (attempted!))))]
     (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
-    (while (and @running? (not @reopen))
+    (while (and @running? (nil? @dead))
       (let [now (System/nanoTime)
             due-ns (+ (long @last-attempt) keepalive-ns)]
         (try
@@ -727,9 +731,9 @@
                     nil)))))))))
 
 (defn- drop-session!
-  [engine session owner]
+  [engine session owner dead]
   (record-outcome! engine owner :retired)
-  (when (compare-and-set! (:session engine) session nil)
+  (when (= :taken dead)
     (close-session! engine session))
   (swap! (:stats engine) assoc :last-attempt-ns nil))
 
@@ -740,8 +744,8 @@
       (loop [wait-ms (long open-after-ms)]
         (when-let [session (open-session! engine run wait-ms)]
           (let [owner (open-observation! engine run)]
-            (when (stream-loop engine session owner)
-              (drop-session! engine session owner)
+            (when-let [dead (stream-loop engine session owner)]
+              (drop-session! engine session owner dead)
               (recur (long REOPEN_MS))))))
       (finally
         (retire-run! engine run)))))

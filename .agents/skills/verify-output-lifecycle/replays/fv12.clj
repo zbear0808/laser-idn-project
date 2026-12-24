@@ -1,7 +1,7 @@
 (ns replays.fv12
-  "FV12 (DarkAfterBufferStateThrew, P1): a pull loop's :buffer-state under
-   way at Stop throws after the CAS; last-threw skips the tail, and the close
-   follows a lit frame (FV9 for a buffered driver)."
+  "FV12 (DarkAfterBufferStateThrew, P1), fixed: a pull loop's :buffer-state
+   under way at Stop throws after the CAS, and the tail still goes (FV9 for a
+   buffered driver). streaming-engine-stop-test pins it."
   (:require [laser-show.backend.streaming-engine :as se]
             [laser-show.output.recording-driver :as rd]
             [replays.support :as r]))
@@ -29,5 +29,5 @@
       (r/log t0 "12-13. StopSetsDeadline, StopClearsRunning")
       (r/release! h)
       (.join stopper 3000)
-      (r/log t0 "14-18. LoopBufferStateThrows, LoopEnds (last-threw: no tail), JoinEnds, CloseClearsSession, DriverClose")
+      (r/log t0 "14-18. LoopBufferStateThrows, LoopEnds, the tail, JoinEnds, CloseClearsSession, DriverClose")
       (r/report t0 rec e))))
