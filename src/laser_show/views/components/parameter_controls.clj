@@ -366,10 +366,10 @@
                 :current-value (:current-value props)
                 :label-width (:label-width props)}
     :boolean {:fx/type param-checkbox
-               :param-key (:param-key props)
-               :param-spec param-spec
-               :current-value (:current-value props)
-               :on-change-event (:on-change-event props)}
+              :param-key (:param-key props)
+              :param-spec param-spec
+              :current-value (:current-value props)
+              :on-change-event (:on-change-event props)}
     {:fx/type param-slider
      :param-key (:param-key props)
      :param-spec param-spec
