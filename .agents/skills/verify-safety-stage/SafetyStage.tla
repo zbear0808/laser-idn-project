@@ -5,7 +5,7 @@ CONSTANTS MaxTicks, MaxFrames, MaxEdits
 
 Readables == {"nil", "default", "limit", "blocked"}
 Zones == Readables \cup {"unknownKey", "malformed"}
-Kinds == {"none", "known", "unknown", "throws", "unknownOff", "lifts", "unreadable", "breaks"}
+Kinds == {"none", "known", "unknown", "throws", "unknownOff", "throwsOff", "lifts", "unreadable", "misshapen", "breaks"}
 Chains == {<<a, b>> : a \in Kinds, b \in {"none", "known"}}
 Draws == {"idle", "show", "chase", "showBad", "chaseBad", "pattern", "patternDark", "patternBadBrightness"}
 
@@ -40,13 +40,14 @@ ThrowsOn(c) == \E s \in Slots : c[s] = "throws"
 KnownOn(c) == \E s \in Slots : c[s] = "known"
 LiftsOn(c) == \E s \in Slots : c[s] = "lifts"
 UnreadableOn(c) == \E s \in Slots : c[s] = "unreadable"
+MisshapenOn(c) == \E s \in Slots : c[s] = "misshapen"
 FailsOn(c) == UnreadableOn(c) \/ \E s \in Slots : c[s] = "breaks"
 
-Id(k) == IF k = "unknownOff" THEN "unknown" ELSE k
+Id(k) == CASE k = "unknownOff" -> "unknown" [] k = "throwsOff" -> "throws" [] OTHER -> k
 Key(s, k) == <<"effect", s, Id(k)>>
 
 Calibrate(lit, c) ==
-    IF Items(c) = {} THEN lit
+    IF Items(c) = {} \/ MisshapenOn(c) THEN lit
     ELSE IF UnknownOn(c) \/ FailsOn(c) THEN {}
     ELSE IF KnownOn(c) /\ "c" \in lit THEN (lit \ {"c"}) \cup {"o"}
     ELSE lit
@@ -57,6 +58,7 @@ Lifted(lit, c) ==
 HeldToCeiling(hot) == hot \cap {"n"}
 
 ChainErrors(errors, c) ==
+    IF MisshapenOn(c) THEN errors \ {<<"projEffects">>, <<"calibration">>} ELSE
     IF FailsOn(c) THEN errors \cup {<<"projEffects">>} ELSE
     LET e1 == errors \cup {Key(s, c[s]) : s \in {t \in Slots : c[t] = "unknown"}}
         e2 == IF UnknownOn(c) THEN e1
@@ -262,6 +264,12 @@ ShowDarkWhenCalibrationUnknown ==
 
 DarkWhenCalibrationFails ==
     sent > 0 /\ FailsOn(wire.snap.chain) => wire.lit = {}
+
+DarkWhenOneEffectFails ==
+    sent > 0 /\ ThrowsOn(wire.snap.chain) => wire.lit = {}
+
+DarkWhenCalibrationMisshapen ==
+    sent > 0 /\ MisshapenOn(wire.snap.chain) => wire.lit = {}
 
 PatternWithinCeiling ==
     sent > 0 /\ wire.snap.draw = "pattern" => wire.hot = {}
