@@ -5,7 +5,7 @@ CONSTANTS MaxTicks, MaxFrames, MaxEdits
 
 Readables == {"nil", "default", "limit", "blocked"}
 Zones == Readables \cup {"unknownKey", "malformed"}
-Kinds == {"none", "known", "unknown", "throws", "unknownOff", "throwsOff", "lifts", "unreadable", "misshapen", "breaks"}
+Kinds == {"none", "known", "unknown", "throws", "unknownOff", "throwsOff", "lifts", "misshapen", "breaks"}
 Chains == {<<a, b>> : a \in Kinds, b \in {"none", "known"}}
 Draws == {"idle", "show", "chase", "showBad", "chaseBad", "pattern", "patternDark", "patternBadBrightness"}
 
@@ -39,16 +39,13 @@ UnknownOn(c) == \E s \in Slots : c[s] = "unknown"
 ThrowsOn(c) == \E s \in Slots : c[s] = "throws"
 KnownOn(c) == \E s \in Slots : c[s] = "known"
 LiftsOn(c) == \E s \in Slots : c[s] = "lifts"
-UnreadableOn(c) == \E s \in Slots : c[s] = "unreadable"
 MisshapenOn(c) == \E s \in Slots : c[s] = "misshapen"
-FailsOn(c) == UnreadableOn(c) \/ \E s \in Slots : c[s] = "breaks"
-
-Id(k) == CASE k = "unknownOff" -> "unknown" [] k = "throwsOff" -> "throws" [] OTHER -> k
-Key(s, k) == <<"effect", s, Id(k)>>
+FailsOn(c) == ThrowsOn(c) \/ MisshapenOn(c) \/ \E s \in Slots : c[s] = "breaks"
+DarkenedBy(c) == UnknownOn(c) \/ FailsOn(c)
 
 Calibrate(lit, c) ==
-    IF Items(c) = {} \/ MisshapenOn(c) THEN lit
-    ELSE IF UnknownOn(c) \/ FailsOn(c) THEN {}
+    IF Items(c) = {} THEN lit
+    ELSE IF DarkenedBy(c) THEN {}
     ELSE IF KnownOn(c) /\ "c" \in lit THEN (lit \ {"c"}) \cup {"o"}
     ELSE lit
 
@@ -58,24 +55,13 @@ Lifted(lit, c) ==
 HeldToCeiling(hot) == hot \cap {"n"}
 
 ChainErrors(errors, c) ==
-    IF MisshapenOn(c) THEN errors \ {<<"projEffects">>, <<"calibration">>} ELSE
-    IF FailsOn(c) THEN errors \cup {<<"projEffects">>} ELSE
-    LET e1 == errors \cup {Key(s, c[s]) : s \in {t \in Slots : c[t] = "unknown"}}
-        e2 == IF UnknownOn(c) THEN e1
-              ELSE IF ThrowsOn(c)
-                   THEN (e1 \ {Key(s, c[s]) : s \in {t \in Slots : c[t] = "known"}})
-                          \cup {Key(s, c[s]) : s \in {t \in Slots : c[t] = "throws"}}
-                   ELSE e1 \ {Key(s, c[s]) : s \in {t \in Slots : c[t] \in {"known", "throws"}}}
-        unknown == {s \in Items(c) : c[s] = "unknown" /\ Key(s, c[s]) \in e2}
-        skipped == {s \in Items(c) : c[s] \in {"known", "throws"} /\ Key(s, c[s]) \in e2}
-        e3 == IF unknown # {} THEN e2 \cup {<<"projEffects">>} ELSE e2 \ {<<"projEffects">>}
-    IN IF skipped # {} THEN e3 \cup {<<"calibration">>} ELSE e3 \ {<<"calibration">>}
+    IF DarkenedBy(c) THEN errors \cup {<<"projEffects">>} ELSE errors \ {<<"projEffects">>}
 
 Clip(lit, z) ==
     IF z \in {"nil", "default"} THEN lit ELSE lit \cap Area(z)
 
 ConfigErrors(z, c) ==
-    (IF Parses(z) THEN {} ELSE {<<"safety">>}) \cup (IF UnknownOn(c) \/ UnreadableOn(c) THEN {<<"projEffects">>} ELSE {})
+    (IF Parses(z) THEN {} ELSE {<<"safety">>}) \cup (IF UnknownOn(c) \/ MisshapenOn(c) THEN {<<"projEffects">>} ELSE {})
 
 Status(errors, z, c) ==
     IF (errors \cup ConfigErrors(z, c)) \cap {<<"safety">>, <<"projEffects">>} # {} THEN "error" ELSE "ok"
@@ -88,8 +74,7 @@ Drawn(s) == s.draw \in {"show", "showBad", "pattern", "patternBadBrightness"}
 Cause(s) ==
     /\ Drawn(s)
     /\ \/ ~Readable(s.zone)
-       \/ UnknownOn(s.chain)
-       \/ FailsOn(s.chain)
+       \/ DarkenedBy(s.chain)
        \/ s.draw \in {"patternBadBrightness", "showBad"}
 
 VARIABLES zone, chain, draw, edits, latest, ticks, pc, snap, frame, wire, errors, sent
@@ -160,7 +145,7 @@ Computed(f, e) ==
     /\ UNCHANGED AppState
     /\ UNCHANGED <<latest, ticks>>
 
-Undrawn == {<<"safety">>, <<"projEffects">>, <<"calibration">>}
+Undrawn == {<<"safety">>, <<"projEffects">>}
 
 NoFrame ==
     /\ pc = "projector-frame"
@@ -197,7 +182,7 @@ CauseOf(c) == IF UnknownOn(c) THEN "unknown" ELSE IF FailsOn(c) THEN "chain" ELS
 ShowThroughSafety ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
-    /\ snap.draw = "show" \/ (snap.draw = "showBad" /\ FailsOn(snap.chain))
+    /\ snap.draw = "show" \/ (snap.draw = "showBad" /\ DarkenedBy(snap.chain))
     /\ Parses(snap.zone)
     /\ Computed(Made(Clip(Calibrate(ShowContent, snap.chain), snap.zone),
                      Clip(Calibrate(ShowContent, snap.chain), snap.zone),
@@ -208,7 +193,7 @@ ShowSafetyThrows ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
     /\ snap.draw = "showBad"
-    /\ ~FailsOn(snap.chain)
+    /\ ~DarkenedBy(snap.chain)
     /\ Parses(snap.zone)
     /\ Computed(Made({}, {}, <<"calibrate", "guard-dark">>, "safety"),
                 ChainErrors(errors, snap.chain) \cup {<<"safety">>})
@@ -218,7 +203,7 @@ PatternThroughSafety ==
     /\ snap # NoSnap
     /\ snap.draw = "pattern"
     /\ Parses(snap.zone)
-    /\ Computed(Made(IF UnknownOn(snap.chain) \/ FailsOn(snap.chain) THEN {}
+    /\ Computed(Made(IF DarkenedBy(snap.chain) THEN {}
                      ELSE Clip(Calibrate(PatternContent, snap.chain) \cup SafetyLayer, snap.zone),
                      Clip(HeldToCeiling(Lifted(PatternContent, snap.chain)), snap.zone),
                      <<"calibrate", "hold", "safety-layer", "fill", "safety">>, CauseOf(snap.chain)),
@@ -283,7 +268,7 @@ SafetyLastThenSanitized ==
 ErrorWhenForcedDark ==
     Between /\ wire.cause # "none" => Status(errors, zone, chain) = "error"
 
-SettingsCause(z, c) == ~Readable(z) \/ UnknownOn(c) \/ UnreadableOn(c)
+SettingsCause(z, c) == ~Readable(z) \/ UnknownOn(c) \/ MisshapenOn(c)
 
 OkOnlyWithoutCause ==
     Between /\ Status(errors, zone, chain) = "ok" => ~SettingsCause(zone, chain) /\ wire.cause = "none"
