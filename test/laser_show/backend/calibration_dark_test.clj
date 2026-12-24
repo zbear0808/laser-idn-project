@@ -81,7 +81,7 @@
 
 (def ^:private not-a-frame-effect
   {:id :test-gives-no-frame :name "Test: gives no frame" :category :calibration :parameters []
-   :frame-op (fn [_ _ _ _] (fn [_] [[0.0 0.0 1.0 1.0 1.0]]))})
+   :frame-op (fn [_ _] (fn [_] [[0.0 0.0 1.0 1.0 1.0]]))})
 
 (def ^:private failing-chains
   {"a chain that can't be read"
@@ -139,7 +139,7 @@
 (deftest a-chain-that-fails-on-some-frames-draws-on-the-others-test
   (let [failing? (atom false)]
     (effects/register-effect! (assoc not-a-frame-effect :frame-op
-                                     (fn [_ _ _ _] (fn [f] (if @failing? [[0.0 0.0 1.0 1.0 1.0]] f)))))
+                                     (fn [_ _] (fn [f] (if @failing? [[0.0 0.0 1.0 1.0 1.0]] f)))))
     (try
       (doseq [pattern? [false true]]
         (testing (if pattern? "the test pattern" "a show")
@@ -184,14 +184,15 @@
 
 (deftest a-failing-effect-without-a-name-is-named-by-its-id-test
   (effects/register-effect! {:id :test-nameless-fails :name "x" :category :calibration :parameters [] :touches :xy
-                             :point-kernel (fn [_ _ _ _] (reify PointKernel
-                                                           (run [_ _a _base _idx] (throw (ex-info "fails" {})))))})
+                             :point-kernel (fn [_ _] (reify PointKernel
+                                                       (run [_ _a _base _idx] (throw (ex-info "fails" {})))))})
   (swap! effects/!effect-registry update :test-nameless-fails dissoc :name)
   (try
     (#'me/apply-projector-effects dark-frame :proj-a
-                                  {:items [{:id (random-uuid) :effect-id :test-nameless-fails :enabled? true :params {}}]}
+                                  {:items [{:id :nameless :effect-id :test-nameless-fails :enabled? true :params {}}]}
                                   {:time-ms 0 :bpm 120.0})
     (is (= "Its calibration failed at test-nameless-fails, so it stays dark" (error-message :projector-effects :proj-a)))
+    (is (= "fails" (error-message :effect :nameless)))
     (finally
       (swap! effects/!effect-registry dissoc :test-nameless-fails))))
 
@@ -319,12 +320,17 @@
 
 (def ^:private failing-effects
   [{:id :test-fails-to-build :name "Test: fails to build" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: can't be made" {})))}
+    :point-kernel (fn [_ _] (throw (ex-info "test: can't be made" {})))}
    {:id :test-makes-no-stage :name "Test: makes no stage" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] 5)}
+    :point-kernel (fn [_ _] 5)}
    {:id :test-fails-at-a-point :name "Test: fails at a point" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
-                                  (run [_ _a _base _idx] (throw (ex-info "test: a point" {})))))}])
+    :point-kernel (fn [_ _] (reify PointKernel
+                              (run [_ _a _base _idx] (throw (ex-info "test: a point" {})))))}])
+
+(def ^:private failing-reasons
+  {:test-fails-to-build "test: can't be made"
+   :test-makes-no-stage "Test: makes no stage: its factory made neither nil nor a stage"
+   :test-fails-at-a-point "test: a point"})
 
 (defn- with-failing-effects
   [f]
@@ -397,6 +403,9 @@
           (output-errors/clear!)
           (is (= [] (draw-saved! {:p {:items items}} pattern?)) "nothing of it lights, the pattern's outline neither")
           (is (= message (error-message :projector-effects :p)))
+          (doseq [{:keys [id effect-id]} items
+                  :when (contains? failing-reasons effect-id)]
+            (is (= (failing-reasons effect-id) (error-message :effect id)) "it failed as its stub means it to"))
           (is (nil? (error-message :safety :p)) "the calibration's error, not the zone's")
           (is (= {:state :error :error message} (card-status :p)))
           (testing "and once it's off it draws, with nothing wrong"
@@ -446,7 +455,7 @@
 
 (deftest an-effect-that-throws-once-a-frame-is-dark-and-an-error-test
   (effects/register-effect! {:id :test-throws-once :name "Test: throws once" :category :calibration :parameters [] :touches :xy
-                             :point-kernel (fn [_ _ _ _]
+                             :point-kernel (fn [_ _]
                                              (let [thrown? (volatile! false)]
                                                (reify PointKernel
                                                  (run [_ _a _base _idx]

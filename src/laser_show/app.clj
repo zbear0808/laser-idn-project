@@ -232,12 +232,11 @@
     (events/dispatch! {:event/type :rig/retry-write})))
 
 (defn start!
-  "Starts the app, ending test mode: this machine's rig, the show last opened (else the default) and its
-   recovery copy's offer, add-ons before the output runtime, the UI with the laser-safety notice, a scan and
+  "Starts the app, after stopping the one that runs: this machine's rig, the show last opened (else the
+   default) and its recovery copy's offer, add-ons before the output runtime, the UI with the laser-safety notice, a scan and
    :input/sync. macOS tells Java of a MIDI change on the first listing's run loop: the FX thread lists first."
   []
-  (reset! *test-mode false)
-  (dark-latch/release! (dark-latch/generation))
+  (stop!)
   (timbre/merge-config!
    {:min-level [["*" :info]]})
 

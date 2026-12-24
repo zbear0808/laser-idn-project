@@ -1,7 +1,6 @@
 (ns laser-show.views.root
   "The root view: the main window, its layout (toolbar, tabs, the tab content beside the
-   preview, status bar), the open dialogs in registry order, and the theme through
-   fx/ext-set-env."
+   preview, status bar), and the open dialogs in registry order."
   (:require
    [cljfx.api :as fx]
    [laser-show.common.util :as u]
@@ -42,13 +41,6 @@
    [laser-show.views.toolbar :as toolbar])
   (:import [javafx.scene.input KeyCombination]
            [javafx.stage WindowEvent]))
-
-(def layout-config
-  "Layout spacing and font configuration.
-   For colors, use laser-show.css.core accessor functions."
-  {:spacing {:xs 4 :sm 8 :md 16 :lg 24 :xl 32}
-   :fonts {:default "System"
-           :mono "Consolas"}})
 
 (def main-tabs
   "The main window's tabs, in order: each one's id, label, view, and
@@ -190,29 +182,27 @@
   (let [{:keys [title]} (fx/sub-ctx context subs/project-status)
         window-config (fx/sub-ctx context subs/window-config)
         stylesheets (fx/sub-ctx context subs/stylesheet-urls)]
-    {:fx/type fx/ext-set-env
-     :env {::layout-config layout-config}
-     :desc {:fx/type fx/ext-many
-            :desc (into
-                   [{:fx/type :stage
-                     :fx/key :main-window
-                     :title title
-                     :style :extended
-                     :width (:width window-config)
-                     :height (:height window-config)
-                     :on-width-changed {:event/type :ui/window-resized :dimension :width}
-                     :on-height-changed {:event/type :ui/window-resized :dimension :height}
-                     :showing true
-                     :full-screen-exit-key-combination KeyCombination/NO_MATCH
-                     :full-screen-exit-hint "Press F11 to leave fullscreen"
-                     :on-focused-changed {:event/type :trigger/window-focus}
-                     :on-close-request (fn [^WindowEvent e]
-                                         (.consume e)
-                                         (events/dispatch! {:event/type :file/exit}))
-                     :scene (key-triggers/wrap-scene {:fx/type :scene
-                                                      :stylesheets stylesheets
-                                                      :root {:fx/type main-layout}} #{})}]
-                   (keep (fn [[id component]]
-                           (when (fx/sub-ctx context subs/dialog-open? id)
-                             {:fx/type @component :fx/key id})))
-                   dialog-registry)}}))
+    {:fx/type fx/ext-many
+     :desc (into
+            [{:fx/type :stage
+              :fx/key :main-window
+              :title title
+              :style :extended
+              :width (:width window-config)
+              :height (:height window-config)
+              :on-width-changed {:event/type :ui/window-resized :dimension :width}
+              :on-height-changed {:event/type :ui/window-resized :dimension :height}
+              :showing true
+              :full-screen-exit-key-combination KeyCombination/NO_MATCH
+              :full-screen-exit-hint "Press F11 to leave fullscreen"
+              :on-focused-changed {:event/type :trigger/window-focus}
+              :on-close-request (fn [^WindowEvent e]
+                                  (.consume e)
+                                  (events/dispatch! {:event/type :file/exit}))
+              :scene (key-triggers/wrap-scene {:fx/type :scene
+                                               :stylesheets stylesheets
+                                               :root {:fx/type main-layout}} #{})}]
+            (keep (fn [[id component]]
+                    (when (fx/sub-ctx context subs/dialog-open? id)
+                      {:fx/type @component :fx/key id})))
+            dialog-registry)}))

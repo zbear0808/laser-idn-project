@@ -110,11 +110,25 @@
     (connect-source! source generation)
     (str "MIDI input " device-name " not found")))
 
+(defn- not-found
+  [device-names]
+  (let [one? (= 1 (count device-names))]
+    (str (if one? "Saved MIDI input " "Saved MIDI inputs ") (str/join ", " device-names) " not found. To forget "
+         (if one? "it, click Disconnect on its row" "them, click Disconnect on their rows")
+         " in Settings → MIDI Configuration")))
+
+(defn- connect-saved!
+  [sources device-names generation]
+  (let [{found true absent false} (group-by #(some? (midi/find-device sources %)) device-names)
+        errors (cond-> (into [] (keep #(connect-named! sources % generation)) found)
+                 (seq absent) (conj (not-found absent)))]
+    (when (seq errors)
+      (str/join ". " errors))))
+
 (defn- connect!
   [{:keys [device-name device-names auto?]} generation]
   (cond
-    device-names (let [sources (midi/list-devices)]
-                   (some->> (keep #(connect-named! sources % generation) device-names) seq (str/join ". ")))
+    device-names (connect-saved! (midi/list-devices) device-names generation)
     auto? (if-let [source (first (midi/list-devices))]
             (connect-source! source generation)
             "No MIDI input to connect to")

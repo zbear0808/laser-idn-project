@@ -49,8 +49,7 @@
              :timing-ctx (cue-timing/get-cue-timing-context
                           {:accumulated-beats (/ (* time-ms bpm) 60000.0) :accumulated-ms time-ms :phase-offset 0.0}
                           bpm)}]
-    (frame/->vectors (points/run-factory (effects/get-effect effect-id) merged (frame/from-vectors test-frame)
-                                         {:time-ms time-ms :bpm bpm} ctx))))
+    (frame/->vectors (points/run-factory (effects/get-effect effect-id) merged (frame/from-vectors test-frame) ctx))))
 
 (defn- candidate-values
   [{:keys [type default min max choices]}]
@@ -60,7 +59,7 @@
                           vs (cond-> [min max mid]
                                (= type :int) (->> (map long)))]
                       (remove #(== (double %) (double default)) vs)))
-    (:bool :boolean) [(not default)]
+    :boolean [(not default)]
     :choice (remove #{default} choices)
     :curve-points [[[0.0 0.0] [0.5 0.2] [1.0 1.0]]]
     :mesh [(assoc-in default [:points 4] [0.2 0.1])]

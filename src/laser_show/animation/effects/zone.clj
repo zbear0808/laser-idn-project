@@ -11,7 +11,7 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn- no-point-op
-  [_time-ms _bpm _params _ctx]
+  [_params _ctx]
   nil)
 
 (effects/register-effect!

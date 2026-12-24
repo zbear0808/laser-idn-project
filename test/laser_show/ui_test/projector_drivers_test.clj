@@ -221,9 +221,7 @@
         (ui/assert-text! "#driver-field-host" "127.0.0.1")
         (ui/assert-text! "#driver-field-port" "")
         (ui/assert-disabled! "#add-projector-confirm-button")
-        (is (= ["UDP test stream"]
-               (ui/on-fx-thread #(vector (.getText (.getButtonCell ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo"))))))
-            "shown by its name")
+        (is (= "UDP test stream" (ui/combo-text "#add-projector-driver-combo")) "shown by its name")
         (ui/fill! robot "#driver-field-port" "9")
         (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button")))
       (finally

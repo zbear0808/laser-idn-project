@@ -28,12 +28,12 @@
                :address [event k]
                :value value
                :on-change with-value
-               :desc (text/cells {:fx/type :combo-box
+               :desc (text/combo {:fx/type :combo-box
                                   :id id
                                   :max-width Double/MAX_VALUE
                                   :items (mapv first options)
                                   :disable (boolean disable)}
-                                 (fn [v] {:text (str (or (some #(when (= v (first %)) (second %)) options) ""))}))}
+                                 (into {} (map (fn [[v text]] [v (str text)])) options))}
       :boolean {:fx/type applied-value/applied-control
                 :property :selected
                 :address [event k]

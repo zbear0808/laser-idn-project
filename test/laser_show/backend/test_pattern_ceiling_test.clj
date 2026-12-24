@@ -37,18 +37,18 @@
 (def ^:private addon-effects
   [{:id :test-raw-colour :name "Test: raw colour" :category :calibration :touches :rgb
     :parameters [{:key :values :label "Values" :type :number-list :default []}]
-    :point-kernel (fn [_ _ {:keys [values]} _]
+    :point-kernel (fn [{:keys [values]} _]
                     (reify PointKernel
                       (run [_ a base idx]
                         (when (zero? (mod idx 3))
                           (dotimes [c 3]
                             (aset ^doubles a (+ base 2 c) (double (nth values (mod (+ idx c) (count values))))))))))}
    {:id :test-no-points :name "Test: no points" :category :calibration :parameters []
-    :frame-op (fn [_ _ _ _] (fn [_] []))}
+    :frame-op (fn [_ _] (fn [_] []))}
    {:id :test-nil-frame :name "Test: a nil frame" :category :calibration :parameters []
-    :frame-op (fn [_ _ _ _] (fn [_] nil))}
+    :frame-op (fn [_ _] (fn [_] nil))}
    {:id :test-point-throws :name "Test: a point throws" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel (run [_ _a _base _idx] (throw (ex-info "test: point" {})))))}])
+    :point-kernel (fn [_ _] (reify PointKernel (run [_ _a _base _idx] (throw (ex-info "test: point" {})))))}])
 
 (defn- ceiling-fixture
   [f]
@@ -181,6 +181,11 @@
         (is (nil? failure)
             (str "CEILING_FUZZ_SEED=" seed ", trial " trial ", brightness " brightness ", zone " (pr-str zone)
                  ", chain " (pr-str steps)))))))
+
+(deftest the-failing-effect-of-the-chains-fails-at-a-point-test
+  (let [{:keys [id] :as fails} (item 2 :test-point-throws {})]
+    (is (= [] (sent (pattern-snapshot nil [fails] 0.3))))
+    (is (= "test: point" (get-in (output-errors/snapshot) [[:effect id] :message])))))
 
 (deftest a-pattern-under-the-ceiling-is-sent-as-the-chain-drew-it-test
   (let [held (volatile! 0)

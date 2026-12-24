@@ -525,7 +525,7 @@
                                      clips-by-track)))
                             (merge-key-frames item-key-frames))
          grid-ctx (when (or global-effects (seq zone-effects))
-                    (assoc global-ctx :bpm bpm :defer-final-xy! defer-final!))
+                    (assoc global-ctx :defer-final-xy! defer-final!))
          stage-fx (stage-effects cue-chain timing-ctx zone-effects grid-ctx)
          stage (when (seq stage-fx)
                  (run-zone-stage combined-by-zone stage-fx zone-ctx))

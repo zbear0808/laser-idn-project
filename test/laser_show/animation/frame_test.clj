@@ -216,7 +216,7 @@
               (:float :int) (when (and (number? min) (number? max))
                               [(+ (double min) (* 0.37 (- (double max) (double min))))])
               :choice choices
-              (:bool :boolean) [true false]
+              :boolean [true false]
               nil)
           :when (not= v (get defaults key))]
       {key v})))

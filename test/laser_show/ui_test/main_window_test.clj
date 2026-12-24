@@ -182,9 +182,9 @@
       (ui/set-size! editor 960 640)
       (ui/wait-for! #(= [960.0 640.0] (size)))
       (let [footer (ui/on-fx-thread #(.lookup (scene-root editor) ".dialog-footer"))
-            labeled (filterv #(instance? Labeled %) (all-nodes footer))
+            labeled (filterv #(and (instance? Labeled %) (some? (text-of %))) (all-nodes footer))
             texts (set (map text-of labeled))]
-        (is (every? texts ["Target:" "Reroute:" "None" "Trigger:" "New Show from Cue" "Close"])
+        (is (every? texts ["Target:" "Reroute:" "None" "Trigger:" "Toggle" "New Show from Cue" "Close"])
             "the timeline editor's short labels, and the Reroute chip")
         (ui/wait-for! #(every? (fn [l] (= (text-of l) (ui/shown-text l))) labeled))
         (doseq [l labeled]

@@ -254,7 +254,7 @@
         state (-> (forget-stale state)
                   (update-in [:vibe-runtime :held] dissoc role))
         {:keys [cell mode] :as voice} (get-in state [:vibe-runtime :voices role])
-        tap? (and (not cut?) (< (- t at) (:quick-tap-ms (library/settings state))))]
+        tap? (and (not cut?) (< (- t at) (library/hold-ms state :quick-tap-ms)))]
     (cond
       (nil? voice)
       (cond-> state
@@ -350,7 +350,7 @@
   [state t]
   (let [{:keys [at]} (get-in state [:vibe-runtime :held :vibe])
         state (update-in state [:vibe-runtime :held] dissoc :vibe)]
-    (if (< (- t at) (:lock-hold-ms (library/settings state)))
+    (if (< (- t at) (library/hold-ms state :lock-hold-ms))
       (if-let [id (library/next-id state (library/current-id state))]
         (change-vibe (forget-stale state) id t)
         (problem state {:why :no-vibes}))

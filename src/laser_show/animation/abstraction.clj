@@ -55,7 +55,7 @@
   {:key k :label label :hint hint :type :choice :choices choices :labels labels :default default})
 
 (defn- flag-spec [k label hint]
-  {:key k :label label :hint hint :type :bool :default false})
+  {:key k :label label :hint hint :type :boolean :default false})
 
 (defn- moded? [bank axis]
   (not (or (= "m" axis) (and (= 1 bank) (contains? #{"x" "y"} axis)))))

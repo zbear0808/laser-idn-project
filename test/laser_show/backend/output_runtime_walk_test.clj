@@ -17,6 +17,7 @@
             [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.fake-dac :as fake-dac]
+            [laser-show.test-support.walk :as walk]
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
@@ -29,11 +30,7 @@
 
 (def ^:private steps 15)
 
-(def ^:private seeds
-  (cond
-    (System/getenv "OUTPUT_WALK_SEED") [(parse-long (System/getenv "OUTPUT_WALK_SEED"))]
-    (System/getenv "OUTPUT_WALK_SEEDS") (range 1 (inc (parse-long (System/getenv "OUTPUT_WALK_SEEDS"))))
-    :else (range 1 11)))
+(def ^:private seeds (walk/seeds "OUTPUT_WALK" (range 1 11)))
 
 (def ^:private ^:const SETTLE_MS
   10000)

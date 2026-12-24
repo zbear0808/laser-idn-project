@@ -36,6 +36,36 @@
     (when-not (= :inherit t)
       (targets/normalize-target t))))
 
+(defn input-request
+  "[state id]: state waiting for id's answer to a new request of kind (:list,
+   :connections, :server, :line) to device (:midi, :osc, :ltc) of [:backend :input]."
+  [state device kind]
+  (let [id (random-uuid)]
+    [(assoc-in state [:backend :input device :requests kind] id) id]))
+
+(defn latest-request?
+  "Does event answer device's newest request of kind (input-request)? An older
+   one's answer is out of date."
+  [state device kind {:keys [request-id]}]
+  (and (some? request-id)
+       (= request-id (get-in state [:backend :input device :requests kind]))))
+
+(defn answered-request
+  "state no longer waiting for device's request of kind."
+  [state device kind]
+  (update-in state [:backend :input device :requests] dissoc kind))
+
+(defn sync-problem-words
+  "A show's sync problem (shows/sync-problem) in a few words, for a notice that
+   lists several shows of library."
+  [library {:keys [reason with]}]
+  (case reason
+    :no-track "needs a track"
+    :no-bpm "needs a BPM"
+    :bad-start "its timecode start can't be read"
+    :empty "empty"
+    :overlap (str "overlaps '" (shows/title (get library with)) "'")))
+
 (defn with-checks
   "result (a handler's {:state …}) with an address check of each of projector-ids
    that is an IDN laser with a host and port: its [:rig-ui :reach id] :checking under

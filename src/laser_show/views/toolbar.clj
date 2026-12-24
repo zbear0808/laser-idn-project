@@ -114,14 +114,14 @@
      :children [{:fx/type :label
                  :text "Trigger:"
                  :style-class "label-secondary"}
-                (text/cells {:fx/type :combo-box
+                (text/combo {:fx/type :combo-box
                              :id "trigger-mode-selector"
                              :value current-option
                              :pref-width 90
                              :focus-traversable false
                              :items trigger-mode-options
                              :on-value-changed {:event/type :timing/set-global-trigger-mode}}
-                            (fn [mode] {:text (or (:name mode) "Default")}))]}))
+                            :name)]}))
 
 (defn parse-bpm
   "The BPM typed into the BPM field, or nil unless it is a finite tempo

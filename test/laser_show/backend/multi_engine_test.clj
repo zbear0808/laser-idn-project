@@ -455,10 +455,18 @@
 
 (def ^:private failing-calibration-effects
   [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
-                                  (run [_ _a _base _idx] (throw (ex-info "test: corner pin failed" {})))))}
+    :point-kernel (fn [_ _] (reify PointKernel
+                              (run [_ _a _base _idx] (throw (ex-info "test: corner pin failed" {})))))}
    {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
+    :point-kernel (fn [_ _] (throw (ex-info "test: bad calibration params" {})))}])
+
+(def ^:private failing-calibration-reasons
+  {:test-calibration-fails-per-point "test: corner pin failed"
+   :test-calibration-fails-to-build "test: bad calibration params"})
+
+(defn- failure-of
+  [effect-item]
+  (get-in (output-errors/snapshot) [[:effect (:id effect-item)] :message]))
 
 (deftest a-failing-calibration-effect-darkens-the-laser-test
   (run! effects/register-effect! failing-calibration-effects)
@@ -471,10 +479,10 @@
           apply-projector-effects #'me/apply-projector-effects]
       (doseq [failing (map :id failing-calibration-effects)]
         (testing (name failing)
-          (let [out (apply-projector-effects frame :proj-a
-                                             {:items [{:id (random-uuid) :effect-id failing :enabled? true :params {}} curves]}
-                                             {:time-ms 0 :bpm 120.0})]
-            (is (= [] out) "though rgb-curves works")))))
+          (let [fails {:id (random-uuid) :effect-id failing :enabled? true :params {}}
+                out (apply-projector-effects frame :proj-a {:items [fails curves]} {:time-ms 0 :bpm 120.0})]
+            (is (= [] out) "though rgb-curves works")
+            (is (= (failing-calibration-reasons failing) (failure-of fails)) "it failed as its stub means it to")))))
     (finally
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
@@ -492,6 +500,7 @@
           error #(get-in (output-errors/snapshot) [[:projector-effects :proj-a] :message])]
       (is (= [] (apply-projector-effects frame :proj-a {:items [fails curves]} {:time-ms 0 :bpm 120.0})))
       (is (= "Its calibration failed at Test: corner pin fails, so it stays dark" (error)) "the error names it")
+      (is (= "test: corner pin failed" (failure-of fails)))
       (testing "it clears, and the rest draws, once the effect is gone"
         (is (every? #(< 0.49 (% 2) 0.51)
                     (frame/->vectors (apply-projector-effects frame :proj-a {:items [curves]} {:time-ms 0 :bpm 120.0}))))
@@ -523,6 +532,7 @@
       (let [errors (output-errors/snapshot)]
         (is (= "Its calibration failed at Test: corner pin fails, so it stays dark"
                (get-in errors [[:projector-effects :proj-a] :message])))
+        (is (= "test: corner pin failed" (get-in errors [[:effect (:id fails)] :message])))
         (is (not (contains? errors [:projector-effects :proj-b])) "an empty chain clears the laser's error")))
     (finally
       (output-errors/clear!)
@@ -615,12 +625,12 @@
 (deftest a-failing-calibration-in-a-limit-is-dark-test
   (run! effects/register-effect! failing-calibration-effects)
   (try
-    (state/swap-state! #(-> %
-                            (assoc-in [:projectors :p] {:safety {:limit [-0.3 -0.3 0.3 0.3]}})
-                            (assoc-in [:chains :projector-effects :p :items]
-                                      [{:id (random-uuid) :effect-id :test-calibration-fails-per-point :enabled? true :params {}}])))
-    (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))]
-      (is (= [] out)))
+    (let [fails {:id (random-uuid) :effect-id :test-calibration-fails-per-point :enabled? true :params {}}]
+      (state/swap-state! #(-> %
+                              (assoc-in [:projectors :p] {:safety {:limit [-0.3 -0.3 0.3 0.3]}})
+                              (assoc-in [:chains :projector-effects :p :items] [fails])))
+      (is (= [] (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
+      (is (= "test: corner pin failed" (failure-of fails))))
     (finally
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 

@@ -3,8 +3,7 @@
    rotation, scale, warp, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
    the values; the single-value ones have a ∿ toggle. :size :compact draws smaller,
    drops the hint and puts readouts beside."
-  (:require [laser-show.animation.chain-paths :as chain-paths]
-            [laser-show.animation.cue-timing :as cue-timing]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.modulator-registry :as reg]
@@ -533,12 +532,9 @@
       (hint-line dims hint "hint")])))
 
 (defn rgb-curves-visual-editor
-  "RGB curves' editor with R/G/B tabs; :dialog-data holds the effect's active channel
-   under its id (chain-paths/ui-key)."
-  [{:keys [current-params event-template dialog-data size]}]
-  (let [active-channel (get-in dialog-data [:ui-modes (chain-paths/ui-key event-template) :active-curve-channel]
-                               :r)
-
+  "RGB curves' editor with R/G/B tabs; :ui-mode holds the one that is open."
+  [{:keys [current-params event-template ui-mode size]}]
+  (let [active-channel (:active-curve-channel ui-mode :r)
         r-points (get current-params :r-curve-points curves/identity-points)
         g-points (get current-params :g-curve-points curves/identity-points)
         b-points (get current-params :b-curve-points curves/identity-points)
@@ -597,7 +593,7 @@
 (defn hue-shift-strip-visual-editor
   "Hue shift's editor: the input hue strip over the shifted output strip; a drag left or
    right shifts -180° to +180°."
-  [{:keys [current-params event-template color-fn gradient-key fx-key size
+  [{:keys [current-params event-template gradient-key fx-key size
            enable-modulator? param-spec modulator-event-base]}]
   (let [dims (sizing/dims size)
         degrees-value (get current-params :degrees 0.0)
@@ -618,7 +614,6 @@
         {:fx/type hue-shift-canvas/hue-shift-canvas
          :fx/key fx-key
          :degrees static-degrees
-         :color-fn color-fn
          :gradient-key gradient-key
          :size size
          :readout-key (readout-key event-template fx-key)

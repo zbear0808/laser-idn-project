@@ -85,8 +85,8 @@
                         :address address
                         :value value
                         :on-change on-change
-                        :desc (text/cells {:fx/type :combo-box :id id :pref-width width :items items}
-                                          (fn [item] {:text (text-fn item)}))}]
+                        :desc (text/combo {:fx/type :combo-box :id id :pref-width width :items items}
+                                          text-fn)}]
                label (into [{:fx/type :label :text label}]))})
 
 (defn- driver-dropdown
@@ -308,11 +308,11 @@
                                 :address [on-set-interpolation :interpolation]
                                 :value (:interpolation selected-kf :linear)
                                 :on-change (fn [mode] (when (some? mode) (assoc on-set-interpolation :interpolation mode)))
-                                :desc (text/cells {:fx/type :combo-box
+                                :desc (text/combo {:fx/type :combo-box
                                                    :id "keyframe-interp"
                                                    :pref-width 100
                                                    :items interpolation-modes}
-                                                  (fn [item] {:text (interpolation-display-name item)}))}]})]))
+                                                  interpolation-display-name)}]})]))
      :disable (not enabled?))))
 
 (defn keyframe-modulator-panel

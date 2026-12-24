@@ -11,6 +11,9 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn play-key
   "The playback key of show id: [:show id]."
   [id]
@@ -126,7 +129,7 @@
              {}
              (get-in state [:chains :shows])))
 
-(def ^:private tc-eps
+(def ^:private ^:const tc-eps
   1e-6)
 
 (defn- locked-bpm
@@ -260,7 +263,7 @@
         (into (second
                (reduce (fn [[latest bad] [id r :as entry]]
                          (let [[lid lr] latest]
-                           [(if (or (nil? latest) (> (:end r) (:end lr))) entry latest)
+                           [(if (or (nil? latest) (> (double (:end r)) (double (:end lr)))) entry latest)
                             (if (and latest (tc-overlap? r lr))
                               (conj bad [id {:reason :overlap :with lid :range lr}])
                               bad)]))
@@ -351,19 +354,19 @@
   (cond
     (str/ends-with? token "+")
     (when-let [a (parse (subs token 0 (dec (count token))))]
-      (fn [v] (>= v a)))
+      (fn [v] (>= (double v) (double a))))
 
     (str/includes? token "-")
     (let [[a b] (str/split token #"-" 2)
           a (some-> a parse)
           b (some-> b parse)]
       (when (and a b)
-        (let [lo (min a b) hi (max a b)]
+        (let [a (double a) b (double b) lo (min a b) hi (max a b)]
           (fn [v] (<= lo v hi)))))
 
     :else
     (when-let [n (parse token)]
-      (fn [v] (< (Math/abs (- (double v) n)) tol)))))
+      (fn [v] (< (Math/abs (- (double v) (double n))) (double tol))))))
 
 (defn- bpm-pred [token]
   (range-pred parse-number 0.5 token))
@@ -374,7 +377,7 @@
     (when-let [p (range-pred parse-duration 0.0 token)]
       (fn [s] (p (Math/floor s))))
     (when-let [n (parse-duration token)]
-      (fn [s] (== n (Math/floor s))))))
+      (fn [s] (== (double n) (Math/floor s))))))
 
 (defn- text-pred [columns token]
   (fn [r] (some #(some-> (get r %) str/lower-case (str/includes? token)) columns)))
@@ -443,13 +446,13 @@
                            r])
                         rows)
         cmp (fn [[va ta ia] [vb tb ib]]
-              (let [c (cond (and (nil? va) (nil? vb)) 0
-                            (nil? va) 1
-                            (nil? vb) -1
-                            desc? (compare vb va)
-                            :else (compare va vb))]
+              (let [c (long (cond (and (nil? va) (nil? vb)) 0
+                                  (nil? va) 1
+                                  (nil? vb) -1
+                                  desc? (compare vb va)
+                                  :else (compare va vb)))]
                 (if (zero? c)
-                  (let [c (compare-empty-last ta tb)]
+                  (let [c (long (compare-empty-last ta tb))]
                     (if (zero? c) (compare ia ib) c))
                   c)))]
     (mapv peek (sort cmp decorated))))

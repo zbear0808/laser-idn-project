@@ -132,9 +132,8 @@
 (defonce ^:private !artnet (atom initial-artnet))
 
 (defn on-artnet-tc!
-  "The Art-Net source's entry point: laser-show.input.dmx-node's receive
-   thread calls it with each ArtTimeCode's fields and its arrival
-   (System/nanoTime). See step-artnet."
+  "The Art-Net source's entry point, for the thread that receives it: each
+   ArtTimeCode's fields and its arrival (System/nanoTime). See step-artnet."
   [fields now-ns]
   (swap! !artnet step-artnet fields now-ns))
 

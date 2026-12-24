@@ -3,7 +3,7 @@
 This project provides REPL commands for profiling. They need the `:dev` alias: it puts clj-async-profiler on the classpath (the app's jar ships without it) and carries the profiler's JVM flags. Start a REPL with it and your platform alias (`win`, `mac`, `mac-arm` or `linux`):
 
 ```bash
-clj -M:<platform>:dev:laser-show:repl   # an nREPL for your editor, with the app's GC settings (Calva's jack-in uses these aliases)
+clj -M:<platform>:dev:laser-show:repl   # an nREPL for your editor, with the app's GC settings (pick these aliases in Calva's jack-in)
 clj -M:<platform>:dev                   # a REPL in the terminal
 ```
 

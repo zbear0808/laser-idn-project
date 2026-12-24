@@ -11,7 +11,6 @@
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
-            [laser-show.routing.targets :as targets]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.bindings :as bindings]
@@ -184,8 +183,7 @@
 (defn- handle-grid-set-column-target
   [{:keys [col state] :as event}]
   (if (integer? col)
-    (let [chosen (if (contains? event :target) (:target event) (:id (:fx/event event)))
-          t (when-not (= :inherit chosen) (targets/normalize-target chosen))]
+    (let [t (h/chosen-target event)]
       {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc % col t) (dissoc % col)))})
     {:state state}))
 

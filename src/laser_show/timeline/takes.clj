@@ -10,6 +10,9 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def no-light-types
   "Item types that make no light of their own: a press replays a pulse,
    an FX item and an automation item change the light of the show they
@@ -26,7 +29,7 @@
    start is."
   #{:press})
 
-(def ^:private origin-tolerance
+(def ^:private ^:const origin-tolerance
   1e-9)
 
 (defn start-of
@@ -227,7 +230,7 @@
                                    (if (and (string? (:name t)) (seq (:name t))) (:name t) (str "Take " (inc (long i))))))
                        takes)))
 
-(def min-clip-length
+(def ^:const min-clip-length
   "The shortest a clip, a take's span or a recording pass may be, in beats."
   0.0625)
 

@@ -51,7 +51,6 @@
   (let [prefs (fx/sub-ctx context timeline-subs/timeline-prefs)
         {:keys [grid amount starts? ends?]} (quantize/normalize-settings (:quantize prefs))
         snap-value (get-in prefs [:snap :value] 0.25)
-        text (partial grid-text snap-value)
         nothing-to-do? (or (not (or starts? ends?))
                            (zero? (editor-selection-count context)))]
     {:fx/type :v-box
@@ -63,10 +62,10 @@
      :children
      [(row "Grid"
            (setting :value :grid grid
-                    (text/cells {:fx/type :combo-box
+                    (text/combo {:fx/type :combo-box
                                  :id "quantize-grid"
                                  :items grid-items}
-                                (fn [g] {:text (if (some? g) (text g) "")}))))
+                                [grid-text snap-value])))
       (row "Quantize"
            {:fx/type :h-box
             :spacing 12

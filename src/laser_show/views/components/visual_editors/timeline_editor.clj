@@ -27,9 +27,10 @@
             [laser-show.views.components.visual-editors.timeline.header :as header]
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view]
-            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar])
+            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
+            [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input DragEvent MouseEvent ScrollEvent]
+           [javafx.scene.input DragEvent MouseEvent]
            [javafx.scene.layout Region]
            [javafx.scene.text TextAlignment]))
 
@@ -405,20 +406,6 @@
                   {:fx/type device-chain/device-chain :h-box/hgrow :always
                    :show-id show-id :target target}]}]}))
 
-(defn- on-wheel
-  [zoom-view! scroll-view! ^ScrollEvent e]
-  (let [dx (.getDeltaX e) dy (.getDeltaY e)]
-    (cond
-      (or (.isShortcutDown e) (.isControlDown e))
-      (zoom-view! layout/zoom-at (.getX e) (if (pos? dy) 1.15 (/ 1.0 1.15)))
-
-      (or (.isShiftDown e) (> (Math/abs dx) (Math/abs dy)))
-      (scroll-view! layout/scroll-by (- (if (zero? dx) dy dx)) 0)
-
-      :else
-      (scroll-view! layout/scroll-by 0 (- dy)))
-    (.consume e)))
-
 (defn- editor-body
   [{:keys [fx/context state swap-state show-id cue timeline-ui timeline-prefs title]}]
   (let [{:keys [selection cursor-beat]} timeline-ui
@@ -439,15 +426,7 @@
         content-height (layout/content-height rows)
         view (layout/clamp-view (:view state) content-beats content-height)
         follow? (:follow? state true)
-        zoom-view! (fn [f & args]
-                     (swap-state update :view #(layout/clamp-view (apply f % args) content-beats content-height)))
-        scroll-view! (fn [f & args]
-                       (swap-state (fn [s]
-                                     (-> s
-                                         (update :view #(layout/clamp-view (apply f % args) content-beats content-height))
-                                         (assoc :follow? false)))))
-        fit! #(swap-state update :view (fn [v] (layout/clamp-view (layout/fit v content-beats) content-beats content-height)))
-        wheel (partial on-wheel zoom-view! scroll-view!)
+        viewport {:swap-state swap-state :content-beats content-beats :content-height content-height}
         tracks-ui (fx/sub-ctx context subs/list-ui-state [:timeline-tracks show-id])
         selected-track-id (let [id (first (:selected-ids tracks-ui))]
                             (when (and id (model/find-track tracks id)) id))
@@ -461,11 +440,11 @@
      {:fx/type :border-pane
      :style-class "tl-root"
      :top {:fx/type toolbar/toolbar
-           :show-id show-id :title title :view view :snap snap
+           :show-id show-id :title title :viewport viewport :zoom (:zoom view) :snap snap
            :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
            :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
            :draw-mode? (boolean (:draw-mode? timeline-ui))
-           :cursor-beat cursor-beat :zoom-view! zoom-view! :fit! fit! :swap-state swap-state
+           :cursor-beat cursor-beat :swap-state swap-state
            :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts
            :selection-count (count selection)
            :record-quantize (get-in timeline-prefs [:quantize :record])}
@@ -475,12 +454,11 @@
       {:fx/type :h-box
        :children
        [{:fx/type header/header-column
-         :rows rows :view view :show-id show-id :tracks tracks
+         :rows rows :scroll-y (:scroll-y view) :viewport viewport :show-id show-id
          :selected-track-id selected-track-id
          :explain explain
          :renaming-id (:renaming-id state) :swap-state swap-state
-         :audition audition
-         :on-scroll wheel}
+         :audition audition}
         {:fx/type fx/ext-on-instance-lifecycle
          :h-box/hgrow :always
          :on-created (fn [^Region pane]
@@ -494,7 +472,7 @@
          {:fx/type :pane
           :id "timeline-lanes"
           :min-width 0 :min-height 0 :pref-width 400 :pref-height 200
-          :on-scroll wheel
+          :on-scroll #(viewport/on-wheel! viewport %)
           :children
           [{:fx/type ci/interactive-canvas
             :id "timeline-canvas"
@@ -549,7 +527,7 @@
          :value (:scroll-y view)
          :on-value-changed (fn [v]
                              (when (> (Math/abs (- (double v) (double (:scroll-y view)))) 1e-6)
-                               (scroll-view! assoc :scroll-y (double v))))}]}
+                               (viewport/scroll-view! viewport assoc :scroll-y (double v))))}]}
       :bottom
       {:fx/type :h-box
        :children [{:fx/type :region :min-width (:header-w m) :pref-width (:header-w m)}
@@ -567,7 +545,7 @@
                    :value (:scroll-beat view)
                    :on-value-changed (fn [v]
                                        (when (> (Math/abs (- (double v) (double (:scroll-beat view)))) 1e-6)
-                                         (scroll-view! assoc :scroll-beat (double v))))}]}}
+                                         (viewport/scroll-view! viewport assoc :scroll-beat (double v))))}]}}
      }
       drawer-open?
       (assoc :right {:fx/type browser/browser
