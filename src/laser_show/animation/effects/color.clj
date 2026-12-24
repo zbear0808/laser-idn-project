@@ -1,6 +1,8 @@
 (ns laser-show.animation.effects.color
   "Colour effects: kernels over a point's r g b, which keep a dark point as
-   it is (but Color Filter) and clamp the new colour to 0..1."
+   it is (but Color Filter) and clamp the new colour to 0..1. A point with
+   no finite colour, or no finite hue for its place, goes NaN: the sanitizer
+   drops it, and no later effect lights it."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.kernel :as k]
             [laser-show.animation.kernel-run :as kr]
@@ -11,13 +13,27 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
+(defmacro ^:private drop-colour!
+  [a base]
+  `(k/set-rgb! ~a ~base Double/NaN Double/NaN Double/NaN))
+
+(defmacro ^:private finite-colour?
+  [r g b]
+  `(and (Double/isFinite ~r) (Double/isFinite ~g) (Double/isFinite ~b)))
+
+(defmacro ^:private hue-or-point?
+  [h a base]
+  `(or (Double/isFinite ~h) (frame/finite-at? ~a ~base)))
+
 (defn- hue-shift-kernel [time-ms bpm params ctx]
   (effects/with-params [time-ms bpm params ctx] [degrees]
     (effects/kernel [a base idx] {:rgb [r g b] :at [degrees] :lit-only? true}
-      (k/set-hsv! a base
-                  (rem (+ (colors/hsv-hue r g b) degrees) 360.0)
-                  (colors/hsv-saturation r g b)
-                  (colors/hsv-value r g b)))))
+      (if (and (finite-colour? r g b) (hue-or-point? degrees a base))
+        (k/set-hsv! a base
+                    (rem (+ (colors/hsv-hue r g b) degrees) 360.0)
+                    (colors/hsv-saturation r g b)
+                    (colors/hsv-value r g b))
+        (drop-colour! a base)))))
 
 (effects/register-effect!
  {:id :hue-shift
@@ -32,10 +48,12 @@
 (defn- saturation-kernel [time-ms bpm params ctx]
   (effects/with-params [time-ms bpm params ctx] [amount]
     (effects/kernel [a base idx] {:rgb [r g b] :at [amount] :lit-only? true}
-      (k/set-hsv! a base
-                  (colors/hsv-hue r g b)
-                  (t/clamp-unit (* (colors/hsv-saturation r g b) amount))
-                  (colors/hsv-value r g b)))))
+      (if (finite-colour? r g b)
+        (k/set-hsv! a base
+                    (colors/hsv-hue r g b)
+                    (t/clamp-unit (* (colors/hsv-saturation r g b) amount))
+                    (colors/hsv-value r g b))
+        (drop-colour! a base)))))
 
 (effects/register-effect!
  {:id :saturation
@@ -66,12 +84,10 @@
 
 (defn- set-hue-kernel [time-ms bpm params ctx]
   (effects/with-params [time-ms bpm params ctx] [hue]
-    (effects/kernel [a base idx] {:xy [x y] :rgb [r g b]}
-      (let [_h (colors/hsv-hue r g b)
-            s (colors/hsv-saturation r g b)
-            v (colors/hsv-value r g b)]
-        (when (and (pos? v) (not (frame/dark-at? a base)))
-          (k/set-hsv! a base (effects/at hue x y idx) s v))))))
+    (effects/kernel [a base idx] {:rgb [r g b] :at [hue] :lit-only? true}
+      (if (and (finite-colour? r g b) (hue-or-point? hue a base))
+        (k/set-hsv! a base hue (colors/hsv-saturation r g b) (colors/hsv-value r g b))
+        (drop-colour! a base)))))
 
 (effects/register-effect!
  {:id :set-hue
@@ -105,9 +121,11 @@
     (effects/kernel [a base idx] {:rgb [r g b] :at [degrees] :lit-only? true}
       (colors/let-oklab [[L la lb] [r g b]]
         (colors/let-oklch [[C h] [la lb]]
-          (colors/let-oklab-of-oklch [[la' lb'] [C (rem (+ h degrees) 360.0)]]
-            (colors/let-rgb-of-oklab [[nr ng nb] [L la' lb']]
-              (k/set-rgb! a base nr ng nb))))))))
+          (if (and (finite-colour? r g b) (Double/isFinite h) (hue-or-point? degrees a base))
+            (colors/let-oklab-of-oklch [[la' lb'] [C (rem (+ h degrees) 360.0)]]
+              (colors/let-rgb-of-oklab [[nr ng nb] [L la' lb']]
+                (k/set-rgb! a base nr ng nb)))
+            (drop-colour! a base)))))))
 
 (effects/register-effect!
  {:id :oklab-hue-shift

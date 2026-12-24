@@ -3,7 +3,7 @@
    Frame, comes out as effects_bits_frames.edn recorded it, bit for bit (each
    Double by Double/doubleToLongBits), with the failures each run reported; a
    group whose every case effects_bits.edn recorded on the vector code held only
-   doubles comes out as that file has it too."
+   doubles comes out as that file has it too, but for a colour that isn't finite."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -161,7 +161,7 @@
    :rgb-per-point [(bits-instance :hue-shift {:degrees {:type :pos-x :min -90.0 :max 90.0}} 1)
                    (bits-instance :set-hue {:hue {:type :point-index :min 0.0 :max 360.0}} 2)
                    (bits-instance :oklab-hue-shift {:degrees 30.0} 3)]
-   :throw-in-the-middle [(bits-instance :rotation {:angle 30.0} 1) (bits-instance :hue-shift {:degrees 20.0} 2)
+   :throw-in-the-middle [(bits-instance :rotation {:angle 30.0} 1) (bits-instance :hue-shift {:degrees ##NaN} 2)
                          (bits-instance :intensity {:amount 0.5} 3)]
    :deferred [(assoc (bits-instance :scale {:x-scale 2.0} 1) :clamp-after? false)
               (bits-instance :intensity {:amount 0.8} 2) (bits-instance :scale {:x-scale 0.5} 3)]
