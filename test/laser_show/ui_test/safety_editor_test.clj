@@ -163,6 +163,7 @@
     (ui/click! robot "#safety-add-blocked-button")
     (ui/wait-for! #(= 1 (count (:blocked (zone)))))
     (ui/wait-for! #(some? (ui/query "#safety-remove-blocked-0")))
+    (ui/scroll-into-view! "#safety-remove-blocked-0")
     (ui/click! robot "#safety-remove-blocked-0")
     (ui/wait-for! #(empty? (:blocked (zone))))))
 
@@ -212,6 +213,7 @@
     (with-projector! {:limit [-0.5 -0.5 0.5 0.5]
                       :blocked [[-0.45 -0.45 -0.35 -0.35] [-0.2 -0.2 0.2 0.2] [0.3 0.3 0.4 0.4]]})
     (ui/click! robot "#projectors-tab")
+    (ui/scroll-into-view! "#safety-remove-blocked-0")
     (ui/click! robot "#safety-remove-blocked-0")
     (ui/wait-for! #(= [[-0.2 -0.2 0.2 0.2] [0.3 0.3 0.4 0.4]] (:blocked (zone))))
     (ui/assert-text! "#safety-blocked-0-x0" "-0.20")
