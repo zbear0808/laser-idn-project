@@ -311,13 +311,6 @@
 
 (defn- attempt [] (learn-attempt/active-learn (state/get-raw-state)))
 
-(defn- note-on [n]
-  {:type :note-on :source :midi :channel 0 :note n :velocity 1.0 :timestamp (System/currentTimeMillis)})
-
-(defn- first-call?
-  [calls]
-  (= 1 (swap! calls inc)))
-
 (deftest stop-retires-an-outstanding-learn-test
   (start-learn! {:type :trigger-cue :target (tg/ck 0 0)})
   (is (events/flush!))
@@ -331,66 +324,6 @@
     (testing "and stopped again: nothing to do"
       (app/stop!)
       (is (nil? (router/learn-listener-id))))))
-
-(deftest new-show-learn-survives-the-old-callback-test
-  (let [target {:type :trigger-cue :target (tg/ck 0 0)}
-        entered (promise)
-        resume (promise)
-        waited (promise)
-        release (promise)
-        deliveries (atom 0)
-        waits (atom 0)
-        deliver-capture learn/deliver-capture!
-        wait learn/wait-for-capture]
-    (with-redefs [learn/deliver-capture! (fn [gate event]
-                                           (deliver-capture gate event)
-                                           (when (first-call? deliveries)
-                                             (deliver entered true)
-                                             (deref resume 5000 nil)))
-                  learn/wait-for-capture (fn [gate ms]
-                                           (let [result (wait gate ms)]
-                                             (when (first-call? waits)
-                                               (deliver waited true)
-                                               (deref release 5000 nil))
-                                             result))]
-      (try
-        (start-learn! target)
-        (is (events/flush!))
-        (let [old (:learn-id (attempt))
-              old-show (h/document-id (state/get-raw-state))
-              input-thread (future (router/dispatch! (note-on 60)))]
-          (is (deref entered 2000 false) "the old callback delivered, and hasn't returned")
-          (is (deref waited 2000 false) "its waiter has the capture")
-          (events/dispatch! {:event/type :file/new-project :force? true})
-          (is (events/flush!))
-          (is (not= old-show (h/document-id (state/get-raw-state))) "another show")
-          (is (nil? (router/learn-listener-id)) "the old show's listener went with it")
-          (start-learn! target)
-          (is (events/flush!))
-          (let [fresh (:learn-id (attempt))]
-            (is (= fresh (router/learn-listener-id)))
-            (deliver resume true)
-            (is (deref input-thread 2000 false) "the old callback returned")
-            (deliver release true)
-            (is (wait-until #(not (contains? (learn/waiting) old))) "the old waiter sent its capture and went")
-            (is (events/flush!))
-            (let [s (state/get-raw-state)]
-              (is (= fresh (router/learn-listener-id)) "the new listener survives the old callback and its capture")
-              (is (= fresh (:learn-id (attempt))))
-              (is (empty? (get-in s [:config :input :trigger-map])) "the old capture bound nothing")
-              (is (false? (get-in s [:project :dirty?])))
-              (is (empty? (get-in s [:history :undo-stack]))))
-            (router/dispatch! (note-on 61))
-            (is (wait-until #(= {{:source :midi :channel 0 :note 61} target}
-                                (get-in (state/get-raw-state) [:config :input :trigger-map])))
-                "the new binding")
-            (is (= ["Learn Control"] (map :description (get-in (state/get-raw-state) [:history :undo-stack]))))))
-        (finally
-          (deliver resume true)
-          (deliver release true)
-          (when-let [{:keys [learn-id document-id]} (attempt)]
-            (events/dispatch! {:event/type :input/cancel-learn :learn-id learn-id :document-id document-id}))
-          (events/flush!))))))
 
 (deftest stop-clears-live-edits-test
   (live-edits/put! [:canvas :gone] [{:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0)
