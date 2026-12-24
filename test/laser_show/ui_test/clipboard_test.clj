@@ -239,7 +239,7 @@
     (ui/wait-for! #(not (disabled? chain-paste)))
     (testing "and another projector's chain takes it"
       (events/dispatch! {:event/type :projectors/select-projector :projector-id b})
-      (ui/wait-for! #(= "CONFIGURE: Fake 2" (ui/node-text "#projector-config-title")))
+      (ui/wait-for! #(= "Fake 2" (ui/node-text "#projector-config-title")))
       (let [b-paste (str "#list-editor-projector-effects-" (name b) " #chain-paste-items")]
         (ui/wait-for! #(not (disabled? b-paste)))
         (flush!)
