@@ -253,6 +253,7 @@
       (assoc-in [:ui :input-learn] (get-in initial [:ui :input-learn]))
       (assoc :zone-group-ui (:zone-group-ui initial))
       (assoc-in [:ui :dialogs] (get-in initial [:ui :dialogs]))
+      (assoc-in [:ui :projector-effect-ui-state] (get-in initial [:ui :projector-effect-ui-state]))
       (assoc-in [:ui :notice] (get-in initial [:ui :notice]))
       (assoc-in [:ui :vibes] (get-in initial [:ui :vibes]))
       (assoc-in [:ui :shows] (merge (get-in initial [:ui :shows])

@@ -512,6 +512,12 @@
       (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:ui :vibes]))
           "File > Open"))))
 
+(deftest session-reset-clears-the-calibration-editors-ui-state-test
+  (let [initial (domains/build-initial-state)
+        path [:ui :projector-effect-ui-state]
+        used (assoc-in initial (conj path :p1) {:ui-modes {:a :numeric} :selected-keyframes {:a 2}})]
+    (is (= (get-in initial path) (get-in (@#'persistent/reset-session used initial) path)))))
+
 (deftest session-reset-ends-learning-test
   (testing "a learn attempt (Learn all's too) and Settings' cards are the old show's session: New and Open start them afresh"
     (let [busy (-> (with-starter-vibes)
