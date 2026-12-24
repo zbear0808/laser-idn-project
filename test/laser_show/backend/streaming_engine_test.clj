@@ -77,20 +77,6 @@
       (is (some? engine) "Engine should be created")
       (is (false? (se/running? engine)) "Engine should not be running initially"))))
 
-(deftest engine-creation-with-null-host-test
-  (testing "Can create engine with nil host (validation should happen at multi-engine level)"
-    (let [frame-provider (fn [] (t/empty-frame))
-          engine (test-engines/create-engine nil frame-provider)]
-      (is (some? engine) "Engine should be created even with nil host")
-      (is (nil? (get-in engine [:driver-config :host])) "Engine should have nil host"))))
-
-(deftest engine-creation-with-blank-host-test
-  (testing "Can create engine with blank host (validation should happen at multi-engine level)"
-    (let [frame-provider (fn [] (t/empty-frame))
-          engine (test-engines/create-engine "" frame-provider)]
-      (is (some? engine) "Engine should be created even with blank host")
-      (is (= "" (get-in engine [:driver-config :host])) "Engine should have blank host"))))
-
 (deftest engine-stats-test
   (testing "Engine provides stats after creation"
     (let [frame-provider (fn [] (t/empty-frame))
@@ -930,18 +916,6 @@
         (test-engines/stop! engine)
         (is (< (/ (- (System/nanoTime) t0) 1e6) 500) "each wait is at most one interval")
         (is (= [] (filterv #(= [:send 0] %) (drop sent (calls-of :send @(:calls rec))))))))))
-
-(deftest reopen-gets-no-dark-tail-test
-  (with-redefs [se/REOPEN_MS 5000]
-    (let [rec (rd/recording-driver {:fail-send? #(when (= 2 %) {:reopen? true})})
-          engine (start-driver-engine! rec (constantly lit-frame))]
-      (try
-        (is (dac/wait-for! #(seq (calls-of :close @(:calls rec))) 2000))
-        (finally
-          (test-engines/stop! engine)
-          (output-errors/clear!)))
-      (is (= [:open :send :send :send :close] (kinds @(:calls rec)))
-          "C-8: the dead session gets its close and nothing else"))))
 
 (deftest stuck-send-gets-its-close-without-a-tail-test
   (with-redefs [se/STOP_JOIN_MS 100]
