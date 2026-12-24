@@ -253,19 +253,19 @@
     (is (= [:idn :lsps] (mapv :id (fx/sub-ctx (context (with-drivers base-state)) projector-subs/add-manual-types))) "IDN first")
     (is (= {:driver :idn :can-add? false} (form {:open? true})))
     (is (= {:driver :idn :can-add? true} (form {:open? true :host "10.0.0.5"})))
-    (testing "an IDN host more than one laser takes: Add is off, and the form says why"
-      (let [refused {:driver :idn :can-add? false
-                     :host-error "10.0.0.255 is a broadcast address: more than one laser can take what is sent there. Enter the laser's own address."}
-            lan [{:name "en0" :up? true :loopback? false :networks [{:address "10.0.0.176" :prefix 24}]}]
+    (testing "an IDN host more than one unit takes: the form warns, and Add stays on"
+      (let [lan [{:name "en0" :up? true :loopback? false :networks [{:address "10.0.0.176" :prefix 24}]}]
             form-on (fn [rig-ui host]
                       (fx/sub-ctx (context (-> (with-drivers base-state)
                                                (assoc :rig-ui rig-ui)
                                                (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :host host})))
                                   projector-subs/add-manual-form))]
-        (is (= refused (form-on {:last-scan {:at-ms 1 :networks lan}} "10.0.0.255")))
+        (is (= {:driver :idn :can-add? true
+                :host-warning "10.0.0.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."}
+               (form-on {:last-scan {:at-ms 1 :networks lan}} "10.0.0.255")))
         (is (= {:driver :idn :can-add? true} (form-on {:last-scan {:at-ms 1 :networks lan}} "10.0.0.25")))
-        (is (= {:driver :idn :can-add? true} (form-on {} "10.0.0.255")) "no interface list read: the driver decides")
-        (is (= [false true] ((juxt :can-add? (comp some? :host-error)) (form-on {} "239.0.0.1"))))))
+        (is (= {:driver :idn :can-add? true} (form-on {} "10.0.0.255")) "no interface list read")
+        (is (= [true true] ((juxt :can-add? (comp some? :host-warning)) (form-on {} "239.0.0.1"))))))
     (let [{:keys [can-add? errors config fields]} (form {:open? true :driver :lsps})]
       (is (false? can-add?))
       (is (= {:host "Host is required"} errors))
@@ -463,4 +463,9 @@
       (is (identical? before (fx/sub-ctx (fx/swap-context ctx assoc-in [:grid :selected-cell] [1 0]) projector-subs/rig-problems))))
     (testing "a zone drawn: the row goes"
       (is (= [] (fx/sub-ctx (fx/swap-context ctx assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
-                            projector-subs/rig-problems))))))
+                            projector-subs/rig-problems))))
+    (testing "an address check that found its host to be a broadcast address"
+      (is (= [:shared-address :zone-never-set]
+             (sort (map :kind (fx/sub-ctx (fx/swap-context ctx assoc-in [:rig-ui :reach :a]
+                                                           {:state :silent :host "10.0.0.1" :address "255.255.255.255"})
+                                          projector-subs/rig-problems))))))))

@@ -2,7 +2,6 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.backend.output-errors :as output-errors]
-            [laser-show.idn.host :as idn-host]
             [laser-show.status.words :as words])
   (:import [java.time LocalDate LocalTime ZoneId ZonedDateTime]))
 
@@ -37,26 +36,16 @@
             :raw "java.net.PortUnreachableException: ICMP Port Unreachable"}
            (words/laser-error {:state :error :error (raw (java.net.PortUnreachableException. "ICMP Port Unreachable"))} balcony)))
     (is (= {:short "Not allowed" :text "Balcony: this computer won't send to 10.0.0.5"
-            :fix "A firewall may block UDP port 7255, or it is a network's broadcast address."
-            :raw "java.net.SocketException: Permission denied"}
+            :fix "A firewall may block UDP port 7255." :raw "java.net.SocketException: Permission denied"}
            (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony)))
     (is (= "Not allowed"
            (:short (words/laser-error {:state :error :error (raw (java.net.BindException. "Permission denied"))} balcony)))
-        "how the JDK reports a broadcast address the OS refuses"))
-  (testing "every refusal the IDN driver words is read, not shown raw"
-    (doseq [[host ip kind text] [["10.0.0.255" "10.0.0.255" :broadcast "10.0.0.255 is a broadcast address"]
-                                 ["all.example" "10.0.0.255" :broadcast "all.example (10.0.0.255) is a broadcast address"]
-                                 ["ff02::1" "ff02::1" :multicast "ff02::1 (ff02:0:0:0:0:0:0:1) is a multicast address"]]
-            :let [message (idn-host/refusal-message host (java.net.InetAddress/ofLiteral ip) kind)]]
-      (is (= (str "Balcony: " text ", which more than one laser can take, so it is dark")
-             (:text (words/laser-error {:state :error :error message} balcony))))))
-  (testing "an address more than one laser can take, as the IDN driver refuses it"
-    (is (= {:short "Broadcast address"
-            :text "Balcony: 10.0.0.255 is a broadcast address, which more than one laser can take, so it is dark"
-            :fix "Set the laser's own address on its card." :raw "Won't send to 10.0.0.255: a broadcast address"}
-           (words/laser-error {:state :error :error "Won't send to 10.0.0.255: a broadcast address"} balcony)))
-    (is (= ["Multicast address" "Balcony: all.example (239.0.0.1) is a multicast address, which more than one laser can take, so it is dark"]
-           ((juxt :short :text) (words/laser-error {:state :error :error "Won't send to all.example (239.0.0.1): a multicast address"} balcony)))))
+        "how the JDK reports a send the OS refuses")
+    (is (= {:short "Frame too big" :text "Balcony: a frame is too big to send to 10.0.0.255 in one packet"
+            :fix "Draw fewer points. A broadcast address takes smaller packets than the laser's own."
+            :raw "java.net.SocketException: Message too long"}
+           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Message too long"))}
+                              (assoc balcony :host "10.0.0.255")))))
   (testing "the runtime's own messages"
     (is (= {:short "No host" :text "Balcony has no host address" :fix "Set its host on its card." :raw "No host"}
            (words/laser-error {:state :error :error "No host"} balcony)))
@@ -214,15 +203,26 @@
                                [{:name "Truss" :found? true :reach {:state :answering :address "10.0.0.5"}}]))
         "the check answers, the scan doesn't: a firewall's signature")))
 
-(deftest check-of-a-refused-address-test
+(deftest check-of-a-shared-address-test
   (let [line {:text "192.168.1.255 is a broadcast address"
-              :tooltip "192.168.1.255 is a broadcast address: more than one laser can take what is sent there. Enter the laser's own address."
+              :tooltip "192.168.1.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
               :tone :attention}]
     (is (= line (words/reach-line {:state :silent :host "all.example" :address "192.168.1.255" :networks home-networks})))
-    (is (= line (words/reach-line {:state :failed :host "192.168.1.255" :error "odd" :networks home-networks})))
+    (is (= (update line :tooltip str " Couldn't check it: odd")
+           (words/reach-line {:state :failed :host "192.168.1.255" :error "odd" :networks home-networks}))
+        "a check that failed says so too")
+    (is (= "239.0.0.1 is a multicast address" (:text (words/reach-line {:state :silent :host "239.0.0.1" :address "239.0.0.1"}))))
     (is (= "No answer from 10.0.0.255"
            (:text (words/reach-line {:state :silent :host "10.0.0.255" :address "10.0.0.255" :networks home-networks})))
         "on no network of this computer")))
+
+(deftest unanswered-note-test
+  (doseq [[note reach] [[nil nil] [nil {:state :checking :host "239.0.0.1"}] [nil {:state :answering :address "10.0.0.5"}]
+                        ["no answer" {:state :silent :address "10.0.0.5" :networks home-networks}]
+                        ["no answer" {:state :failed :host "truss.local" :error "x"}]
+                        ["broadcast address" {:state :silent :host "all.example" :address "192.168.1.255" :networks home-networks}]
+                        ["multicast address" {:state :failed :host "239.0.0.1" :error "x"}]]]
+    (is (= note (words/unanswered-note reach)) (pr-str reach))))
 
 (deftest check-sentence-test
   (let [at (at-ms 14 2)]
