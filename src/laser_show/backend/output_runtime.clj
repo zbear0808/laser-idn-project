@@ -119,12 +119,8 @@
   (with-lock
     (when-not (closed?)
       (swap! !registry assoc id entry)
-      (try
-        (se/start! (:engine entry) open-after-ms)
-        true
-        (catch Throwable t
-          (swap! !registry dissoc id)
-          (throw t))))))
+      (se/start! (:engine entry) open-after-ms)
+      true)))
 
 (defn- create-engine
   [id projector]
@@ -139,13 +135,8 @@
 
 (defn- start-engine! [id projector fp open-after-ms]
   (when-let [e (create-engine id projector)]
-    (try
-      (when (register-and-start! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)} open-after-ms)
-        (swap! !intent update :failed dissoc id))
-      (catch Throwable t
-        (log/error t "Output: could not start" id)
-        (se/stop-all! [e])
-        (swap! !intent assoc-in [:failed id] (output-errors/message t))))))
+    (when (register-and-start! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)} open-after-ms)
+      (swap! !intent update :failed dissoc id))))
 
 (defn- sync!
   [projectors]

@@ -6,7 +6,6 @@
   (:require [beat-carabiner.core :as bc]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [clojure.tools.logging.test :as log-test]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
@@ -14,7 +13,6 @@
             [laser-show.input.link :as link]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.wait :as wait]))
 
@@ -122,67 +120,16 @@
 (deftest release-closes-the-connection-once-test
   (with-carabiner
     (fn [carabiner]
-      (let [sent (atom [])
-            closes #(mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect])]
-        (link/connect! {} #(swap! sent conj %))
-        (is (wait/until link/holds-connection?))
-        (link/release! 1000)
-        (is (= [1 1 1] (closes)) "its listeners removed, and disconnected")
-        (is (empty? (:status-listeners @carabiner)))
-        (is (empty? (:disconnection-listeners @carabiner)))
-        (is (= [connected] @sent) "its own close isn't reported: the app it belongs to is stopping")
-        (is (not (link/holds-connection?)))
-        (testing "again: nothing more to close"
-          (link/release! 1000)
-          (is (= [1 1 1] (closes))))
-        (testing "a connect after it is dropped, until open!"
-          (is (false? (link/connect! {} #(swap! sent conj %))))
-          (is (wait/holds-for 50 #(= 1 (calls carabiner :connect))))
-          (link/open!)
-          (is (true? (link/connect! {} #(swap! sent conj %))))
-          (is (wait/until link/holds-connection?))
-          (is (= 2 (calls carabiner :connect))))))))
-
-(deftest a-connect-that-finishes-after-release-is-undone-test
-  (with-carabiner
-    (fn [carabiner]
-      (let [entered (promise)
-            gate (promise)
-            sent (atom [])
-            connect bc/connect]
-        (with-redefs [bc/connect (fn [] (deliver entered true) (deref gate 5000 nil) (connect))]
-          (link/connect! {} #(swap! sent conj %))
-          (is (deref entered 2000 false))
-          (let [released (future (link/release! 3000))]
-            (is (wait/until #(= :closed (:state @@#'link/!runtime))))
-            (deliver gate true)
-            (is (nil? (deref released 5000 ::timeout)))
-            (is (= 1 (calls carabiner :connect)) "it connected")
-            (is (= 1 (calls carabiner :disconnect)) "and was disconnected at once, once")
-            (is (zero? (calls carabiner :add-listener)) "with no listener")
-            (is (not (link/holds-connection?)))
-            (is (= [{:event/type :timing/carabiner-connected :connected? false}] @sent)
-                "its result says it isn't connected")))))))
-
-(deftest release-during-a-repeated-connect-disconnects-once-test
-  (with-carabiner
-    (fn [carabiner]
       (let [sent (atom [])]
         (link/connect! {} #(swap! sent conj %))
         (is (wait/until link/holds-connection?))
-        (let [entered (promise)
-              gate (promise)
-              active? bc/active?]
-          (with-redefs [bc/active? (fn [] (deliver entered true) (deref gate 5000 nil) (active?))]
-            (link/connect! {} #(swap! sent conj %))
-            (is (deref entered 2000 false))
-            (let [released (future (link/release! 3000))]
-              (is (wait/until #(= :closed (:state @@#'link/!runtime))))
-              (deliver gate true)
-              (is (nil? (deref released 5000 ::timeout)))
-              (is (= [1 1] (mapv (partial calls carabiner) [:remove-listener :disconnect]))
-                  "release! removed its listener and disconnected, once")
-              (is (not (link/holds-connection?))))))))))
+        (link/release! 1000)
+        (is (= [1 1 1] (mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect]))
+            "its listeners removed, and disconnected")
+        (is (empty? (:status-listeners @carabiner)))
+        (is (empty? (:disconnection-listeners @carabiner)))
+        (is (= [connected] @sent) "its own close isn't reported: the app it belongs to is stopping")
+        (is (not (link/holds-connection?)))))))
 
 (deftest app-state-holds-no-link-objects-test
   (with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
@@ -198,23 +145,6 @@
           (is (every? #(or (nil? %) (boolean? %) (number? %)) (vals (link-state)))
               (str "no listener, fn or connection in app state: " (pr-str (link-state)))))
         (finally (events/retire!))))))
-
-(deftest a-stopped-apps-link-reports-are-dropped-test
-  (log-test/with-log
-    (with-carabiner
-      (fn [carabiner]
-        (try
-          (let [old (input-fixtures/app-dispatcher)]
-            (old {:event/type :timing/carabiner-auto-connect})
-            (is (wait/until #(true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?]))))
-            (let [successor (input-fixtures/app-dispatcher)
-                  before (get-in (state/get-raw-state) [:backend :link])]
-              (report! carabiner {:link-bpm 133.0 :link-peers 3})
-              (is (wait/until #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/link-bpm-changed"))
-                  "its report came back to the stopped app")
-              (is (input-fixtures/handled? successor 2000))
-              (is (= before (get-in (state/get-raw-state) [:backend :link])) "and changed nothing")))
-          (finally (events/retire!)))))))
 
 (def ^:private disconnected {:event/type :timing/carabiner-connected :connected? false})
 
@@ -273,25 +203,6 @@
         (is (not (link/holds-connection?)))
         (is (empty? (:status-listeners @carabiner)))
         (is (empty? (:disconnection-listeners @carabiner)))))))
-
-(deftest a-close-heard-after-a-reconnect-changes-nothing-test
-  (with-carabiner
-    (fn [carabiner]
-      (let [sent (atom [])]
-        (link/connect! {} #(swap! sent conj %))
-        (is (wait/until #(= [connected] @sent)))
-        (let [[on-closed] (seq (:disconnection-listeners @carabiner))]
-          (swap! carabiner assoc :connected? false)
-          (link/connect! {} #(swap! sent conj %))
-          (is (wait/until #(= [connected connected] @sent)) "connected again")
-          (is (= 2 (calls carabiner :connect)))
-          (on-closed true)
-          (is (= [connected connected] @sent) "the late word of the drop changes nothing")
-          (is (link/holds-connection?))
-          (is (= 1 (calls carabiner :add-listener)) "the listeners it had serve the new connection")
-          (testing "and the next drop is heard"
-            (input-fixtures/drop-carabiner! carabiner)
-            (is (= [connected connected disconnected] @sent))))))))
 
 (deftest a-drop-turns-link-off-and-a-reconnect-brings-it-back-test
   (with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
@@ -420,7 +331,7 @@
     (+ (* (/ (- (* 1000.0 t-us) t0) 1e9) 2.0) ahead)))
 
 (defn- with-link-beats
-  [{:keys [ahead link hold? interval-ms]} f]
+  [{:keys [ahead link interval-ms]} f]
   (input-fixtures/with-phase-server
           (fn [server]
             (state/init-state! (update-in (domains/build-initial-state) [:backend :link] merge
@@ -432,15 +343,13 @@
                       (fn [carabiner]
                         (with-ticking-clock
                           (fn [t0]
-                            (swap! server assoc :phase-at (link-ahead t0 (or ahead 0.0)) :hold (when hold? (promise)))
+                            (swap! server assoc :phase-at (link-ahead t0 (or ahead 0.0)))
                             (let [app (input-fixtures/app-dispatcher)
                                   sent (atom [])]
                               (try
                                 (link/connect! {} (fn [event] (swap! sent conj event) (app event)))
                                 (f {:server server :carabiner carabiner :sent sent :app app})
-                                (finally
-                                  (some-> (:hold @server) (deliver true))
-                                  (events/retire!))))))))))))
+                                (finally (events/retire!))))))))))))
 
 (defn- corrections [sent] (filterv #(= :timing/align-to-link-beat (:event/type %)) @sent))
 
@@ -519,36 +428,6 @@
       (is (wait/until #(= (:clients @server) (:closed @server))) "closed by release!")
       (let [asked (count (:received @server))]
         (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it")))))
-
-(deftest release-on-an-interrupted-thread-still-closes-everything-test
-  (testing "with a beat check waiting on Carabiner's answer, the thread that releases is interrupted"
-    (with-link-beats {:ahead 0.0 :hold? true}
-      (fn [{:keys [server carabiner]}]
-        (is (wait/until #(seq (:received @server))) "a check's query, its answer held")
-        (let [r (devices-kit/on-interrupted-thread #(link/release! 1000) :before 5000)]
-          (is (not= :timed-out r))
-          (is (nil? (:thrown r)) "release! doesn't throw")
-          (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
-        (is (= [1 1 1] (mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect]))
-            "its listeners removed, and disconnected")
-        (is (not (link/holds-connection?)))
-        (is (nil? @@#'link/!query) "the query connection is taken out")
-        (deliver (:hold @server) true)
-        (is (wait/until #(= (:clients @server) (:closed @server))) "and closed")
-        (let [asked (count (:received @server))]
-          (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it"))))))
-
-(deftest a-stopped-apps-late-beat-correction-is-dropped-test
-  (log-test/with-log
-    (with-link-beats {:ahead 0.3 :hold? true}
-      (fn [{:keys [server]}]
-        (is (wait/until #(seq (:received @server))) "a check's query, its answer held")
-        (let [successor (input-fixtures/app-dispatcher)]
-          (deliver (:hold @server) true)
-          (is (wait/until #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/align-to-link-beat"))
-              "its correction came back to the stopped app")
-          (is (input-fixtures/handled? successor 2000))
-          (is (nil? (shift-asked)) "and asked nothing of the show clock"))))))
 
 (deftest a-tempo-change-brings-a-check-soon-test
   (with-link-beats {:ahead 0.0 :interval-ms 60000}

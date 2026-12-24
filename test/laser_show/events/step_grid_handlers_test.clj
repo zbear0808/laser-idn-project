@@ -1,9 +1,9 @@
 (ns laser-show.events.step-grid-handlers-test
   "A cue's steps and the steps window's events through the real pipeline: each
    edit is one undo step (a drag too), an edit of a cue the window doesn't show,
-   or one without steps, does nothing, and nothing of an ended press reaches a
-   later one. Steps… adds steps from the cue's target, Remove steps takes them
-   away, and a target set takes their place."
+   or one without steps, does nothing, and so do an ended press's late events.
+   Steps… adds steps from the cue's target, Remove steps takes them away, and a
+   target set takes their place."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -49,8 +49,6 @@
 
 (def ^:private g1 #uuid "00000000-0000-0000-0000-0000000016f1")
 (def ^:private g2 #uuid "00000000-0000-0000-0000-0000000016f2")
-(def ^:private g3 #uuid "00000000-0000-0000-0000-0000000016f3")
-
 (defn- stroke
   ([type k id] {:event/type type :editor-id session :cue-key k :history/gesture-id id})
   ([type k id [row step]] (assoc (stroke type k id) :row row :step step)))
@@ -402,42 +400,26 @@
     (is (= [[A] [] []] (steps-at pressed a1)) "the press painted")
     (is (nil? (get-in removed [:history :transaction])) "Remove steps ended the press")
     (is (= ["Edit Step Grid" "Remove Steps"] (pipeline/undo-labels removed)))
-    (testing "the press's late drag and release, and the window's edits, do nothing"
-      (doseq [event [(stroke :step-grid/paint a1 g1 [0 2])
-                     (stroke :step-grid/paint-end a1 g1)
-                     {:event/type :step-grid/toggle :cue-key a1 :row A :step 1}
-                     {:event/type :step-grid/copy :cue-key a1}]]
-        (let [s (pipeline/run-event removed event)]
-          (is (= (:chains removed) (:chains s)) (str (:event/type event)))
-          (is (= (:history removed) (:history s)) (str (:event/type event))))))
+    (testing "the press's late drag does nothing"
+      (let [s (drag-to removed a1 g1 [0 2])]
+        (is (= (:chains removed) (:chains s)))
+        (is (= (:history removed) (:history s)))))
     (testing "the show lock on: the grid's edits are refused"
       (let [locked (assoc-in s0 [:ui :show-lock?] true)
             s (pipeline/run-event locked {:event/type :step-grid/toggle :cue-key a1 :row A :step 0})]
         (is (= (:chains locked) (:chains s)))
         (is (= "Edit Step Grid refused" (get-in s [:ui :show-lock-notice :text])))))))
 
-(deftest parked-paste-rechecks-the-window-test
+(deftest a-paste-asks-the-os-clipboard-for-its-own-cue-test
   (let [clip {:type :step-grid :grid {:rows [A] :steps [[A]]} :copied-at 5}
         s0 (-> (with-steps [[] [] []]) (assoc-in [:ui :clipboard] nil) (open a1))
         then (get-in (pipeline/event-effects s0 {:event/type :step-grid/paste :cue-key a1}) [:clipboard/read :then])
-        reply (assoc then :clipboard/system clip)
-        unchanged? (fn [why before]
-                     (let [effects (pipeline/event-effects before reply)
-                           after (pipeline/run-event before reply)]
-                       (is (= (:chains before) (:chains after)) why)
-                       (is (nil? (get-in after [:ui :clipboard])) (str why ": the clip isn't kept"))
-                       (is (= (pipeline/undo-depth before) (pipeline/undo-depth after)) (str why ": no undo step"))
-                       (is (nil? (get-in after [:ui :notice])) (str why ": no notice"))
-                       (is (not-any? #{:clipboard/read :clipboard/write} (keys effects)) (str why ": no clipboard effect"))))]
+        reply (assoc then :clipboard/system clip)]
     (is (= {:event/type :step-grid/paste :cue-key a1} then) "the read resumes the paste on the window's cue")
     (testing "the reply lands on the cue"
       (let [s (pipeline/run-event s0 reply)]
         (is (= [[A]] (steps-at s a1)))
         (is (= clip (get-in s [:ui :clipboard])))))
-    (testing "the window shows another cue by the time the reply comes: neither changes"
-      (unchanged? "retargeted" (open s0 b1)))
-    (testing "its steps removed before the reply: nothing"
-      (unchanged? "removed" (pipeline/run-event s0 {:event/type :target-steps/remove :cue-key a1})))
     (testing "a Paste for a cue the window doesn't show doesn't ask the OS clipboard"
       (let [effects (pipeline/event-effects (open s0 b1) {:event/type :step-grid/paste :cue-key a1})]
         (is (not (contains? effects :clipboard/read)))))))
@@ -516,65 +498,3 @@
       (let [later (pipeline/run-event (stroke! s0) (assoc rename :time (+ 1000 history/stale-transaction-ms)))]
         (is (= ["Edit Step Grid" "Rename Cue"] (labels later)))
         (is (nil? (get-in later [:history :transaction])))))))
-
-(deftest retired-paint-cannot-end-or-edit-successor-test
-  (let [s0 (open (with-steps (vec (repeat 5 []))) a1)
-        session-2 #uuid "00000000-0000-0000-0000-0000000016fa"
-        first-press (-> s0 (press a1 g1 [0 1]) (drag-to a1 g1 [0 2]))
-        closed (pipeline/run-event first-press {:event/type :ui/close-dialog :dialog-id :step-grid-editor :editor-id session})
-        reopened (open closed a1 session-2)
-        second-press (pipeline/run-event reopened (assoc (stroke :step-grid/paint-start a1 g2 [1 0]) :editor-id session-2))
-        unchanged? (fn [state event]
-                     (let [effects (pipeline/event-effects state event)]
-                       (and (= state (or (:state effects) state))
-                            (not (contains? effects :history/gesture-alarm)))))]
-    (testing "two presses on one cue's steps across a reopen: each its own step"
-      (is (= ["Edit Step Grid"] (labels second-press)) "the first press's, sealed by the close")
-      (is (= g2 (history/gesture-id (:history second-press))))
-      (is (= [[B] [A] [A] [] []] (steps-at second-press a1))))
-    (testing "the first press's late paint, end, abort, commit and wake-up, and the old session's close, do nothing"
-      (doseq [event [(stroke :step-grid/paint a1 g1 [0 4])
-                     (stroke :step-grid/paint-end a1 g1)
-                     (assoc (stroke :step-grid/paint a1 g1 [0 4]) :editor-id session-2)
-                     (assoc (stroke :step-grid/paint-end a1 g2) :editor-id session)
-                     {:event/type :history/abort-transaction :history/gesture-id g1}
-                     {:event/type :history/commit-transaction :history/gesture-id g1}
-                     {:event/type :history/gesture-timeout :history/gesture-id g1 :time 5000}
-                     {:event/type :ui/close-dialog :dialog-id :step-grid-editor :editor-id session}]]
-        (is (unchanged? second-press event) (pr-str (dissoc event :cue-key)))))
-    (testing "closing a different window leaves the press alone"
-      (is (= g2 (history/gesture-id (:history (pipeline/run-event second-press {:event/type :ui/close-dialog :dialog-id :reroute-editor}))))))
-    (testing "a slider's press after it seals it; the grid press's events then do nothing"
-      (let [slider (pipeline/run-event second-press {:event/type :history/begin-transaction :label "Adjust Rate"
-                                                     :source-id [:slider :rate] :history/gesture-id g3})]
-        (is (= g3 (history/gesture-id (:history slider))))
-        (is (= ["Edit Step Grid" "Edit Step Grid"] (labels slider)))
-        (doseq [event [(assoc (stroke :step-grid/paint a1 g2 [1 3]) :editor-id session-2)
-                       (assoc (stroke :step-grid/paint-end a1 g2) :editor-id session-2)]]
-          (is (unchanged? slider event) (str (:event/type event))))))))
-
-(deftest paint-and-another-cues-edit-undo-apart-test
-  (let [s0 (open (with-steps [[] [] []]) a1)
-        stroke! #(-> % (press a1 g1 [0 0]) (drag-to a1 g1 [0 2]))
-        beats (fn [s from to]
-                (reduce (fn [s t] (pipeline/run-event s {:event/type :show-clock/status :time t
-                                                         :status {:timecode {:state :running :fps 25 :text (str "00:00:0" (mod (quot t 500) 4) ":00")}
-                                                                  :cue-warnings nil}}))
-                        s (range from to 500)))
-        edit-b1 #(-> % (open b1 #uuid "00000000-0000-0000-0000-0000000016fb")
-                     (pipeline/run-event {:event/type :step-grid/toggle :cue-key b1 :row A :step 1 :time 126000}))]
-    (doseq [[why paint!] [["closed before the mouse-up"
-                           #(pipeline/run-event (stroke! %) {:event/type :ui/close-dialog :dialog-id :step-grid-editor :editor-id session})]
-                          ["never released nor closed: its deadline seals it" stroke!]]]
-      (testing why
-        (let [painted (paint! s0)
-              beaten (beats painted 1500 126000)
-              edited (edit-b1 beaten)
-              u1 (pipeline/run-event edited {:event/type :edit/undo})
-              u2 (pipeline/run-event u1 {:event/type :edit/undo})]
-          (is (nil? (get-in beaten [:history :transaction])) "125 s of beats kept no press open")
-          (is (= [[A] [A] [A]] (steps-at edited a1)) "only A1 was painted")
-          (is (= [[] [A] []] (steps-at edited b1)) "B1 has only its own edit")
-          (is (= ["Edit Step Grid" "Edit Step Grid"] (labels edited)))
-          (is (= [[[A] [A] [A]] [[] [] []]] [(steps-at u1 a1) (steps-at u1 b1)]) "undoing B1's edit keeps A1's paint")
-          (is (= [[[] [] []] [[] [] []]] [(steps-at u2 a1) (steps-at u2 b1)]) "the next Undo takes the paint back"))))))

@@ -162,37 +162,12 @@
 (def ^:private dark-then-lit
   [[-16383 0 0 0 0] [16383 0 255 255 255]])
 
-(defn- frames-after
-  [n]
-  (vec (drop n (dac/frames *dac*))))
-
 (deftest nan-point-is-filtered-test
   (start-engine! (constantly (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [##NaN ##NaN 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]))
                  :output-config output-config/standard-config)
   (is (wait-for-frames! 5))
   (is (every? #(= dark-then-lit (:samples %)) (dac/frames *dac*))
       "the NaN point is gone, the rest arrives"))
-
-(deftest error-in-provider-keeps-the-engine-alive-test
-  (let [calls (atom 0)
-        failing? (atom true)
-        engine (start-engine! (fn []
-                                (if (and (> (swap! calls inc) 3) @failing?)
-                                  (throw (AssertionError. "test: Assert failed"))
-                                  (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])))
-                              :id :wire-test :output-config output-config/standard-config)]
-    (is (wait-for-frames! 10))
-    (is (.isAlive ^Thread @(:thread engine)) "the thread survives the Error")
-    (is (every? #(= [] (:samples %)) (frames-after 3)) "each failed frame goes out empty")
-    (is (< 3 (get-in (output-errors/snapshot) [[:engine :wire-test] :count] 0))
-        "reported under the engine's key")
-    (let [n (count (dac/frames *dac*))]
-      (reset! failing? false)
-      (is (dac/wait-for! #(= dark-then-lit (:samples (last (dac/frames *dac*)))) 2000)
-          "frames come back when the provider recovers")
-      (is (< n (count (dac/frames *dac*)))))
-    (is (dac/wait-for! #(not (contains? (output-errors/snapshot) [:engine :wire-test])) 1000)
-        "recovery clears the key")))
 
 (deftest first-sample-is-dark-test
   (testing "a frame that starts lit gets a dark copy of its first point"

@@ -5,6 +5,8 @@
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
 
+**Deleted once finished (2026-12-24):** `00-audit.md`, `audit-01-engine.md`, `audit-02-editing.md`, `audit-03-scope-ux.md`, `brief-audit.md`, `review-p1-01-engine.md`, `review-p1-02-model.md`, `review-p1-03-views.md`, `review-p1-04-quality.md`, `review-p2-01-engine-model.md`, `review-p2-02-views.md`, `review-p2-03-quality.md`, `review-p3-01-gestures.md`, `review-p3-02-look.md`, `review-p3-03-quality.md`, `review-p4-01-engine.md`, `review-p4-02-ui.md`, `review-p4-03-quality.md`, `review-p4-04-undo.md`. Read one with `git show 3feab830:plans/2026-12-04-param-automation/<file>`.
+
 ## Start here
 
 **Tier 2:** it changes a saved show's shape (NEW C-4 of `docs/RECORDED_SHOWS.md`). No show made before it must keep working (AGENTS.md § No Users Yet): no migration, no version. What it keeps: **a show with no automation renders as today (R-1)**, pinned in step P1.1 before any code changes (§8). No wire, driver or add-on change. It never touches the safety stage: zone-stage effects are not automatable and the hook is in `make-effect-transducer` only (§7.10).

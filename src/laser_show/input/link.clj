@@ -308,11 +308,7 @@
         :connected? (boolean
                      (when connected?
                        (cond
-                         (not (worker/current? !runtime generation))
-                         (when (and (worker/closed? !runtime) (not (holds-connection?)))
-                           (bc/disconnect)
-                           (log/info "Carabiner connected after Link was released: disconnected")
-                           false)
+                         (not (worker/current? !runtime generation)) false
 
                          (holds-connection?) true
 
@@ -353,8 +349,8 @@
 
 (defn release!
   "Remove the listeners, stop the checks, close the query connection and
-   disconnect, once, on this thread: what runs gets timeout-ms, later
-   connects drop until open!. Writes no app state. Idempotent; nil."
+   disconnect, once, on this thread: what runs gets timeout-ms (a connect
+   that outlasts it stays connected), later ones drop until open!. Writes no app state. Idempotent; nil."
   [timeout-ms]
   (let [{:keys [executor]} (locking lock (worker/close! !runtime))]
     (worker/stop! executor timeout-ms

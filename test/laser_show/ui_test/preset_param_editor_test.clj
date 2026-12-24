@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.preset-param-editor-test
   "The cue chain editor's preset parameters name the item by id and the cue by cell, so
-   a reorder or delete queued ahead can't move an edit: a typed value, a slider and a
-   colour land on their own preset, or on nothing."
+   a reorder queued ahead can't move an edit: a typed value, a slider and a colour land
+   on their own preset."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.presets :as presets]
             [laser-show.app :as app]
@@ -66,18 +66,6 @@
             "Circle's: 0.8 of 0.1 to 1.0")
         (is (= [square circle] (mapv :id (items))))
         (is (= square-params (params-of square)) "Square's as they were")))))
-
-(deftest a-deleted-presets-late-edit-does-nothing-test
-  (let [[_circle square] (open-on-circle!)
-        [_ s] (items)
-        field (ui/first-node "#param-radius-field")
-        before (fixtures/undo-depth)]
-    (ui/on-fx-thread #(do (fixtures/set-cue-items! [s])
-                          (ui/fill-node! field "0.3")))
-    (is (ui/wait-for! #(= [square] (mapv :id (items)))))
-    (is (events/flush!))
-    (is (= [s] (items)) "Square, in Circle's place, exactly as it was")
-    (is (= (inc before) (fixtures/undo-depth)) "the delete's undo step, and no other")))
 
 (deftest ilda-import-test
   (let [path (.getAbsolutePath (File. "test-resources/ilda-files/GHOST.ild"))

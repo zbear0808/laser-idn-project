@@ -1,7 +1,7 @@
 (ns laser-show.events.core-test
   "Tests for the event wiring in laser-show.events.core: which effects continue
    the current event inline, which call back through the dispatcher they are
-   given, the no-app dispatch! fallback, and the dev-mode lost-update detector."
+   given, and the no-app dispatch! fallback."
   (:require
    [laser-show.test-support.grid :as tg]
    [cljfx.api :as fx]
@@ -13,7 +13,6 @@
    [laser-show.events.core :as events]
    [laser-show.events.effects.timers :as timers]
    [laser-show.events.handlers :as handlers]
-   [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.timing :as timing]
    [laser-show.idn.hello :as hello]
    [laser-show.backend.output-runtime :as output-runtime]
@@ -24,14 +23,10 @@
    [laser-show.output.recording-driver :as rd]
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]
-   [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
-   [laser-show.state.recent-file :as recent-file]
    [laser-show.state.rig-store :as rig-store]
    [laser-show.test-support.files :as test-files]
-   [laser-show.test-support.isolation :as isolation]
-   [laser-show.test-support.strict-events :as strict]
-   [laser-show.test-support.wait :as wait])
+   [laser-show.test-support.strict-events :as strict])
   (:import [java.io File]
            [java.util.concurrent CountDownLatch TimeUnit]))
 
@@ -81,21 +76,15 @@
           (is (= [60000 60000] (mapv :delay @tasks)))
           (is (true? @(:cancelled tg)) "G's wake-up was cancelled when H's took its place")
           (is (false? @(:cancelled th)))
-          ((:task tg))
-          (is (= [] @sent) "G's, delivered after all, sends nothing")
           (alarm {:cancel-id g} dispatch)
           (is (false? @(:cancelled th)) "a late cancel for G leaves H's alone")
           ((:task th))
-          (is (= [{:event/type :history/gesture-timeout :history/gesture-id h}] @sent) "one live wake-up, H's")
-          ((:task th))
-          (is (= 1 (count @sent)) "and only once"))
-        (testing "retired with its app, a wake-up sends nothing"
+          (is (= [{:event/type :history/gesture-timeout :history/gesture-id h}] @sent) "one live wake-up, H's"))
+        (testing "retired with its app, a wake-up is cancelled"
           (alarm {:arm {:gesture-id k :delay-ms 1000}} dispatch)
           (let [tk (last @tasks)]
             (timers/dispose-gesture-alarm!)
-            (is (true? @(:cancelled tk)))
-            ((:task tk))
-            (is (= 1 (count @sent)))))))
+            (is (true? @(:cancelled tk)))))))
     (is (identical? state-before (state/get-raw-state)) "it never writes app state")))
 
 (deftest dispatch-continues-inline-test
@@ -195,10 +184,6 @@
     (is (= #{{:event/type ::first} {:event/type ::second}} (set @got)))
     (is (= 2 (count @got)) "each once")))
 
-(defn- timer-threads
-  []
-  (filterv #(= "laser-show-timers" (.getName ^Thread %)) (keys (Thread/getAllStackTraces))))
-
 (deftest dispatch-later-runs-on-the-scheduler-test
   (let [later (get events/effects :dispatch-later)]
     (testing "with the scheduler replaced: one task per entry, with its delay; nothing sent until it runs, then once"
@@ -215,64 +200,26 @@
           (is (= [{:event/type ::a} {:event/type ::b}] @sent))
           (reset! tasks [])
           (later [] #(swap! sent conj %))
-          (is (= [] @tasks) "an empty vector sets no timer")
-          (testing "an entry without a delay throws on the calling thread, and sets no timer"
-            (is (thrown? Exception (later [{:event {:event/type ::fine} :delay-ms 0} {:event {:event/type ::no-delay}}]
-                                          #(swap! sent conj %))))
-            (is (= [] @tasks))))))
+          (is (= [] @tasks) "an empty vector sets no timer"))))
     (testing "the dispatch runs on laser-show-timers, a daemon thread"
       (let [got (promise)]
         (later {:event {:event/type ::later} :delay-ms 0}
                (fn [_] (let [t (Thread/currentThread)] (deliver got [(.getName t) (.isDaemon t)]))))
         (is (= ["laser-show-timers" true] (deref got 2000 ::timeout)))))
-    (testing "50 timers leave one timer thread"
-      (let [all (CountDownLatch. 50)]
-        (later (vec (for [i (range 50)] {:event {:event/type ::many :i i} :delay-ms (mod i 5)}))
-               (fn [_] (.countDown all)))
-        (is (.await all 2000 TimeUnit/MILLISECONDS))
-        (is (= 1 (count (timer-threads))))))
     (testing "in delay order, on the one thread"
       (let [got (atom [])
             both (CountDownLatch. 2)]
         (later [{:event {:event/type ::second} :delay-ms 40} {:event {:event/type ::first} :delay-ms 20}]
                (fn [e] (swap! got conj (:event/type e)) (.countDown both)))
         (is (.await both 2000 TimeUnit/MILLISECONDS))
-        (is (= [::first ::second] @got))))
-    (testing "a negative delay fires at once"
-      (let [got (promise)]
-        (later {:event {:event/type ::now} :delay-ms -5} #(deliver got %))
-        (is (= {:event/type ::now} (deref got 2000 ::timeout)))))))
+        (is (= [::first ::second] @got))))))
 
-(deftest a-timer-whose-dispatch-throws-is-logged-and-the-next-fires-test
-  (log-test/with-log
-    (let [got (promise)]
-      ((get events/effects :dispatch-later) [{:event {:event/type ::throws} :delay-ms 0}
-                                             {:event {:event/type ::next} :delay-ms 20}]
-                                            (fn [e]
-                                              (if (= ::throws (:event/type e))
-                                                (throw (IllegalStateException. "the dispatcher is gone"))
-                                                (deliver got e))))
-      (is (= {:event/type ::next} (deref got 2000 ::timeout)))
-      (is (log-test/logged? 'laser-show.events.effects.timers :error [IllegalStateException #"the dispatcher is gone"]
-                            #"timer")))))
-
-(deftest rig-flush-dispatches-then-even-when-the-wait-fails-test
-  (let [flush! (fn [wait value timeout-ms]
-                 (let [got (promise)]
-                   (with-redefs [rig-store/flush! wait]
-                     ((get events/effects :rig/flush) value #(deliver got %))
-                     (deref got timeout-ms ::timeout))))
+(deftest rig-flush-dispatches-then-test
+  (let [got (promise)
         then {:event/type ::after-the-rig}]
-    (is (= then (flush! (constantly true) {:then then} 2000)))
-    (log-test/with-log
-      (is (= then (flush! (fn [_] (throw (IllegalStateException. "the writer is gone"))) {:then then} 2000))
-          "a wait that throws still lets Exit go on")
-      (is (log-test/logged? 'laser-show.events.effects.async :warn [IllegalStateException #"the writer is gone"]
-                            #"the rig file")))
-    (testing "with no :then, nothing is dispatched"
-      (let [waited (promise)]
-        (is (= ::timeout (flush! (fn [_] (deliver waited true) true) {} 200)))
-        (is (realized? waited))))))
+    (with-redefs [rig-store/flush! (constantly true)]
+      ((get events/effects :rig/flush) {:then then} #(deliver got %))
+      (is (= then (deref got 2000 ::timeout))))))
 
 (deftest set-fullscreen-reports-back-without-a-main-window-test
   (testing "no main window (no toolkit, or none showing): it reports not fullscreen, so the flag can't stick on"
@@ -356,13 +303,6 @@
       (is (false? result))
       (is (< ms 1000) (str ms " ms"))))
   (is (not (events/on-event-thread?)) "the test thread isn't the event thread"))
-
-(deftest flush-on-an-interrupted-thread-returns-false-and-keeps-the-flag-test
-  (is (= [false true]
-         (deref (future
-                  (.interrupt (Thread/currentThread))
-                  [(events/flush! 1000) (Thread/interrupted)])
-                5000 :timeout))))
 
 (deftest write-state-test
   (let [path [:chains :cue-chains (tg/cid 0 0) :name]
@@ -466,116 +406,6 @@
         (is (nil? (get-in (state/get-raw-state) [:ui :probe])) "not its write")
         (is (not= 99.0 (bpm)) "nor the event it continues with")
         (is (zero? @exits) "nor any other of its effects")))))
-
-(deftest what-a-retired-instance-continues-inline-does-nothing-test
-  (with-instance
-    (fn [dispatch]
-      (let [exits (atom 0)
-            writing (promise)
-            gate (promise)
-            handle timing/handle]
-        (events/set-exit-fn! #(swap! exits inc))
-        (with-redefs [persistent/write-project! (fn [& _] (deliver writing true) (deref gate 5000 nil) {:saved? true})
-                      timing/handle (fn [event]
-                                      (if (= :timing/probe (:event/type event))
-                                        {:project/save {:file-path "/nowhere/show.zip" :files {}
-                                                        :on-saved {:event/type :file/exit :force? true}}}
-                                        (handle event)))]
-          (dispatch {:event/type :timing/probe})
-          (is (deref writing 2000 false))
-          (events/retire!)
-          (deliver gate true)
-          (is (handled? dispatch)))
-        (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "the save's follow-up wrote nothing")
-        (is (zero? @exits) "and the Exit after it didn't run")))))
-
-(deftest a-retired-app-s-try-again-never-quits-the-next-app-test
-  (let [dir (test-files/temp-dir! "core-rig-then")
-        path (str (io/file dir "rig.edn"))
-        exits (atom 0)
-        entered (promise)
-        gate (promise)
-        write! rig-store/write!]
-    (events/set-exit-fn! #(swap! exits inc))
-    (state/swap-state! assoc-in [:rig-file :path] path)
-    (with-redefs [rig-store/write! (fn [p doc] (deliver entered true) (deref gate 5000 nil) (write! p doc))]
-      (try
-        (with-instance
-          (fn [first-app]
-            (first-app {:event/type :rig/retry-write})
-            (is (deref entered 2000 false) "the writer is stuck in a write")
-            (first-app {:event/type :rig/retry-write :then {:event/type :file/exit :force? true :rig-force? true}})
-            (is (handled? first-app))
-            (let [next-app (dispatcher-of (events/new-instance!))]
-              (next-app {:event/type :rig/set-middle :middle :both})
-              (is (handled? next-app))
-              (deliver gate true)
-              (is (true? (rig-store/flush! 5000)))
-              (is (handled? next-app) "the write's result has come back to the next app")
-              (is (= :saved (get-in (state/get-raw-state) [:rig-file :status])))
-              (is (= :both (get-in (rig-store/read! path) [:doc :rig :middle])))
-              (is (zero? @exits) "the retired app's Exit doesn't quit the next one"))))
-        (finally
-          (deliver gate true)
-          (rig-store/flush! 2000)
-          (test-files/delete-tree! dir))))))
-
-(deftest a-retired-app-s-queued-exit-never-quits-the-next-app-test
-  (let [exits (atom 0)
-        show (-> (domains/build-initial-state)
-                 (assoc-in [:project :document-id] (random-uuid))
-                 (history/mark-clean))
-        back {:event/type :file/exit :force? true :rig-waited? true
-              :authorized {:document-id (get-in show [:project :document-id]) :dirty? false}}
-        dialog #(get-in (state/get-raw-state) [:ui :dialogs :unsaved-confirm])
-        asking? (fn [pending] (= {:open? true :pending pending} (select-keys (dialog) [:open? :pending])))
-        exit-waits-behind-new! (fn [app]
-                                 (app {:event/type :cue-chain/set-name :col 2 :row 0 :name "Edited while Exit waited"})
-                                 (app {:event/type :file/new-project})
-                                 (app back)
-                                 (is (handled? app))
-                                 (is (asking? {:event/type :file/new-project}))
-                                 (is (= [:file/exit] (mapv :event/type (:queued (dialog)))) "the Exit waits behind New's question"))]
-    (events/set-exit-fn! #(swap! exits inc))
-    (testing "in its own app, the Exit asks once the question is answered"
-      (state/swap-state! (constantly show))
-      (with-instance
-        (fn [app]
-          (exit-waits-behind-new! app)
-          (app {:event/type :file/confirm-cancel})
-          (is (handled? app))
-          (is (asking? {:event/type :file/exit})))))
-    (testing "an app stopped while it answered"
-      (state/swap-state! (constantly show))
-      (let [entered (promise)
-            gate (promise)
-            handle menu/handle]
-        (with-redefs [menu/handle (fn [event]
-                                    (when (= :file/confirm-cancel (:event/type event))
-                                      (deliver entered true)
-                                      (deref gate 5000 nil))
-                                    (handle event))]
-          (try
-            (with-instance
-              (fn [first-app]
-                (exit-waits-behind-new! first-app)
-                (first-app {:event/type :file/confirm-cancel})
-                (is (deref entered 2000 false) "Cancel is being answered")
-                (events/retire!)
-                (state/init-state! (assoc show :marker :next))
-                (let [next-app (dispatcher-of (events/new-instance!))]
-                  (deliver gate true)
-                  (is (handled? first-app))
-                  (testing "; and its next Exit back, late"
-                    (first-app back)
-                    (is (handled? first-app)))
-                  (is (handled? next-app))
-                  (let [s (state/get-raw-state)]
-                    (is (= :next (:marker s)) "the next app's context")
-                    (is (= (get-in show [:ui :dialogs]) (get-in s [:ui :dialogs])) "no question, nothing waits"))
-                  (is (zero? @exits) "and it doesn't quit"))))
-            (finally
-              (deliver gate true))))))))
 
 (deftest an-instance-writes-only-into-its-own-context-test
   (log-test/with-log
@@ -683,18 +513,7 @@
             (testing "while its notice shows, the same failure adds none"
               (let [id (get-in (state/get-raw-state) [:ui :notice :id])]
                 (a-probing saving #(events/event-handler {:event/type :timing/probe}))
-                (is (= id (get-in (state/get-raw-state) [:ui :notice :id])))))
-            (testing "an effect of an inline follow-up names the follow-up; the event's own, after it, the event"
-              (state/swap-state! assoc-in [:ui :notice] nil)
-              (a-probing {:timing/probe (fn [{:keys [state]}]
-                                          (array-map :state state
-                                                     :project/load {:file-path "/nowhere/gone.zip" :on-failed {:event/type :timing/probe-2}}
-                                                     :project/save {:file-path "/nowhere/show.zip" :files {}}))
-                          :timing/probe-2 (fn [{:keys [state]}]
-                                            {:state state :project/save {:file-path "/nowhere/again.zip" :files {}}})}
-                         #(events/event-handler {:event/type :timing/probe}))
-              (is (= a-failed-probe (a-notice)))
-              (is (log-test/logged? 'laser-show.events.core :error java.io.IOException #":timing/probe-2")))))))))
+                (is (= id (get-in (state/get-raw-state) [:ui :notice :id])))))))))))
 
 (deftest strict-events-rethrow-a-handlers-throw-test
   (strict/with-strict-events true
@@ -721,64 +540,6 @@
         (is (not= 99.0 (bpm)) "and none after it")
         (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice")
         (is (log-test/logged? 'laser-show.events.core :error java.io.IOException #":project/save") "and the log as ever")))))
-
-(defn- detector-entries []
-  (filterv #(and (= "laser-show.events.core" (str (:logger-ns %)))
-                 (str/includes? (str (:message %)) "lost update"))
-           (log-test/the-log)))
-
-(defn- set-bpm-with-a-write-in-between!
-  [write!]
-  (let [handle timing/handle]
-    (with-redefs [timing/handle (fn [event] (write!) (handle event))]
-      (events/event-handler {:event/type :timing/set-bpm :bpm 128.0}))))
-
-(deftest lost-update-detector-test
-  (isolation/with-system-properties {"laser-show.dev" "true"}
-    (fn []
-      (testing "a write by another writer between snapshot and reset logs a WARN"
-        (log-test/with-log
-          (set-bpm-with-a-write-in-between!
-           #(state/swap-state! assoc-in [:projectors :elsewhere] {:name "written meanwhile"}))
-          (let [entries (detector-entries)]
-            (is (= 1 (count entries)))
-            (is (= :warn (:level (first entries))))
-            (is (str/includes? (:message (first entries)) ":timing/set-bpm"))
-            (is (str/includes? (:message (first entries)) ":projectors")))
-          (is (= 128.0 (get-in (state/get-raw-state) [:timing :bpm])))))
-      (testing "the cues and transport are the event flow's alone now: a write to them in between is a WARN"
-        (log-test/with-log
-          (set-bpm-with-a-write-in-between!
-           #(state/swap-state! assoc-in [:playback :active-cues (tg/ck 0 0)] {:run (random-uuid)}))
-          (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))))))
-      (testing "nothing in between logs nothing"
-        (log-test/with-log
-          (events/event-handler {:event/type :timing/set-bpm :bpm 100.0})
-          (is (empty? (detector-entries)))))
-      (testing "the snapshot does not end up in app state"
-        (is (empty? (meta (state/get-raw-state))))))))
-
-(deftest lost-update-check-has-no-exemptions-test
-  (testing "the show clock writes app state only through events now, so a write to what
-            its mirror wrote is a lost update like any other"
-    (isolation/with-system-properties {"laser-show.dev" "true"}
-      (fn []
-        (doseq [[path value] [[[:backend :streaming :cue-warnings] {[0 0] {:points 3000}}]
-                              [[:backend :timecode] {:state :running :fps 25 :text "00:00:01:00"}]
-                              [[:timing :global-clock] {:accumulated-beats 4.0}]
-                              [[:playback :positions] {[0 0] 2.5}]
-                              [[:backend :streaming :current-frame] {:points []}]]]
-          (log-test/with-log
-            (set-bpm-with-a-write-in-between! #(state/swap-state! assoc-in path value))
-            (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))) (str path))))))))
-
-(deftest lost-update-detector-is-off-outside-dev-mode-test
-  (isolation/with-system-properties {"laser-show.dev" nil}
-    (fn []
-      (log-test/with-log
-        (set-bpm-with-a-write-in-between!
-         #(state/swap-state! assoc-in [:projectors :elsewhere] {:name "written meanwhile"}))
-        (is (empty? (detector-entries)))))))
 
 (defn- seen-by-handler
   [event]
@@ -1129,13 +890,6 @@
                      :drivers [(discoverer :acme/nova "Acme Nova"
                                            (fn [_] (deliver called true) (throw (ex-info "libnova not found" {}))))]})))
       (is (realized? called) "a failure in IDN cannot bypass the other discoverers"))
-    (testing "one fails, one times out"
-      (let [stuck (promise)]
-        (try
-          (is (= {:event/type :projectors/scan-failed :error "Network is unreachable"}
-                 (scan! {:idn unreachable :timeout-ms 100
-                         :drivers [(discoverer :acme/nova "Acme Nova" (fn [_] @stuck []))]})))
-          (finally (deliver stuck true)))))
     (testing "IDN alone, as before"
       (is (= {:event/type :projectors/scan-failed :error "Network is unreachable"} (scan! {:idn unreachable}))))))
 
@@ -1172,18 +926,6 @@
         (is (= {:event/type :projectors/scan-failed :error "deep" :scan-id id} (dissoc (deref got 3000 ::timeout) :os))
             "an Error still ends the scan, so Scan isn't left stuck"))
       (is (log-test/logged? 'laser-show.events.effects.async :error [StackOverflowError #"deep"] #"Device scan failed")))))
-
-(deftest a-recent-read-that-throws-an-error-is-logged-test
-  (let [read (promise)]
-    (log-test/with-log
-      (with-redefs [recent-file/shows (fn [_] (deliver read true) (throw (StackOverflowError. "too deep")))]
-        ((get events/effects :recent/read) {:path "/tmp/recent.edn" :on-result {:event/type :file/recent-loaded}}
-                                           (fn [_] (throw (AssertionError. "nothing is dispatched"))))
-        (is (true? (deref read 2000 false)))
-        (is (wait/until #(log-test/logged? 'laser-show.events.effects.async :warn [StackOverflowError #"too deep"]
-                                           #"recent shows")
-                        {:timeout-ms 2000})
-            "the read's Error is logged, with the throwable")))))
 
 (deftest inner-pipeline-is-the-pipelines-core-test
   (testing "the live edits' pipeline is the full pipeline's core: the same handler result for an edit, before

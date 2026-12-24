@@ -222,16 +222,16 @@
     (boolean (:active? here))
     (boolean (and (replaced? state document-state id) (:active? restored-entry)))))
 
-(defn effect-cell-sources
-  "{restored cell's key -> key of state's}: each effect cell of
-   document-state that state still has takes its own on/off; one without
-   comes back off, or its own way when a move replaced it."
+(defn kept-effect-cells
+  "The keys of document-state's effect cells that state still has: each keeps
+   its own on/off and its owner through the restore; one without comes back
+   off, or its own way when a move replaced it."
   [state document-state]
   (let [current (get-in state [:chains :effect-chains])]
-    (into {}
+    (into #{}
           (keep (fn [[id entry]]
                   (when (and (map? entry) (contains? current id))
-                    [(grid/fx-key id) (grid/fx-key id)])))
+                    (grid/fx-key id))))
           (get-in document-state [:chains :effect-chains]))))
 
 (defn replaced-effect-cells
