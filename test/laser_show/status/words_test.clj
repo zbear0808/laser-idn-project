@@ -2,6 +2,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.idn.host :as idn-host]
             [laser-show.status.words :as words])
   (:import [java.time LocalDate LocalTime ZoneId ZonedDateTime]))
 
@@ -42,6 +43,13 @@
     (is (= "Not allowed"
            (:short (words/laser-error {:state :error :error (raw (java.net.BindException. "Permission denied"))} balcony)))
         "how the JDK reports a broadcast address the OS refuses"))
+  (testing "every refusal the IDN driver words is read, not shown raw"
+    (doseq [[host ip kind text] [["10.0.0.255" "10.0.0.255" :broadcast "10.0.0.255 is a broadcast address"]
+                                 ["all.example" "10.0.0.255" :broadcast "all.example (10.0.0.255) is a broadcast address"]
+                                 ["ff02::1" "ff02::1" :multicast "ff02::1 (ff02:0:0:0:0:0:0:1) is a multicast address"]]
+            :let [message (idn-host/refusal-message host (java.net.InetAddress/ofLiteral ip) kind)]]
+      (is (= (str "Balcony: " text ", which more than one laser can take, so it is dark")
+             (:text (words/laser-error {:state :error :error message} balcony))))))
   (testing "an address more than one laser can take, as the IDN driver refuses it"
     (is (= {:short "Broadcast address"
             :text "Balcony: 10.0.0.255 is a broadcast address, which more than one laser can take, so it is dark"
@@ -174,6 +182,8 @@
   (is (false? (words/on-networks? "10.0.0.5" home-networks)))
   (is (nil? (words/on-networks? "fe80::1" home-networks)) "not IPv4: no claim")
   (is (nil? (words/on-networks? "truss.local" home-networks)))
+  (is (false? (words/on-networks? "10.0.0.5" [{:name "odd" :up? true :loopback? false :networks [{:address "10.0.0.1"}]}]))
+      "a network without a prefix holds nothing")
   (is (false? (words/on-networks? "127.0.0.2" home-networks)) "loopback isn't a network a laser is on")
   (is (true? (words/on-networks? "10.1.200.7" [{:name "eth0" :up? true :loopback? false :networks [{:address "10.1.0.1" :prefix 16}]}]))))
 

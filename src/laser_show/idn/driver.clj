@@ -4,7 +4,8 @@
    blanks. Each engine has its own session, so engines on one device's services
    never interleave sequence numbers. A host is looked up at :open and after an
    error, and refused when more than one unit can take its packets (idn.host)."
-  (:require [clojure.tools.logging :as log]
+  (:require [clojure.string :as str]
+            [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.idn.hello :as hello]
@@ -13,7 +14,7 @@
             [laser-show.idn.stream :as stream]
             [laser-show.output.fields :as fields]
             [laser-show.output.networks :as networks])
-  (:import [java.net DatagramPacket DatagramSocket InetAddress]
+  (:import [java.net BindException DatagramPacket DatagramSocket InetAddress]
            [java.nio ByteBuffer]))
 
 (set! *warn-on-reflection* true)
@@ -62,19 +63,16 @@
   (InetAddress/getByName host))
 
 (def ^:const RECHECK_MS
-  "How long an accepted address isn't checked against the network interfaces
-   again: a laser that is unplugged fails, and is looked up, on every frame."
+  "While the OS refuses an accepted address's packets, it is checked against
+   the network interfaces again at most this often."
   1000)
 
 (defn- check-address!
   [session address]
-  (let [now-ns (timing/nanotime)
-        {:keys [at-ns] :as accepted} @(:accepted session)]
-    (when-not (and (= address (:address accepted))
-                   (< (- now-ns (long at-ns)) (timing/ms->nanos RECHECK_MS)))
-      (when-let [kind (idn-host/refusal address (networks/interfaces))]
-        (throw (ex-info (idn-host/refusal-message (:target-host session) address kind) {:reopen? true})))
-      (reset! (:accepted session) {:address address :at-ns now-ns}))))
+  (when-not (= address (:address @(:accepted session)))
+    (when-let [kind (idn-host/refusal address (networks/interfaces))]
+      (throw (ex-info (idn-host/refusal-message (:target-host session) address kind) {:reopen? true})))
+    (reset! (:accepted session) {:address address :at-ns (timing/nanotime)})))
 
 (defn- target-address!
   ^InetAddress [session]
@@ -109,15 +107,11 @@
      :last-send-ns (atom nil)
      :sequence-counter (atom 0)}))
 
-(defn- unicast-socket
-  ^DatagramSocket []
-  (doto (hello/create-udp-socket)
-    (.setBroadcast false)))
-
 (defn- open
   [config ctx]
-  (let [socket (unicast-socket)]
+  (let [socket (hello/create-udp-socket)]
     (try
+      (.setBroadcast socket false)
       (doto (new-session config ctx socket)
         (target-address!))
       (catch Throwable t
@@ -158,9 +152,21 @@
       (reset! (:last-config-ns session) now-ns))
     {:transfers 1 :duration-us duration-us}))
 
+(defn- os-refused?
+  [^Throwable e]
+  (or (instance? BindException e)
+      (str/includes? (str/lower-case (str (.getMessage e))) "permission denied")))
+
+(defn- recheck-due?
+  [session]
+  (when-let [{:keys [at-ns]} @(:accepted session)]
+    (<= (timing/ms->nanos RECHECK_MS) (- (timing/nanotime) (long at-ns)))))
+
 (defn- on-error
-  [session _throwable]
-  (reset! (:target-address session) nil))
+  [session throwable]
+  (reset! (:target-address session) nil)
+  (when (and (os-refused? throwable) (recheck-due? session))
+    (reset! (:accepted session) nil)))
 
 (defn- datagram
   ^DatagramPacket [^bytes data]

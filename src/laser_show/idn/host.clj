@@ -20,33 +20,49 @@
       (InetAddress/ofLiteral (str/trim host))
       (catch IllegalArgumentException _ nil))))
 
-(defn- ipv4-bits
+(defn- address-bits
   [address]
   (when (instance? Inet4Address address)
     (bit-and 0xFFFFFFFF (long (.getInt (ByteBuffer/wrap (.getAddress ^InetAddress address)))))))
 
+(defn ipv4-bits
+  "The 32 bits of an IPv4 address as text, or nil for anything else."
+  [text]
+  (address-bits (literal text)))
+
+(defn- host-mask
+  ^long [prefix]
+  (dec (bit-shift-left 1 (- 32 (long prefix)))))
+
+(defn on-network?
+  "Is the address of bits (ipv4-bits) on network, an interface's {:address
+   :prefix}? false when network's own values aren't an IPv4 one's."
+  [bits {:keys [address prefix]}]
+  (let [own (ipv4-bits address)]
+    (boolean (when (and bits own (int? prefix) (<= 0 (long prefix) 32))
+               (let [mask (host-mask prefix)]
+                 (= (bit-or (long bits) mask) (bit-or (long own) mask)))))))
+
 (defn- ends-network?
-  [^long bits {:keys [address prefix]}]
-  (when-let [own (ipv4-bits (literal address))]
-    (when (and (int? prefix) (<= 1 (long prefix) 30))
-      (let [host-mask (dec (bit-shift-left 1 (- 32 (long prefix))))
-            host-part (bit-and bits host-mask)]
-        (and (= (bit-or bits host-mask) (bit-or (long own) host-mask))
-             (or (= 0 host-part) (= host-mask host-part)))))))
+  [bits {:keys [prefix] :as network}]
+  (and (on-network? bits network)
+       (<= 1 (long prefix) 30)
+       (let [mask (host-mask prefix)]
+         (contains? #{0 mask} (bit-and (long bits) mask)))))
 
 (defn- directed-broadcast?
   [^InetAddress address bits {:keys [up? broadcasts networks]}]
-  (let [text (.getHostAddress address)]
-    (and up?
-         (or (some #(ends-network? bits %) networks)
-             (and (some #{text} broadcasts)
-                  (not-any? #(= text (:address %)) networks))))))
+  (and up?
+       (or (some #(ends-network? bits %) networks)
+           (and (some #{(.getHostAddress address)} broadcasts)
+                (not-any? #(and (on-network? bits %) (< 30 (long (:prefix %)))) networks)))))
 
 (defn refusal
   "Why address isn't one laser's: :broadcast, :multicast, or nil when it can be.
-   A directed broadcast is known only for a network in interfaces that is up."
+   A directed broadcast is known only for a network in interfaces that is up; a
+   /31 or a /32 has none, whatever broadcast address its interface reports."
   [^InetAddress address interfaces]
-  (let [bits (ipv4-bits address)]
+  (let [bits (address-bits address)]
     (cond
       (.isMulticastAddress address) :multicast
       (or (nil? bits) (.isAnyLocalAddress address)) nil

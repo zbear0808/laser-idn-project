@@ -390,10 +390,12 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | When | What is checked |
 |---|---|
 | typed, on its card or in Add Manual | an address as written, against the newest interface list a scan or an address check read. A refused one isn't stored: a notice says why, or in Add Manual a line under the host. A name isn't looked up |
-| at the driver's `:open`, and at the look-up after a failed send (an address already accepted: once `RECHECK_MS` = 1000 ms has passed) | the address the host resolves to, against the interfaces read then. A refused one gets no stream packet: the laser's status is an error, and the open is tried again every `REOPEN_MS` |
+| at the driver's `:open`, and at the look-up after a failed send when it gives another address, or when the OS refused the send (the same address at most every `RECHECK_MS` = 1000 ms) | the address the host resolves to, against the interfaces read then. A refused one gets no stream packet: the laser's status is an error, and the open is tried again every `REOPEN_MS` |
 | every packet | the OS: the socket has `SO_BROADCAST` off, so a send to a broadcast address of a network joined since, or of an interface list that couldn't be read, fails ("Permission denied") |
 
 A rig file, a show's rig copy, a paste or a scan keeps the host as it came, and `:open` refuses it. The broadcast address of a network this computer isn't on can't be told from a unit's. Another driver's `:host` field isn't checked.
+
+On a /31 link both addresses are units', and the app accepts them, but macOS counts them as broadcast addresses and refuses to send to them while `SO_BROADCAST` is off: the card says "Not allowed". Use a /30 there.
 
 ---
 
