@@ -21,6 +21,7 @@ USAGE
 parts=(output safety safety-pins frames rest)
 part_of() {
   case $1 in
+    test/laser_show/backend/test_pattern_ceiling_test.clj) echo safety-pins ;;
     test/laser_show/backend/*) echo output ;;
     test/laser_show/animation/safety_test.clj) echo safety ;;
     test/laser_show/animation/safety_*) echo safety-pins ;;

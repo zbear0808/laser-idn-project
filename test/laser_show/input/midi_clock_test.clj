@@ -70,17 +70,100 @@
     (is (= [3 :mmc-play] (:command (clock/position (clock/step-mmc d :deferred-play) (* 4 ms))))
         "RP-013 §5 03 DEFERRED PLAY: if the device does not support LOCATE, it should immediately enter playback mode")))
 
+(deftest beat-from-start-continue-and-song-position-test
+  (let [tick 20.8333
+        beat-after (fn [d n t0] (clock/beat (clocks d n tick t0) (last-clock-ns n tick t0)))
+        near? (fn [a b] (< (Math/abs (- (double a) (double b))) 1e-3))
+        joined (clocks clock/initial-decoder 30 tick 0)
+        t1 (* 1000 ms)
+        started (-> joined (clock/step :start (* 610 ms)) (clocks 37 tick (* 620 ms)))]
+    (testing "an app that joins mid-song has no downbeat, and no beat before a tempo"
+      (is (nil? (clock/beat (clocks clock/initial-decoder 23 tick 0) (last-clock-ns 23 tick 0))))
+      (is (false? (:downbeat? (clock/beat joined (last-clock-ns 30 tick 0))))))
+    (testing "MIDI 1.0: the first Timing Clock after Start is the song's start, 24 to a quarter note"
+      (let [at (last-clock-ns 37 tick (* 620 ms))
+            b (clock/beat started at)]
+        (is (true? (:downbeat? b)))
+        (is (near? 1.5 (:beats b)) "36 clocks after the first")
+        (is (near? 1.6 (:beats (clock/beat started (+ at (* 50 ms))))) "between clocks, by the tempo")
+        (is (not= (:grid started) (:grid joined)))
+        (is (nil? (clock/beat started (+ at (* 500 ms)))) "stopped")))
+    (testing "Continue goes on from where Stop was, whatever clocks came between"
+      (let [b (-> started
+                  (clock/step :stop (* 1380 ms)) (clocks 31 tick (* 1390 ms))
+                  (clock/step :continue (* 2030 ms)) (beat-after 6 (* 2040 ms)))]
+        (is (true? (:downbeat? b)))
+        (is (near? (/ (+ 37 5) 24.0) (:beats b)) "clock 37 is the next one")))
+    (testing "MIDI 1.0: a Song Position of 5 sixteenths is 30 clocks in, where Continue plays from"
+      (let [b (-> joined (clock/step-song-position 5) (clock/step :continue (* 640 ms)) (beat-after 3 (* 650 ms)))]
+        (is (true? (:downbeat? b)))
+        (is (near? (/ (+ 30 2) 24.0) (:beats b)))))
+    (testing "an MMC command between Start and its first clock takes its place, not the song's start"
+      (let [d (-> joined (clock/step :start (* 640 ms)) (clock/step-mmc :play) (clocks 1 tick (* 650 ms)))]
+        (is (= [1 :mmc-play] (:command (clock/position d (* 650 ms)))))
+        (is (= {:downbeat? true :beats 0.0} (clock/beat d (* 650 ms))))))
+    (testing "a Song Position while the song plays is ignored"
+      (is (= started (clock/step-song-position started 5))))
+    (testing "Continue with no place known, and clocks after a gap, have no downbeat"
+      (is (false? (:downbeat? (-> joined (clock/step :continue (* 640 ms)) (beat-after 3 (* 650 ms))))))
+      (is (false? (:downbeat? (beat-after started 25 (+ t1 (* 2000 ms)))))))))
+
+(deftest another-inputs-clock-starts-a-beat-of-its-own-test
+  (let [tick 20.8333
+        from (fn [d input] (clock/heard-from d input))
+        a (-> clock/initial-decoder (from "A") (clock/step :start 0) (clocks 37 tick 0))
+        t1 (+ (last-clock-ns 37 tick 0) (* 10 ms))
+        song (fn [d] ((juxt :downbeat? :ticks) d))]
+    (is (= [true 36] (song a)))
+    (testing "clocks from B within 500 ms of A's: not A's song, nor its tempo; the command keeps its number"
+      (let [b (-> a (from "B") (clocks 5 tick t1))]
+        (is (= [false 4] (song b)))
+        (is (not= (:grid a) (:grid b)))
+        (is (= [1 :start] (:command (clock/position b t1))))
+        (is (nil? (:bpm (clock/position b t1))))
+        (testing "nor is where A was a place for B's Continue"
+          (is (false? (:downbeat? (-> b (clock/step :stop t1) (clock/step :continue t1) (clocks 1 tick t1))))))))
+    (testing "where A stopped isn't B's place either, but B's own Song Position and Start are"
+      (let [stopped (clock/step a :stop t1)]
+        (is (= [false 0] (song (-> stopped (from "B") (clock/step :continue t1) (clocks 1 tick t1)))))
+        (is (= [true 30] (song (-> stopped (from "B") (clock/step-song-position 5) (clock/step :continue t1) (clocks 1 tick t1)))))
+        (is (= [true 30] (song (-> a (from "B") (clock/step-song-position 5) (clock/step :continue t1) (clocks 1 tick t1))))
+            "A's song never stopped, as when the input is changed while it plays")
+        (is (= [true 0] (song (-> a (from "B") (clock/step :start t1) (clocks 1 tick t1)))))))
+    (testing "a Start sent by an input with no clock of its own starts the song of the one that has"
+      (let [d (-> clock/initial-decoder (from "B") (clocks 30 tick 0) (from "Pad") (clock/step :start t1) (from "B") (clocks 3 tick t1))]
+        (is (= [true 2] (song d)))
+        (is (= [1 :start] (:command (clock/position d t1))))))))
+
 (defn- rand-nth* [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
 (defn- walk-step
   [^SplittableRandom rng]
-  (case (.nextInt rng 6)
+  (case (.nextInt rng 7)
     0 [:clocks (+ 1 (.nextInt rng 48)) (+ 10.0 (* 30.0 (.nextDouble rng))) (.nextDouble rng)]
     1 [:gap (+ 100 (.nextInt rng 900))]
     2 [:rt (rand-nth* rng [:start :continue :stop])]
     3 [:mmc (rand-nth* rng [:play :stop :pause :deferred-play :locate :record-strobe])]
     4 [:clocks 24 20.8333 0.0]
-    5 [:gap 10]))
+    5 [:gap 10]
+    6 [:song-position (.nextInt rng 64)]))
+
+(defn- song-step
+  [{:keys [armed playing? at last-ns] :as song} kind now-ns]
+  (case kind
+    (:start :continue) (assoc song :armed kind)
+    :stop (cond-> (assoc song :armed nil :playing? false)
+            (= :start armed) (assoc :at 0))
+    :timing-clock (let [lost? (and playing? last-ns (>= (- now-ns last-ns) (* 500 ms)))
+                        at (cond (= :start armed) 0 lost? nil :else at)
+                        playing? (or playing? (some? armed))]
+                    (assoc song :armed nil :playing? playing? :last-ns now-ns
+                           :heard at :at (if (and playing? at) (inc at) at)))))
+
+(defn- song-problem
+  [{:keys [playing? heard]} {:keys [ticks downbeat?]}]
+  (when (and playing? (not= [(some? heard) (or heard ticks)] [downbeat? ticks]))
+    (str "the song is at clock " heard ", the decoder at " ticks (when-not downbeat? ", unknown"))))
 
 (defn- run-walk
   [steps]
@@ -91,19 +174,26 @@
                           (if (= i n)
                             (assoc w :d d :t t)
                             (let [t (+ t (long (* (+ (double b) (* (double jitter) (- (mod (* 7 i) 3) 1))) ms)))
-                                  d (clock/step d :timing-clock t)]
-                              (recur d t (inc i) (update w :seen conj (clock/position d t)))))))
+                                  d (clock/step d :timing-clock t)
+                                  song (song-step (:song w) :timing-clock t)]
+                              (recur d t (inc i) (-> w
+                                                     (assoc :song song)
+                                                     (update :problem #(or % (song-problem song d)))
+                                                     (update :seen conj (clock/position d t))))))))
               :gap (assoc w :t (+ t (* (long a) ms)) :seen (conj (:seen w) (clock/position d (+ t (* (long a) ms)))))
-              :rt (let [d (clock/step d a t)] (assoc w :d d :seen (conj (:seen w) (clock/position d t))))
+              :song-position (-> (assoc w :d (clock/step-song-position d a))
+                                 (update :song #(cond-> % (not (:playing? %)) (assoc :at (* 6 (long a))))))
+              :rt (let [d (clock/step d a t)] (assoc w :d d :song (song-step (:song w) a t) :seen (conj (:seen w) (clock/position d t))))
               :mmc (let [d (clock/step-mmc d a)] (assoc w :d d :seen (conj (:seen w) (clock/position d t))))))
-          {:d clock/initial-decoder :t 0 :seen []}
+          {:d clock/initial-decoder :t 0 :seen [] :song {}}
           steps))
 
 (defn- walk-problem
   [steps]
-  (let [seen (:seen (run-walk steps))
+  (let [{:keys [seen problem]} (run-walk steps)
         seqs (keep (comp first :command) seen)]
     (cond
+      problem problem
       (some #(when-let [b (:bpm %)] (not (and (Double/isFinite b) (pos? b)))) seen) "a bpm not finite and positive"
       (not= seqs (sort seqs)) "command numbers went back"
       (some (fn [[a b]] (and (= (first (:command a)) (first (:command b))) (not= (:command a) (:command b))))

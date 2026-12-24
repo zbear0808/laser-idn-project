@@ -482,11 +482,16 @@
                        pairs)]
     (persistent! (cond-> stages clamp-final? (conj! final-clamp)))))
 
+(defn- note-failed!
+  [^objects facts effect]
+  (when facts (aset facts 3 (conj (aget facts 3) effect))))
+
 (defn- apply-pairs-one-by-one
-  [frame pairs clamp-final?]
+  [frame pairs clamp-final? facts]
   (let [out (reduce (fn [frame [effect stage]]
                       (if (identical? stage failed-to-build)
-                        frame
+                        (do (note-failed! facts effect)
+                            frame)
                         (let [k (effect-error-key effect)]
                           (try
                             (let [out (if stage (run-stages frame [stage]) frame)]
@@ -494,6 +499,7 @@
                               out)
                             (catch Throwable e
                               (output-errors/report! k e)
+                              (note-failed! facts effect)
                               frame)))))
                     frame
                     pairs)]
@@ -525,10 +531,18 @@
                 (doseq [[effect stage] pairs
                         :when (not (identical? stage failed-to-build))]
                   (output-errors/ok! (effect-error-key effect))))
-              (when facts (aset facts 0 (reduce built-step true pairs)))
+              (when facts
+                (if (reduce built-step true pairs)
+                  (aset facts 0 true)
+                  (doseq [[effect stage] pairs
+                          :when (identical? stage failed-to-build)]
+                    (note-failed! facts effect))))
               out)
-            (catch Throwable _
-              (apply-pairs-one-by-one frame pairs clamp-final?))))))))
+            (catch Throwable e
+              (let [out (apply-pairs-one-by-one frame pairs clamp-final? facts)]
+                (when (and facts (empty? (aget facts 3)))
+                  (aset facts 4 e))
+                out))))))))
 
 (defn apply-effect-chain
   "frame, never written, through chain at timing-ctx, a pass a run of kernels,
@@ -540,13 +554,14 @@
    (run-chain frame chain timing-ctx nil)))
 
 (defn chain-run
-  "apply-effect-chain's run and how it went: {:out :clean? (none unknown, failed
-   to build or threw) :deferred? (it called :defer-final-xy!) :instances (the
-   enabled ones it ran, for replay-reports!)}."
+  "apply-effect-chain's run and how it went: {:out :clean? (none unknown, unmade or thrown; what
+   darkens a laser's calibration) :deferred? (it called :defer-final-xy!) :instances (the enabled
+   ones) :failed (those unmade or thrown) :error (a throw none repeated when run alone)}."
   [frame chain timing-ctx]
-  (let [facts (object-array [false false []])
+  (let [facts (object-array [false false [] [] nil])
         out (run-chain frame chain timing-ctx facts)]
-    {:out out :clean? (aget facts 0) :deferred? (aget facts 1) :instances (aget facts 2)}))
+    {:out out :clean? (aget facts 0) :deferred? (aget facts 1) :instances (aget facts 2)
+     :failed (aget facts 3) :error (aget facts 4)}))
 
 (defn- nan-key-of
   [effect-instance effect-def]

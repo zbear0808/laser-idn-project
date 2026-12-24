@@ -78,7 +78,7 @@
 
 (defn- segments
   ^long [^double dx ^double dy ^double step]
-  (Math/min max-segments (long (Math/ceil (/ (Math/hypot dx dy) step)))))
+  (long (Math/min (double max-segments) (Math/ceil (/ (Math/hypot dx dy) step)))))
 
 (def ^:private ^:const subdivide-room
   8)
@@ -304,13 +304,14 @@
 
 (defn mesh!
   "Moves io's x, y by a mesh-plan: bilinear in its cell of the regular grid of
-   nodes; a point outside -1..1 goes by the nearest edge cell."
+   nodes; a point outside -1..1 goes by the nearest edge cell, and one that
+   isn't finite stays so, for the sanitizer to drop."
   [plan ^doubles io]
   (let [cols (long (:cols plan)) rows (long (:rows plan))
         fx (* (/ (+ (aget io 0) 1.0) 2.0) (double (dec cols)))
         fy (* (/ (+ (aget io 1) 1.0) 2.0) (double (dec rows)))
-        i (Math/clamp (long (Math/floor fx)) 0 (- cols 2))
-        j (Math/clamp (long (Math/floor fy)) 0 (- rows 2))
+        i (long (Math/clamp (Math/floor fx) 0.0 (double (- cols 2))))
+        j (long (Math/clamp (Math/floor fy) 0.0 (double (- rows 2))))
         s (- fx (double i))
         t (- fy (double j))
         k (+ (* j cols) i)]

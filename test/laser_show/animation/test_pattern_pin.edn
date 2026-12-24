@@ -146,9 +146,9 @@
   [:brightness "0.3" :warps :none]
   [537 -2138467541 {:tick 4, :at-ns 17} []],
   [:brightness "0.49999999999999994" :curves-and-pin :blocked]
-  [871 1550526081 {:tick 4, :at-ns 17} []],
+  [871 -1878213593 {:tick 4, :at-ns 17} []],
   [:brightness "0.49999999999999994" :curves-and-pin :none]
-  [537 -1339997560 {:tick 4, :at-ns 17} []],
+  [537 953038998 {:tick 4, :at-ns 17} []],
   [:brightness "0.49999999999999994" :default :blocked]
   [873 960703258 {:tick 4, :at-ns 17} []],
   [:brightness "0.49999999999999994" :default :none]
@@ -162,9 +162,9 @@
   [:brightness "0.49999999999999994" :warps :none]
   [537 759692854 {:tick 4, :at-ns 17} []],
   [:brightness "0.5" :curves-and-pin :blocked]
-  [871 1476324374 {:tick 4, :at-ns 17} []],
+  [871 289427165 {:tick 4, :at-ns 17} []],
   [:brightness "0.5" :curves-and-pin :none]
-  [537 550754295 {:tick 4, :at-ns 17} []],
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
   [:brightness "0.5" :default :blocked]
   [873 -1570070299 {:tick 4, :at-ns 17} []],
   [:brightness "0.5" :default :none]
@@ -178,9 +178,9 @@
   [:brightness "0.5" :warps :none]
   [537 -839841277 {:tick 4, :at-ns 17} []],
   [:brightness "0.5000000000000001" :curves-and-pin :blocked]
-  [871 1476324374 {:tick 4, :at-ns 17} []],
+  [871 289427165 {:tick 4, :at-ns 17} []],
   [:brightness "0.5000000000000001" :curves-and-pin :none]
-  [537 550754295 {:tick 4, :at-ns 17} []],
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
   [:brightness "0.5000000000000001" :default :blocked]
   [873 -1570070299 {:tick 4, :at-ns 17} []],
   [:brightness "0.5000000000000001" :default :none]
@@ -194,9 +194,9 @@
   [:brightness "0.5000000000000001" :warps :none]
   [537 -839841277 {:tick 4, :at-ns 17} []],
   [:brightness "1.0" :curves-and-pin :blocked]
-  [871 1476324374 {:tick 4, :at-ns 17} []],
+  [871 289427165 {:tick 4, :at-ns 17} []],
   [:brightness "1.0" :curves-and-pin :none]
-  [537 550754295 {:tick 4, :at-ns 17} []],
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
   [:brightness "1.0" :default :blocked]
   [873 -1570070299 {:tick 4, :at-ns 17} []],
   [:brightness "1.0" :default :none]
@@ -210,9 +210,9 @@
   [:brightness "1.0" :warps :none]
   [537 -839841277 {:tick 4, :at-ns 17} []],
   [:brightness "1.0E9" :curves-and-pin :blocked]
-  [871 1476324374 {:tick 4, :at-ns 17} []],
+  [871 289427165 {:tick 4, :at-ns 17} []],
   [:brightness "1.0E9" :curves-and-pin :none]
-  [537 550754295 {:tick 4, :at-ns 17} []],
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
   [:brightness "1.0E9" :default :blocked]
   [873 -1570070299 {:tick 4, :at-ns 17} []],
   [:brightness "1.0E9" :default :none]
@@ -242,9 +242,9 @@
   [:brightness "1/4" :warps :none]
   [537 899139895 {:tick 4, :at-ns 17} []],
   [:brightness "3" :curves-and-pin :blocked]
-  [871 1476324374 {:tick 4, :at-ns 17} []],
+  [871 289427165 {:tick 4, :at-ns 17} []],
   [:brightness "3" :curves-and-pin :none]
-  [537 550754295 {:tick 4, :at-ns 17} []],
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
   [:brightness "3" :default :blocked]
   [873 -1570070299 {:tick 4, :at-ns 17} []],
   [:brightness "3" :default :none]

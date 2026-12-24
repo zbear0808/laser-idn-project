@@ -1,9 +1,9 @@
 (ns laser-show.idn.driver
-  "The built-in :idn output driver: IDN-Stream over UDP, wrapped in
-   IDN-Hello, at 8 or 16 bits for colour and position. It only handles the
-   wire; the streaming engine paces, keeps stats and blanks. Each engine opens
-   its own session (socket, buffer, sequence counter, config timer, address),
-   so engines on one device's services never interleave sequence numbers."
+  "The built-in :idn output driver: IDN-Stream over UDP in IDN-Hello, at 8 or 16
+   bits. It only handles the wire; the streaming engine paces, keeps stats and
+   blanks. Each engine has its own session, so engines on one device's services
+   never interleave sequence numbers. A host is looked up at :open and after an
+   error. It may be a broadcast or multicast address: SO_BROADCAST is on."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
@@ -21,31 +21,6 @@
 
 ;; IDN-Stream §2.2: on unreliable links the configuration SHALL be present every 200 or 250 ms
 (def ^:const CONFIG_RESEND_INTERVAL_MS 200)
-
-(defn- open
-  [{:keys [host port channel-id service-id output-config]}
-   {:keys [id scan-rate fps]}]
-  (let [packet-buffer (stream/create-packet-buffer hello/HEADER_SIZE)
-        socket (hello/create-udp-socket)]
-    {:id id
-     :target-host host
-     :target-port port
-     :channel-id channel-id
-     :service-id service-id
-     :output-config output-config
-     :fps fps
-     :frame-interval-us (stream/frame-duration-us fps)
-     :scan-rate scan-rate
-     :encoder (stream/encoder output-config channel-id service-id stream/SERVICE_MODE_GRAPHIC_DISCRETE)
-     :packet-buffer packet-buffer
-     :packet (DatagramPacket. (.array ^ByteBuffer packet-buffer) 0 0)
-     :socket socket
-     :target-address (atom nil)
-     :last-address (atom nil)
-     :start-ns (timing/nanotime)
-     :last-config-ns (atom nil)
-     :last-send-ns (atom nil)
-     :sequence-counter (atom 0)}))
 
 (defn- describe
   [{:keys [host port service-id channel-id output-config]}]
@@ -80,12 +55,50 @@
   [session]
   (swap! (:sequence-counter session) #(bit-and (inc (long %)) 0xFFFF)))
 
+(defn- resolve-host
+  ^InetAddress [host]
+  (InetAddress/getByName host))
+
 (defn- target-address!
   ^InetAddress [session]
   (or @(:target-address session)
-      (let [address (InetAddress/getByName (:target-host session))]
-        (reset! (:last-address session) address)
-        (reset! (:target-address session) address))))
+      (reset! (:target-address session) (resolve-host (:target-host session)))))
+
+(defn- new-session
+  [{:keys [host port channel-id service-id output-config]}
+   {:keys [id scan-rate fps]}
+   socket]
+  (let [packet-buffer (stream/create-packet-buffer hello/HEADER_SIZE)]
+    {:id id
+     :target-host host
+     :target-port port
+     :channel-id channel-id
+     :service-id service-id
+     :output-config output-config
+     :fps fps
+     :frame-interval-us (stream/frame-duration-us fps)
+     :scan-rate scan-rate
+     :encoder (stream/encoder output-config channel-id service-id stream/SERVICE_MODE_GRAPHIC_DISCRETE)
+     :packet-buffer packet-buffer
+     :packet (DatagramPacket. (.array ^ByteBuffer packet-buffer) 0 0)
+     :socket socket
+     :target-address (atom nil)
+     :last-address (atom nil)
+     :start-ns (timing/nanotime)
+     :last-config-ns (atom nil)
+     :last-send-ns (atom nil)
+     :sequence-counter (atom 0)}))
+
+(defn- open
+  [config ctx]
+  (let [socket (hello/create-udp-socket)]
+    (try
+      (.setBroadcast socket true)
+      (doto (new-session config ctx socket)
+        (target-address!))
+      (catch Throwable t
+        (.close socket)
+        (throw t)))))
 
 (def ^:private stream-log-counter (atom 0))
 (def ^:const STREAM_LOG_INTERVAL 300)
@@ -107,13 +120,15 @@
         duration-us (wire-duration-us session frame include-config?)]
     (stream/write-message! buf (:encoder session) frame hello/HEADER_SIZE
                            (current-timestamp-us session now-ns) duration-us include-config? false false)
-    (let [seq-num (get-next-sequence! session)
+    (let [address (target-address! session)
+          seq-num (get-next-sequence! session)
           length (.position buf)]
+      (reset! (:last-address session) address)
       (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 seq-num)
       (.setLength packet length)
       (when (dev-config/idn-stream-logging?)
         (log-send! session frame length seq-num))
-      (hello/send-packet-to (:socket session) packet (target-address! session) (:target-port session)))
+      (hello/send-packet-to (:socket session) packet address (:target-port session)))
     (reset! (:last-send-ns session) now-ns)
     (when include-config?
       (reset! (:last-config-ns session) now-ns))
@@ -129,7 +144,7 @@
 
 (defn- send-close-pair!
   [session socket]
-  (if-let [address (or @(:target-address session) @(:last-address session))]
+  (if-let [address @(:last-address session)]
     (try
       (let [timestamp-us (current-timestamp-us session (timing/nanotime))
             close-packet (stream/close-channel-packet (:channel-id session) timestamp-us)
@@ -141,7 +156,7 @@
         (hello/send-packet-to socket (datagram rt-close-packet) address (:target-port session)))
       (catch Exception e
         (log/error "Error sending close packet:" (.getMessage e))))
-    (log/debug "No close pair for" (:id session) "- its host was never resolved")))
+    (log/debug "No close pair for" (:id session) "- it never sent a frame")))
 
 (defn- close!
   [session]

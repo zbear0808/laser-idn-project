@@ -87,3 +87,25 @@ In this worktree's `debug-output/` (gitignored), made by `sheets.clj` there:
 - The recorder keeps the rate each stretch played at (its anchors), so the press lands on the beat that was playing. The ledger took the tempo the tap had just set back over time already played.
 - Fix, test only: the walk keeps the last 20 ticks' tempos and adds up what each played (`played-back`), without reading the recorder's anchors. The tolerance is still 0.05 beats. The shrunk steps are a test of their own, `a-press-dated-back-past-a-tap-is-on-the-beat-that-was-playing-test`.
 - Red before on seed 1 (the shrunk case and the full walk, step 438). Green after: seed 1, the default seeds, and `RECORD_FUZZ_SEEDS=30` (54 presses checked against the ledger); nothing else turned up. kondo on `src test`: 0 warnings.
+
+## Follow-up: RECORD_FUZZ_SEED=52 (2026-12-23)
+**The product was wrong: a FLASH pressed in a very short pass was lost.** The recorder stamped it right; writing the pass threw it away.
+
+| | |
+|---|---|
+| The show at Record, 53 ticks at 120 BPM | 883.33 ms × 120 / 60,000 = beat 1.7667 |
+| The taps are 54 ticks, 900 ms, apart | 66.67 BPM from Record on |
+| FLASH, 3.67 ms after Record | 1.7667 + 3.67 × 66.67 / 60,000 = **1.7707**, the ledger's beat and the recorder's stamp |
+| The pass: 51 ms (3 ticks and 1 ms of clock jitter) | [1.7656, 1.8222], **0.0567** beats |
+| The shortest span a take may have | 1/16 = **0.0625** beats |
+
+- `takes/add-take` refuses a span under 1/16 beat, so the whole pass was dropped without a word. That is 31 ms at 120 BPM, 56 at 66.7.
+- **Fix** (`recording_takes.clj`, `lay-takes`): in a pass that short, each track with a press or a vibe change in it gets a take of 1/16 beat from the pass's start. Tracks with nothing pressed are left alone, and a locked show length doesn't grow. `docs/RECORDED_SHOWS.md` C-3 says so.
+- **A second loss, found by reading, not by the sweep:** a press in the last tick (up to 16.7 ms) before a seek. `stamp` put it at exactly the pass's end, and a take holds only what starts before its end. The walk missed it because its ledger marks a press as uncertain when the pass changes before the next tick. **Fix** (`recording.clj`, `stamp`): a closed pass's entry is always just under its end.
+- Red first: `a-press-in-a-pass-under-a-sixteenth-is-kept-test`, `a-press-just-before-a-seek-is-in-the-pass-it-ended-test` (7 failures between them), and seed 52. The shrunk steps are `a-press-in-a-pass-under-a-sixteenth-is-in-its-take-test`.
+- `RECORD_FUZZ_SEEDS=200`, once: 211 assertions, 0 failures, 1,306 passes, 313 presses checked against the ledger. Nothing else turned up. The walk's rules and tolerance are unchanged.
+
+**Limits**
+- In a short pass the press is kept, but its picture (the FLASH cue's clip) isn't when it is under 1/16 beat. That is C-3's rule for any pass, and holds for a press right at the end of a long one too.
+- A Replace pass that short clears 1/16 beat of the pressed track's main lane, not only what it covered. What no take backs is kept in a "Kept" take, as always.
+- A key still held from the pass before, with nothing new pressed, makes no take in a short pass, as before.

@@ -19,6 +19,17 @@
   ^double [state]
   (or (cue-timing/tempo (:bpm (timing state))) cue-timing/default-bpm))
 
+(defn known-interfaces
+  "The network interfaces (output.networks/interfaces' data) as the newest scan
+   or address check read them, nil before either."
+  [state]
+  (let [{:keys [last-scan reach]} (:rig-ui state)]
+    (->> (cons last-scan (vals reach))
+         (filter #(seq (:networks %)))
+         (sort-by :at-ms)
+         last
+         :networks)))
+
 (defn- playback [state]
   (:playback state))
 

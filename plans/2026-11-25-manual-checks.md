@@ -50,6 +50,7 @@ H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the sa
    - Two shapes in one frame: the jump between them stays dark, with no line along it. Each jump gets 2 blank points (`concatenate-frames` in `animation/frames.clj`).
    - Record the DAC model and firmware here.
    - **Scan** (`plans/2026-12-22-improvement-review/as-built-w2-discovery.md`): with the DAC on Ethernet and the laptop also on Wi-Fi, Scan lists each DAC once, with all its outputs, in about 3 s. A DAC of several outputs doesn't come back as one "default output" card (its service map arrived).
+   - **A broadcast address** (`plans/2026-12-22-improvement-review/as-built-w4-hosts.md`), on each OS, at low power: with the laptop and a DAC on `10.0.0.x/24`, set an enabled laser's host to `10.0.0.255`, then to `255.255.255.255`, then to `239.255.0.1`, and Stream a small cue (under 150 points). The DAC draws it for the two broadcast addresses (a multicast one only if the DAC joined it), and the card says "broadcast address" after the fps. Then stream a cue of 1,000 points: on macOS the card is expected to say "Frame too big", since macOS doesn't fragment a broadcast. Note what Windows and Linux do.
 2. **Hidden window** (no DAC needed; `plans/2026-11-16-output-runtime/05-phase5-frame-timing.md@17e72eab` §8, "Hidden-window check, before a show"): stream for a minute with the app hidden and watch each projector's fps on its status line. On Windows, minimize the app, then cover it with a full-screen app; on macOS, put a full-screen app in front. The fps stays as it was with the app in front. Every pacing number so far is from macOS with the app in front, and two things may lower it:
    - on Windows, `LockSupport/parkNanos` rounds to whole milliseconds and depends on the process's timer resolution. JavaFX raises that to 1 ms, but Windows 11 may not honour it for a hidden window;
    - on macOS, App Nap throttles the timers of background apps.
@@ -258,7 +259,7 @@ On macOS and on Windows, with a controller connected in **Settings → MIDI Conf
 2. Set the offset to +40 ms, then −40 ms, against a flash cue at a known frame: the flash moves earlier, then later, by about a frame.
 3. Pull the cable mid-show: the show carries on for the freewheel time, then goes dark; the readout says Stopped and the meter No signal; nothing hangs, and plugging back in and pressing Refresh, then picking the input again, locks again.
 4. On macOS, the first open asks for the microphone. Refuse it: the meter reads No signal and nothing hangs. Allow it in System Settings and reopen: it locks.
-5. Note the lag between the generator's frame and the laser's (the decoder stamps each frame by its sample, but the interface's own buffer is *unverified*); set the offset to cancel it.
+5. Note the lag between the generator's frame and the laser's (the decoder stamps each frame by its sample, less the audio Java still has queued; the interface's own buffer is *unverified*), over several minutes and with the machine busy: the lag stays the same, and the show never jumps back a frame; set the offset to cancel it.
 
 Art-Net timecode from a console joins this check once the app listens for Art-Net (P3).
 
@@ -271,6 +272,7 @@ Art-Net timecode from a console joins this check once the app listens for Art-Ne
 1. Send MIDI Clock from Ableton Live or Logic to a connected input; tick **Settings → MIDI Clock → Follow MIDI Clock**. The BPM follows the DAW's tempo to 0.1 BPM within a beat of each change, and doesn't wobble by more than 0.2 BPM at a steady tempo. Link sync turns off.
 2. Tick **MIDI Clock transport**: the DAW's Play starts the lasers on its first beat, Stop stops them, Continue resumes.
 3. Tick **MIDI Machine Control** and send MMC Play, Stop and Pause (Logic's MMC transmit, or Live with an MMC device): each does what its name says. Repeat on Windows.
+4. With Follow and transport on, play a click at 127.95 BPM from the song's start for ten minutes, with a beat-synced strobe: it is still on the click at the end (within about 10 ms, plus the output's own delay). Then stop, move the song to the middle of a bar, and play on: the strobe is on the click again within four bars. Note whether the DAW sends a Song Position Pointer first (Live and Logic, *unverified*).
 
 **If not:** a tempo that never comes is a channel filter or a device the clock doesn't come from; MMC that never arrives on macOS is Java Sound's SysEx (try another interface or the IAC bus).
 

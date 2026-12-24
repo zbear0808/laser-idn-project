@@ -219,7 +219,7 @@ With `:status`, the device's own state shows on the projector's card: an open in
   | `:level` | The projector's status |
   |---|---|
   | `:ok`, missing, or anything else | as without `:status`; the `:message` isn't shown |
-  | `:warning` | the state stays (`:streaming`), and `:warning` is the message ("The output driver reports a warning" without one), after any warning of the app's own: `"Corner Pin skipped; Interlock open"` |
+  | `:warning` | the state stays (`:streaming`), and `:warning` is the message ("The output driver reports a warning" without one) |
   | `:error` | `{:state :error :error message}` ("The output driver reports an error" without one). The app's own errors (safety, not responding, a failed open or send) come first |
 
   The app keeps streaming whatever the level: if the device must go dark, your driver blanks it or throws.
@@ -375,7 +375,7 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | `:name` | the card's title |
 | `:driver` | the output driver it sends through, set when it is created and never changed (OD-11); absent for IDN |
 | `:driver-config` | any other driver's settings, `{key value}` of its field specs (LSPS `{:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}`), kept as it is while the driver isn't installed (OD-10) |
-| `:host`, `:port`, `:unit-id`, `:output-config` | IDN's connection: the address, the port (default 7255), the unit id from discovery, the bit depths |
+| `:host`, `:port`, `:unit-id`, `:output-config` | IDN's connection: the address, the port (default 7255), the unit id from discovery, the bit depths. The address must be one unit's own: see below |
 | `:enabled?` | whether output goes to it |
 | `:scan-rate` | the points per second it draws, 1 000 to 100 000 (25 000 for a new projector); it sets each frame's duration on the wire |
 | `:fit` | its fit guard, `{:min-fps :reduce-points? :point-floor :dim? :dim-floor}`, each optional (`animation.fit-guard`): below `:min-fps` it draws fewer points, never under `:point-floor` of them, then dims if `:dim?`, never under `:dim-floor` |
@@ -384,6 +384,20 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | `:stable-id` | how a scan knows it again (`routing.rig/match-discovered`): IDN's `[:unit "0A 1B …" output]` or `[:host address output]`; another driver's `[:device driver device-key output-id]` from a scan, or `[:manual driver projector-id]` added by hand, never matched (§ 1.12) |
 | `:tags` | a set of tags such as `:graphics` and `:crowd-scanning` |
 | `:status` | runtime connection status, never saved |
+
+**An IDN `:host` may be a broadcast or multicast address.** Every unit that takes its packets then draws this laser's picture, whatever that unit's own zone says, so the app warns and never blocks. It knows the limited broadcast, multicast, and a directed broadcast: the last address of a network this computer is on, or its old form, the first (`idn/host.clj`). A /31 or a /32 has none.
+
+| Where | What it says |
+|---|---|
+| the card's check line | "10.0.0.255 is a broadcast address", after an address check, which also looks a name up; after the fps while it streams |
+| Add Manual, under the host | the warning, for an address as written; Add stays on |
+| Check rig | a row for each such laser that is on; a name counts once its address check has looked it up |
+
+A directed broadcast is known from the newest interface list a scan or an address check read. The broadcast address of a network this computer isn't on can't be told from a unit's. Another driver's `:host` field gets no warning. A check counts only for the host it asked: after an undo or an edit the card goes by the host the laser has now.
+
+A scan that finds the unit of a laser with such a host leaves the host and port as they are (`keeps-host?` in `events/handlers/projector.clj`), and the laser is never called missing.
+
+The driver looks the host up at `:open` and after a failed send. Its socket has `SO_BROADCAST` on. macOS doesn't fragment a packet to a broadcast address, so one larger than the network's MTU (about 1,470 bytes of data on Ethernet, near 200 points at 8-bit colour) fails there, and the card says "Frame too big". It does fragment one to a multicast or a unit's own address. A multicast packet stays on the local network (Java's default TTL, 1).
 
 ---
 

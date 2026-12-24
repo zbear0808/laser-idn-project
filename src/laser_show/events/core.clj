@@ -10,6 +10,7 @@
             [laser-show.output.addons :as addons]
             [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
+            [laser-show.output.networks :as networks]
             [laser-show.state.core :as state]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.examples :as examples]
@@ -356,7 +357,7 @@
   [checks dispatch]
   (doseq [{:keys [projector-id check-id host port]} checks]
     (let [result (fn [reach] {:event/type :projectors/check-result :projector-id projector-id :check-id check-id
-                              :reach reach :os (:os (app-dirs/platform)) :networks (discovery/interfaces)})]
+                              :reach reach :os (:os (app-dirs/platform)) :networks (networks/interfaces)})]
       (async/submit! dispatch {:task :projectors/check
                                :on :pool
                                :work #(hello/check-unit host port CHECK_TIMEOUT_MS)
@@ -654,9 +655,11 @@
   [{:keys [path state export on-result]} dispatch]
   (async/submit! dispatch {:task :ilda/write
                            :on :pool
-                           :work #(ilda-files/write-file! path (fn [write!]
-                                                                 (offline-render/ilda-export! state export (offline-render/input-values state) write!)))
-                           :done #(assoc on-result :path %)
+                           :work #(let [why (volatile! nil)
+                                        export! (partial offline-render/ilda-export! state export (offline-render/input-values state))]
+                                    (ilda-files/write-file! path (fn [write!] (vreset! why (export! write!))))
+                                    (cond-> {:path path} @why (assoc :dark-reason @why)))
+                           :done #(merge on-result %)
                            :failed #(merge on-result (ilda-files/write-failure path %))
                            :level :warn
                            :message (str "Couldn't export the ILDA file " path)}))

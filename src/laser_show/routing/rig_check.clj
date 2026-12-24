@@ -2,20 +2,22 @@
   "Check rig: what to look at before a show, one row per laser and problem
    (one per output that lasers share), with a fix on each. Pure: problems reads the
    projectors, the rig order, the test pattern, which lasers were looked at
-   this session and whether Stream is on."
+   this session, the last scan and address checks, and whether Stream is on."
   (:require [clojure.string :as str]
             [laser-show.animation.safety :as safety]
             [laser-show.common.util :as u]
+            [laser-show.idn.host :as idn-host]
             [laser-show.idn.stream :as stream]
-            [laser-show.routing.rig :as rig]))
+            [laser-show.routing.rig :as rig]
+            [laser-show.state.extractors :as ex]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
 (def kinds
   "The kinds of row, in the order a laser's rows come."
-  [:audience-in-all :zone-unreadable :zone-never-set :audience-whole-range :shared-output
-   :shared-default-output :test-pattern
+  [:audience-in-all :zone-unreadable :zone-never-set :audience-whole-range :shared-address
+   :shared-output :shared-default-output :test-pattern
    :audience-not-looked-at :audience-split :graphics-split])
 
 (defn- reveal [id]
@@ -30,13 +32,26 @@
 (defn- listed? [p group]
   (boolean (some #{group} (:zone-groups p))))
 
+(defn- turn-off [id laser]
+  {:label (str "Turn " laser " off")
+   :event {:event/type :projectors/set-enabled :projector-id id :enabled? false}})
+
+(defn- shared-address-text
+  [laser {:keys [host] :as p} reach interfaces]
+  (when (and (rig/enabled? p) (rig/idn? p) (rig/idn-host? host))
+    (when-let [{:keys [kind address]} (idn-host/shared-host host reach interfaces)]
+      (let [host (str/trim host)]
+        (str laser " sends to " (if (= host address) host (str host " (" address ")")) ", "
+             (idn-host/shared-text kind laser))))))
+
 (defn- laser-rows
-  [{:keys [running? calibrating looked-at]} id p]
+  [{:keys [running? calibrating looked-at reach interfaces]} id p]
   (let [n (rig/display-name p id)
         audience? (rig/audience? p)
         zone-set? (rig/zone-set? p)
         zone (when zone-set? (safety/readable (:safety p)))
-        on? (rig/enabled? p)]
+        on? (rig/enabled? p)
+        shared-address (shared-address-text n p (get reach id) interfaces)]
     (cond-> []
       (and audience? (not (true? (:exclude-from-all? p))))
       (conj {:kind :audience-in-all :level :warning
@@ -60,6 +75,11 @@
       (conj {:kind :audience-whole-range :level :warning
              :text (str n " scans the audience and its safety zone is the whole range.")
              :actions [(set-zone id)]})
+
+      shared-address
+      (conj {:kind :shared-address :level :warning
+             :text shared-address
+             :actions [(turn-off id n)]})
 
       (and running? on? (= calibrating id))
       (conj {:kind :test-pattern :level :warning
@@ -110,10 +130,7 @@
   [kind text outputs]
   {:kind kind :level :warning
    :text (str text ": each one's safety zone limits only its own picture.")
-   :actions (mapv (fn [{:keys [id laser]}]
-                    {:label (str "Turn " laser " off")
-                     :event {:event/type :projectors/set-enabled :projector-id id :enabled? false}})
-                  outputs)})
+   :actions (mapv (fn [{:keys [id laser]}] (turn-off id laser)) outputs)})
 
 (defn- lasers-text [outputs]
   (u/and-list (map :laser outputs)))
@@ -166,7 +183,9 @@
         kind-place (zipmap kinds (range))
         session {:running? (boolean (get-in state [:backend :streaming :running?]))
                  :calibrating (get-in state [:projector-ui :calibrating-projector-id])
-                 :looked-at (set (get-in state [:rig-ui :looked-at]))}]
+                 :looked-at (set (get-in state [:rig-ui :looked-at]))
+                 :reach (get-in state [:rig-ui :reach])
+                 :interfaces (ex/known-interfaces state)}]
     (->> (concat (for [id order, row (laser-rows session id (get projectors id))] [id row])
                  (shared-output-rows order projectors))
          (map (fn [[id row]] (assoc row :id [:rig (:kind row) id] :projector-id id :go (reveal id))))

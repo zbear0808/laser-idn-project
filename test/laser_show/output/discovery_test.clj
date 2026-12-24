@@ -4,7 +4,8 @@
    discovery is redefined where its devices are read."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.idn.hello :as hello]
-            [laser-show.output.discovery :as discovery]))
+            [laser-show.output.discovery :as discovery]
+            [laser-show.output.networks :as networks]))
 
 (defn- iface [name & {:keys [up? loopback? broadcasts] :or {up? true loopback? false broadcasts []}}]
   {:name name :up? up? :loopback? loopback? :broadcasts broadcasts})
@@ -32,7 +33,7 @@
         "one usable IPv4 broadcast per interface, each address once")))
 
 (deftest interfaces-are-data-test
-  (let [found (discovery/interfaces)]
+  (let [found (networks/interfaces)]
     (is (vector? found))
     (is (every? #(and (string? (:name %)) (boolean? (:up? %)) (boolean? (:loopback? %)) (vector? (:broadcasts %)))
                 found)

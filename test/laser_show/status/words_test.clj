@@ -37,7 +37,15 @@
            (words/laser-error {:state :error :error (raw (java.net.PortUnreachableException. "ICMP Port Unreachable"))} balcony)))
     (is (= {:short "Not allowed" :text "Balcony: this computer won't send to 10.0.0.5"
             :fix "A firewall may block UDP port 7255." :raw "java.net.SocketException: Permission denied"}
-           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony))))
+           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony)))
+    (is (= "Not allowed"
+           (:short (words/laser-error {:state :error :error (raw (java.net.BindException. "Permission denied"))} balcony)))
+        "how the JDK reports a send the OS refuses")
+    (is (= {:short "Frame too big" :text "Balcony: a frame is too big to send to 10.0.0.255 in one packet"
+            :fix "Draw fewer points. A broadcast address takes smaller packets than the laser's own."
+            :raw "java.net.SocketException: Message too long"}
+           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Message too long"))}
+                              (assoc balcony :host "10.0.0.255")))))
   (testing "the runtime's own messages"
     (is (= {:short "No host" :text "Balcony has no host address" :fix "Set its host on its card." :raw "No host"}
            (words/laser-error {:state :error :error "No host"} balcony)))
@@ -163,6 +171,8 @@
   (is (false? (words/on-networks? "10.0.0.5" home-networks)))
   (is (nil? (words/on-networks? "fe80::1" home-networks)) "not IPv4: no claim")
   (is (nil? (words/on-networks? "truss.local" home-networks)))
+  (is (false? (words/on-networks? "10.0.0.5" [{:name "odd" :up? true :loopback? false :networks [{:address "10.0.0.1"}]}]))
+      "a network without a prefix holds nothing")
   (is (false? (words/on-networks? "127.0.0.2" home-networks)) "loopback isn't a network a laser is on")
   (is (true? (words/on-networks? "10.1.200.7" [{:name "eth0" :up? true :loopback? false :networks [{:address "10.1.0.1" :prefix 16}]}]))))
 
@@ -192,6 +202,25 @@
            (words/scan-summary (assoc scan :os :windows)
                                [{:name "Truss" :found? true :reach {:state :answering :address "10.0.0.5"}}]))
         "the check answers, the scan doesn't: a firewall's signature")))
+
+(deftest host-line-test
+  (let [shared {:kind :broadcast :address "192.168.1.255"}
+        line {:text "192.168.1.255 is a broadcast address"
+              :tooltip "192.168.1.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
+              :tone :attention}
+        failed {:state :failed :host "192.168.1.255" :error "odd"}]
+    (is (= [line line] (map #(words/host-line % shared) [nil {:state :silent :host "192.168.1.255"}])) "checked or not")
+    (is (= (update line :tooltip str " Couldn't check it: odd") (words/host-line failed shared)) "a check that failed says so too")
+    (is (= "Checking 192.168.1.255…" (:text (words/host-line {:state :checking :host "192.168.1.255"} shared))))
+    (is (= "Answers · Truss" (:text (words/host-line {:state :answering :address "192.168.1.255" :unit-name "Truss" :at-ms 0} shared))))
+    (is (= [nil (words/reach-line failed)] (map #(words/host-line % nil) [nil failed])) "one unit's host: its check's line")))
+
+(deftest host-note-test
+  (doseq [[note state shared] [[nil nil nil] [nil :checking nil] [nil :answering nil] ["no answer" :silent nil] ["no answer" :failed nil]
+                               ["broadcast address" nil {:kind :broadcast}] ["broadcast address" :checking {:kind :broadcast}]
+                               ["multicast address" :silent {:kind :multicast}] ["multicast address" :failed {:kind :multicast}]
+                               [nil :answering {:kind :broadcast}]]]
+    (is (= note (words/host-note (when state {:state state}) shared)) (pr-str state shared))))
 
 (deftest check-sentence-test
   (let [at (at-ms 14 2)]

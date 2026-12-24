@@ -8,6 +8,7 @@
             [idn-mock.receiver :as dac]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.projector :as projector-handlers]
+            [laser-show.idn.hello :as hello]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-lock :as show-lock]
@@ -584,6 +585,29 @@
         (is (= [0x10 0x12] (mapv :cmd @(:hellos fake))) "one scan request, then one service map request: never more")
         (is (empty? @(:received fake)) "nothing but Hello: no stream"))
       (finally (dac/stop! fake)))))
+
+(deftest a-broadcast-host-is-kept-and-warned-about-test
+  (let [robot (ui/robot)]
+    (with-lasers!)
+    (events/write-state! update :projectors update-vals (fn [p] (assoc p :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})))
+    (events/write-state! assoc-in [:projector-ui :active-projector] :a)
+    (ui/click! robot "#projectors-tab")
+    (ui/assert-text! "#projector-host-field" "10.0.0.1")
+    (ui/fill! robot "#projector-host-field" "239.255.0.1")
+    (with-redefs [hello/check-unit (fn [host _ _] {:state :silent :address host})]
+      (ui/submit! robot "#projector-host-field")
+      (ui/assert-text! "#projector-status-a" "239.255.0.1 is a multicast address"))
+    (is (= "239.255.0.1 is a multicast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
+           (ui/tooltip-text "#projector-status-a")))
+    (ui/assert-text! "#projector-host-field" "239.255.0.1")
+    (is (= "239.255.0.1" (get-in (state/get-raw-state) [:projectors :a :host])))
+    (testing "Check rig has a row, and turning the laser off takes it away"
+      (ui/wait-for! #(= "Check rig (1)" (ui/node-text "#rig-check-button")))
+      (ui/click! robot "#rig-check-button")
+      (ui/assert-text! "#rig-check-row-shared-address-a"
+                       "Laser A sends to 239.255.0.1, a multicast address: every unit that takes its packets draws Laser A's picture, whatever that unit's own zone says.")
+      (ui/click! robot "#rig-check-fix-shared-address-a-0")
+      (ui/wait-for! #(nil? (ui/query "#rig-check-row-shared-address-a"))))))
 
 (deftest check-address-menu-item-test
   (let [robot (ui/robot)
