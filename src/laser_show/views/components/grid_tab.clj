@@ -4,7 +4,6 @@
    and the rows under those scroll; each of a grid's :max-rows keeps a place of its own,
    so a row that comes or goes leaves the others where they are."
   (:require [cljfx.api :as fx]
-            [laser-show.css.core :as css]
             [laser-show.views.components.measured :as measured]
             [laser-show.views.components.text :as text]))
 
@@ -191,12 +190,12 @@
    :size-sub ([cols rows], subs/grid-size or subs/effects-grid-size) says, of :max-rows."
   [{:keys [size-sub max-rows cell-component column-component header-text hint-text empty-hint header-extra]}]
   {:fx/type :v-box
-   :style (str "-fx-background-color: " (css/bg-primary) ";")
+   :style-class ["container-primary"]
    :padding 16
    :spacing 8
    :children [(cond-> {:fx/type :label
                        :text header-text
-                       :style "-fx-text-fill: white; -fx-font-size: 16; -fx-font-weight: bold;"}
+                       :style-class ["label" "header-primary"]}
                 header-extra (as-> title {:fx/type :h-box
                                           :alignment :center-left
                                           :spacing 12
@@ -206,9 +205,9 @@
               {:fx/type :label
                :id "grid-hint"
                :text hint-text
-               :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")}
+               :style-class ["label" "hint"]}
               (text/optional-label empty-hint {:id "grid-empty-hint"
-                                               :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 11;")})
+                                               :style-class ["label" "label-secondary"]})
               {:fx/type measured/measured
                :v-box/vgrow :always
                :desc {:fx/type grid-area

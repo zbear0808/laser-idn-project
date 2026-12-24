@@ -51,7 +51,7 @@
                 :prompt-text (or hint "")
                 :pref-width 180
                 :disable (boolean disable)
-                :style-class ["text-field"]
+                :style-class ["text-input" "text-field"]
                 :on-text-changed (with-value :fx/event)}}
         {:fx/type commit-field/commit-field
          :id id

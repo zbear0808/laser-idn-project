@@ -69,7 +69,7 @@
         select! (fn [id] (events/dispatch! {:event/type :list/select-item :component-id [:projector-effects :a]
                                             :item-id id :mode :single}))
         rows #(ui/query-all "#list-editor-projector-effects-a .chain-item")
-        selected-row? (fn [i] (contains? (set (.getStyleClass ^Node (nth (rows) i))) "chain-item-selected"))]
+        selected-row? (fn [i] (contains? (set (.getStyleClass ^Node (nth (rows) i))) "selected"))]
     (show-chain! [(curves c1) (curves c2)] c1 #(some? (ui/first-node "#g-tab")))
     (let [green (ui/first-node "#g-tab")]
       (ui/on-fx-thread #(.fire ^Button green)))

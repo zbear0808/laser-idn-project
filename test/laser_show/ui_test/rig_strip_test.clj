@@ -171,11 +171,11 @@
     (ui/wait-for! #(= :a (selected)))
     (ui/wait-for! #(ui/on-fx-thread (fn [] (identical? (ui/query "#rig-strip")
                                                        (some-> ^Node (ui/query "#rig-strip") .getScene .getFocusOwner)))))
-    (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A")
+    (ui/assert-text! "#projector-config-title" "Laser A")
     (testing "→ alone moves the selection"
       (key-press! KeyCode/RIGHT)
       (ui/wait-for! #(= :b (selected)))
-      (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser B"))
+      (ui/assert-text! "#projector-config-title" "Laser B"))
     (testing "Alt+→ moves the card"
       (key-press! KeyCode/RIGHT :alt? true)
       (ui/wait-for! #(= [:a :c :b] (shown-order)))
@@ -513,7 +513,7 @@
                               (assoc-in [:projectors :b :tags] #{:crowd-scanning :graphics})
                               (assoc-in [:projector-ui :active-projector] :a)))
     (ui/click! robot "#projectors-tab")
-    (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A")
+    (ui/assert-text! "#projector-config-title" "Laser A")
     (ui/wait-for! #(some? (ui/query "#projector-audience-in-all")))
     (show-lock/lock! true)
     (let [depth (fixtures/undo-depth)]
@@ -524,12 +524,12 @@
                                  (ui/sync-fx!)))
         (is (= "Laser A" (:name (projector :a))))
         (ui/wait-for! #(= "Laser A" (shown "#projector-name-field")))
-        (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A"))
+        (ui/assert-text! "#projector-config-title" "Laser A"))
       (testing "another laser picked before the box shows what applies: that laser's"
         (let [controls (applied-value/attached-count)]
           (show-lock/attempt! :projectors/set-tag #(ui/click! robot "#projector-tag-crowd-scanning"))
           (events/dispatch! {:event/type :projectors/select-projector :projector-id :b})
-          (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser B")
+          (ui/assert-text! "#projector-config-title" "Laser B")
           (ui/wait-for! #(true? (ui/ticked "#projector-tag-crowd-scanning")))
           (is (= controls (applied-value/attached-count)) "the same boxes, bound to Laser B"))
         (Thread/sleep (+ applied-value/settle-ms 100))
@@ -542,15 +542,20 @@
 (deftest an-empty-scan-says-what-to-check-test
   (let [robot (ui/robot)]
     (ui/click! robot "#projectors-tab")
-    (ui/assert-text! "#rig-header-count" "No lasers yet: Scan finds them, or add one with Add Manual...")
+    (ui/assert-text! "#rig-empty-title" "No lasers yet")
+    (ui/assert-no-node! "#rig-middle-choice")
     (events/dispatch! {:event/type :projectors/scan-complete :devices [] :warnings [] :timeout-ms 3000
                        :networks [{:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"]}]})
-    (ui/wait-for! #(str/includes? (str (ui/node-text "#rig-header-scan")) "no laser answered within 3 s"))
-    (is (str/includes? (ui/node-text "#rig-header-scan") "(en0)") "it names the networks this computer is on")
-    (is (not (ui/visible? "#rig-header-count")) "the sentence takes the hint's place")
+    (ui/wait-for! #(str/starts-with? (str (ui/node-text "#rig-empty-title")) "No laser answered the scan at "))
+    (is (str/includes? (ui/node-text "#rig-empty-line-1") "(en0)") "it names the networks this computer is on")
+    (is (not (ui/visible? "#rig-header-count")) "the panel says it all")
+    (doseq [[button text] [["#projectors-scan-button" "Scan"] ["#projectors-add-manual-button" "Add Manual..."]
+                           ["#rig-check-button" "Check rig"]]]
+      (is (= text (ui/shown-text (ui/query button))) "whole, not cut to …"))
     (events/dispatch! {:event/type :projectors/scan-complete :devices [(device "10.0.0.5" "AA" 1)] :warnings []
                        :timeout-ms 3000 :networks []})
     (ui/wait-for! #(str/includes? (str (ui/node-text "#rig-header-scan")) "found 1 output, 1 new: it's Off until you tick On."))
+    (ui/assert-no-node! "#rig-empty")
     (ui/assert-text! "#rig-header-count" "Tick On on a card to send it output.")))
 
 (deftest add-manual-says-whether-it-answers-test

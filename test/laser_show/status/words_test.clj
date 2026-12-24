@@ -97,20 +97,36 @@
            (words/scan-summary (assoc scan :found 1 :new 0) [{:found? true}])))
     (is (= "Scan at 14:02 found 1 output, none new. 2 lasers in the rig weren't found."
            (words/scan-summary (assoc scan :found 1 :new 0) [{:found? true} {:found? false} {:found? false}])))
-    (is (= (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
-                "Is it on a network this computer is on (en0, en7)? A firewall can block UDP port 7255. "
-                "Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :found 0 :new 0) [])))
-    (is (= (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
-                "This computer isn't on a network. A firewall can block UDP port 7255. "
-                "Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :found 0 :new 0 :networks (take 1 networks)) [])))
     (is (= "Scan at 14:02 found no laser: none of the 3 in the rig answered. A firewall can block UDP port 7255."
            (words/scan-summary (assoc scan :found 0 :new 0) [{:found? false} {:found? false} {:found? false}])))
     (is (= "Scan at 14:02 failed: Network is unreachable."
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "Network is unreachable"} [])))
     (is (= "Scan at 14:02 failed."
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error nil} [])))))
+
+(deftest empty-rig-test
+  (let [scan {:at-ms (at-ms 14 2) :timeout-ms 3000 :found 0 :new 0 :networks networks}
+        by-hand "Or add it by its address with Add Manual..."
+        before {:title "No lasers yet"
+                :lines ["Scan finds the lasers on this computer's networks."
+                        "Or add one by its address with Add Manual..."]}]
+    (is (= before (words/empty-rig nil)) "before a scan")
+    (is (= before (words/empty-rig (assoc scan :found 2))) "found some, removed since")
+    (is (= {:title "No laser answered the scan at 14:02"
+            :lines ["Is the laser on, with its IDN output on? It has 3 s to answer."
+                    "Is it on a network this computer is on (en0, en7)?"
+                    "A firewall can block UDP port 7255."
+                    by-hand]}
+           (words/empty-rig scan)))
+    (is (= "This computer isn't on a network: check its cable or Wi-Fi."
+           (second (:lines (words/empty-rig (assoc scan :networks (take 1 networks)))))))
+    (is (= {:title "The scan at 14:02 failed" :lines ["Network is unreachable" by-hand]}
+           (words/empty-rig {:at-ms (at-ms 14 2) :failed? true :error "Network is unreachable"})))
+    (is (= [by-hand] (:lines (words/empty-rig {:at-ms (at-ms 14 2) :failed? true :error nil}))))
+    (is (= [(str "macOS is keeping Laser Show off the local network. Turn Laser Show on in System Settings → "
+                 "Privacy & Security → Local Network, then Scan again.")
+            by-hand]
+           (:lines (words/empty-rig {:at-ms (at-ms 14 2) :failed? true :error "No route to host" :os :macos}))))))
 
 (deftest reach-line-test
   (let [at (at-ms 14 2)]
@@ -178,19 +194,15 @@
 
 (deftest os-scan-sentences-test
   (let [scan {:at-ms (at-ms 14 2) :timeout-ms 3000 :found 0 :new 0 :networks networks}
-        empty-start (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
-                         "Is it on a network this computer is on (en0, en7)? ")]
-    (is (= (str empty-start "Windows Firewall may be blocking the answers: allow Laser Show on Private networks "
-                "(Windows Security → Firewall & network protection → Allow an app). Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :os :windows) [])))
-    (is (= (str empty-start "A firewall (ufw, firewalld) may drop the answers: allow UDP from port 7255. "
-                "Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :os :linux) [])))
-    (is (= (str empty-start "If macOS asked about the local network, allow it in System Settings → Privacy & Security → "
-                "Local Network. Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :os :macos) [])))
-    (is (= (str empty-start "A firewall can block UDP port 7255. Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :os :other) [])))
+        firewall (fn [os] (nth (:lines (words/empty-rig (assoc scan :os os))) 2))]
+    (is (= (str "Windows Firewall may be blocking the answers: allow Laser Show on Private networks "
+                "(Windows Security → Firewall & network protection → Allow an app).")
+           (firewall :windows)))
+    (is (= "A firewall (ufw, firewalld) may drop the answers: allow UDP from port 7255." (firewall :linux)))
+    (is (= (str "If macOS asked about the local network, allow it in System Settings → Privacy & Security → "
+                "Local Network.")
+           (firewall :macos)))
+    (is (= "A firewall can block UDP port 7255." (firewall :other)))
     (is (= (str "Scan at 14:02 failed: macOS is keeping Laser Show off the local network. Turn Laser Show on in "
                 "System Settings → Privacy & Security → Local Network, then Scan again.")
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "No route to host" :os :macos} [])))

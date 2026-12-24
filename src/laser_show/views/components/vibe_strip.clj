@@ -11,7 +11,7 @@
    :fx/key id
    :id (str "vibe-chip-" (name id))
    :focus-traversable false
-   :style-class (cond-> ["vibe-chip"] current? (conj "vibe-chip-current"))
+   :style-class (cond-> ["button" "vibe-chip"] current? (conj "vibe-chip-current"))
    :style (when color
             (str "-fx-border-color: " color ";"
                  (when current? (str " -fx-background-color: " color ";"))))

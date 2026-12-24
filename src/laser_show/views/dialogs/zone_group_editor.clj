@@ -54,13 +54,12 @@
                :alignment :center-left
                :children [{:fx/type :label
                            :text "Hex:"
-                           :style-class ["label-hint"]
-                           :style "-fx-font-style: normal;"}
+                           :style-class ["hint"]}
                           {:fx/type :text-field
                            :id "zone-group-color-field"
                            :text (or selected-color (:color domains/new-zone-group))
                            :pref-width 90
-                           :style-class ["text-field" "text-monospace"]
+                           :style-class ["text-input" "text-field" "text-monospace"]
                            :on-text-changed {:event/type :ui/update-dialog-data
                                              :dialog-id dialog-id
                                              :updates {:color :fx/event}}}
@@ -99,7 +98,7 @@
                                          :id "zone-group-name-field"
                                          :text name-value
                                          :prompt-text "e.g., Left Side, Audience, Stage"
-                                         :style-class ["text-field"]
+                                         :style-class ["text-input" "text-field"]
                                          :on-text-changed {:event/type :ui/update-dialog-data
                                                            :dialog-id :zone-group-editor
                                                            :updates {:name :fx/event}}}]}
@@ -112,7 +111,7 @@
                                          :id "zone-group-description-field"
                                          :text description-value
                                          :prompt-text "Brief description of this zone group"
-                                         :style-class ["text-field"]
+                                         :style-class ["text-input" "text-field"]
                                          :on-text-changed {:event/type :ui/update-dialog-data
                                                            :dialog-id :zone-group-editor
                                                            :updates {:description :fx/event}}}]}
@@ -126,14 +125,14 @@
                  :children [{:fx/type :button
                              :id "zone-group-cancel-button"
                              :text "Cancel"
-                             :style-class ["button-secondary"]
+                             :style-class ["button"]
                              :cancel-button true
                              :on-action {:event/type :ui/close-dialog
                                          :dialog-id :zone-group-editor}}
                             {:fx/type :button
                              :id "zone-group-save-button"
                              :text (if editing? "Save Changes" "Create Group")
-                             :style-class ["button-primary"]
+                             :style-class ["button" "primary"]
                              :disable (str/blank? name-value)
                              :on-action {:event/type (if editing? :zone-groups/save-edit :zone-groups/create-new)}}]}]}))
 

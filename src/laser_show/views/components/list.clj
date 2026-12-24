@@ -93,8 +93,8 @@
 (defn- group-header-style-classes
   [{:keys [depth selected? dragging? drop-before? drop-into? drop-after? effectively-disabled?]}]
   (let [d (depth->class depth)]
-    (cond-> ["group-header" (str "group-depth-" d) (str "group-indent-" d)]
-      selected? (conj "group-header-selected")
+    (cond-> ["group-header" "row" (str "group-depth-" d) (str "group-indent-" d)]
+      selected? (conj "selected")
       drop-into? (conj "group-header-drop-into")
       drop-before? (conj "group-header-drop-before")
       drop-after? (conj "group-header-drop-after")
@@ -110,8 +110,8 @@
 
 (defn- list-item-style-classes
   [{:keys [depth selected? dragging? drop-target? drop-position effectively-disabled?]}]
-  (cond-> ["chain-item" (str "item-indent-" (depth->class depth))]
-    selected? (conj "chain-item-selected")
+  (cond-> ["chain-item" "row" (str "item-indent-" (depth->class depth))]
+    selected? (conj "selected")
     (and drop-target? (= drop-position :before)) (conj "chain-item-drop-before")
     (and drop-target? (= drop-position :after)) (conj "chain-item-drop-after")
     dragging? (conj "chain-item-dragging")
@@ -446,7 +446,7 @@
            :id id
            :text text
            :graphic (assoc icon :fx/type fa/icon :size 8)
-           :style-class (if (= :list/delete-selected event-type) "chain-toolbar-btn-danger" "chain-toolbar-btn")
+           :style-class (cond-> ["button" "compact"] (= :list/delete-selected event-type) (conj "danger"))
            :tooltip {:fx/type :tooltip :text tip}
            :on-action (list-actions event-type)}
     (some? disable) (assoc :disable disable)))
@@ -467,7 +467,7 @@
 
 (defn- list-sidebar
   [{:keys [fx/context items labels menus show-enable-toggle?
-           header-label empty-text allow-groups? component-id
+           header-label header-action empty-text allow-groups? component-id
            compact? scrollable?]}]
   (let [ui-state (fx/sub-ctx context subs/list-ui-state component-id)
         selection-count (count (:selected-ids ui-state))
@@ -505,20 +505,22 @@
      (if compact?
        [items-content]
        [{:fx/type :h-box
+         :spacing 8
          :alignment :center-left
          :children (filterv some?
                             [{:fx/type :label
                               :text header-label
-                              :style-class "header-section"}
+                              :style-class "section-title"}
                              {:fx/type :region :h-box/hgrow :always}
                              (when (pos? selection-count)
                                {:fx/type :label
                                 :text (str selection-count " selected")
-                                :style-class "chain-selection-count"})])}
+                                :style-class "chain-selection-count"})
+                             header-action])}
         {:fx/type :label
          :text (str (shortcuts/shortcut-text "Click") " multi-select • Drag to reorder • "
                     (shortcuts/shortcut-text :g) " group")
-         :style-class "chain-hint-text"}
+         :style-class ["label" "hint" "compact" "chain-hint-text"]}
 
         (when allow-groups?
           {:fx/type group-toolbar
@@ -590,7 +592,7 @@
            get-context-menu get-group-context-menu
            item-id-key item-registry-fn
            on-change-event on-change-params items-path
-           header-label empty-text allow-groups? fallback-label
+           header-label header-action empty-text allow-groups? fallback-label
            compact? scrollable? show-enable-toggle?]
     :or {header-label "LIST"
          empty-text "No items"
@@ -612,7 +614,7 @@
                                     [component-id]))))
           :user-data {::address (u/->map component-id items-path on-change-event on-change-params)}
           :children [(u/->map&
-                      items header-label empty-text allow-groups? component-id
+                      items header-label header-action empty-text allow-groups? component-id
                       compact? scrollable? show-enable-toggle?
                       :fx/type list-sidebar
                       :v-box/vgrow :always

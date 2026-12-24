@@ -33,7 +33,8 @@
                       :desc (cond-> {:fx/type :toggle-button
                                      :id (get ids s)
                                      :text (get texts s)
-                                     :style-class (into ["toggle-button" "tl-toggle" "tl-segment"] style-class)
+                                     :min-width :use-pref-size
+                                     :style-class (into ["toggle-button" "quiet" "compact"] style-class)
                                      :focus-traversable false}
                               (get tooltips s) (assoc :tooltip {:fx/type :tooltip :text (get tooltips s)}))})
                    syncs)})
@@ -75,7 +76,7 @@
                   :id (str id-prefix "-" suffix)
                   :text text
                   :min-width Region/USE_PREF_SIZE
-                  :style-class ["button" "tl-icon-button" "shows-nudge"]
+                  :style-class ["button" "quiet" "compact"]
                   :focus-traversable false
                   :disable (nil? ms)
                   :tooltip {:fx/type :tooltip :text tip}
