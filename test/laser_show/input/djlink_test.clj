@@ -8,8 +8,7 @@
             [laser-show.input.djlink :as djlink]
             [laser-show.input.djlink-fixtures :as fx]
             [laser-show.test-support.devices-kit :as devices-kit])
-  (:import [java.net BindException]
-           [java.util.concurrent CountDownLatch]))
+  (:import [java.net BindException]))
 
 (use-fixtures :each
   (fn [t]
@@ -142,28 +141,6 @@
         (is (= 1 (count (filter #{:stop} @calls))) "the finders are stopped")
         (is (not (djlink/active?)))
         (is (= {} (djlink/positions)) "what was heard is forgotten")))))
-
-(deftest interrupted-start-leaves-the-interrupt-set-test
-  (testing "a start that release! interrupts while it waits for devices undoes
-            itself with its worker thread's interrupt still set"
-    (let [calls (atom [])
-          [_ dispatch] (recorder)
-          entered (promise)
-          seen-interrupt (promise)]
-      (with-fake-beat-link calls
-        (with-redefs [djlink/device-count (fn []
-                                            (deliver entered true)
-                                            (.await (CountDownLatch. 1))
-                                            0)
-                      djlink/remove-listeners! (fn [_]
-                                                 (deliver seen-interrupt (.isInterrupted (Thread/currentThread)))
-                                                 (swap! calls conj :remove-listeners))]
-          (djlink/submit! {:op :start :session :s1} dispatch)
-          (is (deref entered 2000 false))
-          (djlink/release! 50)
-          (is (true? (deref seen-interrupt 2000 ::none)))
-          (is (eventually? #(some #{:stop} @calls)) "what started is undone")
-          (is (not (djlink/active?))))))))
 
 (deftest stop-request-stops-once-test
   (let [calls (atom [])

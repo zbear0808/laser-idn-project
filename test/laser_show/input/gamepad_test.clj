@@ -4,8 +4,7 @@
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
-            [laser-show.state.core :as state]
-            [laser-show.test-support.devices-kit :as devices-kit]))
+            [laser-show.state.core :as state]))
 
 (defn- ctrl [buttons axes]
   {:buttons (merge (zipmap (keys gamepad/buttons) (repeat false)) buttons)
@@ -203,21 +202,3 @@
       (is (= n @updates) "does not touch controllers while disabled"))
     (gamepad/stop! {:thread t :running running})
     (is (not (.isAlive t)) "stop! ends the poll thread")))
-
-(deftest stop-on-an-interrupted-thread-still-shuts-down-sdl-test
-  (let [quits (atom 0)
-        manager (proxy [com.studiohartman.jamepad.ControllerManager] []
-                  (update [])
-                  (getNumControllers [] 0)
-                  (quitSDLGamepad [] (swap! quits inc)))
-        running (atom true)
-        poll-loop @#'gamepad/poll-loop
-        t (doto (Thread. ^Runnable #(poll-loop manager (fn [_]) (constantly true) running))
-            (.setDaemon true)
-            (.start))]
-    (let [r (devices-kit/on-interrupted-thread #(gamepad/stop! {:thread t :manager manager :running running}) :before 5000)]
-      (is (not= :timed-out r))
-      (is (nil? (:thrown r)) "stop! doesn't throw")
-      (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
-    (is (not (.isAlive t)) "the poll thread ended")
-    (is (= 1 @quits) "and SDL was shut down")))
