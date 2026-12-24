@@ -213,6 +213,10 @@
 (defn- refresh-ids [item]
   (assoc item :id (random-uuid)))
 
+(defn- pressed?
+  [item]
+  (and (takes/mark? item) (not (get-in item [:press :continued?]))))
+
 (defn- lay-takes
   [show routes by-role [s e] {:keys [mode recorded quiet plan-of]}]
   (let [leaves (when show (recording/leaf-tracks (:tracks show)))
@@ -227,13 +231,16 @@
                                       (map-indexed vector (sort-by #(get track-index %) ts)))))
                           {}
                           by-role)
+        short? (< (- (double e) (double s)) takes/min-clip-length)
+        per-track (if short? (u/filter-vals per-track #(some pressed? %)) per-track)
+        take-end (if short? (Math/nextUp (double (+ (double s) takes/min-clip-length))) e)
         order (filterv #(contains? per-track %) (map :id leaves))
         plan (when show (plan-of show order))
         show' (when show
                 (let [with-takes (reduce (fn [cue t]
                                            (model/apply-op cue {:op :add-take :track-id t
                                                                 :take (merge (get plan t)
-                                                                             {:span [s e] :mode mode :items (get per-track t)
+                                                                             {:span [s take-end] :mode mode :items (get per-track t)
                                                                               :recorded recorded :quiet quiet})}))
                                          show
                                          order)
