@@ -28,11 +28,14 @@
   (let [v (double beats)]
     (if (== v (Math/rint v)) (str (long v)) (str v))))
 
+(defn- laser-name
+  [projectors id]
+  (rig/display-name (get projectors id) id))
+
 (defn- ilda-export-content
   [{:keys [fx/context]}]
   (let [{:keys [title lasers projector beats] fmt :format} (fx/sub-ctx context subs/dialog-data :ilda-export)
-        projectors (fx/sub-val context :projectors)
-        laser-name #(rig/display-name (get projectors %) %)]
+        projectors (fx/sub-val context :projectors)]
     {:fx/type :v-box
      :id "ilda-export-dialog"
      :spacing 12
@@ -54,7 +57,7 @@
                         :items lasers
                         :value projector
                         :on-value-changed {:event/type :ilda/export-set :field :projector :value :fx/event}}
-                       laser-name))
+                       [laser-name projectors]))
       (row "Format"
            (text/combo {:fx/type :combo-box
                         :id "ilda-export-format"

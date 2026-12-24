@@ -122,6 +122,8 @@
                                                                    :snap? false}))})
                      :grid-pane/row 1 :grid-pane/column 1)]})
 
+(defn- track-text [track] (:name track "Track"))
+
 (defn- clip-section
   [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
@@ -143,7 +145,7 @@
                   :on-value-changed (fn [t]
                                       (when (and t (not= (:id t) (:track-id clip)))
                                         (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
-                 (fn [t] (:name t "Track")))
+                 track-text)
      (if (= :fx (:type clip))
        {:fx/type :region :managed false}
        {:fx/type target-control/target-field

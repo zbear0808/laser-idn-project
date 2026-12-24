@@ -33,7 +33,7 @@
                                   :max-width Double/MAX_VALUE
                                   :items (mapv first options)
                                   :disable (boolean disable)}
-                                 (fn [v] (some #(when (= v (first %)) (str (second %))) options)))}
+                                 (into {} (map (fn [[v text]] [v (str text)])) options))}
       :boolean {:fx/type applied-value/applied-control
                 :property :selected
                 :address [event k]
