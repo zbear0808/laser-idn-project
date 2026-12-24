@@ -19,7 +19,7 @@ clj -M .agents/skills/rare-failure-audit/candidates.clj --min 2 --files 'laser_s
 
 The score adds what the test does to stage a coincidence (interrupts, throws, gates, `with-redefs`, two inputs in one FX turn, a second app in one JVM, private vars, threads, words like "late" and "retired"; its helpers' signals count half) and the joining words in its name and `testing` strings ("while", "after", "behind"). `lines` includes the helpers only that test uses, and `secs` is its slowest OS in CI. It reads `test/` and `scripts/*_test.clj`.
 
-**It misses rare states built as plain data**: a pure handler test that hands in a state no user reaches scores 0 to 3. In the first audit about half of the tests in the findings scored under 4, and a sixth under 1. So also read the test names of every file in the area, and open the ones that join two conditions.
+**It misses rare states built as plain data**: a pure handler test that hands in a state no user reaches scores 0 to 3. In the first audit nearly half of the tests named in the findings scored under 3, and a sixth under 1. So also read the test names of every file in the area, and open the ones that join two conditions.
 
 ## 2. Judge each one
 
