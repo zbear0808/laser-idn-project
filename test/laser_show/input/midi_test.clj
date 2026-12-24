@@ -197,6 +197,23 @@
         (is (= :stopped (:state (midi-clock/position (midi-clock/decoder) (System/nanoTime)))))))
     (midi-clock/reset-decoder!)))
 
+(deftest song-position-reaches-the-clock-test
+  (testing "MIDI 1.0 (Song Position Pointer): 14 bits, the low 7 first, past the channel filter, from the clock's input only"
+    (midi-clock/reset-decoder!)
+    (let [state (atom {:enabled? true :channel-filter #{0} :connected-devices #{"Test Device"} :clock-input "Other"})
+          sent (atom [])
+          handler (midi/create-midi-handler "Test Device" #(swap! sent conj %) #(deref state))
+          message (input-fixtures/song-position 3 1)
+          play-on! (fn []
+                     (handler message)
+                     (run! #(handler (input-fixtures/system-real-time %)) [0xFB 0xF8])
+                     ((juxt :ticks :downbeat?) (midi-clock/decoder)))]
+      (is (= [0 false] (play-on!)) "another input is the clock's")
+      (swap! state assoc :clock-input nil)
+      (is (= [(* 6 (+ 3 128)) true] (play-on!)))
+      (is (empty? @sent)))
+    (midi-clock/reset-decoder!)))
+
 (deftest mmc-command-test
   (testing "midi-clj's :data, the bytes after F0, sent to all-call 7F"
     (doseq [[data commands] [[[0x7F 0x7F 0x06 0x02 0xF7] [:play]]
