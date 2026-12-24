@@ -2,8 +2,14 @@
   "Text the views share: ids and refs as part of a node id, a label hidden
    while it has none (optional-label), and a combo-box's items as text (combo).
    Counts and numbers as text are in laser-show.common.text."
-  (:require [clojure.string :as str])
-  (:import [clojure.lang IDeref]
+  (:require [cljfx.api :as fx]
+            [cljfx.lifecycle :as lifecycle]
+            [cljfx.mutator :as mutator]
+            [cljfx.prop :as prop]
+            [clojure.string :as str])
+  (:import [java.util ArrayList Collection]
+           [javafx.collections FXCollections]
+           [javafx.scene.control ComboBox]
            [javafx.util StringConverter]))
 
 (defn id-text
@@ -29,18 +35,58 @@
           :managed (some? text)}
          props))
 
+(defn call-spec
+  "(spec x), or (f & args x) for a spec [f & args]: a fn of x that is equal from one
+   render to the next, where a closure isn't."
+  [spec x]
+  (if (vector? spec)
+    (apply (first spec) (conj (subvec spec 1) x))
+    (spec x)))
+
 (defn- converter
   [text-of]
-  (proxy [StringConverter IDeref] []
-    (toString [item] (or (text-of item) (str item)))
-    (fromString [_] nil)
-    (deref [] text-of)
-    (equals [other] (and (instance? (class this) other) (= text-of (deref other))))
-    (hashCode [] (hash text-of))))
+  (proxy [StringConverter] []
+    (toString [item] (or (call-spec text-of item) (str item)))
+    (fromString [_] nil)))
+
+(defn- with-value
+  ^ArrayList [items value]
+  (let [listed (ArrayList. ^Collection items)]
+    (when (and (some? value) (not (.contains listed value)))
+      (.add listed value))
+    listed))
+
+(defn- show-choice!
+  [^ComboBox combo {:keys [items value text-of]}]
+  (let [listed (with-value items value)]
+    (when-not (= listed (.getItems combo))
+      (.setItems combo (FXCollections/observableArrayList listed)))
+    (.setValue combo value)
+    (.setConverter combo (converter text-of))))
+
+(def ^:private ext-with-choice
+  (fx/make-ext-with-props {:choice (prop/make (mutator/setter show-choice!) lifecycle/scalar)}))
+
+(defn- with-choice
+  [desc]
+  {:fx/type ext-with-choice
+   :props {:choice (select-keys desc [:items :value :text-of])}
+   :desc (assoc (dissoc desc :items :value :text-of) :fx/type :combo-box)})
+
+(def combo-box
+  "The lifecycle of a combo's description: a :combo-box whose items, value and text are set
+   in that order when one of them changes. JavaFX shows a value blank that it got before
+   the items it is in."
+  (lifecycle/annotate
+   (reify lifecycle/Lifecycle
+     (create [_ desc opts] (lifecycle/create ext-with-choice (with-choice desc) opts))
+     (advance [_ component desc opts] (lifecycle/advance ext-with-choice component (with-choice desc) opts))
+     (delete [_ component opts] (lifecycle/delete ext-with-choice component opts)))
+   `combo-box))
 
 (defn combo
-  "desc, a :combo-box, showing each item, and its value, as (text-of item), one it
-   has no text for as (str item); a nil value shows its :prompt-text, or nothing. A
-   render with an equal text-of leaves the shown cell alone."
+  "desc, a :combo-box, showing each item, and its value, as text-of (call-spec) says, one
+   it has no text for as (str item). A value that isn't among the :items is listed after
+   them; a nil one shows the :prompt-text, or nothing."
   [desc text-of]
-  (assoc desc :converter (converter text-of)))
+  (assoc desc :fx/type combo-box :text-of text-of))

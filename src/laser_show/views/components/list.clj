@@ -16,6 +16,7 @@
    [laser-show.subs :as subs]
    [laser-show.views.components.list-dnd :as list-dnd]
    [laser-show.views.components.shortcuts :as shortcuts]
+   [laser-show.views.components.text :as text]
    [laser-show.views.keys :as keys])
   (:import [javafx.scene.input ContextMenuEvent KeyEvent MouseButton MouseEvent]))
 
@@ -226,12 +227,6 @@
                                 (rename-done! (.getSource e))
                                 (cancel-rename-in! (.getSource e))))}}))
 
-(defn- call-spec
-  [spec x]
-  (if (vector? spec)
-    (apply (first spec) (conj (subvec spec 1) x))
-    (spec x)))
-
 (defn group-name
   "What a list calls group: its own name, else \"Group\"."
   [group]
@@ -240,11 +235,11 @@
 (defn- row-text
   [{:keys [get-item-label get-group-label item-id-key item-registry-fn fallback-label]} item]
   (if (chains/group? item)
-    (if get-group-label (call-spec get-group-label item) (group-name item))
+    (if get-group-label (text/call-spec get-group-label item) (group-name item))
     (cond
-      get-item-label (call-spec get-item-label item)
+      get-item-label (text/call-spec get-item-label item)
       (and item-id-key item-registry-fn) (or (phrases/own-name item)
-                                             (:name (call-spec item-registry-fn (get item item-id-key)))
+                                             (:name (text/call-spec item-registry-fn (get item item-id-key)))
                                              fallback-label)
       :else (or (phrases/own-name item) fallback-label))))
 
@@ -252,7 +247,7 @@
   [{:keys [get-item-name]} item label]
   (cond
     (chains/group? item) (phrases/own-name item)
-    get-item-name (call-spec get-item-name item)
+    get-item-name (text/call-spec get-item-name item)
     :else label))
 
 (defn- list-ui
@@ -347,7 +342,7 @@
                                         :style-class "group-ungroup-btn"
                                         :tooltip {:fx/type :tooltip :text "Ungroup: keep the items, lose the group"}
                                         :on-action (fn [e] (some-> (event-address e) (send! :list/ungroup change-keys {:item-id group-id})))}])}}
-        context-menu (some-> (:group menus) (call-spec group))]
+        context-menu (some-> (:group menus) (text/call-spec group))]
     (with-menu context-menu header-node)))
 
 (defn- list-item-card
@@ -390,7 +385,7 @@
                                         {:fx/type :label
                                          :text (or label "Unknown")
                                          :style-class name-classes})])}}
-        context-menu (some-> (:item menus) (call-spec item))]
+        context-menu (some-> (:item menus) (text/call-spec item))]
     (with-menu context-menu card-node)))
 
 (declare render-list-item)
