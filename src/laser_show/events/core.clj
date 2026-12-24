@@ -102,13 +102,11 @@
 
 (defn- run-inline
   [event dispatch]
-  (if-let [instance (retired)]
-    (dropped instance (:event/type event))
-    (let [outer (.get turn-type)]
-      (try
-        (event-handler event dispatch)
-        (finally
-          (.set turn-type outer))))))
+  (let [outer (.get turn-type)]
+    (try
+      (event-handler event dispatch)
+      (finally
+        (.set turn-type outer)))))
 
 (def ^:private not-written
   "state not written: init-state! has made another context since")

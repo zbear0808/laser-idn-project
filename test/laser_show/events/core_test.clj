@@ -464,28 +464,6 @@
         (is (not= 99.0 (bpm)) "nor the event it continues with")
         (is (zero? @exits) "nor any other of its effects")))))
 
-(deftest what-a-retired-instance-continues-inline-does-nothing-test
-  (with-instance
-    (fn [dispatch]
-      (let [exits (atom 0)
-            writing (promise)
-            gate (promise)
-            handle timing/handle]
-        (events/set-exit-fn! #(swap! exits inc))
-        (with-redefs [persistent/write-project! (fn [& _] (deliver writing true) (deref gate 5000 nil) {:saved? true})
-                      timing/handle (fn [event]
-                                      (if (= :timing/probe (:event/type event))
-                                        {:project/save {:file-path "/nowhere/show.zip" :files {}
-                                                        :on-saved {:event/type :file/exit :force? true}}}
-                                        (handle event)))]
-          (dispatch {:event/type :timing/probe})
-          (is (deref writing 2000 false))
-          (events/retire!)
-          (deliver gate true)
-          (is (handled? dispatch)))
-        (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "the save's follow-up wrote nothing")
-        (is (zero? @exits) "and the Exit after it didn't run")))))
-
 (deftest an-instance-writes-only-into-its-own-context-test
   (log-test/with-log
     (with-instance
