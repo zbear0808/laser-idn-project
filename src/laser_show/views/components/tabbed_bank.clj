@@ -3,8 +3,7 @@
    props are data (maps, keywords, vectors), never fns, so cljfx sees equal props and
    doesn't re-render."
   (:require [laser-show.views.components.drag-drop-cell :as dd]
-            [laser-show.views.components.tabs :as tabs]
-            [laser-show.css.theme :as theme])
+            [laser-show.views.components.tabs :as tabs])
   (:import [javafx.scene.control ButtonBase]
            [javafx.scene.input DragEvent MouseEvent TransferMode]))
 
@@ -13,7 +12,7 @@
   (let [{item-id :id :keys [params]} item]
     (cond-> {:fx/type :button
              :text (get item :name "Unknown")
-             :style-class "bank-item-btn"
+             :style-class ["button" "compact" "bank-item-btn"]
              :on-action (cond-> (merge event-template {:item-id item-id})
                           (some? params) (assoc :params params))}
       drag-kind
@@ -40,27 +39,25 @@
                          (get items-by-category active)
                          [])
         header (vec (get headers active))
-        h 80
-        bg-color (::theme/bg-primary theme/theme)]
+        h 80]
     {:fx/type :v-box
      :pref-height (if fill? -1.0 h)
      :max-height (if fill? Double/MAX_VALUE h)
-     :style-class "panel-primary"
+     :style-class ["dialog-section" "flush"]
      :children (filterv some?
                [{:fx/type tabs/styled-tab-bar
                  :tabs tab-definitions
                  :active-tab active
                  :on-tab-change on-tab-change}
                 {:fx/type :scroll-pane
-                  :fit-to-width true
-                  :v-box/vgrow :always
-                  :style-class "scroll-pane-base"
-                 :style (str "-fx-background-color: " bg-color "; -fx-background: " bg-color ";")
+                 :fit-to-width true
+                 :v-box/vgrow :always
+                 :style-class ["scroll-pane" "scroll-pane-base"]
                  :content {:fx/type :flow-pane
                            :hgap hgap
                            :vgap vgap
                            :padding padding
-                           :style (str "-fx-background-color: " bg-color ";")
+                           :style-class ["container-primary"]
                            :children (cond
                                        (seq display-items)
                                        (into (vec (map-indexed (fn [i desc] (assoc desc :fx/key [::header i])) header))

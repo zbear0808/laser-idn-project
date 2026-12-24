@@ -63,10 +63,10 @@
        :style-class "dialog-section"
        :children [{:fx/type :label
                    :text "PARAMETERS"
-                   :style-class "header-section"}
+                   :style-class "section-title"}
                   {:fx/type :label
                    :text "Select an effect from the chain"
-                   :style-class "dialog-placeholder-text"}]})))
+                   :style-class "hint"}]})))
 
 (def ^:private cue-target-tooltip
   "Where the cue's content goes, unless an item, a group or a track sets its own")
@@ -164,17 +164,17 @@
                       :spacing 8
                       :children [{:fx/type :label
                                   :text "GROUP PROPERTIES"
-                                  :style-class "header-section"}
+                                  :style-class "section-title"}
                                  {:fx/type :label
                                   :text (str "Name: " (list-view/group-name selected-item))
-                                  :style-class "group-properties-label"}
+                                  :style-class "field-label"}
                                  {:fx/type :label
                                   :text (str "Items: " (count (:items selected-item [])))
-                                  :style-class "group-properties-label"}
+                                  :style-class "field-label"}
                                  (item-target :group)
                                  {:fx/type :label
                                   :text "Items inside inherit this target unless they have their own."
-                                  :style-class "dialog-placeholder-text"}]}))
+                                  :style-class "hint"}]}))
 
                  (when (not selected-item)
                    {:fx/type :v-box
@@ -182,10 +182,10 @@
                     :style-class "dialog-section"
                     :children [{:fx/type :label
                                 :text "ITEM PROPERTIES"
-                                :style-class "header-section"}
+                                :style-class "section-title"}
                                {:fx/type :label
                                 :text "Select a preset or group from the chain"
-                                :style-class "dialog-placeholder-text"}]})])}))
+                                :style-class "hint"}]})])}))
 
 (defn- cue-chain-editor-content
   [{:keys [fx/context]}]
@@ -279,7 +279,7 @@
                                                        :alignment :center
                                                        :children [{:fx/type :label
                                                                    :text "Select an item above\nto edit its effects"
-                                                                   :style-class "dialog-placeholder-text"}]}])}]}
+                                                                   :style-class "hint"}]}])}]}
 
                             {:fx/type :v-box
                              :h-box/hgrow :always
@@ -345,7 +345,7 @@
                              :id "cue-chain-new-show"
                              :text "New Show from Cue"
                              :min-width :use-pref-size
-                             :style-class "button-secondary"
+                             :style-class ["button"]
                              :tooltip {:fx/type :tooltip
                                        :text "Copy this cue into a new timeline show (the cue stays here)"}
                              :on-action (fn [_]

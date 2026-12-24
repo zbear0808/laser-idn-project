@@ -35,14 +35,14 @@
   (into [{:fx/type :button
           :id "ilda-import"
           :text "Import ILDA or SVG…"
-          :style-class "bank-item-btn"
+          :style-class ["button" "compact" "bank-item-btn"]
           :disable import-disabled?
           :on-action {:event/type :ilda/import :then event-template}}]
         (map (fn [{:keys [id resource label]}]
                {:fx/type :button
                 :id id
                 :text label
-                :style-class "bank-item-btn"
+                :style-class ["button" "compact" "bank-item-btn"]
                 :disable import-disabled?
                 :on-action {:event/type :ilda/import-built-in :resource resource :then event-template}}))
         ilda/test-patterns))

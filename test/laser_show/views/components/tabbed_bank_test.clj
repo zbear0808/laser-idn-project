@@ -11,13 +11,13 @@
 (def ^:private props
   {:item square :item-name-key :name :item-id-key :id
    :event-template {:event/type :timeline/add-preset-to-track :show-id show-id :track-id :t1}
-   :style-class "bank-item-btn"})
+   :style-class ["button" "compact" "bank-item-btn"]})
 
 (deftest bank-click-event-unchanged-test
   (testing "without :drag-kind the button is exactly what it was: click only"
     (is (= {:fx/type :button
             :text "Square"
-            :style-class "bank-item-btn"
+            :style-class ["button" "compact" "bank-item-btn"]
             :on-action {:event/type :timeline/add-preset-to-track :show-id show-id :track-id :t1
                         :item-id :square}}
            (item-button props)

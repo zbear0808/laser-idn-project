@@ -1,37 +1,22 @@
 (ns laser-show.css.layout
-  "Layout styles: the toolbar (its OUTPUT OFF and LOW FPS chips), status indicators,
-   panels, a rig card's load meter and badges."
+  "Layout styles: the toolbar, status indicators, a rig card's load meter and badges."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 
 (def layout
   "Layout and container styles for the application."
   (css/register ::layout
-    (let [{:keys [bg-primary bg-elevated bg-subtle
+    (let [{:keys [bg-primary bg-subtle
                   text-primary text-secondary text-muted border-subtle border-default
                   accent-info accent-success accent-danger accent-warning]} theme/semantic-colors]
       
       {".toolbar"
        {:-fx-background-color bg-primary
         :-fx-padding ["8px" "16px"]
-        :-fx-spacing 24
+        :-fx-spacing 12
         :-fx-border-color border-subtle
         :-fx-border-width ["1px" "0px" "1px" "0px"]}
-       
-       ".panel-primary"
-       {:-fx-background-color bg-primary
-        :-fx-border-color border-subtle
-        :-fx-border-width 1
-        :-fx-border-radius 4
-        :-fx-background-radius 4}
-       
-       ".panel-elevated"
-       {:-fx-background-color bg-elevated
-        :-fx-border-color border-subtle
-        :-fx-border-width 1
-        :-fx-border-radius 4
-        :-fx-background-radius 4}
-       
+
        ".status-indicator"
        {:-fx-background-radius 5}
        
@@ -46,24 +31,7 @@
 
        ".status-indicator-off"
        {:-fx-background-color text-muted}
-       
-       ".output-held-chip"
-       {:-fx-background-color accent-warning
-        :-fx-background-radius 8
-        :-fx-padding ["2px" "8px"]
-        :-fx-text-fill bg-primary
-        :-fx-font-size 11
-        :-fx-font-weight "bold"}
-       
-       ".low-fps-chip"
-       {:-fx-background-color accent-warning
-        :-fx-background-radius 8
-        :-fx-padding ["2px" "8px"]
-        :-fx-text-fill bg-primary
-        :-fx-font-size 11
-        :-fx-font-weight "bold"
-        :-fx-cursor "hand"}
-       
+
        ".rig-card-low"
        {:-fx-border-color accent-warning
         :-fx-border-width 2}

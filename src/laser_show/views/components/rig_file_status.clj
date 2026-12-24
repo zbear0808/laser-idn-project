@@ -78,11 +78,11 @@
                                  :id "rig-file-retry"
                                  :text "Retry"
                                  :min-width :use-pref-size
-                                 :style-class ["btn-sm"]
+                                 :style-class ["button" "compact"]
                                  :on-action {:event/type :rig/retry-write}})
                    (pos? warnings) (conj {:fx/type :hyperlink
                                           :id "rig-report-link"
                                           :text (str "What doesn't fit (" warnings ")")
                                           :min-width :use-pref-size
-                                          :style (str "-fx-text-fill: " (css/orange) ";")
+                                          :style-class ["hyperlink" "text-warning"]
                                           :on-action {:event/type :rig/open-report}}))})))

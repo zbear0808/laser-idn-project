@@ -49,18 +49,18 @@
        :id "unsaved-cancel"
        :text "Cancel"
        :cancel-button true
-       :style-class ["button-secondary"]
+       :style-class ["button"]
        :on-action {:event/type :file/confirm-cancel}}
       {:fx/type :button
        :id "unsaved-discard"
        :text discard-text
-       :style-class ["button-danger"]
+       :style-class ["button" "danger"]
        :on-action {:event/type :file/confirm-discard}}
       {:fx/type :button
        :id ok-id
        :text ok-text
        :default-button true
-       :style-class ["button-primary"]
+       :style-class ["button" "primary"]
        :on-action {:event/type ok-event}}]}]})
 
 (defn- unsaved-confirm-content
