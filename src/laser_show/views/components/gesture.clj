@@ -80,15 +80,6 @@
           (remove!))
         ((::on-end c) (dissoc c ::on-end) reason)))))
 
-(defn dispatch-as-one!
-  "Dispatches edits as one undo step named label: one press of source-id, begun and
-   ended here. For a click that edits through several events."
-  [label source-id edits]
-  (let [press {:source-id source-id :history/gesture-id (random-uuid)}]
-    (events/dispatch! (assoc press :event/type :history/begin-transaction :label label))
-    (run! #(events/dispatch! (assoc % :history/gesture-id (:history/gesture-id press))) edits)
-    (events/dispatch! (assoc press :event/type :history/commit-transaction))))
-
 (defn wrap-owner
   "desc, whose node's press ends (:dispose) when the node is deleted or
    replaced; on-created (fn [node]) runs for each new node."

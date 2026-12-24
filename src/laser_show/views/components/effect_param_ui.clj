@@ -5,13 +5,11 @@
    given."
   (:require [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.warp :as warp]
-            [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.visual-editors.sizing :as sizing]
-            [laser-show.views.components.visual-editors.warp-canvas :as warp-canvas]
             [laser-show.views.components.reroute-editor :as reroute-editor]
             [clj-font-awesome.core :as fa]))
 
@@ -20,16 +18,9 @@
   (select-keys spatial-event-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id]))
 
 (defn- warp-reset
-  [address spatial-event keyframe-idx]
-  (if keyframe-idx
-    (fn [_]
-      (gesture/dispatch-as-one!
-       "Reset Warp" [:warp-reset address]
-       (for [[id {:keys [x y]}] warp-canvas/param-map]
-         (assoc spatial-event
-                :param-map warp-canvas/param-map :point-id id
-                :x (warp/handle-identity x) :y (warp/handle-identity y)))))
-    (assoc address :event/type :chain/reset-params :defaults-map warp/handle-identity)))
+  [address keyframe-idx]
+  (cond-> (assoc address :event/type :chain/reset-params :defaults-map warp/handle-identity)
+    keyframe-idx (assoc :event/type :keyframe/reset-params :keyframe-idx keyframe-idx)))
 
 (defn custom-param-renderer
   "An effect's parameters with its custom renderer (:ui-hints :renderer) and the mode
@@ -139,12 +130,11 @@
                                        :event-template (merge spatial-event-template spatial-event-keys)
                                        :on-change-event on-change-event)
 
-                      :warp-2d (let [spatial-event (merge spatial-event-template spatial-event-keys)]
-                                 (assoc canvas
-                                        :fx/type custom-renderers/warp-visual-editor
-                                        :param-specs (:parameters effect-def)
-                                        :event-template spatial-event
-                                        :on-reset (warp-reset address spatial-event keyframe-idx)))
+                      :warp-2d (assoc canvas
+                                      :fx/type custom-renderers/warp-visual-editor
+                                      :param-specs (:parameters effect-def)
+                                      :event-template (merge spatial-event-template spatial-event-keys)
+                                      :on-reset (warp-reset address keyframe-idx))
 
                       :clip-2d (assoc canvas
                                       :fx/type custom-renderers/clip-visual-editor

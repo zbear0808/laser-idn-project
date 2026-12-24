@@ -328,6 +328,21 @@
   (let [effects (events/handle-event-pipeline (assoc event :state state))]
     [effects (or (:state effects) state)]))
 
+(deftest reset-params-sets-the-addressed-keyframe-in-one-step-test
+  (doseq [[address frames-path] panel-targets
+          :let [before (panel-state)
+                reset (fn [idx] (second (pipeline before (merge {:event/type :keyframe/reset-params :keyframe-idx idx
+                                                                 :defaults-map {:amount 0.25 :other 0.5}}
+                                                                address))))
+                after (reset 1)
+                params-path (into (vec frames-path) [1 :params])]]
+    (testing (str "the effect in " (:domain address))
+      (is (= (update-in before params-path merge {:amount 0.25 :other 0.5})
+             (assoc before :chains (:chains after)))
+          "its params, no other keyframe's and not the base's")
+      (is (= 1 (count (get-in after [:history :undo-stack]))))
+      (is (= (:chains before) (:chains (reset 9))) "no such keyframe: nothing"))))
+
 (deftest keyframe-control-payloads-update-only-the-addressed-leaf-test
   (let [value {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :amount :value :fx/event :fx/event 0.6}
         interp {:event/type :keyframe/set-interpolation :keyframe-idx 1 :interpolation :fx/event :fx/event :exp-grow}]
