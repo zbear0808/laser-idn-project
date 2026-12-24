@@ -51,12 +51,12 @@
   (fn [frame]
     (kr/run-kernel frame (scale-around x-scale y-scale (content-center frame) clamp?) :xy)))
 
-(defn- scale-op [time-ms bpm params ctx]
+(defn- scale-op [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        x-scale (effects/make-param-resolver :x-scale params time-ms bpm ctx)
+        x-scale (effects/make-param-resolver :x-scale params ctx)
         y-scale (if (true? (:uniform? params))
                   x-scale
-                  (effects/make-param-resolver :y-scale params time-ms bpm ctx))]
+                  (effects/make-param-resolver :y-scale params ctx))]
     (cond
       (true? (:smart? params)) (scale-around-content x-scale y-scale clamp?)
       (and (effects/constant-one? x-scale) (effects/constant-one? y-scale)) (effects/xy-at-rest clamp?)
@@ -78,9 +78,9 @@
   :touches :xy
   :frame-op scale-op})
 
-(defn- translate-kernel [time-ms bpm params ctx]
+(defn- translate-kernel [params ctx]
   (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [time-ms bpm params ctx] [x y]
+    (effects/with-params [params ctx] [x y]
       (if (and (effects/constant-zero? x) (effects/constant-zero? y))
         (effects/xy-at-rest clamp?)
         (effects/kernel [a base idx] {:xy [px py] :at [x y]}
@@ -103,9 +103,9 @@
   `(let [x# (double ~x) y# (double ~y) cos-a# (double ~cos-a) sin-a# (double ~sin-a)]
      (k/set-xy! ~a ~base (- (* x# cos-a#) (* y# sin-a#)) (+ (* x# sin-a#) (* y# cos-a#)) ~clamp?)))
 
-(defn- rotation-kernel [time-ms bpm params ctx]
+(defn- rotation-kernel [params ctx]
   (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [time-ms bpm params ctx] [angle]
+    (effects/with-params [params ctx] [angle]
       (cond
         (effects/constant-zero? angle) (effects/xy-at-rest clamp?)
         (instance? ConstantNumber angle)
@@ -176,9 +176,9 @@
                    clamp?)))
 
 (defn- corner-pin-kernel
-  [time-ms bpm params ctx]
+  [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        resolvers (mapv #(effects/make-param-resolver % params time-ms bpm ctx) warp/corner-keys)]
+        resolvers (mapv #(effects/make-param-resolver % params ctx) warp/corner-keys)]
     (if (every? #(instance? ConstantNumber %) resolvers)
       (constant-pin-kernel (held-corners resolvers) clamp?)
       (per-point-pin-kernel resolvers clamp?))))
@@ -214,9 +214,9 @@
   (+ y (* amount (- 1.0 (* x x)))))
 
 (defn- bend-kernel
-  [time-ms bpm params ctx]
+  [params ctx]
   (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [time-ms bpm params ctx] [amount squareness]
+    (effects/with-params [params ctx] [amount squareness]
       (if (and (effects/constant-zero? amount) (effects/constant-zero? squareness))
         (effects/xy-at-rest clamp?)
         (effects/kernel [a base idx] {:xy [x y] :at [amount squareness]}
@@ -405,8 +405,8 @@
     (k/zero-rgb! a base)))
 
 (defn- reveal-op
-  [time-ms bpm params ctx]
-  (let [params (effects/resolve-params-global params time-ms bpm ctx)
+  [params ctx]
+  (let [params (effects/resolve-params-global params ctx)
         start (param-in reveal-params params :start)
         end (param-in reveal-params params :end)
         offset (param-in reveal-params params :offset)
@@ -526,8 +526,8 @@
     (.build b)))
 
 (defn- clip-op
-  [time-ms bpm params ctx]
-  (let [params (effects/resolve-params-global params time-ms bpm ctx)
+  [params ctx]
+  (let [params (effects/resolve-params-global params ctx)
         box (double-array (map #(param-in clip-params params %) [:x-min :x-max :y-min :y-max]))
         outside? (= :outside (:mode params))
         none? (or (> (aget box 0) (aget box 1)) (> (aget box 2) (aget box 3)))]

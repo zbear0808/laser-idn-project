@@ -14,7 +14,7 @@
   "A value from min-val to max-val at phase (cycles; only its fraction
    counts) on waveform :sine, :triangle or :sawtooth. Each is at its peak,
    max-val, at phase 0: the sine is a cosine, and the sawtooth ramps down."
-  [^double min-val ^double max-val ^double phase waveform]
+  ^double [^double min-val ^double max-val ^double phase waveform]
   (let [p (u/fmod phase 1.0)
         t (case waveform
             :sine (* 0.5 (+ 1.0 (Math/cos (* p 2.0 Math/PI))))

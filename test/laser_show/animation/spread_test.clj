@@ -16,7 +16,7 @@
   {:accumulated-beats beat :effective-beats beat :accumulated-ms (* 500.0 beat) :time-ms (* 500.0 beat) :bpm 120.0})
 
 (defn- stm-resolver [config n beat]
-  (effects/make-param-resolver :v {:v config} (* 500.0 beat) 120.0 {:point-count n :timing-ctx (stm-timing beat)}))
+  (effects/make-param-resolver :v {:v config} {:point-count n :timing-ctx (stm-timing beat)}))
 
 (defn- stm-values [config xs beat]
   (let [r (stm-resolver config (count xs) beat)]
@@ -104,7 +104,7 @@
   (testing "a knob on Spread spreads it"
     (let [config (assoc stm-spread-sine :spread {:type :midi :channel 1 :cc 5 :min 0.0 :max 2.0})
           ctx (assoc (stm-timing 0.0) :input-values {[:midi 0 5] 0.5})
-          r (effects/make-param-resolver :v {:v config} 0.0 120.0 {:point-count 5 :timing-ctx ctx})]
+          r (effects/make-param-resolver :v {:v config} {:point-count 5 :timing-ctx ctx})]
       (is (stm-close? [1.0 0.5 0.0 0.5 1.0] (mapv (fn [i [x y]] (r x y i)) (range) stm-line))))))
 
 (deftest knobs-resolve-once-a-frame-test
@@ -113,7 +113,7 @@
         ctx (assoc (stm-timing 0.0) :input-values (reify clojure.lang.ILookup
                                                     (valAt [_ _] (swap! reads inc) 1.0)
                                                     (valAt [_ _ _] (swap! reads inc) 1.0)))
-        r (effects/make-param-resolver :v {:v config} 0.0 120.0 {:point-count 5 :timing-ctx ctx})
+        r (effects/make-param-resolver :v {:v config} {:point-count 5 :timing-ctx ctx})
         n @reads]
     (dotimes [i 5] (r 0.0 0.0 i))
     (is (= 1 n) "the CC read once, as the frame's resolver is made")
@@ -151,7 +151,7 @@
     (is (not (mod/spreads? (assoc stm-spread-sine :spread {:type :sine :min 0.0 :max 1.0 :spread 1.0})))
         "but not one that spreads itself")
     (is (not (mod/spreads? (assoc knobbed :active? false))))
-    (let [f (mod/compile-per-point-modulator knobbed 5 (mod/make-base-context (assoc (stm-timing 0.0) :input-values {[:midi 0 5] 0.5})))]
+    (let [f (mod/compile-per-point-modulator knobbed 5 (mod/make-context (assoc (stm-timing 0.0) :input-values {[:midi 0 5] 0.5})))]
       (is (stm-close? [1.0 0.5 0.0 0.5 1.0] (mapv (fn [i [x y]] (f x y i)) (range) stm-line))
           "compiled from the raw config, the knob read once: Spread 1"))))
 

@@ -26,38 +26,18 @@
        (reg/valid-modulator-type? (:type x))))
 
 (defn make-context
-  "A modulation context: time-ms, bpm, input-values, pulses, a point (x, y,
-   point-index, point-count) and the accumulators (accumulated-beats,
-   accumulated-ms, phase-offset, effective-beats), 0 when not given."
-  [{:keys [time-ms bpm input-values pulses
+  "A modulation context: input-values, pulses, a point (x, y, point-index,
+   point-count; none in the frame's own) and the accumulators
+   (accumulated-beats, accumulated-ms, phase-offset), 0 when not given."
+  [{:keys [input-values pulses
            x y point-index point-count
            accumulated-beats accumulated-ms phase-offset]
     :or {input-values {}
          accumulated-beats 0.0 accumulated-ms 0.0 phase-offset 0.0}}]
   (u/->map&
-   time-ms bpm input-values pulses x y point-index
+   input-values pulses x y point-index
    point-count accumulated-beats accumulated-ms phase-offset
    :effective-beats (+ (double accumulated-beats) (double phase-offset))))
-
-(defn make-base-context
-  "A make-context without its point, made once per frame for a per-point
-   modulator's compiler."
-  [{:keys [time-ms bpm point-count input-values pulses
-           accumulated-beats accumulated-ms phase-offset]
-    :or {input-values {}
-         accumulated-beats 0.0 accumulated-ms 0.0 phase-offset 0.0}}]
-  (let [acc-beats (double accumulated-beats)
-        acc-ms (double accumulated-ms)
-        phase-off (double phase-offset)]
-    (u/->map&
-     time-ms bpm input-values pulses point-count
-     :accumulated-beats acc-beats
-     :accumulated-ms acc-ms
-     :phase-offset phase-off
-     :effective-beats (+ acc-beats phase-off)
-     :x nil
-     :y nil
-     :point-index nil)))
 
 (def knob-categories
   "The categories of modulator a cue's Speed may follow (knob?): :external,
@@ -226,7 +206,7 @@
 (defn compile-per-point-modulator
   "(fn [^double x ^double y ^long idx] value) of per-point config over
    point-count points, defaults filled, knobs read, bounded; context is the
-   frame's base context, nil unless it reads-time-per-point?. nil: no compiler."
+   frame's (make-context), nil unless it reads-time-per-point?. nil: no compiler."
   [config point-count context]
   (when-let [compiler (reg/get-compiler (:type config))]
     (let [full-config (with-knobs (with-defaults config) context)

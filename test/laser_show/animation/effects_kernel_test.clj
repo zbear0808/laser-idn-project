@@ -22,7 +22,7 @@
 
 (deftest register-effect-takes-one-of-kernel-or-op-test
   (let [base {:id :test-registers :name "Test: registers" :category :shape :parameters []}
-        kernel (fn [_ _ _ _] nil)]
+        kernel (fn [_ _] nil)]
     (try
       (is (some? (effects/register-effect! (assoc base :point-kernel kernel :touches :xy))))
       (is (some? (effects/register-effect! (assoc base :frame-op kernel))))
@@ -75,9 +75,9 @@
 (deftest a-point-kernel-factory-must-return-a-kernel-test
   (let [moved (fn [_] (frame/from-vectors [[0.9 0.9 1.0 1.0 1.0]]))]
     (effects/register-effect! {:id :test-kernel-returns-op :name "Test: kernel returns an op" :category :shape
-                               :parameters [] :touches :xy :point-kernel (fn [_ _ _ _] moved)})
+                               :parameters [] :touches :xy :point-kernel (fn [_ _] moved)})
     (effects/register-effect! {:id :test-op-returns-text :name "Test: op returns text" :category :shape
-                               :parameters [] :frame-op (fn [_ _ _ _] "no op")})
+                               :parameters [] :frame-op (fn [_ _] "no op")})
     (output-errors/clear!)
     (try
       (log-test/with-log
@@ -121,7 +121,7 @@
                    (run [_ a base idx]
                      (swap! order conj [tag idx base])
                      (aset a base (+ (aget a base) 0.25)))))
-        tagged-op (fn [tag] (fn [_ _ _ _] (kernel tag)))]
+        tagged-op (fn [tag] (fn [_ _] (kernel tag)))]
     (try
       (effects/register-effect! {:id :test-sweep-a :name "A" :category :shape :parameters [] :touches :xy :point-kernel (tagged-op :a)})
       (effects/register-effect! {:id :test-sweep-b :name "B" :category :shape :parameters [] :touches :xy :point-kernel (tagged-op :b)})
@@ -165,8 +165,8 @@
 
 (deftest a-kernel-changes-only-what-it-declares-test
   (let [seen (atom [])
-        writes-x (fn [_ _ _ _] (reify PointKernel (run [_ a base _] (aset a base 0.75))))
-        writes-r (fn [_ _ _ _] (reify PointKernel
+        writes-x (fn [_ _] (reify PointKernel (run [_ a base _] (aset a base 0.75))))
+        writes-r (fn [_ _] (reify PointKernel
                                  (run [_ a base _]
                                    (swap! seen conj [(aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4))])
                                    (aset a (+ base 2) 0.25)

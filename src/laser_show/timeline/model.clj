@@ -18,6 +18,9 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def track-palette
   "Track colours, assigned round-robin to new tracks (clip colour = track colour)."
   ["#4A90D9" "#E67E22" "#9B59B6" "#2EAD8F" "#D9B84A" "#D9577A" "#6C8CD5" "#7CB342"])
@@ -201,7 +204,7 @@
 
 (defn snap
   "Snap beats to the nearest multiple of :value when :enabled?."
-  [beats {:keys [enabled? value]}]
+  ^double [beats {:keys [enabled? value]}]
   (if (and enabled? value (pos? (double value)))
     (quantize/grid-line beats value)
     (double beats)))
@@ -215,7 +218,7 @@
               (mapv (fn [child]
                       (cond-> (shift-nested-starts child delta)
                         (number? (:timeline/start child))
-                        (update :timeline/start #(+ (double %) delta))))
+                        (update :timeline/start #(+ (double %) (double delta)))))
                     children)))
     item))
 
@@ -348,8 +351,8 @@
   [group]
   (let [timed (filter #(and (number? (clip-start %)) (number? (clip-length %))) (:items group []))]
     (when (seq timed)
-      (let [s (apply min (map #(double (clip-start %)) timed))
-            e (apply max (map #(double (clip-end %)) timed))]
+      (let [s (double (apply min (map #(double (clip-start %)) timed)))
+            e (double (apply max (map #(double (clip-end %)) timed)))]
         [s (max takes/min-clip-length (- e s))]))))
 
 (defn- normalize-item
@@ -400,7 +403,7 @@
                     acc level))]
     (walk {} tracks)))
 
-(def ^:private span-tolerance
+(def ^:private ^:const span-tolerance
   1e-9)
 
 (defn- covered? [spans ^double s ^double e]
@@ -695,9 +698,9 @@
         clips (top-level-clips cue ids)]
     (if (empty? clips)
       cue
-      (let [earliest (first (clips-span clips))
-            anchor-start (or (some #(when (= anchor-id (:id %)) (double (clip-start %))) clips)
-                             earliest)
+      (let [earliest (double (first (clips-span clips)))
+            anchor-start (double (or (some #(when (= anchor-id (:id %)) (clip-start %)) clips)
+                                     earliest))
             target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
             applied (max (- earliest) (- target anchor-start))
             clip-tracks (clip-track-ids (:tracks cue))
@@ -761,7 +764,7 @@
   [cue {:keys [clip-ids]}]
   (let [clips (vec (top-level-clips cue (with-partners (:items cue []) clip-ids (:tracks cue))))]
     (if-let [[s e] (clips-span clips)]
-      (let [offset (- e s)
+      (let [offset (- (double e) (double s))
             copies (mapv #(move-clip % offset nil) (chains/deep-copy-items clips))]
         (update cue :items (fnil into []) copies))
       cue)))
@@ -949,7 +952,7 @@
             edits)
     cue))
 
-(def ^:private min-curve-length
+(def ^:private ^:const min-curve-length
   16.0)
 
 (defn curve-track-of
@@ -1107,7 +1110,8 @@
 
 (defn- within-end
   [{:keys [start duration] :as lp} end moved?]
-  (let [start (double start)
+  (let [end (double end)
+        start (double start)
         duration (double duration)]
     (if (and (not moved?) (>= (- end start) takes/min-clip-length))
       (assoc lp :duration (- end start))
@@ -1122,7 +1126,7 @@
         {:keys [start duration enabled?] :as lp} (:loop cue)
         old (:loop was)]
     (cond
-      (not (and (cue-chains/timeline-cue? cue) (some-> (loop-brace cue) second (> end))))
+      (not (and (cue-chains/timeline-cue? cue) (when-let [[_ loop-end] (loop-brace cue)] (> (double loop-end) end))))
       cue
 
       (< end takes/min-clip-length)

@@ -68,8 +68,8 @@
   #{:xy :rgb :all :rgb-write})
 
 (defn register-effect!
-  "Register effect-def {:id :name :category :parameters} with one factory,
-   :point-kernel or :frame-op (which may give a kernel too); :touches :xy :rgb
+  "Register effect-def {:id :name :category :parameters} with one factory of
+   [params ctx], :point-kernel or :frame-op (a kernel too); :touches :xy :rgb
    :all, or :rgb-write: reads r g b by dark? only, then throws or sets all 3."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
@@ -272,16 +272,10 @@
   (if (contains? ctx :timing-ctx) (:timing-ctx ctx) ctx))
 
 (defn- mod-context
-  [ctx time-ms bpm]
+  [ctx]
   (if-let [shared (:mod-ctx ctx)]
     @shared
-    (mod/make-context (merge {:time-ms time-ms :bpm bpm} (timing-of ctx)))))
-
-(defn- base-context
-  [ctx time-ms bpm point-count]
-  (if-let [shared (:base-ctx ctx)]
-    @shared
-    (mod/make-base-context (merge {:time-ms time-ms :bpm bpm :point-count point-count} (timing-of ctx)))))
+    (mod/make-context (timing-of ctx))))
 
 (def ^:private ^ThreadLocal last-mod-context
   (ThreadLocal.))
@@ -295,24 +289,11 @@
         (.set last-mod-context (object-array [timing-ctx d]))
         d))))
 
-(def ^:private ^ThreadLocal last-base-context
-  (ThreadLocal.))
-
-(defn- shared-base-context
-  [timing-ctx ^long point-count]
-  (let [^objects held (.get last-base-context)]
-    (if (and (some? held) (identical? timing-ctx (aget held 0)) (== point-count (long (aget held 1))))
-      (aget held 2)
-      (let [d (delay (mod/make-base-context (merge {:point-count point-count} timing-ctx)))]
-        (.set last-base-context (object-array [timing-ctx point-count d]))
-        d))))
-
 (defn- frame-context
   [point-count timing-ctx]
   {:point-count point-count
    :timing-ctx timing-ctx
-   :mod-ctx (shared-mod-context timing-ctx)
-   :base-ctx (shared-base-context timing-ctx point-count)})
+   :mod-ctx (shared-mod-context timing-ctx)})
 
 (defn clamp-after?
   "Does an XY effect bound its points at once? ctx is the frame context its
@@ -336,7 +317,7 @@
         kind (keyframe-kind effect-instance)
         user-params (case kind
                       :spatial (create-spatial-keyframe-params keyframe-mod effect-def)
-                      :timed (kf/eval-keyframe keyframe-mod (mod-context frame-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
+                      :timed (kf/eval-keyframe keyframe-mod (mod-context frame-ctx))
                       :none (:params effect-instance))
         user-params (automated user-params effect-instance effect-def timing-ctx)]
     (merge-with-defaults (:effect-id effect-instance) (in-declared-ranges user-params effect-def (not= :none kind)))))
@@ -407,10 +388,9 @@
     (let [effect-id (:effect-id effect-instance)]
       (if-let [effect-def (get-effect effect-id)]
         (try
-          (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))
-                {:keys [time-ms bpm]} (:timing-ctx frame-ctx)]
+          (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))]
             (stage-of effect-def
-                      (factory time-ms bpm (setup-params effect-instance effect-def frame-ctx)
+                      (factory (setup-params effect-instance effect-def frame-ctx)
                                (cond-> frame-ctx
                                  (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
                                  (assoc :clamp-after? false)))))
@@ -604,14 +584,12 @@
   (every? #(static-instance? % timing-ctx) (chains/flatten-chain effects)))
 
 (defn resolve-params-global
-  "raw-params resolved once, not per point, at time-ms and bpm in a frame
-   context or a timing context; a context is made only for a modulator."
-  ([raw-params time-ms bpm]
-   (resolve-params-global raw-params time-ms bpm nil))
-  ([raw-params time-ms bpm frame-ctx-or-timing-ctx]
-   (mod/resolve-params raw-params
-                       (when (some mod/modulator-config? (vals raw-params))
-                         (mod-context frame-ctx-or-timing-ctx time-ms bpm)))))
+  "raw-params resolved once, not per point, in ctx, a frame context or a
+   timing context; a modulation context is made only for a modulator."
+  [raw-params ctx]
+  (mod/resolve-params raw-params
+                      (when (some mod/modulator-config? (vals raw-params))
+                        (mod-context ctx))))
 
 (deftype ConstantNumber [v ^double d]
   Fn
@@ -660,27 +638,25 @@
            (double (~rs (double ~x) (double ~y) ~is)))))))
 
 (defn make-param-resolver
-  "(fn [x y idx] value) for param-key of params at time-ms and bpm in ctx: a
+  "(fn [x y idx] value) for param-key of params in ctx, a frame context: a
    constant for a number or a global modulator, a compiled fn for a per-point
    one; the first and last are IFn$DDLD, which at calls unboxed."
-  [param-key params time-ms bpm ctx]
+  [param-key params ctx]
   (let [raw (get params param-key)
         param-val (if (and (mod/modulator-config? raw) (mod/knobbed? raw))
-                    (mod/with-knobs raw (mod-context ctx time-ms bpm))
-                    raw)
-        point-count (:point-count ctx)]
+                    (mod/with-knobs raw (mod-context ctx))
+                    raw)]
     (cond
       (not (mod/modulator-config? param-val))
       (constant-resolver param-val)
-      
+
       (mod/config-requires-per-point? param-val)
       (mod/compile-per-point-modulator
-       param-val point-count
-       (when (mod/reads-time-per-point? param-val) (base-context ctx time-ms bpm point-count)))
-      
+       param-val (:point-count ctx)
+       (when (mod/reads-time-per-point? param-val) (mod-context ctx)))
+
       :else
-      (let [resolved (mod/resolve-param param-val (mod-context ctx time-ms bpm))]
-        (constant-resolver resolved)))))
+      (constant-resolver (mod/resolve-param param-val (mod-context ctx))))))
 
 (defn on-points
   "A frame-op's stage: (op frame) for a frame with points, any other frame
@@ -693,12 +669,11 @@
 
 (defmacro with-params
   "Run body with each symbol of syms bound to the resolver
-   (make-param-resolver) of the param keyed by its name, from params at
-   time-ms and bpm in ctx."
-  [[time-ms bpm params ctx] syms & body]
-  (let [[t b p c] (repeatedly gensym)]
-    `(let [~t ~time-ms ~b ~bpm ~p ~params ~c ~ctx
-           ~@(mapcat (fn [sym] [sym `(make-param-resolver ~(keyword (name sym)) ~p ~t ~b ~c)]) syms)]
+   (make-param-resolver) of the param keyed by its name, from params in ctx."
+  [[params ctx] syms & body]
+  (let [[p c] (repeatedly gensym)]
+    `(let [~p ~params ~c ~ctx
+           ~@(mapcat (fn [sym] [sym `(make-param-resolver ~(keyword (name sym)) ~p ~c)]) syms)]
        ~@body)))
 
 (defmacro kernel
@@ -757,10 +732,10 @@
         km (:keyframe-modulator effect-instance)
         keyframes? (boolean (and km (:enabled? km)))
         user-params (if keyframes?
-                      (kf/eval-keyframe km (mod-context timing-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
+                      (kf/eval-keyframe km (mod-context timing-ctx))
                       (:params effect-instance))
         fixed (::fixed-keys (meta effect-def))
         own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))]
     (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
-                                  (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
+                                  timing-ctx)
            own)))

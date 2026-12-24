@@ -101,10 +101,11 @@
 
 (defn- shifted
   ^double [type ^double base ^double offset]
-  (cond
-    (zero? offset) base
-    (contains? ease-curves type) (u/fmod (- base offset) 1.0)
-    :else (- base offset)))
+  (if (zero? offset)
+    base
+    (if (contains? ease-curves type)
+      (u/fmod (- base offset) 1.0)
+      (- base offset))))
 
 (defn- spread-of
   ^double [config]
