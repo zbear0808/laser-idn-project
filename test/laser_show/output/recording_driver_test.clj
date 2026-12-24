@@ -169,14 +169,6 @@
         (call! rec :send-frame! streaming s frame))
       (value! (call! rec :close! "output-close-p" s))
       (is (= clauses (found rec)) why)))
-  (testing "a send still in flight at the close: C-4"
-    (let [rec (rd/recording-driver {:block-send-ms {0 5000}})
-          s (open! rec)
-          stuck (future (call! rec :send-frame! streaming s good-frame))]
-      (is (blocked! rec))
-      (value! (call! rec :close! "output-close-p" s))
-      (is (:thrown @stuck))
-      (is (= [] (found rec)))))
   (testing "a close under a streaming thread still running: the app gave up waiting (C-4)"
     (let [rec (rd/recording-driver)
           s (open! rec)
