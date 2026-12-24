@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
+            [laser-show.animation.effects.shape]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.show-time :as show-time]
@@ -74,6 +75,59 @@
   (let [out (me/projector-frame :p (dark-snapshot))]
     (is (zero? (count out)) "neither its content nor its zone outline lights")
     (is (= unknown-message (error-message :projector-effects :p)))))
+
+(def ^:private not-a-frame-effect
+  {:id :test-gives-no-frame :name "Test: gives no frame" :category :calibration :parameters []
+   :frame-op (fn [_ _ _ _] (fn [_] [[0.0 0.0 1.0 1.0 1.0]]))})
+
+(def ^:private failing-chains
+  {"a chain that can't be read"
+   [{:type :group :items 5}]
+   "a readable chain whose last step throws outside every effect"
+   [{:id #uuid "00000000-0000-0000-0000-0000000000d2" :effect-id :test-gives-no-frame :enabled? true :params {}}
+    {:id #uuid "00000000-0000-0000-0000-0000000000d3" :effect-id :scale :enabled? true :clamp-after? false
+     :params {:x-scale 1.1}}]})
+
+(defn- card-status
+  [id]
+  (output-runtime/projector-status {:stats {:frames-sent 1 :draw-fps 60.0} :running? true :thread :alive}
+                                   (output-runtime/status-errors (state/get-raw-state) (output-errors/snapshot) id)
+                                   id (System/nanoTime)))
+
+(deftest a-calibration-chain-that-throws-darkens-the-laser-test
+  (effects/register-effect! not-a-frame-effect)
+  (try
+    (doseq [[label items] failing-chains
+            pattern? [false true]
+            zone [nil {:limit [-0.8 -0.8 0.8 0.8]}]
+            :let [draw #(me/projector-frame :p (dark-snapshot :playing? true))]]
+      (testing (str label (if pattern? ", the test pattern" ", a show") (when zone ", in a limit"))
+        (output-errors/clear!)
+        (state/swap-state! #(-> %
+                                (assoc-in [:projectors :p] {:safety zone})
+                                (assoc-in [:projector-ui :calibrating-projector-id] (when pattern? :p))
+                                (assoc-in [:chains :projector-effects :p :items] items)))
+        (is (= [] (draw)) "nothing of it lights, the pattern's outline neither")
+        (is (str/starts-with? (str (error-message :projector-effects :p)) "Its calibration failed, so it stays dark: "))
+        (is (nil? (error-message :safety :p)) "the calibration's error, not the zone's")
+        (is (= {:state :error :error (error-message :projector-effects :p)}
+               (select-keys (card-status :p) [:state :error :kind])))
+        (testing "and once the chain works it draws, with nothing wrong"
+          (state/swap-state! assoc-in [:chains :projector-effects :p :items] [])
+          (is (pos? (lit-count (draw))))
+          (is (= :streaming (:state (card-status :p)))))))
+    (finally
+      (swap! effects/!effect-registry dissoc :test-gives-no-frame))))
+
+(deftest a-chain-that-throws-leaves-the-other-lasers-alone-test
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {})
+                          (assoc-in [:projectors :q] {})
+                          (assoc-in [:chains :projector-effects :p :items] (failing-chains "a chain that can't be read"))))
+  (let [snap (dark-snapshot :playing? true)]
+    (is (= [] (me/projector-frame :p snap)))
+    (is (pos? (lit-count (me/projector-frame :q snap))))
+    (is (= :streaming (:state (card-status :q))))))
 
 (deftest a-throw-while-reporting-goes-dark-test
   (state/swap-state! assoc-in [:projectors :p] {})
