@@ -84,5 +84,4 @@
         (is (false? (playback/chases? grid-mtc)) "a grid cue's chase key alone isn't a chase")
         (is (= 128.0 (playback/cue-bpm grid-mtc 128.0)) "nor its tempo")
         (is (= 128.0 (playback/cue-bpm (assoc mtc :timeline/tempo-bpm ##Inf) 128.0)))
-        (is (= #{(grid/cue-key id)}
-               (set (keys (shows/playable-shows (assoc-in state (conj (grid/chains-path :cues) id) mtc))))))))))
+        (is (= #{(shows/play-key id)} (set (keys (shows/playable-shows (assoc-in state [:chains :shows id] mtc))))))))))

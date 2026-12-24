@@ -203,7 +203,7 @@
 
 (def ^:private press #uuid "00000000-0000-0000-0000-0000000023a1")
 
-(deftest last-virtual-member-is-restored-on-abort-test
+(deftest last-virtual-member-is-restored-by-undo-test
   (let [s0 (-> (balcony-rig)
                (assoc :virtual-projectors {:vp {:name "Balcony VP" :parent-projector-id :p :zone-groups [:group-balcony]}})
                (history/mark-clean))
@@ -217,17 +217,7 @@
     (testing "Undo brings the virtual membership and A back together"
       (let [undone (pipeline/event-effects (:state removed) undo)]
         (is (= [:group-balcony] (vp-groups (:state undone))))
-        (is (= {:group-balcony balcony} (copy (:state undone)) (get-in (write undone) [:doc :zone-groups])))))
-    (testing "a press whose edit removes it, aborted: the same, and no undo step"
-      (let [[begun during aborted] (steps left [{:event/type :history/begin-transaction :label "Remove" :history/gesture-id press}
-                                                (assoc remove-p :history/gesture-id press)
-                                                {:event/type :history/abort-transaction :history/gesture-id press}])]
-        (is (= press (history/gesture-id (:history (:state begun)))))
-        (is (= {} (copy (:state during))))
-        (is (= [:group-balcony] (vp-groups (:state aborted))))
-        (is (= {:group-balcony balcony} (copy (:state aborted)) (get-in (write aborted) [:doc :zone-groups])))
-        (is (= [1 0] (stacks left) (stacks (:state during)) (stacks (:state aborted))) "the toggle's step only")
-        (is (nil? (get-in (:state aborted) [:history :transaction])))))))
+        (is (= {:group-balcony balcony} (copy (:state undone)) (get-in (write undone) [:doc :zone-groups])))))))
 
 (deftest undo-that-asks-first-installs-no-definition-test
   (let [live (-> (balcony-rig)

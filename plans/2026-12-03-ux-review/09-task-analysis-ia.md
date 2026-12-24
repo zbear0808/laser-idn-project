@@ -15,7 +15,7 @@ Tasks on one object are cheap. Learning a trigger for a cue, setting a column's 
 - **(b) IA map.** What each tab, menu and window holds (§2.2), and the concepts split over several places (§2.3).
 - **(c) Dead ends.** Places that show a thing but give no way to where it is edited (TA-1, TA-5, TA-8, TA-9, TA-12).
 
-Code paths are under `src/laser_show/`; screenshot paths are under `plans/2026-12-03-ux-review/screens/`.
+Code paths are under `src/laser_show/`; screenshot paths are under `plans/2026-12-03-ux-review/screens/@3feab830`.
 
 ### 2.1 Tasks
 

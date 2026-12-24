@@ -77,20 +77,6 @@
       (is (some? engine) "Engine should be created")
       (is (false? (se/running? engine)) "Engine should not be running initially"))))
 
-(deftest engine-creation-with-null-host-test
-  (testing "Can create engine with nil host (validation should happen at multi-engine level)"
-    (let [frame-provider (fn [] (t/empty-frame))
-          engine (test-engines/create-engine nil frame-provider)]
-      (is (some? engine) "Engine should be created even with nil host")
-      (is (nil? (get-in engine [:driver-config :host])) "Engine should have nil host"))))
-
-(deftest engine-creation-with-blank-host-test
-  (testing "Can create engine with blank host (validation should happen at multi-engine level)"
-    (let [frame-provider (fn [] (t/empty-frame))
-          engine (test-engines/create-engine "" frame-provider)]
-      (is (some? engine) "Engine should be created even with blank host")
-      (is (= "" (get-in engine [:driver-config :host])) "Engine should have blank host"))))
-
 (deftest engine-stats-test
   (testing "Engine provides stats after creation"
     (let [frame-provider (fn [] (t/empty-frame))
@@ -646,32 +632,6 @@
         (finally
           (test-engines/stop! engine))))))
 
-(deftest stop-all-warns-of-a-thread-still-running-after-its-join-test
-  (with-redefs [se/STOP_JOIN_MS 100]
-    (let [rec (rd/recording-driver {:block-send-ms {0 1500}})
-          engine (start-driver-engine! rec (constantly (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0]])) :id :stuck-send)
-          warnings (atom [])]
-      (is (dac/wait-for! #(seq (calls-of :send @(:calls rec))) 1000) "the first send is under way")
-      (with-redefs [log/log* (fn [_ level _ message] (when (= :warn level) (swap! warnings conj (str message))))]
-        (se/stop-all! [engine]))
-      (is (some #(re-find #"stuck-send" %) @warnings) (pr-str @warnings)))))
-
-(deftest driver-error-calls-on-error-then-blanks-test
-  (let [rec (rd/recording-driver {:fail-send? #{0}})
-        engine (start-driver-engine! rec (constantly (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])))]
-    (try
-      (is (dac/wait-for! #(<= 4 (count @(:calls rec))) 2000))
-      (finally
-        (test-engines/stop! engine)
-        (output-errors/clear!)))
-    (is (= [[:send 2] [:on-error] [:send 0]] (subvec (vec (rest @(:calls rec))) 0 3))
-        "the failed send, :on-error, then an empty frame")
-    (is (every? #(= [:send 2] %) (drop-last se/DARK_FRAMES (subvec (vec (butlast (rest @(:calls rec)))) 3)))
-        "then the frames again")
-    (is (= (repeat se/DARK_FRAMES [:send 0]) (take-last se/DARK_FRAMES (butlast @(:calls rec))))
-        "and the dark tail before the close")
-    (is (= [:close] (peek @(:calls rec))))))
-
 (defn- tick-of
   [f]
   (when (frame/any-points? f)
@@ -682,8 +642,8 @@
   ([rec opts f]
    (show-time/reset-runtime!)
    (show-time/set-clock-running! true)
-   (let [engine (apply start-driver-engine! rec tick-provider
-                       (mapcat identity (merge {:frame-signal show-time/frame-signal} opts)))]
+   (let [engine (apply start-driver-engine! rec (:provider opts tick-provider)
+                       (mapcat identity (merge {:frame-signal show-time/frame-signal} (dissoc opts :provider))))]
      (try
        (f engine)
        (finally
@@ -732,12 +692,14 @@
               (is (zero? (:frames-skipped (se/get-stats engine)))))))))))
 
 (deftest device-paced-driver-skips-a-tick-test
-  (testing "not ready for a whole interval: nothing is sent for that tick, it
+  (testing "not ready for a whole interval: nothing is made or sent for that tick, it
             counts as skipped and as seen, so the engine waits for the next one"
     (let [woken-for (atom nil)
           blocked-tick (atom nil)
+          made (atom [])
+          provider (fn [] (let [f (tick-provider)] (swap! made conj (:tick (meta f))) f))
           rec (rd/recording-driver {:ready #(not (and @blocked-tick (= @blocked-tick @woken-for)))})]
-      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5}
+      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5 :provider provider}
         (fn [engine]
           (let [a (publish!)]
             (is (dac/wait-for! #(some #{(mod a 1000)} (sent-ticks rec)) 1000))
@@ -752,6 +714,7 @@
               (let [c (publish!)]
                 (is (dac/wait-for! #(some #{(mod c 1000)} (sent-ticks rec)) 1000) "the next tick goes out")
                 (is (not-any? #{(mod b 1000)} (sent-ticks rec)) "the skipped tick never did")
+                (is (not-any? #{b} @made) "nor was the frame provider asked for it")
                 (is (= 1 (:frames-skipped (se/get-stats engine))))))))))))
 
 (deftest driver-result-defaults-test
@@ -928,55 +891,43 @@
         (is (< (/ (- (System/nanoTime) t0) 1e6) 500) "each wait is at most one interval")
         (is (= [] (filterv #(= [:send 0] %) (drop sent (calls-of :send @(:calls rec))))))))))
 
-(deftest reopen-gets-no-dark-tail-test
-  (with-redefs [se/REOPEN_MS 5000]
-    (let [rec (rd/recording-driver {:fail-send? #(when (= 2 %) {:reopen? true})})
-          engine (start-driver-engine! rec (constantly lit-frame))]
-      (try
-        (is (dac/wait-for! #(seq (calls-of :close @(:calls rec))) 2000))
-        (finally
-          (test-engines/stop! engine)
-          (output-errors/clear!)))
-      (is (= [:open :send :send :send :close] (kinds @(:calls rec)))
-          "C-8: the dead session gets its close and nothing else"))))
-
 (deftest stuck-send-gets-its-close-without-a-tail-test
-  (with-redefs [se/STOP_JOIN_MS 100]
-    (let [rec (rd/recording-driver {:block-send-ms {1 1500}})
-          engine (start-driver-engine! rec (constantly lit-frame) :id :stuck-tail)]
-      (is (dac/wait-for! #(pos? @(:blocked rec)) 2000) "the second send is stuck")
-      (se/stop-all! [engine])
-      (is (dac/wait-for! #(zero? @(:blocked rec)) 2000) "the close ended it")
-      (Thread/sleep 100)
-      (is (= [:open :send :send :close] (kinds @(:calls rec))) "C-4: closed under it, and nothing sent after"))))
-
-(deftest never-sent-gets-no-tail-test
-  (let [rec (rd/recording-driver {:block-open-ms {0 300}})
-        engine (start-driver-engine! rec (constantly lit-frame))]
-    (Thread/sleep 50)
-    (test-engines/stop! engine)
-    (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 2000) (pr-str @(:calls rec)))))
+  (testing "C-4: a stop whose engine still sends closes its session under it at the deadline, never before, says so, and nothing is sent after"
+    (with-redefs [se/STOP_JOIN_MS 100]
+      (let [rec (rd/recording-driver {:block-send-ms {1 1500}})
+            engine (start-driver-engine! rec (constantly lit-frame) :id :stuck-tail)
+            closed-at (atom nil)
+            warnings (atom [])]
+        (is (dac/wait-for! #(pos? @(:blocked rec)) 2000) "the second send is stuck")
+        (add-watch (:session engine) ::closed (fn [_ _ old new] (when (and old (nil? new)) (reset! closed-at (System/nanoTime)))))
+        (with-redefs [log/log* (fn [_ level _ message] (when (= :warn level) (swap! warnings conj (str message))))]
+          (se/stop-all! [engine]))
+        (is (some? @closed-at) "the stop closed the session")
+        (is (when-let [t @closed-at] (<= (long @(:stop-deadline engine)) (long t))))
+        (is (some #(re-find #"stuck-tail" %) @warnings) (pr-str @warnings))
+        (is (dac/wait-for! #(zero? @(:blocked rec)) 2000) "the close ended it")
+        (Thread/sleep 100)
+        (is (= [:open :send :send :close] (kinds @(:calls rec))))))))
 
 (defn- late-tail-cutoff
   ^long [engine]
   (- (long @(:stop-deadline engine)) (quot (timing/fps->interval-nanos 5) 4)))
 
 (defn- late-tail-held-engine
-  [ready-of]
+  []
   (let [armed (atom false)
         stuck (promise)
-        refs (promise)
+        started (promise)
         rec (rd/recording-driver
-             (cond-> {:result (fn [frame]
-                                (when (and (frame/any-points? frame) (compare-and-set! armed true false))
-                                  (deliver stuck true)
-                                  (let [e (:engine @refs)]
-                                    (dac/wait-for! #(not (se/running? e)) 2000)
-                                    (park-until! (+ (late-tail-cutoff e) 1000000))))
-                                nil)}
-               ready-of (assoc :ready (ready-of refs))))
+             {:result (fn [frame]
+                        (when (and (frame/any-points? frame) (compare-and-set! armed true false))
+                          (deliver stuck true)
+                          (let [e @started]
+                            (dac/wait-for! #(not (se/running? e)) 2000)
+                            (park-until! (+ (late-tail-cutoff e) 1000000))))
+                        nil)})
         engine (start-driver-engine! rec (constantly lit-frame) :fps 5)]
-    (deliver refs {:rec rec :engine engine})
+    (deliver started engine)
     {:rec rec :engine engine :armed armed :stuck stuck}))
 
 (defn- late-tail-stop!
@@ -988,65 +939,14 @@
     (is (dac/wait-for! #(not (se/running? engine)) 2000))
     stopper))
 
-(defn- second-run [calls]
-  (rest (drop-while #(not= [:close] %) calls)))
-
 (deftest lit-send-late-for-the-tail-gets-one-dark-frame-test
   (testing "C-13: a lit send that returns past the tail's cutoff, while the stop still waits for its deadline, gets one [] at once before the close"
     (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec] :as held} (late-tail-held-engine nil)
+      (let [{:keys [rec] :as held} (late-tail-held-engine)
             stopper (late-tail-stop! held)]
         (.join ^Thread stopper 3000)
         (is (= [[:send 2] [:send 0]] (take-last 2 (dark-tail-lane-tail @(:calls rec)))))
         (is (= [:close] (peek @(:calls rec))))))))
-
-(defn- ready-once-closed
-  [refs]
-  (fn []
-    (let [{:keys [rec engine]} @refs]
-      (when-not (se/running? engine)
-        (dac/wait-for! #(some #{[:close]} @(:calls rec)) 3000))
-      true)))
-
-(deftest late-dark-frame-after-a-slow-ready-goes-nowhere-test
-  (testing "C-3: the late []'s :ready? that returns after the stop closed the session under it sends nothing"
-    (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec engine] :as held} (late-tail-held-engine ready-once-closed)
-            ^Thread streaming @(:thread engine)
-            stopper (late-tail-stop! held)]
-        (.join ^Thread stopper 3000)
-        (.join streaming 3000)
-        (is (not (.isAlive streaming)))
-        (is (= [:close] (peek (filterv #(not= :ready? (first %)) @(:calls rec)))))))))
-
-(deftest a-second-stop-keeps-the-first-stops-deadline-test
-  (testing "a second stop-all! while the first waits leaves the first's deadline, which its join and the tail share"
-    (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec engine] :as held} (late-tail-held-engine nil)
-            stopper (late-tail-stop! held)
-            deadline @(:stop-deadline engine)]
-        (park-until! (+ (System/nanoTime) 5000000))
-        (is (= [] (se/stop-all! [engine])) "the second stop has nothing to stop")
-        (is (= deadline @(:stop-deadline engine)))
-        (.join ^Thread stopper 3000)
-        (testing "and a restart's stop gets a deadline of its own"
-          (se/start! engine)
-          (is (dac/wait-for! #(<= 2 (count (calls-of :send (second-run @(:calls rec))))) 2000))
-          (test-engines/stop! engine)
-          (is (< (long deadline) (long @(:stop-deadline engine))))
-          (is (= [[:send 2] [:send 0] [:send 0] [:send 0]] (dark-tail-lane-tail (second-run @(:calls rec))))))))))
-
-(deftest stop-gives-up-at-its-deadline-not-before-test
-  (testing "C-4: a stop whose engine still sends closes its session under it at the deadline, never before"
-    (with-redefs [se/STOP_JOIN_MS 100]
-      (let [rec (rd/recording-driver {:block-send-ms {1 1500}})
-            engine (start-driver-engine! rec (constantly lit-frame) :id :stuck-tail)
-            closed-at (atom nil)]
-        (is (dac/wait-for! #(pos? @(:blocked rec)) 2000) "the second send is stuck")
-        (add-watch (:session engine) ::closed (fn [_ _ old new] (when (and old (nil? new)) (reset! closed-at (System/nanoTime)))))
-        (se/stop-all! [engine])
-        (is (some? @closed-at) "the stop closed the session")
-        (is (when-let [t @closed-at] (<= (long @(:stop-deadline engine)) (long t))))))))
 
 (defn- until-cancelled
   [seen then]

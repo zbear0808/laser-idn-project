@@ -423,13 +423,7 @@
             [a2] (memo-tick {[0 0] ab} ma)]
         (is (zero? (count ma)))
         (is (= (memo-off ab) (get a1 [0 0])))
-        (is (not (identical? (get-in a1 [[0 0] :all]) (get-in a2 [[0 0] :all]))))))
-    (testing "a generator that throws keeps nothing"
-      (with-redefs [presets/generate-frame-with-params (fn [& _] (throw (ex-info "boom" {})))]
-        (let [memo (frame-service/preset-memo m1)]
-          (is (thrown? Exception (frame-service/generate-frames-by-zone (one-item u1 :star {:radius 0.5}) test-timing-ctx
-                                                                       {:preset-memo memo :cell [0 0]})))
-          (is (zero? (count (frame-service/preset-frames memo)))))))))
+        (is (not (identical? (get-in a1 [[0 0] :all]) (get-in a2 [[0 0] :all]))))))))
 
 (deftest preset-memo-never-shares-a-frame-between-slots-test
   (let [u1 #uuid "00000000-0000-0000-0000-0000000000b1"

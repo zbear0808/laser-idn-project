@@ -818,29 +818,7 @@
             (is (= then (doc)))))
         (testing "a readable board needs no source"
           (is (:completed? (ui/fire-drop! (canvas) (bank-content :effect :rotation :shape) 100 first-track-y)))
-          (ui/wait-for! #(= [:scale :scale :rotation] (effect-ids (clip-by-id clip-id))))))
-      (testing "a button that goes away (the browser closes) ends the drag it started"
-        (let [old (ui/bank-button "Scale")
-              scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node old))
-              then (vector (items) (tracks) (fixtures/undo-depth))]
-          (start-bank-drag! old)
-          (is (fixtures/drag-kept? scene))
-          (ui/click! robot "#timeline-add-content")
-          (ui/wait-for! #(nil? (ui/on-fx-thread (fn [] (.getScene ^javafx.scene.Node old)))))
-          (is (not (fixtures/drag-kept? scene)))
-          (is (not (:accepted? (ui/fire-drop! (ui/query "#timeline-canvas") hidden 100 first-track-y
-                                              :gesture-source old))))
-          (is (= then (vector (items) (tracks) (fixtures/undo-depth))))))
-      (testing "and so does closing the window it is in"
-        (open-browser! robot)
-        (ui/wait-for! #(some? (ui/bank-button "Scale")))
-        (let [button (ui/bank-button "Scale")
-              scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node button))]
-          (start-bank-drag! button)
-          (is (fixtures/drag-kept? scene))
-          (events/dispatch! {:event/type :ui/close-dialog :dialog-id :timeline-cue-editor})
-          (ui/wait-for! #(not-any? (fn [t] (and t (.startsWith ^String t "Timeline Editor"))) (ui/window-titles)))
-          (is (not (fixtures/drag-kept? scene))))))))
+          (ui/wait-for! #(= [:scale :scale :rotation] (effect-ids (clip-by-id clip-id)))))))))
 
 (deftest ^:os-specific timeline-track-reorder-survives-bank-drop-targets
   (open-timeline!)

@@ -20,7 +20,7 @@ About 20 s on an Apple-silicon Mac: 1,473,880 distinct states (the runner's coun
 - **0**: every invariant holds, as recorded.
 - **1**: at least one breaks, and every result is as recorded: only the known findings. Today it is 0: FS1 to FS9 are fixed.
 - **3**: a result differs from its Recorded cell, or an invariant has no row. This is the one to read.
-- **2**: a tool error (a parse error, a TLC crash, a cut-off trace, an unknown sync commit, a bad jar).
+- **2**: a tool error (a parse error, a TLC crash, an unknown sync commit, a bad jar).
 
 ## Does my change touch the model?
 
@@ -81,7 +81,7 @@ clj -M:mac-arm -i .agents/skills/verify-safety-stage/replay.clj -m replay
 
 (use your platform's alias; about 4 s). At the sync commit it prints, for the fixed FS1, 0 lit points under the unknown-effect error; for FS2, that error, and the safety error for a zone with a `:foo` key, while nothing plays; for FS3, 2 lit points and `{:state :streaming}` once the chain is emptied, as when it's disabled. For the fixed FS4, `{:state :streaming}` once Calibrate stops after a bad brightness, once a show with an unreadable zone stops and the zone is fixed, and once a show with an unknown effect stops and its chain is emptied. For the fixed FS5, "zone failed" on every tick of a chase whose frame makes `apply-safety` throw, the ticks that compose nothing too, with one stack in the log, and `{:state :streaming}` once the show stops. For the fixed FS6, 0 lit points of a show and of the test pattern under "Its calibration failed, so it stays dark", for a readable chain and one that can't be read, and 2 lit points once the chain is emptied. For the fixed FS7, a brightest channel of 0.500 from the pattern at half power through a curve that lifts it. For the fixed FS8, 0 lit points of a show and of the test pattern under "Its calibration failed at Corner Pin, so it stays dark", and 2 once the pin is switched off. For the fixed FS9, 0 lit points for each of four saved calibrations of the wrong shape, an error while nothing plays too, and 2 lit points once it is `{:items []}`.
 
-Sync: `9f410456` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
+Sync: `5ab77649` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/multi_engine.clj`, `src/laser_show/animation/safety.clj` (normalize and apply-safety), `src/laser_show/idn/frame_rules.clj`,
   `src/laser_show/animation/effects.clj` (make-effect-stage and chain-run), `src/laser_show/animation/kernel.clj` and `src/laser_show/animation/kernel_run.clj` (what a run reads and sets), `src/laser_show/animation/frame.clj` (finite-at?, the zone's and the sanitizer's finite check), `src/laser_show/animation/test_pattern.clj`,

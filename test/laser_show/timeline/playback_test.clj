@@ -127,20 +127,13 @@
     (is (= pb (playback/apply-chase pb cues {:state :running :seconds 3605.0} 120.0 0)))
     (is (= pb (playback/apply-chase pb cues {:state :stopped :seconds nil} 120.0 0)))))
 
-(deftest intent-owner-and-source-version-test
+(deftest intent-owner-test
   (testing "who holds a cell, in the words the chase reports and their handler share"
     (is (= :none (playback/intent-owner nil)))
     (is (= [:run :r] (playback/intent-owner {:run :r :timeline? true :start-beat 0.0})))
     (is (= [:chase :k] (playback/intent-owner {:chasing? true :timeline? true :chase-id :k})))
     (is (= [:chase nil] (playback/intent-owner {:chasing? true :timeline? true})) "a marker with no episode")
-    (is (= [:other {:timeline? true}] (playback/intent-owner {:timeline? true})) "anything else isn't :none"))
-  (testing "a cue's version while it follows timecode"
-    (let [state (tg/placed {:chains {:cue-chains {[0 0] chasing-cue
-                                                  [1 0] (dissoc chasing-cue :timeline/chase)
-                                                  [2 0] chasing-cue}}
-                            :playback {:chase-sources {:next 8 :cells {(tg/ck 0 0) 7 (tg/ck 1 0) 6}}}})]
-      (is (= [7 nil 0 nil] (map #(playback/source-version state %) [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)]))
-          "its own; none for an ordinary cue or an empty cell; 0 for a follower no edit versioned"))))
+    (is (= [:other {:timeline? true}] (playback/intent-owner {:timeline? true})) "anything else isn't :none")))
 
 (deftest source-version-reads-show-keys-test
   (testing "a show's version, by its playback key"
@@ -263,7 +256,7 @@
   (let [r (random-uuid)
         preset {:editor-type :cue-chain :items [{:type :preset :preset-id :circle}]}
         timeline {:editor-type :timeline :items []}
-        state (tg/placed {:chains {:cue-chains {[0 0] preset [1 0] timeline [2 0] chasing-cue}}
+        state (tg/placed {:chains {:cue-chains {[0 0] preset [1 0] timeline} :shows {s1 chasing-cue}}
                           :playback {:pulses {:cue {:id 4}}}})]
     (testing "a cue starts as a new run, with a :cue pulse"
       (let [s (playback/start-cue state (tg/ck 0 0) {:run r :decay-beats 2 :hold? true})]
@@ -278,8 +271,8 @@
       (let [s (playback/start-cue (dissoc state :playback) (tg/ck 0 0))]
         (is (uuid? (get-in s [:playback :active-cues (tg/ck 0 0) :run])))
         (is (= 1 (get-in s [:playback :pulses :cue :id])))))
-    (testing "a cue that follows timecode isn't started: the timecode drives it"
-      (is (= state (playback/start-cue state (tg/ck 2 0) {:run r}))))))
+    (testing "a show that follows timecode isn't started: the timecode drives it"
+      (is (= state (playback/start-cue state [:show s1] {:run r}))))))
 
 (def ^:private pc-circle {:editor-type :cue-chain :items [{:type :preset :preset-id :circle}]})
 
@@ -299,15 +292,7 @@
     (testing "held cues in the column go too; one in another column comes back with a BLACKOUT start"
       (let [s (playback/press-cue (assoc-in (pc-world {b {:run :r2} x {:run :r9}}) [:playback :playing?] false)
                                   a {:run :r6 :resume? true})]
-        (is (= {x {:run :r9} a {:run :r6}} (get-in s [:playback :active-cues])))))
-    (testing "a chased column-mate is stopped for its episode"
-      (let [s (playback/press-cue (pc-world {c {:chasing? true :timeline? true :chase-id 4}}) a {:run :r10})]
-        (is (= {a {:run :r10}} (get-in s [:playback :active-cues])))
-        (is (= {c 4} (get-in s [:playback :chase-stopped])))))
-    (testing "a press on a cue that follows timecode starts nothing, so it lets go of nothing"
-      (let [state (assoc-in (pc-world {a {:run :r1}}) [:chains :cue-chains (tg/cid 2 2)]
-                            {:editor-type :timeline :items [] :timeline/chase :mtc :timeline/tc-start 0.0})]
-        (is (= state (playback/press-cue state c {:run :r3})))))))
+        (is (= {x {:run :r9} a {:run :r6}} (get-in s [:playback :active-cues])))))))
 
 (deftest press-cue-in-a-plain-column-is-start-cue-test
   (let [x (tg/ck 5 0) y (tg/ck 5 1) a (tg/ck 2 0)

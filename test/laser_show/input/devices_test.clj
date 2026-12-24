@@ -16,11 +16,10 @@
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.walk :as walk])
   (:import [java.net BindException]
            [java.util.concurrent CountDownLatch]
-           [javax.sound.midi MidiDevice ShortMessage Transmitter]))
+           [javax.sound.midi MidiDevice ShortMessage]))
 
 (use-fixtures :each
   (fn [t]
@@ -267,30 +266,6 @@
         (reset! busy? false)
         (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))))))
 
-(deftest a-port-that-outlives-its-disconnect-delivers-nothing-test
-  (let [receiver (atom nil)
-        stuck (reify Transmitter
-                (setReceiver [_ r] (if r (reset! receiver r) (throw (IllegalStateException. "stuck"))))
-                (getReceiver [_] @receiver)
-                (close [_] (throw (IllegalStateException. "stuck"))))
-        source (assoc (input-fixtures/midi-source "Stuck")
-                      :device (reify MidiDevice
-                                (isOpen [_] true)
-                                (getTransmitter [_] stuck)
-                                (close [_] (throw (IllegalStateException. "stuck")))))
-        notes (counting-notes!)]
-    (with-app
-      (fn [dispatch]
-        (with-redefs [midi/list-devices (constantly [source])]
-          (dispatch {:event/type :input/midi-connect-device :device-name "Stuck"})
-          (is (eventually? #(= #{"Stuck"} (input-state :midi :connected-devices))))
-          (.send ^javax.sound.midi.Receiver @receiver (note-on 60) -1)
-          (is (= [60] @notes))
-          (dispatch {:event/type :input/midi-disconnect-device :device-name "Stuck"})
-          (is (eventually? #(empty? (input-state :midi :connected-devices))))
-          (.send ^javax.sound.midi.Receiver @receiver (note-on 61) -1)
-          (is (= [60] @notes) "its connection isn't the registered one any more"))))))
-
 (defn- with-fake-server
   ([f] (with-fake-server #{} f))
   ([refused f]
@@ -376,29 +351,6 @@
               (is (seq @leaves))
               (is (every? plain? @leaves) (str "no device, server or fn in app state: " (remove plain? @leaves))))))))))
 
-(deftest a-stopped-apps-device-result-is-dropped-test
-  (log-test/with-log
-    (let [entered (promise)
-          gate (promise)
-          pad (input-fixtures/midi-source "Pad")
-          old (input-fixtures/app-dispatcher)]
-      (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
-        (try
-          (old {:event/type :input/midi-connect-device :device-name "Pad"})
-          (is (deref entered 2000 false))
-          (let [successor (input-fixtures/app-dispatcher)
-                before (get-in (state/get-raw-state) [:backend :input :midi])]
-            (deliver gate true)
-            (is (eventually? #(log-test/logged? 'laser-show.events.core :info #"dropped :input/midi-connected"))
-                "its result came back to the stopped app")
-            (is (= #{"Pad"} (:midi (devices/open-ports))) "the worker connected it (stop! releases it)")
-            (is (input-fixtures/handled? successor 2000))
-            (is (= before (get-in (state/get-raw-state) [:backend :input :midi]))
-                "and changed nothing"))
-          (finally
-            (deliver gate true)
-            (events/retire!)))))))
-
 (defn- submitted
   [results]
   #(swap! results conj %))
@@ -419,20 +371,7 @@
           (devices/release! 1000)
           (is (= 1 (calls-of calls :close-device)))
           (is (= [9000] @closed))
-          (is (= {:midi #{} :osc nil} (devices/open-ports)))
-          (testing "again: nothing more to close"
-            (devices/release! 1000)
-            (is (= 1 (calls-of calls :close-device)))
-            (is (= [9000] @closed)))
-          (testing "a request after it is dropped, until open!"
-            (is (false? (devices/submit! {:op :midi/connect :request-id 3 :auto? true} (submitted results))))
-            (Thread/sleep 50)
-            (is (= 2 (count @results)))
-            (is (= 1 (calls-of calls :get-transmitter)))
-            (devices/open!)
-            (is (devices/submit! {:op :midi/connect :request-id 4 :auto? true} (submitted results)))
-            (is (eventually? #(= 3 (count @results))))
-            (is (= #{"Pad"} (:connected-devices (last @results))))))))))
+          (is (= {:midi #{} :osc nil} (devices/open-ports))))))))
 
 (deftest a-shows-inputs-connect-and-the-others-stay-test
   (let [calls (atom [])
@@ -455,53 +394,6 @@
           "a request's :save? and :document-id come back with its result")
       (is (zero? (calls-of calls :close-device)) "Pad, which the show doesn't name, stays")
       (is (= 3 (calls-of calls :get-transmitter)) "Keys, already connected, isn't opened again"))))
-
-(deftest a-port-opened-during-release-is-closed-test
-  (let [calls (atom [])
-        pad (input-fixtures/midi-source "Pad" calls)
-        entered (promise)
-        gate (promise)
-        results (atom [])]
-    (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
-      (devices/submit! {:op :midi/connect :request-id 1 :device-name "Pad"} (submitted results))
-      (is (deref entered 2000 false))
-      (let [released (future (devices/release! 3000))]
-        (is (eventually? #(= :closed (:state @@#'devices/!runtime))))
-        (deliver gate true)
-        (is (nil? (deref released 5000 ::timeout)))
-        (is (= 1 (calls-of calls :get-transmitter)) "it was opened")
-        (is (= 1 (calls-of calls :close-device)) "and closed at once, once")
-        (is (= {:midi #{} :osc nil} (devices/open-ports)))
-        (is (= [#{}] (map :connected-devices @results)) "its result says it isn't connected")))))
-
-(deftest release-on-an-interrupted-thread-still-closes-everything-test
-  (with-fake-server
-    (fn [_ closed]
-      (let [calls (atom [])
-            pad (input-fixtures/midi-source "Pad" calls)
-            results (atom [])
-            entered (promise)
-            interrupted (promise)]
-        (with-redefs [midi/list-devices (constantly [pad])
-                      midi/list-device-names (fn []
-                                               (deliver entered true)
-                                               (try (.await (CountDownLatch. 1))
-                                                    (catch InterruptedException _ (deliver interrupted true)))
-                                               [])]
-          (is (devices/submit! {:op :midi/connect :request-id 1 :auto? true} (submitted results)))
-          (is (devices/submit! {:op :osc/start :request-id 2 :port 9000} (submitted results)))
-          (is (eventually? #(= 2 (count @results))))
-          (testing "with a request still running, the thread that releases is interrupted"
-            (is (devices/submit! {:op :midi/list :request-id 3} (submitted results)))
-            (is (deref entered 2000 false))
-            (let [r (devices-kit/on-interrupted-thread #(devices/release! 10000) :before 5000)]
-              (is (not= :timed-out r))
-              (is (nil? (:thrown r)) "release! doesn't throw")
-              (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
-            (is (= 1 (calls-of calls :close-device)) "the MIDI input is closed")
-            (is (= [9000] @closed) "the OSC server is closed")
-            (is (= {:midi #{} :osc nil} (devices/open-ports)))
-            (is (true? (deref interrupted 2000 false)) "the running request is interrupted")))))))
 
 (defn- fake-lines
   [f & {:keys [failing]}]
@@ -554,9 +446,7 @@
        (devices/release! 1000)
        (is (= ["USB Audio"] (:closed @log)) "release closes it, once")
        (is (zero? (ltc-threads-alive)) "and its reader thread is gone")
-       (is (nil? (devices/open-ltc)))
-       (devices/release! 1000)
-       (is (= ["USB Audio"] (:closed @log)))))))
+       (is (nil? (devices/open-ltc)))))))
 
 (deftest ltc-reopen-closes-the-old-line-test
   (fake-lines

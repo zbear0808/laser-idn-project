@@ -1,7 +1,7 @@
 # UX review 06: Controllers and input mapping
 **Status:** Review (2026-12-03)   **Last verified against:** 426648c2
 
-Paths are under `src/laser_show/` unless they start with `debug-output/`, `plans/`, `test/` or `README.md`. Screenshots are under `plans/2026-12-03-ux-review/screens/`.
+Paths are under `src/laser_show/` unless they start with `debug-output/`, `plans/`, `test/` or `README.md`. Screenshots are under `plans/2026-12-03-ux-review/screens/@3feab830`.
 
 ## 1. Summary
 

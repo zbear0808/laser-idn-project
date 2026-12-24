@@ -122,15 +122,12 @@
   (or (chases-mtc? cue) (chases-djlink? cue)))
 
 (defn playable-shows
-  "{(play-key id) show} of every show following MIDI timecode or the CDJs,
-   and the cues that follow, by cue key: what the show clock chases."
+  "{(play-key id) show} of every show following MIDI timecode or the CDJs:
+   what the show clock chases."
   [state]
-  (let [grid (reduce-kv (fn [acc id cue] (if (chases? cue) (assoc acc (grid/cue-key id) cue) acc))
-                        {}
-                        (get-in state (grid/chains-path :cues)))]
-    (reduce-kv (fn [acc id show] (if (chases? show) (assoc acc (play-key id) show) acc))
-               grid
-               (get-in state [:chains :shows]))))
+  (reduce-kv (fn [acc id show] (if (chases? show) (assoc acc (play-key id) show) acc))
+             {}
+             (get-in state [:chains :shows])))
 
 (def ^:private ^:const tc-eps
   1e-6)

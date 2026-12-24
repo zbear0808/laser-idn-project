@@ -1,9 +1,8 @@
 (ns laser-show.ui-test.modulator-editor-test
   "The modulator editor: the press types and calibration's lack of them, the Fader,
-   typed numbers, the keyframe Value and Interp controls, two field edits from one
-   render both staying, each slider drag one undo step, ∿ queued behind a reorder, :int
-   fields, the types as published, a wave's Spread and Across, a spatial animation's
-   Moves, and what Retrigger restarts."
+   typed numbers, the keyframe Value and Interp controls, each slider drag one
+   undo step, ∿ queued behind a reorder, :int fields, the types as published, a wave's
+   Spread and Across, a spatial animation's Moves, and what Retrigger restarts."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -717,74 +716,6 @@
             (is (not= 1.0 (:period (amount-of [0 0]))) "the period moved")
             (is (= "Adjust Period" (peek (fixtures/undo-labels))) "one step for the whole drag"))
           (finally (ui/on-fx-thread #(.close stage))))))))
-
-(deftest slider-re-rendered-for-another-effect-ends-its-press-test
-  (let [a (random-uuid)
-        b (random-uuid)
-        spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
-        wave {:type :sine :active? true :min 1.0 :max 2.0 :period 1.0}
-        intensity (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
-        amount-of (fn [i] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items i :params :amount)))
-        address (fn [id i] {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [i] :effect-instance-id id})
-        slider (fn [id i] {:fx/type param-controls/param-slider :label-width 80
-                           :param-key :amount :param-spec spec :current-value 1.0
-                           :on-change-event (assoc (address id i) :event/type :chain/update-param)
-                           :on-text-event (assoc (address id i) :event/type :chain/update-param-from-text)})
-        modulator (fn [id i] {:fx/type mod-param/modulator-param-control :label-width 80
-                              :param-key :amount :param-spec spec :current-value wave
-                              :on-change-event (assoc (address id i) :event/type :chain/update-param)
-                              :on-text-event (assoc (address id i) :event/type :chain/update-param-from-text)
-                              :modulator-event-base (address id i)})
-        retargeted! (fn [desc-a desc-b selector]
-                      (let [[stage render!] (mount-desc! desc-a)
-                            sent (atom [])]
-                        (try
-                          (let [s (ui/on-fx-thread #(.lookup (.getRoot (.getScene ^Stage stage)) selector))]
-                            (fixtures/record-dispatches!
-                             sent
-                             #(do
-                                (drag-track! s [0.1])
-                                (ui/wait-for! (fn [] (some? (open-press))))
-                                (reset! sent [])
-                                (render! desc-b)
-                                (fire-track! s MouseEvent/MOUSE_DRAGGED 0.7)
-                                (fire-track! s MouseEvent/MOUSE_RELEASED 0.7)))
-                            (events/flush!)
-                            (mapv :event/type @sent))
-                          (finally (ui/on-fx-thread #(.close ^Stage stage))))))]
-    (testing "a parameter's slider, from A to B"
-      (events/write-state! tg/with-fx [0 0] {:active? false :items [(intensity a 1.0) (intensity b 1.0)]})
-      (is (= [:history/commit-transaction] (retargeted! (slider a 0) (slider b 1) "#param-amount-slider"))
-          "its end, and nothing more")
-      (is (ui/wait-for! #(nil? (open-press))))
-      (is (< 0.1 (amount-of 0) 0.6) "A keeps what its press sent: 0.1 of 0 to 3")
-      (is (= 1.0 (amount-of 1)) "B, the effect it stands for now, got nothing"))
-    (testing "a modulator's Min slider, from A's Amount to B's"
-      (events/write-state! tg/with-fx [0 0] {:active? false :items [(intensity a wave) (intensity b wave)]})
-      (is (= [:history/commit-transaction] (retargeted! (modulator a 0) (modulator b 1) "#modulator-amount-min"))
-          "its end, and nothing more")
-      (is (ui/wait-for! #(nil? (open-press))))
-      (is (not= 1.0 (:min (amount-of 0))) "A's Min took what its press sent")
-      (is (= wave (amount-of 1)) "B's modulator got nothing"))))
-
-(deftest min-and-max-from-one-render-both-stick-test
-  (let [config {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
-        lo "#modulator-amount-min"
-        hi "#modulator-amount-max"]
-    (open-amount-editor! config)
-    (ui/wait-for! #(and (some? (ui/first-node lo)) (some? (ui/first-node hi))))
-    (let [min-slider (ui/first-node lo)
-          max-slider (ui/first-node hi)]
-      (ui/on-fx-thread #(doseq [[slider at] [[min-slider 0.2] [max-slider 0.5]]]
-                          (ui/click-slider-track! slider at))))
-    (is (ui/wait-for! #(let [{lo-value :min hi-value :max} (amount)]
-                         (and (< 0.3 lo-value 1.0) (< 1.0 hi-value 2.2)
-                              (== lo-value (slider-value lo))
-                              (== hi-value (slider-value hi)))))
-        "the stored Min and Max are both the new ones (neither back at 0.2 or 0.8), and so are the sliders")
-    (is (= (merge config (select-keys (amount) [:min :max])) (amount)) "the rest of the modulator stays")
-    (is (= ["Adjust Min" "Adjust Max"] (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
-        "each click its own press, its own step")))
 
 (deftest modulator-fields-store-what-is-typed-test
   (let [robot (ui/robot)

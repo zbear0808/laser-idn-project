@@ -553,7 +553,7 @@
 
 (defn- expected-blocked
   [s cell]
-  (#{:crowd :timecode} (library/unplayable s (tg/k cell) (get-in s (tg/cue-path s cell)) (edited-groups s))))
+  (#{:crowd} (library/unplayable s (tg/k cell) (get-in s (tg/cue-path s cell)) (edited-groups s))))
 
 (defn- expected-fx-blocked
   [s cell]
@@ -582,9 +582,7 @@
               ["the vibe allows the audience" true identity [[0 0]] [[0 0]] [true false false nil]]
               ["no step lights the balcony" true #(tg/update-cue-in % [0 0] [:target-steps] assoc :rows [:auto.laser/main] :steps [[:auto.laser/main] []])
                [[0 0]] [[0 0]] [false false false nil]]
-              ["a cue that reaches no crowd after it" false identity [[0 0] [1 0]] [[1 0]] [false false false :crowd]]
-              ["following MIDI timecode" true #(update-in % [:chains :cue-chains (tg/cid 0 0)] merge {:editor-type :timeline :timeline/chase :mtc})
-               [[0 0]] [] [false true true :timecode]]]]
+              ["a cue that reaches no crowd after it" false identity [[0 0] [1 0]] [[1 0]] [false false false :crowd]]]]
     (doseq [role [:hit :accent :flash]
             [label allow? edit cells playable shown] rows
             :when (or (not= :flash role) (= 1 (count cells)))
@@ -803,10 +801,6 @@
           (is (= (mapv :name (:hit (reactions/reactions s :groove))) perform) "Perform's, as the full state's")
           (is (= (reactions/reactions s :groove :own? true) edited) "the Vibes tab's, as the full state's"))))))
 
-(def ^:private chasing
-  {:editor-type :timeline :timeline/chase :mtc
-   :items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
-
 (defn- lint-rig
   []
   (assoc (vibe-starter/learned-all (vibe-state))
@@ -853,7 +847,6 @@
                             #(assoc-in % [:config :vibes :order] [:vibe-1 :vibe-2 :gone])
                             #(assoc-in % [:config :vibes :order] [:vibe-1 :vibe-2])
                             #(update-in % [:chains :cue-chains] dissoc (tg/cid 2 0))
-                            #(tg/with-cue % [2 0] chasing)
                             #(assoc % :virtual-projectors {:v1 {:name "Aud B" :parent-projector-id :p1 :zone-groups []
                                                                 :tags #{:crowd-scanning}}})
                             #(-> % (update-in [:virtual-projectors :v1] dissoc :tags) (assoc-in [:projectors :p1 :tags] #{:crowd-scanning}))
@@ -866,11 +859,10 @@
         (is (has? i [:error "Order and library disagree"]) "a repeat, a vibe left out, an id with no vibe"))
       (is (not (has? 4 [:error "Order and library disagree"])))
       (is (has? 5 [:error "Shapes: A3 can't be played (empty)"]))
-      (is (has? 6 [:error "Shapes: A3 can't be played (follows timecode)"]))
-      (doseq [i [7 8]]
+      (doseq [i [6 7]]
         (is (some #(re-find #"reaches the audience through All" (second %)) (rows i)) "the virtual projector, then its projector"))
-      (is (not-any? #(re-find #"reaches the audience" (second %)) (rows 9)))
-      (is (has? 10 [:warn "Two vibes are called Shapes"])))))
+      (is (not-any? #(re-find #"reaches the audience" (second %)) (rows 8)))
+      (is (has? 9 [:warn "Two vibes are called Shapes"])))))
 
 (deftest vibe-audience-groups-follow-the-order-test
   (let [s (-> base-state

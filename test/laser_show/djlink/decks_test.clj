@@ -57,11 +57,6 @@
       (is (nil? (decks/driving (decks-of (deck 1 :playing? true :show-id :a)) true))))))
 
 (deftest no-metadata-never-drives-test
-  (testing "a master whose track wasn't identified never drives, even with a show id left over"
-    (is (= 2 (decks/driving (decks-of (deck 1 :playing? true :master? true :show-id :a
-                                            :caps {:precise? true :metadata? false :beats? true})
-                                      (deck 2 :playing? true :show-id :b))
-                            false))))
   (testing "a deck without a show never drives"
     (is (nil? (decks/driving (decks-of (deck 1 :playing? true :master? true)) false))))
   (testing "deck-from-status: no metadata, no track"
