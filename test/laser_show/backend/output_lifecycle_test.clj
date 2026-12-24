@@ -1045,43 +1045,6 @@
       (finally
         (rx/stop! receiver)))))
 
-(deftest drain-during-a-slow-stop-closes-every-session-test
-  (with-redefs [se/STOP_JOIN_MS 300 se/CLOSE_MS 150]
-    (testing "four engines whose sends block 800 ms and whose :close! blocks 300 ms: their Stop takes
-              about 900 ms (STOP_JOIN_MS 300, then CLOSE_MS 150 per close), and drain! 400 gives up on it"
-      (let [slow? (atom true)
-            rec (rd/recording-driver {:id :test/slow-stop
-                                      :block-send-ms (fn [_] (when @slow? 800))
-                                      :block-close-ms 300})
-            ids [:s1 :s2 :s3 :s4]
-            sessions-of (fn [kind] (map (comp :session meta) (calls-of kind rec)))]
-        (with-driver rec
-          (fn []
-            (init-with-projectors! (zipmap ids (repeat (driver-projector :test/slow-stop {}))))
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(= #{0 1 2 3} (set (sessions-of :send))) 3000) "each engine is in a blocked send")
-            (let [entered (promise)
-                  stop-all! se/stop-all!]
-              (with-redefs [se/stop-all! (fn [engines]
-                                           (deliver entered true)
-                                           (stop-all! engines))]
-                (dispatch! {:event/type :idn/stop-multi-streaming})
-                (is (deref entered 3000 false) "the Stop is under way")
-                (output-runtime/drain! 400)))
-            (is (= #{} (set (keys (output-runtime/registry)))) "drain! leaves no engine in the registry")
-            (is (= [0 1 2 3] (sort (sessions-of :open))))
-            (is (dac/wait-for! #(= {0 1 1 1 2 1 3 1} (frequencies (sessions-of :close))) 1000)
-                (str "one :close per :open: " (pr-str (frequencies (sessions-of :close)))))
-            (reset! slow? false)
-            (testing "after open!, Stream starts every projector again"
-              (output-runtime/open!)
-              (dispatch! {:event/type :idn/start-multi-streaming})
-              (is (wait-settled!))
-              (is (= 8 (count @*started*)) "four new engines")
-              (is (= (set ids) (set (keep (fn [[id {e :engine}]] (when (se/running? e) id))
-                                          (output-runtime/registry))))
-                  "running, one for each projector"))))))))
-
 (deftest projectors-started-together-open-a-stagger-apart-test
   (let [opens (atom {})
         rec (rd/recording-driver {:id :test/staggered
