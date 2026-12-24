@@ -26,7 +26,8 @@ The calibrated grid's channels are each lowered to 0.5 where a finite value is a
 | Case | Before | After |
 |---|---|---|
 | A show, the chain throws | the uncalibrated picture inside its zone, `[:projector-effects id]` | `[]`, `[:projector-effects id]` |
-| The test pattern, the chain throws | the uncalibrated grid and the outline | `[]`, the outline too, as an unknown effect does |
+| The test pattern, a chain that can be read throws | the uncalibrated grid and the outline | `[]`, the outline too, as an unknown effect does |
+| The test pattern, a chain that can't be read | `[]`, as a safety error | `[]`, as the calibration's error |
 | One effect throws, or can't be built | that effect skipped, the others run, a warning | the same |
 | The chain works, and gives no point | the pattern's outline alone; a show, nothing | the same |
 | The chain works again on a later frame | drawn, the error cleared | the same |
@@ -47,7 +48,7 @@ The status is an error and its sentence says the laser stays dark. A show's fram
 
 ## For the reviewers: a safety golden changed
 
-`test/laser_show/animation/test_pattern_pin.edn` says its golden needs the owner's yes. I took the yes to D11 to cover it, since D11 can't be built without it. The integrator should confirm that.
+`test/laser_show/animation/test_pattern_pin.edn` says its golden needs the owner's yes. **That yes isn't given yet:** the integrator has asked the owner. I took the yes to D11 to cover it, since D11 can't be built without it. The fix round didn't touch the file.
 
 - 12 of 1,090 cases changed: `:curves-and-pin` at brightness 0.5, the values clamped to 0.5, and the double just under 0.5, each in two zones.
 - Checked by script against the old file: with the hold taken out, every case is as recorded. The 12 are exactly the cases that had a channel above 0.5. Each new frame is the old one with those channels at 0.5, with the same points in the same places.
@@ -97,9 +98,36 @@ A show's frame does one more `identical?`. The test pattern's grid is read once 
 - **Treating `nil` from the chain as the failure.** An add-on's effect can return nil without throwing, and the outline shows then, as before. So `run-chain` keeps its own marker.
 - **Clearing `[:calibration id]` ("X skipped") on a failure.** The status reads it only while nothing is an error, and the next chain that works settles it.
 
+## Fix round, after the four reviews
+
+None of the reviews (`review-wave3-cal-*.md`) found a fault in the light sent.
+
+| Commit | What | From |
+|---|---|---|
+| `6d61cf1a` | Items that aren't a list, and an effect that gives no Frame, are the calibration's error, not a safety error; both were dark already. `calibration-error` catches Throwable. A test of one unchanged chain that fails, works and fails again | cal-fail 2, 3, 5; cal-threads 7 |
+| `a72ca3dc` | The ceiling test asks for more than 8 tried cases a seed, not more than 20 in all. The default three seeds now need 24. The docstring rewrapped | cal-structure S2, N3 |
+| `a2d4e581` | `check-trailers` and AGENTS.md name the new safety code, with nine sandbox cases | cal-structure S1, N1 |
+| `8c1e8c47` | The model's `Cause`, `HeldToCeiling` and `ShowSafetyThrows`; its "Left out" list; the idle laser in the formal verification page | cal-threads 1 to 4; cal-fail 1; cal-structure N2 |
+| `69461201` | The model's sync commit | |
+
+- **The model's gaps, each shown both ways.** With `undrawn` not clearing `[:projector-effects id]`, the old model held; now P4c breaks in 9 steps (trace 4ea16768). With a sanitizer that keeps what the hold leaves, the old model broke only P1; now P5 breaks too, in 4 steps. Unbroken, all ten hold with one edit and with two. No Recorded cell moved.
+- **`Cause` goes further than the reviewer's fix:** it asks that the snapshot's stages ran for every cause, not only for a chain that fails.
+- **`check-trailers`:** six of the nine sandbox edits must warn, and all six failed on the old script. In a clone of this branch, taking out the hold, sending a failed chain uncalibrated (two ways) and a hold that lowers nothing each warn now.
+- **Red first for `6d61cf1a`:** 24 failures and an error. The unchanged-chain test was green before it: it pins what D12 already did.
+- **Seeds 5, 11, 30 and 33 pass alone.**
+- **Green at the end:** 128 tests in twelve namespaces, `check_trailers_test.sh`, kondo on `src test scripts`, the reflection check. The four `projector-frame*` rows allocate what they did. No timing was done.
+- **Not done:** `above-ceiling-at?` stepping by point (cal-structure N5), since it is correct and four reviewers have read it as it is; sharing two small test helpers (N4), which the review leaves for a third user.
+
 ## Known, and left as it is
 
 - A readable chain that throws is only found by drawing. An idle laser with one reads OK until something is drawn. A chain that can't be read, or has an unknown effect, reads as an error at once (`config-errors`).
 - A chain that throws on some frames only makes the laser dark on those frames, and logs each failure and recovery. The log did that before too.
 - An .ild export of a laser whose chain throws is dark now, as it is for an unknown effect. The export reports nothing on the card.
 - The ceiling is on a channel's value. A calibration that squeezes the pattern into a small spot still puts more light there, as before.
+- An error can outlive its fix, never the other way round:
+  - while a playing show composes nothing for that laser, until the show stops or reaches it (cal-fail 4);
+  - while E-STOP holds the dark latch, until it is released and a frame is drawn (cal-threads 5);
+  - on a laser that is off or stopped, until its next frame. A removed laser's key stays for the session: nothing shows it, but every laser's frames then do the slower error check. Forgetting it belongs in `output_runtime.clj`, which this lane doesn't own (cal-threads 6).
+- Exactly 0.5 goes out up to half a code above half on outputs that round: 128 of 255 at 8 bits, 32,768 of 65,535 at 16 bits. IDN truncates and stays under. It did so before, and moving the constant is the owner's (cal-light 1).
+- `config-errors` still catches only Exception around the zone's `normalize`. I know of no zone that throws anything else.
+- **Open with the owner, not built:** whether one failing calibration effect, or a damaged calibration record, should also send the laser dark (cal-fail A and B).
