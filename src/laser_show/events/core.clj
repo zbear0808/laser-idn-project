@@ -100,14 +100,6 @@
 (def ^:private ^ThreadLocal turn-type
   (ThreadLocal.))
 
-(defn- run-inline
-  [event dispatch]
-  (let [outer (.get turn-type)]
-    (try
-      (event-handler event dispatch)
-      (finally
-        (.set turn-type outer)))))
-
 (def ^:private not-written
   "state not written: init-state! has made another context since")
 
@@ -127,11 +119,11 @@
 
 (defn- effect-dispatch
   [event dispatch]
-  (run-inline event dispatch))
+  (event-handler event dispatch))
 
 (defn- effect-dispatch-n
   [events dispatch]
-  (run! #(run-inline % dispatch) events))
+  (run! #(event-handler % dispatch) events))
 
 (defn- failure-text
   [type]
@@ -166,25 +158,25 @@
   [{:keys [file-path files on-saved on-failed]} dispatch]
   (let [{:keys [saved? reason]} (persistent/write-project! file-path files)]
     (if saved?
-      (run-inline (cond-> {:event/type :project/mark-clean :file-path file-path}
-                    on-saved (assoc :then on-saved))
-                  dispatch)
+      (event-handler (cond-> {:event/type :project/mark-clean :file-path file-path}
+                       on-saved (assoc :then on-saved))
+                     dispatch)
       (when on-failed
-        (run-inline (assoc on-failed :file-path file-path :reason reason) dispatch)))))
+        (event-handler (assoc on-failed :file-path file-path :reason reason) dispatch)))))
 
 (defn- effect-load-project
   [{:keys [file-path on-loaded on-failed]} dispatch]
   (let [{:keys [files reason]} (persistent/open-project file-path)]
     (if files
-      (run-inline (assoc on-loaded :file-path file-path :contents files) dispatch)
+      (event-handler (assoc on-loaded :file-path file-path :contents files) dispatch)
       (when on-failed
-        (run-inline (assoc on-failed :file-path file-path :reason reason) dispatch)))))
+        (event-handler (assoc on-failed :file-path file-path :reason reason) dispatch)))))
 
 (defn- effect-load-example
   [{:keys [example on-loaded on-failed]} dispatch]
   (if-let [contents (examples/read-example example)]
-    (run-inline (assoc on-loaded :example example :contents contents) dispatch)
-    (run-inline (assoc on-failed :example example) dispatch)))
+    (event-handler (assoc on-loaded :example example :contents contents) dispatch)
+    (event-handler (assoc on-failed :example example) dispatch)))
 
 (defn- effect-remember-recent
   [{:keys [path file-path]} _dispatch]
@@ -193,7 +185,7 @@
 (defn- effect-settings-write
   [{:keys [path doc]} dispatch]
   (when-let [error (:error (settings-file/write! path doc))]
-    (run-inline {:event/type :settings/write-failed :path path :error error} dispatch)))
+    (event-handler {:event/type :settings/write-failed :path path :error error} dispatch)))
 
 (defn- effect-save-state-debug
   [{:keys [dir on-result]} dispatch]
@@ -323,17 +315,17 @@
 (defn- effect-show-clock-read
   [{:keys [on-read] :as request} dispatch]
   (when on-read
-    (run-inline (assoc on-read :clock (cond
-                                        (contains? request :chase-cell)
-                                        {:chase-id (show-time/chase-id (:chase-cell request))}
-                                        (:capture? request)
-                                        (assoc (recording-capture/capture-clock @show-time/!runtime)
-                                               :now-ms (System/currentTimeMillis))
-                                        :else
-                                        {:beats (show-time/global-beats)
-                                         :running? ((:running? show-time/frame-signal))
-                                         :now-ms (System/currentTimeMillis)}))
-                dispatch)))
+    (event-handler (assoc on-read :clock (cond
+                                           (contains? request :chase-cell)
+                                           {:chase-id (show-time/chase-id (:chase-cell request))}
+                                           (:capture? request)
+                                           (assoc (recording-capture/capture-clock @show-time/!runtime)
+                                                  :now-ms (System/currentTimeMillis))
+                                           :else
+                                           {:beats (show-time/global-beats)
+                                            :running? ((:running? show-time/frame-signal))
+                                            :now-ms (System/currentTimeMillis)}))
+                   dispatch)))
 
 (defn- effect-sync-learn
   [{:keys [arm] :as change} dispatch]

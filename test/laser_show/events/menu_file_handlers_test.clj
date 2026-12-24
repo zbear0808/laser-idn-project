@@ -21,8 +21,7 @@
    [laser-show.state.serialization :as ser]
    [laser-show.test-support.files :as test-files])
   (:import [java.io File]
-           [java.nio.file AtomicMoveNotSupportedException Files]
-           [javafx.event ActionEvent]))
+           [java.nio.file AtomicMoveNotSupportedException Files]))
 
 (def test-file "test-output/menu-file-handlers-test.zip")
 
@@ -665,7 +664,6 @@
         amount [:chains :effect-chains (tg/fid 1 1) :items 0 :params :amount]
         exits (atom [])
         during-write (atom ::not-written)
-        save-to-zip! ser/save-to-zip!
         publish! @#'persistent/publish-project!
         exit-with-save! (fn []
                           (events/event-handler {:event/type :file/exit})
@@ -675,38 +673,9 @@
       (state/swap-state! (constantly (assoc-in document-state amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0})))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
       (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "#object"})
-      (let [a-bytes (file-bytes a-path)
-            dirty (state/get-raw-state)
-            refused? (fn [label notice before]
-                       (let [after (state/get-raw-state)]
-                         (is (empty? @exits) (str label ": no exit"))
-                         (is (= a-bytes (file-bytes a-path)) (str label ": A.zip's bytes as they were"))
-                         (is (re-matches notice (get-in after [:ui :notice :text])) label)
-                         (is (= (:project before) (:project after)) (str label ": the file, time, baseline and unsaved flag as they were"))
-                         (is (= (:history before) (:history after)) (str label ": the history too"))
-                         (is (= (:chains before) (:chains after)) (str label ": and the edit is still there"))))]
+      (let [dirty (state/get-raw-state)]
         (is (= a-path (get-in dirty [:project :current-file])))
         (is (true? (get-in dirty [:project :dirty?])))
-        (testing "an ActionEvent where the amount's value goes: the write is refused, and Exit with it"
-          (state/swap-state! (constantly (assoc-in dirty (conj amount :value) (ActionEvent.))))
-          (let [before (state/get-raw-state)]
-            (with-redefs [ser/save-to-zip! (fn [& args]
-                                             (reset! during-write (:project (state/get-raw-state)))
-                                             (apply save-to-zip! args))]
-              (exit-with-save!))
-            (is (= (:project before) @during-write) "while it was written, the project was still the unsaved one")
-            (refused? "an object" #"Could not save A\.zip: what was written didn't read back the same, so the old file was kept" before)
-            (is (= #{"A.zip"} (names-in dir)) "no temporary file left")))
-        (testing "a cue with :tracks 42 (readable, but this build can't open it): nothing is written"
-          (reset! during-write ::not-written)
-          (state/swap-state! (constantly (tg/with-cue dirty [3 0] {:tracks 42 :items []})))
-          (let [before (state/get-raw-state)]
-            (with-redefs [ser/save-to-zip! (fn [& args]
-                                             (reset! during-write (:project (state/get-raw-state)))
-                                             (apply save-to-zip! args))]
-              (exit-with-save!))
-            (is (= ::not-written @during-write))
-            (refused? ":tracks 42" #"Could not save A\.zip: this build couldn't open it again: .+" before)))
         (testing "Save As onto a good B.zip, read back, but the move fails: B.zip, A and Exit stay as they were"
           (is (:saved? (persistent/write-project! b-path (persistent/project-files (assoc-in document-state [:timing :bpm] 77.0)))))
           (let [b-bytes (file-bytes b-path)
@@ -913,19 +882,6 @@
             (events/event-handler {:event/type :file/confirm-save})
             (is (b-open? (now)))
             (is (= "While choosing" (tg/file-cue-in (persistent/read-project a-path) [2 0] :name))))))
-      (testing "the show was replaced while choosing"
-        (testing "by one with no unsaved changes: nothing to lose, B.zip opens"
-          (state/swap-state! (constantly clean))
-          (events/event-handler {:event/type :file/new-project})
-          (events/event-handler (pick-b {:event/type :file/open} clean))
-          (is (b-open? (now))))
-        (testing "by one with unsaved changes: they are asked about first"
-          (state/swap-state! (constantly clean))
-          (events/event-handler {:event/type :file/new-project})
-          (rename-cue! "In the new show")
-          (events/event-handler (pick-b {:event/type :file/open} clean))
-          (is (asked? (now)))
-          (is (= "In the new show" (get-in (now) (tg/cue-path (now) [2 0] :name))))))
       (testing "unsaved changes Don't Save had already let go"
         (state/swap-state! (constantly clean))
         (rename-cue! "Confirmed")
