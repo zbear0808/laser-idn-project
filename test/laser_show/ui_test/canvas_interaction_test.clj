@@ -387,6 +387,7 @@
                   :draw-key [:a]
                   :value 0}
       (fn [_canvas _sent fire!]
+        (ui/wait-for! #(zero? (ci/running-pumps)))
         (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
         (fire! (mouse MouseEvent/MOUSE_DRAGGED 40.0 5.0))
         (pulse!)
