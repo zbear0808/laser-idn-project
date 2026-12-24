@@ -1,13 +1,15 @@
 # Rare-failure review: overview
 
-**Status:** Review (2026-12-23)   **Last verified against:** 5ee1aba6
+**Status:** In progress (2026-12-23)   **Last verified against:** 5ee1aba6
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-22-improvement-review/00-overview.md` (wave 4 edits some of the same files)
 
 ## Start here
 
 The owner asked which tests stage failures that need several things to go wrong at once. Eight reviewers judged the tree with the `rare-failure-audit` skill (`01-` to `08-`), and six fresh ones tried to refute every cut (`verify-1-` to `verify-6-`), many by breaking the guard in a scratch copy. **Where an area report and its verify report differ, the verify report wins.** Nothing has been deleted.
 
-Next is the owner's answers to § 4. The cuts land after improvement-review wave 4, which changes 39 test files, among them `show_time_test`, `show_clock_test`, `timing_handlers_test`, `projector_handlers_test`, `output_lifecycle_test` and `link_test`: recheck those rows on the merged tree first.
+**The owner answered on 2026-12-23: "All star".** So D1 A, D2 A, D3 A, D4 A, D5 B (keep), D6 A, D7 B (rows go, src checks stay), D8 A, D9 B (not now).
+
+Next is the build: six lanes from this branch, which has wave 4 merged in (§ 5 and `brief-build.md`). Nothing lands while master's Windows UI job is red (`a-dropped-entry-aborts-its-press-test`; its fix is on `improvement-review/drag-abort`).
 
 ## 1. What survives
 
@@ -83,3 +85,18 @@ About 210 of 4,900 tests change. The time saved is under 30 s of summed CI test 
 - B ★ Not now: every line needs the model and the walk rerun, for little gain.
 
 Reply all ★, or name the ids you'd change. The bug in § 3 gets fixed either way.
+
+## 5. Lanes
+
+Split by the files each owns. Base: `rare-failure-review/review`, which is also the integration branch.
+
+| Lane | Branch | Builds | Owns |
+|---|---|---|---|
+| engine | `rare-failure-review/engine` | 01 | `test/…/backend/`, `src/…/backend/`, `verify-output-lifecycle/` |
+| devices | `rare-failure-review/devices` | 02 (not F2, F11, F12), 08 (not finding 2) | tests of `input/`, `output/`, `idn/`, `dmx/`, `common/`, `profiling/`, `djlink/`, the ones at the top of `test/laser_show/`, `scripts/`; their src; `app.clj` |
+| events | `rare-failure-review/events` | 03, 05 F1, F7, F10's rig part, the § 3 bug | `events/` tests of `core`, `menu_*`, `effects/`, `rig_autosave`, `ilda`, `open_recent`, `show_lock`, `list`; `state/rig_store_test`, `recovery_store_test`; src `events/core.clj`, `effects/`, `helpers.clj`, `show_lock.clj`, `handlers/menu.clj`, `handlers/chain/`, `handlers/history.clj`, `state/rig_store.clj`, `recovery_store.clj` |
+| domain | `rare-failure-review/domain` | 04 (not F10, F11) | every other `events/` test but the two the render lane owns; `test/…/vibes/refs_test.clj`; src `vibes/refs.clj`, and `events/handlers/` files no other lane owns |
+| render | `rare-failure-review/render` | 06, 04 F11 (rows only), 05 F2 to F6, F8, F10's other parts | `services/`, `animation/`, `routing/`, `vibes/` (not `refs`), `timeline/`, `rekordbox/`, `subs/` tests; `state/` tests but the two above; `timing_handlers_test`, `one_at_a_time_test`; their src, `state/persistent.clj`, `serialization.clj`, `handlers/grid.clj`, `handlers/timeline.clj`, `handlers/timing.clj` |
+| ui | `rare-failure-review/ui` | 07 | `ui_test/`, `views/` tests and src |
+
+05 F9 is D5: not built.
