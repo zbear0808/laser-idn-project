@@ -95,16 +95,10 @@
         (update-problem-cell gone)
         (update-held :trigger-effect gone))))
 
-(defn- restored
-  [cells sources]
-  (let [takers (reduce-kv (fn [m to from] (update m from (fnil conj []) to)) {} sources)
-        cells' (into [] (comp (mapcat #(sort (get takers %))) (distinct)) cells)]
-    (if (= cells cells') cells cells')))
-
-(defn- restored-cell
-  [sources cell]
-  (let [takers (sort (keep (fn [[to from]] (when (= from cell) to)) sources))]
-    (if (some #{cell} takers) cell (first takers))))
+(defn- only [cells kept]
+  (if (every? #(contains? kept %) cells)
+    cells
+    (filterv #(contains? kept %) cells)))
 
 (defn fx-owners
   "Who owns the effect cells that are on, kept with each undo step for
@@ -147,19 +141,19 @@
       (assoc-in [:chains :effect-chains (nth cell 1) :active?] false))))
 
 (defn restore-fx
-  "state after a restore (Undo, Redo, an abort) put effect cells back: each
-   switch keeps its owner through sources, a replaced cell's from owners; a
-   cell whose content is gone is let go of."
-  ([state sources] (restore-fx state sources #{} nil))
-  ([state sources replaced owners]
+  "state after a restore (Undo, Redo, an abort) put effect cells back: what
+   owns a switch lets go of a cell whose key isn't in kept (a set, or a map by
+   its keys), and a replaced cell goes back to its owner in owners."
+  ([state kept] (restore-fx state kept #{} nil))
+  ([state kept replaced owners]
    (let [state (-> state
                    (update-runtime (fn [rt]
                                      (-> rt
-                                         (update-some [:fx-on] restored sources)
-                                         (update-some [:voices :flash :fx] restored sources)
-                                         (update-some [:voices :flash :fx-on] restored sources))))
-                   (update-problem-cell #(restored-cell sources %))
-                   (update-held :trigger-effect #(restored-cell sources %)))]
+                                         (update-some [:fx-on] only kept)
+                                         (update-some [:voices :flash :fx] only kept)
+                                         (update-some [:voices :flash :fx-on] only kept))))
+                   (update-problem-cell #(when (contains? kept %) %))
+                   (update-held :trigger-effect #(when (contains? kept %) %)))]
      (reduce #(give-back %1 %2 owners) state (sort replaced)))))
 
 (defn remove-trigger-targets
