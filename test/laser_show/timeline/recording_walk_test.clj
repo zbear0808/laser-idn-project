@@ -662,6 +662,10 @@
       (is (nil? (replay 1 steps))
           (str pass ": 233 ms back at the 120 BPM that played, not at the 138.5 the second tap has just set")))))
 
+(deftest a-press-in-a-pass-under-a-sixteenth-is-in-its-take-test
+  (is (nil? (replay 52 [[:toggle-play] [:tap] [:tick 29] [:tick 25] [:tap] [:record] [:tick 1] [:press :flash :input 13] [:tick 2]]))
+      "a FLASH in a pass of 51 ms at 66.7 BPM, 0.057 beats"))
+
 (deftest recording-walk-test
   (let [written (atom 0) automated (atom 0) verified (atom 0) captured (atom 0) same-beat (atom 0) paused (atom 0) opens (atom 0) punched (atom 0)]
   (doseq [seed seeds]
