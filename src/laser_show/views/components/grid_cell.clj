@@ -277,15 +277,15 @@
         paste-off? (not (fx/sub-ctx context subs/can-paste? :cue-chain))
         base-menu-items (if has-content?
                           [{:fx/type :menu-item
+                            :text "Edit Cue..."
+                            :on-action (assoc open-editor-event :col col :row row)}
+                           {:fx/type :menu-item
                             :text (str "Copy Cue (" (shortcuts/shortcut-text :c) ")")
                             :on-action {:event/type :grid/copy-cell :col col :row row}}
                            {:fx/type :menu-item
                             :text (str "Paste Cue (" (shortcuts/shortcut-text :v) ")")
                             :disable paste-off?
                             :on-action {:event/type :grid/paste-cell :col col :row row}}
-                           {:fx/type :menu-item
-                            :text "Edit Cue..."
-                            :on-action (assoc open-editor-event :col col :row row)}
                            {:fx/type :menu-item
                             :id "export-ild-menu-item"
                             :text "Export .ild…"
@@ -399,15 +399,15 @@
                       :learning? learning?}
         context-menu-items (into (filterv some?
                                           [{:fx/type :menu-item
+                                            :text "Edit Effect Chain..."
+                                            :on-action {:event/type :effect-chain/open-editor :col col :row row}}
+                                           {:fx/type :menu-item
                                             :text (str "Copy Effects (" (shortcuts/shortcut-text :c) ")")
                                             :on-action {:event/type :effects/copy-cell :col col :row row}}
                                            {:fx/type :menu-item
                                             :text (str "Paste Effects (" (shortcuts/shortcut-text :v) ")")
                                             :disable (not (fx/sub-ctx context subs/can-paste? :effects-cell))
                                             :on-action {:event/type :effects/paste-cell :col col :row row}}
-                                           {:fx/type :menu-item
-                                            :text "Edit Effect Chain..."
-                                            :on-action {:event/type :effect-chain/open-editor :col col :row row}}
                                            (when has-content?
                                              {:fx/type :menu-item
                                               :id "save-effects-to-project-menu-item"
