@@ -253,6 +253,19 @@
     (is (= [:idn :lsps] (mapv :id (fx/sub-ctx (context (with-drivers base-state)) projector-subs/add-manual-types))) "IDN first")
     (is (= {:driver :idn :can-add? false} (form {:open? true})))
     (is (= {:driver :idn :can-add? true} (form {:open? true :host "10.0.0.5"})))
+    (testing "an IDN host more than one laser takes: Add is off, and the form says why"
+      (let [refused {:driver :idn :can-add? false
+                     :host-error "10.0.0.255 is a broadcast address: more than one laser can take what is sent there. Enter the laser's own address."}
+            lan [{:name "en0" :up? true :loopback? false :networks [{:address "10.0.0.176" :prefix 24}]}]
+            form-on (fn [rig-ui host]
+                      (fx/sub-ctx (context (-> (with-drivers base-state)
+                                               (assoc :rig-ui rig-ui)
+                                               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :host host})))
+                                  projector-subs/add-manual-form))]
+        (is (= refused (form-on {:last-scan {:at-ms 1 :networks lan}} "10.0.0.255")))
+        (is (= {:driver :idn :can-add? true} (form-on {:last-scan {:at-ms 1 :networks lan}} "10.0.0.25")))
+        (is (= {:driver :idn :can-add? true} (form-on {} "10.0.0.255")) "no interface list read: the driver decides")
+        (is (= [false true] ((juxt :can-add? (comp some? :host-error)) (form-on {} "239.0.0.1"))))))
     (let [{:keys [can-add? errors config fields]} (form {:open? true :driver :lsps})]
       (is (false? can-add?))
       (is (= {:host "Host is required"} errors))

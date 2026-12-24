@@ -337,7 +337,7 @@
         (is (= {:text text :level :warning} (dissoc notice :id)))
         (is (= {:event {:event/type :ui/clear-notice :id id} :delay-ms 6000} (:dispatch-later result)))
         (is (not (contains? result :projectors/check)))))
-    (testing (str host " in Add Manual: nothing is added and the form stays open, as typed")
+    (testing (str host " in Add Manual: nothing is added and the form, which says why, stays open as typed")
       (let [form {:open? true :host host :port "7255"}
             state (-> sample-state
                       (assoc-in [:rig-ui :last-scan] {:at-ms 1 :networks [wired-network]})
@@ -347,7 +347,7 @@
                 :let [result (projector-handlers/handle (assoc event :state state))]]
           (is (= (:projectors sample-state) (get-in result [:state :projectors])))
           (is (= form (get-in result [:state :ui :dialogs :add-projector-manual])))
-          (is (= text (get-in result [:state :ui :notice :text])))
+          (is (nil? (get-in result [:state :ui :notice])))
           (is (not (contains? result :projectors/check))))))))
 
 (deftest a-directed-broadcast-is-known-from-the-newest-interface-list-test
@@ -2091,6 +2091,26 @@
     (is (nil? (get-in (result (assoc-in s0 [:backend :streaming :running?] false) :a :ca {:state :silent :address "10.0.0.5"})
                       [:state :ui :notice]))
         "nor once Stream is off again")))
+
+(deftest stream-on-notice-says-a-refused-host-is-dark-test
+  (let [s0 (-> sample-state (fl-with-idn :a "10.0.0.255") (fl-with-idn :b "239.0.0.1") (fl-with-idn :c "10.0.0.6")
+               (assoc-in [:projectors :a :name] "Truss") (assoc-in [:projectors :b :name] "Balcony")
+               (assoc-in [:projectors :c :name] "Rear")
+               (fl-checking :a :ca :batch1) (fl-checking :b :cb :batch1) (fl-checking :c :cc :batch1)
+               (assoc-in [:backend :streaming :running?] true))
+        silent (fn [state [id check-id address]]
+                 (:state (fl-handle {:event/type :projectors/check-result :projector-id id :check-id check-id
+                                     :reach {:state :silent :address address} :networks [wired-network] :state state})))
+        said (fn [& results] (get-in (reduce silent s0 results) [:ui :notice :text]))
+        a [:a :ca "10.0.0.255"]
+        b [:b :cb "239.0.0.1"]
+        c [:c :cc "10.0.0.6"]
+        a-dark "Truss is dark: 10.0.0.255 is a broadcast address, not one laser's. Set its own address on its card."
+        c-silent "Rear (10.0.0.5) didn't answer at Stream on. It may not get the show: check its cable, or a firewall."]
+    (is (= a-dark (said a)))
+    (is (= "2 lasers are dark: Truss, Balcony. Their hosts are broadcast or multicast addresses. Set each one's own address on its card."
+           (said a b)))
+    (is (= (str a-dark " " c-silent) (said a c) (said c a)) "each laser once, whichever result came first")))
 
 (def ^:private first-light-state
   (-> base-state
