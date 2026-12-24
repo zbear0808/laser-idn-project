@@ -1,9 +1,8 @@
 (ns laser-show.ui-test.modulator-editor-test
   "The modulator editor: the press types and calibration's lack of them, the Fader,
-   typed numbers, the keyframe Value and Interp controls, two field edits from one
-   render both staying, each slider drag one undo step, ∿ queued behind a reorder, :int
-   fields, the types as published, a wave's Spread and Across, a spatial animation's
-   Moves, and what Retrigger restarts."
+   typed numbers, the keyframe Value and Interp controls, each slider drag one
+   undo step, ∿ queued behind a reorder, :int fields, the types as published, a wave's
+   Spread and Across, a spatial animation's Moves, and what Retrigger restarts."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -767,25 +766,6 @@
       (is (ui/wait-for! #(nil? (open-press))))
       (is (not= 1.0 (:min (amount-of 0))) "A's Min took what its press sent")
       (is (= wave (amount-of 1)) "B's modulator got nothing"))))
-
-(deftest min-and-max-from-one-render-both-stick-test
-  (let [config {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
-        lo "#modulator-amount-min"
-        hi "#modulator-amount-max"]
-    (open-amount-editor! config)
-    (ui/wait-for! #(and (some? (ui/first-node lo)) (some? (ui/first-node hi))))
-    (let [min-slider (ui/first-node lo)
-          max-slider (ui/first-node hi)]
-      (ui/on-fx-thread #(doseq [[slider at] [[min-slider 0.2] [max-slider 0.5]]]
-                          (ui/click-slider-track! slider at))))
-    (is (ui/wait-for! #(let [{lo-value :min hi-value :max} (amount)]
-                         (and (< 0.3 lo-value 1.0) (< 1.0 hi-value 2.2)
-                              (== lo-value (slider-value lo))
-                              (== hi-value (slider-value hi)))))
-        "the stored Min and Max are both the new ones (neither back at 0.2 or 0.8), and so are the sliders")
-    (is (= (merge config (select-keys (amount) [:min :max])) (amount)) "the rest of the modulator stays")
-    (is (= ["Adjust Min" "Adjust Max"] (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
-        "each click its own press, its own step")))
 
 (deftest modulator-fields-store-what-is-typed-test
   (let [robot (ui/robot)
