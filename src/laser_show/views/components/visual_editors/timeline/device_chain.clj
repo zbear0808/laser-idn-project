@@ -27,7 +27,7 @@
 
 (defn- card-button [{:keys [id icon tooltip disable on-action]}]
   (cond-> {:fx/type :button
-           :style-class ["button" "tl-icon-button"]
+           :style-class ["button" "quiet"]
            :focus-traversable false
            :graphic {:fx/type fa/icon :name icon :size 10}
            :tooltip {:fx/type :tooltip :text tooltip}
@@ -127,7 +127,7 @@
          :effect-def effect-def
          :effect-ui effect-ui}
         {:fx/type :label
-         :style-class "tl-field-label"
+         :style-class "field-label"
          :wrap-text true
          :text (if group?
                  "An effect group from a converted cue. Edit it in the Cue Chain Editor."
@@ -174,7 +174,7 @@
         fx-list (vec (:effects entity))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"
-                         :style-class "tl-hint"
+                         :style-class "hint"
                          :wrap-text true
                          :text text})]
     {:fx/type :v-box
@@ -196,7 +196,7 @@
                             (.consume e))))
      :children
      [{:fx/type :label
-       :style-class "tl-inspector-title"
+       :style-class "section-title"
        :text (if (#{:clip :track} kind)
                (str "EFFECTS · " (inspector/target-name target))
                "EFFECTS")}
@@ -216,7 +216,7 @@
          :v-box/vgrow :always
          :fit-to-height true
          :vbar-policy :never
-         :style "-fx-background: #121212; -fx-background-color: #121212;"
+         :style-class ["scroll-pane" "scroll-pane-base"]
          :content {:fx/type :h-box
                    :id "timeline-device-cards"
                    :spacing 6

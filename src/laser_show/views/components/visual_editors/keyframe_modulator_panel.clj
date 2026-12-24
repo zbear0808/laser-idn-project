@@ -126,7 +126,7 @@
                         [(when titles?
                            {:fx/type :label
                             :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
-                            :style-class "header-section"})
+                            :style-class "section-title"})
                          {:fx/type :region :h-box/hgrow :always}
                          (if spatial?
                            (when-not titles?

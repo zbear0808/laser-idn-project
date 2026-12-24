@@ -94,14 +94,14 @@
                    :id "quantize-close"
                    :text "Close"
                    :cancel-button true
-                   :style-class ["button-secondary"]
+                   :style-class ["button"]
                    :on-action {:event/type :ui/close-dialog :dialog-id :quantize-settings}}
                   {:fx/type :button
                    :id "quantize-apply"
                    :text "Quantize"
                    :default-button true
                    :disable nothing-to-do?
-                   :style-class ["button-primary"]
+                   :style-class ["button" "primary"]
                    :on-action {:event/type :timeline/apply-quantize-settings}}]}]}))
 
 (defn quantize-settings-dialog

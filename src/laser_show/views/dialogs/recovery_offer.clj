@@ -46,7 +46,7 @@
       {:fx/type :label
        :text "Restore opens the copy with its changes unsaved. Don't restore keeps it in the recovery folder."
        :wrap-text true
-       :style-class "label-hint"}
+       :style-class "hint"}
       {:fx/type :h-box
        :alignment :center-right
        :spacing 8
@@ -55,13 +55,13 @@
          :id "recovery-offer-decline"
          :text "Don't restore"
          :cancel-button true
-         :style-class ["button-secondary"]
+         :style-class ["button"]
          :on-action {:event/type :recovery/decline}}
         {:fx/type :button
          :id "recovery-offer-restore"
          :text "Restore"
          :default-button true
-         :style-class ["button-primary"]
+         :style-class ["button" "primary"]
          :on-action {:event/type :recovery/restore}}]}]}))
 
 (defn recovery-offer-dialog

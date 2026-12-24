@@ -76,8 +76,8 @@
   "A text field that applies what was typed on Enter or on focus loss: (on-commit typed)
    is the event, or nil to reject it and show :text again, as a refused event does too.
    ⌘Z / ⇧⌘Z are the app's Undo and Redo."
-  [{:keys [id text on-commit pref-width disable style-class style prompt-text]
-    :or {style-class ["text-field-dark"]}}]
+  [{:keys [id text on-commit pref-width min-width disable style-class prompt-text]
+    :or {style-class ["text-input" "text-field"]}}]
   (let [commit! (fn [^TextField field]
                   (let [typed (.getText field)
                         step (commit text typed on-commit)]
@@ -104,5 +104,5 @@
                     :user-data {:commit! commit! :text text}
                     :on-action (fn [^javafx.event.ActionEvent e]
                                  (commit! (.getSource e)))}
-             style (assoc :style style)
+             min-width (assoc :min-width min-width)
              prompt-text (assoc :prompt-text prompt-text))}))
