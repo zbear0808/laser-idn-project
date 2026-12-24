@@ -5,6 +5,8 @@
 
 Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list: the owner said yes (Q1, 2026-12-04), as a refactor with its pin first and a `Safety-reviewed:` trailer. Phase 4 is the encode-garbage plan, as written. Phase 6 (primitive points, then frames), phase 7 (a GC probe) and phase 8 (the preview's drawing) are Future.
 
+**Deleted once finished (2026-12-24):** `bench/README.md`, `bench/live-app/framegen-table.md`, `bench/real-shows/report.md`. Read one with `git show 3feab830:plans/2026-12-04-frame-copying/<file>`.
+
 ## Start here
 
 The owner asked (2026-12-04): reduce copying our vectors, then see what tightening, a known length or anything else buys. What we found, in short:

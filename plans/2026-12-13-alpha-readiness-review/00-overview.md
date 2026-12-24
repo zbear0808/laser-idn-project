@@ -14,6 +14,8 @@ The owner asked what limits a first public alpha. Seven read-only reviewers each
 | 06 | Packaging / release | 6 | 5 | 2 |
 | 07 | Laser safety / reliability | 4 | 6 | 1 |
 
+**Deleted once finished (2026-12-24):** `brief-plans.md`, `brief-wave1.md`, `brief-wave2.md`, `brief-wave3.md`, `brief.md`. Read one with `git show 3feab830:plans/2026-12-13-alpha-readiness-review/<file>`.
+
 ## The answer
 
 The engine is not what holds the alpha back: per-tick loops catch errors, saves are atomic, the safety zone is the last stage and failures go dark. Five things around it do:

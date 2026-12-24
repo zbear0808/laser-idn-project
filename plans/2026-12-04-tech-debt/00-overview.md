@@ -5,6 +5,8 @@
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `.clj-kondo/` or `.github/`.
 
+**Deleted once finished (2026-12-24):** `01-theme-tokens.md`, `brief-status.md`, `brief-wave.md`, `review-wave-events.md`, `review-wave-quality.md`, `review-wave-tests.md`, `status-a.md`, `status-b.md`, `status-c.md`, `status-d.md`, `status-e.md`, `status-f.md`, `status-g.md`. Read one with `git show 3feab830:plans/2026-12-04-tech-debt/<file>`.
+
 ## Status at `e842569c` (2026-12-09)
 
 Seven read-only reviewers checked every phase against `origin/master` `e842569c`, 1,039 commits after these plans were written (brief: `brief-status.md`; reports: `status-a.md`…`status-g.md`, each with current file:lines and the edits a refresh would make). No plan here was built as a plan. Consolidation waves 1–3, repo-deslop, the comment strip and performance-recording built parts of them without updating them. **Every plan's citations have drifted:** refresh a plan from its status report before you build it.
@@ -209,7 +211,7 @@ Seven read-only reviewers checked every phase against `origin/master` `e842569c`
 
 | # | Plan | Tier (why) | Size | Phases, in order | Builds review items | Depends on |
 |---|---|---|---|---|---|---|
-| 01 | [Colours through the theme](01-theme-tokens.md) | 1 (new gate rules, and visible moves for you to pick) | L, 8 small branches | P1 tour, gate gaps, timeline and canvas tokens, reload order · P2 dead classes · P3 CSS modules · P4 views · P5 safety editor, preview, step grid · P6 visual editors · P7 status accessor (visible) · P8 greys and fallbacks (visible), baseline deleted | 3.8 (01 MR1 steps 2–3) | none |
+| 01 | Colours through the theme (`plans/2026-12-04-tech-debt/01-theme-tokens.md@3feab830`) | 1 (new gate rules, and visible moves for you to pick) | L, 8 small branches | P1 tour, gate gaps, timeline and canvas tokens, reload order · P2 dead classes · P3 CSS modules · P4 views · P5 safety editor, preview, step grid · P6 visual editors · P7 status accessor (visible) · P8 greys and fallbacks (visible), baseline deleted | 3.8 (01 MR1 steps 2–3) | none |
 | 02 | [Pure handlers](02-pure-handlers.md) | 1 (no saved format changes) | M, 7 branches | P1 time · P2 ids · P3 the machine (chooser, debug effects) · P4 the pure code's ids · P5 logs · P6 the ban · P7a–c files others are changing | 02 Q7; 06 Q6 step 1 | P7 only: performance-recording Q1, T1, Q2; cdj-follow-gaps G1; tech-debt/10 |
 | 03 | [The input mapper leaves the handlers](03-input-mapper.md) | 1 | M | P1 pin, pure `map-input`, `input.mapper`, one dispatch · P2 unbound inputs cost nothing · P3 router tidy | 3.1 (05 QW4); 05 QW6 steps 1–3, 6 | none |
 | 04 | [Effects out of `events/core.clj`](04-effects-namespaces.md) | 1 | M, 6 branches | 1 one scheduler · 2 one async helper · 3 desktop effects · 4 file effects · 5 runtime effects · 6 follow-ups run last | 2.7 (02 M7, M2) | none |
