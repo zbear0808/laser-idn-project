@@ -6,8 +6,8 @@ name: Commit trailers
 # merge that brings it in, or the job fails; one that changes the safety stage
 # without a Safety-reviewed: trailer gets a warning (scripts/check-trailers).
 # Agents write trailers too: this shows such a change, it can't stop one. The
-# docs job runs the docs test here too: build-and-test ignores docs-only
-# pushes. scripts/ci-failures <sha> reads this run beside build-and-test's.
+# docs job runs the docs test and checks the skills' Clojure code here too:
+# build-and-test ignores a push that changes only docs or .agents/. scripts/ci-failures <sha> reads this run beside build-and-test's.
 on:
   push:
     branches: [ master ]
@@ -74,6 +74,11 @@ jobs:
           ${{ runner.os }}-clojure-docs-
 
     # It loads the namespaces the docs name, and cljfx starts JavaFX as it
-    # loads: headless, as in build-and-test
-    - name: Docs test
-      run: clojure -M:linux:test:test-ui-headless -n laser-show.docs-test
+    # loads: headless, as in build-and-test. With it, what reads .agents/:
+    # the comment rule, and whether the verify skills' replays still load.
+    - name: Docs, comments and replays tests
+      run: clojure -M:linux:test:test-ui-headless -n laser-show.docs-test -n laser-show.comments-test -n laser-show.replays-test
+
+    - name: Lint .agents/ (clj-kondo)
+      if: ${{ !cancelled() }}
+      run: clojure -M:kondo --lint .agents/skills --parallel --fail-level warning

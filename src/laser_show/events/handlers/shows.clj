@@ -421,15 +421,8 @@
                :empty " is empty"
                :overlap (str " overlaps " (name-of with) " (" (shows/tc-range-text range) ")"))))
       (str (count refused) " shows not enabled: "
-           (str/join ", " (map (fn [[id {:keys [reason with]}]]
-                                 (str (name-of id) " ("
-                                      (case reason
-                                        :no-track "needs a track"
-                                        :no-bpm "needs a BPM"
-                                        :bad-start "its timecode start can't be read"
-                                        :empty "empty"
-                                        :overlap (str "overlaps " (name-of with)))
-                                      ")"))
+           (str/join ", " (map (fn [[id problem]]
+                                 (str (name-of id) " (" (h/sync-problem-words library problem) ")"))
                                refused))))))
 
 (defn- enable-sync

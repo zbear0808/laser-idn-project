@@ -87,6 +87,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 clj -M:<platform>:dev:laser-show      # the full app, which scans the network and opens devices: ask first
 clj -M:kondo --lint src test scripts --parallel --fail-level warning   # lint, as CI runs it
 clj -M:kondo --lint dev --parallel --fail-level warning   # and dev/, in a run of its own, as CI does
+clj -M:kondo --lint .agents/skills --parallel --fail-level warning   # and the skills' scripts, the same way
 clj -M:callgraph dead                 # the var call graph (scripts/callgraph.clj): also graph, why, callers, callees, ns-single
 clj -M:tlc .agents/skills/verify-<area>   # model-check a verify skill's TLA+ specs with TLC (scripts/tlc.clj; docs/FORMAL_VERIFICATION.md)
 clj -M:<platform>:reflection          # reflection check

@@ -354,8 +354,8 @@ has some of every namespace and the parts take about as long as each other.
 
 Tests tagged `^:flaky-mac`, `^:flaky-windows` or `^:flaky-linux` fail on
 that OS's CI runner, for the reason in the note above each one, so CI skips
-them there for now. They still run on the other OSes and locally. To list
-them: `clj -M:test-ui:win:test-ui-headless --list -i :flaky-mac`.
+them there. They still run on the other OSes and locally. None is tagged
+today; to list them: `clj -M:test-ui:win:test-ui-headless --list -i :flaky-mac`.
 
 Drop `:test-ui-headless` to watch the tests run in real windows (this moves
 your mouse). On macOS, visible runs need Accessibility permission for your
@@ -365,12 +365,7 @@ OS silently drops the robot's clicks.
 When a UI test fails, a screenshot is saved to
 `test-results/<namespace>/<test>.png`.
 
-**Test Suite is pretty bad**
-
-Decent coverage of IDN protocol implementation, packet logging
-
-ok coverage of everything else.
- See [`test/`](test/) directory for test files.
+The tests are in [`test/`](test/).
 
 ## Current Work
 general performance improvements for frame generation
