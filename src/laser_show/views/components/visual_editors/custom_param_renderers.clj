@@ -484,7 +484,7 @@
             [{:fx/type :button
               :id "warp-reset"
               :text (if (:short-labels? dims) "Reset" "Reset to Defaults")
-              :style-class ["visual-editor-reset-btn"]
+              :style-class ["button" "compact"]
               :on-action on-reset}])))))
 
 (def ^:private curve-tab-definitions
