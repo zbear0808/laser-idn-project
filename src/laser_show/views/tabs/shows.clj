@@ -44,8 +44,6 @@
   {:all "All columns" :name "Title" :artist "Artist" :album "Album" :key "Key"
    :genre "Genre" :bpm "BPM" :duration "Duration"})
 
-(defn- scope-cell [scope] {:text (get scope-labels scope "")})
-
 (defn- scope-change [scope] {:event/type :shows/set-scope :scope scope})
 
 (defn- summary-text
@@ -102,11 +100,11 @@
                  :address [:ui :shows :scope]
                  :value scope
                  :on-change scope-change
-                 :desc (text/cells {:fx/type :combo-box
+                 :desc (text/combo {:fx/type :combo-box
                                     :id "shows-scope"
                                     :focus-traversable false
                                     :items [:all :name :artist :album :key :genre :bpm :duration]}
-                                   scope-cell)}
+                                   scope-labels)}
                 {:fx/type :region :h-box/hgrow :always}
                 {:fx/type :label
                  :id "shows-count"

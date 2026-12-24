@@ -16,10 +16,11 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.shortcuts :as shortcuts]
+            [laser-show.views.components.text :as text]
             [laser-show.views.components.tuck-bar :as tuck-bar]
-            [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
-  (:import [javafx.scene.layout HBox]
-           [javafx.util StringConverter]))
+            [laser-show.views.components.visual-editors.timeline.recording :as rec-view]
+            [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
+  (:import [javafx.scene.layout HBox]))
 
 (defn bar-beat-sub
   "beats as the readout writes them: bar.beat.sixteenth, each from 1."
@@ -39,11 +40,6 @@
     (mapv (fn [[label secs]] [label (tc/seconds->beats secs bpm)])
           [["1 frame" (/ 1.0 (double fps))] ["1/4 s" 0.25] ["1 s" 1.0] ["5 s" 5.0]])
     bar-snap-options))
-
-(def ^:private snap-item-name
-  (proxy [StringConverter] []
-    (toString [[label]] (str label))
-    (fromString [_] nil)))
 
 (defn- snap-item
   [options value]
@@ -264,8 +260,8 @@
     (fx/sub-ctx context timeline-subs/timecode-tip)))
 
 (defn- toolbar-units
-  [{:keys [fx/context show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
-           cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts
+  [{:keys [fx/context show-id title viewport zoom snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
+           cursor-beat swap-state cue global-bpm transport ruler-opts
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
         options (snap-options ruler-opts)
@@ -290,9 +286,9 @@
         loop-toggle {:event/type :timeline/toggle-loop :show-id show-id}
         follow-toggle (fn [_] (swap-state update :follow? not))
         draw-toggle {:event/type :timeline/toggle-draw-mode :show-id show-id}
-        zoom-out (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) (/ 1.0 1.25)))
-        zoom-in (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) 1.25))
-        zoom-fit (fn [_] (fit!))]
+        zoom-out (fn [_] (viewport/zoom-by! viewport (/ 1.0 1.25)))
+        zoom-in (fn [_] (viewport/zoom-by! viewport 1.25))
+        zoom-fit (fn [_] (viewport/fit! viewport))]
     (filterv some?
              [(when title {:unit :title :children [title]})
               (when title :separator)
@@ -380,14 +376,14 @@
                :children [(toggle {:id "timeline-snap-toggle" :icon :magnet :tooltip "Snap to grid"
                                    :selected (:enabled? snap)
                                    :on-action snap-toggle})
-                          {:fx/type :combo-box
-                           :id "timeline-snap-value"
-                           :style-class ["combo-box" "tl-snap-combo"]
-                           :focus-traversable false
-                           :items options
-                           :value (snap-item options (:value snap))
-                           :converter snap-item-name
-                           :on-value-changed {:event/type :timeline/set-snap}}]
+                          (text/combo {:fx/type :combo-box
+                                       :id "timeline-snap-value"
+                                       :style-class ["combo-box" "tl-snap-combo"]
+                                       :focus-traversable false
+                                       :items options
+                                       :value (snap-item options (:value snap))
+                                       :on-value-changed {:event/type :timeline/set-snap}}
+                                      first)]
                :items [{:fx/type :menu
                         :id "timeline-overflow-snap"
                         :text "Snap"
@@ -427,11 +423,11 @@
                            :focus-traversable false
                            :min (log2 (:min layout/zoom-bounds))
                            :max (log2 (:max layout/zoom-bounds))
-                           :value (log2 (:zoom view))
+                           :value (log2 zoom)
                            :on-value-changed (fn [v]
                                                (let [z (Math/pow 2.0 (double v))]
-                                                 (when (> (Math/abs (- z (double (:zoom view)))) 1e-6)
-                                                   (zoom-view! layout/zoom-at (/ (:width view) 2.0) (/ z (double (:zoom view)))))))}
+                                                 (when (> (Math/abs (- z (double zoom))) 1e-6)
+                                                   (viewport/zoom-to! viewport z))))}
                           (icon-button {:id "timeline-zoom-in" :icon :plus :tooltip "Zoom in" :on-action zoom-in})
                           (icon-button {:id "timeline-zoom-fit" :icon :arrows-left-right :tooltip "Fit the whole timeline"
                                         :on-action zoom-fit})]

@@ -8,6 +8,7 @@
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.subs.projectors :as projector-subs]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]
@@ -440,7 +441,7 @@
                    {:fx/type custom-renderers/rgb-curves-visual-editor
                     :current-params params
                     :event-template (assoc address :event/type :chain/update-curve-point)
-                    :dialog-data ui-state}
+                    :ui-mode (get-in ui-state [:ui-modes (chain-paths/ui-key address)])}
                   
                   (= :corner-pin-2d renderer-type)
                   {:fx/type custom-renderers/corner-pin-visual-editor
