@@ -108,6 +108,33 @@
       (is (false? (:downbeat? (-> joined (clock/step :continue (* 640 ms)) (beat-after 3 (* 650 ms))))))
       (is (false? (:downbeat? (beat-after started 25 (+ t1 (* 2000 ms)))))))))
 
+(deftest another-inputs-clock-starts-a-beat-of-its-own-test
+  (let [tick 20.8333
+        from (fn [d input] (clock/heard-from d input))
+        a (-> clock/initial-decoder (from "A") (clock/step :start 0) (clocks 37 tick 0))
+        t1 (+ (last-clock-ns 37 tick 0) (* 10 ms))
+        song (fn [d] ((juxt :downbeat? :ticks) d))]
+    (is (= [true 36] (song a)))
+    (testing "clocks from B within 500 ms of A's: not A's song, nor its tempo; the command keeps its number"
+      (let [b (-> a (from "B") (clocks 5 tick t1))]
+        (is (= [false 4] (song b)))
+        (is (not= (:grid a) (:grid b)))
+        (is (= [1 :start] (:command (clock/position b t1))))
+        (is (nil? (:bpm (clock/position b t1))))
+        (testing "nor is where A was a place for B's Continue"
+          (is (false? (:downbeat? (-> b (clock/step :stop t1) (clock/step :continue t1) (clocks 1 tick t1))))))))
+    (testing "where A stopped isn't B's place either, but B's own Song Position and Start are"
+      (let [stopped (clock/step a :stop t1)]
+        (is (= [false 0] (song (-> stopped (from "B") (clock/step :continue t1) (clocks 1 tick t1)))))
+        (is (= [true 30] (song (-> stopped (from "B") (clock/step-song-position 5) (clock/step :continue t1) (clocks 1 tick t1)))))
+        (is (= [true 30] (song (-> a (from "B") (clock/step-song-position 5) (clock/step :continue t1) (clocks 1 tick t1))))
+            "A's song never stopped, as when the input is changed while it plays")
+        (is (= [true 0] (song (-> a (from "B") (clock/step :start t1) (clocks 1 tick t1)))))))
+    (testing "a Start sent by an input with no clock of its own starts the song of the one that has"
+      (let [d (-> clock/initial-decoder (from "B") (clocks 30 tick 0) (from "Pad") (clock/step :start t1) (from "B") (clocks 3 tick t1))]
+        (is (= [true 2] (song d)))
+        (is (= [1 :start] (:command (clock/position d t1))))))))
+
 (defn- rand-nth* [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
 (defn- walk-step
