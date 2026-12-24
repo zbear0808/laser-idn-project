@@ -257,6 +257,41 @@
       (is (close? 0.30 (:phase-offset-target (run-of rt1 (tg/ck 0 0)))))
       (is (= 0.0 (:phase-offset-target (run-of rt1 TL))) "timelines keep their position"))))
 
+(deftest shift-keeps-a-glide-to-the-beat-test
+  (init! {[0 0] circle})
+  (let [clock (fn [phase target] {:accumulated-beats 8.0 :accumulated-ms 4000.0 :last-frame-time 1000.0
+                                  :phase-offset phase :phase-offset-target target :effective-beats (+ 8.0 phase)})
+        rt (assoc show-time/initial-runtime
+                  :global (clock 0.0 0.0)
+                  :runs {:gliding (clock 0.0 0.5) :settled (clock 0.0 0.0)
+                         :timeline (assoc (clock 0.0 0.0) :timeline? true)})
+        targets (fn [rt] (into {:global (get-in rt [:global :phase-offset-target])}
+                               (update-vals (:runs rt) :phase-offset-target)))
+        moved? (fn [expected rt] (every? (fn [[k v]] (close? v (get (targets rt) k))) expected))]
+    (testing "a correction moves every target alike: one still gliding to the beat gets there, moved"
+      (is (moved? {:global 0.03 :gliding 0.53 :settled 0.03 :timeline 0.0} (show-time/shift-beats rt 0.03))))
+    (testing "the offset is from the global clock's phase now, so the same one twice, or a newer one mid-glide, isn't added up"
+      (is (moved? {:global 0.3 :gliding 0.8 :settled 0.3 :timeline 0.0}
+                  (-> rt (show-time/shift-beats 0.3) (show-time/shift-beats 0.3))))
+      (let [half-way (-> (show-time/shift-beats rt 0.3)
+                         (assoc-in [:global :phase-offset] 0.1)
+                         (assoc-in [:runs :settled :phase-offset] 0.1)
+                         (assoc-in [:runs :gliding :phase-offset] 0.35))]
+        (is (moved? {:global 0.25 :gliding 0.75 :settled 0.25 :timeline 0.0} (show-time/shift-beats half-way 0.15)))))
+    (testing "asked for as :shift, a cue started off the beat, corrected three times in its glide, ends on the global clock's"
+      (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+      (let [started (run-at (assoc rt :global (clock 0.5 0.5) :runs {}) 1000.0)
+            corrected (reduce (fn [rt [id offset now-ms]]
+                                (state/swap-state! assoc-in [:playback :requests :shift] {:id id :offset offset})
+                                (run-at rt now-ms (+ now-ms tick-ms)))
+                              started
+                              [[:s1 0.2 1100.0] [:s2 -0.1 1200.0] [:s3 0.05 1300.0]])
+            end (reduce #(run-at %1 %2) corrected (range 1400.0 30000.0 100.0))
+            phase (fn [{:keys [accumulated-beats phase-offset]}] (+ accumulated-beats phase-offset))
+            apart (- (phase (:global end)) (phase (run-of end (tg/ck 0 0))))]
+        (is (close? 0.5 (:phase-offset-target (run-of started (tg/ck 0 0)))) "it begins half a beat off")
+        (is (close? apart (Math/rint apart)) (str "whole beats apart: " apart))))))
+
 (deftest nil-request-ids-never-apply-test
   (init! {[0 0] circle})
   (handle! {:event/type :grid/trigger-cell :col 0 :row 0})

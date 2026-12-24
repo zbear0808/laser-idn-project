@@ -15,6 +15,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.devices-kit :as devices-kit]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.wait :as wait]))
 
 (deftest test-bpm-changed
@@ -459,6 +460,30 @@
         (is (every? #(str/starts-with? % "phase-at-time ") (:received @server))
             "nothing but queries asked of Carabiner: nothing that changes the session")
         (is (zero? (calls carabiner :beat-at-time)) "nor beat-carabiner's beat-at-time")))))
+
+(deftest a-link-correction-keeps-a-new-cues-glide-test
+  (testing "a cue started half way through a beat, still gliding to it when Link's correction comes: both end on Link's beat"
+    (with-link-beats {:ahead 0.0}
+      (fn [{:keys [server sent]}]
+        (let [in-step (:phase-at @server)
+              app-clock #(:global @show-time/!runtime)
+              cue #(get-in @show-time/!runtime [:runs :r])
+              off (fn [a b] (let [d (- (double a) (double b))] (Math/abs (- d (Math/rint d)))))
+              settles-at (fn [{:keys [accumulated-beats phase-offset-target]}] (+ accumulated-beats phase-offset-target))]
+          (is (wait/until #(< 0.4 (mod (:accumulated-beats (app-clock)) 1.0) 0.6)) "half way through a beat")
+          (state/swap-state! #(-> %
+                                  (tg/set-cues {[0 0] {:items [{:type :preset :preset-id :circle :enabled? true}]}})
+                                  (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run :r})))
+          (is (wait/until cue))
+          (is (< 0.3 (:phase-offset-target (cue)) 0.8) "with a glide to do")
+          (swap! server assoc :phase-at #(+ (in-step %) 0.7))
+          (is (wait/until #(some-> (shift-asked) (+ 0.3) abs (< 0.03))) "corrected, the shorter way")
+          (is (wait/until #(< 0.2 (abs (:phase-offset-target (app-clock))))) "and applied")
+          (is (wait/holds-for 300 #(let [{:keys [global runs]} @show-time/!runtime
+                                         link-beats (+ 0.7 (* 0.002 (:last-frame-time global)))]
+                                     (and (< (off (settles-at global) link-beats) 0.03)
+                                          (< (off (settles-at (:r runs)) link-beats) 0.05))))
+              "the global clock and the cue"))))))
 
 (deftest the-latency-compensation-runs-the-beats-ahead-test
   (with-link-beats {:ahead 0.0 :link {:latency-ms 100}}

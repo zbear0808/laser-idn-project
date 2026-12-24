@@ -191,23 +191,16 @@
       (output-errors/report! [:vibe-step] e)
       [runtime []])))
 
-(defn- shift-beats
-  [runtime delta]
-  (let [shift (fn [timing] (update timing :phase-offset-target #(+ (double %) (double delta))))]
-    (-> runtime
-        (update :global shift)
-        (update :runs update-vals #(if (:timeline? %) % (shift %))))))
-
 (defn- on-clock-beat
-  [runtime {:keys [downbeat? beats]} settled kept key now-ms]
+  [runtime {:keys [downbeat? beats]} {:keys [settled] :as app} kept key now-ms]
   (let [beats (double beats)
-        offset (cond
-                 downbeat? 0.0
-                 kept (:offset kept)
-                 :else (- (double settled) beats))
-        delta (link/beat-correction (+ beats (double offset)) {:current settled :settled settled})]
-    (cond-> (assoc runtime :midi-beat {:key key :offset offset :checked-ms now-ms})
-      delta (shift-beats delta))))
+        kept-offset (cond
+                      downbeat? 0.0
+                      kept (:offset kept)
+                      :else (- (double settled) beats))
+        correction (link/beat-correction (+ beats (double kept-offset)) app)]
+    (cond-> (assoc runtime :midi-beat {:key key :offset kept-offset :checked-ms now-ms})
+      correction (show-time/shift-beats correction))))
 
 (defn- followed-beat
   [{was :midi-beat :as runtime} state decoder now-ns now-ms]
@@ -216,9 +209,9 @@
     (if (and kept (< (- (double now-ms) (double (:checked-ms kept))) (double link/alignment-interval-ms)))
       runtime
       (let [beat (midi-clock/beat decoder now-ns)
-            {:keys [settled]} (show-time/global-beats-at runtime (ex/bpm state) now-ns)]
-        (if (and beat settled)
-          (on-clock-beat runtime beat settled kept key now-ms)
+            app (show-time/global-beats-at runtime (ex/bpm state) now-ns)]
+        (if (and beat app)
+          (on-clock-beat runtime beat app kept key now-ms)
           (dissoc runtime :midi-beat))))))
 
 (defn- midi-beat-step
