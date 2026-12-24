@@ -55,6 +55,20 @@
                 "240.0.0.1" "223.255.255.255"]]
     (is (nil? (idn-host/typed-shared host [home])) (pr-str host))))
 
+(deftest shared-host-test
+  (let [found (fn [host address] {:state :silent :host host :address address})
+        shared (fn [host reach] (idn-host/shared-host host reach [home]))]
+    (is (= {:kind :broadcast :address "10.0.0.255"} (shared "10.0.0.255" nil) (shared "all.example" (found "all.example" "10.0.0.255"))
+           (shared " all.example " (found "all.example" "10.0.0.255")))
+        "as written, or as its check looked it up")
+    (is (= {:kind :broadcast :address "10.0.0.255"} (shared "10.0.0.255" (found "10.0.0.5" "10.0.0.5"))))
+    (testing "a check of another host counts for nothing"
+      (doseq [host ["10.0.0.5" "truss.local" nil 7]]
+        (is (nil? (shared host (found "10.0.0.255" "10.0.0.255"))) (pr-str host))
+        (is (nil? (idn-host/check-of host (found "10.0.0.255" "10.0.0.255"))))))
+    (is (nil? (idn-host/check-of nil nil)))
+    (is (nil? (shared "truss.local" {:state :failed :host "truss.local"})) "not looked up")))
+
 (deftest on-network-test
   (let [on? (fn [ip network] (idn-host/on-network? (idn-host/ipv4-bits ip) network))]
     (is (true? (on? "10.1.200.7" {:address "10.1.0.1" :prefix 16})))

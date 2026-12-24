@@ -75,8 +75,24 @@
     (when-let [kind (shared-kind address interfaces)]
       {:kind kind :address (.getHostAddress address)})))
 
-(defn reach-shared
-  "typed-shared of what an address check ([:rig-ui :reach id]) asked, by the
-   interfaces it read."
-  [{:keys [host address networks]}]
-  (typed-shared (or address host) networks))
+(defn- same-host?
+  [a b]
+  (and (string? a) (string? b) (= (str/trim a) (str/trim b))))
+
+(defn check-of
+  "reach, a laser's last address check ([:rig-ui :reach id]), when it asked host,
+   the laser's own now; nil for a check of the host it had before."
+  [host reach]
+  (when (same-host? host (:host reach)) reach))
+
+(defn shared-host
+  "typed-shared of where a laser is sent: what its last check (reach) found host to
+   be, else host as written."
+  [host reach interfaces]
+  (typed-shared (or (:address (check-of host reach)) host) interfaces))
+
+(defn shared-text
+  "What a shared address of kind means for laser, for after \"10.0.0.255 is \"."
+  [kind laser]
+  (str "a " (name kind) " address: every unit that takes its packets draws " laser
+       "'s picture, whatever that unit's own zone says."))
