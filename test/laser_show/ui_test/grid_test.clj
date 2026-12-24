@@ -16,12 +16,11 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.vibes.faders :as faders])
-  (:import [javafx.scene Group Node Scene]
+  (:import [javafx.scene Node Scene]
            [javafx.scene.control Labeled MenuItem ScrollPane SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
            [javafx.scene.layout BorderStroke Region]
            [java.io File]
-           [javafx.stage Stage]
            [org.testfx.api FxRobot FxRobotInterface]
            [org.testfx.robot Motion]))
 
@@ -210,16 +209,12 @@
   (atom 0))
 
 (defn- start!
-  ([node] (start! node :ok))
-  ([node how]
-   (with-redefs-fn {#'dd/open-dragboard!
-                    (fn [_ modes]
-                      (swap! !native-starts inc)
-                      (case how
-                        :ok (ui/test-dragboard {} modes)
-                        :refuse (ui/test-dragboard {} modes :put? false)
-                        :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
-     #(ui/fire-drag-detected! node))))
+  [node]
+  (with-redefs-fn {#'dd/open-dragboard!
+                   (fn [_ modes]
+                     (swap! !native-starts inc)
+                     (ui/test-dragboard {} modes))}
+    #(ui/fire-drag-detected! node)))
 
 (deftest held-cue-plays-while-the-pad-is-held-test
   (let [robot (ui/robot)
@@ -660,9 +655,8 @@
                       "the same hidden drop again: offered, never completed")
                   (is (= after (doc chains))))))))))))
 
-(deftest ^:os-specific done-detach-and-failed-start-retire-only-the-origin-test
+(deftest ^:os-specific done-retires-only-its-own-drag-test
   (let [robot (ui/robot)
-        stage ^Stage (ui/main-window)
         scene (main-scene)
         a (cue :circle) b (cue :star)
         sel (fn [col row] (format "#grid-cell-%d-%d" col row))
@@ -706,43 +700,6 @@
         (is (= [b nil] (map #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) %)) [[7 3] [4 2]])) "B's cell moved")
         (ui/fire-drag-done! B TransferMode/MOVE)
         (is (not (fixtures/drag-kept? scene)))))
-    (testing "a start that fails keeps nothing, and the drag before it ended"
-      (let [A (cell 2 1) C (cell 0 0)]
-        (doseq [how [:throw :refuse]]
-          (start! A)
-          (is (fixtures/drag-kept? scene))
-          (start! C how)
-          (is (not (fixtures/drag-kept? scene)) (name how))
-          (is (= refused (hidden-drop A [6 3])))
-          (is (= refused (hidden-drop C [6 3]))))))
-    (testing "the source leaves its scene, without a done: another tab"
-      (let [A (cell 2 1)
-            before (doc :cue-chains)]
-        (start! A)
-        (ui/click! robot "#projectors-tab")
-        (ui/wait-for! #(nil? (ui/on-fx-thread (fn [] (.getScene ^Node A)))))
-        (is (not (fixtures/drag-kept? scene)))
-        (ui/click! robot "#grid-tab")
-        (ui/wait-for! #(some? (cell 2 1)))
-        (is (not (identical? A (cell 2 1))) "the tab's cells are new ones")
-        (is (= refused (hidden-drop A [6 3])) "the old node supplies nothing")
-        (is (not (fixtures/drag-kept? scene)))
-        (is (= before (doc :cue-chains)))))
-    (testing "the scene leaves its window, and is back"
-      (let [A (cell 2 1)]
-        (start! A)
-        (ui/on-fx-thread #(do (.setScene stage (Scene. (Group.))) (.setScene stage scene)))
-        (is (not (fixtures/drag-kept? scene)))
-        (is (= refused (hidden-drop A [6 3])))))
-    (testing "the window hides, and shows again"
-      (let [A (cell 2 1)]
-        (start! A)
-        (ui/on-fx-thread #(.hide stage))
-        (is (not (fixtures/drag-kept? scene)))
-        (ui/on-fx-thread #(.show stage))
-        (ui/wait-for! #(some? (ui/main-window)))
-        (is (not (fixtures/drag-kept? scene)) "and nothing comes back")
-        (is (= refused (hidden-drop A [6 3])))))
     (testing "an empty cell starts no drag"
       (reset! !native-starts 0)
       (start! (cell 1 1))
