@@ -271,8 +271,8 @@
   (let [link-enabled? (get-in state [:backend :link :link-enabled?])
         link-state (get-in state [:backend :link])
         new-link-state (if link-enabled?
-                         (link/disable-link! link-state)
-                         (link/enable-link! link-state))]
+                         (link/link-off link-state)
+                         (link/link-on link-state))]
     {:state (with-link-settings state new-link-state)}))
 
 (defn- handle-timing-link-set-sync-enabled
