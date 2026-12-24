@@ -36,8 +36,19 @@
             :raw "java.net.PortUnreachableException: ICMP Port Unreachable"}
            (words/laser-error {:state :error :error (raw (java.net.PortUnreachableException. "ICMP Port Unreachable"))} balcony)))
     (is (= {:short "Not allowed" :text "Balcony: this computer won't send to 10.0.0.5"
-            :fix "A firewall may block UDP port 7255." :raw "java.net.SocketException: Permission denied"}
-           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony))))
+            :fix "A firewall may block UDP port 7255, or it is a network's broadcast address."
+            :raw "java.net.SocketException: Permission denied"}
+           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony)))
+    (is (= "Not allowed"
+           (:short (words/laser-error {:state :error :error (raw (java.net.BindException. "Permission denied"))} balcony)))
+        "how the JDK reports a broadcast address the OS refuses"))
+  (testing "an address more than one laser can take, as the IDN driver refuses it"
+    (is (= {:short "Broadcast address"
+            :text "Balcony: 10.0.0.255 is a broadcast address, which more than one laser can take, so it is dark"
+            :fix "Set the laser's own address on its card." :raw "Won't send to 10.0.0.255: a broadcast address"}
+           (words/laser-error {:state :error :error "Won't send to 10.0.0.255: a broadcast address"} balcony)))
+    (is (= ["Multicast address" "Balcony: all.example (239.0.0.1) is a multicast address, which more than one laser can take, so it is dark"]
+           ((juxt :short :text) (words/laser-error {:state :error :error "Won't send to all.example (239.0.0.1): a multicast address"} balcony)))))
   (testing "the runtime's own messages"
     (is (= {:short "No host" :text "Balcony has no host address" :fix "Set its host on its card." :raw "No host"}
            (words/laser-error {:state :error :error "No host"} balcony)))
@@ -192,6 +203,16 @@
            (words/scan-summary (assoc scan :os :windows)
                                [{:name "Truss" :found? true :reach {:state :answering :address "10.0.0.5"}}]))
         "the check answers, the scan doesn't: a firewall's signature")))
+
+(deftest check-of-a-refused-address-test
+  (let [line {:text "192.168.1.255 is a broadcast address"
+              :tooltip "192.168.1.255 is a broadcast address: more than one laser can take what is sent there. Enter the laser's own address."
+              :tone :attention}]
+    (is (= line (words/reach-line {:state :silent :host "all.example" :address "192.168.1.255" :networks home-networks})))
+    (is (= line (words/reach-line {:state :failed :host "192.168.1.255" :error "odd" :networks home-networks})))
+    (is (= "No answer from 10.0.0.255"
+           (:text (words/reach-line {:state :silent :host "10.0.0.255" :address "10.0.0.255" :networks home-networks})))
+        "on no network of this computer")))
 
 (deftest check-sentence-test
   (let [at (at-ms 14 2)]
