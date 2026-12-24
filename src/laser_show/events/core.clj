@@ -255,26 +255,15 @@
                            :level :warn
                            :message (str "Could not read the recent shows from " path)}))
 
-(defn- carried-then
-  [waiting instance]
-  (when waiting
-    (if (identical? instance (:instance waiting))
-      (:event waiting)
-      (log/info "Dropped" (:event/type (:event waiting)) "waiting for the rig file: its app instance"
-                (:id (:instance waiting)) "was stopped"))))
-
 (defn- effect-rig-write
   [{:keys [path doc seq then now?]} dispatch]
-  (let [instance (current-instance)]
-    (rig-store/submit! path doc
-                       (fn [{:keys [at error] waiting :then}]
-                         (dispatch (if error
-                                     {:event/type :rig/write-failed :path path :seq seq :error error}
-                                     (let [then (carried-then waiting instance)]
-                                       (cond-> {:event/type :rig/written :path path :seq seq :at at}
-                                         then (assoc :then then))))))
-                       (if now? 0 rig-store/write-delay-ms)
-                       (when then {:event then :instance instance}))))
+  (rig-store/submit! path doc
+                     (fn [{:keys [at error]}]
+                       (dispatch (if error
+                                   {:event/type :rig/write-failed :path path :seq seq :error error}
+                                   (cond-> {:event/type :rig/written :path path :seq seq :at at}
+                                     then (assoc :then then)))))
+                     (if now? 0 rig-store/write-delay-ms)))
 
 (defn- effect-recovery-write
   [{:keys [rig-path files source]} _dispatch]
