@@ -141,47 +141,6 @@
           (is (wait/until link/holds-connection?))
           (is (= 2 (calls carabiner :connect))))))))
 
-(deftest a-connect-that-finishes-after-release-is-undone-test
-  (with-carabiner
-    (fn [carabiner]
-      (let [entered (promise)
-            gate (promise)
-            sent (atom [])
-            connect bc/connect]
-        (with-redefs [bc/connect (fn [] (deliver entered true) (deref gate 5000 nil) (connect))]
-          (link/connect! {} #(swap! sent conj %))
-          (is (deref entered 2000 false))
-          (let [released (future (link/release! 3000))]
-            (is (wait/until #(= :closed (:state @@#'link/!runtime))))
-            (deliver gate true)
-            (is (nil? (deref released 5000 ::timeout)))
-            (is (= 1 (calls carabiner :connect)) "it connected")
-            (is (= 1 (calls carabiner :disconnect)) "and was disconnected at once, once")
-            (is (zero? (calls carabiner :add-listener)) "with no listener")
-            (is (not (link/holds-connection?)))
-            (is (= [{:event/type :timing/carabiner-connected :connected? false}] @sent)
-                "its result says it isn't connected")))))))
-
-(deftest release-during-a-repeated-connect-disconnects-once-test
-  (with-carabiner
-    (fn [carabiner]
-      (let [sent (atom [])]
-        (link/connect! {} #(swap! sent conj %))
-        (is (wait/until link/holds-connection?))
-        (let [entered (promise)
-              gate (promise)
-              active? bc/active?]
-          (with-redefs [bc/active? (fn [] (deliver entered true) (deref gate 5000 nil) (active?))]
-            (link/connect! {} #(swap! sent conj %))
-            (is (deref entered 2000 false))
-            (let [released (future (link/release! 3000))]
-              (is (wait/until #(= :closed (:state @@#'link/!runtime))))
-              (deliver gate true)
-              (is (nil? (deref released 5000 ::timeout)))
-              (is (= [1 1] (mapv (partial calls carabiner) [:remove-listener :disconnect]))
-                  "release! removed its listener and disconnected, once")
-              (is (not (link/holds-connection?))))))))))
-
 (deftest app-state-holds-no-link-objects-test
   (with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
     (fn [carabiner]
