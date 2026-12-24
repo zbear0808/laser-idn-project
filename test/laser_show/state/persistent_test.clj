@@ -279,23 +279,12 @@
 (def ^:private track-1 #uuid "00000000-0000-0000-0000-0000000000f1")
 (def ^:private track-2 #uuid "00000000-0000-0000-0000-0000000000f2")
 
-(deftest load-normalizes-timeline-cues-and-stays-clean-test
+(deftest load-normalizes-shows-and-stays-clean-test
   (let [track-id #uuid "33333333-3333-3333-3333-333333333333"
         untimed {:editor-type :timeline
                  :tracks [{:id track-id :type :track :name "T" :muted? true}]
                  :items [{:type :preset :id #uuid "44444444-4444-4444-4444-444444444444"
-                          :preset-id :circle :effects [] :enabled? true}]}
-        saved (tg/with-cue (domains/build-initial-state) [0 0] untimed)]
-    (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
-    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
-                                                  (persistent/read-project test-project-file)
-                                                  test-project-file)
-          cue (get-in loaded (tg/cue-path loaded [0 0]))]
-      (is (= 0.0 (get-in cue [:items 0 :timeline/start])))
-      (is (= 4.0 (get-in cue [:items 0 :timeline/duration])))
-      (is (= track-id (get-in cue [:items 0 :track-id])))
-      (is (true? (get-in cue [:tracks 0 :muted?])) "a muted track stays muted")
-      (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))
+                          :preset-id :circle :effects [] :enabled? true}]}]
     (testing "an untimed show in the library opens normalized, and clean"
       (let [saved (assoc-in (domains/build-initial-state) [:chains :shows u1] (assoc untimed :name "Untimed"))]
         (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
@@ -828,6 +817,17 @@
                ["a show's info that isn't text" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info {:artist 3}}}) [:chains :shows u1 :show/info]]
                ["a show's info that isn't a map" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info "Daft Punk"}}) [:chains :shows u1 :show/info]]]]
         (is (= {:member "content.edn" :path path} (refused files)) label)))
+    (testing "a timeline in a grid cell: the grid holds none, and the notice names the cell"
+      (let [held (fn [cue] (assoc-in good ["content.edn" :chains :cue-chains (tg/cid 0 0)] cue))
+            why (fn [files] (try (persistent/checked-project-files files) nil (catch ExceptionInfo e (ex-message e))))
+            at [:chains :cue-chains (tg/cid 0 0)]]
+        (doseq [timeline [{:editor-type :timeline :timeline/chase :mtc :items []}
+                          {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]}]]
+          (is (= {:member "content.edn" :path at} (refused (held timeline))))
+          (is (= (str "content.edn at " at " is a timeline, in cell A1: timeline shows live in the Shows tab") (why (held timeline)))))
+        (is (= (str "content.edn at " at " is a timeline: timeline shows live in the Shows tab")
+               (why (update-in (held {:editor-type :timeline :items []}) ["project-metadata.edn" :grid :cues] dissoc [0 0])))
+            "one placed nowhere")))
     (testing "shows: absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
       (is (= ::accepted (refused (update-in good ["content.edn" :chains] dissoc :shows))) "absent")
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows] {}))))
