@@ -87,7 +87,7 @@
       (let [held (Arrays/copyOf a (int len))]
         (loop [i from]
           (when (< i len)
-            (when (above-ceiling-at? a i) (aset held i (double max-brightness)))
+            (when (above-ceiling-at? a i) (aset held i max-brightness))
             (recur (inc i))))
         (frame/of-doubles held n)))))
 
