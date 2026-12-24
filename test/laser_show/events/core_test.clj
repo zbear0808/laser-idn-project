@@ -18,6 +18,7 @@
    [laser-show.idn.hello :as hello]
    [laser-show.backend.output-runtime :as output-runtime]
    [laser-show.output.discovery :as discovery]
+   [laser-show.output.networks :as networks]
    [laser-show.output.driver :as driver]
    [laser-show.output.jar-builder :as jar]
    [laser-show.output.recording-driver :as rd]
@@ -970,7 +971,7 @@
   (assert (not-any? :discover (driver/registered)) "no real :discover is registered")
   (let [got (promise)]
     (with-redefs [hello/discover-devices-with-services idn
-                  discovery/interfaces interfaces]
+                  networks/interfaces interfaces]
       (run! driver/register! drivers)
       (try
         ((get events/effects :projectors/scan) (cond-> {:broadcast-address broadcast-address}
@@ -1206,7 +1207,7 @@
                                      (if (= "x.invalid" host)
                                        (throw (java.net.UnknownHostException. "x.invalid"))
                                        {:state :silent :address host :port port :timeout timeout-ms}))
-                  discovery/interfaces (constantly fake-interfaces)]
+                  networks/interfaces (constantly fake-interfaces)]
       ((get events/effects :projectors/check) [{:projector-id :a :check-id :ca :host "10.0.0.5" :port 7300}
                                               {:projector-id :b :check-id :cb :host "x.invalid" :port 7255}]
                                              (fn [e] (swap! got conj e) (.countDown done)))
