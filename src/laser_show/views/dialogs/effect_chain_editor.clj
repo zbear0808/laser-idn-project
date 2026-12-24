@@ -47,10 +47,10 @@
        :style-class "dialog-section"
        :children [{:fx/type :label
                    :text "PARAMETERS"
-                   :style-class "header-section"}
+                   :style-class "section-title"}
                   {:fx/type :label
                    :text "Select an effect from the chain"
-                   :style-class "dialog-placeholder-text"}]})))
+                   :style-class "hint"}]})))
 
 (defn- effect-chain-editor-content
   [{:keys [fx/context]}]

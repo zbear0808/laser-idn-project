@@ -5,7 +5,6 @@
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
             [laser-show.subs.input :as input-subs]
-            [laser-show.css.core :as css]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.identify-input :as identify-input]
             [laser-show.views.components.status-dot :as status-dot]))
@@ -26,24 +25,20 @@
    :spacing 8
    :alignment :center-left
    :padding {:left 8 :right 8 :top 4 :bottom 4}
-   :style (str "-fx-background-color: " (css/bg-elevated) "; "
-               "-fx-background-radius: 4;")
    :children [{:fx/type :label
                :text address
-               :style (str "-fx-text-fill: " (css/text-primary) "; "
-                           "-fx-font-family: monospace;")
+               :style-class ["label" "text-monospace"]
                :pref-width 150}
               {:fx/type :label
                :text "→"
-               :style (str "-fx-text-fill: " (css/text-muted) ";")}
+               :style-class ["label" "text-muted"]}
               {:fx/type :label
                :text (mapping-type-label mapping)
-               :style (str "-fx-text-fill: " (css/text-secondary) ";")
+               :style-class ["label" "text-secondary"]
                :h-box/hgrow :always}
               {:fx/type :button
                :text "✕"
-               :style-class ["button-close"]
-               :style "-fx-font-size: 10; -fx-padding: 2 6;"
+               :style-class ["button" "quiet"]
                :tooltip {:fx/type :tooltip :text "Remove this mapping"}
                :on-action {:event/type :input/osc-remove-address-mapping
                            :address address}}]})
@@ -64,13 +59,13 @@
        :spacing 8
        :children [{:fx/type :label
                    :text "Server"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type :h-box
                    :spacing 8
                    :alignment :center-left
                    :children [{:fx/type :label
                                :text "Port:"
-                               :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                               :style-class ["label" "text-secondary"]}
                               {:fx/type commit-field/commit-field
                                :id "osc-port-field"
                                :text (str port)
@@ -83,7 +78,7 @@
                               {:fx/type :button
                                :id "osc-server-button"
                                :text (if server-running? "Stop Server" "Start Server")
-                               :style-class [(if server-running? "button-warning" "button-primary")]
+                               :style-class ["button" (if server-running? "warning" "primary")]
                                :tooltip {:fx/type :tooltip
                                          :text (if server-running?
                                                  "Stop listening for OSC messages"
@@ -103,16 +98,13 @@
                                                    (not server-running?) "Server stopped"
                                                    listening-port (str "Listening on port " listening-port)
                                                    :else "Listening")
-                                           :style (str "-fx-text-fill: "
-                                                       (if server-running?
-                                                         "#4CAF50"
-                                                         (css/text-muted)) ";")}]}]}]}
+                                           :style-class ["label" (if server-running? "text-success" "text-muted")]}]}]}]}
       
       {:fx/type :v-box
        :spacing 4
        :children [{:fx/type :label
                    :text "Identify"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type identify-input/identify-input
                    :source :osc}]}
       
@@ -123,16 +115,14 @@
                    :alignment :center-left
                    :children [{:fx/type :label
                                :text "Address Mappings"
-                               :style (str "-fx-text-fill: " (css/text-secondary) ";")
+                               :style-class ["label" "text-secondary"]
                                :h-box/hgrow :always}
                               {:fx/type :label
                                :text (str (count address-mappings) " configured")
-                               :style (str "-fx-text-fill: " (css/text-muted) "; "
-                                           "-fx-font-size: 10;")}
+                               :style-class ["label" "hint"]}
                               {:fx/type :button
                                :text "Load Defaults"
-                               :style-class ["button-secondary"]
-                               :style "-fx-font-size: 10;"
+                               :style-class ["button" "compact"]
                                :on-action {:event/type :input/osc-load-default-mappings}}]}
                   
                   {:fx/type :scroll-pane
@@ -152,6 +142,5 @@
                                                (sort-by first address-mappings))
                                          [{:fx/type :label
                                            :text "No mappings configured.\nClick 'Load Defaults' for TouchOSC-style mappings."
-                                           :style (str "-fx-text-fill: " (css/text-muted) "; "
-                                                       "-fx-font-style: italic; "
-                                                       "-fx-padding: 8;")}])}}]}])))
+                                           :style-class ["label" "hint"]
+                                           :padding 8}])}}]}])))

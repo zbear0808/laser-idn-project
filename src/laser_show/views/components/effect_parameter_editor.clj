@@ -95,7 +95,7 @@
                                (when keyframe-enabled?
                                  (str " (Keyframe " (inc selected-kf-idx) ")")))
                           "PARAMETERS")
-                  :style-class "header-section"})
+                  :style-class "section-title"})
         params (when effect-def
                  (if (:ui-hints effect-def)
                    {:fx/type effect-param-ui/custom-param-renderer
@@ -133,7 +133,7 @@
         advanced (transform-advanced/control effect-def effect base-event-params)
         placeholder {:fx/type :label
                      :text "Select an effect from the chain"
-                     :style-class "dialog-placeholder-text"}]
+                     :style-class "hint"}]
     {:fx/type :v-box
      :spacing (:spacing dims)
      :style-class "dialog-section"

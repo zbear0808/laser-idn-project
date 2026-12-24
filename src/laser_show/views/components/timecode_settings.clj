@@ -4,7 +4,6 @@
    freewheel, and what it reads now."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
-            [laser-show.css.core :as css]
             [laser-show.input.status :as input-status]
             [laser-show.subs.input :as input-subs]
             [laser-show.subs.timeline :as timeline-subs]
@@ -41,14 +40,14 @@
    :children (into [{:fx/type :label
                      :text label
                      :min-width 110
-                     :style (str "-fx-text-fill: " (css/text-secondary) ";")}]
+                     :style-class ["label" "text-secondary"]}]
                    (remove nil?)
                    children)})
 
 (defn- hint [text]
   {:fx/type :label
    :text text
-   :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")})
+   :style-class ["label" "hint"]})
 
 (defn- source-item [source] {:name (source-names source) :source source})
 
@@ -109,13 +108,13 @@
                     {:fx/type :label
                      :id "timecode-ltc-level"
                      :text (if open (level-names level (level-names :none)) "Not open")
-                     :style (str "-fx-text-fill: " (case level :ok (css/green) (:clip :lost) (css/red) :low (css/orange) (css/text-muted)) ";")})
+                     :style-class ["label" (case level :ok "text-success" (:clip :lost) "text-danger" :low "text-warning" "text-muted")]})
                (when error
                  {:fx/type :label
                   :id "timecode-ltc-error"
                   :text error
                   :wrap-text true
-                  :style (str "-fx-text-fill: " (css/red) "; -fx-font-size: 11;")})])}))
+                  :style-class ["label" "label-error"]})])}))
 
 (defn- number-row
   [{:keys [label id value event unit]}]
@@ -145,18 +144,13 @@
     {:fx/type :v-box
      :id "timecode-settings"
      :spacing 10
-     :style (str "-fx-background-color: " (css/bg-primary) "; "
-                 "-fx-padding: 16; "
-                 "-fx-background-radius: 8; "
-                 "-fx-border-color: " (css/border) "; "
-                 "-fx-border-radius: 8; "
-                 "-fx-border-width: 1;")
+     :style-class ["card"]
+     :padding 16
      :children
      (filterv some?
               [{:fx/type :label
                 :text "Timecode"
-                :style (str "-fx-font-size: 16; -fx-font-weight: bold; "
-                            "-fx-text-fill: " (css/text-primary) ";")}
+                :style-class ["label" "header-primary"]}
                (hint "The timecode a show set to Sync: TC follows.")
                {:fx/type source-row :source (:source config)}
                (case source
@@ -179,4 +173,4 @@
                {:fx/type :label
                 :id "timecode-readout"
                 :text (readout-text status)
-                :style (str "-fx-text-fill: " (if (= :stopped (:state status)) (css/text-muted) (css/green)) ";")}])}))
+                :style-class ["label" (if (= :stopped (:state status)) "text-muted" "text-success")]}])}))

@@ -121,11 +121,11 @@
         (ui/wait-for! #(true? (:link-enabled? (link))))
         (click-then-rest! robot "#link-sync-btn")
         (ui/assert-text! "#bpm-input" "128.0")
-        (is (ui/has-style-class? "#link-sync-btn" "transport-btn-active"))
+        (is (ui/has-style-class? "#link-sync-btn" "on"))
         (input-fixtures/drop-carabiner! carabiner)
         (ui/wait-for! #(= "Carabiner not connected — click to connect" (ui/tooltip-text "#link-sync-btn")))
         (ui/assert-enabled! "#link-sync-btn")
-        (is (not (ui/has-style-class? "#link-sync-btn" "transport-btn-active")) "no longer shown following Link")
+        (is (not (ui/has-style-class? "#link-sync-btn" "on")) "no longer shown following Link")
         (is (= {:carabiner-connected? false :link-enabled? false :link-bpm nil :link-peers 0}
                (select-keys (link) [:carabiner-connected? :link-enabled? :link-bpm :link-peers])))
         (ui/assert-text! "#bpm-input" "128.0")
