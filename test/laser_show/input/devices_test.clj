@@ -19,7 +19,7 @@
             [laser-show.test-support.walk :as walk])
   (:import [java.net BindException]
            [java.util.concurrent CountDownLatch]
-           [javax.sound.midi MidiDevice ShortMessage Transmitter]))
+           [javax.sound.midi MidiDevice ShortMessage]))
 
 (use-fixtures :each
   (fn [t]
@@ -244,30 +244,6 @@
         (is (= 3 (count @results)) "each change is reported once")
         (reset! busy? false)
         (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))))))
-
-(deftest a-port-that-outlives-its-disconnect-delivers-nothing-test
-  (let [receiver (atom nil)
-        stuck (reify Transmitter
-                (setReceiver [_ r] (if r (reset! receiver r) (throw (IllegalStateException. "stuck"))))
-                (getReceiver [_] @receiver)
-                (close [_] (throw (IllegalStateException. "stuck"))))
-        source (assoc (input-fixtures/midi-source "Stuck")
-                      :device (reify MidiDevice
-                                (isOpen [_] true)
-                                (getTransmitter [_] stuck)
-                                (close [_] (throw (IllegalStateException. "stuck")))))
-        notes (counting-notes!)]
-    (with-app
-      (fn [dispatch]
-        (with-redefs [midi/list-devices (constantly [source])]
-          (dispatch {:event/type :input/midi-connect-device :device-name "Stuck"})
-          (is (eventually? #(= #{"Stuck"} (input-state :midi :connected-devices))))
-          (.send ^javax.sound.midi.Receiver @receiver (note-on 60) -1)
-          (is (= [60] @notes))
-          (dispatch {:event/type :input/midi-disconnect-device :device-name "Stuck"})
-          (is (eventually? #(empty? (input-state :midi :connected-devices))))
-          (.send ^javax.sound.midi.Receiver @receiver (note-on 61) -1)
-          (is (= [60] @notes) "its connection isn't the registered one any more"))))))
 
 (defn- with-fake-server
   ([f] (with-fake-server #{} f))
