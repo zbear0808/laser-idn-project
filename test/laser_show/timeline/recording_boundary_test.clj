@@ -81,6 +81,8 @@
     (is (= {:kind :open :open {:start 4.0 :start-ms 536.0 :at-loop-start? false}}
            (kind rec {:start {:punch-in 4.0}} {:pos 4.125} plain 600.0))
         "at the punch-in beat, dated back to when the show crossed it")
+    (is (= {:kind :open :open {:start 22.0 :start-ms 600.0}} (kind rec {:start {:punch-in 8.0}} {:pos 22.0} plain 600.0))
+        "a seek past it before the first tick: where the show is")
     (is (nil? (kind rec {:start {:punch-in 4.0}} {:pos 3.0} plain 600.0)) "not yet at it")
     (is (= {:kind :open :open {:start 1.0 :start-ms 536.0 :at-loop-start? true}}
            (kind rec {:punch [1.0 3.0]} {:pos 1.125} (assoc plain :loop {:enabled? true :start 1.0 :duration 2.0}) 600.0))

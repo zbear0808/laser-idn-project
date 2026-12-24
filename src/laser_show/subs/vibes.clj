@@ -270,13 +270,13 @@
 (defn- cell-blocked [context col row]
   (let [groups (when-not (fx/sub-val context edited-allows-audience?)
                  (fx/sub-ctx context vibe-audience-groups))]
-    (#{:timecode :crowd} (library/unplayable (fx/sub-ctx context vibe-audience-routing) (fx/sub-ctx context subs/cue-key-at col row)
-                                             (fx/sub-ctx context subs/cue-cell-chain col row) groups))))
+    (#{:crowd} (library/unplayable (fx/sub-ctx context vibe-audience-routing) (fx/sub-ctx context subs/cue-key-at col row)
+                                   (fx/sub-ctx context subs/cue-cell-chain col row) groups))))
 
 (defn vibe-cell-blocked
-  "Why the vibe edited never plays the cue at [col row]: :timecode (it
-   follows MIDI timecode) or :crowd (it can reach the audience, which the
-   vibe doesn't allow); nil when it plays it, or the cell is empty."
+  "Why the vibe edited never plays the cue at [col row]: :crowd (it can
+   reach the audience, which the vibe doesn't allow); nil when it plays it,
+   or the cell is empty."
   [context col row]
   (fx/sub-ctx context cell-blocked col row))
 

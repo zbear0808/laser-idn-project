@@ -124,20 +124,14 @@
 
 (defn- save-cue
   [state col row folder]
-  (let [k (grid/key-at state :cues [col row])
-        cue (grid/chain state k)]
-    (cond
-      (cue-chains/timeline-cue? cue)
-      (notice/show-notice state "Timeline shows live in the Shows tab: save the show to keep this one." :info)
-
-      (and k (cue-content? state k))
+  (let [k (grid/key-at state :cues [col row])]
+    (if (and k (cue-content? state k))
       {:state state
        :cell-file/write {:kind :cue
                          :folder folder
-                         :cell cue
+                         :cell (grid/chain state k)
                          :on-result {:event/type :browser/file-saved}}}
-
-      :else {:state state})))
+      {:state state})))
 
 (defn- handle-grid-save-cue-to-project
   [{:keys [col row state]}]

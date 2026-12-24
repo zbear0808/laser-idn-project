@@ -1,7 +1,7 @@
-;; A show on this rig: timeline cues whose tracks, folders and clips carry a
+;; A show on this rig: timeline shows whose tracks, folders and clips carry a
 ;; :target (a folder's reaching its tracks, a clip's beating its track's), a
-;; muted track, a group clip, a folder's effects, a loop, and a plain cue with
-;; tracks. rig-shows-test adds the rig's projectors.
+;; muted track, a group clip, a folder's effects, a loop, and clips on one
+;; track. rig-shows-test adds the rig's projectors.
 {"project-metadata.edn"
  {:config
   {:default-target nil,
@@ -30,11 +30,7 @@
   {:column-targets {},
    :one-at-a-time #{},
    :effects {},
-   :cues
-   {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
-    [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
-    [2 0] #uuid "63756500-0000-0000-0000-0000000007d0",
-    [3 0] #uuid "63756500-0000-0000-0000-000000000bb8"}}},
+   :cues {}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -88,7 +84,8 @@
   {:order [:p1 :p2 :p3 :p4 :p5], :middle :split, :split-width 0.75}},
  "content.edn"
  {:chains
-  {:cue-chains
+  {:cue-chains {},
+   :shows
    {#uuid "63756500-0000-0000-0000-000000000000"
     {:name "Beat",
      :editor-type :timeline,
@@ -266,7 +263,8 @@
        :effects [],
        :track-id "l2"}]},
     #uuid "63756500-0000-0000-0000-000000000bb8"
-    {:name "A plain cue with tracks",
+    {:name "One track, three clips",
+     :editor-type :timeline,
      :tracks
      [{:id "x1", :type :track, :name "Graphics", :target :graphics}],
      :items
@@ -298,6 +296,5 @@
        :effects [],
        :track-id "x1"}],
      :target :crowd}},
-   :shows {},
    :effect-chains {},
    :projector-effects {}}}}
