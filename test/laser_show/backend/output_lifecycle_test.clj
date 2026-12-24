@@ -1111,3 +1111,73 @@
               (is (every? true? (map <= slots after)) (str "opens at " (vec after) " ms"))
               (is (< (first after) output-runtime/OPEN_STAGGER_MS) "the first opens at once")))
           (is (stop-streaming!)))))))
+
+(defn- raced-start-wait!
+  [gate]
+  (loop [interrupted? false]
+    (if (= ::interrupted (try (deref gate 10000 nil) (catch InterruptedException _ ::interrupted)))
+      (recur true)
+      (when interrupted? (.interrupt (Thread/currentThread))))))
+
+(defn- drain-racing-a-start
+  [variant]
+  (output-runtime/open!)
+  (let [rec (rd/recording-driver {:id :test/raced-start})
+        start! se/start!
+        stop-all! se/stop-all!
+        engines (atom [])
+        entered (promise)
+        go (promise)
+        started (promise)
+        after-start (promise)
+        drain-stopped (promise)
+        after-stop (promise)
+        returned (promise)
+        inside? (= variant :start-returns-inside-the-drain)]
+    (with-redefs [se/CLOSE_MS 50]
+      (with-driver rec
+        (fn []
+          (init-with-projectors! {:rt (driver-projector :test/raced-start {})})
+          (with-redefs [se/start! (fn [e open-after-ms]
+                                    (swap! engines conj e)
+                                    (deliver entered true)
+                                    (raced-start-wait! go)
+                                    (let [x (start! e open-after-ms)]
+                                      (deliver started true)
+                                      (when inside? (raced-start-wait! after-start))
+                                      x))
+                        se/stop-all! (fn [es]
+                                       (let [x (stop-all! es)]
+                                         (when (= "drainer" (.getName (Thread/currentThread)))
+                                           (deliver drain-stopped true)
+                                           (when inside? (raced-start-wait! after-stop)))
+                                         x))]
+            (dispatch! {:event/type :idn/start-multi-streaming})
+            (is (deref entered 3000 false) "the sync is in se/start!")
+            (doto (Thread. ^Runnable #(do (output-runtime/drain! 0)
+                                          (deliver returned (mapv se/running? @engines)))
+                           "drainer")
+              (.setDaemon true)
+              (.start))
+            (if inside?
+              (do (deref drain-stopped 300 nil)
+                  (deliver go true)
+                  (is (deref started 3000 false))
+                  (deliver after-stop true)
+                  (deref returned 300 nil)
+                  (deliver after-start true))
+              (do (deref returned 300 nil)
+                  (deliver go true)
+                  (is (deref started 3000 false))))
+            (is (= [false] (deref returned 3000 ::drain-never-returned))
+                "when drain! returns, nothing runs")
+            (is (= [false] (mapv se/running? @engines)) "nor once the start it raced has returned")
+            (is (empty? (output-runtime/registry)))
+            (is (= [] (rd/violations rec)))
+            (run! test-engines/stop! @engines)))))))
+
+(deftest drain-stops-an-engine-it-raced-to-start-test
+  (testing "drain! 0 while the sync is held in se/start!, which returns before drain!'s stop-all! does"
+    (drain-racing-a-start :start-returns-inside-the-drain))
+  (testing "the same, with se/start! returning only after drain! would have returned"
+    (drain-racing-a-start :start-returns-after-the-drain)))

@@ -1,9 +1,9 @@
 (ns laser-show.backend.output-runtime
-  "Owns every streaming engine; app state never holds one. The registry maps projector-id
-   to {:engine :fingerprint :started-ms}; an engine enters before its thread starts and
-   leaves after its close pair is sent. The output-lifecycle thread runs queued syncs and
-   stops one at a time (a newer sync replaces a queued one, a stop drops it); output-status
-   publishes :output/status. drain! closes it until open!; before either, a submit opens it."
+  "Owns every streaming engine; app state never holds one. The registry maps projector-id to
+   {:engine :fingerprint :started-ms}; an engine enters and starts under the fair lock drain!
+   closes it under, and leaves after its close pair is sent. The output-lifecycle thread runs
+   queued syncs and stops one at a time (a newer sync replaces a queued one, a stop drops it);
+   output-status publishes :output/status. drain! closes it until open!; before either, a submit opens it."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -16,7 +16,8 @@
             [laser-show.state.core :as state])
   (:import [java.lang Thread$State]
            [java.util.concurrent ExecutorService Executors ScheduledExecutorService
-            TimeUnit]))
+            TimeUnit]
+           [java.util.concurrent.locks ReentrantLock]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -70,7 +71,13 @@
   !intent
   (atom {:wanted nil :failed {} :busy? false}))
 
-(defonce ^:private lock (Object.))
+(defonce ^:private ^ReentrantLock lock (ReentrantLock. true))
+
+(defmacro ^:private with-lock
+  [& body]
+  `(do (.lock lock)
+       (try ~@body
+            (finally (.unlock lock)))))
 
 (defn- closed? []
   (= :closed (:state @!runtime)))
@@ -108,12 +115,17 @@
                                    r entries)))
         (log/info "Output: stopped" (mapv key entries))))))
 
-(defn- register!
-  [id entry]
-  (locking lock
+(defn- register-and-start!
+  [id entry open-after-ms]
+  (with-lock
     (when-not (closed?)
       (swap! !registry assoc id entry)
-      true)))
+      (try
+        (se/start! (:engine entry) open-after-ms)
+        true
+        (catch Throwable t
+          (swap! !registry dissoc id)
+          (throw t))))))
 
 (defn- create-engine
   [id projector]
@@ -128,16 +140,13 @@
 
 (defn- start-engine! [id projector fp open-after-ms]
   (when-let [e (create-engine id projector)]
-    (when (register! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)})
-      (try
-        (se/start! e open-after-ms)
-        (swap! !intent update :failed dissoc id)
-        (when (closed?) (stop-engines! [id]))
-        (catch Throwable t
-          (log/error t "Output: could not start" id)
-          (se/stop-all! [e])
-          (swap! !registry #(if (identical? e (get-in % [id :engine])) (dissoc % id) %))
-          (swap! !intent assoc-in [:failed id] (output-errors/message t)))))))
+    (try
+      (when (register-and-start! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)} open-after-ms)
+        (swap! !intent update :failed dissoc id))
+      (catch Throwable t
+        (log/error t "Output: could not start" id)
+        (se/stop-all! [e])
+        (swap! !intent assoc-in [:failed id] (output-errors/message t))))))
 
 (defn- sync!
   [projectors]
@@ -319,7 +328,7 @@
 
 (defn- submit!
   [cmd dispatch]
-  (locking lock
+  (with-lock
     (if (closed?)
       (do (log/warn "Output runtime is closed (app stopped); dropping" (first cmd))
           false)
@@ -345,7 +354,7 @@
   "Allow submits again after drain! (app/start!). The threads start on the
    next submit."
   []
-  (locking lock
+  (with-lock
     (when (closed?)
       (reset! !runtime {:state :idle}))))
 
@@ -374,7 +383,7 @@
    interrupt ends the wait, never the closing, and stays set. Idempotent."
   [timeout-ms]
   (let [{:keys [^ExecutorService executor ^ScheduledExecutorService ticker]}
-        (locking lock
+        (with-lock
           (let [old @!runtime]
             (reset! !queue [])
             (reset! !runtime {:state :closed})

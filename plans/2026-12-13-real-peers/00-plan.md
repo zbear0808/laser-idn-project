@@ -1,6 +1,6 @@
 # Real peers instead of stand-ins: what's left
 
-**Status:** In progress: Carabiner, beat-link adapter, LSPS receiver and recording driver landed (`c439c7fb`, `1900683f`); F1 planned in `2026-12-22-output-lifecycle-fixes` (FV5, FV6); F2, F4 open   **Last verified against:** 5ad5a88d
+**Status:** In progress: Carabiner, beat-link adapter, LSPS receiver and recording driver landed (`c439c7fb`, `1900683f`); F1 accepted by the owner (2026-12-23); F2, F4 open   **Last verified against:** 5ad5a88d
 **Depends on:** none   **Supersedes:** none   **Related findings:** none
 
 ## Start here
@@ -10,10 +10,10 @@ Built and landed (branch `real-peers/integration`; the lanes' as-built notes are
 - **LSPS**: `test/laser_show/output/lsps_receiver.clj` was rewritten from `docs/OUTPUT_DRIVERS.md` §3 alone and requires no `laser-show.output.*`; §3 now says what the sender does wherever a receiver had to guess.
 - **Recording driver**: `rd/recording-driver` checks C-1, C-2, C-3, C-4, C-7, C-8 and C-12 on every call (`rd/violations`, fixture `rd/keeps-the-contract`), and the output walk reads them instead of its own copies.
 
-Next is: F2 and F4, in any order. F1 is `plans/2026-12-22-output-lifecycle-fixes` (its FV5 and FV6, Phases A1 and B).
+Next is: F2 and F4, in any order. F1 is closed.
 
 ## Follow-ups (each its own branch)
-- **F1. `poll-driver-status!` race** (`src/laser_show/backend/streaming_engine.clj:518`): it reads the session and `running?`, then calls `:status` with no lock, so a Stop's close or a reopen's `drop-session!` in between gives a driver a `:status` after its `:close!` (C-3) or after a `{:reopen? true}` throw (C-8). The model names it FV5 (`NoStatusAfterClose`) and FV6 (`NoCallAfterReopen`), each with a replay. Planned in `plans/2026-12-22-output-lifecycle-fixes` §1.5: the reopen take (Phase A1), the status handshake (Phase B, its Q3), `:status` on every walk driver, and the 200-seed sweep.
+- **F1. `poll-driver-status!` race** (closed): a `:status` can start just after a session's `:close!` or a reopen throw (the model's FV5 and FV6). The owner accepted it on 2026-12-23: both current add-ons' `:status` reads only memory, never a device handle. The verify-output-lifecycle skill records it.
 - **F2. `rd/keeps-the-contract` everywhere**: only `streaming_engine_test` uses it; `output_lifecycle_test`, `multi_engine_test`, `show_clock_test`, `output_thumbnail_test`, `events/core_test` and the UI tests that make recording drivers don't.
 - **F4. Deck BPM is the playing tempo** (NEW plan): `the-deck-bpm-is-the-tracks-for-now-test` (`test/laser_show/input/djlink_adapter_test.clj`) pins today's track tempo; the plan says what CDJ follow and Settings → CDJs show, and where pitch comes from (status, beat or position packets).
 
