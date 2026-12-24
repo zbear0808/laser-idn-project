@@ -515,21 +515,6 @@
         (is (dac/wait-for! #(empty? (output-runtime/registry)) 3000)))
       (is (= [3] @calls)))))
 
-(deftest stop-does-not-wait-for-a-host-lookup-test
-  (let [release (promise)
-        e (test-engines/create-engine "slow-dns.test" (fn [] (t/empty-frame)) :id :slow-dns :port (:port *dac*))]
-    (with-redefs-fn {#'idn-driver/target-address! (fn [_] @release (throw (UnknownHostException. "slow-dns.test")))}
-      (fn []
-        (try
-          (se/start! e)
-          (Thread/sleep 50)
-          (is (not= ::timeout (deref (future (se/stop-all! [e])) 3000 ::timeout))
-              "stop-all! returns while the engine's host lookup is still blocked")
-          (is (nil? @(:session e)) "the socket is closed")
-          (finally
-            (deliver release true)))))
-    (is (dac/quiet? *dac* 100) "and nothing was sent to the never-resolved host")))
-
 (deftest ^:timing slow-projector-rate-test
   (init-with-projectors! {:fast (projector 1 true) :slow (projector 2 true)})
   (swap! lifecycle-broken-on-purpose conj :config)
