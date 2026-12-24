@@ -66,7 +66,9 @@
                   ;; frame-ops, 2026-12-21, macOS arm64): reveal 445,906 ->
                   ;; 53,234, clip 335,498 -> 44,250
                   :reveal 53106
-                  :chain-spread 141626
+                  ;; Lowered when a spreading wave boxed nothing at a point
+                  ;; (2026-12-24, macOS arm64): 141,570 -> 45,570, 48 B a point a wave
+                  :chain-spread 45570
                   :chain-knob 44498
                   ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
@@ -110,7 +112,10 @@
                   ;; (742,625 -> 650,237: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (640,616 -> 244,284)
-                  :tick-show-takes 168401
+                  ;; Lowered when a show's end was worked out once per version of
+                  ;; the show, and the timeline's tick files boxed less
+                  ;; (2026-12-24, macOS arm64): 167,113 -> 135,257
+                  :tick-show-takes 135257
                   ;; The plain show with a recording session open:
                   ;; counted on macOS arm64 only, 2026-12-04, in the
                   ;; commit that adds it

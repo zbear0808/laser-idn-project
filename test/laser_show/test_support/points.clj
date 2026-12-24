@@ -82,11 +82,11 @@
 
 (defn run-factory
   "Frame frame through what effect-def's factory makes of params (as they are)
-   at ctx's :time-ms and :bpm in frame context frame-ctx: frame itself for
-   nothing, its kernel run over it, or its frame-op applied."
-  [effect-def params frame ctx frame-ctx]
+   in frame context frame-ctx: frame itself for nothing, its kernel run over
+   it, or its frame-op applied."
+  [effect-def params frame frame-ctx]
   (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))
-        made (factory (:time-ms ctx) (:bpm ctx) params frame-ctx)]
+        made (factory params frame-ctx)]
     (cond
       (nil? made) frame
       (instance? PointKernel made) (kr/run-kernel frame made (:touches effect-def))
@@ -94,11 +94,11 @@
 
 (defn run-effect
   "The points effect-id makes of points, [x y r g b] vectors run as a Frame
-   (frame/from-vectors), with params (its defaults merged in), at ctx's
-   :time-ms and :bpm, read back as points (frame/->vectors)."
+   (frame/from-vectors), with params (its defaults merged in), in
+   timing context ctx, read back as points (frame/->vectors)."
   [effect-id params points ctx]
   (frame/->vectors (run-factory (effects/get-effect effect-id) (effects/merge-with-defaults effect-id params)
-                                (frame/from-vectors points) ctx
+                                (frame/from-vectors points)
                                 {:point-count (count points) :timing-ctx ctx})))
 
 (defn lit-circle

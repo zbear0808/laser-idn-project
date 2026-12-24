@@ -17,6 +17,7 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]))
@@ -1852,6 +1853,19 @@
               (is (nil? (get-in rt [:replay K :index])) "muted: nothing replays")
               (let [rt (b-ticks rt (assoc-in muted [:playback :active-cues] {}) 1116.7 1116.7)]
                 (is (= {} (:replay rt)) "a show that stops is dropped")))))))))
+
+(deftest a-shows-end-is-worked-out-once-per-show-version-test
+  (let [K (shows/play-key b-show)
+        worked-out (atom 0)
+        effective-length model/effective-length
+        state (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})]
+    (with-redefs [model/effective-length (fn [cue] (swap! worked-out inc) (effective-length cue))]
+      (let [rt (b-ticks show-time/initial-runtime state 0.0 500.0)]
+        (is (<= @worked-out 2) "on the first tick and for the index, not on each of 30")
+        (testing "an edit moves the end at once"
+          (let [short (assoc-in state [:chains :shows b-show :timeline/length] 0.5)
+                run (get-in (b-ticks rt short 516.7 516.7) [:runs :r1])]
+            (is (= [true 0.5] ((juxt :ended? :accumulated-beats) run)))))))))
 
 (deftest a-show-with-nothing-recorded-has-no-replay-on-its-entry-test
   (testing "a show with nothing recorded has a plain entry"

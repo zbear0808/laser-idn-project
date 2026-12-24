@@ -13,6 +13,9 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn cue-bpm
   "Tempo a cue plays at, a fallback chain: a timeline's locked tempo when it
    is usable (cue-timing/tempo), else global-bpm, so a hand-edited or
@@ -140,7 +143,7 @@
                        (assoc :timeline? true
                               :chasing? true
                               :paused? false
-                              :accumulated-ms (* beat (/ 60000.0 (double bpm)))
+                              :accumulated-ms (* (double beat) (/ 60000.0 (double bpm)))
                               :last-frame-time now-ms))))))
 
 (defn- inside?
@@ -171,7 +174,7 @@
    global-bpm; a bad latency-ms is 0. nil without a position."
   [cue pos-ms latency-ms global-bpm]
   (when (some? pos-ms)
-    (let [ms (- (+ (double pos-ms) (or (cue-timing/finite latency-ms) 0.0))
+    (let [ms (- (+ (double pos-ms) (cue-timing/finite-or latency-ms 0.0))
                 (model/anchor-ms cue))]
       (* ms (/ (double (cue-bpm cue global-bpm)) 60000.0)))))
 

@@ -81,7 +81,7 @@
 
 (def ^:private not-a-frame-effect
   {:id :test-gives-no-frame :name "Test: gives no frame" :category :calibration :parameters []
-   :frame-op (fn [_ _ _ _] (fn [_] [[0.0 0.0 1.0 1.0 1.0]]))})
+   :frame-op (fn [_ _] (fn [_] [[0.0 0.0 1.0 1.0 1.0]]))})
 
 (def ^:private failing-chains
   {"a chain that can't be read"
@@ -139,7 +139,7 @@
 (deftest a-chain-that-fails-on-some-frames-draws-on-the-others-test
   (let [failing? (atom false)]
     (effects/register-effect! (assoc not-a-frame-effect :frame-op
-                                     (fn [_ _ _ _] (fn [f] (if @failing? [[0.0 0.0 1.0 1.0 1.0]] f)))))
+                                     (fn [_ _] (fn [f] (if @failing? [[0.0 0.0 1.0 1.0 1.0]] f)))))
     (try
       (doseq [pattern? [false true]]
         (testing (if pattern? "the test pattern" "a show")
@@ -184,7 +184,7 @@
 
 (deftest a-failing-effect-without-a-name-is-named-by-its-id-test
   (effects/register-effect! {:id :test-nameless-fails :name "x" :category :calibration :parameters [] :touches :xy
-                             :point-kernel (fn [_ _ _ _] (reify PointKernel
+                             :point-kernel (fn [_ _] (reify PointKernel
                                                            (run [_ _a _base _idx] (throw (ex-info "fails" {})))))})
   (swap! effects/!effect-registry update :test-nameless-fails dissoc :name)
   (try
@@ -319,11 +319,11 @@
 
 (def ^:private failing-effects
   [{:id :test-fails-to-build :name "Test: fails to build" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: can't be made" {})))}
+    :point-kernel (fn [_ _] (throw (ex-info "test: can't be made" {})))}
    {:id :test-makes-no-stage :name "Test: makes no stage" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] 5)}
+    :point-kernel (fn [_ _] 5)}
    {:id :test-fails-at-a-point :name "Test: fails at a point" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
+    :point-kernel (fn [_ _] (reify PointKernel
                                   (run [_ _a _base _idx] (throw (ex-info "test: a point" {})))))}])
 
 (defn- with-failing-effects
@@ -446,7 +446,7 @@
 
 (deftest an-effect-that-throws-once-a-frame-is-dark-and-an-error-test
   (effects/register-effect! {:id :test-throws-once :name "Test: throws once" :category :calibration :parameters [] :touches :xy
-                             :point-kernel (fn [_ _ _ _]
+                             :point-kernel (fn [_ _]
                                              (let [thrown? (volatile! false)]
                                                (reify PointKernel
                                                  (run [_ _a _base _idx]

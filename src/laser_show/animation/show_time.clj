@@ -14,7 +14,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
-[laser-show.timeline.recording-capture :as recording-capture]
+            [laser-show.timeline.recording-capture :as recording-capture]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows])
   (:import [java.util.concurrent.atomic AtomicLong]))
@@ -51,7 +51,7 @@
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
                  :recording (recording/clock-step's runtime: the session's passes,
                  stamps and reports, nil without a session)
-                 :replay {show-key {:cue :playing :owner :pass-n :index :params}} (index-replays:
+                 :replay {show-key {:cue :playing :owner :pass-n :end :index :params}} (index-replays:
                  each playing show's replay index, timeline.replay/index, its param
                  index, timeline.replay/param-index, and what they were built from)
                  :automation {:refs {show-key {slot v}} :overridden {show-key
@@ -245,8 +245,14 @@
       (assoc out :accumulated-ms (+ (double before) (* (double speed) (- (double after) (double before)))))
       out)))
 
+(defn- show-cfg
+  [indexed cue]
+  (if (and indexed (identical? cue (:cue indexed)))
+    {:length @(:end indexed)}
+    (playback/timeline-cfg cue)))
+
 (defn- advance-run
-  [run state bpm resync-rate now-ms past-end input-values]
+  [run state indexed bpm resync-rate now-ms past-end input-values]
   (let [chain (shows/cue-at state (:cell run))
         speed (if (:timeline? run) 1.0 (cue-speed chain input-values))
         cue-bpm (playback/cue-bpm chain bpm)
@@ -255,7 +261,7 @@
                                           (when (and (:timeline? run) chain)
                                             (if (= past-end (:cell run))
                                               {:length nil}
-                                              (playback/timeline-cfg chain))))]
+                                              (show-cfg indexed chain))))]
     (if (== 1.0 speed) out (sped out run speed))))
 
 (defn- advance
@@ -266,7 +272,7 @@
         runs (update-vals (:runs runtime)
                           (fn [run]
                             (try
-                              (advance-run run state bpm resync-rate now-ms past-end input-values)
+                              (advance-run run state (get-in runtime [:replay (:cell run)]) bpm resync-rate now-ms past-end input-values)
                               (catch Throwable e
                                 (vswap! failed assoc (:cell run) (output-errors/message e))
                                 (assoc run :last-frame-time now-ms)))))
@@ -427,6 +433,7 @@
                                      (assoc was :owner owner :pass-n pass-n))
                                    (let [playing (when cue (model/playing-items cue opts))]
                                      {:cue cue :playing pk :owner owner :pass-n pass-n
+                                      :end (when cue (delay (model/effective-length cue)))
                                       :index (when cue (replay/index cue playing))
                                       :params (when cue (replay/param-index cue playing))})))))
                 {}

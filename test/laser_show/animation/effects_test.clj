@@ -128,34 +128,34 @@
 (deftest trace-modulator-evaluation-test
   (testing "raw modulator evaluation with x values"
     (let [modulator {:type :pos-x :min 0.0 :max 1.0}
-          left (mod/evaluate-modulator modulator (mod/make-context {:time-ms 0 :bpm 120 :x -1.0 :y 0.0 :point-index 0 :point-count 2}))
-          right (mod/evaluate-modulator modulator (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 0.0 :point-index 1 :point-count 2}))]
+          left (mod/evaluate-modulator modulator (mod/make-context {:x -1.0 :y 0.0 :point-index 0 :point-count 2}))
+          right (mod/evaluate-modulator modulator (mod/make-context {:x 1.0 :y 0.0 :point-index 1 :point-count 2}))]
       (is (< left 0.01) (str "At x=-1, modulator should return ~0.0, got " left))
       (is (> right 0.99) (str "At x=+1, modulator should return ~1.0, got " right)))))
 
 (deftest pos-y-modulator-test
   (testing ":pos-y modulator varies with y coordinate"
     (let [modulator {:type :pos-y :min 0 :max 100}]
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y -1.0})]
+      (let [ctx (mod/make-context {:x 0.0 :y -1.0})]
         (is (< (mod/evaluate-modulator modulator ctx) 1)
             "pos-y at y=-1 should return ~0"))
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 0.0})]
+      (let [ctx (mod/make-context {:x 0.0 :y 0.0})]
         (is (< 45 (mod/evaluate-modulator modulator ctx) 55)
             "pos-y at y=0 should return ~50"))
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 1.0})]
+      (let [ctx (mod/make-context {:x 0.0 :y 1.0})]
         (is (> (mod/evaluate-modulator modulator ctx) 99)
             "pos-y at y=+1 should return ~100")))))
 
 (deftest radial-modulator-test
   (testing ":radial modulator varies with distance from center"
     (let [modulator {:type :radial :min 0 :max 100 :normalize? true}]
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 0.0})]
+      (let [ctx (mod/make-context {:x 0.0 :y 0.0})]
         (is (< (mod/evaluate-modulator modulator ctx) 1)
             "radial at center should return ~0"))
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 1.0})]
+      (let [ctx (mod/make-context {:x 1.0 :y 1.0})]
         (is (> (mod/evaluate-modulator modulator ctx) 99)
             "radial at corner (1,1) should return ~100"))
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 0.0})
+      (let [ctx (mod/make-context {:x 1.0 :y 0.0})
             result (mod/evaluate-modulator modulator ctx)]
         (is (< 65 result 80)
             (str "radial at (1,0) should return ~71, got " result))))))
@@ -196,17 +196,17 @@
 
 (def ^:private test-effects
   [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
+    :point-kernel (fn [_ _] (reify PointKernel
                                   (run [_ a base _]
                                     (k/set-xy! a base (+ (aget a base) 0.25) (aget a (inc base)) true))))}
    {:id :test-halve-red :name "Test: halve red" :category :color :parameters [] :touches :rgb
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
+    :point-kernel (fn [_ _] (reify PointKernel
                                   (run [_ a base _] (aset a (+ base 2) (* 0.5 (aget a (+ base 2)))))))}
    {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
+    :point-kernel (fn [_ _] (reify PointKernel
                                   (run [_ _a _base _idx] (throw (AssertionError. "test: per point")))))}
    {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: bad params" {})))}])
+    :point-kernel (fn [_ _] (throw (ex-info "test: bad params" {})))}])
 
 (defn- call-with-test-effects
   [f]
@@ -445,21 +445,19 @@
 
 (defn- contexts-built
   [f]
-  (let [calls (atom {:make-context 0 :make-base-context 0})
-        make-context mod/make-context
-        make-base-context mod/make-base-context]
-    (with-redefs [mod/make-context (fn [m] (swap! calls update :make-context inc) (make-context m))
-                  mod/make-base-context (fn [m] (swap! calls update :make-base-context inc) (make-base-context m))]
+  (let [calls (atom 0)
+        make-context mod/make-context]
+    (with-redefs [mod/make-context (fn [m] (swap! calls inc) (make-context m))]
       (f))
     @calls))
 
 (deftest one-context-per-chain-test
   (let [frame (make-test-frame [-0.5 0.0 0.5])]
     (testing "three modulated parameters share the chain's one context"
-      (is (= {:make-context 1 :make-base-context 0}
+      (is (= 1
              (contexts-built #(points/run-chain frame three-modulated-params (into {} half-a-beat-in))))))
     (testing "a chain whose parameters are all static builds none, also through resolve-params-global (blackout)"
-      (is (= {:make-context 0 :make-base-context 0}
+      (is (= 0
              (contexts-built
               #(points/run-chain
                 frame
@@ -480,30 +478,30 @@
         later (assoc timing-ctx :accumulated-beats 0.75 :effective-beats 0.75)
         items (fn [ctx] (mapv (fn [_] (points/run-chain frame three-modulated-params ctx)) (range 3)))]
     (testing "three items' chains at one timing context share its one context"
-      (is (= {:make-context 1 :make-base-context 0} (contexts-built #(items timing-ctx)))))
+      (is (= 1 (contexts-built #(items timing-ctx)))))
     (testing "what they draw is what a context per parameter draws"
       (is (= (repeat 3 (each-param-its-own-context frame three-modulated-params timing-ctx)) (items timing-ctx))))
     (testing "a changed timing context, though equal, gets a context of its own, never the last one"
-      (is (= {:make-context 1 :make-base-context 0} (contexts-built #(items (into {} timing-ctx))))))
+      (is (= 1 (contexts-built #(items (into {} timing-ctx))))))
     (testing "a later timing context reads its own time"
       (let [expected (repeat 3 (each-param-its-own-context frame three-modulated-params later))
             drawn (atom nil)]
-        (is (= {:make-context 1 :make-base-context 0} (contexts-built #(reset! drawn (items later)))))
+        (is (= 1 (contexts-built #(reset! drawn (items later)))))
         (is (= expected @drawn)))
       (is (not= (items timing-ctx) (items later))))))
 
-(deftest base-context-is-built-once-per-timing-context-and-point-count-test
+(deftest a-spreading-wave-shares-the-timing-contexts-one-context-test
   (let [spread {:effects [{:id :hue :effect-id :hue-shift :enabled? true
                            :params {:degrees (assoc (sine 0.0 180.0 2.0) :spread 0.5)}}]}
         timing-ctx (into {} half-a-beat-in)
         items (fn [frame ctx] (mapv (fn [_] (points/run-chain frame spread ctx)) (range 3)))
         three (make-test-frame [-0.5 0.0 0.5])
         two (make-test-frame [-0.5 0.5])]
-    (testing "three items' spread chains at one timing context share one base context"
-      (is (= {:make-context 0 :make-base-context 1} (contexts-built #(items three timing-ctx)))))
-    (testing "another point count gets its own"
-      (is (= {:make-context 0 :make-base-context 2}
-             (contexts-built #(do (items three (into {} timing-ctx)) (items two timing-ctx))))))))
+    (testing "three items' spread chains at one timing context share its one context"
+      (is (= 1 (contexts-built #(items three timing-ctx)))))
+    (testing "so do frames of other point counts"
+      (let [ctx (into {} timing-ctx)]
+        (is (= 1 (contexts-built #(do (items three ctx) (items two ctx) (items three ctx)))))))))
 
 (deftest chain-takes-a-timing-context-test
   (let [frame [[-0.5 0.0 1.0 0.2 0.0] [0.0 0.0 0.0 1.0 0.3] [0.5 0.0 0.4 0.1 0.9]]
@@ -722,12 +720,12 @@
 
 (deftest at-reads-every-resolver-as-it-gives-test
   (let [ctx {:point-count 10}
-        resolvers {:number (effects/make-param-resolver :a {:a 3} 0 120 ctx)
-                   :global (effects/make-param-resolver :a {:a {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}} 0 120
+        resolvers {:number (effects/make-param-resolver :a {:a 3} ctx)
+                   :global (effects/make-param-resolver :a {:a {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}}
                                                         {:timing-ctx {:input-values {[:midi 0 1] 0.5}}})
-                   :compiled (effects/make-param-resolver :a {:a (mod/bounded {:type :pos-x :min 0.0 :max 4.0} 0.0 3.0)} 0 120 ctx)
+                   :compiled (effects/make-param-resolver :a {:a (mod/bounded {:type :pos-x :min 0.0 :max 4.0} 0.0 3.0)} ctx)
                    :keyword (fn [_ _ _] 7)
-                   :wrapped (let [r (effects/make-param-resolver :a {:a 2.5} 0 120 ctx)] (fn [x y idx] (double (r x y idx))))}]
+                   :wrapped (let [r (effects/make-param-resolver :a {:a 2.5} ctx)] (fn [x y idx] (double (r x y idx))))}]
     (doseq [[k r] resolvers
             idx [0 9 1000]]
       (testing k
@@ -756,7 +754,7 @@
                                        (if (= effect-id id)
                                          (-> registered
                                              (dissoc :point-kernel)
-                                             (assoc :frame-op (fn [_ _ params _] (reset! got params) nil)))
+                                             (assoc :frame-op (fn [params _] (reset! got params) nil)))
                                          (get @effects/!effect-registry effect-id)))]
       (effects/make-effect-stage instance {:point-count 1 :timing-ctx timing-ctx}))
     @got))
@@ -961,7 +959,7 @@
     (is (false? (effects/reads-time? {:id :acme/mask :reads-time? false})))))
 
 (deftest constant-zero-resolvers-test
-  (let [r #(effects/make-param-resolver :a {:a %} 0.0 120.0 {:point-count 4})]
+  (let [r #(effects/make-param-resolver :a {:a %} {:point-count 4})]
     (is (every? effects/constant-zero? (map r [0 0.0 -0.0])) "a static 0")
     (is (effects/constant-zero? (r {:type :sine :min 0.0 :max 0.0 :period 1.0})) "a global modulator at 0")
     (is (not-any? effects/constant-zero? (map r [0.5 -1 ##NaN {:type :pos-x :min 0.0 :max 1.0}]))

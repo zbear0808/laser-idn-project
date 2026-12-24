@@ -125,10 +125,10 @@
 
 (def ^:private failing-effects
   [{:id :test-fails-at-point-100 :name "Test: fails at point 100" :category :shape :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
+    :point-kernel (fn [_ _] (reify PointKernel
                                   (run [_ _a _base idx] (when (= 100 idx) (throw (ex-info "test: point 100" {}))))))}
    {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
+    :point-kernel (fn [_ _] (reify PointKernel
                                   (run [_ _a _base _idx] (throw (ex-info "test: per point" {})))))}])
 
 (defn- failing [effect-id] {:id effect-id :effect-id effect-id :enabled? true :params {}})

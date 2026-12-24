@@ -171,7 +171,7 @@
 
 (deftest a-number-resolver-gives-the-number-test
   (doseq [v [5 0.25 1/2 -0.0 ##NaN]]
-    (let [r (effects/make-param-resolver :a {:a v} 0 120 {})]
+    (let [r (effects/make-param-resolver :a {:a v} {})]
       (is (identical? v (r 0.0 0.0 0)))
       (is (identical? v (r :x nil 999))))))
 

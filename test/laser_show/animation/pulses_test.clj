@@ -138,13 +138,13 @@
     (is (= {} (pulses/stamp (stamps-at [{:hit {:id 3 :held? false}} 1.0]) {} (clock 2.0))))))
 
 (deftest rebase-test
-  (let [ctx {:accumulated-beats 9.0 :effective-beats 9.25 :accumulated-ms 4500.0 :time-ms 4500.0
+  (let [ctx {:accumulated-beats 9.0 :effective-beats 9.25 :accumulated-ms 4500.0
              :phase-offset 0.25 :bpm 120.0 :pulses {:hit (pulse 0.5) :vibe (pulse 2.0 :count 3)}}]
     (testing "beats and ms since the press, no phase glide, and the press count"
-      (is (= {:accumulated-beats 0.5 :effective-beats 0.5 :accumulated-ms 250.0 :time-ms 250.0
+      (is (= {:accumulated-beats 0.5 :effective-beats 0.5 :accumulated-ms 250.0
               :phase-offset 0.0 :pulse-count 1}
              (select-keys (pulses/rebase ctx :hit true) [:accumulated-beats :effective-beats :accumulated-ms
-                                                          :time-ms :phase-offset :pulse-count])))
+                                                          :phase-offset :pulse-count])))
       (is (= 3 (:pulse-count (pulses/rebase ctx :vibe false))))
       (is (= [120.0 (:pulses ctx)] ((juxt :bpm :pulses) (pulses/rebase ctx :hit true))) "the rest is kept"))
     (testing "no press yet: a loop runs as it would without Restart on"

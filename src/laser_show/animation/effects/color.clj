@@ -25,8 +25,8 @@
   [h a base]
   `(or (Double/isFinite ~h) (frame/finite-at? ~a ~base)))
 
-(defn- hue-shift-kernel [time-ms bpm params ctx]
-  (effects/with-params [time-ms bpm params ctx] [degrees]
+(defn- hue-shift-kernel [params ctx]
+  (effects/with-params [params ctx] [degrees]
     (effects/kernel [a base idx] {:rgb [r g b] :at [degrees] :lit-only? true}
       (if (and (finite-colour? r g b) (hue-or-point? degrees a base))
         (k/set-hsv! a base
@@ -45,8 +45,8 @@
   :touches :rgb
   :point-kernel hue-shift-kernel})
 
-(defn- saturation-kernel [time-ms bpm params ctx]
-  (effects/with-params [time-ms bpm params ctx] [amount]
+(defn- saturation-kernel [params ctx]
+  (effects/with-params [params ctx] [amount]
     (effects/kernel [a base idx] {:rgb [r g b] :at [amount] :lit-only? true}
       (if (finite-colour? r g b)
         (k/set-hsv! a base
@@ -64,8 +64,8 @@
   :touches :rgb
   :point-kernel saturation-kernel})
 
-(defn- color-filter-kernel [time-ms bpm params ctx]
-  (effects/with-params [time-ms bpm params ctx] [r-mult g-mult b-mult]
+(defn- color-filter-kernel [params ctx]
+  (effects/with-params [params ctx] [r-mult g-mult b-mult]
     (if (and (effects/constant-one? r-mult) (effects/constant-one? g-mult) (effects/constant-one? b-mult))
       kr/clamp-rgb-kernel
       (effects/kernel [a base idx] {:rgb [r g b] :at [r-mult g-mult b-mult]}
@@ -82,8 +82,8 @@
   :touches :rgb
   :point-kernel color-filter-kernel})
 
-(defn- set-hue-kernel [time-ms bpm params ctx]
-  (effects/with-params [time-ms bpm params ctx] [hue]
+(defn- set-hue-kernel [params ctx]
+  (effects/with-params [params ctx] [hue]
     (effects/kernel [a base idx] {:rgb [r g b] :at [hue] :lit-only? true}
       (if (and (finite-colour? r g b) (hue-or-point? hue a base))
         (k/set-hsv! a base hue (colors/hsv-saturation r g b) (colors/hsv-value r g b))
@@ -99,8 +99,8 @@
   :touches :rgb
   :point-kernel set-hue-kernel})
 
-(defn- set-color-kernel [time-ms bpm params ctx]
-  (effects/with-params [time-ms bpm params ctx] [red green blue]
+(defn- set-color-kernel [params ctx]
+  (effects/with-params [params ctx] [red green blue]
     (effects/kernel [a base idx] {:at [red green blue] :lit-only? true}
       (k/set-rgb! a base red green blue))))
 
@@ -116,8 +116,8 @@
   :touches :rgb-write
   :point-kernel set-color-kernel})
 
-(defn- oklab-hue-shift-kernel [time-ms bpm params ctx]
-  (effects/with-params [time-ms bpm params ctx] [degrees]
+(defn- oklab-hue-shift-kernel [params ctx]
+  (effects/with-params [params ctx] [degrees]
     (effects/kernel [a base idx] {:rgb [r g b] :at [degrees] :lit-only? true}
       (colors/let-oklab [[L la lb] [r g b]]
         (colors/let-oklch [[C h] [la lb]]

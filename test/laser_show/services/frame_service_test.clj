@@ -698,7 +698,7 @@
   [id run-zones f]
   (effects/register-effect! {:id id :name "Fake zone stage" :category :zone :scope #{:global} :parameters []
                              :run-zones run-zones
-                             :frame-op (fn [_ _ _ _] nil)})
+                             :frame-op (fn [_ _] nil)})
   (try
     (f)
     (finally

@@ -12,11 +12,7 @@
 "src/laser_show/animation/fit_guard.clj"
  [["smooth" "(or (:samples prev) 0)"]]
 "src/laser_show/animation/modulation.clj"
- [["make-base-context" "{:or {accumulated-beats 0.0}}"]
-  ["make-base-context" "{:or {accumulated-ms 0.0}}"]
-  ["make-base-context" "{:or {input-values {}}}"]
-  ["make-base-context" "{:or {phase-offset 0.0}}"]
-  ["make-context" "{:or {accumulated-beats 0.0}}"]
+ [["make-context" "{:or {accumulated-beats 0.0}}"]
   ["make-context" "{:or {accumulated-ms 0.0}}"]
   ["make-context" "{:or {input-values {}}}"]
   ["make-context" "{:or {phase-offset 0.0}}"]]
