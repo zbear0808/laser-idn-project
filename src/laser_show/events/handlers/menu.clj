@@ -211,7 +211,7 @@
     (recording-waits? state) (wait-for-recording state)
 
     (and authorized (not (may-discard? state authorized)))
-    (do (log/info "The show changed while" (file-name file-path) "was being chosen: asking before opening it")
+    (do (log/info "The show changed while" (file-name file-path) "was being chosen: not opened without asking")
         (ask-first state {:event/type :file/open-result :file-path file-path}))
 
     :else

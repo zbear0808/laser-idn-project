@@ -422,7 +422,7 @@
       (let [z {:id #uuid "55555555-5555-5555-5555-5555555555c2" :effect-id :rotation}
             edited (-> before (tg/assoc-fx-in [1 0] [:items] [y z]) (tg/assoc-fx-in [1 0] [:active?] true))]
         (is (= #{} (history/replaced-effect-cells edited (doc before))))
-        (is (= (tg/fk 1 0) (get (history/kept-effect-cells edited (doc before)) (tg/fk 1 0))))))))
+        (is (contains? (history/kept-effect-cells edited (doc before)) (tg/fk 1 0)))))))
 
 (deftest snapshot-keeps-who-owns-the-effect-cells-test
   (let [owned (assoc sample-state
