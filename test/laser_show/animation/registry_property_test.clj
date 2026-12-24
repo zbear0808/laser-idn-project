@@ -459,3 +459,14 @@
     (is (outside? 5.5 -5.0 5.0))
     (is (outside? -5.5 -5.0 nil))
     (is (not-any? #(outside? % -5.0 5.0) [5.0 -5.0 0.0 :chase]))))
+
+(deftest a-huge-number-adds-a-bounded-count-of-points-test
+  (let [frame [[-1.0 -1.0 0.0 0.0 0.0] [1.0 1.0 1.0 1.0 1.0] [-1.0 1.0 1.0 0.0 0.0] [0.5 -0.5 0.0 0.0 1.0]]
+        ctx (timing-ctx (SplittableRandom. 1) [])]
+    (doseq [{:keys [id parameters] :as effect} (effects/list-effects)
+            :when (not (effects/zone-stage-effect? effect))
+            {k :key} (filter modulatable? parameters)
+            huge [10000000 1000000000]]
+      (testing (str id " " k " " huge)
+        (is (<= (count (points/run-effect id {k huge} frame ctx)) (* 64 (count frame)))
+            "warp/subdivide-moving's most pieces a line")))))
