@@ -5,6 +5,7 @@
    [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.intensity]
    [laser-show.animation.effects.shape]
+   [laser-show.animation.presets :as presets]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.history :as history-handlers]
    [laser-show.state.history :as history]
@@ -553,3 +554,19 @@
         (is (= {} (stm-set-speed {:mod-type :sine} knobbed)) "only a MIDI CC, OSC or Fader")
         (is (== 2.125 (stm-speed-of (stm-set-speed {:knob-toggle? true :fx/event false} knobbed)))
             "off: its static value, the middle of 0.25..4")))))
+
+(deftest apply-look-test
+  (let [id (random-uuid)
+        state (tg/with-cue base-state [0 0]
+                {:items [{:type :preset :id id :preset-id :abstract :effects []
+                          :params (assoc (presets/get-default-params :abstract) :red 1.0 :green 0.0 :blue 0.0 :size 0.9)}]})
+        look (fn [state look-id item-id]
+               (cue-chain/handle {:event/type :cue-chain/apply-look :col 0 :row 0 :item-id item-id :look-id look-id :state state}))
+        starred (:state (look state :star id))]
+    (is (= (assoc (presets/look-params :abstract :star) :red 1.0 :green 0.0 :blue 0.0)
+           (get-in starred (tg/cue-path starred [0 0] :items 0 :params)))
+        "the look's params over the item's, which keeps its colour")
+    (testing "nothing for the look it has, a look there isn't, or an item that's gone"
+      (is (= {} (look starred :star id)))
+      (is (= {} (look state :nope id)))
+      (is (= {} (look state :star (random-uuid)))))))
