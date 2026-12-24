@@ -334,6 +334,8 @@
                      :cue-chain/update-preset-param-from-text (assoc preset :param-key :size :min 0.0 :max 10.0 :is-int? false
                                                                      :text "2.0")
                      :cue-chain/update-preset-color (assoc preset :color [0.5 0.5 0.5])
+                     :cue-chain/apply-look (assoc preset :look-id :star
+                                                  :state (tg/assoc-cue-in (test-state) [0 0] [:items 0 :preset-id] :abstract))
                      :cue-chain/add-effect-from-bank {:state (test-state) :col 0 :row 0 :owner-id item-id :item-id :scale}
                      :input/update-cell-trigger-action
                      (let [s (-> (persistent/begin-document (test-state))

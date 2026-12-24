@@ -1,6 +1,6 @@
 # Visual editors
 
-The drawn parameter editors (translate, corner pin, rotation, scale, bend, clip,
+The drawn parameter editors (translate, corner pin, rotation, scale, warp, clip,
 RGB curves, hue, hue shift, set colour, the keyframe timeline) are canvases
 built on `laser-show.views.components.visual-editors.canvas-interaction/interactive-canvas`,
 and sized by `laser-show.views.components.visual-editors.sizing/dims`.
@@ -98,6 +98,22 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   `:wrap-rows?`, `:titles?`, `:one-scroll?` (the keyframe panel scrolls
   with the parameters), `:strip-readouts?`, `:canvas-labels?`.
 
+## The warp canvas
+
+`laser-show.views.components.visual-editors.warp-canvas` draws Warp's 4 × 4
+handles and the lines through them, sampled through `warp/handles-xy`, so they
+curve as the effect does.
+
+- The view fits the furthest handle, and never less than ±1.1, so the resting
+  field fills the canvas and a handle at ±2 is still in it. It holds still
+  during a drag: a handle dragged past the edge stays drawn at the edge, its
+  value follows the pointer to ±2, and the release fits the view again.
+- The selected handle (the last pressed, or Tab's) has the yellow ring, and the
+  strip along the bottom reads out its column and row, from the bottom left,
+  and its x and y.
+- A right-click puts the handle under it at rest; on the empty field it does
+  nothing. `#warp-reset` puts them all at rest.
+
 ## The timeline canvas's gestures
 
 `laser-show.views.components.visual-editors.timeline.gesture` is pure:
@@ -174,6 +190,9 @@ stops when the node goes:
   `(redraw! node snapshot user-data pulse-ns prev)`, `prev` the snapshot
   before `snapshot`, for a widget that draws a position at the pulse
   (`position-at`, the timeline's playhead), which skips what it already drew.
+- `laser-show.views.components.figure-view/figure` samples this way (33 ms): a preset's
+  picture beside its params, on its own time at the show's tempo, so it moves while
+  the cue doesn't play and in test mode, with no show clock.
 - A `redraw!` that throws is logged once per node, and the timer goes on.
 
 Put what the drawing needs from props in the desc's `:user-data`, and pass

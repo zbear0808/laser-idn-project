@@ -177,10 +177,10 @@
                      (bits-instance :scale {:x-scale 0.7 :y-scale 0.7} 2)]
    :smart-scale-then-hue [(bits-instance :scale {:x-scale 0.6 :y-scale 1.3 :smart? true} 1)
                           (bits-instance :hue-shift {:degrees -40.0} 2)]
-   :pin-then-colour [(bits-instance :corner-pin {:tl-x -0.8 :tl-y 0.9 :tr-x 0.7 :tr-y 1.0
-                                                 :bl-x -1.0 :bl-y -0.6 :br-x 0.9 :br-y -0.9} 1)
-                     (bits-instance :set-color {:red 0.9 :green 0.1 :blue 0.3} 2)
-                     (bits-instance :bend {:amount 0.3 :squareness 0.2} 3)]
+   :pin-then-warp [(bits-instance :corner-pin {:tl-x -0.8 :tl-y 0.9 :tr-x 0.7 :tr-y 1.0
+                                               :bl-x -1.0 :bl-y -0.6 :br-x 0.9 :br-y -0.9} 1)
+                   (bits-instance :set-color {:red 0.9 :green 0.1 :blue 0.3} 2)
+                   (bits-instance :warp {:x-1-1 -0.2 :y-1-2 0.6 :x-3-3 0.8} 3)]
    :calibration-style [(bits-instance :lens {:amount 0.1} 1)
                        (bits-instance :scanner-geometry {:pincushion-x 0.05 :bow-y -0.1 :shear-x 0.02} 2)
                        (bits-instance :axis-transform {:mirror-x? true :swap-axes? true} 3)
