@@ -54,8 +54,8 @@
                   " -fx-text-fill: #1E1E1E; -fx-font-size: 12; -fx-font-weight: bold;")))
 
 (defn rig-file-status
-  "The rig file's line (or banner) under the Projectors tab's title, and at
-   its right, while an open show has ⚠ rows, What doesn't fit (n), which
+  "The rig file's line (or banner) at the right of the Projectors tab's
+   title, and after it, while an open show has ⚠ rows, What doesn't fit (n), which
    reopens its report. Takes no room when there is nothing to say."
   [{:keys [fx/context]}]
   (let [shown (fx/sub-ctx context rig-file-shown)
@@ -65,7 +65,7 @@
       {:fx/type :region :managed false :visible false}
       {:fx/type :h-box
        :spacing 8
-       :alignment :center-left
+       :alignment :center-right
        :children (cond-> []
                    line (conj {:fx/type :label
                                :id (if banner? "rig-file-banner" "rig-file-status")
@@ -78,10 +78,9 @@
                                  :id "rig-file-retry"
                                  :text "Retry"
                                  :min-width :use-pref-size
-                                 :style-class ["button"]
+                                 :style-class ["button" "compact"]
                                  :on-action {:event/type :rig/retry-write}})
-                   (pos? warnings) (conj {:fx/type :region :h-box/hgrow :always}
-                                         {:fx/type :hyperlink
+                   (pos? warnings) (conj {:fx/type :hyperlink
                                           :id "rig-report-link"
                                           :text (str "What doesn't fit (" warnings ")")
                                           :min-width :use-pref-size

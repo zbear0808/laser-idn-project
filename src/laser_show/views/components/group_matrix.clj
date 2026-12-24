@@ -23,8 +23,9 @@
    (routing.rig/region-fits), showing what applies after a refused change."
   [{:keys [settings]}]
   (let [{:keys [middle split-width middle-on? split-on?]} settings]
-    {:fx/type :v-box
-     :spacing 4
+    {:fx/type :h-box
+     :spacing 20
+     :alignment :center-right
      :children [{:fx/type :h-box
                  :spacing 6
                  :alignment :center-left
@@ -62,7 +63,7 @@
                                     :id "rig-split-width-slider"
                                     :min 0.5
                                     :max 1.0
-                                    :pref-width 140
+                                    :pref-width 110
                                     :disable (not split-on?)
                                     :tooltip {:fx/type :tooltip
                                               :text "How wide each half is when one laser draws Left and Right"}}}
@@ -158,6 +159,7 @@
                :text "+ Group"
                :grid-pane/column 0
                :grid-pane/row (inc (count (:rows matrix)))
-               :style-class ["button"]
+               :grid-pane/margin {:top 6}
+               :style-class ["button" "compact"]
                :tooltip {:fx/type :tooltip :text "A group of your own: tick the lasers in it"}
                :on-action {:event/type :zone-groups/add}}))))

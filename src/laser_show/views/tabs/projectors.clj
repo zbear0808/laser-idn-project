@@ -263,6 +263,16 @@
                                        (when service-name (str " - " service-name)))
                             :style-class ["label" "text-info"]})))}))
 
+(defn- identity-label
+  [{:keys [projector]}]
+  {:fx/type :label
+   :id "projector-identity-label"
+   :text (str "Identity: " (rig/identity-label projector ", so a new address makes it a new laser"))
+   :wrap-text true
+   :max-width 300
+   :min-height :use-pref-size
+   :style-class ["text-small" "label-secondary"]})
+
 (defn- projector-rig-settings
   [{:keys [fx/context projector]}]
   (let [{:keys [id]} projector
@@ -280,13 +290,7 @@
                           :tooltip {:fx/type :tooltip :text tip :wrap-text true :max-width 320}}})]
     {:fx/type :v-box
      :spacing 6
-     :children (cond-> [{:fx/type :label
-                         :id "projector-identity-label"
-                         :text (str "Identity: " (rig/identity-label projector ", so a new address makes it a new laser"))
-                         :wrap-text true
-                         :max-width 300
-                         :min-height :use-pref-size
-                         :style-class ["text-small" "label-secondary"]}
+     :children (cond-> [{:fx/type :label :text "GROUPS" :style-class ["section-title"]}
                         {:fx/type :h-box
                          :spacing 12
                          :children (cond-> []
@@ -354,9 +358,7 @@
     {:fx/type :v-box
      :id "projector-fit-guard"
      :spacing 6
-     :children [{:fx/type :label
-                 :text "FIT GUARD"
-                 :style-class ["label" "section-title"]}
+     :children [{:fx/type :label :text "FIT GUARD" :style-class ["section-title"]}
                 (row {:fx/type :label :text "Minimum fps" :min-width :use-pref-size :style-class ["label-secondary"]}
                      {:fx/type fit-number-field :id "projector-fit-min-fps" :projector-id id :fit-key :min-fps
                       :stored (long min-fps) :lo 5 :hi 60 :to-value identity}
@@ -383,7 +385,7 @@
                        (floor "projector-fit-dim-floor" :dim-floor (percent dim-floor) 20 (not dim?)))
                 {:fx/type :label
                  :id "projector-fit-note"
-                 :text "Below its minimum fps a laser draws fewer points, then dims if you allow it. Its card shows what it did."
+                 :text "Its card shows when it draws fewer points or dims."
                  :wrap-text true
                  :max-width 300
                  :min-height :use-pref-size
@@ -471,19 +473,6 @@
                    :style-class ["label" "hint"]})
                  (transform-advanced/control effect-def effect address)])}))
 
-(defn- projector-effects-sidebar
-  [{:keys [fx/context projector-id]}]
-  (let [effects (fx/sub-ctx context projector-subs/projector-effect-chain projector-id)]
-    {:fx/type list-view/list-editor
-     :items (or effects [])
-     :component-id [:projector-effects projector-id]
-     :items-path [:chains :projector-effects projector-id :items]
-     :get-item-label [calibration-effect-label (u/map-into :id :name (fx/sub-ctx context subs/calibration-effects))]
-     :on-change-event :chain/set-items
-     :on-change-params {:domain :projector-effects :entity-key projector-id}
-     :header-label "EFFECTS"
-     :empty-text "No calibration effects\nAdd from menu above"}))
-
 (defn- projector-add-effect-menu
   [{:keys [fx/context projector-id]}]
   (let [calibration-effects (fx/sub-ctx context subs/calibration-effects)
@@ -501,8 +490,25 @@
     {:fx/type :menu-button
      :id "projector-add-effect-menu"
      :text "+ Add Effect"
+     :min-width :use-pref-size
      :style-class ["menu-button" "compact"]
      :items menu-items}))
+
+(defn- projector-effects-sidebar
+  [{:keys [fx/context projector-id]}]
+  (let [effects (fx/sub-ctx context projector-subs/projector-effect-chain projector-id)]
+    {:fx/type :v-box
+     :style-class ["inspector-chain"]
+     :children [{:fx/type list-view/list-editor
+                 :items (or effects [])
+                 :component-id [:projector-effects projector-id]
+                 :items-path [:chains :projector-effects projector-id :items]
+                 :get-item-label [calibration-effect-label (u/map-into :id :name (fx/sub-ctx context subs/calibration-effects))]
+                 :on-change-event :chain/set-items
+                 :on-change-params {:domain :projector-effects :entity-key projector-id}
+                 :header-label "CALIBRATION"
+                 :header-action {:fx/type projector-add-effect-menu :projector-id projector-id}
+                 :empty-text "No calibration effects"}]}))
 
 (defn- calibration-controls
   [{:keys [fx/context projector-id]}]
@@ -531,9 +537,7 @@
      :spacing 6
      :children (vec
                 (concat
-                 [{:fx/type :label
-                   :text "TEST PATTERN"
-                   :style-class ["label" "section-title"]}
+                 [{:fx/type :label :text "TEST PATTERN" :style-class ["section-title"]}
                   {:fx/type :h-box
                    :spacing 8
                    :alignment :center-left
@@ -605,70 +609,73 @@
                   (fx/sub-ctx context projector-subs/projector-effect-chain projector-id))
         [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
-      {:fx/type :h-box
+      {:fx/type :v-box
        :min-height 80
-       :children [{:fx/type inspector-column
-                   :id "projector-column-left"
-                   :width 348
-                   :spacing 8
+       :style-class ["container-primary"]
+       :children [{:fx/type :h-box
+                   :spacing 12
+                   :alignment :center-left
+                   :padding {:top 6 :right 12 :bottom 2 :left 12}
                    :children [{:fx/type :label
                                :id "projector-config-title"
-                               :text (str "CONFIGURE: " (rig/display-name projector projector-id))
-                               :style-class ["label" "header-primary"]}
-                              {:fx/type projector-basic-settings
-                               :projector projector}
-                              {:fx/type :separator}
-                              {:fx/type projector-rig-settings
-                               :projector projector}
-                              {:fx/type :separator}
-                              {:fx/type fit-guard-section
-                               :projector projector}]}
-                  {:fx/type inspector-column
-                   :id "projector-column-middle"
-                   :width 316
-                   :spacing 8
-                   :children [{:fx/type calibration-controls
-                               :projector-id projector-id}
-                              {:fx/type :separator}
-                              {:fx/type :h-box
-                               :alignment :center-left
-                               :children [{:fx/type :label
-                                           :text "CALIBRATION EFFECTS"
-                                           :style-class ["label" "section-title"]}
-                                          {:fx/type :region :h-box/hgrow :always}
-                                          {:fx/type projector-add-effect-menu
-                                           :projector-id projector-id}]}
-                              {:fx/type projector-effects-sidebar
-                               :fx/key projector-id
-                               :projector-id projector-id}
-                              {:fx/type :separator}
+                               :text (rig/display-name projector projector-id)
+                               :style-class ["header-primary"]}
+                              {:fx/type :region :h-box/hgrow :always}
                               {:fx/type :button
                                :id "projector-remove-button"
                                :text "Remove..."
+                               :min-width :use-pref-size
                                :style-class ["button" "danger"]
                                :tooltip {:fx/type :tooltip
                                          :text "Remove this projector and its calibration"}
                                :on-action {:event/type :projectors/request-remove
                                            :projector-id projector-id}}]}
-                  {:fx/type inspector-column
-                   :id "projector-column-right"
-                   :h-box/hgrow :always
-                   :spacing 16
-                   :children (vec
-                              (concat
-                               (when selected-effect
-                                 [{:fx/type effect-parameter-editor
-                                   :projector-id projector-id
-                                   :effect-path selected-effect-path
-                                   :effect selected-effect
-                                   :ui-state effect-ui-state}])
-                               [{:fx/type safety-editor/safety-section
-                                 :projector-id projector-id}]))}]}
+                  {:fx/type :h-box
+                   :v-box/vgrow :always
+                   :children [{:fx/type inspector-column
+                               :id "projector-column-left"
+                               :width 348
+                               :spacing 6
+                               :children [{:fx/type projector-basic-settings
+                                           :projector projector}
+                                          {:fx/type identity-label
+                                           :projector projector}
+                                          {:fx/type :separator}
+                                          {:fx/type projector-rig-settings
+                                           :projector projector}
+                                          {:fx/type :separator}
+                                          {:fx/type fit-guard-section
+                                           :projector projector}]}
+                              {:fx/type inspector-column
+                               :id "projector-column-middle"
+                               :width 296
+                               :spacing 8
+                               :children [{:fx/type calibration-controls
+                                           :projector-id projector-id}
+                                          {:fx/type :separator}
+                                          {:fx/type projector-effects-sidebar
+                                           :fx/key projector-id
+                                           :projector-id projector-id}]}
+                              {:fx/type inspector-column
+                               :id "projector-column-right"
+                               :h-box/hgrow :always
+                               :spacing 16
+                               :children (cond-> []
+                                           selected-effect
+                                           (conj {:fx/type effect-parameter-editor
+                                                  :projector-id projector-id
+                                                  :effect-path selected-effect-path
+                                                  :effect selected-effect
+                                                  :ui-state effect-ui-state})
+                                           true
+                                           (conj {:fx/type safety-editor/safety-section
+                                                  :projector-id projector-id}))}]}]}
       {:fx/type :v-box
        :min-height 80
        :padding 16
        :style-class ["container-primary"]
        :children [{:fx/type :label
+                   :id "projector-none-selected"
                    :text "Click a card to set it up"
                    :style-class ["label" "hint"]}]})))
 
@@ -721,9 +728,9 @@
   (some? (fx/sub-ctx context projector-subs/active-projector)))
 
 (defn projectors-tab
-  "The rig strip over the inspector with a divider kept for the session at [:rig-ui
-   :divider]; before it is moved the inspector gets its safety zone's room while a card
-   is selected (default-divider)."
+  "The rig strip over the inspector, its divider kept for the session at [:rig-ui
+   :divider] once moved (before that, default-divider's); or, with no laser in the rig,
+   rig-strip/empty-rig-panel."
   [{:keys [fx/context]}]
   (let [divider (fx/sub-val context get-in [:rig-ui :divider])
         selected? (fx/sub-ctx context card-selected?)]
@@ -733,25 +740,32 @@
      :spacing 6
      :children [{:fx/type :h-box
                  :spacing 12
-                 :alignment :baseline-left
+                 :alignment :center-left
                  :children [{:fx/type :label
                              :text "Projectors"
-                             :style-class ["label" "header-primary"]}
+                             :min-width :use-pref-size
+                             :style-class ["header-primary"]}
                             {:fx/type :label
                              :id "projectors-subtitle"
                              :text "Put your lasers in order, left to right. The groups follow the order."
-                             :style-class ["label" "hint"]}]}
-                {:fx/type rig-file-status/rig-file-status}
+                             :style-class ["label" "hint"]}
+                            {:fx/type rig-file-status/rig-file-status
+                             :h-box/hgrow :always}]}
                 {:fx/type rig-strip/rig-header}
                 {:fx/type rig-strip/rig-check-panel}
-                {:fx/type fx/ext-on-instance-lifecycle
-                 :v-box/vgrow :always
-                 :on-created (fn [split] (when-not divider (follow-default-divider! split)))
-                 :desc (cond-> {:fx/type :split-pane
-                                :id "projectors-split"
-                                :orientation :vertical
-                                :user-data {:card-selected? selected?}
-                                :event-filter remember-divider
-                                :items [{:fx/type rig-strip/rig-strip}
-                                        {:fx/type projector-config-panel}]}
-                         divider (assoc :divider-positions [divider]))}]}))
+                (if (empty? (fx/sub-ctx context projector-subs/projectors-list))
+                  {:fx/type rig-strip/empty-rig-panel
+                   :fx/key :empty
+                   :v-box/vgrow :always}
+                  {:fx/type fx/ext-on-instance-lifecycle
+                   :fx/key :rig
+                   :v-box/vgrow :always
+                   :on-created (fn [split] (when-not divider (follow-default-divider! split)))
+                   :desc (cond-> {:fx/type :split-pane
+                                  :id "projectors-split"
+                                  :orientation :vertical
+                                  :user-data {:card-selected? selected?}
+                                  :event-filter remember-divider
+                                  :items [{:fx/type rig-strip/rig-strip}
+                                          {:fx/type projector-config-panel}]}
+                           divider (assoc :divider-positions [divider]))})]}))

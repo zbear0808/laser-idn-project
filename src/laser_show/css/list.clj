@@ -32,6 +32,10 @@
         :-fx-border-color border-default
         :-fx-border-width ["0px" "1px" "0px" "0px"]}
 
+       ".inspector-chain .chain-sidebar"
+       {:-fx-padding 0
+        :-fx-border-width 0}
+
        ".chain-selection-count"
        {:-fx-text-fill blue
         :-fx-font-size 9}
