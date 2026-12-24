@@ -7,6 +7,7 @@
             [clojure.walk :as cwalk]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.warp :as warp]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -14,11 +15,11 @@
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
-            [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
-            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
+            [laser-show.views.components.visual-editors.warp-canvas :as warp-canvas])
   (:import [javafx.scene.input KeyCode MouseButton]))
 
 (def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000e1")
@@ -46,7 +47,7 @@
 
 (def ^:private expanded
   #{effect-param-ui/custom-param-renderer renderers/scale-visual-editor renderers/rotate-visual-editor
-    renderers/bend-visual-editor renderers/clip-visual-editor})
+    renderers/warp-visual-editor renderers/clip-visual-editor})
 
 (defn- descs
   [description]
@@ -141,44 +142,58 @@
     (is (= [10.0 0.0] (mapv #(get-in % [:params :angle]) (get-in (stored-effect after) [:keyframe-modulator :keyframes])))
         "the selected keyframe's, with keyframes on")))
 
-(def ^:private bend-px-per-unit (/ 140.0 1.3))
+(defn- warp-px
+  [reach [wx wy]]
+  (let [k (/ 124.0 reach)]
+    [(+ 140.0 (* wx k)) (- 134.0 (* wy k))]))
 
-(defn- bend-px
-  [[wx wy]]
-  [(+ 140.0 (* wx bend-px-per-unit)) (- 140.0 (* wy bend-px-per-unit))])
+(defn- warp-params-near?
+  [changed actual]
+  (every? (fn [[k v]] (< (abs (- (double v) (double (get actual k)))) 1e-9)) (merge warp/handle-identity changed)))
 
-(defn- bend-params-near?
-  [expected actual]
-  (every? (fn [[k v]] (< (Math/abs (- (double v) (double (get actual k)))) 1e-9)) expected))
-
-(deftest bend-editor-edits-land-where-it-shows-them-test
-  (let [flat (with-effect {:effect-id :bend :params {:amount 0.0 :squareness 0.0}})]
-    (testing "the middle, dragged up, sets Amount; a shoulder, dragged out, Squareness"
-      (is (bend-params-near? {:amount 0.5 :squareness 0.0}
-                             (:params (stored-effect (drag flat bend-canvas/bend-canvas (bend-px [0.0 0.0]) (bend-px [0.3 0.5]))))))
-      (is (bend-params-near? {:amount 0.0 :squareness 1.0}
-                             (:params (stored-effect (drag flat bend-canvas/bend-canvas (bend-px [0.5 0.0]) (bend-px [0.6875 0.4])))))
-          "x' = 0.5 + 0.1875 at squareness 1: the shoulder stays on the line")
-      (is (bend-params-near? {:amount 0.0 :squareness -1.0}
-                             (:params (stored-effect (drag flat bend-canvas/bend-canvas (bend-px [-0.5 0.0]) (bend-px [-0.1 0.0])))))
-          "the left shoulder dragged in, past where -1 puts it: -1"))
-    (testing "the arrows nudge Amount up and down, Squareness left and right"
-      (let [{:keys [on-key value]} (canvas-opts flat bend-canvas/bend-canvas)]
-        (is (bend-params-near? {:amount 0.05 :squareness 0.0}
-                               (:params (stored-effect (run-event flat (:dispatch (on-key KeyCode/UP false value {})))))))
-        (is (bend-params-near? {:amount 0.0 :squareness -0.25}
-                               (:params (stored-effect (run-event flat (:dispatch (on-key KeyCode/LEFT true value {})))))))))
-    (testing "a right-click puts both back at 0"
-      (let [bent (with-effect {:effect-id :bend :params {:amount 0.75 :squareness 0.25}})]
-        (is (= {:amount 0.0 :squareness 0.0}
-               (:params (stored-effect (press bent bend-canvas/bend-canvas MouseButton/SECONDARY [140 140]))))))))
+(deftest warp-editor-edits-land-where-it-shows-them-test
+  (let [warp-with #(with-effect {:effect-id :warp :params (merge warp/handle-identity %)})
+        params #(:params (stored-effect %))
+        at-rest (warp-with {})
+        third (/ 1.0 3.0)]
+    (testing "a handle, dragged, sets its two params"
+      (is (warp-params-near? {:x-2-1 0.5 :y-2-1 0.25}
+                             (params (drag at-rest warp-canvas/warp-canvas (warp-px 1.1 [third (- third)]) (warp-px 1.1 [0.5 0.25]))))))
+    (testing "with a handle far out, the view reaches it, and a press picks it there"
+      (is (warp-params-near? {:x-0-3 -1.5 :y-0-3 0.5}
+                             (params (drag (warp-with {:x-0-3 -2.0 :y-0-3 1.0}) warp-canvas/warp-canvas
+                                           (warp-px 2.0 [-2.0 1.0]) (warp-px 2.0 [-1.5 0.5]))))))
+    (testing "Tab picks the next handle and Shift+Tab the one before; the arrows nudge it, further with Shift"
+      (let [{:keys [on-key value initial-drag-state]} (canvas-opts at-rest warp-canvas/warp-canvas)
+            tab (fn [shift?] (:drag-updates (on-key KeyCode/TAB shift? value initial-drag-state)))
+            nudged (fn [code shift? info] (params (run-event at-rest (:dispatch (on-key code shift? value info)))))]
+        (is (warp-params-near? {:x-0-0 -0.995} (nudged KeyCode/RIGHT false initial-drag-state)))
+        (is (warp-params-near? {:y-1-0 -1.02} (nudged KeyCode/DOWN true (tab false))))
+        (is (warp-params-near? {:x-3-3 0.995} (nudged KeyCode/LEFT false (tab true))))
+        (is (nil? (on-key KeyCode/A false value initial-drag-state)))))
+    (testing "a right-click puts the handle under it at rest, and on the empty field does nothing"
+      (let [moved (warp-with {:x-1-1 0.0 :y-1-1 0.0 :x-3-3 0.75})
+            {:keys [on-press value]} (canvas-opts moved warp-canvas/warp-canvas)]
+        (is (warp-params-near? {:x-3-3 0.75}
+                               (params (press moved warp-canvas/warp-canvas MouseButton/SECONDARY (warp-px 1.1 [0.0 0.0])))))
+        (let [[x y] (warp-px 1.1 [-0.66 -0.66])]
+          (is (nil? (on-press x y MouseButton/SECONDARY value {}))))))
+    (testing "Reset puts every handle at rest"
+      (let [moved (warp-with {:x-1-1 0.0 :y-3-3 2.0})]
+        (is (= warp/handle-identity
+               (params (run-event moved (:on-action (desc-of moved #(= "warp-reset" (:id %))))))))))
+    (testing "a param missing, not a number or past its range shows where the effect plays it"
+      (is (= (assoc warp/handle-identity :x-3-3 2.0)
+             (:value (canvas-opts (with-effect {:effect-id :warp :params {:x-0-0 ##NaN :y-1-1 "0.5" :x-3-3 9.0}})
+                                  warp-canvas/warp-canvas))))))
   (testing "with keyframes on, the selected keyframe's"
-    (let [s (with-effect {:effect-id :bend :params {:amount 0.0 :squareness 0.0}
-                          :keyframe-modulator (assoc keyframed :keyframes [{:position 0.0 :params {:amount 0.0 :squareness 0.0}}
-                                                                           {:position 1.0 :params {:amount 0.5 :squareness 0.0}}])})
-          after (drag s bend-canvas/bend-canvas (bend-px [0.0 0.5]) (bend-px [0.0 -0.75]))]
-      (is (= {:amount 0.0 :squareness 0.0} (:params (stored-effect after))))
-      (is (bend-params-near? {:amount -0.75 :squareness 0.0}
+    (let [s (with-effect {:effect-id :warp :params warp/handle-identity
+                          :keyframe-modulator (assoc keyframed :keyframes [{:position 0.0 :params warp/handle-identity}
+                                                                           {:position 1.0 :params (assoc warp/handle-identity :y-0-0 -0.5)}])})
+          after (drag s warp-canvas/warp-canvas (warp-px 1.1 [-1.0 -0.5]) (warp-px 1.1 [-0.75 0.0]))]
+      (is (= warp/handle-identity (:params (stored-effect after))))
+      (is (= warp/handle-identity (get-in (stored-effect after) [:keyframe-modulator :keyframes 0 :params])))
+      (is (warp-params-near? {:x-0-0 -0.75 :y-0-0 0.0}
                              (get-in (stored-effect after) [:keyframe-modulator :keyframes 1 :params]))))))
 
 (defn- clip-px

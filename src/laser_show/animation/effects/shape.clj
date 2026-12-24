@@ -201,38 +201,63 @@
   :touches :xy
   :point-kernel corner-pin-kernel})
 
-(defn bent-x
-  "Where Bend at squareness puts a point at x (field units): x + (squareness/2)·x·(1 - x²),
-   x = ±1 kept."
-  ^double [^double x ^double squareness]
-  (+ x (* 0.5 squareness x (- 1.0 (* x x)))))
+(def ^:private ^:const handle-limit
+  2.0)
 
-(defn bent-y
-  "Where Bend at amount puts a point at x, y: y + amount·(1 - x²), the middle moved by
-   amount, x = ±1 kept."
-  ^double [^double x ^double y ^double amount]
-  (+ y (* amount (- 1.0 (* x x)))))
+(def ^:private identity-handles
+  (warp/handle-array warp/handle-identity))
 
-(defn- bend-kernel
+(defn- held-handles
+  ^doubles [resolvers]
+  (let [h (double-array (count resolvers))]
+    (dotimes [k (alength h)]
+      (aset h k (cue-timing/finite-in (.-v ^ConstantNumber (nth resolvers k)) (- handle-limit) handle-limit
+                                      (aget ^doubles identity-handles k))))
+    h))
+
+(defn- handle-resolvers
+  [params time-ms bpm ctx]
+  (mapv (fn [k] (effects/make-param-resolver k params time-ms bpm ctx)) warp/handle-keys))
+
+(defn- per-point-warp
+  [frame params time-ms bpm ctx clamp?]
+  (let [^Frame dense (warp/subdivide-moving frame warp/max-step (fn [io ^long _] io) false)
+        resolvers (object-array (handle-resolvers params time-ms bpm (assoc ctx :point-count (.-n dense))))
+        h (double-array (alength resolvers))]
+    (kr/run-kernel dense
+                   (warp/point-kernel (fn [^doubles io ^long idx]
+                                        (let [x (aget io 0) y (aget io 1)]
+                                          (dotimes [k (alength h)]
+                                            (aset h k (effects/at (aget resolvers k) x y idx))))
+                                        (warp/handles! h io))
+                                      clamp?)
+                   :xy)))
+
+(defn- warp-op
   [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [time-ms bpm params ctx] [amount squareness]
-      (if (and (effects/constant-zero? amount) (effects/constant-zero? squareness))
-        (effects/xy-at-rest clamp?)
-        (effects/kernel [a base idx] {:xy [x y] :at [amount squareness]}
-          (k/set-xy! a base (bent-x x squareness) (bent-y x y amount) clamp?))))))
+  (let [clamp? (effects/clamp-after? ctx)
+        resolvers (handle-resolvers params time-ms bpm ctx)]
+    (if (every? #(instance? ConstantNumber %) resolvers)
+      (let [h (held-handles resolvers)]
+        (if (java.util.Arrays/equals h ^doubles identity-handles)
+          (effects/xy-at-rest clamp?)
+          (effects/on-points #(warp/subdivide-moving % warp/max-step (fn [io ^long _] (warp/handles! h io)) clamp?))))
+      (effects/on-points #(per-point-warp % params time-ms bpm ctx clamp?)))))
 
 (effects/register-effect!
- {:id :bend
+ {:id :warp
   :reads-time? false
   :transforms-xy? true
-  :name "Bend"
+  :name "Warp"
   :category :shape
-  :parameters [{:key :amount :label "Amount" :type :float :default 0.0 :min -2.0 :max 2.0}
-               {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
-  :ui-hints {:renderer :bend-2d}
+  :parameters (vec (for [j (range warp/handle-size) i (range warp/handle-size) axis [:x :y]
+                         :let [k (warp/handle-key axis i j)]]
+                     {:key k
+                      :label (str "C" (inc (long i)) " R" (inc (long j)) " " ({:x "X" :y "Y"} axis))
+                      :type :float :default (warp/handle-identity k) :min (- handle-limit) :max handle-limit}))
+  :ui-hints {:renderer :warp-2d}
   :touches :xy
-  :point-kernel bend-kernel})
+  :frame-op warp-op})
 
 (def ^:private reveal-params
   [{:key :start :label "Start" :type :float :default 0.0 :min 0.0 :max 1.0}

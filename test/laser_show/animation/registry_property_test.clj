@@ -38,7 +38,8 @@
 (def ^:private adds-lit-points
   {:lens "adds points along long lit lines while it bends them (warp/subdivide-moving)"
    :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide-moving)"
-   :grid-warp "adds points along long lit lines while it bends them (warp/subdivide-moving)"})
+   :grid-warp "adds points along long lit lines while it bends them (warp/subdivide-moving)"
+   :warp "adds points along long lit lines while it bends them (warp/subdivide-moving)"})
 
 (def ^:private may-draw-nothing
   {:text "blank text, or a banner between passes"})
