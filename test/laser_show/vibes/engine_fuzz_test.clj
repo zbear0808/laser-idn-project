@@ -22,11 +22,7 @@
 
 (def ^:private steps 2000)
 
-(def ^:private seeds
-  (cond
-    (System/getenv "VIBE_FUZZ_SEED") [(parse-long (System/getenv "VIBE_FUZZ_SEED"))]
-    (System/getenv "VIBE_FUZZ_SEEDS") (range 1 (inc (parse-long (System/getenv "VIBE_FUZZ_SEEDS"))))
-    :else [20261118 7 4242]))
+(def ^:private seeds (walk/seeds "VIBE_FUZZ" [20261118 7 4242]))
 
 (def ^:private shape {:items [{:type :preset :preset-id :circle}] :target :center})
 
