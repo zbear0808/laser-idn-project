@@ -84,13 +84,13 @@
                   spec (conj (into [] (mapcat #(generator-specs bank %)) axes)
                              (choice-spec (blank-key bank) (str "Bank " bank " Blank") blanks blank-labels :none))]
               spec))
-      (conj {:key :use-z? :label "Z oscillators" :type :bool :default false})
+      (conj {:key :use-z? :label "Z oscillators" :type :boolean :default false})
       (into (for [[axis label] [["x" "X"] ["y" "Y"] ["z" "Z"]]
                   :let [[at speed] (rot-keys axis)]
                   spec [(number-spec at (str "Rotation " label " °") 0.0 -360.0 360.0)
                         (number-spec speed (str "Rotation " label " °/s") 0.0 -360.0 360.0)]]
               spec))
-      (into (for [[k label] mirror-flags] {:key k :label label :type :bool :default false}))
+      (into (for [[k label] mirror-flags] {:key k :label label :type :boolean :default false}))
       (conj {:key :num-points :label "Point Count" :type :int :default 100 :min 4 :max 1000})))
 
 (def ^:private specs

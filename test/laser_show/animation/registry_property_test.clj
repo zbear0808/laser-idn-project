@@ -86,7 +86,7 @@
     :text (if max-length (random-text rng) default)
     :float (in-range rng min max)
     :int (+ (long min) (.nextInt rng (inc (- (long max) (long min)))))
-    (:bool :boolean) (.nextBoolean rng)
+    :boolean (.nextBoolean rng)
     :choice (one-of rng choices)
     :curve-points (curve-points rng)
     :number-list (vec (repeatedly (.nextInt rng 5) #(in-range rng -10.0 10.0)))
@@ -94,7 +94,7 @@
     default))
 
 (def ^:private generated-types
-  #{:float :int :bool :boolean :choice :curve-points :number-list :mesh})
+  #{:float :int :boolean :choice :curve-points :number-list :mesh})
 
 (defn- random-params [rng defs]
   (into {} (map (juxt :key #(param-value rng %))) defs))

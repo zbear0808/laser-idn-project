@@ -88,9 +88,9 @@
   :transforms-xy? true
   :name "Axis Transform"
   :category :calibration
-  :parameters [{:key :mirror-x? :label "Mirror X" :type :bool :default false}
-               {:key :mirror-y? :label "Mirror Y" :type :bool :default false}
-               {:key :swap-axes? :label "Swap Axes" :type :bool :default false}]
+  :parameters [{:key :mirror-x? :label "Mirror X" :type :boolean :default false}
+               {:key :mirror-y? :label "Mirror Y" :type :boolean :default false}
+               {:key :swap-axes? :label "Swap Axes" :type :boolean :default false}]
   :touches :xy
   :point-kernel axis-transform-kernel})
 

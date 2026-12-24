@@ -126,7 +126,7 @@
     (for [{:keys [key type choices]} (:parameters effect-def)
           v (case type
               :choice choices
-              (:bool :boolean) [true false]
+              :boolean [true false]
               nil)]
       [key v (assoc base key v)])))
 
