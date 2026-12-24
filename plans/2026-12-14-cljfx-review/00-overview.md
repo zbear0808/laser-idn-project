@@ -3,6 +3,8 @@
 **Status:** Review (2026-12-14)   **Last verified against:** 4e9fd7bd
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-14-ui-consolidation-review/00-overview.md` (on `ui-consolidation-review/review`: L-9, Y-7, Y-8, Y-13, T-4, P-6)
 
+**Deleted once finished (2026-12-24):** `brief.md`. Read one with `git show 3feab830:plans/2026-12-14-cljfx-review/<file>`.
+
 ## Start here
 
 - **The ask.** Does the UI code match what cljfx expects? Are subscriptions used properly, and is there state in the UI that doesn't need to be there?
