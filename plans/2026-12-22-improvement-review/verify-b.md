@@ -104,7 +104,7 @@ Searched `plans/`, `docs/`, `README.md`, all commit messages, and `git log -S` o
 |---|---|---|
 | **5** · calibration mode under SHOW LOCK | **None found** | Asked again in `plans/2026-12-03-ux-review/05-rig-and-safety.md:297`, with no answer. Tech-debt 10 lists it as allowed and leaves it to "review decision 5" (`10-event-contracts.md:180`) |
 | **7** · a cell's bindings under SHOW LOCK | **Yes, for Remove and Clear. Its plan was retired later** | Below |
-| **11** · an OSC address between 0 and 1 is a fader | **None found** | Lane C's brief says it "waits on decision 11" (deleted in `b03807a5`). `plans/2026-12-04-tech-debt/status-c.md:35`: "Not landed" |
+| **11** · an OSC address between 0 and 1 is a fader | **None found** | Lane C's brief says it "waits on decision 11" (deleted in `b03807a5`). `plans/2026-12-04-tech-debt/status-c.md@3feab830:35`: "Not landed" |
 | **20** · a 60 s limit for While-held cells | **None found** | `status-c.md:89`: not built. `README.md:167` states today's behaviour (the watchdog doesn't let go of the cue); that documents it, it doesn't decide it. The watchdog still covers vibe roles and E-STOP only (`vibes/watchdog.clj:31-50`) |
 
 **Decision 7 in detail:**

@@ -1,7 +1,7 @@
 # Improvement review 2026-12-22 · 01 · Views, UI and CSS
 
 **Status:** Review (2026-12-22)   **Last verified against:** `853fac6b`
-**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-03-improvement-review/01-views-ui.md` (01 #1–#14), `plans/2026-12-14-cljfx-review/` (A1-, A2-, B-, C1-, C2-), `plans/2026-12-04-tech-debt/01-theme-tokens.md` and `12-view-components.md`
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-03-improvement-review/01-views-ui.md` (01 #1–#14), `plans/2026-12-14-cljfx-review/` (A1-, A2-, B-, C1-, C2-), `plans/2026-12-04-tech-debt/01-theme-tokens.md@3feab830` and `12-view-components.md`
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `dev/` or `plans/`. None of the six live branches in the brief changes `views/`, `css/` or `subs/`.
 
@@ -125,7 +125,7 @@ The view layer is sound. Subscriptions are narrow, native listeners read their t
 ### Larger efforts
 
 - **L1. Keyframe selection out of the show (finding 10).** Move it to `[:ui]` and delete the history code that hides it. No migration: old files' key is ignored. **M–L**, medium risk (undo). Needs cljfx review question C2-1.
-- **L2. Theme tokens.** `plans/2026-12-04-tech-debt/01-theme-tokens.md` already covers the last 158 literals. Start with `css/timeline.clj`. **L**, in small pieces, visual drift only.
+- **L2. Theme tokens.** `plans/2026-12-04-tech-debt/01-theme-tokens.md@3feab830` already covers the last 158 literals. Start with `css/timeline.clj`. **L**, in small pieces, visual drift only.
 
 **Owner questions**
 1. *How is a filled cell edited?* ★ A click plays at once; the right-click menu or ⌥-click edits; a double-click adds nothing. The other choice undoes the first click, so the light still flashes.
@@ -184,5 +184,5 @@ No commit has built its plan. Rechecked at `853fac6b`:
 ### Stale plans
 
 - `plans/2026-12-04-tech-debt/12-view-components.md` was last checked at `70b87435`. Its P3 is built; the rest overlaps findings 9 and 12. Re-check it or fold it into this plan.
-- `plans/2026-12-04-tech-debt/01-theme-tokens.md` counts from 298 literals; 158 are left.
+- `plans/2026-12-04-tech-debt/01-theme-tokens.md@3feab830` counts from 298 literals; 158 are left.
 - The cljfx review cites `plans/2026-12-14-ui-consolidation-review/`, which isn't in this tree, so its L-9, Y-7 and T-4 references lead nowhere.
