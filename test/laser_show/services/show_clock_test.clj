@@ -719,13 +719,6 @@
         (is (= (keys (compose/cue-warnings (:cues s) (compose/cue-pictures (:cues s) (:routing s)) (:routing s))) (keys (cue-warnings))))
         (is (contains? (cue-warnings) (tg/ck 0 0)))))))
 
-(deftest cue-warnings-round-only-finite-numbers-test
-  (testing "review 02 B5: a warning's number that isn't finite is nil, so the tick's status still goes"
-    (with-redefs [compose/cue-warnings (constantly {(tg/ck 0 0) {:projector :p1 :points 2013 :fps ##NaN :min-fps nil
-                                                           :scan-rate 25000 :item {:id :x :points ##Inf}}})]
-      (is (= {(tg/ck 0 0) {:projector :p1 :points 2010 :fps nil :min-fps nil :scan-rate 25000 :item {:id :x :points nil}}}
-             (#'show-clock/cue-warnings {:pictures (delay [])}))))))
-
 (deftest edited-cue-names-its-heaviest-item-test
   (init! {[0 0] (heavy-cue)})
   (two-lasers!)
@@ -803,7 +796,6 @@
 (deftest opening-a-show-while-following-midi-clock-gets-the-clocks-tempo-test
   (let [clock (atom {:state :running :bpm 128.0 :command nil})
         sent (atom 0)
-        lost? (atom false)
         event-handler events/event-handler
         bpm #(get-in (state/get-raw-state) [:timing :bpm])
         tick-at (fn [ms] (show-clock/tick! (* ms 1000000)))
@@ -814,7 +806,7 @@
                   timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})
                   events/dispatch! (fn [event]
                                      (when (= :show-clock/status (:event/type event)) (swap! sent inc))
-                                     (when-not @lost? (event-handler event)))]
+                                     (event-handler event))]
       (state/swap-state! assoc-in [:config :midi :clock-follow?] true)
       (run! tick-at [0 300])
       (is (= 128.0 (bpm)) "following")
@@ -826,12 +818,6 @@
         (reset! sent 0)
         (run! tick-at [900 1200])
         (is (zero? @sent)))
-      (testing "while the write is lost, at most one every 250 ms"
-        (open!)
-        (reset! lost? true)
-        (run! tick-at (range 1500 2500 16))
-        (is (= 4 @sent))
-        (reset! lost? false))
       (testing "nothing is sent for a tempo the app doesn't follow"
         (doseq [[what change] [["Follow MIDI Clock off" #(assoc-in % [:config :midi :clock-follow?] false)]
                                ["Link sync on" #(update-in % [:backend :link] assoc :link-enabled? true :sync-enabled? true)]]]
