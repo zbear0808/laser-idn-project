@@ -53,7 +53,7 @@
       {:fx/type :label
        :id "djlink-no-decks"
        :text "No decks on the network."
-       :style (str "-fx-text-fill: " (css/text-muted) ";")}
+       :style-class ["label" "text-muted"]}
       {:fx/type :v-box
        :spacing 6
        :children
@@ -67,7 +67,7 @@
                                           :grid-pane/row 0
                                           :grid-pane/column i
                                           :text header
-                                          :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-weight: bold;")})
+                                          :style-class ["label" "section-title"]})
                                        columns)
                      (for [[r {:keys [player driving?] :as row}] (map-indexed vector rows)
                            [i [k _]] (map-indexed vector columns)]
@@ -76,8 +76,7 @@
                         :grid-pane/row (inc r)
                         :grid-pane/column i
                         :text (cell-text row k)
-                        :style (str "-fx-text-fill: " (css/text-primary) ";"
-                                    (when (and driving? (= :show k)) " -fx-font-weight: bold;"))}))}]
+                        :style-class ["label" (if (and driving? (= :show k)) "label-bold" "label-primary")]}))}]
              (keep (fn [{:keys [player warning]}]
                      (note (str "djlink-deck-" player "-warning") warning (css/orange))))
              rows)})))
@@ -89,7 +88,7 @@
    :alignment :center-left
    :children [{:fx/type :label
                :text "Latency:"
-               :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+               :style-class ["label" "text-secondary"]}
               {:fx/type commit-field/commit-field
                :id "djlink-latency-field"
                :text (str latency-ms)
@@ -99,7 +98,7 @@
                               {:event/type :djlink/set-latency :ms ms}))}
               {:fx/type :label
                :text "ms (positive: the lasers run later; -500 to 500)"
-               :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}]})
+               :style-class ["label" "hint"]}]})
 
 (defn djlink-settings-section
   "The CDJ network (Pro DJ Link) section of the Settings tab."
@@ -114,7 +113,6 @@
        :desc {:fx/type :check-box
               :id "djlink-enabled"
               :text "Connect"
-              :style (str "-fx-text-fill: " (css/text-primary) ";")
               :tooltip {:fx/type :tooltip
                         :text "Join the CDJs' network to see their decks. Needs a wired connection, and rekordbox closed on this computer."}}}]
      [{:fx/type :h-box
@@ -125,8 +123,7 @@
                    :fill (status-color status)}
                   {:fx/type :label
                    :id "djlink-status"
-                   :text (status-text status)
-                   :style (str "-fx-text-fill: " (css/text-primary) ";")}]}
+                   :text (status-text status)}]}
       (note "djlink-error" error (css/red))
       (note "djlink-warning" warning (css/orange))
       (when simulated?

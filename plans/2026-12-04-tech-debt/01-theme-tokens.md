@@ -1,9 +1,11 @@
 # Colours through the theme, token by token
 
-**Status:** Proposed (2026-12-04)   **Last verified against:** `70b87435`
+**Status:** Superseded (2026-12-24)   **Last verified against:** `70b87435`
 **Depends on:** none   **Supersedes:** none   **Related findings:** 01 #9, #10, #12, #13 (its first bullet); 01 MR1 steps 2–3 (review item 3.8); lane E § 5 #5; leads V1, V2, V3, V4, V12, G1
 
 ## Start here
+
+- Superseded: the css files' greys were merged into a few surfaces instead of named one by one (`docs/CSS_COLOR_SYSTEM.md` § Controls and shared classes). The canvases' literals are what is left, held by the colour baseline.
 
 - This plan builds review item 3.8 (`plans/2026-12-03-improvement-review/00-overview.md` § 3): theme tokens file by file, the unused CSS classes deleted, canvas colours made once (01 MR1 steps 2–3). The gate it needs (item 0.7) is built. It also closes the gate's counting gaps, which lane E left for 3.8 (`plans/2026-12-03-improvement-review/lane-e-views.md@e842569c` § 5 #5), and takes 01 #13's alpha-suffix bullet (item 3.10's 01 QW5), as P4 edits that line.
 - **Tier 1.** By path almost every file is tier 0 (CSS and view styling: "CSS, labels, layout", `.agents/rules/planning-guide.md` § How much plan), and none is on tier 2's list: no saved file, wire format, outside API, lifecycle or safety-stage file. What makes it a brief, as the review judged: new gate rules (P1, P2) and visible value changes the owner chooses (D1–D3). It is longer than 40 lines because § 7 is the literal-to-token table, which is data; each phase is a brief of its own.

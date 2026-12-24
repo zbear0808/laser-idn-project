@@ -78,3 +78,20 @@ No timing was taken: any gain in time is *unverified*.
 - **Red first,** on the shown cell: LTC input, LTC channel, timecode source, MTC input, MIDI clock input, snap (ruler change, and an unlisted value) and the rekordbox row. The rekordbox row's first red run had a test fault (the show was taken by another row); its red was run again with the old converter. N4's test passes on the code as it was.
 - **Tests:** headless UI, 279 tests in 22 patterns: 2 failures, both the snap assertion above, and that namespace's snap tests green after the change. Unit `laser-show.views`, persistent, comments, docs, or-defaults: 378, 0 failures. Settings and timecode with `:dev-validate`: 18, 0 failures. kondo 0 warnings, reflection at its baseline.
 - **Requests:** none; `midi_settings.clj` has no combo.
+
+## Merge of master `3feab8305` (ui-consistency)
+
+Where the two disagreed, the look is master's and the behaviour is this wave's:
+
+| File | Decided |
+|---|---|
+| `midi_settings.clj` | Master's classes; Disconnect All is enabled for a saved input too, and the rows and their ids are the readers lane's |
+| `preview.clj` | The layout picker stays `text/combo`, without its 10 px inline style |
+| `timeline/header.clj` | The split column, `:scroll-y` and the viewport stay; TRACKS is `section-title`, its buttons are `quiet` |
+| `dialogs/common.clj` | `text/combo` under a `field-label` |
+| `modulator_editor_test.clj` | Master's `#modulate-amount`, this wave's `ui/combo-text` |
+
+- **Past the markers:** every `:combo-box` in `views/` goes through `text/combo`, and nothing calls `text/cells`. Master's shared controls take no whole state and no new closure. No class master deleted is left in a view. `midi_settings.clj` is the only settings view the readers lane changed, and its changes are all there.
+- **Baselines:** the inline-style and colour-literal counts are master's, unchanged.
+- **Gallery** at 1024x700 and 1920x1050 (`debug-output/w5-merge/`), against one of master: the same controls are cut off in both (the Shows tab at 1024; the trigger editor's Behavior at both, which ui-consistency's plan doesn't list).
+- **Tests:** unit `laser-show.views`, subs, css, comments, docs, or-defaults, persistent: 494, 0 failures. Headless UI, 60 of the UI namespaces, asked for by the integrator since the merge touches nearly every view: 669, 0 failures. `ui-gallery-test` and `renderer-wiring-test` with `:dev-validate`: 6, 0 failures. kondo 0 warnings (`src test scripts`, `dev`); reflection at its baseline.

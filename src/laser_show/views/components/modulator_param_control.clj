@@ -90,8 +90,7 @@
    :children (into [{:fx/type :label
                      :text label
                      :pref-width 90
-                     :style-class ["text-small"]
-                     :style "-fx-text-fill: #909090;"}]
+                     :style-class ["label-secondary"]}]
                    controls)})
 
 (defn- knob-toggle
@@ -105,7 +104,7 @@
           :id (str "mod-knob-" (id-part knob-event))
           :text "∿"
           :focus-traversable false
-          :style-class [(if on? "modulator-toggle-active" "modulator-toggle")]
+          :style-class ["toggle-button" "compact"]
           :tooltip {:fx/type :tooltip
                     :text (cond on? "Stop following"
                                 (contains? categories :wave) "Follow a MIDI CC, OSC, Fader or a wave"
@@ -142,7 +141,6 @@
                       (param-controls/int-text value)
                       (format "%.2f" (double value)))
               :pref-width 50
-              :style "-fx-font-size: 10; -fx-padding: 2 4;"
               :event (assoc text-event
                             :mod-param-key key
                             :mod-param-min min
@@ -178,8 +176,7 @@
                 :text (number-list-text current-value)
                 :prompt-text "200 215 320"
                 :pref-width 140
-                :style-class ["text-field" "param-text-field"]
-                :style "-fx-font-size: 10; -fx-padding: 2 4;"
+                :style-class ["text-input" "text-field" "compact"]
                 :on-commit (fn [typed] (assoc event :text typed))})))
 
 (defn- modulator-param-text
@@ -193,13 +190,12 @@
      :children [{:fx/type :label
                  :text label
                  :pref-width 90
-                 :style "-fx-text-fill: #909090; -fx-font-size: 10;"}
+                 :style-class ["label" "label-secondary"]}
                 {:fx/type commit-field/commit-field
                  :id (param-id on-change-event key)
                  :text (str value)
                  :pref-width 100
-                 :style-class ["text-field" "param-text-field"]
-                 :style "-fx-font-size: 10;"
+                 :style-class ["text-input" "text-field" "compact"]
                  :on-commit (fn [typed] (assoc event :text typed))}]}))
 
 (defn- modulator-param-boolean
@@ -275,15 +271,11 @@
                      :children [{:fx/type :button
                                  :id (str "retrigger-" (name (:param-key on-retrigger-event)))
                                  :text (:button restarts)
-                                 :style-class ["retrigger-button"]
-                                 :style (str "-fx-font-size: 10; -fx-padding: 2 8; "
-                                             "-fx-background-color: #505050; "
-                                             "-fx-text-fill: #E0E0E0; "
-                                             "-fx-cursor: hand;")
+                                 :style-class ["button" "compact"]
                                  :on-action on-retrigger-event}
                                 {:fx/type :label
                                  :text (:label restarts)
-                                 :style "-fx-text-fill: #707070; -fx-font-size: 9;"}]}])
+                                 :style-class ["label" "hint"]}]}])
                  (for [param-def params
                        :let [current (get modulator-config (:key param-def))
                              knob-event (when (and (:knob? param-def) (not setting?))
@@ -362,9 +354,7 @@
      :style-class ["visual-editor-modulator-header"]
      :children (filterv some?
                         [(modulate-toggle {:text (if is-modulated? "∿ Modulating" "∿ Modulate")
-                                           :style-class [(if is-modulated?
-                                                           "visual-editor-modulator-active"
-                                                           "visual-editor-modulator-toggle")]}
+                                           :style-class ["toggle-button" "compact"]}
                                           modulator-event-base param-key is-modulated? toggle-event)
 
                          (when is-modulated?
@@ -423,12 +413,10 @@
                                      [{:fx/type :label
                                       :text display-label
                                       :pref-width label-width
-                                      :style "-fx-text-fill: #B0B0B0; -fx-font-size: 11;"}
+                                      :style-class ["label" "label-secondary"]}
 
                                      (modulate-toggle {:text "∿"
-                                                       :style-class [(if is-modulated?
-                                                                       "modulator-toggle-active"
-                                                                       "modulator-toggle")]
+                                                       :style-class ["toggle-button" "compact"]
                                                        :tooltip {:fx/type :tooltip
                                                                  :text (if is-modulated? "Stop modulating" "Modulate")}}
                                                       modulator-event-base param-key is-modulated? toggle-event)
@@ -461,7 +449,6 @@
                                                             (param-controls/int-text static-value)
                                                             (format "%.2f" (double static-value)))
                                                     :pref-width 50
-                                                    :style "-fx-font-size: 10; -fx-padding: 2 4;"
                                                     :event static-text-event}]})
                                      (when automated
                                        {:fx/type param-readout/readout
@@ -549,7 +536,6 @@
                                         :id (id-part knob-base)
                                         :text (format "%.2f" number)
                                         :pref-width 40
-                                        :style "-fx-padding: 2 4;"
                                         :event event})]}
                          (when knob?
                            {:fx/type modulator-params-editor

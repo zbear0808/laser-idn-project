@@ -2,7 +2,6 @@
   "The Settings tab: Link, MIDI Clock and MMC, the CDJ network, Timecode, MIDI, OSC,
    keyboard triggers, gamepad and add-ons."
   (:require
-   [laser-show.css.core :as css]
    [laser-show.views.components.addon-settings :as addon-settings]
    [laser-show.views.components.djlink-settings :as djlink-settings]
    [laser-show.views.components.gamepad-settings :as gamepad-settings]
@@ -17,29 +16,26 @@
   [text]
   {:fx/type :label
    :text text
-   :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 12; -fx-font-weight: bold;")})
+   :style-class ["label" "section-title"]})
 
 (defn settings-tab
   "Complete settings tab with input configuration sections."
   [{:keys [fx/context]}]
   {:fx/type :scroll-pane
    :fit-to-width true
-   :style (str "-fx-background-color: " (css/bg-primary) "; "
-               "-fx-background: " (css/bg-primary) ";")
+   :style-class ["scroll-pane" "scroll-pane-base"]
    :content {:fx/type :v-box
              :padding 20
              :spacing 20
-             :style (str "-fx-background-color: " (css/bg-primary) ";")
+             :style-class ["container-primary"]
              :children [{:fx/type :v-box
                          :spacing 4
                          :children [{:fx/type :label
                                      :text "Settings"
-                                     :style (str "-fx-font-size: 24; -fx-font-weight: bold; "
-                                                 "-fx-text-fill: " (css/text-primary) ";")}
+                                     :style-class ["label" "header-primary"]}
                                     {:fx/type :label
                                      :text "Configure input devices and application preferences"
-                                     :style (str "-fx-text-fill: " (css/text-muted) "; "
-                                                 "-fx-font-size: 11;")}]}
+                                     :style-class ["label" "hint"]}]}
                         
                         (group-title "EXTERNAL SYNC")
                         

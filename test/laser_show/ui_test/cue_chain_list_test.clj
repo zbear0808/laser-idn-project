@@ -49,7 +49,7 @@
   []
   (let [rows (cue-list-rows)]
     (set (keep-indexed (fn [i ^javafx.scene.Node row]
-                         (when (ui/on-fx-thread #(.contains (.getStyleClass row) "chain-item-selected")) i))
+                         (when (ui/on-fx-thread #(.contains (.getStyleClass row) "selected")) i))
                        rows))))
 
 (defn- right-click-row!
@@ -655,7 +655,7 @@
                          [(assoc (chains/create-group [(cue-chains/create-preset-instance :circle)]) :name "")])
     (open-cue-chain-editor!)
     (ui/click-node! robot (ui/first-node (in-list ".group-header")))
-    (is (ui/wait-for! #(some #{"Name: Group"} (ui/texts ".group-properties-label"))))
+    (is (ui/wait-for! #(some #{"Name: Group"} (ui/texts ".field-label"))))
     (is (= ["Group [All]"] (ui/texts (in-list ".group-name-label"))))))
 
 (deftest a-grouped-presets-keyframed-effect-opens-its-editor-test

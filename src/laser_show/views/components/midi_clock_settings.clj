@@ -7,7 +7,6 @@
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.css.core :as css]
             [laser-show.subs.input :as input-subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
@@ -30,7 +29,6 @@
    :desc {:fx/type :check-box
           :id id
           :text text
-          :style (str "-fx-text-fill: " (css/text-primary) ";")
           :tooltip {:fx/type :tooltip :text tooltip}}})
 
 (defn- input-row
@@ -42,7 +40,7 @@
      :alignment :center-left
      :children [{:fx/type :label
                  :text "Clock and MMC input:"
-                 :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                 :style-class ["label" "text-secondary"]}
                 {:fx/type applied-value/applied-control
                  :property :value
                  :address [:config :midi :clock-input]
@@ -64,7 +62,7 @@
      [{:fx/type :label
        :id "midi-clock-readout"
        :text (readout-text clock)
-       :style (str "-fx-text-fill: " (if (= :running (:state clock)) (css/green) (css/text-muted)) ";")}]
+       :style-class ["label" (if (= :running (:state clock)) "text-success" "text-muted")]}]
      [{:fx/type input-row :clock-input (:clock-input switches)}
       {:fx/type switch
        :id "midi-clock-follow-checkbox"
@@ -89,7 +87,7 @@
        :alignment :center-left
        :children [{:fx/type :label
                    :text "MMC device ID:"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type commit-field/commit-field
                    :id "midi-mmc-device-id-field"
                    :text (str (:mmc-device-id switches))
@@ -101,4 +99,4 @@
                                     {:event/type :timing/midi-mmc-device-id :value id})))}
                   {:fx/type :label
                    :text "0-126; blank: only all-call (127) commands"
-                   :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}]}])))
+                   :style-class ["label" "hint"]}]}])))

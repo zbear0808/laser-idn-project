@@ -120,7 +120,7 @@
                 {:fx/type :button
                  :id (str "trigger-remove-" (hash trigger-key))
                  :text "Remove"
-                 :style-class "button-danger"
+                 :style-class ["button" "danger"]
                  :on-action {:event/type :input/remove-trigger :trigger-key trigger-key}}]}))
 
 (defn trigger-bank
@@ -146,7 +146,7 @@
      [{:fx/type :label
        :id "trigger-configuration-title"
        :text "Learned Controls"
-       :style-class "header-section"}
+       :style-class "section-title"}
 
       {:fx/type :label
        :text (if effects?
@@ -164,19 +164,19 @@
           [{:fx/type :button
             :id "trigger-clear-all"
             :text "Clear All Controls"
-            :style-class "button-secondary"
+            :style-class ["button"]
             :on-action {:event/type :input/clear-cell-triggers
                         :target-action current-target}}])}
         {:fx/type :label
          :text "No controls learned yet"
-         :style-class "dialog-placeholder-text"})
+         :style-class "hint"})
 
       {:fx/type :h-box
        :id "trigger-behavior-controls"
        :spacing 8
        :alignment :center-left
        :children
-       [{:fx/type :label :text "Behavior:"}
+       [{:fx/type :label :text "Behavior:" :min-width :use-pref-size}
         {:fx/type applied-value/applied-control
          :property :value
          :address [:trigger-behavior current-target]
@@ -207,12 +207,12 @@
           {:fx/type :button
            :id "trigger-cancel-learn-button"
            :text "Cancel Learning"
-           :style-class "button-danger"
+           :style-class ["button" "danger"]
            :on-action (merge {:event/type :input/cancel-learn} learn)}]}
         {:fx/type :button
          :id "trigger-learn-button"
          :text "Learn Control…"
-         :style-class "button-primary"
+         :style-class ["button" "primary"]
          :on-action {:event/type :input/start-learn
                      :owner :trigger-editor
                      :target-action current-target

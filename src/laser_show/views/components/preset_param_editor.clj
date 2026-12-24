@@ -38,7 +38,7 @@
                  :text (if preset-def
                          (str "PRESET: " (:name preset-def))
                          "PRESET PARAMETERS")
-                 :style-class "header-section"}
+                 :style-class "section-title"}
                 (if preset-def
                    {:fx/type :scroll-pane
                     :fit-to-width true
@@ -49,4 +49,4 @@
                               :children rows}}
                    {:fx/type :label
                     :text "Select a preset from the chain"
-                    :style-class "dialog-placeholder-text"})]}))
+                    :style-class "hint"})]}))
