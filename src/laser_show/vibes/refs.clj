@@ -138,8 +138,8 @@
 
 (defn restore-fx
   "state after a restore (Undo, Redo, an abort) put effect cells back: what
-   owns a switch lets go of a cell whose key isn't in kept (a set, or a map by
-   its keys), and a replaced cell goes back to its owner in owners."
+   owns a switch lets go of a cell whose key isn't in the set kept,
+   and a replaced cell goes back to its owner in owners."
   ([state kept] (restore-fx state kept #{} nil))
   ([state kept replaced owners]
    (let [there #(when (contains? kept %) %)
