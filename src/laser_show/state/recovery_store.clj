@@ -131,8 +131,7 @@
 
 (defn discard!
   "clear! of the last rig path submitted, waiting up to timeout-ms: true when
-   done or nothing was ever submitted, false when late (logged) or interrupted
-   (flag kept)."
+   done or nothing was ever submitted, false when late (logged)."
   [timeout-ms]
   (if-let [rig-path @!last-rig-path]
     (try
@@ -140,9 +139,6 @@
       true
       (catch TimeoutException _
         (log/warn "The recovery copy was not removed within" timeout-ms "ms")
-        false)
-      (catch InterruptedException _
-        (.interrupt (Thread/currentThread))
         false))
     true))
 

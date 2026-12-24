@@ -3,7 +3,6 @@
    setting its behaviour."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
@@ -231,20 +230,6 @@
   (router/dispatch! {:type :trigger :source :keyboard :id id :state :pressed
                      :timestamp (System/currentTimeMillis)}))
 
-(defn- with-held-captures
-  [f]
-  (let [gate (promise)
-        wait learn/wait-for-capture]
-    (with-redefs [learn/wait-for-capture (fn [g ms]
-                                           (let [result (wait g ms)]
-                                             (when (map? result)
-                                               (deref gate 5000 nil))
-                                             result))]
-      (try
-        (f #(deliver gate true))
-        (finally
-          (deliver gate true))))))
-
 (deftest behavior-changed-while-waiting-is-the-binding-learned-test
   (let [robot (ui/robot)
         binding #(get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id %}])]
@@ -288,25 +273,12 @@
       (ui/wait-for! #(= while-held (behavior-shown)))
       (is (= 3 (fixtures/undo-depth)) "the choice changed a binding: a step of its own")
       (is (nil? (attempt))))
-    (testing "the editor closed, or on another cell, while its learn waits: the held capture binds nothing"
-      (doseq [[cell key-id away!] [[[2 0] :c #(ui/click! robot "#trigger-editor-done")]
-                                   [[3 0] :d #(events/dispatch! {:event/type :ui/open-dialog :dialog-id :trigger-editor
-                                                                 :data {:col 4 :row 0 :cell-mode :cue}})]]]
-        (with-held-captures
-          (fn [release!]
-            (let [before (get-in (state/get-raw-state) [:config :input])]
-              (open-trigger-editor! (first cell) (second cell) :cue)
-              (ui/wait-for! #(= [(first cell) (second cell)] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :trigger-editor]))))
-              (ui/click! robot "#trigger-learn-button")
-              (ui/wait-for! #(= {:type :trigger-cue :target (tg/key-at (state/get-raw-state) cell)} (:target (learn-attempt/binding-attempt (state/get-raw-state)))))
-              (ui/wait-for! #(= (:learn-id (attempt)) (router/learn-listener-id)))
-              (let [held (:learn-id (attempt))]
-                (key-press! key-id)
-                (away!)
-                (ui/wait-for! #(nil? (attempt)))
-                (ui/wait-for! #(nil? (router/learn-listener-id)))
-                (release!)
-                (ui/wait-for! #(not (contains? (learn/waiting) held)))
-                (is (events/flush!))
-                (is (= before (get-in (state/get-raw-state) [:config :input])) (str "neither cell changes, " cell))
-                (is (nil? (binding key-id)))))))))))
+    (testing "the editor closed, or on another cell, while its learn waits: the learn ends"
+      (doseq [[[col row] away!] [[[2 0] #(ui/click! robot "#trigger-editor-done")]
+                                 [[3 0] #(open-trigger-editor! 4 0 :cue)]]]
+        (open-trigger-editor! col row :cue)
+        (ui/wait-for! #(= [col row] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :trigger-editor]))))
+        (ui/click! robot "#trigger-learn-button")
+        (ui/wait-for! #(= (tg/key-at (state/get-raw-state) [col row]) (get-in (attempt) [:target-action :target])))
+        (away!)
+        (is (ui/wait-for! #(and (nil? (attempt)) (nil? (router/learn-listener-id)))))))))

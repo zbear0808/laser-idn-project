@@ -67,18 +67,11 @@
                          (log/warn t "Dev mode: could not load laser-show.dev-renderer (dev/ and cljfx.dev, the :dev alias);"
                                    "rendering without cljfx.dev validation or the F12 inspector")
                          ::not-loaded))]
-      (cond
-        (var? middleware)
+      (if (var? middleware)
         (do (log/info "🔧 Dev mode: renderer middleware laser-show.dev-renderer/middleware,"
                       "cljfx.dev validation (F12 opens its inspector)")
             @middleware)
-
-        (nil? middleware)
-        (do (log/warn "Dev mode: laser-show.dev-renderer has no middleware;"
-                      "rendering without cljfx.dev validation or the F12 inspector")
-            identity)
-
-        :else identity))
+        identity))
 
     (dev-config/dev-mode?)
     (do (log/info "Dev mode without render validation: the :dev-validate alias"
@@ -311,6 +304,13 @@
     (catch Exception e
       (log/warn e "Error stopping streaming engines"))))
 
+(defn- finish-events!
+  []
+  (try
+    (events/flush! 1000)
+    (catch Exception e
+      (log/warn e "Error finishing the queued events"))))
+
 (defn- release-devices!
   []
   (doseq [[release! failed] [[devices/release! "Error releasing the MIDI inputs and the OSC server"]
@@ -348,7 +348,7 @@
     (dark-latch/release! (dark-latch/generation))
     (addons/unload-all!)
     (when app
-      (events/flush! 1000)
+      (finish-events!)
       (release-devices!))
     (events/retire!)
     (learn/retire!)

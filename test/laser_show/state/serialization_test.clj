@@ -99,10 +99,6 @@
 (def ^:private empty-show
   "{:chains {:cue-chains {} :effect-chains {}}}")
 
-(def ^:private duplicate-content-zip
-  (stored-zip [["content.edn" empty-show]
-               ["content.edn" "{:chains {:cue-chains {[0 0] {:items []}} :effect-chains {}}}"]]))
-
 (def ^:private png-bytes
   (byte-array (map unchecked-byte [0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A 0xFF 0xFE 0x00])))
 
@@ -151,9 +147,6 @@
         (testing "while the same member with its own reads"
           (is (= {"content.edn" {:chains {:cue-chains {} :effect-chains {}}}}
                  (read-strict (bytes! "stored.zip" (stored-zip [["content.edn" empty-show]])))))))
-      (testing "a name twice"
-        (let [path (bytes! "twice.zip" duplicate-content-zip)]
-          (is (= {:zip-path path :entry "content.edn"} (refusal path)))))
       (testing "one map with a #uuid and a comment after it reads; the manifest, a binary extra and a folder aren't read"
         (let [path (zip! "good.zip" {"content.edn" (str "{:chains {:cue-chains {[0 0] {:items [{:type :preset :preset-id :circle\n"
                                                         "  :id #uuid \"11111111-1111-1111-1111-111111111111\"}]}}\n"

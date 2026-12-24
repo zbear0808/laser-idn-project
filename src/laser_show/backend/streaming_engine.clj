@@ -753,7 +753,7 @@
 (defn start!
   "Start a new run of the engine's thread, which opens the session open-after-ms
    later (at once in the 1-arity; a stop before then opens nothing) and streams.
-   Calls no driver, so never blocks (C-7); returns engine, or throws leaving none."
+   Calls no driver, so never blocks (C-7); returns engine."
   ([engine] (start! engine 0))
   ([engine open-after-ms]
     (when @(:running? engine)
@@ -765,18 +765,12 @@
     (reset! (:driver-status engine) nil)
     (reset! (:stats engine) initial-stats)
     (let [run (claim-run! engine)
-          {:keys [running? stop-deadline]} engine]
+          {:keys [running? stop-deadline]} engine
+          thread (worker/daemon-thread (thread-name engine) #(run-engine engine run open-after-ms))]
       (locking stop-deadline
         (reset! running? true))
-      (try
-        (let [thread (worker/daemon-thread (thread-name engine) #(run-engine engine run open-after-ms))]
-          (reset! (:thread engine) thread)
-          (.start thread))
-        (catch Throwable t
-          (reset! running? false)
-          (reset! (:thread engine) nil)
-          (retire-run! engine run)
-          (throw t))))
+      (reset! (:thread engine) thread)
+      (.start thread))
 
     (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
     engine))

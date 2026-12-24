@@ -22,7 +22,6 @@
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
-            [laser-show.state.grid :as grid]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.shows :as shows]
@@ -624,41 +623,39 @@
     (update :playback cue-timing/deactivate-cue cell)))
 
 (def ^:private cue-domains
-  [[[:chains :shows] shows/play-key]
-   [[:chains :cue-chains] grid/cue-key]])
+  [[:chains :shows] [:chains :cue-chains]])
 
 (defn- followers
   [state]
   (into {}
-        (for [[path key-of] cue-domains
-              [k cue] (get-in state path)
-              :when (playback/chases? cue)]
-          [(key-of k) 0])))
+        (for [[id show] (get-in state [:chains :shows])
+              :when (playback/chases? show)]
+          [(shows/play-key id) 0])))
 
 (defn reconcile-chase-sources
-  "after with [:playback :chase-sources] following its cues: each changed
-   cue that follows timecode gets the next version under its play key, one
+  "after with [:playback :chase-sources] following its shows: each changed
+   show that follows timecode gets the next version under its play key, one
    gone or no longer following loses it and its marker. New or Open starts at 0."
   [before after]
-  (if (not= (h/document-id before) (h/document-id after))
-    (assoc-in after [:playback :chase-sources]
-              {:next (get-in after [:playback :chase-sources :next] 1)
-               :cells (followers after)})
-    (reduce (fn [state [path key-of]]
-              (let [old (get-in before path)
-                    new (get-in after path)]
-                (if (identical? old new)
-                  state
-                  (reduce (fn [state k]
-                            (let [cue (get new k ::none)]
-                              (cond
-                                (identical? cue (get old k ::none)) state
-                                (playback/chases? (get new k)) (versioned state (key-of k))
-                                :else (unversioned state (key-of k)))))
-                          state
-                          (distinct (concat (keys new) (keys old)))))))
-            after
-            cue-domains)))
+  (let [old (get-in before [:chains :shows])
+        new (get-in after [:chains :shows])]
+    (cond
+      (not= (h/document-id before) (h/document-id after))
+      (assoc-in after [:playback :chase-sources]
+                {:next (get-in after [:playback :chase-sources :next] 1)
+                 :cells (followers after)})
+
+      (identical? old new) after
+
+      :else
+      (reduce (fn [state id]
+                (let [show (get new id ::none)]
+                  (cond
+                    (identical? show (get old id ::none)) state
+                    (playback/chases? (get new id)) (versioned state (shows/play-key id))
+                    :else (unversioned state (shows/play-key id)))))
+              after
+              (distinct (concat (keys new) (keys old)))))))
 
 (defn- normalize-domain
   [before after path]
@@ -729,17 +726,17 @@
           before (:state event)
           after (:state effects)]
       (if (or (nil? after)
-              (and (every? (fn [[path]] (identical? (get-in before path) (get-in after path))) cue-domains)
+              (and (every? (fn [path] (identical? (get-in before path) (get-in after path))) cue-domains)
                    (= (h/document-id before) (h/document-id after))))
         effects
         (let [restore? (restores-history? event)
               as-saved? (or restore? (not= (h/document-id before) (h/document-id after)))
               normalized (if restore?
                            after
-                           (reduce (fn [s [path]] (normalize-domain before s path)) after cue-domains))
+                           (reduce (fn [s path] (normalize-domain before s path)) after cue-domains))
               fitted (if as-saved?
                        normalized
-                       (reduce (fn [s [path]] (fit-loops before s path)) normalized cue-domains))
+                       (reduce (fn [s path] (fit-loops before s path)) normalized cue-domains))
               library (get-in fitted [:chains :shows])
               [library' off] (if as-saved?
                                [library []]

@@ -382,7 +382,7 @@
 (defn- sp-step
   [acc stamps entry b]
   (let [b (double b)
-        top (if (Double/isFinite b) (max (double (:max acc)) b) (double (:max acc)))
+        top (max (double (:max acc)) b)
         acc (sp-commit-looks (assoc acc :max top) (- top span-lag))]
     (fold-entry acc stamps entry b span-piece)))
 
@@ -488,7 +488,7 @@
                           (fold-carry (:acc prev))
                           (carry-of session))
                   c (get-in cache [:passes n])
-                  c (or (when (and c (= carry (:carry c)) (zero? (Double/compare (double (:start info)) (double (:start c))))
+                  c (or (when (and c (= carry (:carry c)) (== (double (:start info)) (double (:start c)))
                                    (identical? (:offsets info) (:offsets c)))
                           (sp-advance c (:stamps info) log limit))
                         (sp-fold carry info log limit))
