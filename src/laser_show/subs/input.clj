@@ -60,6 +60,11 @@
   [context]
   (fx/sub-val context get-in (input-status/midi-path)))
 
+(defn midi-saved-inputs
+  "The names of the MIDI inputs saved to connect at start, a set."
+  [context]
+  (input-status/saved-midi-inputs (fx/sub-val context get-in [:config :midi :devices])))
+
 (defn gamepad-enabled?
   "Is gamepad input on: the poller reads controllers only while it is.
    Depends on: backend domain"

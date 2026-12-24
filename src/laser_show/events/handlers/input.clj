@@ -84,14 +84,9 @@
              :connected-devices (set connected-devices)
              :pulled-devices (set pulled-devices)))
 
-(defn- input-names
-  [devices]
-  (when (and (coll? devices) (every? string? devices))
-    (set devices)))
-
 (defn- saved-inputs
   [state]
-  (or (input-names (get-in state [:config :midi :devices])) #{}))
+  (status/saved-midi-inputs (get-in state [:config :midi :devices])))
 
 (defn- with-saved-inputs
   [state {:keys [connected-devices pulled-devices] :as event}]
@@ -234,13 +229,11 @@
   (and (string? address) (map? mapping) (mapping-fields? mapping)))
 
 (defn- saved-midi
-  [{:keys [enabled? devices channel-filter]}]
-  (let [inputs (input-names devices)]
-    (cond-> {}
-      (boolean? enabled?) (assoc :enabled? enabled?)
-      inputs (assoc :devices inputs)
-      (or (nil? channel-filter) (and (coll? channel-filter) (every? channel? channel-filter)))
-      (assoc :channel-filter (some-> channel-filter set)))))
+  [{:keys [enabled? channel-filter]}]
+  (cond-> {}
+    (boolean? enabled?) (assoc :enabled? enabled?)
+    (or (nil? channel-filter) (and (coll? channel-filter) (every? channel? channel-filter)))
+    (assoc :channel-filter (some-> channel-filter set))))
 
 (defn- saved-osc
   [{:keys [enabled? port address-mappings]}]
@@ -262,7 +255,7 @@
         state (-> state
                   (update-in (status/midi-path) merge (select-keys midi [:enabled? :channel-filter]))
                   (update-in (status/osc-path) merge (select-keys osc [:port :address-mappings])))
-        missing (seq (remove (set (get-in state (status/midi-path :connected-devices))) (:devices midi)))
+        missing (seq (remove (set (get-in state (status/midi-path :connected-devices))) (saved-inputs state)))
         {:keys [port server-running? listening-port]} (get-osc-state state)
         start? (and (true? (:enabled? osc)) (not (and server-running? (= listening-port port))))]
     (cond-> {:state state}

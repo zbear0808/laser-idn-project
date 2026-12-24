@@ -30,6 +30,7 @@
                               :text waiting
                               :style (str "-fx-text-fill: " (css/text-muted) ";")})
                true (conj {:fx/type :button
+                           :id (str "midi-input-button-" device-name)
                            :text (if (or connected? waiting) "Disconnect" "Connect")
                            :style-class [(if (or connected? waiting) "button-warning" "button-primary")]
                            :on-action {:event/type (if (or connected? waiting)
@@ -38,18 +39,21 @@
                                        :device-name device-name}}))})
 
 (defn- device-rows
-  [{:keys [available-devices connected-devices pulled-devices]}]
-  (let [listed (set available-devices)]
+  [{:keys [available-devices connected-devices pulled-devices]} saved]
+  (let [listed (set available-devices)
+        pulled? (set pulled-devices)]
     (mapv (fn [device-name]
             {:fx/type midi-device-row
              :fx/key device-name
              :device-name device-name
              :connected? (contains? connected-devices device-name)
-             :waiting (when (contains? pulled-devices device-name)
-                        (if (listed device-name)
-                          "Couldn't open it: trying again"
-                          "Unplugged: connects when it is back"))})
-          (into (vec available-devices) (remove listed) (sort pulled-devices)))))
+             :waiting (cond
+                        (contains? connected-devices device-name) nil
+                        (and (pulled? device-name) (listed device-name)) "Couldn't open it: trying again"
+                        (pulled? device-name) "Unplugged: connects when it is back"
+                        (listed device-name) nil
+                        :else "Not found or in use: tried again at each start")})
+          (into (vec available-devices) (remove listed) (sort (into saved (concat connected-devices pulled-devices)))))))
 
 (defn- channel-filter-event
   [typed]
@@ -67,7 +71,8 @@
   [{:keys [fx/context]}]
   (let [midi-config (fx/sub-ctx context input-subs/midi-config)
         enabled? (:enabled? midi-config)
-        rows (device-rows midi-config)
+        saved (fx/sub-ctx context input-subs/midi-saved-inputs)
+        rows (device-rows midi-config saved)
         channel-filter (:channel-filter midi-config)]
     (settings-card/card {} "MIDI Configuration"
      [{:fx/type applied-value/applied-control
@@ -141,5 +146,5 @@
                    :id "midi-disconnect-all-button"
                    :text "Disconnect All"
                    :style-class ["button-secondary"]
-                   :disable (and (empty? (:connected-devices midi-config)) (empty? (:pulled-devices midi-config)))
+                   :disable (every? empty? [(:connected-devices midi-config) (:pulled-devices midi-config) saved])
                    :on-action {:event/type :input/midi-disconnect-all}}]}])))

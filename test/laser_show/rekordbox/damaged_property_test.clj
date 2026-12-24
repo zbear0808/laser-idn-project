@@ -117,14 +117,15 @@
 (deftest onelibrary-numbers-past-the-long-range-read-as-missing-test
   (let [stick (fixture/temp-stick! :edits ["UPDATE playlist SET sequenceNo = 1e30 WHERE playlist_id = 12"
                                            "UPDATE history_content SET content_id = 9e999 WHERE history_id = 2"
-                                           "UPDATE content SET bpmx100 = -1e30 WHERE content_id = 1"])]
+                                           "UPDATE content SET bpmx100 = -1e30 WHERE content_id = 1"
+                                           "UPDATE content SET length = 9223372036854775807 WHERE content_id = 1"])]
     (try
       (let [lib (rekordbox-read/read-source {:kind :usb :path stick})]
         (is (= ["Friday" "Saturday"] (mapv :name (:children (first (:playlists lib))))))
         (is (= [2 0] (mapv #(count (:tracks %)) (:histories lib))) "a history's bad row is dropped, not the history")
-        (is (= {:bpm nil :title "Strobe (Original Mix)"}
-               (select-keys (get-in lib [:tracks "t:/Contents/deadmau5/For Lack of a Better Name/Strobe.mp3"]) [:bpm :title]))
-            "the track stays, without its BPM"))
+        (is (= {:bpm nil :duration-ms nil :title "Strobe (Original Mix)"}
+               (select-keys (get-in lib [:tracks "t:/Contents/deadmau5/For Lack of a Better Name/Strobe.mp3"]) [:bpm :duration-ms :title]))
+            "the track stays, without its BPM and its length"))
       (finally (test-files/delete-tree! stick)))))
 
 (deftest damaged-pdb-test
