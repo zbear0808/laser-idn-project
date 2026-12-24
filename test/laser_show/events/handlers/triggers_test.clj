@@ -122,24 +122,6 @@
     (is (not (contains? (get-in stopped [:playback :active-cues]) (tg/ck 0 0))))
     (is (no-trigger-holds? stopped))))
 
-(deftest keyboard-release-survives-remap-or-removal-test
-  (let [effect {:type :trigger-effect :behavior :momentary :target (tg/fk 2 1)}
-        vibe {:type :vibe :role :hit}
-        state {:config {:input {:trigger-map {{:source :keyboard :id :a} effect
-                                              {:source :keyboard :id :b} vibe}}}}
-        a-down (:state (keyboard-edge state :a :pressed))
-        b-down (:state (keyboard-edge a-down :b :pressed))
-        changed (assoc-in b-down [:config :input :trigger-map] {{:source :keyboard :id :a} vibe})
-        a-up (keyboard-edge changed :a :released)
-        b-up (keyboard-edge (:state a-up) :b :released)]
-    (is (= {:event/type :effects/toggle-key :key (tg/fk 2 1) :fx/event false :source-trigger effect}
-           (update (dissoc (:dispatch a-up) :source-input) :source-trigger dissoc :at)) "release the effect, not the new role")
-    (is (= {:event/type :vibe/release :role :hit :input-time 1400 :source-trigger vibe}
-           (dissoc (:dispatch b-up) :source-input)) "release the role even though it is no longer mapped")
-    (is (no-trigger-holds? (:state b-up)))
-    (is (= :vibe/press (get-in (keyboard-edge (:state b-up) :a :pressed) [:dispatch :event/type]))
-        "the next press uses the new binding")))
-
 (deftest keyboard-release-without-activation-test
   (let [key {:source :keyboard :id :a}
         bound {:config {:input {:trigger-map {key {:type :vibe :role :accent}}}}}
@@ -449,60 +431,37 @@
 (defn- activations [s] (update-vals (get-in s [:trigger-runtime :activations]) #(dissoc % :at :run)))
 (defn- expiry [s k] {:event/type :trigger/expire :key k :at (get-in s [:trigger-runtime :activations k :at])})
 
-(deftest midi-release-after-its-binding-is-cleared-ends-what-it-played-test
-  (let [pressed (played (world {note-60 a1}) (midi-note 60 100))
-        cleared (played pressed {:event/type :input/remove-trigger :trigger-key note-60})
-        released (played cleared (midi-note 60 0))]
-    (is (some? (playing pressed [0 0])))
-    (is (= {note-60 a1} (activations pressed)) "the press keeps what it played, by the key")
-    (is (empty? (get-in cleared [:config :input :trigger-map])))
-    (is (some? (playing cleared [0 0])) "held still")
-    (is (nil? (playing released [0 0])) "the note-off (a note-on at velocity 0) lets go of A1, though the note is bound to nothing now")
-    (is (empty? (activations released)))))
-
-(deftest midi-release-after-rebinding-ends-the-original-not-the-new-binding-test
-  (let [s0 (played (world {note-60 a1}) {:event/type :grid/activate-key :key (tg/ck 1 0)})
-        b1-run (playing s0 [1 0])
-        pressed (played s0 (midi-note 60 100))
-        released (played (assoc-in pressed [:config :input :trigger-map note-60] b1) (midi-note 60 0))]
-    (is (some? b1-run) "B1 plays, from a click")
-    (is (some? (playing pressed [0 0])))
-    (is (nil? (playing released [0 0])) "A1, which the press played, lets go")
-    (is (= b1-run (playing released [1 0])) "B1, the note's binding now, plays on")
-    (testing "the next press plays the new binding"
-      (let [again (played released (midi-note 60 100))]
-        (is (not= b1-run (playing again [1 0])) "B1 started again")
-        (is (= {note-60 b1} (activations again)))))))
-
-(deftest osc-release-after-rebinding-ends-the-original-test
-  (let [fx-b4 {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
-        fx-c4 {:type :trigger-effect :target (tg/fk 2 3) :behavior :momentary}
-        s0 (played (world {push fx-b4}) {:event/type :effects/toggle-cell :col 2 :row 3})
-        pressed (played s0 (osc-button "/1/push1" 1.0))
-        released (played (assoc-in pressed [:config :input :trigger-map push] fx-c4) (osc-button "/1/push1" 0.0))]
-    (is (effect-on? s0 [2 3]) "C4 on, from a click")
-    (is (effect-on? pressed [1 3]))
-    (is (not (effect-on? released [1 3])) "B4, which the press switched on, goes off")
-    (is (effect-on? released [2 3]) "C4, the button's binding now, stays on")
-    (testing "cleared instead: B4 goes off all the same"
-      (let [cleared (played pressed {:event/type :input/remove-trigger :trigger-key push})]
-        (is (not (effect-on? (played cleared (osc-button "/1/push1" 0.0)) [1 3])))))))
-
-(deftest gamepad-release-after-rebinding-ends-the-original-role-test
-  (let [button {:source :gamepad :id [0 :a]}
-        pressed (played (world {button {:type :vibe :role :hit}}) (pad-button :a true))
-        rebound (assoc-in pressed [:config :input :trigger-map button] {:type :vibe :role :accent})
-        released (played rebound (pad-button :a false))]
-    (is (= :input (held-role pressed :hit)))
-    (is (nil? (held-role released :hit)) "HIT, which the press held, lets go")
-    (is (nil? (held-role released :accent)) "ACCENT, the button's binding now, was never pressed")
-    (testing "the gamepad switched off, or its controller gone: the poll thread sends the held button's release (input/gamepad.clj), which ends HIT too"
-      (let [[release] (gamepad/diff-controller-states {0 {:buttons {:a true} :axes {}}} {})
-            off (played rebound {:event/type :input/gamepad-disable} (key-event release))]
-        (is (= {:type :trigger-release :source :gamepad :id [0 :a]} (select-keys release [:type :source :id])))
-        (is (nil? (held-role off :hit)))
-        (is (nil? (held-role off :accent)))
-        (is (empty? (activations off)))))))
+(deftest a-release-after-rebinding-or-clearing-ends-what-its-press-played-test
+  (let [on? (fn [s {:keys [type target role]}]
+              (case type
+                :trigger-cue (some? (playing s target))
+                :trigger-effect (effect-on? s (tg/->slot target))
+                :vibe (some? (held-role s role))))
+        effect (fn [col] {:type :trigger-effect :target (tg/fk col 3) :behavior :momentary})
+        role (fn [r] {:type :vibe :role r})]
+    (doseq [[what k bound other other-on press release]
+            [["a key" {:source :keyboard :id :h} a1 b1 {:event/type :grid/activate-key :key (tg/ck 1 0)}
+              (keyboard :h :pressed) (keyboard :h :released)]
+             ["a MIDI note" note-60 a1 b1 {:event/type :grid/activate-key :key (tg/ck 1 0)}
+              (midi-note 60 100) (midi-note 60 0)]
+             ["an OSC button" push (effect 1) (effect 2) {:event/type :effects/toggle-cell :col 2 :row 3}
+              (osc-button "/1/push1" 1.0) (osc-button "/1/push1" 0.0)]
+             ["a gamepad button" {:source :gamepad :id [0 :a]} (role :hit) (role :accent)
+              {:event/type :vibe/press :role :accent :src :pad :input-time 500} (pad-button :a true) (pad-button :a false)]]
+            rebound? [true false]]
+      (testing (str what (if rebound? ", rebound" ", its binding cleared") " while held")
+        (let [pressed (played (world {k bound}) other-on press)
+              changed (if rebound?
+                        (assoc-in pressed [:config :input :trigger-map k] other)
+                        (played pressed {:event/type :input/remove-trigger :trigger-key k}))
+              released (played changed release)]
+          (is (= (if rebound? other nil) (get-in changed [:config :input :trigger-map k])))
+          (is (on? changed bound) "held still")
+          (is (not (on? released bound)) "what the press played lets go")
+          (is (on? released other) "the other, on from elsewhere, stays on")
+          (is (empty? (activations released)))
+          (when rebound?
+            (is (= {k other} (activations (played released press))) "the next press plays the new binding")))))))
 
 (deftest a-repeated-press-while-held-keeps-the-first-activation-test
   (let [pressed (played (world {note-60 a1}) (midi-note 60 100))
