@@ -219,7 +219,7 @@ With `:status`, the device's own state shows on the projector's card: an open in
   | `:level` | The projector's status |
   |---|---|
   | `:ok`, missing, or anything else | as without `:status`; the `:message` isn't shown |
-  | `:warning` | the state stays (`:streaming`), and `:warning` is the message ("The output driver reports a warning" without one), after any warning of the app's own: `"Corner Pin skipped; Interlock open"` |
+  | `:warning` | the state stays (`:streaming`), and `:warning` is the message ("The output driver reports a warning" without one) |
   | `:error` | `{:state :error :error message}` ("The output driver reports an error" without one). The app's own errors (safety, not responding, a failed open or send) come first |
 
   The app keeps streaming whatever the level: if the device must go dark, your driver blanks it or throws.
