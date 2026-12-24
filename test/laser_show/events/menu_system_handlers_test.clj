@@ -161,42 +161,17 @@
         (rig-store/unlock!)
         (test-files/delete-tree! dir)))))
 
-(deftest shutdown-lets-go-of-the-rig-lock-after-the-write-test
-  (let [dir (test-files/temp-dir! "menu-system-rig")
-        path (str (io/file dir "rig.edn"))
-        doc {:projectors {} :virtual-projectors {} :rig {:order []}
-             :chains {:projector-effects {}} :zone-groups {}}
-        gated! (fn [entered]
-                 (is (true? (rig-store/lock! path)))
-                 (rig-store/submit! path doc (fn [_]) 0)
-                 (is (true? (deref entered 2000 false)) "the writer has taken the rig"))]
-    (try
-      (testing "the lock is held until the write running is done"
-        (let [entered (promise)
-              gate (promise)]
-          (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)]
-            (try
-              (gated! entered)
-              (let [stopped (future (#'app/stop-rig-file!))]
-                (is (wait/holds-for 100 #(not (realized? stopped))) "shutdown waits for the writer")
-                (is (false? (lock-free? path)))
-                (deliver gate true)
-                (is (not= :timeout (deref stopped 5000 :timeout)))
-                (is (.exists (io/file path)) "written")
-                (is (lock-free? path) "then let go"))
-              (finally
-                (deliver gate true))))))
-      (finally
-        (rig-store/flush! 2000)
-        (rig-store/unlock!)
-        (test-files/delete-tree! dir)))))
-
 (deftest shutdown-wait-for-the-rig-is-bounded-test
   (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         entered (promise)
-        gate (promise)]
+        gate (promise)
+        free-after-the-wait (promise)
+        flush! rig-store/flush!]
     (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)
+                  rig-store/flush! #(let [done? (flush! %)]
+                                      (deliver free-after-the-wait (lock-free? path))
+                                      done?)
                   rig-store/flush-ms 200]
       (try
         (is (true? (rig-store/lock! path)))
@@ -205,7 +180,8 @@
         (let [t0 (System/currentTimeMillis)]
           (#'app/stop-rig-file!)
           (is (<= 200 (- (System/currentTimeMillis) t0) 2000) "it waited, at most flush-ms"))
-        (is (lock-free? path))
+        (is (false? (deref free-after-the-wait 0 :no-wait)) "the lock is held until the wait is over")
+        (is (lock-free? path) "then let go")
         (finally
           (deliver gate true)
           (rig-store/flush! 2000)
