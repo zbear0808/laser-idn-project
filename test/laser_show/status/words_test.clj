@@ -203,26 +203,24 @@
                                [{:name "Truss" :found? true :reach {:state :answering :address "10.0.0.5"}}]))
         "the check answers, the scan doesn't: a firewall's signature")))
 
-(deftest check-of-a-shared-address-test
-  (let [line {:text "192.168.1.255 is a broadcast address"
+(deftest host-line-test
+  (let [shared {:kind :broadcast :address "192.168.1.255"}
+        line {:text "192.168.1.255 is a broadcast address"
               :tooltip "192.168.1.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
-              :tone :attention}]
-    (is (= line (words/reach-line {:state :silent :host "all.example" :address "192.168.1.255" :networks home-networks})))
-    (is (= (update line :tooltip str " Couldn't check it: odd")
-           (words/reach-line {:state :failed :host "192.168.1.255" :error "odd" :networks home-networks}))
-        "a check that failed says so too")
-    (is (= "239.0.0.1 is a multicast address" (:text (words/reach-line {:state :silent :host "239.0.0.1" :address "239.0.0.1"}))))
-    (is (= "No answer from 10.0.0.255"
-           (:text (words/reach-line {:state :silent :host "10.0.0.255" :address "10.0.0.255" :networks home-networks})))
-        "on no network of this computer")))
+              :tone :attention}
+        failed {:state :failed :host "192.168.1.255" :error "odd"}]
+    (is (= [line line] (map #(words/host-line % shared) [nil {:state :silent :host "192.168.1.255"}])) "checked or not")
+    (is (= (update line :tooltip str " Couldn't check it: odd") (words/host-line failed shared)) "a check that failed says so too")
+    (is (= "Checking 192.168.1.255…" (:text (words/host-line {:state :checking :host "192.168.1.255"} shared))))
+    (is (= "Answers · Truss" (:text (words/host-line {:state :answering :address "192.168.1.255" :unit-name "Truss" :at-ms 0} shared))))
+    (is (= [nil (words/reach-line failed)] (map #(words/host-line % nil) [nil failed])) "one unit's host: its check's line")))
 
-(deftest unanswered-note-test
-  (doseq [[note reach] [[nil nil] [nil {:state :checking :host "239.0.0.1"}] [nil {:state :answering :address "10.0.0.5"}]
-                        ["no answer" {:state :silent :address "10.0.0.5" :networks home-networks}]
-                        ["no answer" {:state :failed :host "truss.local" :error "x"}]
-                        ["broadcast address" {:state :silent :host "all.example" :address "192.168.1.255" :networks home-networks}]
-                        ["multicast address" {:state :failed :host "239.0.0.1" :error "x"}]]]
-    (is (= note (words/unanswered-note reach)) (pr-str reach))))
+(deftest host-note-test
+  (doseq [[note state shared] [[nil nil nil] [nil :checking nil] [nil :answering nil] ["no answer" :silent nil] ["no answer" :failed nil]
+                               ["broadcast address" nil {:kind :broadcast}] ["broadcast address" :checking {:kind :broadcast}]
+                               ["multicast address" :silent {:kind :multicast}] ["multicast address" :failed {:kind :multicast}]
+                               [nil :answering {:kind :broadcast}]]]
+    (is (= note (words/host-note (when state {:state state}) shared)) (pr-str state shared))))
 
 (deftest check-sentence-test
   (let [at (at-ms 14 2)]

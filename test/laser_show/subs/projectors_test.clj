@@ -8,13 +8,15 @@
    [laser-show.animation.effects.points]
    [laser-show.animation.effects.shape]
    [laser-show.animation.effects.zone]
+   [laser-show.events.core :as events]
    [laser-show.output.driver]
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]
    [laser-show.subs.projectors :as projector-subs]
    [laser-show.test-support.grid :as tg]
    [laser-show.test-support.starter :as starter]
-   [laser-show.test-support.subs :refer [base-state context runs-per-edit]]))
+   [laser-show.test-support.subs :refer [base-state context runs-per-edit]]
+   [laser-show.views.components.rig-strip :as rig-strip]))
 
 (deftest connection-status-says-why-nothing-streams-test
   (let [said-at (fn [running? status]
@@ -428,14 +430,40 @@
                   (assoc-in [:projector-ui :discovered-devices] []))
         card #(first (projector-subs/rig-cards (fx/create-context % state/cache-factory)))]
     (is (false? (:found? (card state))) "not in the last scan")
-    (is (true? (:found? (card (assoc-in state [:rig-ui :reach :p] {:state :answering :address "10.0.0.5" :outputs []}))))
+    (is (true? (:found? (card (assoc-in state [:rig-ui :reach :p] {:state :answering :host "10.0.0.5" :address "10.0.0.5" :outputs []}))))
         "but it answers when asked directly")
-    (is (= {:state :silent} (:reach (card (assoc-in state [:rig-ui :reach :p] {:state :silent})))))
-    (is (= {:p {:state :silent}}
-           (projector-subs/projector-reach (fx/create-context (-> state (assoc-in [:rig-ui :reach :p] {:state :silent})
-                                                        (assoc-in [:rig-ui :reach :gone] {:state :silent}))
+    (is (= {:p {:state :silent :host "10.0.0.5"}}
+           (projector-subs/projector-reach (fx/create-context (-> state (assoc-in [:rig-ui :reach :p] {:state :silent :host "10.0.0.5"})
+                                                        (assoc-in [:rig-ui :reach :gone] {:state :silent :host "10.0.0.5"}))
                                                     state/cache-factory)))
         "only the lasers that exist")))
+
+(deftest a-card-warns-of-the-host-it-has-now-test
+  (let [lan [{:name "en0" :up? true :loopback? false :networks [{:address "10.0.0.176" :prefix 24}]}]
+        pipeline #(:state (events/handle-event-pipeline (assoc %2 :state %1)))
+        typed (fn [state host]
+                (let [s (pipeline state {:event/type :projectors/update-settings :projector-id :p :updates {:host host}})]
+                  (pipeline s {:event/type :projectors/check-result :projector-id :p :networks lan
+                               :check-id (get-in s [:rig-ui :reach :p :check-id]) :reach {:state :silent :address host}})))
+        card #(first (fx/sub-ctx (context %) projector-subs/rig-cards))
+        said (fn [state] [(:text (rig-strip/card-status-text nil (card state)))
+                          (:text (rig-strip/card-status-text {:state :streaming :fps 60.0} (card state)))])
+        start (assoc (domains/build-initial-state)
+                     :projectors {:p {:name "Truss" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true}})
+        warned ["10.0.0.255 is a broadcast address" "Streaming · 60.0 fps · broadcast address"]]
+    (testing "typed, then undone: the check of the other host says nothing of this one"
+      (is (= warned (said (typed start "10.0.0.255"))))
+      (is (= [nil "Streaming · 60.0 fps"] (said (pipeline (typed start "10.0.0.255") {:event/type :edit/undo})))))
+    (testing "typed over, then undone back to it: the warning is there again, with no check of it"
+      (is (= warned (said (pipeline (typed (typed start "10.0.0.255") "10.0.0.6") {:event/type :edit/undo})))))
+    (testing "an unanswered check of another host says nothing either"
+      (is (= ["No answer from 10.0.0.6" "Streaming · 60.0 fps · no answer"] (said (typed start "10.0.0.6"))))
+      (is (= [nil "Streaming · 60.0 fps"] (said (pipeline (typed start "10.0.0.6") {:event/type :edit/undo})))))
+    (testing "a scan can't find a broadcast host by its address, so it isn't called missing"
+      (let [scanned #(-> % (assoc-in [:rig-ui :scanned?] true) (assoc-in [:projector-ui :discovered-devices] []))]
+        (is (= [true false] (map (comp :found? card scanned #(typed start %)) ["10.0.0.255" "10.0.0.6"])))))
+    (testing "another driver's laser has no warning"
+      (is (nil? (:shared-host (card (update-in start [:projectors :p] assoc :driver :lsps :host "255.255.255.255"))))))))
 
 (deftest rig-cards-carry-audience-and-zone-test
   (let [zone {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.1 -0.1 0.1 0.1] [0.2 0.2 0.3 0.3]]}
