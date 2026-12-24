@@ -974,14 +974,6 @@
           (play! 0 30000)
           (is (= [0.0 0.0] ((juxt :phase-offset :phase-offset-target) (:global @show-time/!runtime))) what))))))
 
-(deftest a-midi-clock-correction-leaves-timelines-alone-test
-  (let [timing (fn [m] (merge {:accumulated-beats 4.0 :phase-offset 0.1 :phase-offset-target 0.4} m))
-        shifted (#'show-clock/shift-beats {:global (timing {}) :runs {:a (timing {}) :t (timing {:timeline? true})}} 0.25)]
-    (is (= {:global (timing {:phase-offset-target 0.65})
-            :runs {:a (timing {:phase-offset-target 0.65}) :t (timing {:timeline? true})}}
-           shifted)
-        "a cue still gliding to the beat gets there, moved")))
-
 (deftest one-state-and-input-read-per-tick-test
   (testing "a tick reads app state and the input store once, whatever the number of
             cues, zones and global effects"

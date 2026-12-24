@@ -37,8 +37,7 @@
   ["step-value" "(or (:beats pulse) 0.0)"]
   ["step-value" "(or (:count pulse) 0)"]]
 "src/laser_show/animation/show_time.clj"
- [["apply-request" "(or (:offset request) 0.0)"]
-  ["newest-tick" "(or (:tick (clojure.core/deref !snapshot)) 0)"]
+ [["newest-tick" "(or (:tick (clojure.core/deref !snapshot)) 0)"]
   ["run-for" "(or (:start-beat intent) 0.0)"]]
 "src/laser_show/timeline/model.clj"
  [["apply-op*" "(or (:params o) {})"]
