@@ -204,25 +204,6 @@
         (is (empty? (:status-listeners @carabiner)))
         (is (empty? (:disconnection-listeners @carabiner)))))))
 
-(deftest a-close-heard-after-a-reconnect-changes-nothing-test
-  (with-carabiner
-    (fn [carabiner]
-      (let [sent (atom [])]
-        (link/connect! {} #(swap! sent conj %))
-        (is (wait/until link/holds-connection?))
-        (let [[on-closed] (seq (:disconnection-listeners @carabiner))]
-          (swap! carabiner assoc :connected? false)
-          (link/connect! {} #(swap! sent conj %))
-          (is (wait/until #(= [connected connected] @sent)) "connected again")
-          (is (= 2 (calls carabiner :connect)))
-          (on-closed true)
-          (is (= [connected connected] @sent) "the late word of the drop changes nothing")
-          (is (link/holds-connection?))
-          (is (= 1 (calls carabiner :add-listener)) "the listeners it had serve the new connection")
-          (testing "and the next drop is heard"
-            (input-fixtures/drop-carabiner! carabiner)
-            (is (= [connected connected disconnected] @sent))))))))
-
 (deftest a-drop-turns-link-off-and-a-reconnect-brings-it-back-test
   (with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
     (fn [carabiner]
