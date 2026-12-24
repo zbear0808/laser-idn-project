@@ -46,7 +46,7 @@
                             (not middle-on?) (conj {:fx/type :label
                                                     :id "rig-middle-hint"
                                                     :text "Used with 3, 5, 7… lasers"
-                                                    :style-class ["label-hint"]}))}
+                                                    :style-class ["hint"]}))}
                 {:fx/type :h-box
                  :spacing 6
                  :alignment :center-left
@@ -160,6 +160,6 @@
                :grid-pane/column 0
                :grid-pane/row (inc (count (:rows matrix)))
                :grid-pane/margin {:top 6}
-               :style-class ["btn-sm"]
+               :style-class ["button" "compact"]
                :tooltip {:fx/type :tooltip :text "A group of your own: tick the lasers in it"}
                :on-action {:event/type :zone-groups/add}}))))

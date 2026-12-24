@@ -141,7 +141,7 @@
       (is (nil? (desc/by-id (table-cell s0 :status cdj-id) (str "shows-status-" cdj-id))))
       (let [tree (table-cell (driven-by s0 2 cdj-id) :status cdj-id)]
         (is (= "CDJ 2" (:text (desc/by-id tree (str "shows-status-" cdj-id)))))
-        (is (contains? (desc/style-classes tree (str "shows-status-" cdj-id)) "shows-tc-running"))))
+        (is (contains? (desc/style-classes tree (str "shows-status-" cdj-id)) "running"))))
     (testing "another deck drives another show: the chip goes"
       (let [s (driven-by s0 3 off-id)]
         (is (nil? (desc/by-id (table-cell s :status cdj-id) (str "shows-status-" cdj-id))))
