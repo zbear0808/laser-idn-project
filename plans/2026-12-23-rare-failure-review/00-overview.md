@@ -1,0 +1,85 @@
+# Rare-failure review: overview
+
+**Status:** Review (2026-12-23)   **Last verified against:** 5ee1aba6
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-22-improvement-review/00-overview.md` (wave 4 edits some of the same files)
+
+## Start here
+
+The owner asked which tests stage failures that need several things to go wrong at once. Eight reviewers judged the tree with the `rare-failure-audit` skill (`01-` to `08-`), and six fresh ones tried to refute every cut (`verify-1-` to `verify-6-`), many by breaking the guard in a scratch copy. **Where an area report and its verify report differ, the verify report wins.** Nothing has been deleted.
+
+Next is the owner's answers to § 4. The cuts land after improvement-review wave 4, which changes 39 test files, among them `show_time_test`, `show_clock_test`, `timing_handlers_test`, `projector_handlers_test`, `output_lifecycle_test` and `link_test`: recheck those rows on the merged tree first.
+
+## 1. What survives
+
+Reading and scratch-copy mutations, not a landed change. Lines are the reviewers' counts, so take them as about right.
+
+| Check | Findings in | Test lines | src lines |
+|---|---|---|---|
+| verify-1 shutdown | 01 § 2.1, 2.4, 2.5; 02 F1, F3 to F5; 03 F5, F6, F8; 05 F7; 06 R5; 07 F2, F9; 08 # 1 | 687 | 18 to 21 |
+| verify-2 backend | the rest of 01 | 416 | 13 |
+| verify-3 Exit and rig | 03 F1 to F4, F7, F9; 05 F1 | 592 | 103 |
+| verify-4 events | 04 | 777 | 18 |
+| verify-5 timeline, render | the rest of 05 and 06 | 797 | 36 |
+| verify-6 UI, drivers, tooling | the rest of 02, 07 and 08 | 629 | 41, and 20 in `scripts/` |
+| **All** | | **about 3,900 of 124,000 (3 %)** | **about 230** |
+
+About 210 of 4,900 tests change. The time saved is under 30 s of summed CI test time, nearly all in the backend and UI tests.
+
+**Refuted, so they stay:** the clipboard read's show check (03 F4's guard), the rekordbox import's second timecode check (04 F10), an add-on's failed load being forgotten (02 F11).
+
+**Gone already on wave 4:** 02 F2 and F12.
+
+## 2. Themes
+
+1. **Quit and restart in one JVM.** The shipped app exits after `stop!`, and nothing in it interrupts the thread that stops. About 30 tests stage one or the other, once per device owner.
+2. **The same rule tested once per caller:** effect addressing by id (04 F1), releases (02 F5), an effect's throw (03 F7).
+3. **Tests older than the walk or table that now covers them:** 06 R2, 05 F2.
+4. **Tests that outlived their bug:** the code that could fail moved away (01 § 2.9, § 2.10; 06 R1; 04 F2).
+5. **All came from plans, reviews or models.** Of the cuts, only 01 § 2.10's thread-state test and some of 05 F2's cases were ever seen, in CI and in a sweep.
+
+## 3. Found on the way
+
+- **Bug: a late list paste leaves a show that can't be saved.** *Ran* at `5ee1aba6`, through the event pipeline: paste into a cue's list, clear that cue before the clipboard read comes back, and Save fails with "what was written didn't read back the same". Undo mends it. `:chain/set-items` (`events/handlers/chain/core.clj:42`) writes a chain for a cue that is gone. Rare, but the harm is loss. The fix is for it to ignore a cue that isn't there, which also covers New and Open and lets all of 03 F4 go. Check first that no list relies on it to make a first chain, as a laser with no calibration might.
+- **No test covers these, before or after:** `send-provided!`'s own `@running?` (verify-2). **After the cuts, also:** the MIDI port that fails to close and the late drop (02 F7, F8), the OSC port move (04 F7), two Step Grid clauses (04 F4), the close after a reopen throw at Stop (01 § 2.3). Each guard stays, untested, and each harm is minor.
+- **Tests to add with the cuts:** a returning Exit doesn't replace an open question (6 lines, verify-3); timecode that enters while Stop holds a cue gives a show no authority to start output (8 lines, verify-5); a broken `addon-1.0.jar` beside a good `addon-1.1.jar` (verify-6).
+- **Rows other cuts lean on, so they must stay:** the tables in `timing_handlers_test` (06 R2), three `core-test` retired-instance tests (07 F2), the three UI siblings 07 F3 names.
+
+## 4. Decisions
+
+**D1. The bulk: every surviving cut not named below.** None changes when light goes out. A few tests of saving fold (05 F4, F10; 03 F8) and their guards stay, except the check for a zip that names one file twice, which is refused without it. Includes the dev-mode lost-update detector (39 src lines), which a later guard replaced.
+- A ★ Do them all. About 2,400 test lines and 125 src lines. Cost: the untested guards in § 3.
+- B Only the tests, no src.
+
+**D2. A developer's REPL interrupt of `(stop!)`.** Only an nREPL interrupt can reach these guards. Without them, that one release is left undone until the JVM ends.
+- A ★ Not worth guarding: the tests go, and about 15 src lines in `common/worker.clj`, `events/core.clj` and the two stores. The two real interrupts (the output thread in `stop-all!`, an LTC line's close) keep their guards.
+- B Drop the tests, keep the guards.
+
+**D3. An Exit or Open that waits behind the unsaved-changes question.** Today, if a question is already up when Exit comes back from a slow rig save, Exit waits and asks after it. Without the queue, you press Exit again after a Cancel. No order loses an edit or quits unasked. Includes the Exit carried from one rig write to the next.
+- A ★ Remove it: about 340 test lines and 47 src lines.
+- B Keep it.
+
+**D4. Rare cases about light.** Output tests around Stop (01, verify-1 § 2.1 to 2.5) and late clock reports after Stop (06 R2). Only tests go, apart from 01 § 2.9, whose 13 src lines aren't about light. Each kind of case keeps at least one test.
+- A ★ Do them as the verify reports say. 01 § 2.9 also needs TLC and the 200-seed walk.
+- B Leave all of them.
+
+**D5. Files set aside in the same second** (05 F9). A broken rig or declined recovery copy gets a "-2" name if one was set aside in that second.
+- A Remove it: 7 test and 10 src lines. The newer broken rig could then be overwritten.
+- B ★ Keep it: too little saved for something that can lose a file.
+
+**D6. Tests from `Safety-reviewed` commits:** forged dialog writes, which nothing in the app can send (04 F8, 40 test lines, the guard stays), and logging an unreadable network list once (02 F10, 10 test and 5 src lines, logging only).
+- A ★ Both.
+- B Neither.
+
+**D7. Malformed clock reports** (04 F11), which the clock never makes. The src checks sit on the path that can start output after Stop.
+- A Drop the test rows and the 4 src lines.
+- B ★ Drop the test rows (18 lines), keep the src checks.
+
+**D8. Timelines in grid cells that follow timecode** (06 R1). The grid refuses timelines since November, but a crafted project file still gets one in. 150 test and 12 src lines, one of which walks every grid cue on each tick.
+- A ★ Opening such a file is refused, and the code goes. Blocks timelines from coming back to the grid without new work.
+- B Keep it.
+
+**D9. Further src simplification in the streaming engine** (01 § 2.12, about 40 lines), possible once the tests go.
+- A Plan it.
+- B ★ Not now: every line needs the model and the walk rerun, for little gain.
+
+Reply all ★, or name the ids you'd change. The bug in § 3 gets fixed either way.
