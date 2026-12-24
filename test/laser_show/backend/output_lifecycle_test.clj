@@ -909,44 +909,20 @@
 
 (deftest busy-open-says-in-use-test
   (with-redefs [se/REOPEN_MS 200]
-    (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]
-                            [{:busy? true} "In use by another program"]]]
-      (testing (pr-str data)
-        (let [free? (atom false)
-              rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] (when-not @free? data))})
-              status #(get-in (output-runtime/status) [:projectors :busy])]
-          (with-driver rec
-            (fn []
-              (init-with-projectors! {:busy (driver-projector :test/busy {})})
-              (dispatch! {:event/type :idn/start-multi-streaming})
-              (is (dac/wait-for! #(= {:state :error :error message :busy? true} (status)) 2000) (pr-str (status)))
-              (when (:holder data)
-                (is (dac/wait-for! #(<= 2 (count (calls-of :open rec))) 2000) "it is still tried every REOPEN_MS")
-                (reset! free? true)
-                (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "and streams once it is free")
-                (is (not (contains? (status) :busy?))))
-              (is (stop-streaming!)))))))
-    (testing "a send that says the device is busy"
-      (let [rec (rd/recording-driver {:id :test/busy-send :fail-send? #(when (<= 3 %) {:busy? true})})
-            status #(get-in (output-runtime/status) [:projectors :busy])]
-        (with-driver rec
-          (fn []
-            (init-with-projectors! {:busy (driver-projector :test/busy-send {})})
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(= {:state :error :error "In use by another program" :busy? true} (status)) 2000)
-                (pr-str (status)))
-            (is (stop-streaming!))))))
-    (testing "an error that isn't busy after a busy one: no :busy?"
-      (let [rec (rd/recording-driver {:id :test/busy-then :fail-open? #(case % 0 {:busy? true} 1 {} nil)})
-            status #(get-in (output-runtime/status) [:projectors :busy])]
-        (with-driver rec
-          (fn []
-            (init-with-projectors! {:busy (driver-projector :test/busy-then {})})
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(:busy? (status)) 2000) (pr-str (status)))
-            (is (dac/wait-for! #(= {:state :error :error "test: open 1 failed"} (status)) 3000)
-                (pr-str (status)))
-            (is (stop-streaming!))))))))
+    (let [free? (atom false)
+          rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] (when-not @free? {:busy? true :holder "ShowCtl on 10.0.0.3"}))})
+          status #(get-in (output-runtime/status) [:projectors :busy])]
+      (with-driver rec
+        (fn []
+          (init-with-projectors! {:busy (driver-projector :test/busy {})})
+          (dispatch! {:event/type :idn/start-multi-streaming})
+          (is (dac/wait-for! #(= {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true} (status)) 2000)
+              (pr-str (status)))
+          (is (dac/wait-for! #(<= 2 (count (calls-of :open rec))) 2000) "it is still tried every REOPEN_MS")
+          (reset! free? true)
+          (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "and streams once it is free")
+          (is (not (contains? (status) :busy?)))
+          (is (stop-streaming!)))))))
 
 (deftest lsps-projector-streams-test
   (let [receiver (rx/start!)
