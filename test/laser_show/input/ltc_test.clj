@@ -3,7 +3,8 @@
             [laser-show.input.ltc :as ltc]
             [laser-show.input.timecode-hub :as hub]
             [laser-show.test-support.ltc :as enc]
-            [laser-show.timeline.timecode :as tc]))
+            [laser-show.timeline.timecode :as tc])
+  (:import [javax.sound.sampled TargetDataLine]))
 
 (def ^:private t0 (* 1000 1000000000))
 
@@ -130,6 +131,61 @@
           tail-ns 20000000]
       (is (close? 25000 (:anchor-ns whole) (:anchor-ns chunked)) "one chunk or many: the same stamp (within one sample)")
       (is (close? 25000 (- (end-ns (alength pcm) 48000) tail-ns) (:anchor-ns whole)) "the last transition, 20 ms before the end"))))
+
+(defn- queued-line
+  [^shorts pcm channels]
+  (let [data (byte-array (* 2 channels (alength pcm)))
+        !read (atom 0)]
+    (dotimes [i (alength pcm)]
+      (aset data (* 2 channels i) (unchecked-byte (aget pcm i)))
+      (aset data (inc (* 2 channels i)) (unchecked-byte (bit-shift-right (aget pcm i) 8))))
+    (reify TargetDataLine
+      (^int read [_ ^bytes buf ^int offset ^int length]
+        (let [from (long @!read)
+              n (min length (- (alength data) from))]
+          (System/arraycopy data from buf offset n)
+          (swap! !read + n)
+          (int n)))
+      (available [_] (int (- (alength data) (long @!read))))
+      (getBufferSize [_] (alength data)))))
+
+(deftest a-lines-impossible-queue-is-kept-within-its-buffer-test
+  (doseq [[available queued-ms] [[-5000 0.0] [-1 0.0] [1000000 (/ 2048 48.0)] [Integer/MAX_VALUE (/ 2048 48.0)]]]
+    (testing (str available " bytes queued")
+      (let [running? (atom true)
+            line (reify TargetDataLine
+                   (^int read [_ ^bytes _ ^int _ ^int length] length)
+                   (available [_] (int available))
+                   (getBufferSize [_] 4096))
+            before (System/nanoTime)
+            !end (promise)]
+        (ltc/read-loop! {:line line :channels 1 :sample-rate 48000}
+                        (fn [_ _ end-ns] (deliver !end end-ns) (reset! running? false))
+                        running?)
+        (is (<= (- before 1) (+ (long @!end) (long (* 1e6 (double queued-ms)))) (+ (System/nanoTime) 1)))))))
+
+(deftest queued-audio-is-not-stamped-as-new-test
+  (doseq [[channels sample-rate] [[1 48000] [2 44100]]]
+    (testing (str "a buffer of audio handed over at once, " channels " channels at " sample-rate)
+      (let [pcm (enc/pcm (enc/frames start 25 8) 25 {:sample-rate sample-rate})
+            total (alength pcm)
+            frames->ns #(* 1e9 (/ (double %) sample-rate))
+            !chunks (atom [])
+            !decoder (atom ltc/initial-decoder)
+            before (System/nanoTime)
+            _ (ltc/read-loop! {:line (queued-line pcm channels) :channels channels :sample-rate sample-rate}
+                              (fn [samples frames end-ns]
+                                (swap! !decoder ltc/step-samples samples 0 frames channels 0 sample-rate end-ns)
+                                (swap! !chunks conj [frames end-ns (System/nanoTime)]))
+                              (atom true))
+            chunks @!chunks
+            queued (map #(- total %) (reductions + (map first chunks)))]
+        (is (= total (reduce + (map first chunks))))
+        (is (every? true? (map (fn [[_ end-ns after] left]
+                                 (<= (- before (frames->ns left) 1) end-ns (- after (frames->ns left) -1)))
+                               chunks queued))
+            "each chunk's end is as long ago as the audio still queued behind it")
+        (is (= {:h 1 :m 2 :s 3 :f 8 :drop? false} (:tc @!decoder)))))))
 
 (deftest invalid-bcd-is-dropped-and-counted-test
   (testing "ITU-R BR.780-2 §5.2: a BCD digit above 9 isn't a time address: dropped, counted, never a frame"

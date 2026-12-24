@@ -137,10 +137,14 @@
                                       :on-result {:event/type :ilda/exported}}))))))
 
 (defn- handle-exported
-  [{:keys [state path error]}]
-  (if (string? error)
-    (notice/show-notice state error :error)
-    (notice/show-notice state (str "Exported " (ilda-files/file-name path) ".") :info)))
+  [{:keys [state path error dark-reason]}]
+  (cond
+    (string? error) (notice/show-notice state error :error)
+    (some? dark-reason) (notice/show-notice state (str "Exported " (ilda-files/file-name path)
+                                                       ", but every frame in it is dark. The laser's error: "
+                                                       dark-reason ".")
+                                            :warning)
+    :else (notice/show-notice state (str "Exported " (ilda-files/file-name path) ".") :info)))
 
 (defn handle
   "Dispatch :ilda/* events."

@@ -354,13 +354,30 @@
     (bindings/lookup-key input-event)))
 
 (defn- action-name
-  [state {:keys [type target role]}]
+  [state {:keys [type target role slot]}]
   (cond
     (and (= :trigger-cue type) (grid/cue-key? target)) (str "cue " (grid/label state target))
     (and (= :trigger-effect type) (grid/fx-key? target)) (str "effect " (grid/label state target))
     (and (= :vibe type) role) (str/upper-case (name role))
+    (= :macro type) (case slot :slider-1 "fader 1" :slider-2 "fader 2" "a fader")
     (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
     :else (str/replace (name (or type :binding)) "-" " ")))
+
+(defn- controls
+  [state]
+  (let [{:keys [trigger-map macro-map]} (get-in state [:config :input])]
+    (merge trigger-map (update-vals macro-map (fn [slot] {:type :macro :slot slot})))))
+
+(defn taken-from
+  "What a control bound in before plays there, by name (\"cue A1\", \"HIT\",
+   \"fader 1\"), when after binds that control to something else; else nil."
+  [before after]
+  (let [now (controls after)]
+    (some (fn [[k action]]
+            (when-let [taker (get now k)]
+              (when (not= (learn-attempt/learn-target action) (learn-attempt/learn-target taker))
+                (action-name before action))))
+          (controls before))))
 
 (def ^:private one-key-types
   #{:vibe :zone-step})

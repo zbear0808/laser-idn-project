@@ -6,6 +6,8 @@
    routing.rig-shows-test's (the-contact-sheet-plays-a-cue-as-the-show-clock-does-test)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.shape]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.safety :as safety]
@@ -135,6 +137,38 @@
         (is (contains? (output-errors/snapshot) [:safety :p2])))
       (finally
         (output-errors/clear!)))))
+
+(def ^:private pin-of-text
+  {:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :corner-pin :enabled? true :params {:tl-x "-0.9"}})
+
+(deftest ilda-export-says-why-a-failed-calibration-left-it-dark-test
+  (let [export-with (fn [saved opts]
+                      (let [chunks (atom [])
+                            why (offline-render/ilda-export! (assoc-in (export-state) [:chains :projector-effects :p2] saved)
+                                                             (merge export-opts opts) {} #(swap! chunks conj (vec %)))
+                            data (byte-array (apply concat @chunks))
+                            {:keys [frames]} (ilda/index data)]
+                        [why (count frames) (boolean (some (complement t/blanked?) (mapcat #(frame/->vectors (ilda/decode-frame data %)) frames)))]))]
+    (output-errors/clear!)
+    (testing "a calibration that works, none, or a failing effect that is off: lit, and nothing to say"
+      (doseq [saved [nil {:items []} {:items [(assoc pin-of-text :params {:tl-x -0.9})]} {:items [(assoc pin-of-text :enabled? false)]}]]
+        (is (= [nil 30 true] (export-with saved {})) (pr-str saved))))
+    (testing "one that fails, is unknown or misshapen: the file is whole and dark, and the reason is the card's"
+      (is (= ["Its calibration failed at Corner Pin, so it stays dark" 30 false] (export-with {:items [pin-of-text]} {})))
+      (is (= ["Its calibration uses an effect this version doesn't have: :acme/keystone, so it stays dark" 30 false]
+             (export-with {:items [(assoc pin-of-text :effect-id :acme/keystone)]} {})))
+      (let [[why & dark] (export-with {:itmes [pin-of-text]} {})]
+        (is (= [30 false] dark))
+        (is (re-find #"what is saved isn't a list of effects" (str why)))))
+    (testing "dark for another reason: nothing said of the calibration"
+      (with-redefs [safety/apply-safety (fn [_ _] [])]
+        (is (= [nil 30 false] (export-with {:items []} {})))))
+    (testing "one that fails on some frames only: lit, so nothing to say"
+      (let [n (atom 0)
+            chain-run effects/chain-run]
+        (with-redefs [effects/chain-run (fn [f chain ctx] (cond-> (chain-run f chain ctx) (< (swap! n inc) 5) (assoc :clean? false :error (ex-info "boom" {}))))]
+          (is (= [nil 30 true] (export-with {:items [(assoc pin-of-text :params {:tl-x -0.9})]} {}))))))
+    (is (= {} (output-errors/snapshot)) "and nothing is reported")))
 
 (defn- stm-turning-cue [speed]
   {:speed speed

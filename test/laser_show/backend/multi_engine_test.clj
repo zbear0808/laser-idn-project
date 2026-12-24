@@ -481,7 +481,7 @@
    {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters [] :touches :xy
     :point-kernel (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
 
-(deftest failing-calibration-effect-skips-only-itself-test
+(deftest a-failing-calibration-effect-darkens-the-laser-test
   (run! effects/register-effect! failing-calibration-effects)
   (try
     (let [frame (frame/from-vectors [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]])
@@ -493,14 +493,13 @@
       (doseq [failing (map :id failing-calibration-effects)]
         (testing (name failing)
           (let [out (apply-projector-effects frame :proj-a
-                                             [{:id (random-uuid) :effect-id failing :enabled? true :params {}} curves]
+                                             {:items [{:id (random-uuid) :effect-id failing :enabled? true :params {}} curves]}
                                              {:time-ms 0 :bpm 120.0})]
-            (is (= [[0.9 0.9] [-0.9 -0.9]] (mapv #(subvec % 0 2) (frame/->vectors out))) "positions unchanged")
-            (is (every? #(< 0.49 (% 2) 0.51) (frame/->vectors out)) "rgb-curves still raises red to 0.5")))))
+            (is (= [] out) "though rgb-curves works")))))
     (finally
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
-(deftest skipped-calibration-effect-is-reported-test
+(deftest a-failing-calibration-effect-is-reported-test
   (run! effects/register-effect! failing-calibration-effects)
   (output-errors/clear!)
   (try
@@ -511,18 +510,18 @@
                            :g-curve-points [[0.0 0.0] [1.0 1.0]]
                            :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
           apply-projector-effects #'me/apply-projector-effects
-          warning #(get-in (output-errors/snapshot) [[:calibration :proj-a] :message])]
-      (let [out (apply-projector-effects frame :proj-a [fails curves] {:time-ms 0 :bpm 120.0})]
-        (is (every? #(< 0.49 (% 2) 0.51) (frame/->vectors out)) "the frame is the same as before: the others still apply"))
-      (is (= "Test: corner pin fails skipped" (warning)) "the skip is named under [:calibration id]")
-      (testing "it clears when the effect works again"
-        (apply-projector-effects frame :proj-a [curves] {:time-ms 0 :bpm 120.0})
-        (is (nil? (warning)))))
+          error #(get-in (output-errors/snapshot) [[:projector-effects :proj-a] :message])]
+      (is (= [] (apply-projector-effects frame :proj-a {:items [fails curves]} {:time-ms 0 :bpm 120.0})))
+      (is (= "Its calibration failed at Test: corner pin fails, so it stays dark" (error)) "the error names it")
+      (testing "it clears, and the rest draws, once the effect is gone"
+        (is (every? #(< 0.49 (% 2) 0.51)
+                    (frame/->vectors (apply-projector-effects frame :proj-a {:items [curves]} {:time-ms 0 :bpm 120.0}))))
+        (is (nil? (error)))))
     (finally
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
-(deftest report-skips-does-not-copy-the-error-map-test
+(deftest a-failing-calibration-does-not-copy-the-error-map-test
   (run! effects/register-effect! failing-calibration-effects)
   (output-errors/clear!)
   (try
@@ -538,17 +537,14 @@
       (dotimes [i 50] (output-errors/report! [:engine i] "test: engine down"))
       (with-redefs-fn {#'output-errors/snapshot (fn [] (swap! copies inc) (snapshot))}
         (fn []
-          (dotimes [_ 3] (apply-projector-effects frame :proj-a [fails curves] {:time-ms 0 :bpm 120.0}))
+          (dotimes [_ 3] (apply-projector-effects frame :proj-a {:items [fails curves]} {:time-ms 0 :bpm 120.0}))
           (output-errors/report! [:projector-effects :proj-b] "test: stale")
-          (output-errors/report! [:calibration :proj-b] "test: stale")
-          (apply-projector-effects frame :proj-b [] {:time-ms 0 :bpm 120.0})))
+          (apply-projector-effects frame :proj-b {:items []} {:time-ms 0 :bpm 120.0})))
       (is (zero? @copies) "no copy of the error map, while 50 keys fail")
       (let [errors (output-errors/snapshot)]
-        (is (= "Test: corner pin fails skipped" (get-in errors [[:calibration :proj-a] :message])))
-        (is (not (contains? errors [:projector-effects :proj-a])))
-        (testing "an empty chain clears both of the laser's calibration keys"
-          (is (not (contains? errors [:projector-effects :proj-b])))
-          (is (not (contains? errors [:calibration :proj-b]))))))
+        (is (= "Its calibration failed at Test: corner pin fails, so it stays dark"
+               (get-in errors [[:projector-effects :proj-a] :message])))
+        (is (not (contains? errors [:projector-effects :proj-b])) "an empty chain clears the laser's error")))
     (finally
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
@@ -565,14 +561,13 @@
           apply-projector-effects #'me/apply-projector-effects
           message #(get-in (output-errors/snapshot) [[% :proj-a] :message])]
       (dotimes [_ 3]
-        (is (= [] (apply-projector-effects frame :proj-a [curves unknown] {:time-ms 0 :bpm 120.0})) "that laser is dark"))
+        (is (= [] (apply-projector-effects frame :proj-a {:items [curves unknown]} {:time-ms 0 :bpm 120.0})) "that laser is dark"))
       (is (= "Its calibration uses an effect this version doesn't have: :acme/keystone, so it stays dark"
              (message :projector-effects))
           "an error on its card, naming the effect")
       (is (= 3 (get-in (output-errors/snapshot) [[:projector-effects :proj-a] :count])) "reported each frame, never cleared between")
-      (is (nil? (message :calibration)) "not a skip: nothing was skipped")
       (testing "it clears once the chain has no unknown effect"
-        (is (frame/any-points? (apply-projector-effects frame :proj-a [curves] {:time-ms 0 :bpm 120.0})))
+        (is (frame/any-points? (apply-projector-effects frame :proj-a {:items [curves]} {:time-ms 0 :bpm 120.0})))
         (is (nil? (message :projector-effects)))))
     (finally
       (output-errors/clear!))))
@@ -638,7 +633,7 @@
     (is (frame/any-points? (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
     (is (nil? (get (output-errors/snapshot) [:safety :p])))))
 
-(deftest failing-calibration-is-still-clipped-test
+(deftest a-failing-calibration-in-a-limit-is-dark-test
   (run! effects/register-effect! failing-calibration-effects)
   (try
     (state/swap-state! #(-> %
@@ -646,8 +641,7 @@
                             (assoc-in [:chains :projector-effects :p :items]
                                       [{:id (random-uuid) :effect-id :test-calibration-fails-per-point :enabled? true :params {}}])))
     (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))]
-      (is (frame/any-points? out))
-      (is (inside-limit? [-0.3 -0.3 0.3 0.3] out) "a skipped calibration effect can't move light past the limit"))
+      (is (= [] out)))
     (finally
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
@@ -751,8 +745,8 @@
                           (assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups [] :scan-rate 25000})
                           (assoc-in [:chains :projector-effects :p :items] [identity-curves])))
   (let [seen (atom [])
-        apply-chain effects/apply-effect-chain]
-    (with-redefs [effects/apply-effect-chain (fn [frame chain ctx] (swap! seen conj (count frame)) (apply-chain frame chain ctx))]
+        chain-run effects/chain-run]
+    (with-redefs [effects/chain-run (fn [frame chain ctx] (swap! seen conj (count frame)) (chain-run frame chain ctx))]
       (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all heavy}}]))]
         (is (= [1800] @seen) "the calibration gets the thinned frame: 60% of 3,000")
         (is (= 1800 (count out)))

@@ -36,46 +36,25 @@
        :fix "Check the cable or Wi-Fi."}
       (and (or (is? "SocketException") (is? "BindException")) (says? "permission denied"))
       {:short "Not allowed" :text (named card-name (str "this computer won't send to " host))
-       :fix (str "A firewall may block " (if port (str "UDP port " port) "it") ", or it is a network's broadcast address.")})))
+       :fix (str "A firewall may block " (if port (str "UDP port " port) "it") ".")}
+      (and (is? "SocketException") (says? "message too long"))
+      {:short "Frame too big" :text (named card-name (str "a frame is too big to send to " host " in one packet"))
+       :fix "Draw fewer points. A broadcast address takes smaller packets than the laser's own."})))
 
-(defn- refused-address
-  [raw card-name]
-  (when-let [[_ host kind] (re-matches #"Won't send to (.+): a (broadcast|multicast) address" raw)]
-    {:short (str (str/capitalize kind) " address")
-     :text (named card-name (str host " is a " kind " address, which more than one laser can take, so it is dark"))
-     :fix "Set the laser's own address on its card."}))
-
-(defn refused-host-text
-  "The sentence for a typed host that isn't one laser's, idn.host/typed-refusal's
+(defn shared-host-text
+  "The warning about a host more than one unit takes, idn.host/typed-shared's
    {:kind :address}."
   [{:keys [kind address]}]
-  (str address " is a " (name kind) " address: more than one laser can take what is sent there. "
-       "Enter the laser's own address."))
+  (str address " is " (idn-host/shared-text kind "this laser")))
 
-(defn- dark-text
-  [refused]
-  (if (= 1 (count refused))
-    (let [{:keys [laser] {:keys [kind address]} :refused} (first refused)]
-      (str laser " is dark: " address " is a " (name kind) " address, not one laser's. Set its own address on its card."))
-    (str (count refused) " lasers are dark: " (str/join ", " (map :laser refused))
-         ". Their hosts are broadcast or multicast addresses. Set each one's own address on its card.")))
-
-(defn- unanswered-text
+(defn stream-on-text
+  "The notice of the lasers that gave no answer at Stream on, [{:laser :host}]."
   [silent]
   (if (= 1 (count silent))
     (let [{:keys [laser host]} (first silent)]
       (str laser " (" host ") didn't answer at Stream on. It may not get the show: check its cable, or a firewall."))
     (str (count silent) " lasers didn't answer at Stream on: " (str/join ", " (map :laser silent))
          ". They may not get the show: check their cables, or a firewall.")))
-
-(defn stream-on-text
-  "The notice of the lasers that gave no answer at Stream on, [{:laser :host
-   :refused}] (:refused idn.host/reach-refusal's): the refused ones are dark."
-  [lasers]
-  (let [{refused true silent false} (group-by (comp some? :refused) lasers)]
-    (str/join " " (cond-> []
-                    refused (conj (dark-text refused))
-                    silent (conj (unanswered-text silent))))))
 
 (defn laser-error
   "{:short :text :fix :raw} for a projector's :error status on card {:name :host
@@ -96,8 +75,7 @@
                              :fix "Put its add-on in the Add-ons folder."}
                   (= "The streaming thread ended" raw) {:short "Output stopped" :text (str card-name "'s output stopped unexpectedly")
                                                         :fix "Turn it off and on."}
-                  :else (or (refused-address raw card-name)
-                            (some-> (class-and-message raw) (network-error card))
+                  :else (or (some-> (class-and-message raw) (network-error card))
                             {:short raw
                              :text (if (str/starts-with? raw (str card-name ":")) raw (named card-name raw))
                              :fix nil}))]
@@ -222,13 +200,6 @@
   [status]
   (first (filter #(true? (get status (first %))) unit-problems)))
 
-(defn- refused-line
-  [reach]
-  (when-let [{:keys [kind] :as refused} (idn-host/reach-refusal reach)]
-    {:text (str (:address refused) " is a " (name kind) " address")
-     :tooltip (refused-host-text refused)
-     :tone :attention}))
-
 (defn reach-line
   "{:text :tooltip :tone} of an address check ([:rig-ui :reach id], hello/check-unit's
    result), :tone :attention when it needs a look, else nil; nil before any check.
@@ -251,13 +222,31 @@
                                         (when (= :streaming (:occupied status))
                                           ". Every connection it takes is in use, by this app's stream or by another controller"))
                           :tone nil}))
-    :silent (or (refused-line reach)
-                {:text (str "No answer from " host)
-                 :tooltip (if (false? (on-networks? address networks))
-                            (off-networks-text address networks)
-                            (str "Nothing answered within 1 s. Check the laser's power, cable and address. "
-                                 "A firewall can block answers even when the laser receives."))
-                 :tone :attention})
-    :failed (or (refused-line reach)
-                {:text (str "Couldn't check " host) :tooltip (failed-check-text reach) :tone :attention})
+    :silent {:text (str "No answer from " host)
+             :tooltip (if (false? (on-networks? address networks))
+                        (off-networks-text address networks)
+                        (str "Nothing answered within 1 s. Check the laser's power, cable and address. "
+                             "A firewall can block answers even when the laser receives."))
+             :tone :attention}
+    :failed {:text (str "Couldn't check " host) :tooltip (failed-check-text reach) :tone :attention}
     nil))
+
+(defn host-line
+  "What a card says of its laser's host: reach-line of its check, or that the
+   host is a broadcast address (shared, idn.host/shared-host's) unless a unit answered."
+  [reach {:keys [kind address] :as shared}]
+  (if (and shared (not (#{:checking :answering} (:state reach))))
+    {:text (str address " is a " (name kind) " address")
+     :tooltip (cond-> (shared-host-text shared)
+                (= :failed (:state reach)) (str " Couldn't check it: " (failed-check-text reach)))
+     :tone :attention}
+    (reach-line reach)))
+
+(defn host-note
+  "What the stream's line adds: \"broadcast address\" for a shared host, unless a
+   unit answered, \"no answer\" after a check that got none; else nil."
+  [{:keys [state]} {:keys [kind] :as shared}]
+  (cond
+    (= :answering state) nil
+    shared (str (name kind) " address")
+    (#{:silent :failed} state) "no answer"))
