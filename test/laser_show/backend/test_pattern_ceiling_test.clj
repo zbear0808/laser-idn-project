@@ -182,6 +182,11 @@
             (str "CEILING_FUZZ_SEED=" seed ", trial " trial ", brightness " brightness ", zone " (pr-str zone)
                  ", chain " (pr-str steps)))))))
 
+(deftest the-failing-effect-of-the-chains-fails-at-a-point-test
+  (let [{:keys [id] :as fails} (item 2 :test-point-throws {})]
+    (is (= [] (sent (pattern-snapshot nil [fails] 0.3))))
+    (is (= "test: point" (get-in (output-errors/snapshot) [[:effect id] :message])))))
+
 (deftest a-pattern-under-the-ceiling-is-sent-as-the-chain-drew-it-test
   (let [held (volatile! 0)
         failed (volatile! 0)]

@@ -185,13 +185,14 @@
 (deftest a-failing-effect-without-a-name-is-named-by-its-id-test
   (effects/register-effect! {:id :test-nameless-fails :name "x" :category :calibration :parameters [] :touches :xy
                              :point-kernel (fn [_ _] (reify PointKernel
-                                                           (run [_ _a _base _idx] (throw (ex-info "fails" {})))))})
+                                                       (run [_ _a _base _idx] (throw (ex-info "fails" {})))))})
   (swap! effects/!effect-registry update :test-nameless-fails dissoc :name)
   (try
     (#'me/apply-projector-effects dark-frame :proj-a
-                                  {:items [{:id (random-uuid) :effect-id :test-nameless-fails :enabled? true :params {}}]}
+                                  {:items [{:id :nameless :effect-id :test-nameless-fails :enabled? true :params {}}]}
                                   {:time-ms 0 :bpm 120.0})
     (is (= "Its calibration failed at test-nameless-fails, so it stays dark" (error-message :projector-effects :proj-a)))
+    (is (= "fails" (error-message :effect :nameless)))
     (finally
       (swap! effects/!effect-registry dissoc :test-nameless-fails))))
 
@@ -324,7 +325,12 @@
     :point-kernel (fn [_ _] 5)}
    {:id :test-fails-at-a-point :name "Test: fails at a point" :category :calibration :parameters [] :touches :xy
     :point-kernel (fn [_ _] (reify PointKernel
-                                  (run [_ _a _base _idx] (throw (ex-info "test: a point" {})))))}])
+                              (run [_ _a _base _idx] (throw (ex-info "test: a point" {})))))}])
+
+(def ^:private failing-reasons
+  {:test-fails-to-build "test: can't be made"
+   :test-makes-no-stage "Test: makes no stage: its factory made neither nil nor a stage"
+   :test-fails-at-a-point "test: a point"})
 
 (defn- with-failing-effects
   [f]
@@ -397,6 +403,9 @@
           (output-errors/clear!)
           (is (= [] (draw-saved! {:p {:items items}} pattern?)) "nothing of it lights, the pattern's outline neither")
           (is (= message (error-message :projector-effects :p)))
+          (doseq [{:keys [id effect-id]} items
+                  :when (contains? failing-reasons effect-id)]
+            (is (= (failing-reasons effect-id) (error-message :effect id)) "it failed as its stub means it to"))
           (is (nil? (error-message :safety :p)) "the calibration's error, not the zone's")
           (is (= {:state :error :error message} (card-status :p)))
           (testing "and once it's off it draws, with nothing wrong"
