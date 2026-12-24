@@ -177,18 +177,6 @@
                    (when (pos? missing)
                      (str " " missing (if (= 1 missing) " laser in the rig wasn't found." " lasers in the rig weren't found."))))))))
 
-(defn- ipv4-bits
-  [ip]
-  (when-let [octets (some->> (re-matches #"(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})" (str ip)) rest (map parse-long))]
-    (when (every? #(<= 0 % 255) octets)
-      (reduce (fn [acc o] (+ (* acc 256) o)) 0 octets))))
-
-(defn- same-network?
-  [ip-bits {:keys [address prefix]}]
-  (when-let [own (ipv4-bits address)]
-    (let [shift (- 32 (long prefix))]
-      (= (bit-shift-right (long ip-bits) shift) (bit-shift-right (long own) shift)))))
-
 (defn- lan-networks
   [interfaces]
   (for [{:keys [up? loopback? networks] iface :name} interfaces
@@ -200,10 +188,10 @@
   "Is IPv4 address ip on one of interfaces' networks (output.networks/interfaces'
    :networks, up and not loopback)? nil when ip isn't IPv4 or no network is known."
   [ip interfaces]
-  (let [bits (ipv4-bits ip)
+  (let [bits (idn-host/ipv4-bits ip)
         lans (lan-networks interfaces)]
     (when (and bits (seq lans))
-      (boolean (some #(same-network? bits %) lans)))))
+      (boolean (some #(idn-host/on-network? bits %) lans)))))
 
 (defn- off-networks-text
   [host interfaces]
