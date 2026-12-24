@@ -31,15 +31,10 @@
 
 (defn effect-dispatch-later
   "The :dispatch-later effect: {:event e :delay-ms ms}, or a vector of them,
-   each dispatched once ms from now on the timer thread. A :delay-ms that isn't
-   a number throws here, before any timer is set."
+   each dispatched once ms from now on the timer thread."
   [value dispatch]
-  (let [entries (if (map? value) [value] value)]
-    (doseq [{:keys [delay-ms] :as entry} entries]
-      (when-not (number? delay-ms)
-        (throw (ex-info ":dispatch-later needs a number :delay-ms" {:entry entry}))))
-    (doseq [{:keys [event delay-ms]} entries]
-      (schedule! delay-ms #(dispatch event)))))
+  (doseq [{:keys [event delay-ms]} (if (map? value) [value] value)]
+    (schedule! delay-ms #(dispatch event))))
 
 (defonce ^{:private true}
   !gesture-alarm
@@ -52,19 +47,12 @@
   [{:keys [cancel-id arm]} dispatch]
   (when (some? cancel-id)
     (let [[old _] (swap-vals! !gesture-alarm #(if (= cancel-id (:gesture-id %)) nil %))]
-      (when (and (= cancel-id (:gesture-id old)) (:cancel old))
+      (when (= cancel-id (:gesture-id old))
         ((:cancel old)))))
   (when-let [{:keys [gesture-id delay-ms]} arm]
-    (let [token (Object.)
-          wake (fn []
-                 (let [[old _] (swap-vals! !gesture-alarm #(if (identical? token (:token %)) nil %))]
-                   (when (identical? token (:token old))
-                     (dispatch {:event/type :history/gesture-timeout :history/gesture-id gesture-id}))))
-          [old _] (swap-vals! !gesture-alarm (constantly {:gesture-id gesture-id :token token}))
-          _ (when-let [cancel (:cancel old)] (cancel))
-          cancel (schedule! delay-ms wake)
-          kept (swap! !gesture-alarm #(if (identical? token (:token %)) (assoc % :cancel cancel) %))]
-      (when-not (identical? token (:token kept))
+    (let [wake #(dispatch {:event/type :history/gesture-timeout :history/gesture-id gesture-id})
+          [old _] (reset-vals! !gesture-alarm {:gesture-id gesture-id :cancel (schedule! delay-ms wake)})]
+      (when-let [cancel (:cancel old)]
         (cancel)))))
 
 (defn dispose-gesture-alarm!

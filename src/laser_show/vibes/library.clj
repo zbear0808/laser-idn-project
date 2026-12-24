@@ -14,7 +14,6 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
-            [laser-show.timeline.playback :as playback]
             [laser-show.vibes.reactions :as reactions]))
 
 (def empty-library
@@ -136,18 +135,16 @@
           cells)))
 
 (defn unplayable
-  "Why vibe mode never plays cue at cell: :empty, :timecode, or :crowd (it
-   can reach the audience in a vibe that doesn't allow it); nil when it can."
+  "Why vibe mode never plays cue at cell: :empty, or :crowd (it can reach
+   the audience in a vibe that doesn't allow it); nil when it can."
   [state cell cue groups]
   (cond
     (empty? (:items cue)) :empty
-    (playback/chases? cue) :timecode
     (and groups (audience-cue? state cell cue groups)) :crowd))
 
 (defn playable-cells
-  "Those of cells (in order, each once) vibe may start: the cue has items,
-   doesn't follow MIDI timecode, and can't reach the audience, unless the
-   vibe has :allow-audience? true."
+  "Those of cells (in order, each once) vibe may start: the cue has items
+   and can't reach the audience, unless the vibe has :allow-audience? true."
   [state vibe cells]
   (let [groups (when-not (:allow-audience? vibe) (audience-groups state))]
     (into []
@@ -463,7 +460,6 @@
   (let [cue (grid/chain state cell)]
     (case (unplayable state cell cue groups)
       :empty [{:level :error :text (str vibe-name ": " label (cell-name state cell) " can't be played (empty)")}]
-      :timecode [{:level :error :text (str vibe-name ": " label (cell-name state cell) " can't be played (follows timecode)")}]
       :crowd [{:level :warn :text (audience-text state vibe-name cell cue groups)}]
       nil)))
 

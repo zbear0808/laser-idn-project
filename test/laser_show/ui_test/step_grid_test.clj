@@ -300,19 +300,10 @@
           (sealed! 5))
         (testing "each press sent its end once"
           (is (= 5 (count (ends))))
-          (is (= 5 (count (distinct (map :history/gesture-id (ends)))))))
-        (testing "an old end, delivered after a reopen and a new press, ends nothing"
-          (let [old-end (first (ends))]
-            (open-grid! a1)
-            (let [new-press (held! 2 0)]
-              (events/dispatch! old-end)
-              (events/flush!)
-              (is (= new-press (open-press)) "the new press is still open")
-              (fire-grid! MouseEvent/MOUSE_RELEASED (first (cell-centre 2 1)) (second (cell-centre 2 1)))
-              (sealed! 6))))))
-    (is (= (vec (repeat 6 "Edit Step Grid")) (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
-        "six presses, six steps")
-    (is (= [[A B C] [A B C] [A B] [A B] [A] [A] [] []] (steps)) "every no-release paint survived")))
+          (is (= 5 (count (distinct (map :history/gesture-id (ends)))))))))
+    (is (= (vec (repeat 5 "Edit Step Grid")) (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
+        "five presses, five steps")
+    (is (= [[A B] [A B] [A B] [A B] [A] [A] [] []] (steps)) "every no-release paint survived")))
 
 (deftest ^:os-specific keyboard-moves-and-toggles-test
   (grid-on-a1! {:steps (vec (repeat 8 []))})

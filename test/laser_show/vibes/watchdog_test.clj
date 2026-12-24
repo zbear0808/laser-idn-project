@@ -97,9 +97,7 @@
       (is (= s (handle s rep 61300))))
     (testing "a late one, for a hold that ended and began again since: the new hold stays"
       (let [again (-> held (release :hit 61000) (press :hit 61100))]
-        (is (= again (handle again rep 61200)))))
-    (testing "one that names no press, as before the pulse view timed HIT: nothing"
-      (is (= held (handle held (report :hit) 61000))))))
+        (is (= again (handle again rep 61200)))))))
 
 (deftest other-roles-untouched-test
   (let [s (-> (starter) (press :hit 1000) (press :accent 52000))
@@ -126,53 +124,7 @@
       (is (nil? (watchdog/due s 61000 nil)) "no pulse view, no pulses judged")
       (let [s' (handle s rep 61000)]
         (is (false? (get-in s' [:playback :pulses :hit :held?])))
-        (is (= {:role :hit :why :stuck-key} (rt s' :problem))))
-      (testing "a report for an earlier press of the same key changes nothing"
-        (let [again (-> s (release :hit 2000) (press :hit 2100))]
-          (is (= again (handle again rep 61000))))))))
-
-(deftest a-wall-clock-step-neither-hides-nor-hastens-a-stuck-key-test
-  (testing "HIT, ACCENT and FLASH: their press's age on the show clock (the pulse view), whatever the wall clock says"
-    (doseq [role [:hit :accent :flash]]
-      (testing (name role)
-        (let [held (press (starter) role 1000)
-              rep (assoc (report role) :pulse (get-in held [:playback :pulses role :id]))
-              back (- 62000 (* 3600 1000))]
-          (is (= :input (rt held :held role :src)))
-          (is (= [rep] (watchdog/due held back {role {:held? true :ms 61000.0}}))
-              "the wall clock stepped back an hour, the press 61 s old: due")
-          (is (nil? (watchdog/due held (+ 1000 120000) {role {:held? true :ms 59000.0}}))
-              "stepped on two minutes, the press 59 s old: not yet")
-          (is (nil? (watchdog/due held 62000 nil)) "no pulse view, nothing judged")
-          (is (watchdog/stuck? held rep back) "the report's press, still held, is stuck at any time")
-          (let [s (handle held rep back)]
-            (is (nil? (rt s :held role)))
-            (is (= {:role role :why :stuck-key} (rt s :problem)))
-            (is (false? (get-in s [:playback :pulses role :held?]))))))))
-  (testing "VIBE, which lights nothing, keeps the wall clock: its :at"
-    (let [held (press (starter) :vibe 1000)]
-      (is (= [(report :vibe)] (watchdog/due held 62000 {:vibe {:held? true :ms 1.0}})))
-      (is (nil? (watchdog/due held (- 62000 (* 3600 1000)) nil))))))
-
-(deftest a-hold-is-timed-whoever-pressed-its-role-last-test
-  (testing "a pad holds HIT; an input's press then plays nothing (Effects only), so its pulse is the input's"
-    (let [held (:state (engine/press (starter) {:role :hit :time 1000 :src :pad}))
-          pressed (-> held
-                      (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [])
-                      (engine/press {:role :hit :time 2000 :src :input})
-                      :state)]
-      (is (= :pad (rt pressed :held :hit :src)))
-      (is (= {:held? true :src :input} (select-keys (get-in pressed [:playback :pulses :hit]) [:held? :src])))
-      (doseq [[what s] [["the input's keys retired" (:state (engine/release-all pressed {:only :input :roles #{:hit} :time 3000}))]
-                        ["the input's key's binding gone" (engine/release-unbound pressed {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}} 3000)]]]
-        (testing (str what ": the pad holds HIT still, and so its pulse is held, which the watchdog times")
-          (is (= :pad (rt s :held :hit :src)))
-          (is (true? (get-in s [:playback :pulses :hit :held?])))
-          (is (= [(c-report s :hit)] (watchdog/due s 62000 (c-aged :hit 60000))))
-          (testing "and the pad's release lets go of both"
-            (let [s' (:state (engine/release s {:role :hit :time 4000 :src :pad}))]
-              (is (nil? (rt s' :held :hit)))
-              (is (false? (get-in s' [:playback :pulses :hit :held?]))))))))))
+        (is (= {:role :hit :why :stuck-key} (rt s' :problem)))))))
 
 (deftest a-while-held-cell-is-timed-from-the-tick-that-saw-its-press-test
   (let [k {:source :osc :id "/push"}

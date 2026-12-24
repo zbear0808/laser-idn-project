@@ -20,18 +20,13 @@
   []
   (into [] (keep interface-data) (some-> (NetworkInterface/getNetworkInterfaces) enumeration-seq)))
 
-(defonce ^:private !unreadable? (atom false))
-
 (defn interfaces
   "This machine's network interfaces in order, as data: [{:name :up? :loopback?
    :broadcasts [\"192.168.1.255\"] :networks [{:address \"192.168.1.20\" :prefix 24}]}],
-   IPv4 only. [] when the OS's list can't be read, logged once until it reads again."
+   IPv4 only. [] when the OS's list can't be read (logged)."
   []
   (try
-    (let [found (read-interfaces)]
-      (reset! !unreadable? false)
-      found)
+    (read-interfaces)
     (catch Exception e
-      (when (compare-and-set! !unreadable? false true)
-        (log/warn "Could not list the network interfaces:" (.getMessage e)))
+      (log/warn "Could not list the network interfaces:" (.getMessage e))
       [])))

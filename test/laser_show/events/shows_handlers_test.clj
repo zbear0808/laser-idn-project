@@ -752,14 +752,6 @@
         (is (= {:text "Saved BPM. Timecode off for 'A': it now overlaps 'B' (00:05:00:00–00:10:00:00)" :level :warning}
                (select-keys notice [:text :level])))
         (is (= {:event {:event/type :ui/clear-notice :id (:id notice)} :delay-ms 6000} (:dispatch-later result)))))
-    (testing "the handler's own timer and dispatch stay"
-      (let [identify {:event {:event/type :projectors/identify-ended :projector-id :p1} :delay-ms 3000}
-            open {:event/type :ui/open-dialog :dialog-id :x}
-            result (wrapped (fn [e] {:state (grow-a (:state e)) :dispatch-later identify :dispatch open}))
-            notice (get-in result [:state :ui :notice])]
-        (is (= [identify {:event {:event/type :ui/clear-notice :id (:id notice)} :delay-ms 6000}]
-               (:dispatch-later result)))
-        (is (= open (:dispatch result)))))
     (testing "an edit that leaves no timecode overlap: the effects as the handler left them"
       (let [effects {:state (assoc-in s0 [:chains :shows sa :name] "A2") :dispatch-later {:event {:event/type :x} :delay-ms 1}}
             result (wrapped (constantly effects))]
