@@ -99,7 +99,7 @@ Most actions are one atom operation, one guard read or one driver call in the co
 | `SubmitStop` | `laser-show.backend.output-runtime/submit-stop!` queues `:stop` under `lock`, unless closed | P3 |
 | `SyncSeesOpen` | `laser-show.backend.output-runtime/sync!`'s `(when-not (closed?) …)` is true: on to `laser-show.backend.output-runtime/start-engine!` | P3 |
 | `SyncSeesClosed` | `laser-show.backend.output-runtime/sync!`'s `(when-not (closed?) …)` is false: nothing starts | P3 |
-| `RegisterAndStart` | `laser-show.backend.output-runtime/start-engine!`'s `laser-show.backend.output-runtime/register-and-start!`: under `lock`, unless the runtime is closed, the entry joins `!registry` and `laser-show.backend.streaming-engine/start!` sets `:running?` true and starts the streaming thread (it calls no driver, C-7); a `start!` that throws drops the entry under the same lock, and `:running?` stays false | P3 |
+| `RegisterAndStart` | `laser-show.backend.output-runtime/start-engine!`'s `laser-show.backend.output-runtime/register-and-start!`: under `lock`, unless the runtime is closed, the entry joins `!registry` and `laser-show.backend.streaming-engine/start!` sets `:running?` true and starts the streaming thread (it calls no driver, C-7) | P3 |
 | `RunNext` | `laser-show.backend.output-runtime/run-next!` takes the next queued command off `!queue` | P3 |
 | `EngineOpens` | the engine's streaming thread opens its session while `:running?` is true (`laser-show.backend.streaming-engine/open-session!`) | P3 |
 | `EngineEnds` | the engine's streaming thread sees `:running?` false and ends | P3 |
