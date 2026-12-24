@@ -108,9 +108,9 @@
         (ui/wait-for! #(some? (row-named "Empty")))
         (is (= {:accepted? true :completed? true}
                (ui/fire-drop! project (dd/drag-content :grid-cell {:col 0 :row 0}) 20 10 :mode TransferMode/MOVE)))
-        (ui/wait-for! #(.isFile (io/file dir "circle.edn")))
+        (ui/wait-for! #(.isFile (io/file dir "Circle.edn")))
         (testing "the folder lists it again, and the cue stays on its cell"
-          (ui/wait-for! #(some? (row-named "circle.edn")))
+          (ui/wait-for! #(some? (row-named "Circle.edn")))
           (is (cell-content? 0 0)))))))
 
 (deftest ^:os-specific pin-folder-test

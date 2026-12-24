@@ -76,6 +76,11 @@
                      :style-class ["label-secondary"]}]
                    controls)})
 
+(defn- hinted-row
+  [{:keys [hint]} text label-width & controls]
+  (cond-> (apply param-row text label-width controls)
+    hint (update-in [:children 0] assoc :wrap-text true :tooltip {:fx/type :tooltip :text hint})))
+
 (defn static-value
   "The number a param's slider and field show for its stored value v: v when
    it is a finite number, a modulator's static value when that is
@@ -103,7 +108,7 @@
         value (static-value param-spec current-value)
         is-int? (= :int (:type param-spec))
         display-label (param-label param-key param-spec)]
-    (param-row display-label label-width
+    (hinted-row param-spec display-label label-width
               {:fx/type applied-value/applied-control
                :property :value
                :address [on-change-event param-key]
@@ -113,6 +118,7 @@
                               :min min
                               :max max
                               :pref-width 150
+                              :min-width 60
                               :snap-to-ticks false
                               :major-tick-unit (/ (- max min) 10.0)
                               :gesture {:label (str "Adjust " display-label)
@@ -141,7 +147,7 @@
         value (if (keyword? current-value) current-value (:default param-spec))
         display-label (param-label param-key param-spec)
         text #(choice-text param-spec %)]
-    (param-row display-label label-width
+    (hinted-row param-spec display-label label-width
               {:fx/type applied-value/applied-control
                :property :value
                :address [on-change-event param-key]
@@ -165,9 +171,10 @@
                  :address [on-change-event param-key]
                  :value value
                  :on-change (fn [on?] (assoc on-change-event :param-key param-key :fx/event on?))
-                 :desc {:fx/type :check-box
-                        :id (str "param-" (str/replace (name param-key) "?" "") "-check")
-                        :text display-label}}]}))
+                 :desc (cond-> {:fx/type :check-box
+                                :id (str "param-" (str/replace (name param-key) "?" "") "-check")
+                                :text display-label}
+                         (:hint param-spec) (assoc :tooltip {:fx/type :tooltip :text (:hint param-spec)}))}]}))
 
 (defn color-channel
   "A colour channel as the colour controls show it, 0.0-1.0: a number, clamped; an off
@@ -378,17 +385,20 @@
 
 (defn preset-param-rows
   "A preset's param rows in order: its :color-group? :red :green :blue as one
-   param-color-picker (on-color-event), every other a param-control."
+   param-color-picker (on-color-event), every other a param-control. Each is keyed by
+   its param, so a row shown or hidden above a control leaves it on its own param."
   [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width]}]
   (vec
    (for [[param-key param-spec] params-map
          :when (not (and (:color-group? param-spec) (#{:green :blue} param-key)))]
      (if (and (:color-group? param-spec) (= :red param-key))
        {:fx/type param-color-picker
+        :fx/key param-key
         :current-params current-params
         :on-change-event on-color-event
         :label-width label-width}
        {:fx/type param-control
+        :fx/key param-key
         :param-key param-key
         :param-spec param-spec
         :current-value (get current-params param-key)
@@ -396,6 +406,57 @@
         :on-change-event on-change-event
         :on-text-event on-text-event
         :label-width label-width}))))
+
+(defn- in-use?
+  [params-map current-params]
+  (boolean (some (fn [[k {:keys [default type choices] :as spec}]]
+                   (let [v (get current-params k)]
+                     (case type
+                       :choice (contains? (disj (set choices) default :off) v)
+                       :bool (and (boolean? v) (not= default v))
+                       (not (== (double default) (double (static-value spec v)))))))
+                 params-map)))
+
+(defn- section-text
+  [{:keys [label optional?]} params-map current-params]
+  (cond
+    (not optional?) label
+    (in-use? params-map current-params) (str label " · in use")
+    :else (str label " · off")))
+
+(defn- headed-rows
+  [params-map current-params opts]
+  (into []
+        (mapcat (fn [entries]
+                  (let [heading (:heading (val (first entries)))]
+                    (cond->> (preset-param-rows entries current-params opts)
+                      heading (cons {:fx/type :label
+                                     :fx/key [:heading heading]
+                                     :text heading
+                                     :style-class ["label" "section-title"]})))))
+        (partition-by (comp :heading val) params-map)))
+
+(defn preset-param-sections
+  "preset-def's params for current-params, without those its :idle-keys names: the rows
+   of no :section first, then a pane per one of its :sections, its rows under their
+   :heading. An :optional? pane's title says whether it is in use."
+  [{preset-id :id :keys [parameters sections idle-keys]} current-params opts]
+  (let [idle (if idle-keys (idle-keys current-params) #{})
+        by-section (group-by (comp :section val) (remove (comp idle key) (params-vector->map parameters)))]
+    (into (preset-param-rows (get by-section nil) current-params opts)
+          (map (fn [{:keys [id open?] :as section}]
+                 (let [entries (get by-section id)]
+                   {:fx/type :titled-pane
+                    :fx/key [preset-id id]
+                    :id (str "param-section-" (name id))
+                    :style-class ["titled-pane" "param-section"]
+                    :text (section-text section entries current-params)
+                    :expanded (boolean open?)
+                    :animated false
+                    :content {:fx/type :v-box
+                              :spacing 6
+                              :children (headed-rows entries current-params opts)}})))
+          sections)))
 
 (defn shown-params
   "params-map's [key spec] entries a parameter list shows: all but a spec whose
