@@ -152,8 +152,8 @@
     (ui/wait-for! #(shown? "#projector-config-title"))
     (let [title (top "#projector-config-title")
           chain (top "#projector-add-effect-menu")]
-      (is (not (shown? "#safety-add-blocked-button")) "the curves' editor takes the right column's top")
-      (ui/scroll-into-view! "#safety-add-blocked-button")
+      (is (not (shown? "#safety-canvas")) "the curves' editor takes the right column's top")
+      (ui/scroll-into-view! "#safety-canvas")
       (ui/wait-for! #(scrolled? "#projector-column-right"))
       (is (not (scrolled? "#projector-column-left")))
       (is (not (scrolled? "#projector-column-middle")))
@@ -212,7 +212,7 @@
           (is (shown? selector) selector)))
       (testing "a card clicked: its settings and its safety zone get their room again"
         (ui/click! robot "#rig-card-a")
-        (ui/wait-for! #(= "CONFIGURE: Laser A" (ui/node-text "#projector-config-title")))
+        (ui/wait-for! #(= "Laser A" (ui/node-text "#projector-config-title")))
         (let [setting-up ["#rig-card-a" "#projector-config-title" "#safety-canvas" "#safety-add-blocked-button"]]
           (eventually #(every? shown? setting-up))
           (doseq [selector setting-up]
@@ -239,7 +239,7 @@
       (let [dragged (height "#rig-strip-scroll")]
         (testing "another laser selected: it stays"
           (ui/click! robot "#rig-card-b")
-          (ui/wait-for! #(= "CONFIGURE: Laser B" (ui/node-text "#projector-config-title")))
+          (ui/wait-for! #(= "Laser B" (ui/node-text "#projector-config-title")))
           (ui/sync-fx!)
           (is (near? dragged (height "#rig-strip-scroll"))))
         (testing "another tab, and back: where it was left"
