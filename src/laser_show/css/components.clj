@@ -1,5 +1,5 @@
 (ns laser-show.css.components
-  "Component styles: chips, list items, cards, panels and scrollbars."
+  "What a panel holds: rows, cards, chips, scroll panes and bars, and a dialog's header."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))
@@ -7,11 +7,11 @@
 (def components
   "Component styles for the application."
   (css/register ::components
-    (let [{:keys [bg-primary bg-surface bg-interactive bg-hover
+    (let [{:keys [bg-primary bg-surface bg-panel bg-raised bg-interactive bg-hover
                   text-primary text-secondary text-muted
-                  accent-info
-                  selection-bg border-default]} theme/semantic-colors
-          {:keys [interactive]} theme/base-colors
+                  accent-info accent-success accent-warning
+                  selection-bg border-default border-raised focus-ring]} theme/semantic-colors
+          {:keys [on-bg on-bg-hover]} theme/computed-colors
           titled-pane (fn [title-color content]
                         {" > .title" {:-fx-background-color bg-interactive}
                          " > .title > .text" {:-fx-fill title-color}
@@ -25,73 +25,86 @@
        ".param-section"
        (titled-pane text-primary {:-fx-padding 2})
 
-       ".param-heading"
-       {:-fx-text-fill accent-info
-        :-fx-font-weight "bold"
-        :-fx-padding ["6px" 0 0 0]}
-
-       ".look-btn"
-       {:-fx-background-color bg-interactive
+       ".row"
+       {:-fx-background-color bg-raised
+        :-fx-background-insets 0
+        :-fx-background-radius 2
+        :-fx-border-color "transparent"
+        :-fx-border-width [0 0 0 3]
         :-fx-text-fill text-primary
-        :-fx-font-size 10
-        :-fx-padding 4
-        :-fx-cursor "hand"
-        :-fx-background-radius 4
+        :-fx-alignment "center-left"
+        :-fx-padding ["6px" "8px"]
+        :-fx-cursor "hand"}
+       ".row:hover"
+       {:-fx-background-color bg-interactive}
+       ".row.selected"
+       {:-fx-background-color on-bg
+        :-fx-border-color ["transparent" "transparent" "transparent" selection-bg]}
+       ".row.selected:hover"
+       {:-fx-background-color on-bg-hover}
+       ".row.selected:focus-visible"
+       {:-fx-border-color ["transparent" "transparent" "transparent" focus-ring]}
+       ".row.plain"
+       {:-fx-background-color "transparent"}
+       ".row.plain:hover"
+       {:-fx-background-color bg-interactive}
+       ".row.plain.selected"
+       {:-fx-background-color on-bg}
 
-        ":hover"
-        {:-fx-background-color bg-hover}}
-
-       ".chip"
-       {:-fx-text-fill "white"
-        :-fx-padding ["2px" "6px"]
-        :-fx-background-radius 8
-        :-fx-font-size 10
-        :-fx-cursor "hand"
-        :-fx-opacity 0.6
-        
-        ":hover"
-        {:-fx-opacity 1.0}}
-       
-       ".chip-selected"
-       {:-fx-text-fill "white"
-        :-fx-padding ["2px" "6px"]
-        :-fx-background-radius 8
-        :-fx-font-size 10
-        :-fx-cursor "hand"
-        :-fx-opacity 1.0}
-
-       ".list-item"
-       {:-fx-background-color interactive
-        :-fx-background-radius 4
-        :-fx-padding 8
-        :-fx-cursor "hand"
-        
-        ":hover"
-        {:-fx-background-color bg-hover}}
-       
-       ".list-item-selected"
-       {:-fx-background-color selection-bg
-        :-fx-background-radius 4
-        :-fx-padding 8
-        :-fx-cursor "hand"
-        
-        ":hover"
-        {:-fx-background-color (colors/lighten selection-bg 0.10)}}
-       
        ".card"
-       {:-fx-background-color bg-primary
+       {:-fx-background-color bg-panel
         :-fx-background-radius 4
-        :-fx-border-color border-default
+        :-fx-border-color border-raised
         :-fx-border-width 1
         :-fx-border-radius 4}
-       
+
+       ".chip"
+       {:-fx-background-color bg-interactive
+        :-fx-background-radius 9
+        :-fx-border-radius 9
+        :-fx-padding ["1px" "8px"]
+        :-fx-text-fill text-secondary
+        :-fx-font-size 11}
+       ".chip.mono"
+       {:-fx-font-family theme/mono-family}
+       ".chip.running"
+       {:-fx-background-color accent-success
+        :-fx-text-fill text-primary}
+       ".chip.freewheel"
+       {:-fx-background-color accent-warning
+        :-fx-text-fill bg-primary}
+       ".chip.warning"
+       {:-fx-background-color accent-warning
+        :-fx-text-fill bg-primary
+        :-fx-font-weight "bold"}
+       ".chip.outline"
+       {:-fx-background-color "transparent"
+        :-fx-border-color border-default
+        :-fx-border-width 1}
+       ".chip.outline.matched"
+       {:-fx-text-fill text-primary
+        :-fx-border-color accent-success}
+       ".chip.outline.suggested"
+       {:-fx-text-fill text-primary
+        :-fx-border-color accent-info}
+       ".chip.outline.ambiguous"
+       {:-fx-text-fill accent-warning
+        :-fx-border-color accent-warning}
+       ".chip.outline.duplicate"
+       {:-fx-border-style "segments(3, 3)"}
+       ".chip.outline.used"
+       {:-fx-border-style "segments(3, 3)"}
+
+       ".scroll-pane-panel"
+       {:-fx-background-color bg-panel
+        :-fx-background bg-panel}
+
        ".scroll-pane-dark"
        {:-fx-background-color bg-surface
         :-fx-background bg-surface
         
         " > .viewport"
         {:-fx-background-color bg-surface}}
-
 
        ".scroll-bar"
        {:-fx-background-color "transparent"

@@ -115,13 +115,14 @@
 (deftest disconnect-all-is-a-button-test
   (open-settings!)
   (testing "nothing connected: a secondary button, disabled, beside Auto-Connect"
-    (is (ui/has-style-class? "#midi-disconnect-all-button" "button-secondary"))
+    (is (ui/has-style-class? "#midi-disconnect-all-button" "button"))
     (is (not (ui/enabled? "#midi-disconnect-all-button")))
-    (is (= "#404040" (fill-hex "#midi-disconnect-all-button")) "a button's background, not bare text"))
+    (is (= "#3D3D3D" (fill-hex "#midi-disconnect-all-button")) "a button's background, not bare text")
+    (is (> 1.0 (ui/on-fx-thread #(.getOpacity ^javafx.scene.Node (ui/first-node "#midi-disconnect-all-button")))) "dimmed"))
   (testing "a controller connected: it can be clicked"
     (events/write-state! assoc-in [:backend :input :midi :connected-devices] #{"Launchpad"})
     (ui/assert-enabled! "#midi-disconnect-all-button")
-    (is (= "#505050" (fill-hex "#midi-disconnect-all-button")) "Auto-Connect's look")))
+    (is (= "#3D3D3D" (fill-hex "#midi-disconnect-all-button")) "Auto-Connect's look")))
 
 (deftest a-pulled-inputs-row-stops-the-wait-test
   (let [pad (input-fixtures/midi-source "Pad")

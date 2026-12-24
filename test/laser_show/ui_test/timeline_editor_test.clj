@@ -511,7 +511,7 @@
       (ui/wait-for! #(some? (position (play-key))))
       (is (< 2.0 (position (play-key)) 2.3) "1.07 s at 120 BPM")
       (ui/wait-for! #(re-matches #"MTC 00:00:01:\d\d" (ui/node-text "#timeline-mtc-chip")))
-      (is (ui/has-style-class? "#timeline-mtc-chip" "tl-mtc-running"))
+      (is (ui/has-style-class? "#timeline-mtc-chip" "running"))
       (ui/wait-for! #(ui/visible? "#timeline-mtc-rate-warning"))
       (is (= "Incoming 25 fps, timeline set to 30 fps" (ui/node-text "#timeline-mtc-rate-warning"))))
     (testing "no more timecode: the timeline stops"
@@ -1003,7 +1003,7 @@
     (is (nil? (ui/query "#pattern-chip-cue"))))
   (testing "no trigger mode and no way to the cue chain editor"
     (let [texts (into [] (mapcat #(labeled-texts (str ".dialog-footer " %)))
-                      [".label" ".button" ".button-primary" ".button-secondary"])]
+                      [".label" ".button"])]
       (is (some #{"Close"} texts))
       (is (not-any? #(and % (str/starts-with? % "Trigger")) texts))
       (is (not-any? #{"Open in Cue Chain Editor"} texts))))

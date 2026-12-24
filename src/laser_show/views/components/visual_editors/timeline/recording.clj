@@ -83,7 +83,7 @@
              :redraw! #'redraw-record!
              :desc {:fx/type :button
                     :id "timeline-record"
-                    :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
+                    :style-class (cond-> ["button" "quiet" "tl-record"]
                                    (= :recording (:state status)) (conj "tl-record-on"))
                     :focus-traversable false
                     :text "●"
@@ -94,7 +94,7 @@
       (hint "timeline-record-capture-hint" capture-tip
             {:fx/type :button
              :id "timeline-record-capture"
-             :style-class ["button" "tl-icon-button"]
+             :style-class ["button" "quiet"]
              :focus-traversable false
              :graphic {:fx/type fa/icon :name :history :size 11}
              :disable (or (some? status) (empty? armed))
@@ -102,7 +102,7 @@
              :on-action {:event/type :recording/capture :show-id show-id}})
       {:fx/type :menu-button
        :id "timeline-record-menu"
-       :style-class ["menu-button" "tl-icon-button"]
+       :style-class ["menu-button" "quiet"]
        :focus-traversable false
        :graphic {:fx/type fa/icon :name :sliders :size 11}
        :tooltip {:fx/type :tooltip :text "Record options"}

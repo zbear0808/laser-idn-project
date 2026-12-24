@@ -1,9 +1,9 @@
 (ns laser-show.ui-gallery
-  "Headless screenshots of every tab, menu and dialog, for UI audits:
-   clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]. Each of
-   `scenes` starts from a state snapshot, reaches its screen through the app's
-   events, and saves <file>.png (and <file>--scroll-<n>.png for content that
-   doesn't fit) with an index.md, into debug-output/ui-gallery by default."
+  "Headless screenshots of every tab, menu and dialog, for UI audits: each of `scenes`,
+   reached through the app's events, as <file>.png (and <file>--scroll-<n>.png for content
+   that doesn't fit), with an index.md that lists what is cut off.
+   clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir [1024x700 …]]: with sizes,
+   each in a folder of its own; debug-output/ui-gallery by default."
   (:require [cljfx.plorer :as p]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -20,7 +20,9 @@
            [java.awt.image BufferedImage]
            [java.io File]
            [javafx.geometry Bounds]
-           [javafx.scene.control ScrollPane Tooltip]
+           [javafx.scene Node Parent]
+           [javafx.scene.control Control Labeled ScrollPane TextField Tooltip]
+           [javafx.scene.text Text]
            [javafx.stage PopupWindow Stage Window]
            [javax.imageio ImageIO]))
 
@@ -38,6 +40,8 @@
 (def ^:private choose! (helper-fn 'choose!))
 (def ^:private wait-for (helper-fn 'wait-for))
 (def ^:private app-state (helper-fn 'state))
+
+(def ^:private on-fx (helper-fn 'on-fx))
 
 (defn- pause!
   [ms]
@@ -287,6 +291,66 @@
     (compose [[(node-image owner) 0 0]
               [(node-image root) (- (+ px (.getMinX in-scene)) ox) (- (+ py (.getMinY in-scene)) oy)]])))
 
+(defn- resize!
+  [^Stage window [width height] dialog?]
+  (on-fx #(let [[w h] (if dialog?
+                        [(max (.getMinWidth window) (min (.getWidth window) (double width)))
+                         (max (.getMinHeight window) (min (.getHeight window) (double height)))]
+                        [(double width) (double height)])]
+            (.setX window 0.0)
+            (.setY window 0.0)
+            (.setWidth window w)
+            (.setHeight window h)))
+  (pause! settle-ms))
+
+(defn- shown?
+  [^Node node]
+  (or (nil? node) (and (.isVisible node) (recur (.getParent node)))))
+
+(defn- scrolls?
+  [^Node node]
+  (boolean (some #(instance? ScrollPane %) (take-while some? (iterate #(.getParent ^Node %) (.getParent node))))))
+
+(defn- cut-text
+  [^Node node]
+  (when (instance? Labeled node)
+    (let [text (.getText ^Labeled node)
+          shown (some #(when (and (instance? Text %) (not (identical? % (.getGraphic ^Labeled node)))) (.getText ^Text %))
+                      (.getChildrenUnmodifiable ^Labeled node))]
+      (when (and (seq text) shown (not= (str/replace text #"\s" "") (str/replace shown #"\s" "")))
+        (str (pr-str text) " shows " (pr-str shown))))))
+
+(defn- cut-typed
+  [^Node node]
+  (when (instance? TextField node)
+    (let [field ^TextField node
+          text (doto (Text. (.getText field)) (.setFont (.getFont field)))
+          needs (.getWidth (.getLayoutBounds text))
+          has (- (.getWidth field) (.getLeft (.getInsets field)) (.getRight (.getInsets field)))]
+      (when (and (pos? (.getWidth field)) (> needs (+ 1.0 has)))
+        (str "its text " (pr-str (.getText field)) " needs " (long needs) " px and has " (long has))))))
+
+(defn- outside
+  [^Node node width height]
+  (when (and (instance? Control node) (not (scrolls? node)))
+    (let [^Bounds b (.localToScene node (.getLayoutBounds node))]
+      (when (or (> (.getMaxX b) (+ 1.0 (double width))) (> (.getMaxY b) (+ 1.0 (double height)))
+                (< (.getMinX b) -1.0) (< (.getMinY b) -1.0))
+        "is partly outside the window"))))
+
+(defn- cut-off
+  [^Window window]
+  (on-fx #(let [scene (.getScene window)
+                w (.getWidth scene)
+                h (.getHeight scene)]
+            (vec (for [^Node node (tree-seq (partial instance? Parent)
+                                            (fn [^Parent p] (.getChildrenUnmodifiable p))
+                                            (.getRoot scene))
+                       :when (shown? node)
+                       :let [problem (or (cut-text node) (cut-typed node) (outside node w h))]
+                       :when problem]
+                   (str (if-let [id (.getId node)] (str "#" id) (.getSimpleName (class node))) " " problem))))))
+
 (defn- overflows?
   [{:keys [content viewport-bounds]}]
   (when content
@@ -303,29 +367,32 @@
        (map :content)))
 
 (defn- shoot!
-  [{:keys [file shot dialog-id]} ^File out-dir]
+  [{:keys [file shot dialog-id]} ^File out-dir size]
   (when dialog-id
     (wait-for #(app-state [:ui :dialogs dialog-id :open?])))
   (let [main (main-window)
         save! (fn [name image] (ImageIO/write ^BufferedImage image "png" (io/file out-dir (str name ".png"))) name)]
     (if (= :popup shot)
-      (do (save! file (popup-over-window main (the-popup))) [])
+      (do (save! file (popup-over-window main (the-popup))) {:scrolls []})
       (let [window (if (= :dialog shot) (the-dialog) main)]
+        (when size (resize! window size (= :dialog shot)))
         (save! file (node-image window))
-        (vec (map-indexed #(save! (str file "--scroll-" (inc %1)) (compose [[(node-image %2) 0 0]]))
-                          (overflowing-contents window)))))))
+        {:cut-off (cut-off window)
+         :scrolls
+         (vec (map-indexed #(save! (str file "--scroll-" (inc %1)) (compose [[(node-image %2) 0 0]]))
+                          (overflowing-contents window)))}))))
 
 (defn- take-scene!
-  [snapshots out-dir {:keys [file from tab setup] :as scene}]
+  [snapshots out-dir size {:keys [file from tab setup] :as scene}]
   (try
     (reset-app! (snapshots from))
     (when tab (tab! tab))
     (when setup (setup))
     (events/flush!)
     (pause! settle-ms)
-    (let [scrolls (shoot! scene out-dir)]
+    (let [shot (shoot! scene out-dir size)]
       (println "Took" file)
-      (assoc scene :scrolls scrolls))
+      (merge scene shot))
     (catch Throwable t
       (println "Failed" file ":" (str t))
       (assoc scene :error (str t)))))
@@ -348,6 +415,8 @@
                                " | " about " |"))
                         [""]))
               (partition-by :shot (remove :error results)))
+      (when-let [rows (seq (for [{:keys [file cut-off]} results, line cut-off] (str "- `" file "`: " line)))]
+        (concat ["## Cut off" ""] rows [""]))
       (when (seq failed)
         (concat ["## Failed" ""] (for [{:keys [file error]} failed] (str "- `" file "`: " error)) [""]))))))
 
@@ -359,29 +428,38 @@
 
 (defn take-gallery!
   "Take every scene into out-dir, on the app the probe mounted, and write
-   index.md. Returns the scenes, each with its :scrolls or its :error."
-  [out-dir]
-  (let [dir (io/file out-dir)]
-    (.mkdirs dir)
-    (clear-pngs! dir)
-    (show-clock/start!)
-    (events/write-state! with-a1-reroute-steps-and-an-empty-b3)
-    (let [starter (app-state)
-          snapshots {:starter starter :populated (do (populate!) (app-state))}
-          results (mapv #(take-scene! snapshots dir %) scenes)]
-      (reset-app! starter)
-      (spit (io/file dir "index.md") (index-md results))
-      (println "Gallery:" (count (remove :error results)) "of" (count results) "screens in"
-               (str (.getAbsoluteFile dir) "/index.md"))
-      results)))
+   index.md; with sizes ([width height]) once each, in out-dir/<width>x<height>.
+   Returns the scenes, each with its :scrolls and :cut-off or its :error."
+  [out-dir & sizes]
+  (show-clock/start!)
+  (events/write-state! with-a1-reroute-steps-and-an-empty-b3)
+  (let [starter (app-state)
+        snapshots {:starter starter :populated (do (populate!) (app-state))}
+        take-size! (fn [[w h :as size]]
+                     (let [dir (if size (io/file out-dir (str w "x" h)) (io/file out-dir))]
+                       (.mkdirs dir)
+                       (clear-pngs! dir)
+                       (when size (resize! (main-window) size false))
+                       (let [results (mapv #(take-scene! snapshots dir size %) scenes)]
+                         (reset-app! starter)
+                         (spit (io/file dir "index.md") (index-md results))
+                         (println "Gallery:" (count (remove :error results)) "of" (count results) "screens in"
+                                  (str (.getAbsoluteFile dir) "/index.md"))
+                         results)))]
+    (into [] (mapcat take-size!) (or (seq sizes) [nil]))))
+
+(defn- parse-size
+  [text]
+  (mapv parse-long (str/split text #"x")))
 
 (defn -main
   "Take the gallery into out-dir (debug-output/ui-gallery when none is
-   named), then exit 0 when every scene was taken, else 1."
+   named), at each size (\"1024x700\") when any is, then exit 0 when every
+   scene was taken, else 1."
   ([] (-main "debug-output/ui-gallery"))
-  ([out-dir]
+  ([out-dir & sizes]
    (let [results (atom nil)
-         code (probe/run "the UI gallery" #(reset! results (take-gallery! out-dir)))]
+         code (probe/run "the UI gallery" #(reset! results (apply take-gallery! out-dir (map parse-size sizes))))]
      (flush)
      (shutdown-agents)
      (System/exit (if (and (zero? code) (not-any? :error @results)) 0 1)))))

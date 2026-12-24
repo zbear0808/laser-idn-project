@@ -32,13 +32,12 @@
   "The text field beside a numeric slider: on Enter or focus loss it dispatches event
    with the typed :text, which the handler parses and clamps; text that sets nothing is
    put back."
-  [{:keys [id text event pref-width style]}]
+  [{:keys [id text event pref-width]}]
   {:fx/type commit-field/commit-field
    :id id
    :text text
    :pref-width pref-width
-   :style-class ["text-field" "param-text-field"]
-   :style style
+   :style-class ["text-input" "text-field" "compact"]
    :on-commit (fn [typed] (assoc event :text typed))})
 
 (defn slider-source-id
@@ -132,7 +131,6 @@
                         (int-text value)
                         (format "%.2f" (double value)))
                 :pref-width 55
-                :style "-fx-font-size: 11; -fx-padding: 2 4;"
                 :event (assoc on-text-event
                               :param-key param-key
                               :min min
@@ -297,21 +295,21 @@
                                                         :id (str "reroute-remove-" i)
                                                         :text "×"
                                                         :focus-traversable false
-                                                        :style-class ["button" "reroute-place-remove"]
+                                                        :style-class ["button" "quiet"]
                                                         :tooltip {:fx/type :tooltip :text (str "Stop moving " (text from))}
                                                         :on-action (edit-event {:op :remove :from from})}]
                                                 (not (contains? moves from))
                                                 (conj {:fx/type :label
                                                        :id (str "reroute-idle-" i)
                                                        :text "moves nothing"
-                                                       :style-class ["label" "zone-hint"]}))})
+                                                       :style-class ["label" "hint"]}))})
                                  (table-entries table order))
                                 {:fx/type :button
                                  :id "reroute-add-row"
                                  :text "+ Add"
                                  :disable (nil? free)
                                  :focus-traversable false
-                                 :style-class ["button-secondary"]
+                                 :style-class ["button"]
                                  :tooltip {:fx/type :tooltip :text "A new row: pick the place a picture is drawn into, then where it goes"}
                                  :on-action (edit-event {:op :add :refs candidates})})})))
 
@@ -334,7 +332,7 @@
                                     :id (str "param-" (name param-key) "-text")
                                     :text typed
                                     :pref-width 180
-                                    :style-class ["text-field" "param-text-field"]
+                                    :style-class ["text-input" "text-field" "compact"]
                                     :on-commit (fn [t] (assoc on-change-event :param-key param-key :value t))}]
                             (not= typed drawn)
                             (conj {:fx/type :label
@@ -435,7 +433,7 @@
                       heading (cons {:fx/type :label
                                      :fx/key [:heading heading]
                                      :text heading
-                                     :style-class ["label" "param-heading"]})))))
+                                     :style-class ["label" "section-title"]})))))
         (partition-by (comp :heading val) params-map)))
 
 (defn preset-param-sections

@@ -74,7 +74,7 @@
                      :id (str "look-" (name id))
                      :text look-name
                      :content-display :top
-                     :style-class ["button" "look-btn"]
+                     :style-class ["button" "compact"]
                      :graphic {:fx/type :canvas
                                :width look-side
                                :height look-side

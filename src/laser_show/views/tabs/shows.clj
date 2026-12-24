@@ -60,7 +60,8 @@
   (let [{:keys [state text tooltip]} (fx/sub-ctx context timeline-subs/timecode-chip)]
     {:fx/type :label
      :id "shows-mtc-chip"
-     :style-class ["label" "shows-tc-chip" (str "shows-tc-" (name state))]
+     :min-width :use-pref-size
+     :style-class ["label" "chip" "mono" (name state)]
      :text text
      :tooltip {:fx/type :tooltip :text tooltip}}))
 
@@ -75,7 +76,8 @@
      :children [{:fx/type :button
                  :id "shows-new"
                  :text "+ New Show"
-                 :style-class "button-primary"
+                 :min-width :use-pref-size
+                 :style-class ["button" "primary"]
                  :focus-traversable false
                  :on-action {:event/type :shows/create}}
                 {:fx/type ext-with-query-text
@@ -83,15 +85,16 @@
                  :desc {:fx/type :text-field
                         :id "shows-search"
                         :prompt-text "Search shows…"
+                        :min-width 80
                         :pref-width 260
-                        :style-class (cond-> ["text-field" "text-field-dark" "shows-search"]
+                        :style-class (cond-> ["text-input" "text-field" "shows-search"]
                                        (:query-problem status) (conj "text-field-invalid"))
                         :event-filter search-key-filter
                         :on-text-changed {:event/type :shows/set-query}}}
                 {:fx/type :button
                  :id "shows-search-clear"
                  :text "✕"
-                 :style-class "button-icon"
+                 :style-class ["button" "quiet"]
                  :focus-traversable false
                  :visible (not (str/blank? query))
                  :managed (not (str/blank? query))
