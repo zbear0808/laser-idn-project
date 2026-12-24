@@ -44,9 +44,11 @@
 (defn- sequence-no [row]
   (or (->long (row "sequenceNo")) 0))
 
+(def ^:private max-length (quot Long/MAX_VALUE 1000))
+
 (defn- length->ms
   [length file-size bitrate]
-  (when-let [length (positive length)]
+  (when-let [length (when (and (positive length) (<= length max-length)) length)]
     (let [as-seconds (* 1000 length)
           estimate-s (when (and (positive file-size) (positive bitrate))
                        (/ (* 8.0 file-size) (* 1000.0 bitrate)))

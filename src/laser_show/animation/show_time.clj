@@ -51,7 +51,7 @@
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
                  :recording (recording/clock-step's runtime: the session's passes,
                  stamps and reports, nil without a session)
-                 :replay {show-key {:cue :playing :owner :pass-n :end :index :params}} (index-replays:
+                 :replay {show-key {:cue :playing :owner :pass-n :cfg :index :params}} (index-replays:
                  each playing show's replay index, timeline.replay/index, its param
                  index, timeline.replay/param-index, and what they were built from)
                  :automation {:refs {show-key {slot v}} :overridden {show-key
@@ -248,7 +248,7 @@
 (defn- show-cfg
   [indexed cue]
   (if (and indexed (identical? cue (:cue indexed)))
-    {:length @(:end indexed)}
+    @(:cfg indexed)
     (playback/timeline-cfg cue)))
 
 (defn- advance-run
@@ -433,7 +433,7 @@
                                      (assoc was :owner owner :pass-n pass-n))
                                    (let [playing (when cue (model/playing-items cue opts))]
                                      {:cue cue :playing pk :owner owner :pass-n pass-n
-                                      :end (when cue (delay (model/effective-length cue)))
+                                      :cfg (when cue (delay (playback/timeline-cfg cue)))
                                       :index (when cue (replay/index cue playing))
                                       :params (when cue (replay/param-index cue playing))})))))
                 {}

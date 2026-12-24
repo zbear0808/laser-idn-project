@@ -7,7 +7,8 @@ name: Commit trailers
 # without a Safety-reviewed: trailer gets a warning (scripts/check-trailers).
 # Agents write trailers too: this shows such a change, it can't stop one. The
 # docs job runs the docs test and checks the skills' Clojure code here too:
-# build-and-test ignores a push that changes only docs or .agents/. scripts/ci-failures <sha> reads this run beside build-and-test's.
+# build-and-test ignores a push that changes only docs or .agents/.
+# scripts/ci-failures <sha> reads this run beside build-and-test's.
 on:
   push:
     branches: [ master ]

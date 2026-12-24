@@ -167,10 +167,10 @@
   (let [seen (atom [])
         writes-x (fn [_ _] (reify PointKernel (run [_ a base _] (aset a base 0.75))))
         writes-r (fn [_ _] (reify PointKernel
-                                 (run [_ a base _]
-                                   (swap! seen conj [(aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4))])
-                                   (aset a (+ base 2) 0.25)
-                                   (aset a base (+ (aget a base) 0.125)))))
+                             (run [_ a base _]
+                               (swap! seen conj [(aget a (+ base 2)) (aget a (+ base 3)) (aget a (+ base 4))])
+                               (aset a (+ base 2) 0.25)
+                               (aset a base (+ (aget a base) 0.125)))))
         pts [[0.1 0.2 1.0 0.5 0.3] [-0.3 0.4 0.6 0.7 0.8]]]
     (try
       (effects/register-effect! {:id :test-rgb-writes-x :name "R" :category :color :parameters [] :touches :rgb :point-kernel writes-x})
