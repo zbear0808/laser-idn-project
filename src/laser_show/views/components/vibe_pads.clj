@@ -61,7 +61,7 @@
      :pick-on-bounds true
      :min-width 120
      :pref-width 120
-     :min-height 100
+     :min-height 80
      :max-width Double/MAX_VALUE
      :max-height 300
      :alignment :center

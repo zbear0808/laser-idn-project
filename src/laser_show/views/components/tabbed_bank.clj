@@ -43,7 +43,7 @@
     {:fx/type :v-box
      :pref-height (if fill? -1.0 h)
      :max-height (if fill? Double/MAX_VALUE h)
-     :style-class ["dialog-section"]
+     :style-class ["dialog-section" "flush"]
      :children (filterv some?
                [{:fx/type tabs/styled-tab-bar
                  :tabs tab-definitions

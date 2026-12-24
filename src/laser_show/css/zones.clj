@@ -126,8 +126,8 @@
         :-fx-font-weight "bold"}
        ".step-pad"
        {:-fx-background-color bg-interactive
-        :-fx-background-radius 8
-        :-fx-border-radius 8
+        :-fx-background-radius 4
+        :-fx-border-radius 4
         :-fx-border-color border
         :-fx-border-width 1
         :-fx-text-fill text-primary

@@ -35,6 +35,10 @@
         :-fx-border-color border-subtle
         :-fx-border-width [0 0 1 0]}
        
+       ".dialog-section.flush"
+       {:-fx-padding 0
+        :-fx-spacing 0}
+
        ".dialog-placeholder"
        {:-fx-background-color bg-primary
         :-fx-alignment "center"}

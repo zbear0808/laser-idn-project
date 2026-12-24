@@ -587,7 +587,7 @@
            :content {:fx/type :v-box
                      :spacing spacing
                      :padding {:top 8 :right 12 :bottom 12 :left 12}
-                     :style-class ["container-primary"]
+                     :style-class ["container-primary" "dense"]
                      :children children}}
     width (assoc :min-width width :pref-width width :max-width width)))
 

@@ -415,7 +415,7 @@
    :hbar-policy :never
    :min-width 300 :pref-width 300 :max-width 300
    :content {:fx/type :v-box
-             :style-class ["tl-inspector" "scroll-pane-base"]
+             :style-class ["tl-inspector" "scroll-pane-panel"]
              :children (case (:kind target)
                          :clip (into (clip-section props (:entity target))
                                      (clip-params-section (:show-id props) (:entity target)))
