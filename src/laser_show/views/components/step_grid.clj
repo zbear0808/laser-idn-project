@@ -382,7 +382,7 @@
          :alignment :center-left
          :children [(setting cue-key params :rate)
                     {:fx/type :label :id "step-grid-rate-text" :text (target-steps/rate-text params)
-                     :min-width :use-pref-size :style-class ["label" "label-hint" "zone-hint"]}
+                     :min-width :use-pref-size :style-class ["label" "hint"]}
                     (setting cue-key params :step-on)]}
         {:fx/type :h-box
          :spacing 16

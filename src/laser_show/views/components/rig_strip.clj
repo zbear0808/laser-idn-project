@@ -172,7 +172,7 @@
        :id "rig-check-panel"
        :spacing 6
        :padding 8
-       :style-class ["panel-primary"]
+       :style-class ["card"]
        :children (u/concatv
                   [{:fx/type :h-box
                     :spacing 8
@@ -243,7 +243,7 @@
                        :id (str "rig-card-number-" (text/id-text id))
                        :text (if position (str position) "–")
                        :min-width :use-pref-size
-                       :style "-fx-text-fill: #A0A0A0; -fx-font-size: 12; -fx-font-weight: bold;"}
+                       :style-class ["label" "section-title"]}
                 (and excluded? (not position))
                 (assoc :tooltip {:fx/type :tooltip :text "Not in All or the automatic groups"}))
               {:fx/type :label

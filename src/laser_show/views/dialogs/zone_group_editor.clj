@@ -54,8 +54,7 @@
                :alignment :center-left
                :children [{:fx/type :label
                            :text "Hex:"
-                           :style-class ["label-hint"]
-                           :style "-fx-font-style: normal;"}
+                           :style-class ["hint"]}
                           {:fx/type :text-field
                            :id "zone-group-color-field"
                            :text (or selected-color (:color domains/new-zone-group))

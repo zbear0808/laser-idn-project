@@ -12,21 +12,31 @@
        {:-fx-text-fill text-primary
         :-fx-font-size 16
         :-fx-font-weight "bold"}
-       
-       ".header-section"
-       {:-fx-text-fill text-muted
+
+       ".section-title"
+       {:-fx-text-fill text-secondary
         :-fx-font-size 11
         :-fx-font-weight "bold"}
+
+       ".hint"
+       {:-fx-text-fill text-muted
+        :-fx-font-size 11}
+
+       ".hint.compact"
+       {:-fx-font-size 10}
+
+       ".field-label"
+       {:-fx-text-fill text-muted
+        :-fx-font-size 11}
+
+       ".label-small"
+       {:-fx-text-fill text-primary
+        :-fx-font-size 11}
 
        ".label-secondary"
        {:-fx-text-fill text-secondary
         :-fx-font-size 11}
-       
-       ".label-hint"
-       {:-fx-text-fill "#808080"
-        :-fx-font-size 10
-        :-fx-font-style "italic"}
-       
+
        ".label-warning"
        {:-fx-text-fill accent-warning
         :-fx-font-size 11}
@@ -42,16 +52,12 @@
        ".text-monospace"
        {:-fx-text-fill text-secondary
         :-fx-font-size 11
-        :-fx-font-family "'Consolas', 'Monaco', monospace"}
+        :-fx-font-family theme/mono-family}
        
        ".text-small"
        {:-fx-text-fill text-secondary
         :-fx-font-size 10}
-       
-       ".text-description"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 10}
-       
+
        ".text-count"
-       {:-fx-text-fill "#606060"
+       {:-fx-text-fill text-muted
         :-fx-font-size 11}})))

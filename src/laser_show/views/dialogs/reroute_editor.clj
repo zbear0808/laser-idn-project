@@ -38,7 +38,7 @@
          :style-class "dialog-placeholder"
          :children [{:fx/type :label
                      :text "This cue has no Reroute. Click its Reroute chip to add one."
-                     :style-class "dialog-placeholder-text"}]})
+                     :style-class "hint"}]})
       {:fx/type :h-box
        :alignment :center-left
        :spacing 12

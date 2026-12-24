@@ -151,7 +151,7 @@
      [{:fx/type :label
        :id "trigger-configuration-title"
        :text "Learned Controls"
-       :style-class "header-section"}
+       :style-class "section-title"}
 
       {:fx/type :label
        :text (if effects?
@@ -174,14 +174,14 @@
                         :target-action current-target}}])}
         {:fx/type :label
          :text "No controls learned yet"
-         :style-class "dialog-placeholder-text"})
+         :style-class "hint"})
 
       {:fx/type :h-box
        :id "trigger-behavior-controls"
        :spacing 8
        :alignment :center-left
        :children
-       [{:fx/type :label :text "Behavior:"}
+       [{:fx/type :label :text "Behavior:" :min-width :use-pref-size}
         {:fx/type applied-value/applied-control
          :property :value
          :address [:trigger-behavior current-target]

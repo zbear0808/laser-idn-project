@@ -45,7 +45,7 @@
                             (not middle-on?) (conj {:fx/type :label
                                                     :id "rig-middle-hint"
                                                     :text "Used with 3, 5, 7… lasers"
-                                                    :style-class ["label-hint"]}))}
+                                                    :style-class ["hint"]}))}
                 {:fx/type :h-box
                  :spacing 6
                  :alignment :center-left

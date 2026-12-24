@@ -13,10 +13,7 @@
     (let [{:keys [bg-interactive text-primary text-secondary text-muted border-default]} theme/semantic-colors
           {:keys [bg-base blue orange red green]} theme/base-colors
           header-button {:-fx-background-color bg-interactive
-                         :-fx-background-radius 6
-                         :-fx-border-color text-primary
-                         :-fx-border-radius 6
-                         :-fx-border-width 2
+                         :-fx-background-radius 4
                          :-fx-text-fill text-primary
                          :-fx-font-size 16
                          :-fx-font-weight "bold"
@@ -24,12 +21,12 @@
                          :-fx-cursor "hand"}]
       {".vibe-header"
        {:-fx-background-color bg-interactive
-        :-fx-background-radius 10
+        :-fx-background-radius 4
         :-fx-padding 12}
 
        ".vibe-header-flash"
        {:-fx-background-color (colors/with-alpha text-primary 0.45)
-        :-fx-background-radius 10}
+        :-fx-background-radius 4}
 
        ".vibe-header-name"
        {:-fx-text-fill text-primary
@@ -45,7 +42,7 @@
         :-fx-font-size 16
         :-fx-font-weight "bold"
         :-fx-border-color text-primary
-        :-fx-border-radius 6
+        :-fx-border-radius 4
         :-fx-border-width 2
         :-fx-padding "2 8"}
 
@@ -59,7 +56,7 @@
         :-fx-font-size 18
         :-fx-font-weight "bold"
         :-fx-border-color "transparent"
-        :-fx-border-radius 6
+        :-fx-border-radius 4
         :-fx-border-width 2
         :-fx-padding "2 8"}
 
@@ -88,7 +85,7 @@
         :-fx-font-size 16
         :-fx-font-weight "bold"
         :-fx-border-color orange
-        :-fx-border-radius 6
+        :-fx-border-radius 4
         :-fx-border-width 2
         :-fx-padding "2 8"}
 
@@ -97,14 +94,13 @@
         :-fx-font-size 16
         :-fx-font-weight "bold"
         :-fx-border-color red
-        :-fx-border-radius 6
+        :-fx-border-radius 4
         :-fx-border-width 2
         :-fx-padding "2 8"}
 
        ".button.vibe-back-to-show"
        (assoc header-button
               :-fx-background-color orange
-              :-fx-border-color text-primary
               :-fx-text-fill bg-base)
 
        ".vibe-pad-audience"
@@ -114,7 +110,7 @@
 
        ".vibe-banner"
        {:-fx-background-color red
-        :-fx-background-radius 6
+        :-fx-background-radius 4
         :-fx-text-fill text-primary
         :-fx-font-size 28
         :-fx-font-weight "bold"
@@ -123,9 +119,9 @@
 
        ".vibe-chip"
        {:-fx-background-color bg-interactive
-        :-fx-background-radius 18
+        :-fx-background-radius 4
         :-fx-border-color border-default
-        :-fx-border-radius 18
+        :-fx-border-radius 4
         :-fx-border-width 2
         :-fx-padding "8 16"
         :-fx-text-fill text-primary
@@ -138,11 +134,11 @@
 
        ".vibe-pad"
        {:-fx-background-color bg-interactive
-        :-fx-background-radius 12
+        :-fx-background-radius 4
         :-fx-border-color border-default
-        :-fx-border-radius 12
+        :-fx-border-radius 4
         :-fx-border-width 2
-        :-fx-padding 6
+        :-fx-padding 4
         :-fx-cursor "hand"}
 
        ".vibe-pad.vibe-pad-held"
@@ -164,7 +160,7 @@
 
        ".vibe-pad-role"
        {:-fx-text-fill text-primary
-        :-fx-font-size 22
+        :-fx-font-size 20
         :-fx-font-weight "bold"}
 
        ".vibe-pad-now"
@@ -199,10 +195,10 @@
 
        ".vibe-meter"
        {:-fx-background-color bg-interactive
-        :-fx-background-radius 10
+        :-fx-background-radius 4
         :-fx-border-color "transparent"
         :-fx-border-width 3
-        :-fx-border-radius 10
+        :-fx-border-radius 4
         :-fx-padding "5 9"}
 
        ".vibe-meter.vibe-meter-off"
@@ -226,33 +222,12 @@
                    :-fx-background-radius 4
                    :-fx-padding 0}}
 
-       ".vibe-section-title"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 12
-        :-fx-font-weight "bold"}
-
        ".vibe-check"
        {:-fx-text-fill text-muted
         :-fx-font-size 13}
 
        ".vibe-check.vibe-check-done"
        {:-fx-text-fill text-primary}
-
-       ".vibe-card"
-       {:-fx-background-color bg-interactive
-        :-fx-background-radius 6
-        :-fx-border-color border-default
-        :-fx-border-radius 6
-        :-fx-border-width 1
-        :-fx-padding "6 10"
-        :-fx-text-fill text-primary
-        :-fx-font-size 13
-        :-fx-graphic-text-gap 8
-        :-fx-cursor "hand"}
-
-       ".vibe-card.vibe-card-selected"
-       {:-fx-border-color blue
-        :-fx-border-width 2}
 
        ".vibe-swatch"
        {:-fx-background-radius 3

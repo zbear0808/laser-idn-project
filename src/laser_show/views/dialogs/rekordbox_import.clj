@@ -73,7 +73,7 @@
                 {:fx/type :button
                  :id (playlist-node-id id)
                  :text (str name "  (" count ")")
-                 :style-class (cond-> ["rk-playlist"] selected? (conj "rk-playlist-selected"))
+                 :style-class (cond-> ["button" "row" "plain"] selected? (conj "selected"))
                  :h-box/hgrow :always
                  :max-width Double/MAX_VALUE
                  :on-action {:event/type :rekordbox-import/select-playlist :playlist-id id}})]})
@@ -84,7 +84,7 @@
      :spacing 4
      :pref-width 230
      :min-width 180
-     :children [(label nil "PLAYLISTS" ["rk-section-label"])
+     :children [(label nil "PLAYLISTS" ["section-title"])
                 {:fx/type :scroll-pane
                  :id "rekordbox-import-playlists"
                  :style-class ["rk-pane"]
@@ -105,7 +105,7 @@
   {:fx/type :h-box
    :spacing 6
    :padding {:left 6 :right 6}
-   :children (mapv (fn [[_ text w]] (label nil text ["rk-header-cell"] w)) columns)})
+   :children (mapv (fn [[_ text w]] (label nil text ["section-title"] w)) columns)})
 
 (defn- width-of [k] (some (fn [[c _ w]] (when (= c k) w)) columns))
 
@@ -138,7 +138,7 @@
    :alignment :center-left
    :pref-width (width-of :status) :min-width (width-of :status) :max-width (width-of :status)
    :children [(tip (label (row-id index "status") (:text status)
-                          ["rk-chip" (str "rk-chip-" (name (:kind status)))])
+                          ["chip" "outline" (name (:kind status))])
                    (:tip status))]})
 
 (defn- sync-cell [{:keys [index sync]}]
@@ -171,7 +171,7 @@
                       :else "This playlist has no tracks in the library.")]
     {:fx/type :v-box
      :spacing 4
-     :children [(label nil "TRACKS" ["rk-section-label"])
+     :children [(label nil "TRACKS" ["section-title"])
                 {:fx/type :scroll-pane
                  :id "rekordbox-import-rows"
                  :style-class ["rk-pane"]
@@ -206,7 +206,7 @@
      :spacing 6
      :style-class ["rk-sync"]
      :children
-     [(label nil "SYNC" ["rk-section-label"])
+     [(label nil "SYNC" ["section-title"])
       {:fx/type :h-box
        :spacing 14
        :alignment :center-left

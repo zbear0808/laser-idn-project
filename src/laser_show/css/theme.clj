@@ -31,6 +31,10 @@
    :cat-green  "#5B8C6B"
    :cat-brown  "#8C7B5B"})
 
+(def mono-family
+  "The family of every number that must keep its width, as an -fx-font-family."
+  "'Menlo', 'Consolas', 'DejaVu Sans Mono', monospace")
+
 (def semantic-colors
   "Colors with semantic meaning - use these in your code.
    Maps meaningful UI concepts to base color values."
@@ -123,11 +127,12 @@
      
      :primary-bg            (colors/darken selection-bg 0.30)
      :primary-hover         (colors/darken selection-bg 0.15)
-     :danger-bg             (colors/darken accent-danger 0.55)
-     :danger-hover          (colors/darken accent-danger 0.40)
+     :danger-bg             (colors/desaturate (colors/darken accent-danger 0.45) 0.45)
+     :danger-hover          (colors/desaturate (colors/darken accent-danger 0.30) 0.35)
      :warning-bg            (colors/darken accent-warning 0.5)
      :warning-hover         (colors/darken accent-warning 0.3)
      :on-bg                 (colors/with-alpha selection-bg 0.2)
+     :on-bg-hover           (colors/with-alpha selection-bg 0.3)
      :on-text               selection-bg
      
      :selection-hover       (colors/lighten selection-bg 0.10)
@@ -210,6 +215,21 @@
 
        ".text-muted"
        {:-fx-text-fill text-muted}
+
+       ".text-secondary"
+       {:-fx-text-fill text-secondary}
+
+       ".text-warning"
+       {:-fx-text-fill accent-warning}
+
+       ".text-success"
+       {:-fx-text-fill accent-success}
+
+       ".text-danger"
+       {:-fx-text-fill accent-danger}
+
+       ".text-info"
+       {:-fx-text-fill accent-info}
        
        ".label-primary"
        {:-fx-text-fill text-primary}

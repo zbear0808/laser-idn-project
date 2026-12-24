@@ -4,7 +4,6 @@
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
             [laser-show.subs.input :as input-subs]
-            [laser-show.css.core :as css]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.identify-input :as identify-input]
@@ -17,18 +16,15 @@
    :spacing 10
    :alignment :center-left
    :padding {:left 8 :right 8 :top 4 :bottom 4}
-   :style (str "-fx-background-color: " (css/bg-elevated) "; "
-               "-fx-background-radius: 4;")
    :children (cond-> [{:fx/type status-dot/status-indicator
                        :status (cond connected? :connected waiting :partial :else :disconnected)
                        :size 8}
                       {:fx/type :label
                        :text device-name
-                       :style (str "-fx-text-fill: " (css/text-primary) ";")
                        :h-box/hgrow :always}]
                waiting (conj {:fx/type :label
                               :text waiting
-                              :style (str "-fx-text-fill: " (css/text-muted) ";")})
+                              :style-class ["label" "text-muted"]})
                true (conj {:fx/type :button
                            :text (if (or connected? waiting) "Disconnect" "Connect")
                            :style-class ["button" (if (or connected? waiting) "warning" "primary")]
@@ -78,7 +74,7 @@
        :desc {:fx/type :check-box
               :id "midi-enabled"
               :text "Enabled"
-              :style (str "-fx-text-fill: " (css/text-secondary) ";")}}]
+              :style-class ["check-box" "text-secondary"]}}]
      [{:fx/type :v-box
        :spacing 8
        :children [{:fx/type :h-box
@@ -86,7 +82,7 @@
                    :alignment :center-left
                    :children [{:fx/type :label
                                :text "Available Devices"
-                               :style (str "-fx-text-fill: " (css/text-secondary) ";")
+                               :style-class ["label" "text-secondary"]
                                :h-box/hgrow :always}
                               {:fx/type :button
                                :text "Refresh"
@@ -99,15 +95,13 @@
                                rows
                                [{:fx/type :label
                                  :text "No MIDI devices found. Click 'Refresh' to scan."
-                                 :style (str "-fx-text-fill: " (css/text-muted) "; "
-                                             "-fx-font-style: italic; "
-                                             "-fx-padding: 8;")}])}]}
+                                 :style-class ["label" "hint"] :padding 8}])}]}
       
       {:fx/type :v-box
        :spacing 4
        :children [{:fx/type :label
                    :text "Channel Filter"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type :h-box
                    :spacing 8
                    :alignment :center-left
@@ -119,14 +113,13 @@
                                :on-commit channel-filter-event}
                               {:fx/type :label
                                :text "(comma-separated, 1-16)"
-                               :style (str "-fx-text-fill: " (css/text-muted) "; "
-                                           "-fx-font-size: 10;")}]}]}
+                               :style-class ["label" "hint"]}]}]}
       
       {:fx/type :v-box
        :spacing 4
        :children [{:fx/type :label
                    :text "Identify"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type identify-input/identify-input
                    :source :midi}]}
       

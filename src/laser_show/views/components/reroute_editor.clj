@@ -44,7 +44,7 @@
    :spacing 8
    :children [{:fx/type :label
                :text "Each row moves a picture drawn into its left place to its right place.\nA picture drawn anywhere else stays where it is."
-               :style-class ["label-hint"]}
+               :style-class ["hint"]}
               {:fx/type param-controls/param-control
                :param-key :table
                :param-spec (get params-map :table)

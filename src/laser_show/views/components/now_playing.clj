@@ -139,7 +139,7 @@
                           :on-action {:event/type :shows/toggle-play}})
             {:fx/type :label
              :id "now-playing-tc-chip"
-             :style-class ["label" "tl-mtc-chip" "tl-mtc-running"]
+             :style-class ["label" "chip" "running"]
              :text "TC"
              :tooltip {:fx/type :tooltip :text tc-tip}
              :visible tc?
@@ -147,7 +147,7 @@
             {:fx/type :label
              :id "now-playing-cdj-chip"
              :min-width Region/USE_PREF_SIZE
-             :style-class ["label" "tl-mtc-chip" "tl-mtc-running"]
+             :style-class ["label" "chip" "running"]
              :text (if deck (str "CDJ " deck) "CDJ")
              :tooltip {:fx/type :tooltip
                        :text (if deck (str cdj-tip ": CDJ " deck " plays this show's track") cdj-tip)}
@@ -182,7 +182,7 @@
                      :managed cdj?)
               {:fx/type :label
                :id "now-playing-held"
-               :style-class "output-held-chip"
+               :style-class ["label" "chip" "warning"]
                :text "HELD"
                :tooltip {:fx/type :tooltip
                          :text (if estop?

@@ -40,7 +40,7 @@
 
 (defn- hints
   [tree]
-  (into [] (keep :text) (desc/with-class tree "zone-hint")))
+  (into [] (keep :text) (desc/with-class tree "hint")))
 
 (def ^:private three-lasers
   (into {} (for [k (range 1 4)]

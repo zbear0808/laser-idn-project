@@ -33,6 +33,7 @@
                       :desc (cond-> {:fx/type :toggle-button
                                      :id (get ids s)
                                      :text (get texts s)
+                                     :min-width :use-pref-size
                                      :style-class (into ["toggle-button" "quiet" "compact"] style-class)
                                      :focus-traversable false}
                               (get tooltips s) (assoc :tooltip {:fx/type :tooltip :text (get tooltips s)}))})

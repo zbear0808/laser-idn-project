@@ -10,9 +10,9 @@
 (def list
   "Hierarchical list styles."
   (css/register ::list
-    (let [{:keys [bg-primary bg-elevated bg-interactive bg-hover
+    (let [{:keys [bg-primary bg-interactive 
                   text-primary text-secondary
-                  selection-bg border-default]} theme/semantic-colors
+                  border-default]} theme/semantic-colors
           {:keys [drop-target-bg drop-target-border
                   drop-target-glow]} theme/computed-colors
           {:keys [blue text-muted]} theme/base-colors
@@ -35,12 +35,7 @@
        ".chain-selection-count"
        {:-fx-text-fill blue
         :-fx-font-size 9}
-       
-       ".chain-hint-text"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 8
-        :-fx-font-style "italic"}
-       
+
        ".chain-empty-text"
        {:-fx-text-fill text-muted
         :-fx-font-style "italic"
@@ -49,17 +44,6 @@
        ".group-header"
        {:-fx-spacing 6
         :-fx-alignment "CENTER_LEFT"
-        :-fx-background-color bg-elevated
-        :-fx-background-radius 4
-        :-fx-border-radius 4
-        :-fx-border-width ["0px" "0px" "0px" "3px"]
-        :-fx-cursor "hand"
-        
-        ":hover"
-        {:-fx-background-color bg-hover}
-        
-        ".group-header-selected"
-        {:-fx-background-color selection-bg}
         
         ".group-header-drop-into"
         {:-fx-background-color drop-target-bg
@@ -107,7 +91,7 @@
        (into {:-fx-font-size 12
               :-fx-font-weight "bold"
               :-fx-cursor "hand"
-              ".group-name-selected" {:-fx-text-fill "white"}
+              ".group-name-selected" {:-fx-text-fill text-primary}
               ".group-name-disabled" {:-fx-text-fill text-muted}}
              (for [d (range 4)] [(str ".group-name-depth-" d) {:-fx-text-fill (depth d)}]))
        
@@ -136,15 +120,7 @@
        ".chain-item"
        {:-fx-spacing 6
         :-fx-alignment "CENTER_LEFT"
-        :-fx-background-color bg-interactive
-        :-fx-background-radius 4
-        :-fx-cursor "hand"
-        
-        ":hover"
-        {:-fx-background-color bg-hover}}
-
-       ".chain-item.chain-item-selected"
-       {:-fx-background-color selection-bg}
+        :-fx-cursor "hand"}
        
        ".chain-item.chain-item-drop-before"
        {:-fx-border-color drop-target-border
@@ -172,7 +148,7 @@
         :-fx-text-fill text-primary
         
         ".chain-item-name-selected"
-        {:-fx-text-fill "white"}
+        {:-fx-text-fill text-primary}
         
         ".chain-item-name-disabled"
         {:-fx-text-fill text-muted}}}
