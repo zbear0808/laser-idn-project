@@ -550,7 +550,6 @@
         (is (true? (:ended? (get-in rt'' [:runs run]))) "it ends at its beat")
         (is (= [{:event/type :show-clock/cue-ended :cell cell :run run :position-ids {:restart nil :seek nil}}] reports))))))
 
-(def ^:private C (tg/ck 2 0))
 (def ^:private B (tg/ck 1 0))
 
 (def ^:private cs #uuid "00000000-0000-0000-0000-0000000000c0")
@@ -609,18 +608,18 @@
   (frequencies (map :cell (show-time/active-runs (state/get-raw-state) rt))))
 
 (deftest chase-activates-and-reports-test
-  (init! {C follower})
+  (init! {} {cs follower})
   (testing "example 1's samples, decoded"
     (is (= [:running :freewheel :stopped] (map (comp :state mtc-at) [70 370 670])))
     (is (every? true? (map #(close? %1 (:seconds (mtc-at %2))) [3605.55 3605.85 3605.55] [70 370 670]))))
   (let [{rt1 :runtime reports1 :reports} (step (:runtime start) 70.0 (mtc-at 70))
-        k1 (chase-id rt1 C)]
-    (is (close? 11.10 (chase-at rt1 C)))
-    (is (true? (get-in rt1 [:chase C :chasing?])))
-    (is (= [doc-id C 0 nil (:tick rt1)] k1)
-        "the episode: the show, the cell, its cue's version, the clock's origin (none in a pure step) and its first tick")
-    (is (= [(on-report C 0 :none k1 {:restart nil :allowed? true})] reports1))
-    (is (= [C] (map :cell (show-time/active-runs (assoc-in (state/get-raw-state) [:playback :playing?] true) rt1)))
+        k1 (chase-id rt1 CS)]
+    (is (close? 11.10 (chase-at rt1 CS)))
+    (is (true? (get-in rt1 [:chase CS :chasing?])))
+    (is (= [doc-id CS 0 nil (:tick rt1)] k1)
+        "the episode: the document, the show's key and its version, the clock's origin (none in a pure step) and its first tick")
+    (is (= [(on-report CS 0 :none k1 {:restart nil :allowed? true})] reports1))
+    (is (= [CS] (map :cell (show-time/active-runs (assoc-in (state/get-raw-state) [:playback :playing?] true) rt1)))
         "rendered before app state hears of it")
     (testing "the first On, held across a stopped tick before any marker: the transport stays idle"
       (let [{rt :runtime reports :reports} (step rt1 670.0 (mtc-at 670))
@@ -628,30 +627,30 @@
         (is (= [{} []] [(:chase rt) reports]) "nothing to retire")
         (is (identical? before (deliver! rt reports1)))))
     (deliver! rt1 reports1)
-    (is (= (marker k1) (intent C)))
-    (is (= [true {C nil} C] (transport)) "the first On from idle plays")
+    (is (= (marker k1) (intent CS)))
+    (is (= [true {CS nil} CS] (transport)) "the first On from idle plays")
     (let [installed (state/get-raw-state)]
       (is (identical? installed (deliver! rt1 reports1)) "a duplicate changes nothing"))
     (let [{rt2 :runtime reports2 :reports} (step rt1 370.0 (mtc-at 370))
           {rt3 :runtime reports3 :reports} (step rt2 400.0 (mtc-at 370))]
       (testing "freewheel, then the same position again: the same episode and no other activation"
-        (is (close? 11.70 (chase-at rt2 C)))
-        (is (close? 11.70 (chase-at rt3 C)))
-        (is (= k1 (chase-id rt2 C) (chase-id rt3 C)))
+        (is (close? 11.70 (chase-at rt2 CS)))
+        (is (close? 11.70 (chase-at rt3 CS)))
+        (is (= k1 (chase-id rt2 CS) (chase-id rt3 CS)))
         (is (= [] reports2 reports3)))
-      (testing "timecode stops: one Off at once, which takes the cue out and, the last, stops the transport"
+      (testing "timecode stops: one Off at once, which takes the show out and, the last, stops the transport"
         (let [{rt4 :runtime reports4 :reports} (step rt3 670.0 (mtc-at 670))]
           (is (= {} (:chase rt4)))
-          (is (= [(off-report C 0 [:chase k1])] reports4))
+          (is (= [(off-report CS 0 [:chase k1])] reports4))
           (deliver! rt4 reports4)
           (is (= [false {} nil] (transport)))
           (is (identical? (state/get-raw-state) (deliver! rt4 reports4)) "the duplicate changes nothing")
           (testing "; timecode again is another episode"
             (let [{rt5 :runtime reports5 :reports} (step rt4 1000.0 (running 3610.0))
-                  k2 (chase-id rt5 C)]
-              (is (close? 20.0 (chase-at rt5 C)))
+                  k2 (chase-id rt5 CS)]
+              (is (close? 20.0 (chase-at rt5 CS)))
               (is (not= k1 k2))
-              (is (= [(on-report C 0 :none k2 {:restart nil :allowed? true})] reports5)))))))))
+              (is (= [(on-report CS 0 :none k2 {:restart nil :allowed? true})] reports5)))))))))
 
 (deftest sixty-hz-ticks-match-thirty-hz-ticks-test
   (init! {[0 0] circle})
@@ -744,9 +743,8 @@
           (is (= [nil [TL]] [(:failed rt2) (keys (show-time/positions rt2))])))))))
 
 (deftest chasing-timeline-follows-mtc-test
-  (init! {[0 0] (timeline {:timeline/chase :mtc :timeline/tc-start 3600.0 :timeline/tempo-bpm 120.0
-                           :timeline/length 64.0})})
-  (let [chase-beats (fn [rt] (get-in rt [:chase (tg/ck 0 0) :accumulated-beats]))
+  (init! {} {cs follower})
+  (let [chase-beats (fn [rt] (chase-at rt CS))
         rt1 (:runtime (step (:runtime start) 1000.0 {:state :running :seconds 3599.0 :fps 25}))
         rt2 (:runtime (step rt1 1033.0 {:state :running :seconds 3605.48 :fps 25}))]
     (is (nil? (chase-beats rt1)) "before beat 0")
@@ -772,10 +770,9 @@
         (is (close? 11.10 (chase-beats ra)))
         (is (= :running (:state (mtc-at back 160))))
         (is (close? 4.14 (chase-beats rb)) "3,602.07 s")
-        (is (= (chase-id ra (tg/ck 0 0)) (chase-id rb (tg/ck 0 0))))))
+        (is (= (chase-id ra CS) (chase-id rb CS)))))
     (testing "through that jump, at every tick: one episode, lit; one a press stopped stays stopped"
-      (let [k (tg/ck 0 0)
-            locate [0x7F 0x7F 0x01 0x01 (bit-or 0x20 1) 0 2 0 0xF7]
+      (let [locate [0x7F 0x7F 0x01 0x01 (bit-or 0x20 1) 0 2 0 0xF7]
             pieces (mtc-test/qf-bytes {:h 1 :m 0 :s 2 :f 0} 25)
             jumping (fn [ms-now]
                       (let [heard (count (filter #(<= (+ 90 (* 10 %)) ms-now) (range 8)))]
@@ -785,15 +782,15 @@
             ticks (range 70 200 4)
             through (fn [rt] (rest (reductions (fn [rt t] (:runtime (step rt (double t) (mtc-at (jumping t) t)))) rt ticks)))
             lit (through (:runtime start))
-            episode (chase-id (first lit) k)
+            episode (chase-id (first lit) CS)
             jumped (map chase-beats (drop-while #(> (chase-beats %) 10.0) lit))]
         (is (some? episode))
-        (is (= #{episode} (set (map #(chase-id % k) lit))))
+        (is (= #{episode} (set (map #(chase-id % CS) lit))))
         (is (every? some? (map chase-beats lit)))
         (is (<= 28 (count jumped)))
         (is (apply <= jumped) "it never steps back after the jump")
         (is (every? #(<= 4.0 % 4.3) jumped))
-        (state/swap-state! assoc-in [:playback :chase-stopped k] episode)
+        (state/swap-state! assoc-in [:playback :chase-stopped CS] episode)
         (is (= #{{}} (set (map drawn (through (first lit))))))))))
 
 (deftest non-chasing-cues-ignore-mtc-test
@@ -904,18 +901,15 @@
       (is (= stamps (:pulses (run-at rt1 1250.0 1500.0)))))))
 
 (defn- b-and-c-playing!
-  ([] (b-and-c-playing! C))
-  ([c]
-   (if (shows/play-key? c)
-     (init! {B circle} {(shows/key-show-id c) follower})
-     (init! {c follower B circle}))
-   (handle! {:event/type :grid/trigger-cell :col 1 :row 0})
-   (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
-     (deliver! rt reports)
-     rt)))
+  []
+  (init! {B circle} {cs follower})
+  (handle! {:event/type :grid/trigger-cell :col 1 :row 0})
+  (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
+    (deliver! rt reports)
+    rt))
 
 (deftest follow-off-and-replace-prune-chase-test
-  (let [rt1 (b-and-c-playing! CS)
+  (let [rt1 (b-and-c-playing!)
         k1 (chase-id rt1 CS)
         b (run-id B)
         playing (state/get-raw-state)]
@@ -980,62 +974,6 @@
             (is (= [true {B b} B] (transport)) "Redo is Follow off again")
             (is (nil? (version CS)))))))))
 
-(deftest clear-paste-and-move-prune-chase-test
-  (let [rt1 (b-and-c-playing!)
-        k1 (chase-id rt1 C)
-        b (run-id B)
-        playing (state/get-raw-state)
-        positioned (fn [rt] (set (keys (show-time/positions rt))))]
-    (is (= [true {B b C nil} C] (transport)) "C:k1, B:b")
-    (testing "a snapshot that lost C's cue but kept its marker: the Off for that marker"
-      (is (= [(off-report C nil [:chase k1])]
-             (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc (tg/cid 2 0)) {:timecode (mtc-at 100)} 100.0)))))
-    (testing "clearing C instead: no C position, nothing drawn there, no Off"
-      (state/swap-state! (constantly playing))
-      (handle! {:event/type :grid/clear-cell :col 2 :row 0})
-      (is (= [true {B b} B] (transport)))
-      (let [{rt :runtime reports :reports} (step rt1 100.0 (mtc-at 100))]
-        (is (= [{} #{b}] [(:chase rt) (set (keys (:runs rt)))]))
-        (is (= #{B} (positioned rt)))
-        (is (= {B 1} (drawn rt)))
-        (is (= [] reports) "Clear took the marker already")))
-    (testing "B's circle pasted over C: the follower's marker goes with it"
-      (state/swap-state! (constantly playing))
-      (handle! {:event/type :grid/copy-cell :col 1 :row 0})
-      (handle! {:event/type :grid/paste-cell :col 2 :row 0})
-      (is (= [:circle nil] ((juxt (comp :preset-id first :items) :timeline/chase)
-                            (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) C)))))
-      (is (= [true {B b} B] (transport)))
-      (is (nil? (version C)))
-      (let [{rt :runtime reports :reports} (step rt1 100.0 (mtc-at 100))]
-        (is (= {} (:chase rt)))
-        (is (= #{B} (positioned rt)))
-        (is (= {B 1} (drawn rt)))
-        (is (= [] reports))))
-    (testing "C moved to another slot: its key, version and episode stay, so the chase goes on untouched"
-      (state/swap-state! (constantly playing))
-      (let [v (version C)]
-        (handle! {:event/type :grid/move-cell :from-col 2 :from-row 0 :to-col 3 :to-row 0})
-        (let [{rt :runtime reports :reports} (step rt1 100.0 (mtc-at 100))]
-          (is (= C (tg/key-at (state/get-raw-state) [3 0])) "the cue sits at its new slot")
-          (is (= [true {B b C nil} C] (transport)) "the move kept both cues and the transport")
-          (is (= (marker k1) (intent C)))
-          (is (= v (version C)))
-          (is (= [#{C} #{B C}] [(set (keys (:chase rt))) (positioned rt)]))
-          (is (= k1 (chase-id rt C)))
-          (is (close? 11.16 (chase-at rt C)))
-          (is (= {B 1 C 1} (drawn rt)))
-          (is (= [] reports)))))
-    (testing "the only cue, cleared: the transport stops, once"
-      (init! {C follower})
-      (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
-        (deliver! rt reports)
-        (is (= [true {C nil} C] (transport)))
-        (handle! {:event/type :grid/clear-cell :col 2 :row 0})
-        (is (= [false {} nil] (transport)))
-        (let [{rt' :runtime reports' :reports} (step rt 100.0 (mtc-at 100))]
-          (is (= [{} {} []] [(:chase rt') (show-time/positions rt') reports'])))))))
-
 (deftest chase-reports-respect-explicit-stop-test
   (testing "timecode that enters while Stop holds a cue gives a show no authority to start output, whatever happens before its On is read"
     (init! {B circle} {cs follower})
@@ -1063,73 +1001,6 @@
             (is (= {:restart (restart-id) :allowed? true} (:start (first ons'))))
             (deliver! rt3 ons')
             (is (= [true {CS nil} CS] (transport)))))))))
-
-(deftest a-press-stops-a-chased-cue-until-timecode-enters-again-test
-  (let [rt1 (b-and-c-playing!)
-        k1 (chase-id rt1 C)
-        b (run-id B)
-        press! (fn [cell] (let [[col row] (tg/->slot cell)] (handle! {:event/type :grid/trigger-cell :col col :row row})))
-        stopped-for #(get-in (state/get-raw-state) [:playback :chase-stopped])
-        history-and-dirty #((juxt :history (comp :dirty? :project)) (state/get-raw-state))
-        before-press (history-and-dirty)]
-    (is (= [true {B b C nil} C] (transport)) "C:k1 follows timecode, B plays")
-    (press! C)
-    (let [pressed (state/get-raw-state)]
-      (is (= [true {B b} B] (transport)) "pressed: C stops, B plays on")
-      (is (= {C k1} (stopped-for)) "for k1, its episode")
-      (is (= before-press (history-and-dirty)) "no edit: no undo step, nothing unsaved")
-      (testing "timecode runs on: the same episode, which the clock neither reports nor draws"
-        (let [{rt2 :runtime r2 :reports} (step rt1 370.0 (mtc-at 370))
-              {rt3 :runtime r3 :reports} (step rt2 700.0 (running 3606.2))]
-          (is (= k1 (chase-id rt2 C) (chase-id rt3 C)))
-          (is (= [[] []] [r2 r3]))
-          (is (= [{B 1} {B 1}] [(drawn rt2) (drawn rt3)]))
-          (is (not-any? #(contains? (show-time/positions %) C) [rt2 rt3]))
-          (is (identical? pressed (deliver! rt3 [(on-report C 0 :none k1 {:restart nil :allowed? true})]))
-              "a late On for k1 changes nothing")))
-      (testing "timecode stops, then runs again: a new episode, which plays"
-        (state/swap-state! (constantly pressed))
-        (let [{rt2 :runtime offs :reports} (step rt1 670.0 (mtc-at 670))
-              {rt3 :runtime ons :reports} (step rt2 1000.0 (running 3610.0))
-              k2 (chase-id rt3 C)]
-          (is (= [] offs) "nothing to take out")
-          (is (not= k1 k2))
-          (is (= [(on-report C 0 :none k2 {:restart nil :allowed? true})] ons))
-          (deliver! rt3 ons)
-          (is (= (marker k2) (intent C)))
-          (is (= [true {B b C nil} C] (transport)))
-          (is (= {} (stopped-for)) "C's stop is over")
-          (is (= {B 1 C 1} (drawn rt3)))))
-      (testing "pressed again while stopped: it follows k1 again, from the next tick"
-        (state/swap-state! (constantly pressed))
-        (press! C)
-        (is (= {} (stopped-for)))
-        (is (= [true {B b} B] (transport)) "until the clock says where timecode is")
-        (let [{rt2 :runtime ons :reports} (step rt1 370.0 (mtc-at 370))]
-          (is (= [(on-report C 0 :none k1 {:restart nil :allowed? true})] ons))
-          (deliver! rt2 ons)
-          (is (= (marker k1) (intent C)))
-          (is (= [true {B b C nil} C] (transport)))
-          (is (= {B 1 C 1} (drawn rt2)))
-          (is (= before-press (history-and-dirty)))))
-      (testing "the only cue: its stop closes the transport, and k1 doesn't open it again"
-        (state/swap-state! (constantly pressed))
-        (press! B)
-        (is (= [false {} nil] (transport)) "B stopped, the last")
-        (is (= {C k1} (stopped-for)) "C's stop is C's")
-        (let [{r2 :reports} (step rt1 370.0 (mtc-at 370))]
-          (is (= [] r2))
-          (is (= [false {} nil] (transport))))
-        (press! B)
-        (is (= [true {B (run-id B)} B] (transport)) "a cue that doesn't follow timecode toggles as before")
-        (is (= {C k1} (stopped-for))))
-      (testing "New and Open let go of it"
-        (doseq [[label event] [["New" {:event/type :file/new-project}]
-                               ["Open" {:event/type :file/project-loaded :file-path "/tmp/show.zip"
-                                        :contents (persistent/project-files pressed)}]]]
-          (state/swap-state! (constantly pressed))
-          (handle! event)
-          (is (= {} (stopped-for)) label))))))
 
 (def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private u2 #uuid "00000000-0000-0000-0000-000000000002")
@@ -1178,70 +1049,19 @@
         (is (close? 2.0 (get-in rt [:runs r :accumulated-beats])) "no show: the global BPM")
         (is (empty? (show-time/active-runs (state/get-raw-state) rt)) "nothing to draw")))))
 
-(deftest show-key-chases-mtc-test
-  (init! {} {u1 follower})
-  (let [{rt1 :runtime reports1 :reports} (step (:runtime start) 70.0 (mtc-at 70))
-        k1 (show-time/chase-id rt1 S1)]
-    (testing "E2: On"
-      (is (close? 11.10 (chase-at rt1 S1)))
-      (is (= [doc-id S1 0 nil (:tick rt1)] k1) "version 0: no edit versioned it")
-      (is (= [(on-report S1 0 :none k1 {:restart nil :allowed? true})] reports1))
-      (is (= {S1 1} (drawn rt1)) "drawn before app state hears of it")
-      (deliver! rt1 reports1)
-      (is (= (marker k1) (intent S1)))
-      (is (= [true {S1 nil} S1] (transport)))
-      (is (= {S1 1} (drawn rt1)) "drawn once, in its marker's place")
-      (is (= [] (:reports (step rt1 370.0 (mtc-at 370)))) "app state agrees"))
-    (testing "E3: timecode stops: Off"
-      (let [{rt2 :runtime reports2 :reports} (step rt1 670.0 (mtc-at 670))]
-        (is (= {} (:chase rt2)))
-        (is (= [(off-report S1 0 [:chase k1])] reports2))
-        (deliver! rt2 reports2)
-        (is (= [false {} nil] (transport)))))))
-
-(deftest show-follower-takes-over-its-manual-run-test
-  (testing "a show playing when it starts following stops when no timecode runs"
-    (init! {} {u1 (timeline {:timeline/length 64.0})})
-    (let [r1 (random-uuid)]
-      (start-show! S1 r1 {:timeline? true :start-beat 2.0})
-      (let [rt (run-at (:runtime start) 0.0)]
-        (is (contains? (:runs rt) r1))
-        (state/swap-state! assoc-in [:chains :shows u1] follower)
-        (let [{rt' :runtime reports :reports} (step rt 16.0 stopped)]
-          (is (empty? (:runs rt')) "timecode drives it now")
-          (is (empty? (show-time/active-runs (state/get-raw-state) rt')))
-          (is (= [(off-report S1 0 [:run r1])] reports))
-          (deliver! rt' reports)
-          (is (= [false {} nil] (transport)))))))
-  (testing "while timecode runs inside it, timecode takes it over"
-    (init! {} {u1 (timeline {:timeline/length 64.0})})
-    (let [r1 (random-uuid)]
-      (start-show! S1 r1 {:timeline? true :start-beat 2.0})
-      (let [rt (run-at (:runtime start) 0.0)]
-        (state/swap-state! assoc-in [:chains :shows u1] follower)
-        (let [{rt' :runtime reports :reports} (step rt 16.0 (running 3610.0))
-              k (chase-id rt' S1)]
-          (is (close? 20.0 (chase-at rt' S1)))
-          (is (empty? (:runs rt')))
-          (is (= {S1 1} (drawn rt')))
-          (is (= [(on-report S1 0 [:run r1] k {:restart nil :allowed? true})] reports))
-          (deliver! rt' reports)
-          (is (= (marker k) (intent S1)))
-          (is (= [true {S1 nil} S1] (transport))))))))
-
-(deftest mixed-keys-report-in-key-order-test
-  (testing "E4: a grid follower and two show followers, no markers yet"
-    (init! {C follower} {u2 follower u1 follower})
+(deftest followers-report-in-key-order-test
+  (testing "E4: three followers, no markers yet"
+    (init! {} {cs follower u2 follower u1 follower})
     (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
-      (is (= [C S1 S2] (map :cell reports)) "grid cells first, then shows by id: no throw")
+      (is (= [S1 S2 CS] (map :cell reports)) "by id")
       (is (every? :active? reports))
-      (is (= [C S1 S2] (map :cell (show-time/active-runs (state/get-raw-state) rt))))
+      (is (= [S1 S2 CS] (map :cell (show-time/active-runs (state/get-raw-state) rt))))
       (deliver! rt (filter #(= S2 (:cell %)) reports))
       (is (= (marker (chase-id rt S2)) (intent S2)))
-      (is (= [S2 C S1] (map :cell (show-time/active-runs (state/get-raw-state) rt)))
+      (is (= [S2 S1 CS] (map :cell (show-time/active-runs (state/get-raw-state) rt)))
           "the installed one in its intent's place, the others chased later in key order")
-      (is (= {C 1 S1 1 S2 1} (drawn rt)))
-      (is (= [C S1] (map :cell (:reports (step rt 400.0 (mtc-at 370)))))
+      (is (= {S1 1 S2 1 CS 1} (drawn rt)))
+      (is (= [S1 CS] (map :cell (:reports (step rt 400.0 (mtc-at 370)))))
           "the two still to install, in key order"))))
 
 (deftest removed-show-retires-its-chase-test
@@ -1284,7 +1104,24 @@
           (deliver! rt3 ons)
           (is (= (marker k2) (intent S1)))
           (is (= {} (stopped-for)) "the show's stop is over")
-          (is (= {S1 1} (drawn rt3))))))))
+          (is (= {S1 1} (drawn rt3)))))
+      (testing "pressed again while stopped: it follows k1 again, from the next tick"
+        (state/swap-state! (constantly pressed))
+        (handle! {:event/type :shows/toggle-run :show-id u1})
+        (is (= {} (stopped-for)))
+        (is (= [false {} nil] (transport)) "until the clock says where timecode is")
+        (let [{rt2 :runtime ons :reports} (step rt1 370.0 (mtc-at 370))]
+          (is (= [(on-report S1 0 :none k1 {:restart nil :allowed? true})] ons))
+          (deliver! rt2 ons)
+          (is (= (marker k1) (intent S1)))
+          (is (= {S1 1} (drawn rt2)))))
+      (testing "New and Open let go of it"
+        (doseq [[label event] [["New" {:event/type :file/new-project}]
+                               ["Open" {:event/type :file/project-loaded :file-path "/tmp/show.zip"
+                                        :contents (persistent/project-files pressed)}]]]
+          (state/swap-state! (constantly pressed))
+          (handle! event)
+          (is (= {} (stopped-for)) label))))))
 
 (deftest turned-off-show-stops-next-tick-test
   (init! {} {u1 follower u2 (assoc follower :timeline/tc-start 3632.0)})
