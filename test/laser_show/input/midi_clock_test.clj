@@ -86,7 +86,7 @@
         (is (true? (:downbeat? b)))
         (is (near? 1.5 (:beats b)) "36 clocks after the first")
         (is (near? 1.6 (:beats (clock/beat started (+ at (* 50 ms))))) "between clocks, by the tempo")
-        (is (not= (:grid b) (:grid (clock/beat joined (last-clock-ns 30 tick 0)))))
+        (is (not= (:grid started) (:grid joined)))
         (is (nil? (clock/beat started (+ at (* 500 ms)))) "stopped")))
     (testing "Continue goes on from where Stop was, whatever clocks came between"
       (let [b (-> started
@@ -101,7 +101,7 @@
     (testing "an MMC command between Start and its first clock takes its place, not the song's start"
       (let [d (-> joined (clock/step :start (* 640 ms)) (clock/step-mmc :play) (clocks 1 tick (* 650 ms)))]
         (is (= [1 :mmc-play] (:command (clock/position d (* 650 ms)))))
-        (is (= {:downbeat? true :beats 0.0} (dissoc (clock/beat d (* 650 ms)) :grid)))))
+        (is (= {:downbeat? true :beats 0.0} (clock/beat d (* 650 ms))))))
     (testing "a Song Position while the song plays is ignored"
       (is (= started (clock/step-song-position started 5))))
     (testing "Continue with no place known, and clocks after a gap, have no downbeat"

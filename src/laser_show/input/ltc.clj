@@ -271,10 +271,9 @@
        (catch Exception e (log/warn "Error closing the LTC audio input:" (ex-message e)))))
 
 (defn read-loop!
-  "Read line in 256-frame chunks, calling (on-chunk samples frames end-ns)
-   with each, until running? is false or the read ends. end-ns is when the
-   chunk's last sample came in: now, less the audio still queued in the line.
-   Blocks on the read: close-line! ends it."
+  "Read line in 256-frame chunks, calling (on-chunk samples frames end-ns) with each (end-ns: now less
+   the audio still queued in the line), until running? is false or the read ends. Blocks on the read:
+   close-line! ends it."
   [{:keys [^TargetDataLine line channels sample-rate]} on-chunk running?]
   (let [frame-bytes (* 2 (long channels))
         ns-per-frame (/ 1e9 (double sample-rate))

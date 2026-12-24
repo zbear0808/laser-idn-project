@@ -243,10 +243,9 @@
     live))
 
 (defn tick!
-  "One tick at now-ns: step show time (its beat kept on a followed MIDI Clock's), route, render,
-   publish, release [:vibe-runtime :latch-gen] unless E-STOP is on, then dispatch the step's reports,
-   vibe mode's and the status. now-ms is ms since the first tick after a reset; wall-ms the tick's one
-   wall clock."
+  "One tick at now-ns: step show time (on a followed MIDI Clock's beat), route, render, publish, release
+   [:vibe-runtime :latch-gen] unless E-STOP is on, then dispatch the step's reports, vibe mode's and the
+   status. now-ms is ms since the first tick after a reset; wall-ms the tick's one wall clock."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
    (let [started (System/nanoTime)
