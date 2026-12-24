@@ -386,7 +386,7 @@
                        (floor "projector-fit-dim-floor" :dim-floor (percent dim-floor) 20 (not dim?)))
                 {:fx/type :label
                  :id "projector-fit-note"
-                 :text "Below its minimum fps a laser draws fewer points, then dims if you allow it. Its card shows what it did."
+                 :text "Its card shows when it draws fewer points or dims."
                  :wrap-text true
                  :max-width 300
                  :min-height :use-pref-size
@@ -637,7 +637,7 @@
                    :children [{:fx/type inspector-column
                                :id "projector-column-left"
                                :width 348
-                               :spacing 8
+                               :spacing 6
                                :children [{:fx/type projector-basic-settings
                                            :projector projector}
                                           {:fx/type identity-label
