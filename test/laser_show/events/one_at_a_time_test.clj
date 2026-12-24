@@ -20,7 +20,6 @@
             [laser-show.state.history :as history]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]
-            [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.engine :as engine])
   (:import [javafx.scene.input MouseButton MouseEvent]))
@@ -275,36 +274,6 @@
         "the HIT's quick release finds its voice forgotten: it marks no intent on B3")
     (is (nil? (get-in released [:vibe-runtime :voices :hit])))
     (is (= #{[2 2] [2 1]} (oat-lit-in again)) "the next HIT plays its pick beside C3")))
-
-(deftest o11-a-press-stops-a-chased-column-mate-for-its-episode-test
-  (let [chasing (assoc oat-timeline :timeline/chase :mtc :timeline/tc-start 0.0)
-        world (-> (oat-one-world)
-                  (tg/with-cue [2 2] chasing)
-                  (assoc :playback {:playing? true :active-cues {(tg/ck 2 2) {:chasing? true :timeline? true :chase-id 4}}}))
-        s (oat-run world [(oat-click 2 0)])
-        report {:event/type :show-clock/apply-chase :cell (tg/ck 2 2) :active? true :document-id oat-doc
-                :source-version (playback/source-version s (tg/ck 2 2)) :expected-owner :none
-                :chase-id 4 :clock {:chase-id 4}}
-        after (oat-run s [report] 2000)]
-    (is (= #{[2 0]} (oat-lit-in s)))
-    (is (= {(tg/ck 2 2) 4} (get-in s [:playback :chase-stopped])))
-    (is (= #{[2 0]} (oat-lit-in after)) "episode 4 isn't drawn again")))
-
-(deftest o11b-a-toggle-that-re-arms-timecode-leaves-its-column-mates-test
-  (let [chasing (assoc oat-timeline :timeline/chase :mtc :timeline/tc-start 0.0)
-        world (-> (oat-one-world)
-                  (tg/with-cue [2 2] chasing)
-                  (assoc :playback {:playing? true :active-cues {} :chase-stopped {(tg/ck 2 2) 4}}))
-        lit (oat-run world [(oat-click 2 0)])
-        armed (oat-run lit [(oat-click 2 2)] 2000)
-        report {:event/type :show-clock/apply-chase :cell (tg/ck 2 2) :active? true :document-id oat-doc
-                :source-version (playback/source-version armed (tg/ck 2 2)) :expected-owner :none
-                :chase-id 4 :clock {:chase-id 4}}
-        after (oat-run armed [report] 3000)]
-    (is (= #{[2 0]} (oat-lit-in lit)))
-    (is (= {} (get-in armed [:playback :chase-stopped])) "the Toggle re-arms C3 for timecode")
-    (is (= #{[2 0]} (oat-lit-in armed)) "and stops no column-mate: it starts nothing")
-    (is (= #{[2 0] [2 2]} (oat-lit-in after)) "timecode lights C3 beside A3: a re-arm leaves two cues in the column")))
 
 (deftest o12-a-show-is-in-no-column-test
   (let [s (oat-run (oat-one-world) [{:event/type :shows/play :show-id oat-show-id} (oat-click 2 0)])]

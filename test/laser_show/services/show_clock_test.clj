@@ -1293,7 +1293,8 @@
         (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667)))))))))
 
 (deftest new-and-open-chase-afresh-while-timecode-runs-test
-  (let [c (tg/ck 2 0)
+  (let [u #uuid "00000000-0000-0000-0000-0000000005a3"
+        c (shows/play-key u)
         follower {:editor-type :timeline
                   :tracks [{:id :t :type :track}]
                   :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
@@ -1312,7 +1313,7 @@
         now #(state/get-raw-state)
         doc #(get-in (now) [:project :document-id])
         marker (fn [report] {:chasing? true :timeline? true :chase-id (:chase-id report)})]
-    (init! {[2 0] follower})
+    (init! {} {u follower})
     (state/swap-state! #(-> % persistent/begin-document (assoc-in [:project :current-file] file) history/mark-clean))
     (let [d1 (doc)
           saved (persistent/project-files (now))
@@ -1321,13 +1322,13 @@
       (is (= [d1 0 :none] ((juxt :document-id :source-version :expected-owner) on1)))
       (run! events/event-handler ons)
       (is (= (marker on1) (get-in (now) [:playback :active-cues c])) "the clock's own runtime confirms its On")
-      (testing "File > New: the old show's reports change nothing, and its starter cue at C, an ordinary one, isn't chased"
+      (testing "File > New: nothing follows timecode, so nothing is chased"
         (events/event-handler {:event/type :file/new-project :force? true})
         (is (not= d1 (doc)))
         (let [s (tick-at! 210 3605.77)]
           (is (= [[] nil] [(:cues s) (get (:positions s) c)]))
           (is (= [] (chases)))))
-      (testing "File > Open of the same file, with the same cue at the same cell"
+      (testing "File > Open of the same file, with the same show"
         (with-redefs [persistent/open-project (fn [path] (if (= file path) {:files saved} {:reason "it isn't there"}))]
           (events/event-handler (assoc (get-in (menu/handle {:event/type :file/open :state (now)})
                                                [:fx/show-file-chooser :on-result])
@@ -1335,7 +1336,7 @@
         (let [d3 (doc)]
           (is (= file (get-in (now) [:project :current-file])) "it opened")
           (is (not-any? #{d3} [nil d1]))
-          (is (= (get-in saved ["content.edn" :chains :cue-chains (tg/sid c)]) (get-in (now) (tg/cue-path (now) c))))
+          (is (= (get-in saved ["content.edn" :chains :shows u]) (get-in (now) [:chains :shows u])))
           (let [s (tick-at! 220 3605.79)
                 [on3 :as ons3] (chases)]
             (is (= [] (:cues s)) "a show opens stopped")

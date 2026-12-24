@@ -15,9 +15,6 @@
 (def ^:private role-names
   {:hit "HIT" :accent "ACCENT" :flash-cue "FLASH" :bed "BED" :fx "FX" :flash-fx "FLASH"})
 
-(def ^:private blocked-text
-  {:crowd "audience" :timecode "timecode"})
-
 (defn- dot [color]
   {:fx/type :region
    :style-class "vibe-dot"
@@ -50,7 +47,7 @@
                :id (str id "-roles")
                :style-class (if blocked "vibe-pick-blocked" "vibe-pick-roles")
                :text (if blocked
-                       (blocked-text blocked)
+                       "audience"
                        (str/join " · " (map role-names roles)))}]})
 
 (defn- pick-cell
