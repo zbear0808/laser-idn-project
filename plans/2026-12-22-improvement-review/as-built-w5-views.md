@@ -16,7 +16,7 @@
 
 ## What changed
 
-- **Q4.** `text/cells` is `text/combo`: a converter, equal for equal text fns, in place of `:button-cell` and `:cell-factory`. The modulator types have icons, so that combo takes its shown cell from its own cell factory, which cljfx updates in place.
+- **Q4.** `text/cells` is `text/combo`: a converter in place of `:button-cell` and `:cell-factory` (reworked in the fix round). The modulator types have icons, so that combo takes its shown cell from its own cell factory, which cljfx updates in place.
 - **Q5.** `cell-display-data` has no `:cue-chain`. An effects cell's tooltip lines are a sub. The parameter editor takes `:effect-ui` (`subs/effect-editor-ui`), not `:dialog-data`. `:selected-keyframes` is in it as well as `:ui-modes`: it moved there after the review.
 - **M2.** NEW `timeline/viewport.clj` has the zoom, scroll, fit and wheel fns. The header's rows are a component that doesn't get the scroll.
 - **Q6.** `layout-config` and `ext-set-env`, `:color-fn` and two copied hue fns are gone.
@@ -36,7 +36,7 @@ No timing was taken: any gain in time is *unverified*.
 
 ## What a user could notice
 
-- A combo's value that isn't among its items shows its text, where JavaFX showed the raw value. One without a text still shows as itself.
+- A combo's value that isn't among its items is listed after them and shows its text (see the fix round). One without a text shows as itself.
 - The full-size hue strip is no longer stretched from the compact one when that was drawn first.
 
 ## Dropped, and why
@@ -61,3 +61,20 @@ No timing was taken: any gain in time is *unverified*.
 - One failure on the way: `cue-chain-editor-footer-fits-test` compared a combo's empty measuring cell, nil against "". The check now leaves out labels without text, and also asks for the Trigger's choice.
 - kondo: 0 warnings (`src test scripts`, and `dev`). Reflection: at its baseline.
 - Left to the integrator: a `:boolean` param drawn on the merged tree. Here a `:bool` one draws as a slider.
+
+## Fix round (`review-wave5-views.md`)
+
+| Item | Done |
+|---|---|
+| S1 | `text/combo` makes a `text/combo-box`, a lifecycle that sets items, then value, then converter, and only when one of them (or the text spec) changes. It is under `applied-control` too, so there is one order for both |
+| S1, unlisted values | A value that isn't among the items is listed after them, for every `text/combo`. JavaFX blanks an unlisted value on a later change, so listing it is what holds on every render, and after a refused edit |
+| N1 | `trigger_bank.clj` uses `text/combo`; so do the preview's layout and the modulator types, which had the same order fault |
+| N2 | A text spec may be `[f & args]`, as the lists' labels are (`text/call-spec`, moved from `list.clj`). No caller passes a closure made per render |
+| N3 | `zoom-view!` is private |
+| N4 | The calibration editors' reset is tested through File > New and File > Open |
+
+- **Cases it can't cover:** a nil value shows the prompt, or nothing.
+- **Now a choice where it wasn't:** the unlisted value itself, in the snap combo, a parameter's or a driver's choice, and the preview's layout. `snap-combo-highlights-what-it-shows-after-a-tempo-change-test` said such a snap value highlights nothing; it now expects the value listed last and highlighted.
+- **Red first,** on the shown cell: LTC input, LTC channel, timecode source, MTC input, MIDI clock input, snap (ruler change, and an unlisted value) and the rekordbox row. The rekordbox row's first red run had a test fault (the show was taken by another row); its red was run again with the old converter. N4's test passes on the code as it was.
+- **Tests:** headless UI, 279 tests in 22 patterns: 2 failures, both the snap assertion above, and that namespace's snap tests green after the change. Unit `laser-show.views`, persistent, comments, docs, or-defaults: 378, 0 failures. Settings and timecode with `:dev-validate`: 18, 0 failures. kondo 0 warnings, reflection at its baseline.
+- **Requests:** none; `midi_settings.clj` has no combo.
