@@ -1,8 +1,7 @@
 (ns laser-show.views.components.visual-editors.sizing-test
   "The visual editors' sizes (sizing/dims), and that each editor draws its
    canvas at the size its host gives. Pure: the descriptions only."
-  (:require [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
-            [laser-show.views.components.visual-editors.canvas-interaction :as ci]
+  (:require [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
             [laser-show.animation.effects :as effects]
@@ -18,7 +17,8 @@
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
             [laser-show.views.components.visual-editors.sizing :as sizing]
-            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]))
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
+            [laser-show.views.components.visual-editors.warp-canvas :as warp-canvas]))
 
 (deftest no-size-is-compact-test
   (is (= (sizing/dims :compact) (sizing/dims nil)))
@@ -73,10 +73,11 @@
                                               :fx-key :k :size size})
               scale-canvas/scale-canvas
               "Drag handles to scale • Right-click to reset"]
-     "Bend" [(renderers/bend-visual-editor {:current-params {} :param-specs (specs :bend)
-                                            :event-template {:event/type :x} :fx-key :k :size size})
-             bend-canvas/bend-canvas
-             "Drag the middle to bend, a shoulder for squareness • Right-click to reset"]
+     "Warp" [(renderers/warp-visual-editor {:current-params {} :param-specs (specs :warp)
+                                            :event-template {:event/type :x} :on-reset {:event/type :r}
+                                            :fx-key :k :size size})
+             warp-canvas/warp-canvas
+             "Drag a handle to warp • Right-click a handle to put it back"]
      "Clip" [(renderers/clip-visual-editor {:current-params {} :param-specs (specs :clip)
                                             :event-template {:event/type :x} :on-change-event {:event/type :r}
                                             :fx-key :k :size size})
@@ -93,7 +94,9 @@
     (testing (str editor " " size)
       (let [[canvas & more] (of-type description canvas-type)]
         (is (nil? more))
-        (is (= [side side] [(:width canvas) (:height canvas)]))
+        (is (= [side side] (if (= warp-canvas/warp-canvas canvas-type)
+                             [(:side canvas) (:side canvas)]
+                             [(:width canvas) (:height canvas)])))
         (is (= hint? (contains? (texts description) hint)) "the hint line, at full")
         (is (= (not hint?) (contains? (tooltips description) hint)) "else the hint as a tooltip")))))
 

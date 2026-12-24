@@ -27,7 +27,7 @@
                                    (fn [{:keys [root] :as step}]
                                      {:runs (count (harness/ran-of step vibe-pads/pad))
                                       :now (.getText ^Label (harness/node-by-id (.getGraphic ^Label root) "vibe-pad-hit-now"))}))]
-    (is (= ["circle" "circle" "circle" "Opener"] (map :now steps)))
+    (is (= ["Circle" "Circle" "Circle" "Opener"] (map :now steps)))
     (is (= [1 0 0 1] (map :runs steps))
         "another cell selected, then a preset's radius: no render; the cue renamed: one")))
 
@@ -43,7 +43,7 @@
       (is (= "ON" (vibe-pads/now-text {:role :blackout :on? true} nil)))
       (is (= "" (vibe-pads/now-text {:role :blackout} nil))))
     (testing "the others name the cue they play"
-      (is (= "circle" (vibe-pads/now-text {:role :hit :playing [0 0]} circle)))
+      (is (= "Circle" (vibe-pads/now-text {:role :hit :playing [0 0]} circle)))
       (is (= "Opener" (vibe-pads/now-text {:role :flash :playing [0 0]} (assoc circle :name "Opener"))))
       (is (= "–" (vibe-pads/now-text {:role :hit} nil)) "playing nothing"))))
 

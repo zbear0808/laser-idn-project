@@ -104,10 +104,10 @@ The laser show uses a frame-based animation system with the following core types
 
 What you can build a cue from:
 
-- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA or SVG…** plays an `.ild` file, or a logo's `.svg` drawn once into a one-frame `.ild`, looped, once or bounced, by frame rate or beats); Text (NewStroke, with accents, Greek and Cyrillic, or the Hershey Simplex, Script and Duplex faces); and Abstract (Lissajous, rose and harmonograph figures: two sines per axis, mixed, whose phases drift in turns per beat).
+- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA or SVG…** plays an `.ild` file, or a logo's `.svg` drawn once into a one-frame `.ild`, looped, once or bounced, by frame rate or beats); Text (NewStroke, with accents, Greek and Cyrillic, or the Hershey Simplex, Script and Duplex faces); and two in the Abstract tab: Loops (one pen drawing a closed loop: circles, pretzels, petals, stars and spirals that twist with the beat) and Layered Waves (one line moved by up to three layers of waves, turned in 3D and copied in mirrors). Both start from a strip of looks, show the figure moving beside the sliders, and hide the sliders that would do nothing.
 - **ILDA export:** **Export .ild…** on a grid cell's menu, or on a show's row in the Shows tab, writes the cue or show to an `.ild` file.
 - **Effects** ([`src/laser_show/animation/effects/`](src/laser_show/animation/effects/)):
-  - Shape: Translate, Rotation, Scale (its Uniform Scale scales Y by X, its Smart Scale around the middle of what's drawn), Bend, Corner Pin, Decimate, Reveal (shows part of the drawn path: put End on a Sawtooth and the shape draws itself on).
+  - Shape: Translate, Rotation, Scale (its Uniform Scale scales Y by X, its Smart Scale around the middle of what's drawn), Warp (a 4 × 4 grid of handles to drag: arches, bulges, pinches and pulled corners, each handle's X and Y animatable), Corner Pin, Decimate, Reveal (shows part of the drawn path: put End on a Sawtooth and the shape draws itself on).
   - Color: Set Color, Set Hue, Hue Shift, Oklab Hue Shift, Saturation, Color Filter.
   - Intensity: Intensity, Blackout, Threshold, Trace Fade (Comet).
   - Zone: Reroute.

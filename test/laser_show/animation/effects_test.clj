@@ -273,13 +273,13 @@
                                  (scale 0.5)]]]
       (let [[x] (run 0.75 0.0 [(assoc stage :clamp-after? false) next-stage])]
         (is (> x (first (run 0.75 0.0 [stage next-stage]))) (str (:effect-id stage)))))
-    (let [bend {:effect-id :bend :params {:amount 1.0}}
+    (let [lift {:effect-id :translate :params {:y 1.0}}
           halve-y {:effect-id :scale :params {:y-scale 0.5}}]
-      (is (= [0.75 0.5] [(second (run 0.0 0.5 [(assoc bend :clamp-after? false) halve-y]))
-                         (second (run 0.0 0.5 [bend halve-y]))])
-          "a Bend past the top clamps at once unless asked not to")
+      (is (= [0.75 0.5] [(second (run 0.0 0.5 [(assoc lift :clamp-after? false) halve-y]))
+                         (second (run 0.0 0.5 [lift halve-y]))])
+          "a point moved past the top clamps at once unless asked not to")
       (let [stretch {:effect-id :scale :clamp-after? false :params {:y-scale 4.0}}
-            at-rest {:effect-id :bend :params {}}]
+            at-rest {:effect-id :warp :params {}}]
         (is (= [1.0 0.5] [(second (run 0.0 0.5 [stretch (assoc at-rest :clamp-after? false) halve-y]))
                           (second (run 0.0 0.5 [stretch at-rest halve-y]))])
             "and so does one at rest, which moves no point")))

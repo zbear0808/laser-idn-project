@@ -1,6 +1,6 @@
 (ns laser-show.animation.warp
   "The maths of projection geometry over -1..1: Lens's radial map, Scanner
-   Geometry's terms, Grid Warp's mesh, a quad's map (a homography when convex),
+   Geometry's terms, Grid Warp's mesh, Warp's handles, a quad's map (a homography when convex),
    and subdivide-moving, which adds points along long lit lines as it moves
    them. The ! fns move an io double[2] in place, point-kernel runs one per
    point, mesh-plan caches a mesh's plan. No registry: effects and routing share it."
@@ -348,3 +348,65 @@
   (let [plan (plan-of mesh)]
     (update (identity-mesh cols rows) :points
             (fn [nodes] (mapv (fn [[x y]] (xy-of #(mesh! plan %) x y)) nodes)))))
+
+(def ^:const handle-size
+  "The columns, and the rows, of Warp's handles."
+  4)
+
+(defn handle-key
+  "The param holding the :x or :y (axis) of Warp's handle in column i from the
+   left, row j from the bottom, each 0..3: :x-0-3 is the top left's x."
+  [axis i j]
+  (keyword (str (name axis) "-" i "-" j)))
+
+(def handle-keys
+  "Warp's params, in the order a handle array holds them: each handle's x, then
+   its y, row by row from the bottom."
+  (vec (for [j (range handle-size) i (range handle-size) axis [:x :y]]
+         (handle-key axis i j))))
+
+(def handle-identity
+  "Warp's params when it moves nothing, {param-key number}: the handles evenly
+   over -1..1."
+  (zipmap handle-keys (mapcat identity (:points (identity-mesh handle-size handle-size)))))
+
+(defn handle-array
+  "values {param-key number} as a double[32] in handle-keys' order, a param
+   missing or not finite at handle-identity's."
+  ^doubles [values]
+  (double-array (map #(cue-timing/finite-or (get values %) (handle-identity %)) handle-keys)))
+
+(defn- cubic
+  ^double [^long n ^double u]
+  (let [t (* 3.0 u)]
+    (case n
+      0 (* -0.0625 (- t 1.0) (+ t 1.0) (- u 1.0))
+      1 (* 0.5625 (- t 1.0) (- (* u u) 1.0))
+      2 (* -0.5625 (+ t 1.0) (- (* u u) 1.0))
+      (* 0.0625 (- t 1.0) (+ t 1.0) (+ u 1.0)))))
+
+(defn handles!
+  "Moves io's x, y by Warp's handles h, a handle-array: the cubic surface in x
+   and y through all of them. A point outside -1..1 moves as far as the nearest
+   point of the edge does, and one that isn't finite stays so."
+  [^doubles h ^doubles io]
+  (let [x (aget io 0) y (aget io 1)
+        u (Math/clamp x -1.0 1.0)
+        v (Math/clamp y -1.0 1.0)
+        u0 (cubic 0 u) u1 (cubic 1 u) u2 (cubic 2 u) u3 (cubic 3 u)
+        v0 (cubic 0 v) v1 (cubic 1 v) v2 (cubic 2 v) v3 (cubic 3 v)]
+    (loop [j 0 sx 0.0 sy 0.0]
+      (if (< j (long handle-size))
+        (let [k (* 8 j)
+              w (case j 0 v0 1 v1 2 v2 v3)]
+          (recur (inc j)
+                 (+ sx (* w (+ (* u0 (aget h k)) (* u1 (aget h (+ k 2))) (* u2 (aget h (+ k 4))) (* u3 (aget h (+ k 6))))))
+                 (+ sy (* w (+ (* u0 (aget h (+ k 1))) (* u1 (aget h (+ k 3))) (* u2 (aget h (+ k 5))) (* u3 (aget h (+ k 7))))))))
+        (do (aset io 0 (+ sx (- x u)))
+            (aset io 1 (+ sy (- y v)))
+            io)))))
+
+(defn handles-xy
+  "[x' y'] where Warp's handles h, a handle-array, take the point x, y."
+  [h x y]
+  (xy-of #(handles! h %) x y))

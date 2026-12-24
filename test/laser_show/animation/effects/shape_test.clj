@@ -1,9 +1,8 @@
 (ns laser-show.animation.effects.shape-test
-  "Scale: around the field's centre, Y by X under Uniform, and with Smart Scale around
-   the centre of the frame's lit content. Bend: an arch across the field, its ends
-   kept. Corner Pin: a convex quad by its homography, at rest untouched. Reveal: a
-   window along the drawn path, its hidden part dark. Clip: a rectangle kept inside
-   or outside, cut at its edges."
+  "Scale: around the field's centre or, with Smart Scale, the lit content's. Warp: a
+   surface through 4 × 4 handles, long lit lines filled in. Corner Pin: a convex quad
+   by its homography, at rest untouched. Reveal: a window along the drawn path, its
+   hidden part dark. Clip: a rectangle kept inside or outside, cut at its edges."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.timeline-close :refer [close?]]
@@ -86,36 +85,46 @@
                           {:effect-id :translate :enabled? true :params {:x -0.5 :y -0.5}}]})]
       (is (xy-close? [[-0.25 -0.25] [-0.1 -0.1] [0.1 -0.1] [0.1 0.1] [-0.1 0.1]] out)))))
 
-(defn- bend [frame params]
-  (points/run-chain frame {:effects [{:effect-id :bend :enabled? true :params params}]}))
+(defn- warped [frame params]
+  (points/run-chain frame {:effects [{:effect-id :warp :enabled? true :params params}]}))
 
-(deftest bend-moves-points-along-an-arch-test
-  (doseq [[pt params out] [[(lit 0.0 0.0) {:amount 0.5} [0.0 0.5]]
-                           [(lit 0.5 0.2) {:amount 0.5} [0.5 0.575]]
-                           [(lit -0.5 0.2) {:amount 0.5} [-0.5 0.575]]
-                           [(lit 1.0 0.0) {:amount 2.0} [1.0 0.0]]
-                           [(lit 0.5 0.0) {:amount -1.0} [0.5 -0.75]]
-                           [(lit 0.5 0.0) {:squareness 1.0} [0.6875 0.0]]
-                           [(lit -0.5 0.0) {:squareness -1.0} [-0.3125 0.0]]]]
-    (is (xy-close? [out] (bend [pt] params)) (pr-str pt params))))
+(deftest warp-at-rest-passes-points-through-test
+  (let [frame [(lit 0.3 0.4) (dark -0.9 0.1) (lit 0.9 0.9)]]
+    (is (itself? frame :warp {}) "the frame itself, no point made")
+    (is (itself? frame :warp warp/handle-identity))
+    (is (itself? frame :warp {:x-1-1 ##NaN}))))
 
-(deftest bend-reads-a-per-point-amount-where-the-point-was-test
-  (is (xy-close? [[0.0 0.5] [0.5 0.5625]]
-                 (bend [(lit 0.0 0.0) (lit 0.5 0.0)] {:amount {:type :pos-x :min 0.0 :max 1.0 :active? true}}))
-      "Amount from the point's own x: 0.5 at the middle, 0.75 at x = 0.5"))
+(deftest warp-curves-a-long-lit-line-test
+  (let [arch (into {} (for [i [1 2] j (range 4)
+                            :let [k (warp/handle-key :y i j)]]
+                        [k (+ (warp/handle-identity k) (/ 4.0 9.0))]))
+        out (warped [(dark -1.0 0.0) (lit 1.0 0.0)] arch)]
+    (is (< 20 (count out)) "points added along the line")
+    (is (every? (fn [[x y]] (points/numbers-within? 1e-9 [(* 0.5 (- 1.0 (* x x)))] [y])) out) "each on the arch")
+    (is (= [0.0 0.0 0.0] (subvec (first out) 2)))
+    (is (every? #(= [1.0 1.0 1.0] (subvec % 2)) (rest out)))))
 
-(deftest bend-keeps-colours-and-the-order-across-the-field-test
-  (let [line (mapv #(lit (- (/ % 50.0) 1.0) 0.0) (range 101))]
-    (doseq [s [-1.0 -0.5 0.0 0.625 1.0]]
-      (let [xs (map first (bend line {:amount 0.75 :squareness s}))]
-        (is (apply <= xs) (str "squareness " s " never folds the line back"))
-        (is (= [-1.0 1.0] [(first xs) (last xs)]) "its ends stay where they were")))
-    (is (every? #(= [1.0 1.0 1.0] (subvec % 2)) (bend line {:amount 0.5 :squareness 0.5})))))
+(deftest warp-leaves-a-blanked-move-alone-test
+  (is (= 2 (count (warped [(lit -1.0 -1.0) (dark 1.0 1.0)] {:x-0-0 -0.5})))))
 
-(deftest bend-at-its-defaults-passes-points-through-test
-  (let [frame [(lit 0.3 0.4) (dark -0.9 0.1)]]
-    (is (itself? frame :bend {}) "the frame itself, no point made")
-    (is (itself? frame :bend {:amount 0.0 :squareness 0.0}))))
+(deftest warp-holds-a-loaded-handle-to-its-range-test
+  (let [frame [(lit -1.0 -1.0) (lit 0.2 -0.4)]]
+    (is (= (warped frame {:x-0-0 -2.0}) (warped frame {:x-0-0 -9})))))
+
+(deftest warp-reads-a-per-point-handle-test
+  (let [frame [(lit -1.0 -1.0) (lit 0.9 -1.0)]
+        handle {:type :pos-x :min -0.5 :max 0.5 :active? true}
+        out (warped frame {:y-0-0 handle})]
+    (is (< 10 (count out)))
+    (is (points/numbers-within? 1e-9 [-1.0 -0.5] (subvec (first out) 0 2)) "at the left edge the handle is at -0.5")
+    (is (= (warped frame {:y-0-0 -1.2})
+           (warped frame {:y-0-0 (assoc handle :min -1.2 :max -1.2)})) "one value at every point draws as that number")))
+
+(deftest warp-spreads-an-index-modulator-over-the-added-points-test
+  (let [out (warped [(lit 1.0 -1.0) (lit -1.0 -1.0)]
+                    {:y-0-0 {:type :point-index :min -1.0 :max -0.5 :active? true}})]
+    (is (points/numbers-within? 1e-9 [-1.0 -0.5] (subvec (last out) 0 2)) "the last of the added points is the wave's end")
+    (is (points/numbers-within? 1e-9 [1.0 -1.0] (subvec (first out) 0 2)))))
 
 (defn- pg-corner-pin [frame params]
   (points/run-chain frame {:effects [{:id (random-uuid) :effect-id :corner-pin :enabled? true :params params}]}))

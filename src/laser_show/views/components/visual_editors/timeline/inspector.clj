@@ -17,6 +17,7 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.figure-view :as figure-view]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.target-control :as target-control]))
@@ -157,20 +158,27 @@
       :on-set {:event/type :timeline/set-clip-target :show-id show-id :item-id (:id clip)}
       :tooltip "Where this clip goes"})]))
 
+(def ^:private figure-side 160)
+
 (defn- clip-params-section
   [show-id clip]
   (when-let [preset-def (when (= :preset (:type clip)) (presets/presets-by-id (:preset-id clip)))]
-    (let [target {:show-id show-id :clip-id (:id clip)}]
+    (let [target {:show-id show-id :clip-id (:id clip)}
+          look (when (:looks preset-def)
+                 [{:fx/type figure-view/looks-strip :preset-id (:id preset-def)
+                   :event (assoc target :event/type :timeline/apply-clip-look)}
+                  {:fx/type figure-view/figure :preset-id (:id preset-def) :params (:params clip) :side figure-side}])]
       [(title "PARAMS")
        {:fx/type :v-box
         :spacing 6
-        :children (param-controls/preset-param-rows
-                   (param-controls/params-vector->map (:parameters preset-def))
-                   (:params clip)
-                   {:on-change-event (assoc target :event/type :timeline/update-clip-param)
-                    :on-text-event (assoc target :event/type :timeline/update-clip-param)
-                    :on-color-event (assoc target :event/type :timeline/update-clip-color)
-                    :label-width param-controls/default-label-width})}])))
+        :children (into (vec look)
+                        (param-controls/preset-param-sections
+                         preset-def
+                         (:params clip)
+                         {:on-change-event (assoc target :event/type :timeline/update-clip-param)
+                          :on-text-event (assoc target :event/type :timeline/update-clip-param)
+                          :on-color-event (assoc target :event/type :timeline/update-clip-color)
+                          :label-width (if (:sections preset-def) 100 param-controls/default-label-width)}))}])))
 
 (defn- no-light-section
   [{:keys [show-id tracks]} kind item]

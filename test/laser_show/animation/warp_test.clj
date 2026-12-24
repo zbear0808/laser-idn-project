@@ -227,3 +227,45 @@
   (testing "a line to a point too far to count gets the most points a line can"
     (is (= 65 (count (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [1e300 0.0 1.0 1.0 1.0]]))))
     (is (= 65 (count (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [1000.0 0.0 1.0 1.0 1.0]]))))))
+
+(def ^:private wh-rest warp/handle-identity)
+
+(defn- wh-bent
+  [amount squareness]
+  (into {}
+        (for [j (range 4) i (range 4)
+              :let [x (wh-rest (warp/handle-key :x i j))
+                    y (wh-rest (warp/handle-key :y i j))
+                    off (- 1.0 (* x x))]
+              entry [[(warp/handle-key :x i j) (+ x (* 0.5 squareness x off))]
+                     [(warp/handle-key :y i j) (+ y (* amount off))]]]
+          entry)))
+
+(deftest handles-at-rest-move-nothing-test
+  (is (= 32 (count warp/handle-keys) (count (set warp/handle-keys))))
+  (is (= [-1.0 1.0] [(wh-rest :x-0-3) (wh-rest :y-0-3)]) "column 0, row 3: the top left")
+  (let [h (warp/handle-array {})]
+    (doseq [x [-2.5 -1.0 -0.4 0.0 0.7 1.0 1.8] y [-1.5 -1.0 0.2 1.0 3.0]]
+      (is (points/numbers-within? 1e-12 [x y] (warp/handles-xy h x y)) (pr-str [x y])))))
+
+(deftest handles-are-on-the-surface-test
+  (let [moved (assoc wh-rest :x-1-2 -0.6 :y-1-2 0.8 :x-3-3 0.5 :y-3-3 1.4)
+        h (warp/handle-array moved)]
+    (doseq [j (range 4) i (range 4)
+            :let [at (fn [m] [(m (warp/handle-key :x i j)) (m (warp/handle-key :y i j))])]]
+      (is (points/numbers-within? 1e-12 (at moved) (apply warp/handles-xy h (at wh-rest))) (pr-str [i j])))))
+
+(deftest handles-draw-an-arch-exactly-test
+  (doseq [[a s] [[0.75 0.625] [-0.75 0.25] [0.0 1.0] [1.0 -1.0]]
+          :let [h (warp/handle-array (wh-bent a s))]
+          x [-1.0 -0.8 -0.25 0.0 0.5 1.0] y [-1.0 0.0 0.3 1.0]
+          :let [off (- 1.0 (* x x))]]
+    (is (points/numbers-within? 1e-12 [(+ x (* 0.5 s x off)) (+ y (* a off))] (warp/handles-xy h x y)) (pr-str [a s x y]))))
+
+(deftest handles-move-outside-points-as-the-edge-test
+  (let [h (warp/handle-array (assoc wh-rest :x-3-3 0.5 :y-3-3 0.6))]
+    (is (points/numbers-within? 1e-12 [1.5 1.6] (warp/handles-xy h 2.0 2.0)) "past the top right corner, moved by its -0.5, -0.4")
+    (is (Double/isNaN (first (warp/handles-xy h ##NaN 0.0))) "not finite stays so")))
+
+(deftest handle-array-reads-a-bad-value-at-rest-test
+  (is (= (vec (warp/handle-array {})) (vec (warp/handle-array {:x-0-0 ##NaN :y-2-1 "up" :x-3-3 ##Inf :y-3-3 nil})))))

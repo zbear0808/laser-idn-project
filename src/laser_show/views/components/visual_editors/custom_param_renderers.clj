@@ -1,6 +1,6 @@
 (ns laser-show.views.components.visual-editors.custom-param-renderers
   "The visual editors of effects with their own UI: translate, corner pin, clip, grid warp,
-   rotation, scale, bend, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
+   rotation, scale, warp, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
    the values; the single-value ones have a ∿ toggle. :size :compact draws smaller,
    drops the hint and puts readouts beside."
   (:require [laser-show.animation.cue-timing :as cue-timing]
@@ -9,7 +9,6 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.warp :as warp]
             [laser-show.css.core :as css]
-            [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
@@ -18,6 +17,7 @@
             [laser-show.views.components.visual-editors.hue-canvas :as hue-canvas]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.visual-editors.sizing :as sizing]
+            [laser-show.views.components.visual-editors.warp-canvas :as warp-canvas]
             [laser-show.views.components.tabs :as tabs]
             [laser-show.views.components.modulator-param-control :as mod-param] 
             [laser-show.views.components.parameter-controls :as param-controls]
@@ -96,10 +96,6 @@
 (defn- scale-x-text [{:keys [x]}] (format "X: %.2f" (double x)))
 
 (defn- scale-y-text [{:keys [y]}] (format "Y: %.2f" (double y)))
-
-(defn- amount-text [{:keys [amount]}] (format "Amount: %.2f" (double amount)))
-
-(defn- squareness-text [{:keys [squareness]}] (format "Squareness: %.2f" (double squareness)))
 
 (defn- hue-text [hue] (format "Hue: %.1f°" (double hue)))
 
@@ -460,47 +456,35 @@
               [(readout-row dims [x-label y-label])
                (readout-row dims [uniform smart])]))))))
 
-(defn bend-visual-editor
-  "Bend's editor: its line on the field, the middle dragged for Amount and a shoulder
-   for Squareness; drags, arrows and right-click (both to their defaults) send the
-   spatial-params :event-template. A value that isn't finite shows its :default."
-  [{:keys [current-params param-specs event-template fx-key size]}]
-  {:pre [(some? event-template)]}
+(defn warp-visual-editor
+  "Warp's editor: its 4 × 4 handles to drag (the spatial-params :event-template), each
+   where the effect plays it (finite-in-spec), and Reset (the :on-reset event)."
+  [{:keys [current-params param-specs event-template on-reset fx-key size]}]
+  {:pre [(some? event-template) (some? on-reset)]}
   (let [dims (sizing/dims size)
-        spec (fn [k] (u/seek #(= k (:key %)) param-specs))
-        [amount-spec squareness-spec] (map spec [:amount :squareness])
-        amount (param-controls/static-value amount-spec (:amount current-params))
-        squareness (param-controls/static-value squareness-spec (:squareness current-params))
-        on-bend-change (assoc event-template :point-id :bend :param-map {:bend {:x :squareness :y :amount}})
-        hint "Drag the middle to bend, a shoulder for squareness • Right-click to reset"
-        readout (fn [text-fn]
-                  {:fx/type ci/live-readout
-                   :readout-key (readout-key event-template fx-key)
-                   :value {:amount amount :squareness squareness}
-                   :text-fn text-fn
-                   :style-class ["text-monospace"]})
-        readouts [(readout #'amount-text) (readout #'squareness-text)]]
+        handles (into {} (map (fn [{:keys [key] :as spec}]
+                                [key (cue-timing/finite-in-spec
+                                      (param-controls/static-value spec (get current-params key)) spec)]))
+                      param-specs)
+        hint "Drag a handle to warp • Right-click a handle to put it back"]
     (editor-box
      dims (:box-class dims)
      (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
-              {:fx/type bend-canvas/bend-canvas
+              {:fx/type warp-canvas/warp-canvas
                :fx/key fx-key
-               :width (:square dims)
-               :height (:square dims)
+               :side (:square dims)
                :pick-radius (:scale-pick-radius dims)
-               :amount amount
-               :squareness squareness
-               :bounds {:amount [(:min amount-spec) (:max amount-spec)]
-                        :squareness [(:min squareness-spec) (:max squareness-spec)]}
-               :readout-key (readout-key event-template fx-key)
-               :on-bend-change on-bend-change
-               :on-reset (assoc on-bend-change :x (:default squareness-spec) :y (:default amount-spec))})
-            (if (:readouts-beside? dims)
-              readouts
-              [(readout-row dims readouts)]))))))
+               :handles handles
+               :bounds ((juxt :min :max) (first param-specs))
+               :on-handle-change (assoc event-template :param-map warp-canvas/param-map)})
+            [{:fx/type :button
+              :id "warp-reset"
+              :text (if (:short-labels? dims) "Reset" "Reset to Defaults")
+              :style-class ["button" "compact"]
+              :on-action on-reset}])))))
 
 (def ^:private curve-tab-definitions
   [{:id :r :label "Red"}
