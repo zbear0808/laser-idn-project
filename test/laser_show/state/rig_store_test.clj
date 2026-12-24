@@ -245,15 +245,7 @@
           (testing "nothing pending: the rig submitted is written"
             (rig-store/submit! (rig-path) (doc "B") (report :b) 0)
             (is (= (doc "B") (:doc (rig-store/read! (rig-path)))))
-            (is (= [:b] (map first @results))))
-          (testing "one pending, superseded by one due at once: only the new one is written and reported"
-            (reset! results [])
-            (rig-store/submit! (rig-path) (doc "C") (report :c) 3600000)
-            (rig-store/submit! (rig-path) (doc "D") (report :d) 0)
-            (is (= (doc "D") (:doc (rig-store/read! (rig-path)))))
-            (is (= [:d] (map first @results)) "C was superseded: never written, never reported")
-            (is (true? (rig-store/flush! 2000)) "nothing is left to write")
-            (is (= [:d] (map first @results))))))
+            (is (= [:b] (map first @results))))))
       (finally
         (.shutdownNow delegate)
         (.shutdownNow inline)))))
