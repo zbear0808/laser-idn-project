@@ -65,7 +65,10 @@
                  never in the snapshot)
                  :chain-frames (services.frame-service/chain-frames: the static
                  item and group chains the last tick ran, kept as :preset-frames
-                 is)}. Only the show
+                 is)
+                 :midi-beat {:key :offset :checked-ms} (while a MIDI Clock is
+                 followed: which of its grids and which restart the beat is kept
+                 on, the app's beats less the clock's, and the last check)}. Only the show
                  clock thread writes it (show-clock/tick! in tests)."}
   !runtime
   (atom initial-runtime))
@@ -111,8 +114,17 @@
                      [kind id])))
         request-kinds))
 
-(defn- shift-target [offset timing]
-  (assoc timing :phase-offset-target (+ (double (:phase-offset timing)) (double offset))))
+(defn shift-beats
+  "runtime with the global clock's phase target offset beats from its phase
+   now (input.link/beat-correction), and every run's moved by as much, its own
+   glide to the beat kept; a timeline's isn't."
+  [runtime offset]
+  (let [{:keys [phase-offset phase-offset-target]} (:global runtime)
+        delta (- (+ (double phase-offset) (double offset)) (double phase-offset-target))
+        move (fn [timing] (update timing :phase-offset-target #(+ (double %) delta)))]
+    (-> runtime
+        (update :global move)
+        (update :runs update-vals #(if (:timeline? %) % (move %))))))
 
 (defn- apply-request
   [runtime kind request]
@@ -125,10 +137,7 @@
     :align (-> runtime
                (update :global cue-timing/align-global-clock-phase)
                (update :runs update-vals cue-timing/align-cue-timing-phase))
-    :shift (let [offset (double (or (:offset request) 0.0))]
-             (-> runtime
-                 (update :global #(shift-target offset %))
-                 (update :runs update-vals #(if (:timeline? %) % (shift-target offset %)))))
+    :shift (shift-beats runtime (:offset request))
     :re-enable (assoc runtime :automation {:refs {} :overridden {}})
     :look-touch (reduce-kv (fn [rt k {:keys [index]}]
                              (if (hands-back? index)
