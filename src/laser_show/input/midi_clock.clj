@@ -115,14 +115,13 @@
    :command command})
 
 (defn beat
-  "Where the clock is at now-ns, in beats on its :grid: {:grid :downbeat?
-   :beats}, :downbeat? when the grid's whole beats are the song's (a Start,
-   or a Continue from a known place). nil while stopped or with no tempo."
-  [{:keys [clocks ticks grid downbeat?]} now-ns]
+  "Where the clock is at now-ns, {:downbeat? :beats}: beats since its :grid
+   began, :downbeat? when whole ones are the song's (a Start, or a Continue
+   from a known place). nil while stopped or with no tempo."
+  [{:keys [clocks ticks downbeat?]} now-ns]
   (when (running? clocks now-ns)
     (when-let [bpm (tempo clocks)]
-      {:grid grid
-       :downbeat? downbeat?
+      {:downbeat? downbeat?
        :beats (+ (/ (double ticks) clocks-per-beat)
                  (* (- (long now-ns) (long (peek clocks))) (/ (double bpm) 60e9)))})))
 
