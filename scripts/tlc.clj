@@ -587,10 +587,6 @@
     (catch clojure.lang.ExceptionInfo e
       (println (ex-message e))
       2)
-    (catch InterruptedException e
-      (.interrupt (Thread/currentThread))
-      (println (str "Interrupted: " (ex-message e)))
-      2)
     (catch Exception e
       (println (str "Tool error: "
                     (str/join "; caused by " (for [^Throwable t (take-while some? (iterate ex-cause e))]
