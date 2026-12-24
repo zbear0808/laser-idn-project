@@ -23,6 +23,9 @@
    :downbeat? false
    :playing? false
    :resume-at nil
+   :resume-from nil
+   :from nil
+   :input nil
    :armed nil
    :pending nil
    :seq 0
@@ -39,23 +42,36 @@
       (update :grid inc)))
 
 (defn- count-tick
-  [{:keys [armed resume-at] :as decoder} fresh?]
+  [{:keys [armed resume-at resume-from from] :as decoder} fresh?]
   (cond-> (cond
             (= :start armed) (new-grid decoder 0 true)
-            (and (= :continue armed) resume-at) (new-grid decoder resume-at true)
+            (and (= :continue armed) resume-at (= resume-from from)) (new-grid decoder resume-at true)
             fresh? (new-grid decoder 0 false)
             :else (update decoder :ticks inc))
     armed (assoc :playing? true :resume-at nil :armed nil)))
 
 (defn- stop
-  [{:keys [armed playing? downbeat? ticks] :as decoder}]
+  [{:keys [armed playing? downbeat? ticks input from] :as decoder}]
   (cond-> (assoc (number decoder :stop) :playing? false :armed nil)
-    playing? (assoc :resume-at (when downbeat? (inc (long ticks))))
-    (= :start armed) (assoc :resume-at 0)))
+    playing? (assoc :resume-at (when downbeat? (inc (long ticks))) :resume-from input)
+    (= :start armed) (assoc :resume-at 0 :resume-from from)))
+
+(defn- clocked-by
+  [{:keys [from input] :as decoder}]
+  (if (= from input)
+    decoder
+    (assoc decoder :input from :clocks [] :playing? false)))
+
+(defn heard-from
+  "decoder told which input the next messages come from: a beat, a tempo and
+   where a Stop left the song are the clock's of one input, not the next's."
+  [decoder input]
+  (assoc decoder :from input))
 
 (defn- clock
-  [{:keys [clocks pending] :as decoder} now-ns]
-  (let [last-ns (peek clocks)
+  [decoder now-ns]
+  (let [{:keys [clocks pending] :as decoder} (clocked-by decoder)
+        last-ns (peek clocks)
         fresh? (or (nil? last-ns) (>= (- (long now-ns) (long last-ns)) stopped-ns))
         clocks (u/last-n (conj (if fresh? [] clocks) now-ns) (inc clocks-per-beat))]
     (cond-> (assoc (count-tick decoder fresh?) :clocks clocks)
@@ -74,10 +90,12 @@
 
 (defn step-song-position
   "Apply a Song Position Pointer of song-beats (sixteenths from the song's
-   start): where the next Continue plays from. Ignored while the song plays."
-  [{:keys [playing?] :as decoder} song-beats]
-  (cond-> decoder
-    (not playing?) (assoc :resume-at (* (long clocks-per-song-beat) (long song-beats)))))
+   start): where the next Continue plays from. Ignored while that input's
+   song plays."
+  [{:keys [playing? input from] :as decoder} song-beats]
+  (if (and playing? (= from input))
+    decoder
+    (assoc decoder :resume-at (* (long clocks-per-song-beat) (long song-beats)) :resume-from from)))
 
 (def ^:private mmc-kinds
   {:play :mmc-play :deferred-play :mmc-play :stop :mmc-stop :pause :mmc-pause})
@@ -160,15 +178,16 @@
 
 (defn on-message!
   "Called on the MIDI receiver thread with a System Real Time message's
-   midi-clj :status."
-  [status]
-  (swap! !state step status (System/nanoTime)))
+   midi-clj :status and the name of its input."
+  [input status]
+  (let [now-ns (System/nanoTime)]
+    (swap! !state #(step (heard-from % input) status now-ns))))
 
 (defn on-song-position!
-  "Called on the MIDI receiver thread with a Song Position Pointer's two
-   data bytes, the low 7 bits first."
-  [lsb msb]
-  (swap! !state step-song-position (+ (long lsb) (* 128 (long msb)))))
+  "Called on the MIDI receiver thread with the name of a Song Position
+   Pointer's input and its two data bytes, the low 7 bits first."
+  [input lsb msb]
+  (swap! !state #(step-song-position (heard-from % input) (+ (long lsb) (* 128 (long msb))))))
 
 (defn on-mmc!
   "Called on the MIDI receiver thread with an MMC command
