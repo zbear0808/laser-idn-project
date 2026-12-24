@@ -32,7 +32,7 @@
     (if (= :off state)
       {:fx/type :label
        :id id
-       :style-class ["label" "label-hint"]
+       :style-class ["label" "hint"]
        :min-width :use-pref-size
        :text "○"
        :tooltip {:fx/type :tooltip :text "Overridden by hand: Re-Enable it in its lane or its Automate menu"}}
@@ -40,7 +40,7 @@
        :redraw! #'redraw!
        :desc {:fx/type :label
               :id id
-              :style-class ["label" "label-hint"]
+              :style-class ["label" "hint"]
               :min-width :use-pref-size
               :text "●"
               :tooltip {:fx/type :tooltip :text "Its automation plays this value"}

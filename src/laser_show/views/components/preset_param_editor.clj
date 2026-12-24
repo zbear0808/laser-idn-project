@@ -15,7 +15,7 @@
   [rows]
   {:fx/type :scroll-pane
    :fit-to-width true
-   :style-class "scroll-pane-base"
+   :style-class ["scroll-pane" "scroll-pane-base"]
    :content {:fx/type :v-box
              :spacing 8
              :padding {:top 4}
@@ -59,10 +59,10 @@
                        :text (if preset-def
                                (str "PRESET: " (:name preset-def))
                                "PRESET PARAMETERS")
-                       :style-class "header-section"}]
+                       :style-class "section-title"}]
                      (cond
                        (:looks preset-def) (looks-and-figure rows preset-instance (assoc item :event/type :cue-chain/apply-look))
                        preset-def [(scrolled-rows rows)]
                        :else [{:fx/type :label
                                :text "Select a preset from the chain"
-                               :style-class "dialog-placeholder-text"}]))}))
+                               :style-class "hint"}]))}))

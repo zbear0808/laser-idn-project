@@ -9,7 +9,6 @@
             [laser-show.animation.safety :as safety]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
-            [laser-show.css.core :as css]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
@@ -208,7 +207,7 @@
                         :id (str "safety-remove-blocked-" removable-index)
                         :text "✕"
                         :min-width :use-pref-size
-                        :style-class ["btn-sm"]
+                        :style-class ["button" "compact"]
                         :tooltip {:fx/type :tooltip :text "Remove this blocked area"}
                         :on-action {:event/type :projectors/remove-blocked-area
                                     :projector-id projector-id
@@ -223,7 +222,7 @@
    :min-width :use-pref-size
    :disable never-set?
    :tooltip {:fx/type :tooltip :text (if never-set? "Set this laser's zone first" text)}
-   :style-class ["btn-sm"]
+   :style-class ["menu-button" "compact"]
    :items (u/concatv
                 (for [{other :id other-name :name :as o} others
                       :let [audience? (rig/audience? o)]]
@@ -262,7 +261,7 @@
      :spacing 6
      :children
      (filterv some?
-              [{:fx/type :label :text "SAFETY ZONE" :style-class ["header-section"]}
+              [{:fx/type :label :text "SAFETY ZONE" :style-class ["section-title"]}
                (when never-set?
                  {:fx/type :h-box
                   :spacing 8
@@ -272,17 +271,17 @@
                               :wrap-text true
                               :max-width 280
                               :min-height :use-pref-size
-                              :style (str "-fx-text-fill: " (css/orange) ";")}
+                              :style-class ["label" "text-warning"]}
                              {:fx/type :button
                               :id "safety-keep-whole-range"
                               :text "Keep the whole range"
                               :min-width :use-pref-size
-                              :style-class ["btn-sm"]
+                              :style-class ["button" "compact"]
                               :on-action {:event/type :projectors/accept-whole-range :projector-id projector-id}}]})
                (when-not stored
                  {:fx/type :label :id "safety-unreadable"
                   :text "This safety zone can't be read, so the projector stays dark. Reset it to draw a new one."
-                  :wrap-text true :style "-fx-text-fill: #E57373;"})
+                  :wrap-text true :style-class ["label" "text-danger"]})
                {:fx/type :flow-pane
                 :hgap 6
                 :vgap 6
@@ -292,18 +291,18 @@
                                      :text "+ Add blocked area"
                                      :min-width :use-pref-size
                                      :disable (or full? (nil? stored))
-                                     :style-class ["btn-sm"]
+                                     :style-class ["button" "compact"]
                                      :on-action {:event/type :projectors/add-blocked-area
                                                  :projector-id projector-id}}
                                     (when full?
                                       {:fx/type :label :id "safety-full-note" :text "Up to 8 blocked areas"
-                                       :style-class ["label-hint"]})
+                                       :style-class ["hint"]})
                                     {:fx/type :button
                                      :id "safety-reset-button"
                                      :text "Reset"
                                      :min-width :use-pref-size
                                      :disable (nil? projector)
-                                     :style-class ["btn-sm"]
+                                     :style-class ["button" "compact"]
                                      :tooltip {:fx/type :tooltip :text "The whole range, nothing blocked"}
                                      :on-action {:event/type :projectors/reset-safety
                                                  :projector-id projector-id}}

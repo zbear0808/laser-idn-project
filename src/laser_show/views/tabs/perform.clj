@@ -138,7 +138,7 @@
                                            :style-class "vibe-learn-prompt"})
                 {:fx/type :button
                  :id "vibe-wizard-cancel"
-                 :style-class "button-secondary"
+                 :style-class ["button"]
                  :focus-traversable false
                  :text "Cancel"
                  :visible (some? wizard)
@@ -244,7 +244,7 @@
                  :managed (not all-learned?)}
                 {:fx/type :button
                  :id "vibe-learn-all"
-                 :style-class "button-secondary"
+                 :style-class ["button"]
                  :focus-traversable false
                  :text "Learn all"
                  :visible (not wizard?)

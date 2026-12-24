@@ -24,7 +24,7 @@
    :graphic {:fx/type fa/icon
              :name :rotate-right
              :size 12}
-   :style-class "transport-btn"
+   :style-class ["button" "large"]
    :tooltip {:fx/type :tooltip :text "Retrigger · R"}
    :focus-traversable false
    :on-action {:event/type :transport/retrigger}})
@@ -46,6 +46,7 @@
                  :id "estop-btn"
                  :text (if on? "E-STOP ON · hold 1 s" "E-STOP")
                  :focus-traversable false
+                 :min-width :use-pref-size
                  :max-height Double/MAX_VALUE
                  :style-class (cond-> ["estop-btn"]
                                 on? (conj "estop-btn-on")
@@ -80,6 +81,7 @@
      :id "blackout-btn"
      :text "BLACKOUT"
      :focus-traversable false
+     :min-width :use-pref-size
      :style-class (cond-> ["blackout-btn"]
                     (fx/sub-ctx context subs/blackout-on?) (conj "blackout-btn-on"))
      :tooltip {:fx/type :tooltip
@@ -142,7 +144,7 @@
                  :text (format "%.1f" (double bpm))
                  :disable followed?
                  :pref-width 60
-                 :style-class "text-field-dark-sm"
+                 :style-class ["text-input" "text-field" "compact"]
                  :on-commit (fn [typed]
                               (when-let [new-bpm (parse-bpm typed)]
                                 {:event/type :timing/set-bpm
@@ -153,12 +155,12 @@
   {:fx/type :button
    :id "tap-tempo-btn"
    :disable (boolean (fx/sub-ctx context input-subs/tempo-followed?))
-   :pref-width 50
+   :min-width :use-pref-size
    :text "TAP"
    :graphic {:fx/type fa/icon
              :name :drum
              :size 16}
-   :style-class "transport-btn"
+   :style-class ["button" "large"]
    :focus-traversable false
    :tooltip {:fx/type :tooltip :text "Tap to set BPM"}
    :on-action {:event/type :timing/tap-tempo}})
@@ -167,8 +169,8 @@
   [{:keys [index downbeat?]}]
   {:fx/type :region
    :id (str "beat-square-" index)
-   :pref-width 12
-   :pref-height 12
+   :min-width 12 :pref-width 12 :max-width 12
+   :min-height 12 :pref-height 12 :max-height 12
    :style-class (cond-> ["beat-square"]
                   downbeat? (conj "beat-downbeat"))})
 
@@ -223,7 +225,7 @@
      :disable disable?
      :pref-width 50
      :graphic {:fx/type svg/icon :src "ableton.svg" :color :white :size 36}
-     :style-class (if active? "transport-btn-active" "transport-btn")
+     :style-class (cond-> ["button" "large"] active? (conj "on"))
      :focus-traversable false
      :tooltip {:fx/type :tooltip :text tooltip}
      :on-action event}))
@@ -232,8 +234,8 @@
   [{:keys [state]}]
   {:fx/type :region
    :id "streaming-indicator"
-   :pref-width 10
-   :pref-height 10
+   :min-width 10 :pref-width 10 :max-width 10
+   :min-height 10 :pref-height 10 :max-height 10
    :style-class ["status-indicator"
                  (case state
                    :streaming "status-indicator-connected"
@@ -248,7 +250,7 @@
     {:fx/type :label
      :id "output-held-chip"
      :text (str chip)
-     :style-class "output-held-chip"
+     :style-class ["label" "chip" "warning"]
      :tooltip {:fx/type :tooltip :text (str tooltip)}
      :visible shown?
      :managed shown?}))
@@ -258,7 +260,7 @@
   (let [lows (fx/sub-ctx context projector-subs/low-fps-projectors)
         text (load-warning/low-fps-text lows)]
     (text/optional-label text {:id "low-fps-chip"
-                               :style-class "low-fps-chip"
+                               :style-class ["label" "chip" "warning"]
                                :tooltip {:fx/type :tooltip :text (load-warning/low-fps-tooltip lows)}
                                :on-mouse-clicked {:event/type :ui/reveal-projector :projector-id (:id (first lows))}})))
 
@@ -288,6 +290,7 @@
                  {:fx/type :button
                   :id "stream-btn"
                   :text (if running? "Stop streaming" "Stream")
+                  :min-width :use-pref-size
                   :tooltip {:fx/type :tooltip
                             :text (if running?
                                     (str "Close every laser's stream. They go dark, and Stream opens them again. "
@@ -296,7 +299,7 @@
                   :graphic {:fx/type fa/icon
                             :name :network-wired
                             :size 12}
-                  :style-class "btn-sm"
+                  :style-class ["button" "compact"]
                   :focus-traversable false
                   :on-action {:event/type (if running?
                                             :idn/stop-multi-streaming
@@ -308,9 +311,9 @@
    :style-class "toolbar"
    :alignment :center-left
    :children [{:fx/type retrigger-button}
-              {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
+              {:fx/type :separator :orientation :vertical}
               {:fx/type dark-controls}
-              {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
+              {:fx/type :separator :orientation :vertical}
               {:fx/type trigger-mode-selector}
               {:fx/type :separator :orientation :vertical}
               {:fx/type bpm-controls}
