@@ -682,8 +682,8 @@
   ([rec opts f]
    (show-time/reset-runtime!)
    (show-time/set-clock-running! true)
-   (let [engine (apply start-driver-engine! rec tick-provider
-                       (mapcat identity (merge {:frame-signal show-time/frame-signal} opts)))]
+   (let [engine (apply start-driver-engine! rec (:provider opts tick-provider)
+                       (mapcat identity (merge {:frame-signal show-time/frame-signal} (dissoc opts :provider))))]
      (try
        (f engine)
        (finally
@@ -732,12 +732,14 @@
               (is (zero? (:frames-skipped (se/get-stats engine)))))))))))
 
 (deftest device-paced-driver-skips-a-tick-test
-  (testing "not ready for a whole interval: nothing is sent for that tick, it
+  (testing "not ready for a whole interval: nothing is made or sent for that tick, it
             counts as skipped and as seen, so the engine waits for the next one"
     (let [woken-for (atom nil)
           blocked-tick (atom nil)
+          made (atom [])
+          provider (fn [] (let [f (tick-provider)] (swap! made conj (:tick (meta f))) f))
           rec (rd/recording-driver {:ready #(not (and @blocked-tick (= @blocked-tick @woken-for)))})]
-      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5}
+      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5 :provider provider}
         (fn [engine]
           (let [a (publish!)]
             (is (dac/wait-for! #(some #{(mod a 1000)} (sent-ticks rec)) 1000))
@@ -752,6 +754,7 @@
               (let [c (publish!)]
                 (is (dac/wait-for! #(some #{(mod c 1000)} (sent-ticks rec)) 1000) "the next tick goes out")
                 (is (not-any? #{(mod b 1000)} (sent-ticks rec)) "the skipped tick never did")
+                (is (not-any? #{b} @made) "nor was the frame provider asked for it")
                 (is (= 1 (:frames-skipped (se/get-stats engine))))))))))))
 
 (deftest driver-result-defaults-test
