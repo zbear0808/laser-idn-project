@@ -49,8 +49,7 @@
              :timing-ctx (cue-timing/get-cue-timing-context
                           {:accumulated-beats (/ (* time-ms bpm) 60000.0) :accumulated-ms time-ms :phase-offset 0.0}
                           bpm)}]
-    (frame/->vectors (points/run-factory (effects/get-effect effect-id) merged (frame/from-vectors test-frame)
-                                         {:time-ms time-ms :bpm bpm} ctx))))
+    (frame/->vectors (points/run-factory (effects/get-effect effect-id) merged (frame/from-vectors test-frame) ctx))))
 
 (defn- candidate-values
   [{:keys [type default min max choices]}]

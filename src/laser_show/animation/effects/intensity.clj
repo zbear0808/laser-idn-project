@@ -8,7 +8,7 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn- intensity-kernel [_time-ms _bpm params ctx]
+(defn- intensity-kernel [params ctx]
   (effects/with-params [params ctx] [amount]
     (if (effects/constant-one? amount)
       kr/clamp-rgb-kernel
@@ -28,7 +28,7 @@
   (effects/kernel [a base _] {}
     (k/zero-rgb! a base)))
 
-(defn- blackout-kernel [_time-ms _bpm params ctx]
+(defn- blackout-kernel [params ctx]
   (when (:enabled (effects/resolve-params-global params ctx))
     blackout))
 
@@ -41,7 +41,7 @@
   :touches :rgb-write
   :point-kernel blackout-kernel})
 
-(defn- threshold-kernel [_time-ms _bpm params ctx]
+(defn- threshold-kernel [params ctx]
   (effects/with-params [params ctx] [threshold]
     (effects/kernel [a base idx] {:rgb [r g b] :at [threshold]}
       (when (< (Math/max (Math/max r g) b) threshold)
@@ -65,7 +65,7 @@
     (- 1.0 t)))
 
 (defn- trace-fade-kernel
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [timing-ctx (:timing-ctx ctx)
         time-unit (get params :time-unit :beats)
         wave-shape (get params :wave-shape :exp)
