@@ -1,9 +1,8 @@
 (ns laser-show.backend.test-pattern-ceiling-test
-  "What calibration may do to a laser's light: random chains over the test
-   pattern, which stays at or under max-brightness and is else sent as the
-   chain drew it, and a show's frames as their chain drew them.
-   CEILING_FUZZ_SEED=<seed> for one seed, CEILING_FUZZ_SEEDS=<n> for 1 to n. A
-   safety test: when it fails, fix the code or stop and report."
+  "What calibration may do to a laser's light: a test pattern through random chains is at or under
+   max-brightness and else as the chain drew it, a show as its chain drew it, either dark when one
+   of the chain's effects fails. CEILING_FUZZ_SEED=<seed> for one seed, CEILING_FUZZ_SEEDS=<n> for
+   1 to n. A safety test: when it fails, fix the code or stop and report."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -26,7 +25,7 @@
 
 (def ^:private ceiling-seeds (walk/seeds "CEILING_FUZZ" [20261223 7 4242]))
 
-(def ^:private ^:const ceiling-trials 60)
+(def ^:private ^:const ceiling-trials 100)
 
 (def ^:private ^:const tried-per-seed 8)
 
@@ -95,15 +94,19 @@
 
 (defn- calibrated
   [f items]
-  (effects/apply-effect-chain f {:effects items} projector-ctx))
+  (let [{:keys [out clean?]} (effects/chain-run f {:effects items} projector-ctx)]
+    (when clean? {:content out})))
 
 (defn- pattern-as-the-chain-drew-it
   [zone items brightness]
   (let [b (test-pattern/clamp-brightness brightness)
-        content (calibrated (test-pattern/content-layer b) items)]
-    {:content content
+        drawn (calibrated (test-pattern/content-layer b) items)]
+    {:content (:content drawn)
+     :fails? (nil? drawn)
      :sent (frame-rules/sanitize-frame
-            (safety/apply-safety zone (frames/concatenate-frames [content (test-pattern/safety-layer zone b)])))}))
+            (if drawn
+              (safety/apply-safety zone (frames/concatenate-frames [(:content drawn) (test-pattern/safety-layer zone b)]))
+              []))}))
 
 (defn- above-ceiling?
   [f]
@@ -178,15 +181,17 @@
                  ", chain " (pr-str steps)))))))
 
 (deftest a-pattern-under-the-ceiling-is-sent-as-the-chain-drew-it-test
-  (let [held (volatile! 0)]
+  (let [held (volatile! 0)
+        failed (volatile! 0)]
     (check-cases
      (fn [zone brightness items]
-       (let [{:keys [content] drawn :sent} (pattern-as-the-chain-drew-it zone items brightness)]
+       (let [{:keys [content fails?] drawn :sent} (pattern-as-the-chain-drew-it zone items brightness)]
          (when-not (above-ceiling? content)
-           (vswap! held inc)
+           (vswap! (if fails? failed held) inc)
            (when (not= (points/frame-bits drawn) (points/frame-bits (sent (pattern-snapshot zone items brightness))))
              {:problem "other bits than the chain's"})))))
-    (is (< (* tried-per-seed (count ceiling-seeds)) @held) "chains that stay under the ceiling were tried")))
+    (is (< (* tried-per-seed (count ceiling-seeds)) @held) "chains that stay under the ceiling were tried")
+    (is (< (* tried-per-seed (count ceiling-seeds)) @failed) "and chains with an effect that fails")))
 
 (deftest a-show-is-sent-as-its-chain-drew-it-test
   (let [show (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.1 1.0 0.6 0.3] [0.0 0.5 0.45 1.0 0.9]])
@@ -194,7 +199,7 @@
     (is (above-ceiling? (sent (show-snapshot show nil [lifting-curves]))) "the pattern's ceiling isn't a show's")
     (check-cases
      (fn [zone _ items]
-       (let [drawn (calibrated show items)]
+       (let [drawn (:content (calibrated show items))]
          (when (above-ceiling? drawn) (vswap! bright inc))
          (when (not= (points/frame-bits (frame-rules/sanitize-frame (safety/apply-safety zone drawn)))
                      (points/frame-bits (sent (show-snapshot show zone items))))
