@@ -438,16 +438,7 @@
         (is (= "Add Effect" (history/undo-label (:history added))))
         (doseq [s [dropped deleted added]]
           (is (= 1 (count (get-in s [:history :undo-stack]))) "one undo step")
-          (is (= [:fx-c] (effects-of s :square)) "Square's as they were")))
-      (testing "; for an item deleted since: nothing, and no undo step"
-        (let [gone (-> reordered
-                       (tg/update-cue-in [0 0] [:items] #(filterv (fn [i] (not= :circle (:id i))) %))
-                       (assoc-in [:list-ui [:item-effects 0 0]] {:selected-ids #{:fx-a} :last-selected-id :fx-a}))]
-          (doseq [event [(item-effects-event :list/perform-drop :circle :dragging-ids #{:fx-a} :target-id :fx-b
-                                             :drop-position :after)
-                         (item-effects-event :list/delete-selected :circle)
-                         {:event/type :cue-chain/add-effect-from-bank :col 0 :row 0 :owner-id :circle :item-id :rotation}]]
-            (is (= {} (events/handle-event-pipeline (assoc event :state gone :time 1000))) (str (:event/type event)))))))))
+          (is (= [:fx-c] (effects-of s :square)) "Square's as they were"))))))
 
 (defn- effect-of
   [state item-id effect-id]

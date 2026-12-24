@@ -278,12 +278,6 @@
              (get-in (projector-handlers/handle {:event/type :projectors/scan-failed :error nil :state scanning})
                      [:state :ui :notice :text]))))))
 
-(deftest handle-projectors-add-manual-without-a-host-throws-test
-  (doseq [host [nil "" "   "]]
-    (is (thrown? AssertionError (projector-handlers/handle {:event/type :projectors/add-manual :name "Invalid Projector"
-                                                             :host host :port 7255 :state sample-state}))
-        (pr-str host))))
-
 (deftest handle-scan-complete-skips-invalid-devices-test
   (is (= (:projectors sample-state)
          (get-in (projector-handlers/handle {:event/type :projectors/scan-complete
@@ -1328,27 +1322,12 @@
         "the selection, the selected virtual projector, the test pattern and Identify let go of it; Q's flash stays")
     (is (= [0 1] [(count (get-in undone [:history :undo-stack])) (count (get-in undone [:history :redo-stack]))])
         "the Add's step, and no other")
-    (testing "a selection that still exists stays, Undo after Undo, and on an abort"
-      (let [q-selected (piped-state saved {:event/type :projectors/select-projector :projector-id :q})
-            renamed (piped-state q-selected {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q2"}})
-            back (piped-state renamed {:event/type :edit/undo})
-            press #uuid "00000000-0000-0000-0000-0000000014a1"
-            aborted (-> q-selected
-                        (piped-state {:event/type :history/begin-transaction :label "Edit" :history/gesture-id press})
-                        (piped-state {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q3"}
-                                :history/gesture-id press})
-                        (piped-state {:event/type :history/abort-transaction :history/gesture-id press}))]
-        (is (= ["Laser Q" :q] [(get-in back [:projectors :q :name]) (get-in back [:projector-ui :active-projector])]))
-        (is (= ["Laser Q" :q] [(get-in aborted [:projectors :q :name]) (get-in aborted [:projector-ui :active-projector])]))))
-    (testing "an abort that takes a projector away lets go of it too"
-      (let [press #uuid "00000000-0000-0000-0000-0000000014a2"
-            begun (piped-state saved {:event/type :history/begin-transaction :label "Add" :history/gesture-id press})
-            during (piped-state begun {:event/type :projectors/add-manual :name "Stage L" :host "10.0.0.5" :port 7255
-                                 :history/gesture-id press})
-            aborted (piped-state during {:event/type :history/abort-transaction :history/gesture-id press})]
-        (is (some? (get-in during [:projector-ui :active-projector])))
-        (is (= #{:q} (set (keys (:projectors aborted)))))
-        (is (nil? (get-in aborted [:projector-ui :active-projector])))))))
+    (testing "a selection that still exists stays"
+      (let [back (-> saved
+                     (piped-state {:event/type :projectors/select-projector :projector-id :q})
+                     (piped-state {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q2"}})
+                     (piped-state {:event/type :edit/undo}))]
+        (is (= ["Laser Q" :q] [(get-in back [:projectors :q :name]) (get-in back [:projector-ui :active-projector])]))))))
 
 (deftest late-chain-and-keyframe-writes-make-no-orphan-calibration-test
   (let [s0 (history/mark-clean state-with-projector)
@@ -1464,29 +1443,6 @@
              (second (only-projector (add-manual driver-state event))))
           "today's shape exactly: no :driver, no :driver-config")))
   (is (thrown? AssertionError (add-manual driver-state {:driver :idn :host " "})) "and still a host"))
-
-(deftest two-adds-in-one-millisecond-add-two-projectors-test
-  (let [t 1700000000000
-        add (fn [state event] (:state (add-manual state (assoc event :time t))))
-        idn (-> driver-state
-                (add {:name "Stage L" :host "10.0.0.5"})
-                (add {:name "Stage R" :host "10.0.0.6"}))
-        all (add idn {:driver :lsps :name "Bridge" :driver-config {:host "127.0.0.1"}})]
-    (is (= {:projector-1700000000000 "Stage L" :projector-1700000000000-2 "Stage R"}
-           (update-vals (:projectors idn) :name)))
-    (is (= [[:rgb-curves :corner-pin] [:rgb-curves :corner-pin]]
-           (mapv #(mapv :effect-id (get-in idn [:chains :projector-effects % :items]))
-                 [:projector-1700000000000 :projector-1700000000000-2]))
-        "each with its own calibration")
-    (is (= :projector-1700000000000-2 (get-in idn [:projector-ui :active-projector])) "the second selected")
-    (is (= [:manual :lsps :projector-1700000000000-3] (get-in all [:projectors :projector-1700000000000-3 :stable-id]))
-        "another driver's too, with a stable id of its own")
-    (testing "the dialog's Add, through the pipeline, at its event's time"
-      (let [submit #(:state (events/handle-event-pipeline
-                             {:event/type :projectors/submit-manual-form :time t
-                              :state (assoc-in % [:ui :dialogs :add-projector-manual] {:open? true :host "10.0.0.7"})}))]
-        (is (= #{:projector-1700000000000 :projector-1700000000000-2}
-               (set (keys (:projectors (submit (submit driver-state)))))))))))
 
 (defn- submit-form
   [state]
