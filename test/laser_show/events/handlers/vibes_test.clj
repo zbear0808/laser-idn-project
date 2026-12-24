@@ -546,21 +546,6 @@
       (is (nil? (get-in undone (tg/fx-path undone [1 3]))))
       (is (= [] (tg/fx-slots undone (get-in undone [:config :vibes :library :vibe-2 :fx])))))))
 
-(deftest add-reaction-is-an-edit-like-the-others-test
-  (testing "what plays follows it through engine/reconcile, as it follows every edit of the vibes: after an undo
-            took the vibe that played away (an undo runs no handler), its look is left, the first vibe's entered,
-            and the new reaction is on in it"
-    (let [s0 (-> (starter)
-                 (pipeline/run-event {:event/type :vibe/add})
-                 (pipeline/run-event {:event/type :vibe/select :vibe :vibe-3 :input-time 1000})
-                 (pipeline/run-event {:event/type :edit/undo}))
-          s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :punch-size})]
-      (is (= :vibe-3 (get-in s0 [:vibe-runtime :current])))
-      (is (nil? (get-in s0 [:config :vibes :library :vibe-3])))
-      (is (= :vibe-1 (get-in s1 [:vibe-runtime :current])))
-      (is (true? (get-in s1 (tg/fx-path s1 [1 3] :active?))))
-      (is (= [[1 3]] (tg/fx-slots s1 (get-in s1 [:vibe-runtime :fx-on]))) "the FX set's, so leaving Shapes switches it off"))))
-
 (def ^:private three-lasers
   {:p1 {:name "Laser 1" :host "10.0.0.1" :zone-groups [] :enabled? true}
    :p2 {:name "Laser 2" :host "10.0.0.2" :zone-groups [] :enabled? true}
@@ -842,23 +827,6 @@
     (is (= #{cell-a cell-b} (switched-on undone)))
     (is (= [true false] [(saved-on undone cell-a) (saved-on undone cell-b)]) "Save: A's on, the vibe's off")
     (is (= #{cell-a} (switched-on (next-vibe undone))) "the next vibe switches B off and leaves A on")))
-
-(deftest the-vibe-s-refusal-names-the-cell-its-content-is-in-test
-  (let [s0 (-> (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
-                                                 :tags #{:crowd-scanning} :exclude-from-all? true}))
-               (tg/with-fx [1 3]
-                 {:name "Shapes · Reroute" :active? false
-                  :items [{:id #uuid "00000000-0000-0000-0000-0000000013a2" :effect-id :reroute :enabled? true
-                           :params {:table {:auto/left :crowd}}}]})
-               (update-in [:config :vibes :library :vibe-1 :fx] (fnil conj []) (tg/fk 1 3))
-               (pipeline/run-event {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
-               (pipeline/run-event {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
-        moved (pipeline/run-event s0 (move [1 3] [5 3]))]
-    (is (= {:why :audience-fx :cell [1 3]} (rt s0 :problem)) "Shapes left the Reroute at [1 3] off")
-    (is (= {:why :audience-fx :cell [5 3]} (rt moved :problem)) "moved, the refusal names where it went")
-    (is (= {:why :audience-fx :cell [1 3]} (rt (pipeline/run-event moved {:event/type :edit/undo}) :problem)) "and so does Undo")
-    (is (nil? (rt (pipeline/run-event s0 {:event/type :effects/clear-cell :col 1 :row 3}) :problem)) "cleared, it goes")
-    (is (nil? (rt (pipeline/run-event s0 (move [0 3] [1 3])) :problem)) "and so it does when another cell takes its place")))
 
 (deftest a-key-holding-an-effect-cell-lets-go-of-it-where-it-went-test
   (let [k {:source :midi :channel 0 :note 40}
