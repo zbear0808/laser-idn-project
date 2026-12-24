@@ -6,14 +6,14 @@ CONSTANTS MaxSessions, MaxLitFrames, DARK_FRAMES
 Sessions == 1..MaxSessions
 
 VARIABLES running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-          spc, ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+          spc, ss, loopSent, threw, dead, i, opens, litFrames,
           lpc, joinGaveUp,
           tpc, ts,
           closeThreads, closes, stopClosed,
           reopened, sent, lit, darkRun, tailThrew, tailFate,
           broken, tailDeadline, lpc2
 
-streaming == <<spc, ss, lastSent, lastThrew, reopen, i, opens, litFrames>>
+streaming == <<spc, ss, loopSent, threw, dead, i, opens, litFrames>>
 sends == <<sent, lit, darkRun, tailThrew, tailFate>>
 vars == <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
           streaming, lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed,
@@ -44,9 +44,9 @@ Init ==
     /\ hasInfo \in BOOLEAN
     /\ spc = "open"
     /\ ss = 0
-    /\ lastSent = FALSE
-    /\ lastThrew = "no"
-    /\ reopen = FALSE
+    /\ loopSent = FALSE
+    /\ threw = "no"
+    /\ dead = "no"
     /\ i = 0
     /\ opens = 0
     /\ litFrames = 0
@@ -72,7 +72,7 @@ OpenSeesRunning ==
     /\ running
     /\ spc' = "opening"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 OpenSeesStopped ==
@@ -80,7 +80,7 @@ OpenSeesStopped ==
     /\ ~running
     /\ spc' = "ended"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 OpenReturns ==
@@ -91,7 +91,7 @@ OpenReturns ==
     /\ ss' = opens + 1
     /\ spc' = IF hasInfo THEN "info" ELSE "opened"
     /\ UNCHANGED <<running, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   lastSent, lastThrew, reopen, i, litFrames,
+                   loopSent, threw, dead, i, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 SessionInfoCall ==
@@ -99,30 +99,30 @@ SessionInfoCall ==
     /\ broken' = Called(ss, "C-3 info")
     /\ spc' = "infoCall"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, tailDeadline, lpc2>>
 
 SessionInfoReturns ==
     /\ spc = "infoCall"
     /\ spc' = "opened"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 OpenRechecks ==
     /\ spc = "opened"
     /\ IF running
        THEN /\ spc' = "loop"
-            /\ lastSent' = FALSE
-            /\ lastThrew' = "no"
-            /\ reopen' = FALSE
+            /\ loopSent' = FALSE
+            /\ threw' = "no"
+            /\ dead' = "no"
             /\ UNCHANGED <<session, closeThreads>>
        ELSE /\ spc' = "ended"
             /\ IF session = ss
                THEN /\ session' = 0
                     /\ StartClose(ss)
                ELSE UNCHANGED <<session, closeThreads>>
-            /\ UNCHANGED <<lastSent, lastThrew, reopen>>
+            /\ UNCHANGED <<loopSent, threw, dead>>
     /\ UNCHANGED <<running, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
                    ss, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
@@ -131,22 +131,22 @@ LoopSeesRunning ==
     /\ spc = "loop"
     /\ ~buffered
     /\ running
-    /\ ~reopen
+    /\ dead = "no"
     /\ litFrames < MaxLitFrames
     /\ spc' = IF devicePaced THEN "ready" ELSE "frame"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 PullSeesRunning ==
     /\ spc = "loop"
     /\ buffered
     /\ running
-    /\ ~reopen
+    /\ dead = "no"
     /\ litFrames < MaxLitFrames
     /\ spc' = "bufferState"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 LoopBufferState ==
@@ -154,40 +154,39 @@ LoopBufferState ==
     /\ broken' = Called(ss, "C-3 pull")
     /\ spc' = "bufferStateCall"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, tailDeadline, lpc2>>
 
 BufferStateReturns ==
     /\ spc = "bufferStateCall"
     /\ \E next \in {"frame", "loop"} : spc' = next
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 LoopBufferStateThrows ==
     /\ spc = "bufferStateCall"
-    /\ lastThrew' = "buffer"
+    /\ threw' = "buffer"
     /\ \E asksReopen \in BOOLEAN :
           /\ reopened' = [reopened EXCEPT ![ss] = reopened[ss] \/ asksReopen]
-          /\ reopen' = (running /\ asksReopen)
-          /\ spc' = IF running /\ ~asksReopen THEN "onError" ELSE "loop"
+          /\ spc' = IF asksReopen THEN "take" ELSE IF running THEN "onError" ELSE "loop"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, i, opens, litFrames,
+                   ss, loopSent, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, sends, broken, tailDeadline, lpc2>>
 
 LoopEnds ==
     /\ spc = "loop"
-    /\ ~running \/ reopen
-    /\ spc' = IF reopen THEN "drop"
-              ELSE IF lastSent /\ lastThrew = "no" THEN "tail"
+    /\ ~running \/ dead # "no"
+    /\ spc' = IF dead # "no" THEN "drop"
+              ELSE IF loopSent THEN "tail"
               ELSE "ended"
-    /\ tailFate' = IF reopen THEN tailFate
-                   ELSE [tailFate EXCEPT ![ss] = IF lastThrew # "no" THEN lastThrew
-                                                 ELSE IF lastSent THEN "tail"
+    /\ tailFate' = IF dead # "no" THEN tailFate
+                   ELSE [tailFate EXCEPT ![ss] = IF threw # "no" THEN threw
+                                                 ELSE IF loopSent THEN "tail"
                                                  ELSE "none"]
-    /\ tailDeadline' = IF ~reopen /\ lastSent /\ lastThrew = "no" THEN stopDeadline ELSE tailDeadline
+    /\ tailDeadline' = IF dead = "no" /\ loopSent THEN stopDeadline ELSE tailDeadline
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    sent, lit, darkRun, tailThrew, broken, lpc2>>
 
@@ -196,33 +195,33 @@ LoopReady ==
     /\ broken' = Called(ss, "C-3 loop")
     /\ spc' = "readyCall"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, tailDeadline, lpc2>>
 
 LoopReadyReturns ==
     /\ spc = "readyCall"
     /\ \E ready \in BOOLEAN : spc' = IF ready THEN "frame" ELSE "loop"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 LoopReadyThrows ==
     /\ spc = "readyCall"
-    /\ lastThrew' = "ready"
+    /\ threw' = "ready"
     /\ \E asksReopen \in BOOLEAN :
           /\ reopened' = [reopened EXCEPT ![ss] = reopened[ss] \/ asksReopen]
-          /\ reopen' = (running /\ asksReopen)
-          /\ spc' = IF running /\ ~asksReopen THEN "onError" ELSE "loop"
+          /\ spc' = IF asksReopen THEN "take" ELSE IF running THEN "onError" ELSE "loop"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, i, opens, litFrames,
+                   ss, loopSent, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, sends, broken, tailDeadline, lpc2>>
 
 SendSeesRunning ==
     /\ spc = "frame"
     /\ running
+    /\ loopSent' = TRUE
     /\ spc' = "send"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 SendLit ==
@@ -232,45 +231,44 @@ SendLit ==
     /\ litFrames' = litFrames + 1
     /\ spc' = "sending"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens,
+                   ss, loopSent, threw, dead, i, opens,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    tailThrew, tailFate, tailDeadline, lpc2>>
 
 SendSkipped ==
     /\ spc = "frame"
     /\ ~running \/ buffered
+    /\ loopSent' = TRUE
     /\ spc' = "loop"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 SendReturns ==
     /\ spc = "sending"
-    /\ lastSent' = TRUE
-    /\ lastThrew' = "no"
+    /\ threw' = "no"
     /\ spc' = "loop"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, reopen, i, opens, litFrames,
+                   ss, loopSent, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    sends, broken, tailDeadline, lpc2>>
 
 SendThrows ==
     /\ spc = "sending"
-    /\ lastThrew' = "send"
+    /\ threw' = "send"
     /\ spc' = IF running THEN "onError" ELSE "loop"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, reopen, i, opens, litFrames,
+                   ss, loopSent, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    sends, broken, tailDeadline, lpc2>>
 
 SendThrowsReopen ==
     /\ spc = "sending"
-    /\ lastThrew' = "send"
+    /\ threw' = "send"
     /\ reopened' = [reopened EXCEPT ![ss] = TRUE]
-    /\ reopen' = running
-    /\ spc' = "loop"
+    /\ spc' = "take"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, i, opens, litFrames,
+                   ss, loopSent, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed,
                    sends, broken, tailDeadline, lpc2>>
 
@@ -279,40 +277,89 @@ OnError ==
     /\ broken' = Called(ss, "C-3 loop")
     /\ spc' = "onErrorCall"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, tailDeadline, lpc2>>
 
 OnErrorReturns ==
     /\ spc = "onErrorCall"
     /\ spc' = "recovery"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
+
+TakeSeesRunning ==
+    /\ spc = "take"
+    /\ running
+    /\ spc' = "takeCas"
+    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
+
+TakeLeaves ==
+    /\ spc = "take"
+    /\ ~running
+    /\ dead' = "left"
+    /\ spc' = "loop"
+    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, threw, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
+
+TakeSession ==
+    /\ spc = "takeCas"
+    /\ IF session = ss
+       THEN /\ session' = 0
+            /\ dead' = "taken"
+       ELSE /\ dead' = "left"
+            /\ UNCHANGED session
+    /\ spc' = "loop"
+    /\ UNCHANGED <<running, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, threw, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
+
+RecoverySeesRunning ==
+    /\ spc = "recovery"
+    /\ running
+    /\ spc' = "recoverySend"
+    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
+
+RecoverySkipped ==
+    /\ spc = "recovery"
+    /\ ~running
+    /\ spc' = "loop"
+    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 SendRecovery ==
-    /\ spc = "recovery"
+    /\ spc = "recoverySend"
     /\ broken' = Called(ss, "C-3 loop")
     /\ Sent(ss, FALSE)
-    /\ \E outcome \in {"ok", "throws", "throwsReopen"} :
-          /\ lastSent' = (lastSent \/ outcome = "ok")
-          /\ lastThrew' = IF outcome = "ok" THEN "no" ELSE "send"
-          /\ reopen' = (running /\ outcome = "throwsReopen")
-          /\ reopened' = [reopened EXCEPT ![ss] = reopened[ss] \/ outcome = "throwsReopen"]
-    /\ spc' = "loop"
+    /\ spc' = "recoverySending"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, i, opens, litFrames,
-                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    tailThrew, tailFate, tailDeadline, lpc2>>
+
+SendRecoveryReturns ==
+    /\ spc = "recoverySending"
+    /\ \E outcome \in {"ok", "throws", "throwsReopen"} :
+          /\ threw' = IF outcome = "ok" THEN "no" ELSE "send"
+          /\ reopened' = [reopened EXCEPT ![ss] = reopened[ss] \/ outcome = "throwsReopen"]
+          /\ spc' = IF outcome = "throwsReopen" THEN "take" ELSE "loop"
+    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, dead, i, opens, litFrames,
+                   lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, sends, broken, tailDeadline, lpc2>>
 
 DropSession ==
     /\ spc = "drop"
-    /\ IF session = ss
-       THEN /\ session' = 0
-            /\ StartClose(ss)
-       ELSE UNCHANGED <<session, closeThreads>>
+    /\ IF dead = "taken"
+       THEN StartClose(ss)
+       ELSE UNCHANGED closeThreads
     /\ spc' = "open"
-    /\ UNCHANGED <<running, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+    /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 InTime == IF tailDeadline = 1 THEN ~pastCutoff ELSE tailDeadline = 2
@@ -327,7 +374,7 @@ TailInTime ==
     /\ spc' = IF devicePaced THEN "darkReady" ELSE "dark"
     /\ tailFate' = [tailFate EXCEPT ![ss] = "inTime"]
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    sent, lit, darkRun, tailThrew, broken, tailDeadline, lpc2>>
 
@@ -336,7 +383,7 @@ TailEnds ==
     /\ i = DARK_FRAMES \/ session # ss \/ (~InTime /\ (i > 0 \/ ~LateInTime))
     /\ spc' = "ended"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 TailLate ==
@@ -348,7 +395,7 @@ TailLate ==
     /\ spc' = IF devicePaced THEN "lateReady" ELSE "lateDark"
     /\ tailFate' = [tailFate EXCEPT ![ss] = "inTime"]
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    sent, lit, darkRun, tailThrew, broken, tailDeadline, lpc2>>
 
@@ -357,14 +404,14 @@ LateReady ==
     /\ broken' = Called(ss, "C-3 late")
     /\ spc' = "lateReadyCall"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, tailDeadline, lpc2>>
 
 LateReadyReturns ==
     /\ spc = "lateReadyCall"
     /\ \E ready \in BOOLEAN : spc' = IF ready /\ LateInTime /\ session = ss THEN "lateDark" ELSE "ended"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 DarkReady ==
@@ -372,7 +419,7 @@ DarkReady ==
     /\ broken' = Called(ss, "C-3 tail")
     /\ spc' = "darkReadyCall"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, tailDeadline, lpc2>>
 
 DarkReadyReturns ==
@@ -381,7 +428,7 @@ DarkReadyReturns ==
           /\ spc' = IF ready THEN "dark" ELSE "tail"
           /\ i' = IF ready THEN i ELSE i + 1
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, opens, litFrames,
+                   ss, loopSent, threw, dead, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened, sends, broken, tailDeadline, lpc2>>
 
 SendDark ==
@@ -390,7 +437,7 @@ SendDark ==
     /\ Sent(ss, FALSE)
     /\ spc' = "darkSending"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    tailThrew, tailFate, tailDeadline, lpc2>>
 
@@ -399,7 +446,7 @@ SendDarkReturns ==
     /\ i' = i + 1
     /\ spc' = "tail"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, opens, litFrames,
+                   ss, loopSent, threw, dead, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed, reopened,
                    sends, broken, tailDeadline, lpc2>>
 
@@ -410,7 +457,7 @@ SendDarkThrows ==
           reopened' = [reopened EXCEPT ![ss] = reopened[ss] \/ asksReopen]
     /\ spc' = "ended"
     /\ UNCHANGED <<running, session, stopDeadline, pastCutoff, pastLateBy, pastDeadline, devicePaced, buffered, hasInfo,
-                   ss, lastSent, lastThrew, reopen, i, opens, litFrames,
+                   ss, loopSent, threw, dead, i, opens, litFrames,
                    lpc, joinGaveUp, tpc, ts, closeThreads, closes, stopClosed,
                    sent, lit, darkRun, tailFate, broken, tailDeadline, lpc2>>
 
@@ -467,7 +514,7 @@ StopAgain ==
 Gap == spc \in {"lateReady", "lateDark"}
 
 Steady ==
-    \/ spc \in {"info", "opened", "ready", "bufferState", "send", "onError", "drop", "darkReady", "dark"}
+    \/ spc \in {"info", "opened", "ready", "bufferState", "send", "onError", "take", "takeCas", "recoverySend", "drop", "darkReady", "dark"}
     \/ spc = "tail" /\ tailDeadline # 2
     \/ spc \in {"open", "loop", "recovery"} /\ ~running
     \/ lpc \in {"cas", "close"}
@@ -545,7 +592,8 @@ Next ==
     \/ LoopSeesRunning \/ LoopEnds \/ LoopReady \/ LoopReadyReturns \/ LoopReadyThrows
     \/ PullSeesRunning \/ LoopBufferState \/ BufferStateReturns \/ LoopBufferStateThrows
     \/ SendSeesRunning \/ SendSkipped \/ SendLit \/ SendReturns \/ SendThrows \/ SendThrowsReopen
-    \/ OnError \/ OnErrorReturns \/ SendRecovery \/ DropSession
+    \/ OnError \/ OnErrorReturns \/ TakeSeesRunning \/ TakeLeaves \/ TakeSession \/ RecoverySeesRunning \/ RecoverySkipped \/ SendRecovery \/ SendRecoveryReturns
+    \/ DropSession
     \/ TailInTime \/ TailEnds \/ TailLate \/ LateReady \/ LateReadyReturns \/ DarkReady \/ DarkReadyReturns \/ SendDark \/ SendDarkReturns \/ SendDarkThrows
     \/ StopSetsDeadline \/ StopClearsRunning \/ StopAgain
     \/ JoinEnds \/ JoinTimesOut \/ CloseClearsSession

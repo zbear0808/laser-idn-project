@@ -9,7 +9,7 @@
   (println "\n== FV2, DarkTailOfThree (18 steps): the tail's first [] stuck across the cutoff")
   (let [h (r/hold)
         armed (atom false)
-        rec (rd/recording-driver {:result (fn [frame] (when (and @armed (empty? frame)) (r/hold! h)) nil)})
+        rec (rd/recording-driver {:result (fn [frame] (when (and @armed (zero? (count frame))) (r/hold! h)) nil)})
         e (r/engine rec (constantly r/lit-frame) 5)
         t0 (System/nanoTime)]
     (se/start! e)

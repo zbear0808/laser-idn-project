@@ -4,13 +4,9 @@ Stoppers == {"lifecycle", "drain"}
 
 VARIABLES runtime, queuedStop, stopSubmitted, registry,
           running, thread, session,
-          lc, dc, st, stopping,
-          firstWaitEnds, interrupted
+          lc, dc, st, stopping
 
-vars == <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, dc, st, stopping,
-          firstWaitEnds, interrupted>>
-
-drainer == <<firstWaitEnds, interrupted>>
+vars == <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, dc, st, stopping>>
 
 Init ==
     /\ runtime = "open"
@@ -24,8 +20,6 @@ Init ==
     /\ dc = "idle"
     /\ st = [t \in Stoppers |-> "idle"]
     /\ stopping = [t \in Stoppers |-> FALSE]
-    /\ firstWaitEnds \in BOOLEAN
-    /\ interrupted = FALSE
 
 Return(t) ==
     IF t = "lifecycle"
@@ -39,44 +33,29 @@ SubmitStop ==
     /\ ~stopSubmitted
     /\ stopSubmitted' = TRUE
     /\ queuedStop' = TRUE
-    /\ UNCHANGED <<runtime, registry, running, thread, session, lc, dc, st, stopping, drainer>>
+    /\ UNCHANGED <<runtime, registry, running, thread, session, lc, dc, st, stopping>>
 
 SyncSeesOpen ==
     /\ lc = "sync"
     /\ runtime = "open"
     /\ lc' = "register"
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, dc, st, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, dc, st, stopping>>
 
 SyncSeesClosed ==
     /\ lc = "sync"
     /\ runtime = "closed"
     /\ lc' = "next"
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, dc, st, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, dc, st, stopping>>
 
-RegisterEngine ==
+RegisterAndStart ==
     /\ lc = "register"
     /\ IF runtime = "open"
        THEN /\ registry' = TRUE
-            /\ lc' = "start"
-       ELSE /\ lc' = "next"
-            /\ UNCHANGED registry
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, running, thread, session, dc, st, stopping, drainer>>
-
-StartEngine ==
-    /\ lc = "start"
-    /\ running' = TRUE
-    /\ thread' = "alive"
-    /\ lc' = "recheck"
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, session, dc, st, stopping, drainer>>
-
-ClosedRecheck ==
-    /\ lc = "recheck"
-    /\ IF runtime = "closed"
-       THEN /\ lc' = "stopEngines"
-            /\ st' = [st EXCEPT !["lifecycle"] = "find"]
-       ELSE /\ lc' = "next"
-            /\ UNCHANGED st
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, dc, stopping, drainer>>
+            /\ running' = TRUE
+            /\ thread' = "alive"
+       ELSE UNCHANGED <<registry, running, thread>>
+    /\ lc' = "next"
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, session, dc, st, stopping>>
 
 RunNext ==
     /\ lc = "next" \/ (lc = "idle" /\ queuedStop)
@@ -86,20 +65,20 @@ RunNext ==
             /\ st' = [st EXCEPT !["lifecycle"] = "find"]
        ELSE /\ lc' = "idle"
             /\ UNCHANGED <<queuedStop, st>>
-    /\ UNCHANGED <<runtime, stopSubmitted, registry, running, thread, session, dc, stopping, drainer>>
+    /\ UNCHANGED <<runtime, stopSubmitted, registry, running, thread, session, dc, stopping>>
 
 EngineOpens ==
     /\ thread = "alive"
     /\ running
     /\ session = "none"
     /\ session' = "open"
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, lc, dc, st, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, lc, dc, st, stopping>>
 
 EngineEnds ==
     /\ thread = "alive"
     /\ ~running
     /\ thread' = "ended"
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, session, lc, dc, st, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, session, lc, dc, st, stopping>>
 
 StopEnginesFinds(t) ==
     /\ st[t] = "find"
@@ -108,78 +87,73 @@ StopEnginesFinds(t) ==
             /\ UNCHANGED <<lc, dc>>
        ELSE /\ st' = [st EXCEPT ![t] = "idle"]
             /\ Return(t)
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, stopping>>
 
 StopAllCas(t) ==
     /\ st[t] = "cas"
     /\ stopping' = [stopping EXCEPT ![t] = running]
     /\ running' = FALSE
     /\ st' = [st EXCEPT ![t] = IF running THEN "join" ELSE "dissoc"]
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, thread, session, lc, dc, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, thread, session, lc, dc>>
 
 JoinEnds(t) ==
     /\ st[t] = "join"
     /\ thread = "ended"
     /\ st' = [st EXCEPT ![t] = "close"]
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, dc, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, dc, stopping>>
 
 JoinGivesUp(t) ==
     /\ st[t] = "join"
     /\ thread # "ended"
     /\ st' = [st EXCEPT ![t] = "close"]
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, dc, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, dc, stopping>>
 
 CloseClearsSession(t) ==
     /\ st[t] = "close"
     /\ session' = IF session = "open" THEN "closing" ELSE session
     /\ st' = [st EXCEPT ![t] = "closeWait"]
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, lc, dc, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, lc, dc, stopping>>
 
 CloseWaitEnds(t) ==
     /\ st[t] = "closeWait"
     /\ st' = [st EXCEPT ![t] = "dissoc"]
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, dc, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, dc, stopping>>
 
 StopEnginesDissoc(t) ==
     /\ st[t] = "dissoc"
     /\ registry' = (registry /\ ~(stopping[t] \/ ~running))
     /\ st' = [st EXCEPT ![t] = "idle"]
     /\ Return(t)
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, running, thread, session, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, running, thread, session, stopping>>
 
 DrainCloses ==
     /\ dc = "idle"
     /\ runtime' = "closed"
     /\ queuedStop' = FALSE
     /\ dc' = "wait"
-    /\ UNCHANGED <<stopSubmitted, registry, running, thread, session, lc, st, stopping, drainer>>
-
-LifecycleWaits == ~interrupted /\ st["lifecycle"] \in {"join", "closeWait"}
+    /\ UNCHANGED <<stopSubmitted, registry, running, thread, session, lc, st, stopping>>
 
 DrainWaitEnds ==
     /\ dc \in {"wait", "lastWait"}
     /\ lc = "idle"
     /\ dc' = "stop"
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, st, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, st, stopping>>
 
 DrainWaitGivesUp ==
     /\ dc \in {"wait", "lastWait"}
     /\ lc # "idle"
-    /\ (dc = "wait" /\ firstWaitEnds) \/ LifecycleWaits
     /\ dc' = IF dc = "wait" THEN "lastWait" ELSE "stop"
-    /\ interrupted' = TRUE
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, st, stopping,
-                   firstWaitEnds>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, st, stopping>>
 
 DrainStops ==
     /\ dc = "stop"
     /\ dc' = "stopEngines"
     /\ st' = [st EXCEPT !["drain"] = "find"]
-    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, stopping, drainer>>
+    /\ UNCHANGED <<runtime, queuedStop, stopSubmitted, registry, running, thread, session, lc, stopping>>
 
 Next ==
     \/ SubmitStop
-    \/ SyncSeesOpen \/ SyncSeesClosed \/ RegisterEngine \/ StartEngine \/ ClosedRecheck \/ RunNext
+    \/ SyncSeesOpen \/ SyncSeesClosed \/ RegisterAndStart \/ RunNext
     \/ EngineOpens \/ EngineEnds
     \/ \E t \in Stoppers :
           \/ StopEnginesFinds(t) \/ StopAllCas(t) \/ JoinEnds(t) \/ JoinGivesUp(t)

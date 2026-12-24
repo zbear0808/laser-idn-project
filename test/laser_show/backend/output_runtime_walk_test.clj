@@ -1,9 +1,9 @@
 (ns laser-show.backend.output-runtime-walk-test
-  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable, port and depth edits,
-   failing or blocking opens, sends and closes, drain! on an interrupted thread, clock pauses) through
-   the real output runtime, to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
-   rd/violations after each settle, the status every millisecond (inv 9), and that a stop ends a wait
-   for a tick before its deadline (inv 10). OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
+  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable, port and depth edits, failing
+   or blocking opens, sends, :buffer-state calls and closes, slow :on-error calls, drain! on an interrupted
+   thread, clock pauses) through the real output runtime, to recording drivers and fake IDN DACs, checking
+   invariants (inv 1-8) and rd/violations after each settle, the status every millisecond (inv 9), and that
+   a stop ends a wait for a tick before its deadline (inv 10). OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
@@ -84,8 +84,10 @@
     (swap! asks inc)
     (when-let [kind (take-fault! world :c :buffer-throw)]
       (throw (ex-info "test: buffer-state threw" (fault-data kind))))
-    (when-let [ms (take-fault! world :c :buffer-block)]
-      (block! world ms nil))
+    (when-let [{:keys [ms then]} (take-fault! world :c :buffer-block)]
+      (block! world ms nil)
+      (when then
+        (throw (ex-info "test: buffer-state threw after its block" (fault-data then)))))
     (if (take-fault! world :c :buffer-nan)
       (assoc answer :queued-points ##NaN)
       answer)))
@@ -112,7 +114,7 @@
                                          (take-fault! world id :send-throw)))}
                (= :c id) (assoc :fifo {:capacity 4096 :scan-rate 30000}
                                 :buffer-state (c-buffer-state world asks))))
-        {:keys [send-frame! close!]} (:driver rec)
+        {:keys [send-frame! close! on-error]} (:driver rec)
         lit-at (atom {})]
     (assoc rec
            :b-lit-at lit-at
@@ -125,6 +127,10 @@
                                            (when (some b-lit? (frame/->vectors frame))
                                              (swap! lit-at assoc (:session (meta session)) (System/nanoTime)))
                                            result))
+                          :on-error (fn [session e]
+                                      (on-error session e)
+                                      (when-let [ms (take-fault! world id :on-error-slow)]
+                                        (block! world ms nil)))
                           :close! (fn [session]
                                     (close! session)
                                     (when-let [ms (take-fault! world id :close-block)]
@@ -343,13 +349,14 @@
       (< r 61) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
       (< r 68) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])
                     :ignores-close? (.nextBoolean rng)}
-      (< r 74) {:step :block-close :id (rec-id) :ms (ms)}
+      (< r 72) {:step :block-close :id (rec-id) :ms (ms)}
+      (< r 74) {:step :slow-on-error :id (rec-id) :ms (pick [300 1100 1500])}
       (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000]) :interrupt (pick [nil :before :during])}
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
       (< r 88) {:step :clock}
       (< r 92) {:step :color-depth}
       (< r 94) {:step :throw-buffer-state :kind (pick [:plain :reopen :busy])}
-      (< r 96) {:step :block-buffer-state :ms (ms)}
+      (< r 96) {:step :block-buffer-state :ms (ms) :then (pick [nil :plain :reopen])}
       (< r 98) {:step :nan-buffer-state}
       (< r 99) {:step :edit-lead :value (+ 5 (.nextInt rng 246))}
       :else {:step :wait})))
@@ -384,8 +391,9 @@
     :throw-send (swap! (:faults world) assoc [id :send-throw] (fault-data kind))
     :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then :ignores-close?]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
+    :slow-on-error (swap! (:faults world) assoc [id :on-error-slow] ms)
     :throw-buffer-state (swap! (:faults world) assoc [:c :buffer-throw] kind)
-    :block-buffer-state (swap! (:faults world) assoc [:c :buffer-block] ms)
+    :block-buffer-state (swap! (:faults world) assoc [:c :buffer-block] (select-keys s [:ms :then]))
     :nan-buffer-state (swap! (:faults world) assoc [:c :buffer-nan] true)
     :edit-lead (let [settled? #(not (:pending? (output-runtime/status)))
                      before (when (settled?) (:engine (get (output-runtime/registry) :c)))]

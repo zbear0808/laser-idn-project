@@ -13,6 +13,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.idn.host :as idn-host]
             [laser-show.idn.stream :as stream]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects.curves :as curves]
@@ -26,7 +27,8 @@
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
-            [laser-show.state.extractors :as ex]))
+            [laser-show.state.extractors :as ex]
+            [laser-show.status.words :as words]))
 
 (def DEFAULT_PROJECTOR_EFFECTS
   "Default effects for all projectors - color calibration and corner pin.
@@ -290,8 +292,19 @@
       (assoc-in [:projector-ui :active-projector] projector-id)
       (assoc-in [:ui :dialogs :add-projector-manual] {:open? false})))
 
+(defn- refused-host
+  [state host]
+  (idn-host/typed-refusal host (ex/known-interfaces state)))
+
+(defn- add-manual-idn
+  [state projector-id {:keys [name host port]}]
+  (if (refused-host state host)
+    {:state state}
+    (let [projector (make-projector-config {:name (or name host) :host host :port port})]
+      (h/with-checks {:state (added state projector-id projector)} [projector-id] nil))))
+
 (defn- handle-projectors-add-manual
-  [{:keys [name host port driver driver-config state] :as event}]
+  [{:keys [name driver driver-config state] :as event}]
   (let [projector-id (rig/unique-projector-id (:projectors state)
                                               (keyword (str "projector-" (timing/current-time-ms event))))]
     (if (and driver (not= :idn driver))
@@ -309,12 +322,7 @@
                             (or (not (string? name)) (str/blank? name))
                             (assoc :name (driver/default-projector-name (:projectors state) descriptor driver)))]
             {:state (added state projector-id projector)})))
-      (let [proj-name (or name host)
-            projector-config (make-projector-config
-                               {:name proj-name
-                                :host host
-                                :port port})]
-        (h/with-checks {:state (added state projector-id projector-config)} [projector-id] nil)))))
+      (add-manual-idn state projector-id event))))
 
 (def ^:private manual-dialog-path [:ui :dialogs :add-projector-manual])
 
@@ -372,10 +380,10 @@
 (defn- handle-projectors-update-settings
   [{:keys [projector-id updates state]}]
   (let [descriptor (descriptor-of state (rig/driver-id (get-in state [:projectors projector-id])))
+        refused (refused-host state (:host updates))
         updates (cond-> (dissoc updates :driver :driver-config :enabled?)
                   (and (contains? updates :host)
-                       (not (and (string? (:host updates))
-                                 (not (str/blank? (:host updates))))))
+                       (or refused (not (rig/idn-host? (:host updates)))))
                   (dissoc :host)
 
                   (and (contains? updates :port) (not (fields/whole-in-range fields/port (:port updates))))
@@ -393,7 +401,10 @@
                           p)))]
     (if-let [p (get-in state [:projectors projector-id])]
       (let [p' (follow-host (merge p updates))
-            result {:state (assoc-in state [:projectors projector-id] p')}]
+            new-state (assoc-in state [:projectors projector-id] p')
+            result (if refused
+                     (notice/show-notice new-state (words/refused-host-text refused) :warning)
+                     {:state new-state})]
         (if (= (select-keys p [:host :port]) (select-keys p' [:host :port]))
           result
           (h/with-checks result [projector-id] nil)))
@@ -414,17 +425,12 @@
   (for [id (:order (rig/rig-inputs (select-keys state [:projectors :rig])))
         :let [{reach-state :state :as reach} (get-in state [:rig-ui :reach id])]
         :when (and (= batch (:batch reach)) (#{:silent :failed} reach-state))]
-    [(rig/projector-name state id) (:host reach)]))
+    {:laser (rig/projector-name state id) :host (:host reach) :refused (idn-host/reach-refusal reach)}))
 
 (defn- stream-on-notice
   [state batch]
-  (let [silent (silent-at-stream-on state batch)
-        id [:check-notice batch]
-        text (if (= 1 (count silent))
-               (let [[n host] (first silent)]
-                 (str n " (" host ") didn't answer at Stream on. It may not get the show: check its cable, or a firewall."))
-               (str (count silent) " lasers didn't answer at Stream on: " (str/join ", " (map first silent))
-                    ". They may not get the show: check their cables, or a firewall."))]
+  (let [id [:check-notice batch]
+        text (words/stream-on-text (silent-at-stream-on state batch))]
     {:state (assoc-in state [:ui :notice] {:id id :text text :level :warning})
      :dispatch-later {:event {:event/type :ui/clear-notice :id id} :delay-ms notice/notice-ms}}))
 
