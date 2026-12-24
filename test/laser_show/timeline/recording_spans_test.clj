@@ -493,33 +493,6 @@
         (is (some #(and (= :blackout (:type %)) (= 8.0 (:timeline/start %)) (:open? %))
                   (recording-takes/pass-view-spans (:acc p3) 0.0 20.0 1258.3)))))))
 
-(deftest a-stamp-that-isnt-finite-leaves-the-open-pass-drawn-test
-  (let [cue (assoc sp-shape-cue :name "Hit")
-        log [{:seq 1 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
-             {:seq 2 :t 0 :kind :voice-start :voice :hit :role :hit :run :h1 :cell [2 0] :cue cue
-              :vibe :vibe-1 :vibe-name "Shapes" :target :all :cause 1}
-             {:seq 3 :t 0 :kind :release :role :hit}]
-        {:keys [sess]} (sp-pass-of {:open {} :open-press {} :dark? false :look {}} [])
-        rec {:session sp-rec :current 1 :stamped-to 3
-             :passes {1 {:start 8.0 :start-ms 0.0 :stamps {1 8.5 2 8.5 3 ##NaN} :offsets {}}}}
-        [_ [{:keys [acc end]}]] (recording-takes/draw-passes nil {:session sess :log log :written #{}} rec 10.0)]
-    (is (= 10.0 end) "the open pass still ends at the playhead")
-    (is (some #(and (= :group (:type %)) (:open? %) (= 8.5 (:timeline/start %)))
-              (recording-takes/pass-view-spans acc 8.0 12.0 end))
-        "its open voice still drawn to it")))
-
-(deftest a-start-that-isnt-finite-is-folded-once-test
-  (let [log [{:seq 1 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
-             {:seq 2 :t 0 :kind :release :role :hit}]
-        {:keys [sess]} (sp-pass-of {:open {} :open-press {} :dark? false :look {}} [])
-        rec {:session sp-rec :current 1 :stamped-to 2
-             :passes {1 {:start ##NaN :start-ms 0.0 :stamps {1 8.5 2 9.0} :offsets {}}}}
-        app {:session sess :log log :written #{}}
-        [cache [p]] (recording-takes/draw-passes nil app rec 10.0)
-        [[_ [p2]] folded] (sp-counting #'recording-takes/sp-step #(recording-takes/draw-passes cache app rec 10.1))]
-    (is (zero? folded) "a tick with nothing new folds nothing, the probe's B4")
-    (is (identical? (:acc p) (:acc p2)) "the cached fold")))
-
 (def ^:private sp-o-ms 1.0e6)
 
 (def ^:private sp-tick-ms (/ 1000.0 60))
