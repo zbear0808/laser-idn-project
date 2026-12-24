@@ -185,7 +185,7 @@
                       (if (seq (unknown-calibration items))
                         []
                         (frames/concatenate-frames
-                         [content (test-pattern/safety-layer zone brightness)])))))))
+                         [(test-pattern/hold-to-ceiling content) (test-pattern/safety-layer zone brightness)])))))))
 
 (declare show-frame)
 

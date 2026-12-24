@@ -1,7 +1,7 @@
 (ns laser-show.backend.test-pattern-ceiling-test
   "What calibration may do to a laser's light: random chains over the test
-   pattern, sent as the chain drew it, and a show's frames as their chain drew
-   them. CEILING_FUZZ_SEED=<seed> for one seed, CEILING_FUZZ_SEEDS=<n> for 1 to
+   pattern, which stays at or under max-brightness and is else sent as the
+   chain drew it, and a show's frames as their chain drew them. CEILING_FUZZ_SEED=<seed> for one seed, CEILING_FUZZ_SEEDS=<n> for 1 to
    n. A safety test: when it fails, fix the code or stop and report."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -157,14 +157,18 @@
    :brightness (pick rng [0.05 0.2 0.3 0.45 0.5 1.0 (uniform rng 0.05 0.5)])
    :items (random-chain rng)})
 
+(defn- first-failing-case
+  [problem seed]
+  (let [rng (SplittableRandom. (long seed))]
+    (some (fn [trial]
+            (let [{:keys [zone brightness items] :as tried} (random-case rng)]
+              (when (problem zone brightness items) (assoc tried :trial trial))))
+          (range ceiling-trials))))
+
 (defn- check-cases
   [problem]
-  (doseq [seed ceiling-seeds
-          :let [rng (SplittableRandom. (long seed))]
-          trial (range ceiling-trials)
-          :let [{:keys [zone brightness items]} (random-case rng)
-                failure (problem zone brightness items)]]
-    (when failure
+  (doseq [seed ceiling-seeds]
+    (when-let [{:keys [zone brightness items trial]} (first-failing-case problem seed)]
       (let [{:keys [steps failure]} (walk/shrink items #(problem zone brightness %))]
         (is (nil? failure)
             (str "CEILING_FUZZ_SEED=" seed ", trial " trial ", brightness " brightness ", zone " (pr-str zone)
@@ -202,3 +206,42 @@
                                  (safety/apply-safety zone (test-pattern/safety-layer zone 0.3))))
              (points/frame-bits (sent (pattern-snapshot zone [(item 2 effect-id {})] 0.3)))))
       (is (= {} (output-errors/snapshot))))))
+
+(defn- held-point
+  [[x y & rgb]]
+  (into [x y] (map #(min (double %) test-pattern/max-brightness)) rgb))
+
+(defn- lit?
+  [f i]
+  (not (frame/blanked-at? f i)))
+
+(deftest a-calibrated-pattern-is-never-above-the-ceiling-test
+  (let [lifted (volatile! 0)]
+    (check-cases
+     (fn [zone brightness items]
+       (let [{:keys [content] drawn :sent} (pattern-as-the-chain-drew-it zone items brightness)
+             out (sent (pattern-snapshot zone items brightness))
+             lit-from-dark (when (= (frame/n drawn) (frame/n out))
+                             (some #(and (lit? out %) (not (lit? drawn %))) (range (frame/n out))))]
+         (when (above-ceiling? content) (vswap! lifted inc))
+         (cond
+           (above-ceiling? out) {:problem "a channel above the ceiling"}
+           (not= (frame/n drawn) (frame/n out)) {:problem "points added or lost"}
+           lit-from-dark {:problem "a dark point lit"}
+           (not= (points/frame-bits (mapv held-point (frame/->vectors drawn))) (points/frame-bits out))
+           {:problem "not each channel the chain drew, held to the ceiling, where it was"}))))
+    (is (< 20 @lifted) "chains that lift the pattern past the ceiling were tried")))
+
+(deftest a-lifted-pattern-is-held-to-half-power-test
+  (doseq [zone ceiling-zones
+          brightness [0.3 0.5 1.0]
+          :let [out (sent (pattern-snapshot zone [lifting-curves] brightness))]]
+    (testing (str "brightness " brightness " in " (pr-str zone))
+      (is (= 0.5 (reduce max 0.0 (mapcat #(subvec % 2 5) (frame/->vectors out))))))))
+
+(deftest a-colour-that-is-no-finite-number-lights-nothing-test
+  (doseq [v [##Inf ##-Inf ##NaN]
+          :let [items [(item 3 :test-raw-colour {:values [v 0.4 0.4]})]
+                drawn (:sent (pattern-as-the-chain-drew-it nil items 0.3))
+                out (sent (pattern-snapshot nil items 0.3))]]
+    (is (= (points/frame-bits drawn) (points/frame-bits out)) (str v ": its points stay dropped"))))
