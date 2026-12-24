@@ -4,6 +4,7 @@
    reporting them, and the status the card shows."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
@@ -387,7 +388,10 @@
                ["an add-on's that can't be made" [(fx-item 2 :test-fails-to-build {})] "Test: fails to build"]
                ["an add-on's that makes no stage" [(fx-item 2 :test-makes-no-stage {})] "Test: makes no stage"]
                ["an add-on's that throws at a point" [(fx-item 2 :test-fails-at-a-point {})] "Test: fails at a point"]
-               ["two" [(fx-item 2 :test-fails-at-a-point {}) mirror-item pin-of-text] "Test: fails at a point, Corner Pin"]]
+               ["two" [(fx-item 2 :test-fails-at-a-point {}) mirror-item pin-of-text] "Test: fails at a point, Corner Pin"]
+               ["two of one kind" [pin-of-text (assoc pin-of-text :id (java.util.UUID. 23 9))] "Corner Pin"]
+               ["one of two pins the user named" [(assoc (fx-item 2 :corner-pin {}) :name "Left mirror") (assoc pin-of-text :name "Balcony pin")] "Balcony pin"]
+               ["one with a blank name" [(assoc pin-of-text :name " ")] "Corner Pin"]]
               :let [message (str "Its calibration failed at " names ", so it stays dark")]]
         (testing (str label (if pattern? ", the test pattern" ", a show"))
           (output-errors/clear!)
@@ -415,18 +419,22 @@
     (is (= [] (draw-saved! {:p 5} false))))
   (is (= {} (output-errors/snapshot))))
 
+(def ^:private not-a-list
+  "what is saved isn't a list of effects. Remove the laser and add it again, then draw its safety zone again: that goes too")
+
 (deftest a-saved-calibration-of-the-wrong-shape-darkens-the-laser-test
   (doseq [saved [5 false "x" [mirror-item] {:itmes [mirror-item]} {} {:items nil} {:items {}} {:items ""} {:items 5} {:items #{mirror-item}}
                  {:items [mirror-item 5]} {:items [nil]}
+                 {:items [{:type :group :enabled? true :itmes [mirror-item]} mirror-item]}
                  {:items [{:type :group :enabled? true :itmes [mirror-item]}]}
                  {:items [{:type :group :items [{:type :group :items {}}]}]}]]
     (testing (pr-str saved)
       (testing "idle: an error already"
         (output-errors/clear!)
         (state/swap-state! #(-> % (assoc-in [:projectors :p] {}) (assoc-in [:chains :projector-effects] {:p saved})))
-        (is (= {:state :error :error "Its calibration can't be read: what is saved isn't a list of effects"} (card-status :p))))
+        (is (= {:state :error :error (str "Its calibration can't be read: " not-a-list)} (card-status :p))))
       (doseq [pattern? [false true]
-              :let [message "Its calibration failed, so it stays dark: what is saved isn't a list of effects"]]
+              :let [message (str "Its calibration failed, so it stays dark: " not-a-list)]]
         (testing (if pattern? "the test pattern" "a show")
           (output-errors/clear!)
           (is (= [] (draw-saved! {:p saved} pattern?)))
@@ -448,9 +456,11 @@
   (try
     (doseq [pattern? [false true]]
       (output-errors/clear!)
-      (is (= [] (draw-saved! {:p {:items [(fx-item 2 :test-throws-once {})]}} pattern?)))
-      (is (= {:state :error :error "Its calibration failed, so it stays dark"} (card-status :p))
-          "an error, though the effect worked when it was run again alone"))
+      (log-test/with-log
+        (is (= [] (draw-saved! {:p {:items [(fx-item 2 :test-throws-once {})]}} pattern?)))
+        (is (= ["test: once"] (keep #(some-> (:throwable %) ex-cause ex-message) (log-test/the-log))) "the log has the throw and its stack"))
+      (is (= {:state :error :error "Its calibration failed, so it stays dark: test: once"} (card-status :p))
+          "an error that says why, though the effect worked when it was run again alone"))
     (finally
       (swap! effects/!effect-registry dissoc :test-throws-once))))
 

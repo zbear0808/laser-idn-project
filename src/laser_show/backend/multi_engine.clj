@@ -20,6 +20,7 @@
             [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
+            [laser-show.common.text :as phrases]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
@@ -85,7 +86,9 @@
     (let [items (when (map? calibration) (:items calibration))]
       (if (chain-of-maps? items)
         items
-        (throw (ex-info "what is saved isn't a list of effects" {}))))))
+        (throw (ex-info (str "what is saved isn't a list of effects. Remove the laser and add it again,"
+                             " then draw its safety zone again: that goes too")
+                        {}))))))
 
 (defn- calibration-error
   [calibration]
@@ -108,59 +111,69 @@
       chain-error (assoc [:projector-effects id] {:message chain-error}))))
 
 (defn- effect-name
-  [effect-id]
-  (:name (effects/get-effect effect-id) (name effect-id)))
+  [{:keys [effect-id] :as item}]
+  (or (phrases/own-name item) (:name (effects/get-effect effect-id)) (name effect-id)))
 
-(def ^:private chain-failed
-  (Object.))
+(deftype ^:private ChainFailed [why unknown?])
 
-(defn- report-chain-failed!
-  [projector-id items]
-  (let [chain (chains/flatten-chain items)
-        errors (output-errors/failures)
-        unknown (unknown-in chain)
-        failed (filterv #(contains? errors (effects/effect-error-key %)) chain)]
-    (when (or (empty? unknown) (seq errors))
-      (output-errors/report! [:projector-effects projector-id]
-                             (cond
-                               (seq unknown) (unknown-calibration-message unknown)
-                               (seq failed) (str "Its calibration failed at "
-                                                 (str/join ", " (distinct (map (comp effect-name :effect-id) failed)))
-                                                 ", so it stays dark")
-                               :else "Its calibration failed, so it stays dark")))))
+(defn- chain-failed?
+  [out]
+  (instance? ChainFailed out))
+
+(defn- chain-threw
+  [e]
+  (ChainFailed. (ex-info (str "Its calibration failed, so it stays dark: " (output-errors/message e)) {} e)
+                false))
+
+(defn- chain-failed
+  [{:keys [instances failed error]}]
+  (let [unknown (unknown-in instances)]
+    (cond
+      (seq unknown) (ChainFailed. (unknown-calibration-message unknown) true)
+      (seq failed) (ChainFailed. (str "Its calibration failed at "
+                                      (str/join ", " (distinct (map effect-name failed)))
+                                      ", so it stays dark")
+                                 false)
+      :else (chain-threw error))))
 
 (defn- run-chain
-  [frame projector-id calibration timing-ctx]
+  [frame calibration timing-ctx]
   (try
     (let [items (chain-of calibration)]
       (if (seq items)
-        (let [{:keys [out clean?]} (effects/chain-run frame {:effects items} timing-ctx)]
+        (let [{:keys [out clean?] :as run} (effects/chain-run frame {:effects items} timing-ctx)]
           (if clean?
             (doto out frame/n)
-            (do (report-chain-failed! projector-id items)
-                chain-failed)))
+            (chain-failed run)))
         frame))
     (catch Throwable e
-      (output-errors/report! [:projector-effects projector-id]
-                             (ex-info (str "Its calibration failed, so it stays dark: " (output-errors/message e))
-                                      {} e))
-      chain-failed)))
+      (chain-threw e))))
+
+(defn- report-chain-failed!
+  [projector-id ^ChainFailed failed]
+  (when (or (not (.-unknown? failed)) (seq (output-errors/failures)))
+    (output-errors/report! [:projector-effects projector-id] (.-why failed))))
 
 (defn- calibrate
   [frame projector-id calibration timing-ctx]
-  (let [out (run-chain frame projector-id calibration timing-ctx)]
-    (when-not (identical? chain-failed out)
+  (let [out (run-chain frame calibration timing-ctx)]
+    (if (chain-failed? out)
+      (report-chain-failed! projector-id out)
       (output-errors/ok! [:projector-effects projector-id]))
     out))
 
 (defn- apply-projector-effects
   [frame projector-id calibration timing-ctx]
   (let [out (calibrate frame projector-id calibration timing-ctx)]
-    (if (identical? chain-failed out) [] out)))
+    (if (chain-failed? out) [] out)))
 
 (defn- calibration-of
   [inputs projector-id]
   (get-in inputs [:projector-effects projector-id]))
+
+(defn- composed-frame
+  [snapshot projector-id]
+  (some-> (get (:composed snapshot) projector-id) deref))
 
 (defn- stalled
   [snapshot now-ns now-wall-ms]
@@ -205,7 +218,7 @@
                   (fn [zone]
                     (let [content (calibrate (test-pattern/content-layer brightness) projector-id
                                              (calibration-of inputs projector-id) (:projector-ctx snapshot))]
-                      (if (identical? chain-failed content)
+                      (if (chain-failed? content)
                         []
                         (frames/concatenate-frames
                          [(test-pattern/hold-to-ceiling content) (test-pattern/safety-layer zone brightness)])))))))
@@ -257,8 +270,8 @@
   [inputs projector-id snapshot request]
   (let [routing (:routing snapshot)
         {guarded :frame record :fit :keys [regions no-room?]}
-        (if-some [composed (:composed snapshot)]
-          (some-> (get composed projector-id) deref)
+        (if (some? (:composed snapshot))
+          (composed-frame snapshot projector-id)
           (frame-service/laser-frame (:cues snapshot) routing projector-id))
         log-count (swap! routing-log-counter inc)]
     (when (and (dev-config/idn-stream-logging?)

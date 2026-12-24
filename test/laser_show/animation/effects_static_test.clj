@@ -9,7 +9,8 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel-run :as kr]
-            [laser-show.backend.output-errors :as output-errors]))
+            [laser-show.backend.output-errors :as output-errors])
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (use-fixtures :each (fn [f] (output-errors/clear!) (f) (output-errors/clear!)))
 
@@ -80,10 +81,26 @@
     (with-redefs [kr/run-kernels (fn [& _] (throw (ex-info "boom" {})))]
       (let [run (effects/chain-run frame {:effects [(fx 9 :rotation {:angle 90.0})]} ctx)]
         (is (identical? frame (:out run)))
-        (is (false? (:clean? run))))))
+        (is (false? (:clean? run)))
+        (is (= [:rotation] (map :effect-id (:failed run))) "the one that threw again alone")
+        (is (nil? (:error run))))))
+  (testing "a throw that none repeats when run alone: that throw"
+    (let [thrown (ex-info "once" {})
+          left (atom 1)]
+      (effects/register-effect! {:id :test-static-throws-once :name "Test: throws once" :category :shape :parameters [] :touches :xy
+                                 :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                                               (run [_ _a _base _idx] (when (= 1 (first (swap-vals! left dec))) (throw thrown)))))})
+      (try
+        (let [run (effects/chain-run frame {:effects [scale (fx 11 :test-static-throws-once {})]} ctx)]
+          (is (false? (:clean? run)))
+          (is (= [] (:failed run)))
+          (is (identical? thrown (:error run))))
+        (finally (swap! effects/!effect-registry dissoc :test-static-throws-once)))))
   (testing "a factory that throws: skipped, not clean"
     (with-redefs [effects/clamp-after? (fn [_] (throw (ex-info "boom" {})))]
-      (is (false? (:clean? (effects/chain-run frame {:effects [scale]} ctx))))))
+      (let [run (effects/chain-run frame {:effects [scale colour]} ctx)]
+        (is (false? (:clean? run)))
+        (is (= [scale] (:failed run))))))
   (testing "a deferred XY clamp: called, and said"
     (let [called (atom 0)
           run (effects/chain-run (frame/from-vectors [[0.9 0.0 1.0 1.0 1.0]]) {:effects [(assoc (fx 10 :scale {:x-scale 2.0}) :clamp-after? false)]}
