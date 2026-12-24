@@ -73,7 +73,7 @@
        :text "Follow MIDI Clock"
        :setting :clock-follow?
        :value (:clock-follow? switches)
-       :tooltip "Set the BPM from a connected input's MIDI Clock. Turns Link sync off; while it is on the BPM field and tap do nothing."}
+       :tooltip "Set the BPM from a connected input's MIDI Clock and keep the beat on it. Joining mid-song, tap the beat first: with no Start heard, the app keeps the beat it has. Turns Link sync off; while it is on the BPM field and tap do nothing."}
       {:fx/type switch
        :id "midi-clock-transport-checkbox"
        :text "MIDI Clock transport (Start, Continue, Stop)"

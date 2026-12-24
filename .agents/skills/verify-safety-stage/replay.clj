@@ -30,18 +30,24 @@
     [{:id #uuid "00000000-0000-0000-0000-0000000000c5" :effect-id :rgb-curves :enabled? true
       :params {:r-curve-points lift :g-curve-points lift :b-curve-points lift}}]))
 
-(defn snapshot [{:keys [zone items calibrating playing? brightness nothing?] :or {brightness 0.3}}]
+(def pin-of-text
+  [{:id #uuid "00000000-0000-0000-0000-0000000000c6" :effect-id :corner-pin :enabled? true :params {:tl-x "-0.9"}}])
+
+(defn saved-calibration [{:keys [items saved]}]
+  (if saved saved {:items (vec items)}))
+
+(defn snapshot [{:keys [zone calibrating playing? brightness nothing?] :or {brightness 0.3} :as inputs}]
   {:engine-inputs {:projectors {:p {:safety zone}}
-                   :projector-effects {:p {:items items}}
+                   :projector-effects {:p (saved-calibration inputs)}
                    :calibrating calibrating
                    :brightness brightness
                    :wall-ms 0}
    :playing? playing?
    :composed {:p (delay (when-not nothing? {:frame show-frame :fit {:points-in 3 :points 3 :scan-rate 30000}}))}})
 
-(defn app-state [{:keys [zone items]}]
+(defn app-state [{:keys [zone] :as inputs}]
   {:projectors {:p {:safety zone}}
-   :chains {:projector-effects {:p {:items items}}}})
+   :chains {:projector-effects {:p (saved-calibration inputs)}}})
 
 (defn status [inputs]
   (select-keys (rt/projector-status {:stats {:frames-sent 1 :draw-fps 60.0} :running? true :thread :alive}
@@ -106,5 +112,21 @@
 (println "FS7, PatternWithinCeiling: the test pattern at half power through a curve that lifts it")
 (oe/clear!)
 (send! "PatternThroughSafety, SendSanitized" {:zone nil :items lifting-chain :calibrating :p :brightness 0.5})
+
+(println "FS8, DarkWhenOneEffectFails: a Corner Pin whose corner is text")
+(oe/clear!)
+(send! "ShowThroughSafety, SendSanitized" {:zone nil :items pin-of-text :playing? true})
+(oe/clear!)
+(send! "PatternThroughSafety, SendSanitized" {:zone nil :items pin-of-text :calibrating :p})
+(send! "EditChain to throwsOff, ShowThroughSafety" {:zone nil :items [(assoc (first pin-of-text) :enabled? false)] :playing? true})
+
+(println "FS9, DarkWhenCalibrationMisshapen: a saved calibration that isn't {:items [...]}")
+(doseq [saved [5 pin-of-text {:itmes pin-of-text} {:items [{:type :group :enabled? true :itmes pin-of-text}]}]]
+  (oe/clear!)
+  (send! (str "NoFrame, " (subs (pr-str saved) 0 (min 24 (count (pr-str saved))))) {:zone nil :saved saved :playing? false})
+  (send! "ShowThroughSafety, SendSanitized" {:zone nil :saved saved :playing? true})
+  (oe/clear!)
+  (send! "PatternThroughSafety, SendSanitized" {:zone nil :saved saved :calibrating :p}))
+(send! "EditChain to none, ShowThroughSafety" {:zone nil :items [] :playing? true})
 
 (System/exit 0)

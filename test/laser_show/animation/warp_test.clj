@@ -194,3 +194,36 @@
             io (double-array [x y])]
         (warp/apply-homography! c (warp/solve-homography! c (double-array 8)) io)
         (is (points/numbers-within? 1e-12 (pg-bilinear corners x y) (vec io)))))))
+
+(defn- mesh-as-before
+  [{:keys [cols rows points]} x y]
+  (let [fx (* (/ (+ x 1.0) 2.0) (double (dec cols)))
+        fy (* (/ (+ y 1.0) 2.0) (double (dec rows)))
+        i (max 0 (min (long (Math/floor fx)) (- cols 2)))
+        j (max 0 (min (long (Math/floor fy)) (- rows 2)))
+        s (- fx i) t (- fy j)
+        at (fn [axis di dj] (double (nth (nth points (+ i di (* cols (+ j dj)))) axis)))]
+    (mapv (fn [axis] (+ (* (- 1.0 s) (- 1.0 t) (at axis 0 0)) (* s (- 1.0 t) (at axis 1 0))
+                        (* (- 1.0 s) t (at axis 0 1)) (* s t (at axis 1 1))))
+          [0 1])))
+
+(deftest a-finite-point-goes-through-a-mesh-as-it-did-test
+  (let [rng (java.util.SplittableRandom. 20261223)
+        near (fn [r] (* r (- (* 2.0 (.nextDouble rng)) 1.0)))
+        edges [-1.0 1.0 0.0 -0.0 (Math/nextUp 1.0) (Math/nextDown -1.0) 1e6 -1e6 1e15]]
+    (dotimes [_ 40]
+      (let [cols (+ 2 (.nextInt rng 8)) rows (+ 2 (.nextInt rng 8))
+            mesh (update (warp/identity-mesh cols rows) :points (partial mapv (fn [[x y]] [(+ x (near 0.2)) (+ y (near 0.2))])))]
+        (doseq [[x y] (concat (repeatedly 50 #(vector (near 1.5) (near 1.5))) (for [x edges y edges] [x y]))]
+          (is (= (points/frame-bits [(into (mesh-as-before mesh x y) [0.0 0.0 0.0])])
+                 (points/frame-bits [(into (warp/mesh-xy mesh x y) [0.0 0.0 0.0])]))
+              (pr-str cols rows x y)))))))
+
+(deftest a-point-past-every-cell-moves-without-a-throw-test
+  (doseq [v [##Inf ##-Inf ##NaN]]
+    (is (not-every? #(Double/isFinite %) (warp/mesh-xy pg-moved-centre v 0.0)) (str v ": still no number"))
+    (is (not-every? #(Double/isFinite %) (warp/mesh-xy pg-moved-centre 0.0 v))))
+  (is (= 2 (count (warp/mesh-xy pg-moved-centre 1e300 0.0))))
+  (testing "a line to a point too far to count gets the most points a line can"
+    (is (= 65 (count (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [1e300 0.0 1.0 1.0 1.0]]))))
+    (is (= 65 (count (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [1000.0 0.0 1.0 1.0 1.0]]))))))

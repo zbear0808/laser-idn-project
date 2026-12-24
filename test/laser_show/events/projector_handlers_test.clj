@@ -308,61 +308,22 @@
                                  (keys expected)))
         why)))
 
-(deftest hosts-of-one-unit-are-stored-as-typed-test
-  (doseq [host ["10.0.0.5" "127.0.0.1" "localhost" "truss.local" "::1" "fe80::1" "192.168.7.255"]]
-    (let [edited (projector-handlers/handle {:event/type :projectors/update-settings :projector-id test-projector-id
-                                             :updates {:host host} :state state-with-projector})
-          added (projector-handlers/handle {:event/type :projectors/add-manual :name "Manual" :host host :state sample-state})]
-      (is (= host (get-in edited [:state :projectors test-projector-id :host])))
-      (is (= [host] (map :host (vals (get-in added [:state :projectors])))))
-      (is (= [nil nil] (map #(get-in % [:state :ui :notice]) [edited added])) host))))
-
 (def ^:private wired-network
   {:name "en0" :up? true :loopback? false :broadcasts ["10.0.0.255"] :networks [{:address "10.0.0.176" :prefix 24}]})
 
-(def ^:private refused-hosts
-  [["255.255.255.255" "255.255.255.255 is a broadcast address: more than one laser can take what is sent there. Enter the laser's own address."]
-   [" 10.0.0.255 " "10.0.0.255 is a broadcast address: more than one laser can take what is sent there. Enter the laser's own address."]
-   ["239.255.0.1" "239.255.0.1 is a multicast address: more than one laser can take what is sent there. Enter the laser's own address."]])
-
-(deftest a-typed-host-more-than-one-laser-takes-is-refused-test
-  (doseq [[host text] refused-hosts]
-    (testing (str host " in a laser's settings: the old host stays, the other updates apply, and nothing is asked")
-      (let [state (assoc-in state-with-projector [:rig-ui :last-scan] {:at-ms 1 :networks [wired-network]})
-            result (projector-handlers/handle {:event/type :projectors/update-settings :projector-id test-projector-id
-                                               :updates {:host host :name "Renamed"} :state state})
-            {:keys [id] :as notice} (get-in result [:state :ui :notice])]
-        (is (= {:host "192.168.1.100" :name "Renamed"}
-               (select-keys (get-in result [:state :projectors test-projector-id]) [:host :name])))
-        (is (= {:text text :level :warning} (dissoc notice :id)))
-        (is (= {:event {:event/type :ui/clear-notice :id id} :delay-ms 6000} (:dispatch-later result)))
-        (is (not (contains? result :projectors/check)))))
-    (testing (str host " in Add Manual: nothing is added and the form, which says why, stays open as typed")
-      (let [form {:open? true :host host :port "7255"}
-            state (-> sample-state
-                      (assoc-in [:rig-ui :last-scan] {:at-ms 1 :networks [wired-network]})
-                      (assoc-in [:ui :dialogs :add-projector-manual] form))]
-        (doseq [event [{:event/type :projectors/submit-manual-form}
-                       {:event/type :projectors/add-manual :name "All" :host host :port 7255}]
-                :let [result (projector-handlers/handle (assoc event :state state))]]
-          (is (= (:projectors sample-state) (get-in result [:state :projectors])))
-          (is (= form (get-in result [:state :ui :dialogs :add-projector-manual])))
-          (is (nil? (get-in result [:state :ui :notice])))
-          (is (not (contains? result :projectors/check))))))))
-
-(deftest a-directed-broadcast-is-known-from-the-newest-interface-list-test
-  (let [wide (assoc wired-network :networks [{:address "10.0.0.176" :prefix 16}] :broadcasts ["10.0.255.255"])
-        host-after (fn [rig-ui]
-                     (get-in (projector-handlers/handle {:event/type :projectors/update-settings :projector-id test-projector-id
-                                                         :updates {:host "10.0.0.255"} :state (assoc state-with-projector :rig-ui rig-ui)})
-                             [:state :projectors test-projector-id :host]))]
-    (is (= "10.0.0.255" (host-after {})) "no list read yet: stored, and the driver's open refuses it")
-    (is (= "192.168.1.100" (host-after {:reach {:b {:at-ms 5 :networks [wired-network]}}})) "an address check read one")
-    (is (= "10.0.0.255" (host-after {:last-scan {:at-ms 9 :networks [wide]} :reach {:b {:at-ms 5 :networks [wired-network]}}})))
-    (is (= "192.168.1.100" (host-after {:last-scan {:at-ms 5 :networks [wide]} :reach {:b {:at-ms 9 :networks [wired-network]}}})))
-    (is (= "192.168.1.100" (host-after {:last-scan {:at-ms 9 :failed? true} :reach {:b {:at-ms 5 :networks [wired-network]}
-                                                                                    :c {:state :checking}}}))
-        "a failed scan and a check under way carry none")))
+(deftest hosts-are-stored-as-typed-test
+  (doseq [host ["10.0.0.5" "127.0.0.1" "localhost" "truss.local" "::1" "fe80::1" "192.168.7.255"
+                "255.255.255.255" "10.0.0.255" "239.255.0.1" "ff02::1"]]
+    (let [on-lan #(assoc-in % [:rig-ui :last-scan] {:at-ms 1 :networks [wired-network]})
+          edited (projector-handlers/handle {:event/type :projectors/update-settings :projector-id test-projector-id
+                                             :updates {:host host :port 7255} :state (on-lan state-with-projector)})
+          added (projector-handlers/handle {:event/type :projectors/submit-manual-form
+                                            :state (assoc-in (on-lan sample-state) [:ui :dialogs :add-projector-manual]
+                                                             {:open? true :host host :port "7255"})})]
+      (is (= host (get-in edited [:state :projectors test-projector-id :host])))
+      (is (= [host] (map :host (vals (get-in added [:state :projectors])))))
+      (is (= [nil nil] (map #(get-in % [:state :ui :notice]) [edited added])) host)
+      (is (= [[host] [host]] (map #(map :host (:projectors/check %)) [edited added])) "and its address is checked"))))
 
 (deftest a-scanned-broadcast-host-is-kept-off-as-it-came-test
   (let [result (projector-handlers/handle {:event/type :projectors/scan-complete :state sample-state
@@ -527,6 +488,40 @@
                                          :devices [(scanned "10.0.0.57" unit-l 1)]})
                         [:project :dirty?]))
         "a scan never makes a saved show unsaved")))
+
+(deftest scan-leaves-a-broadcast-host-test
+  (let [id :projector-10-0-0-5-1
+        pipeline #(:state (events/handle-event-pipeline (assoc %2 :state %1)))
+        typed (fn [state host] (pipeline state {:event/type :projectors/update-settings :projector-id id :updates {:host host}}))
+        scan-of (fn [state networks & devices]
+                  (pipeline state {:event/type :projectors/scan-complete :devices (vec devices) :networks networks}))
+        host #(get-in % [:projectors id :host])
+        lan [wired-network]
+        home (scanned "10.0.0.5" unit-l 1)
+        away (scanned "10.0.0.57" unit-l 1)]
+    (testing "a host the operator set to a broadcast address stays, and nothing says the laser moved"
+      (doseq [address ["10.0.0.255" "255.255.255.255" "239.0.0.1"]
+              :let [after (scan-of (typed placed-rig address) lan home)]]
+        (is (= (assoc (get-in placed-rig [:projectors id]) :host address) (get-in after [:projectors id])))
+        (is (= (set (keys (:projectors placed-rig))) (set (keys (:projectors after)))) "no second card")
+        (is (nil? (get-in after [:ui :notice])))
+        (is (= 0 (get-in after [:rig-ui :last-scan :moved])))))
+    (testing "a scan that couldn't read the interfaces goes by the list read before it"
+      (is (= "10.0.0.255" (host (scan-of (typed (scan-of placed-rig lan home) "10.0.0.255") [] home)))))
+    (testing "a name its address check found to be one"
+      (let [checked (assoc-in (typed placed-rig "all.example") [:rig-ui :reach id]
+                              {:state :silent :host "all.example" :address "10.0.0.255"})]
+        (is (= "all.example" (host (scan-of checked lan home))))))
+    (testing "any other host that isn't the unit's moves, one of a network this computer isn't on too"
+      (is (= ["10.0.0.5" "10.0.0.5"] (map #(host (scan-of (typed placed-rig %) lan home)) ["10.0.0.9" "192.168.7.255"]))))
+    (testing "the unit has a new address: Undo of the typed host goes there, and Redo back to the broadcast"
+      (let [undone (pipeline (scan-of (typed placed-rig "10.0.0.255") lan away) {:event/type :edit/undo})]
+        (is (= "10.0.0.57" (host undone)))
+        (is (= "10.0.0.255" (host (pipeline undone {:event/type :edit/redo})))))
+      (let [undone (pipeline (typed placed-rig "10.0.0.255") {:event/type :edit/undo})
+            moved (scan-of undone lan away)]
+        (is (= "10.0.0.57" (host moved)))
+        (is (= "10.0.0.255" (host (pipeline moved {:event/type :edit/redo}))))))))
 
 (deftest scan-gives-a-new-unit-a-free-id-test
   (let [moved-away (assoc-in placed-rig [:projectors :projector-10-0-0-5-1 :host] "10.0.0.57")
@@ -2092,25 +2087,25 @@
                       [:state :ui :notice]))
         "nor once Stream is off again")))
 
-(deftest stream-on-notice-says-a-refused-host-is-dark-test
+(deftest stream-on-notice-leaves-out-a-host-no-unit-answers-from-test
   (let [s0 (-> sample-state (fl-with-idn :a "10.0.0.255") (fl-with-idn :b "239.0.0.1") (fl-with-idn :c "10.0.0.6")
                (assoc-in [:projectors :a :name] "Truss") (assoc-in [:projectors :b :name] "Balcony")
                (assoc-in [:projectors :c :name] "Rear")
                (fl-checking :a :ca :batch1) (fl-checking :b :cb :batch1) (fl-checking :c :cc :batch1)
                (assoc-in [:backend :streaming :running?] true))
-        silent (fn [state [id check-id address]]
+        result (fn [state [id check-id reach]]
                  (:state (fl-handle {:event/type :projectors/check-result :projector-id id :check-id check-id
-                                     :reach {:state :silent :address address} :networks [wired-network] :state state})))
-        said (fn [& results] (get-in (reduce silent s0 results) [:ui :notice :text]))
-        a [:a :ca "10.0.0.255"]
-        b [:b :cb "239.0.0.1"]
-        c [:c :cc "10.0.0.6"]
-        a-dark "Truss is dark: 10.0.0.255 is a broadcast address, not one laser's. Set its own address on its card."
+                                     :reach reach :networks [wired-network] :state state})))
+        said (fn [& results] (get-in (reduce result s0 results) [:ui :notice :text]))
+        a [:a :ca {:state :silent :address "10.0.0.255"}]
+        b [:b :cb {:state :silent :address "239.0.0.1"}]
+        c [:c :cc {:state :silent :address "10.0.0.6"}]
         c-silent "Rear (10.0.0.5) didn't answer at Stream on. It may not get the show: check its cable, or a firewall."]
-    (is (= a-dark (said a)))
-    (is (= "2 lasers are dark: Truss, Balcony. Their hosts are broadcast or multicast addresses. Set each one's own address on its card."
-           (said a b)))
-    (is (= (str a-dark " " c-silent) (said a c) (said c a)) "each laser once, whichever result came first")))
+    (is (nil? (said a b)))
+    (is (= c-silent (said a c) (said c a)))
+    (is (= "Truss (10.0.0.5) didn't answer at Stream on. It may not get the show: check its cable, or a firewall."
+           (said [:a :ca {:state :failed :address "10.0.0.255" :error "No route to host"}]))
+        "a check that failed is still named")))
 
 (def ^:private first-light-state
   (-> base-state

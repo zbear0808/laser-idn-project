@@ -30,7 +30,7 @@
                 (fn [id] {:text (if id (text id) "")}))))
 
 (defn- idn-cells
-  [row host-value host-error port-value]
+  [row host-value host-warning port-value]
   (cond->
    [(driver-fields/label-cell row "Host:")
     {:fx/type :text-field
@@ -60,16 +60,16 @@
      :on-text-changed {:event/type :ui/update-dialog-data
                        :dialog-id :add-projector-manual
                        :updates {:port :fx/event}}}]
-    host-error
+    host-warning
     (conj {:fx/type :label
-           :id "add-projector-host-error"
-           :fx/key :idn-host-error
+           :id "add-projector-host-warning"
+           :fx/key :idn-host-warning
            :grid-pane/row (inc row)
            :grid-pane/column 1
-           :text host-error
+           :text host-warning
            :wrap-text true
            :max-width 280
-           :style-class ["label-error"]})))
+           :style-class ["label-warning"]})))
 
 (defn- shown-values
   [fields inputs]
@@ -81,7 +81,7 @@
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :add-projector-manual)
         types (fx/sub-ctx context projector-subs/add-manual-types)
-        {:keys [driver fields inputs errors host-error can-add? default-name]} (fx/sub-ctx context projector-subs/add-manual-form)
+        {:keys [driver fields inputs errors host-warning can-add? default-name]} (fx/sub-ctx context projector-subs/add-manual-form)
         idn? (= :idn driver)
         name-value (or (:name dialog-data) "")
         host-value (or (:host dialog-data) "")
@@ -119,7 +119,7 @@
                                                    :dialog-id :add-projector-manual
                                                    :updates {:name :fx/event}}}]
                                (into (if idn?
-                                       (idn-cells 4 host-value host-error port-value)
+                                       (idn-cells 4 host-value host-warning port-value)
                                        (driver-fields/grid-cells
                                         {:start-row 4
                                          :key driver
