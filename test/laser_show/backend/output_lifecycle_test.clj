@@ -23,6 +23,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps-receiver :as rx]
             [laser-show.output.recording-driver :as rd]
@@ -31,7 +32,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
             [laser-show.views.components.load-warning :as load-warning])
-  (:import [java.net UnknownHostException URL URLClassLoader]))
+  (:import [java.net DatagramPacket InetAddress UnknownHostException URL URLClassLoader]))
 
 (def ^:dynamic *dac* nil)
 (def ^:dynamic *started* nil)
@@ -334,6 +335,29 @@
         (dispatch! {:event/type :idn/stop-multi-streaming})
         (is (dac/wait-for! #(nil? (status)) 3000)
             "once the registry is empty the status says stopped")))))
+
+(deftest a-broadcast-host-in-the-rig-is-dark-and-says-why-test
+  (testing "a rig that came with one, as a file or a paste brings it: that laser sends nothing and says why, the
+            other streams, and a host of its own puts it right"
+    (init-with-projectors! {:a (projector 1 true) :b (assoc (projector 2 true) :host "255.255.255.255")})
+    (let [streamed-to (atom #{})
+          send! hello/send-packet-to
+          status #(get-in (output-runtime/status) [:projectors %])]
+      (with-redefs [hello/send-packet-to (fn [socket ^DatagramPacket packet ^InetAddress address port]
+                                           (when (<= 0x40 (aget (.getData packet) 0))
+                                             (swap! streamed-to conj (.getHostAddress address)))
+                                           (when (.isLoopbackAddress address)
+                                             (send! socket packet address port)))]
+        (dispatch! {:event/type :idn/start-multi-streaming})
+        (is (dac/wait-for! #(and (= :streaming (:state (status :a))) (= :error (:state (status :b)))) 3000)
+            (pr-str (output-runtime/status)))
+        (is (= {:state :error :error "Won't send to 255.255.255.255: a broadcast address"} (status :b)))
+        (is (= #{1} (set (map :channel-id (dac/frames *dac*)))))
+        (dispatch! {:event/type :projectors/update-settings :projector-id :b :updates {:host "127.0.0.1"}})
+        (is (dac/wait-for! #(= :streaming (:state (status :b))) 3000) (pr-str (status :b)))
+        (is (stop-streaming!))
+        (is (= #{"127.0.0.1"} @streamed-to)
+            "Stream on's address check asks it as a scan does, and no more")))))
 
 (deftest status-is-published-only-when-it-changes-test
   (testing "publish-status! sends :output/status only when the status differs from what app state holds"
@@ -1087,3 +1111,73 @@
               (is (every? true? (map <= slots after)) (str "opens at " (vec after) " ms"))
               (is (< (first after) output-runtime/OPEN_STAGGER_MS) "the first opens at once")))
           (is (stop-streaming!)))))))
+
+(defn- raced-start-wait!
+  [gate]
+  (loop [interrupted? false]
+    (if (= ::interrupted (try (deref gate 10000 nil) (catch InterruptedException _ ::interrupted)))
+      (recur true)
+      (when interrupted? (.interrupt (Thread/currentThread))))))
+
+(defn- drain-racing-a-start
+  [variant]
+  (output-runtime/open!)
+  (let [rec (rd/recording-driver {:id :test/raced-start})
+        start! se/start!
+        stop-all! se/stop-all!
+        engines (atom [])
+        entered (promise)
+        go (promise)
+        started (promise)
+        after-start (promise)
+        drain-stopped (promise)
+        after-stop (promise)
+        returned (promise)
+        inside? (= variant :start-returns-inside-the-drain)]
+    (with-redefs [se/CLOSE_MS 50]
+      (with-driver rec
+        (fn []
+          (init-with-projectors! {:rt (driver-projector :test/raced-start {})})
+          (with-redefs [se/start! (fn [e open-after-ms]
+                                    (swap! engines conj e)
+                                    (deliver entered true)
+                                    (raced-start-wait! go)
+                                    (let [x (start! e open-after-ms)]
+                                      (deliver started true)
+                                      (when inside? (raced-start-wait! after-start))
+                                      x))
+                        se/stop-all! (fn [es]
+                                       (let [x (stop-all! es)]
+                                         (when (= "drainer" (.getName (Thread/currentThread)))
+                                           (deliver drain-stopped true)
+                                           (when inside? (raced-start-wait! after-stop)))
+                                         x))]
+            (dispatch! {:event/type :idn/start-multi-streaming})
+            (is (deref entered 3000 false) "the sync is in se/start!")
+            (doto (Thread. ^Runnable #(do (output-runtime/drain! 0)
+                                          (deliver returned (mapv se/running? @engines)))
+                           "drainer")
+              (.setDaemon true)
+              (.start))
+            (if inside?
+              (do (deref drain-stopped 300 nil)
+                  (deliver go true)
+                  (is (deref started 3000 false))
+                  (deliver after-stop true)
+                  (deref returned 300 nil)
+                  (deliver after-start true))
+              (do (deref returned 300 nil)
+                  (deliver go true)
+                  (is (deref started 3000 false))))
+            (is (= [false] (deref returned 3000 ::drain-never-returned))
+                "when drain! returns, nothing runs")
+            (is (= [false] (mapv se/running? @engines)) "nor once the start it raced has returned")
+            (is (empty? (output-runtime/registry)))
+            (is (= [] (rd/violations rec)))
+            (run! test-engines/stop! @engines)))))))
+
+(deftest drain-stops-an-engine-it-raced-to-start-test
+  (testing "drain! 0 while the sync is held in se/start!, which returns before drain!'s stop-all! does"
+    (drain-racing-a-start :start-returns-inside-the-drain))
+  (testing "the same, with se/start! returning only after drain! would have returned"
+    (drain-racing-a-start :start-returns-after-the-drain)))

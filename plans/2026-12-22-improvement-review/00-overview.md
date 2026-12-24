@@ -14,7 +14,9 @@ Six read-only reviews ran in parallel, one per area. Four fresh reviewers then t
 - **Wave 1 is done** (2026-12-23): 1.1 to 1.8, 1.10 to 1.16, 0.1, 0.2 and 0.3. What was built and what is left of each: `as-built-<lane>.md`; its reviews: `review-wave1-*.md`.
 - **Wave 2 is done** (2026-12-23): 1.9, 1.17 (cues and shows only: ending a held effect can make more light), 0.4, 0.5, 2.3, 2.4, 2.6's shared-output warning and 3.4. `as-built-w2-<lane>.md`, `review-wave2-*.md`.
 - **D15 measured** (2026-12-23, M-series Mac, 8 cores, load about 5, no other busy JVM, shipped JVM flags, the check and the write together): the default show 131 to 137 ms, median of 25 after a warm-up, 180 to 210 ms for a session's first save; all 8 examples in one show (145 cues) 459 ms, first 508 ms. ★ Leave Save where it is: SHOW LOCK refuses Save, so a locked show never waits on one.
-- **Next is** wave 3, the safety wave: 2.7 (D11, D12) and 2.6's broadcast refusal (D10), each modelled, reviewed and measured as AGENTS.md § Safety Stage says. Beside it: `RECORD_FUZZ_SEED=52` ("a press played in a pass is missing", also on master at `ab1d477f`), and D19 and D21 once answered.
+- **Wave 3, first land** (2026-12-23): D10, an IDN laser is never sent to a broadcast or multicast address (`as-built-w3-hosts.md`, `review-wave3-hosts-*.md`), and two ways a recording lost a FLASH (`as-built-w2-clips.md`, "RECORD_FUZZ_SEED=52").
+- **Next is** 2.7 (D11, D12): built and reviewed on `improvement-review/w3-calibration`; it lands once the owner says yes to 12 of the 1,090 results in `test_pattern_pin.edn`. Then D19 and D21 to D23 as answered, 2.1 as D13 says, 2.5, 2.8, 2.10 and Phase 3.
+- **Asked on 2026-12-23, open:** D22, LSPS refuses a broadcast host too (★ yes). D23, a laser goes dark when one calibration effect fails or its saved calibration has the wrong shape (★ yes; `review-wave3-cal-fail.md` A and B, on that branch).
 - **Asked on 2026-12-23, open:** D13; D19, fader 1 has the last word over a cell mixing the Master with other effects and over a show's recorded fader 1 (★ yes; `review-wave1-r3-frames-views.md` S2); D20, a bound key or MIDI button may still switch the Master off (★ yes, as today); D21, SHOW LOCK refuses a learn that takes another cell's control (★ yes).
 - **Tracked:** `events/core.clj` is past 1,000 lines.
 
@@ -98,7 +100,7 @@ Effort is S, M or L. "Needs" names a decision in § 5.
 | # | Item | Areas | Effort | Needs |
 |---|---|---|---|---|
 | 2.1 | Pace buffered DACs by their queue: stops the overfill and the empty-frame flood | 04 M1 | M | its own tier 2 plan; D13 sets its place; agree files with `output-lifecycle-fixes/plan` |
-| 2.2 | A hung add-on can't freeze every status | 04 M2 | M | inside `output-lifecycle-fixes/plan` |
+| 2.2 | A hung add-on can't freeze every status | 04 M2 | M | **dropped** by the owner, 2026-12-23: both current add-ons' `:status` reads only memory |
 | 2.3 | IDN discovery inside its deadline | 04 M4 | M | – |
 | 2.4 | A clip's seconds are real time | 03 M1 | M | D4; after `one-at-a-time/build` |
 | 2.5 | MIDI Clock keeps the beat; LTC stamps count queued audio | 05 M3, M4 | M | after 1.7 |
@@ -123,7 +125,7 @@ Effort is S, M or L. "Needs" names a decision in § 5.
 ## 4. Dependencies
 
 - **`one-at-a-time/build`** changes `timeline/playback.clj` and the cue start paths: land it before 1.15 and 2.4, and rebase 1.6's walk step on it.
-- **`output-lifecycle-fixes/plan`** has no commits. It should take 2.2, and say which lines of `streaming_engine.clj` it needs before 2.1 starts.
+- **`output-lifecycle-fixes`** is built and deleted. It took no part of 2.2 (dropped); `streaming_engine.clj` is free for 2.1.
 - **`sender-pool/plan`** measures the same pull loop: at frames over 50 ms, and while dark, its numbers include the two faults 2.1 fixes.
 - **`plans/2026-12-14-cljfx-review/`** has 38 of 39 rechecked findings still open. 3.1 is the best part of it.
 - 1.1 and 1.13 touch the same control: ship them close together.

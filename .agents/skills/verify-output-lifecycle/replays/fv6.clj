@@ -1,7 +1,8 @@
 (ns replays.fv6
   "FV6 (NoCallAfterReopen, P2d): :status after a {:reopen? true} throw, before
-   drop-session! clears :session (F1's C-8 half): from the loop's :ready?
-   (replay, the model's trace) or its :send-frame! (replay-send)."
+   drop-session! (F1's C-8 half), from the loop's :ready? or its :send-frame!.
+   The throw now takes :session at once, so this ordering shows nothing; a
+   :status that read the session before the throw still can (accepted)."
   (:require [laser-show.backend.streaming-engine :as se]
             [laser-show.output.recording-driver :as rd]
             [replays.support :as r]))
