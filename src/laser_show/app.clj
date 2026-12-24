@@ -67,18 +67,11 @@
                          (log/warn t "Dev mode: could not load laser-show.dev-renderer (dev/ and cljfx.dev, the :dev alias);"
                                    "rendering without cljfx.dev validation or the F12 inspector")
                          ::not-loaded))]
-      (cond
-        (var? middleware)
+      (if (var? middleware)
         (do (log/info "🔧 Dev mode: renderer middleware laser-show.dev-renderer/middleware,"
                       "cljfx.dev validation (F12 opens its inspector)")
             @middleware)
-
-        (nil? middleware)
-        (do (log/warn "Dev mode: laser-show.dev-renderer has no middleware;"
-                      "rendering without cljfx.dev validation or the F12 inspector")
-            identity)
-
-        :else identity))
+        identity))
 
     (dev-config/dev-mode?)
     (do (log/info "Dev mode without render validation: the :dev-validate alias"
