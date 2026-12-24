@@ -16,6 +16,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
@@ -71,7 +72,7 @@
   (try
     (when-let [unknown (seq (unknown-calibration items))]
       (unknown-calibration-message unknown))
-    (catch Exception e
+    (catch Throwable e
       (str "Its calibration can't be read: " (output-errors/message e)))))
 
 (defn config-errors
@@ -121,7 +122,10 @@
 (defn- run-chain
   [frame projector-id items timing-ctx]
   (try
-    (effects/apply-effect-chain frame {:effects items} timing-ctx)
+    (if (seq items)
+      (doto (effects/apply-effect-chain frame {:effects items} timing-ctx)
+        frame/n)
+      frame)
     (catch Throwable e
       (output-errors/report! [:projector-effects projector-id]
                              (ex-info (str "Its calibration failed, so it stays dark: " (output-errors/message e))
@@ -130,7 +134,7 @@
 
 (defn- calibrate
   [frame projector-id items timing-ctx]
-  (let [out (if (seq items) (run-chain frame projector-id items timing-ctx) frame)]
+  (let [out (run-chain frame projector-id items timing-ctx)]
     (when-not (identical? chain-failed out)
       (report-skips! projector-id items))
     out))
