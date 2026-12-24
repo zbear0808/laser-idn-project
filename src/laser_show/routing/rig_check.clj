@@ -39,11 +39,10 @@
 (defn- shared-address-text
   [laser {:keys [host] :as p} reach interfaces]
   (when (and (rig/enabled? p) (rig/idn? p) (rig/idn-host? host))
-    (let [host (str/trim host)
-          found (when (= host (some-> (:host reach) str/trim)) (:address reach))]
-      (when-let [{:keys [kind address]} (idn-host/typed-shared (or found host) interfaces)]
-        (str laser " sends to " (if (= host address) host (str host " (" address ")")) ", a " (name kind)
-             " address: every unit that takes its packets draws " laser "'s picture, whatever that unit's own zone says.")))))
+    (when-let [{:keys [kind address]} (idn-host/shared-host host reach interfaces)]
+      (let [host (str/trim host)]
+        (str laser " sends to " (if (= host address) host (str host " (" address ")")) ", "
+             (idn-host/shared-text kind laser))))))
 
 (defn- laser-rows
   [{:keys [running? calibrating looked-at reach interfaces]} id p]

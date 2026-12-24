@@ -45,8 +45,7 @@
   "The warning about a host more than one unit takes, idn.host/typed-shared's
    {:kind :address}."
   [{:keys [kind address]}]
-  (str address " is a " (name kind) " address: every unit that takes its packets draws this laser's picture, "
-       "whatever that unit's own zone says."))
+  (str address " is " (idn-host/shared-text kind "this laser")))
 
 (defn stream-on-text
   "The notice of the lasers that gave no answer at Stream on, [{:laser :host}]."
@@ -201,23 +200,6 @@
   [status]
   (first (filter #(true? (get status (first %))) unit-problems)))
 
-(defn- shared-line
-  [{:keys [state] :as reach}]
-  (when-let [{:keys [kind address] :as shared} (idn-host/reach-shared reach)]
-    {:text (str address " is a " (name kind) " address")
-     :tooltip (cond-> (shared-host-text shared)
-                (= :failed state) (str " Couldn't check it: " (failed-check-text reach)))
-     :tone :attention}))
-
-(defn unanswered-note
-  "What the stream's line adds after an address check that got no answer: \"no
-   answer\", or \"broadcast address\" where no unit answers; nil otherwise."
-  [{:keys [state] :as reach}]
-  (when (#{:silent :failed} state)
-    (if-let [{:keys [kind]} (idn-host/reach-shared reach)]
-      (str (name kind) " address")
-      "no answer")))
-
 (defn reach-line
   "{:text :tooltip :tone} of an address check ([:rig-ui :reach id], hello/check-unit's
    result), :tone :attention when it needs a look, else nil; nil before any check.
@@ -240,13 +222,31 @@
                                         (when (= :streaming (:occupied status))
                                           ". Every connection it takes is in use, by this app's stream or by another controller"))
                           :tone nil}))
-    :silent (or (shared-line reach)
-                {:text (str "No answer from " host)
-                 :tooltip (if (false? (on-networks? address networks))
-                            (off-networks-text address networks)
-                            (str "Nothing answered within 1 s. Check the laser's power, cable and address. "
-                                 "A firewall can block answers even when the laser receives."))
-                 :tone :attention})
-    :failed (or (shared-line reach)
-                {:text (str "Couldn't check " host) :tooltip (failed-check-text reach) :tone :attention})
+    :silent {:text (str "No answer from " host)
+             :tooltip (if (false? (on-networks? address networks))
+                        (off-networks-text address networks)
+                        (str "Nothing answered within 1 s. Check the laser's power, cable and address. "
+                             "A firewall can block answers even when the laser receives."))
+             :tone :attention}
+    :failed {:text (str "Couldn't check " host) :tooltip (failed-check-text reach) :tone :attention}
     nil))
+
+(defn host-line
+  "What a card says of its laser's host: reach-line of its check, or that the
+   host is a broadcast address (shared, idn.host/shared-host's) unless a unit answered."
+  [reach {:keys [kind address] :as shared}]
+  (if (and shared (not (#{:checking :answering} (:state reach))))
+    {:text (str address " is a " (name kind) " address")
+     :tooltip (cond-> (shared-host-text shared)
+                (= :failed (:state reach)) (str " Couldn't check it: " (failed-check-text reach)))
+     :tone :attention}
+    (reach-line reach)))
+
+(defn host-note
+  "What the stream's line adds: \"broadcast address\" for a shared host, unless a
+   unit answered, \"no answer\" after a check that got none; else nil."
+  [{:keys [state]} {:keys [kind] :as shared}]
+  (cond
+    (= :answering state) nil
+    shared (str (name kind) " address")
+    (#{:silent :failed} state) "no answer"))
