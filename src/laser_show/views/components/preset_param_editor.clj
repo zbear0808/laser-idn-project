@@ -31,10 +31,9 @@
                {:fx/type figure-view/figure :preset-id preset-id :params params :side figure-side}]}])
 
 (defn preset-param-editor
-  "The selected preset's parameters, never shorter than up to max-grown-rows rows; a
-   longer list, or one beside its figure (a preset with looks), scrolls. Its edits name
-   the item by :id and the cue by its :cell, so a handler finds the item where it is
-   then, and does nothing once it is gone."
+  "The selected preset's parameters: up to max-grown-rows rows in full, a longer list or
+   one beside its figure scrolled. Edits name the item by :id and the cue by :cell, so a
+   handler finds the item where it is then, and does nothing once it is gone."
   [{:keys [cell preset-instance]}]
   (let [preset-id (:preset-id preset-instance)
         preset-def (presets/presets-by-id preset-id)

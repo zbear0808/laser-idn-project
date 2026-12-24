@@ -181,5 +181,5 @@
   (testing "cues and shows count together towards the two named, then \"+n\""
     (is (= "A1 Circle · A2 Square · +1"
            (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1)] [{:title "Strobe"}])))
-    (is (= "A1 circle · ♪ Strobe · +1"
+    (is (= "A1 Circle · ♪ Strobe · +1"
            (status-bar/playing-list [(cue 0 0 :circle 1)] [{:title "Strobe"} {:title "Untitled"}])))))

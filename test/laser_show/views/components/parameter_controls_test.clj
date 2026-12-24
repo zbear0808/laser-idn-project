@@ -83,5 +83,7 @@
     (let [title (fn [i params] (first (nth (sections-shown :abstraction params) i)))]
       (is (= "Layer 2 · in use" (title 2 {:b2-x-amp 0.3})))
       (is (= "Layer 2 · off" (title 2 {:b2-x-mode :off :b2-y-mode :off})) "a direction turned off isn't in use")
+      (is (= "Layer 2 · off" (title 2 {:b2-x-amp 0}) (title 2 {:b2-x-amp ##NaN}) (title 2 {:b2-x-mode "add"}))
+          "a whole 0 or a bad value is what the frame draws: nothing")
       (is (= "3D · in use" (title 4 {:rot-x-speed 10.0})))
       (is (= "Copies · in use" (title 5 {:mirror-x? true}))))))

@@ -854,7 +854,7 @@
       (ui/wait-for! #(false? (save-to-project-disabled?)))
       (fire-menu-item! "#grid-cell-0-0" "Save to Project Folder")
       (ui/wait-for! #(.isFile (File. dir "Circle.edn")))
-      (ui/wait-for! #(= (str "Saved circle as circle.edn in " (.getName dir) ".")
+      (ui/wait-for! #(= (str "Saved Circle as Circle.edn in " (.getName dir) ".")
                         (get-in (state/get-raw-state) [:ui :notice :text])))
       (testing "the file loads back onto another cell"
         (events/dispatch! {:event/type :grid/drop-file :kind :cue :path (str (File. dir "Circle.edn")) :col 4 :row 3})
