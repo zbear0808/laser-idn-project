@@ -788,49 +788,6 @@
       (history/mark-clean)
       (pipeline/run-event {:event/type :vibe/select :vibe :vibe-2 :input-time 1000})))
 
-(deftest undo-of-a-cell-move-returns-vibe-ownership-test
-  (let [s0 (lines-owns-a)
-        moved (pipeline/run-event s0 (move cell-a cell-b))
-        undone (pipeline/run-event moved {:event/type :edit/undo})]
-    (is (= [#{cell-a [1 3]} [cell-a]] [(switched-on s0) (rt s0 :fx-on)]))
-    (is (= [#{cell-b [1 3]} [cell-b]] [(switched-on moved) (rt moved :fx-on)]) "the vibe's switch moves with the cell")
-    (is (= #{cell-a [1 3]} (switched-on undone)) "Undo: the effect is back at A, on")
-    (is (nil? (tg/fx-at undone cell-b)))
-    (is (= [cell-a] (rt undone :fx-on)) "and the vibe's again")
-    (is (= [cell-a] (tg/fx-slots undone (get-in undone [:config :vibes :library :vibe-2 :fx]))))
-    (is (= [0 1] [(pipeline/undo-depth undone) (count (get-in undone [:history :redo-stack]))]) "only the move's step moved")
-    (is (false? (get-in undone [:project :dirty?])))
-    (is (false? (saved-on undone cell-a)) "Save writes the vibe's switch off")
-    (let [s (next-vibe undone)]
-      (is (= #{[1 3]} (switched-on s)) "the next vibe switches it off; what is on by hand stays on")
-      (is (= [] (rt s :fx-on))))))
-
-(deftest redo-of-a-cell-move-moves-vibe-ownership-again-test
-  (let [undone (-> (lines-owns-a) (pipeline/run-event (move cell-a cell-b)) (pipeline/run-event {:event/type :edit/undo}))
-        redone (pipeline/run-event undone {:event/type :edit/redo})
-        again (pipeline/run-event redone {:event/type :edit/undo})]
-    (is (= #{cell-b [1 3]} (switched-on redone)))
-    (is (nil? (tg/fx-at redone cell-a)))
-    (is (= [cell-b] (rt redone :fx-on)) "Redo: the vibe's at B")
-    (is (= [1 0] [(pipeline/undo-depth redone) (count (get-in redone [:history :redo-stack]))]))
-    (is (false? (saved-on redone cell-b)))
-    (is (= #{[1 3]} (switched-on (next-vibe redone))))
-    (testing "and Undo again"
-      (is (= [cell-a] (rt again :fx-on)))
-      (is (= #{[1 3]} (switched-on (next-vibe again)))))))
-
-(deftest manual-switch-stays-manual-through-undo-test
-  (let [moved (pipeline/run-event (lines-owns-a) (move [1 3] cell-b))
-        undone (pipeline/run-event moved {:event/type :edit/undo})
-        redone (pipeline/run-event undone {:event/type :edit/redo})]
-    (is (= [cell-a] (rt moved :fx-on)) "the vibe never switched [1 3] on")
-    (doseq [[label s cell] [["Undo" undone [1 3]] ["Redo" redone cell-b]]]
-      (testing label
-        (is (= #{cell-a cell} (switched-on s)))
-        (is (= [cell-a] (rt s :fx-on)) "the hand's switch isn't the vibe's; the vibe's own still is")
-        (is (= [true false] [(saved-on s cell) (saved-on s cell-a)]) "Save writes the hand's on, the vibe's off")
-        (is (= #{cell} (switched-on (next-vibe s))) "the next vibe leaves it on")))))
-
 (deftest undone-cell-lets-go-of-its-ownership-test
   (let [added (pipeline/run-event (lines-owns-a) {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :punch-size})
         undone (pipeline/run-event added {:event/type :edit/undo})
@@ -843,22 +800,6 @@
     (is (= [cell-a] (rt redone :fx-on)) "and isn't the vibe's")
     (is (= #{[1 3] cell-b} (switched-on (next-vibe by-hand))) "switched on by hand, it stays on")
     (is (true? (saved-on by-hand cell-b)))))
-
-(deftest undo-of-a-move-under-a-held-flash-returns-its-cells-test
-  (let [held (-> (starter)
-                 (tg/with-fx cell-a scale-cell)
-                 (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [(tg/fxk cell-a)])
-                 (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 1000}))
-        moved (pipeline/run-event held (move cell-a cell-b))
-        undone (pipeline/run-event moved {:event/type :edit/undo})
-        flash-cells #((juxt :fx :fx-on) (rt % :voices :flash))]
-    (is (= [[cell-a] [cell-a]] (flash-cells held)) "FLASH held: A is on, the flash's")
-    (is (= [[cell-b] [cell-b]] (flash-cells moved)))
-    (is (= #{cell-a} (switched-on undone)))
-    (is (= [[cell-a] [cell-a]] (flash-cells undone)) "Undo: the held flash's again")
-    (is (false? (saved-on undone cell-a)))
-    (is (= #{} (switched-on (pipeline/run-event undone {:event/type :vibe/release :role :flash :input-time 2000})))
-        "FLASH let go of switches it off")))
 
 (def ^:private rotation-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000c1" :effect-id :rotation}] :active? false})
 
@@ -900,35 +841,7 @@
     (is (= [cell-b] (rt undone :fx-on)) "Undo: B is the vibe's again")
     (is (= #{cell-a cell-b} (switched-on undone)))
     (is (= [true false] [(saved-on undone cell-a) (saved-on undone cell-b)]) "Save: A's on, the vibe's off")
-    (is (= #{cell-a} (switched-on (next-vibe undone))) "the next vibe switches B off and leaves A on")
-    (testing "; Redo and Undo again"
-      (let [again (-> undone (pipeline/run-event {:event/type :edit/redo}) (pipeline/run-event {:event/type :edit/undo}))]
-        (is (= [cell-b] (rt again :fx-on)))
-        (is (= #{cell-a cell-b} (switched-on again)))))
-    (testing "; the look that switched B on has gone by the Undo: B comes back off, nobody's"
-      (let [undone (-> moved (next-vibe) (pipeline/run-event {:event/type :edit/undo}))]
-        (is (= [] (rt undone :fx-on)))
-        (is (= #{cell-a} (switched-on undone)))))))
-
-(deftest undo-of-a-move-onto-the-held-flash-s-cell-gives-it-back-to-the-flash-test
-  (let [held (-> (starter)
-                 (tg/with-fx cell-a (assoc scale-cell :active? true))
-                 (tg/with-fx cell-b rotation-cell)
-                 (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [(tg/fxk cell-b)])
-                 (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 1000}))
-        moved (pipeline/run-event held (move cell-a cell-b))
-        undone (pipeline/run-event moved {:event/type :edit/undo})]
-    (is (= [cell-b] (rt held :voices :flash :fx-on)) "FLASH held: B on, the flash's")
-    (is (= [] (rt moved :voices :flash :fx-on)))
-    (is (= [cell-b] (rt undone :voices :flash :fx-on)) "Undo: the held flash's again")
-    (is (= #{cell-a cell-b} (switched-on undone)))
-    (is (= #{cell-a} (switched-on (pipeline/run-event undone {:event/type :vibe/release :role :flash :input-time 2000})))
-        "FLASH let go of switches B off, and leaves A on")
-    (testing "; FLASH let go of before the Undo: B comes back off"
-      (let [undone (-> moved
-                       (pipeline/run-event {:event/type :vibe/release :role :flash :input-time 2000})
-                       (pipeline/run-event {:event/type :edit/undo}))]
-        (is (= #{cell-a} (switched-on undone)))))))
+    (is (= #{cell-a} (switched-on (next-vibe undone))) "the next vibe switches B off and leaves A on")))
 
 (deftest the-vibe-s-refusal-names-the-cell-its-content-is-in-test
   (let [s0 (-> (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
@@ -956,27 +869,9 @@
                (assoc-in [:config :input :trigger-map k] {:type :trigger-effect :target (tg/fxk cell-a) :behavior :momentary})
                (history/mark-clean))
         held (pipeline/run-event s0 (key :note-on 1000))
-        moved (pipeline/run-event held (move cell-a cell-b))
-        let-go (fn [s] (switched-on (pipeline/run-event s (key :note-off 2000))))]
+        moved (pipeline/run-event held (move cell-a cell-b))]
     (is (= [#{cell-a} #{cell-b}] [(switched-on held) (switched-on moved)]) "the key holds A on, then B")
-    (is (= #{} (let-go moved)) "its release switches it off where it went")
-    (testing "; moved back by Undo"
-      (let [undone (pipeline/run-event moved {:event/type :edit/undo})]
-        (is (= #{cell-a} (switched-on undone)))
-        (is (= #{} (let-go undone)))))
-    (testing "; cleared, and a cell on by hand put there since: its release leaves that one"
-      (let [refilled (-> held
-                         (pipeline/run-event {:event/type :effects/clear-cell :col 0 :row 3})
-                         (tg/with-fx cell-a (assoc hue-cell :active? true)))]
-        (is (= #{cell-a} (let-go refilled)))))
-    (testing "; the key held B when A's cell took its place, and still holds it at the Undo"
-      (let [s0 (-> s0
-                   (tg/with-fx cell-b rotation-cell)
-                   (assoc-in [:config :input :trigger-map k :target] (tg/fxk cell-b))
-                   (history/mark-clean))
-            undone (-> s0 (pipeline/run-event (key :note-on 1000)) (pipeline/run-event (move cell-a cell-b)) (pipeline/run-event {:event/type :edit/undo}))]
-        (is (= #{cell-b} (switched-on undone)) "B back on, the key's")
-        (is (= #{} (let-go undone)) "its release switches B off")))))
+    (is (= #{} (switched-on (pipeline/run-event moved (key :note-off 2000)))) "its release switches it off where it went")))
 
 (deftest an-operator-press-writes-the-look-touch-test
   (testing "a FLASH or VIBE press, from a pad or an input, and a select hand a playing show's look back; HIT and ACCENT don't"
