@@ -56,7 +56,10 @@
         :-fx-padding ["2px" "8px"]
         
         ":hover"
-        {:-fx-background-color bg-hover}}
+        {:-fx-background-color bg-hover}
+
+        ":disabled"
+        {:-fx-opacity 0.4}}
 
        ".transport-btn"
        (transport bg-interactive bg-hover)

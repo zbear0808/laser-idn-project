@@ -97,5 +97,5 @@
 (deftest main-window-test
   (let [s (desc/starter-state)]
     (is (desc/visible? (desc/main-window s :vibes) "vibes-tab") "the tab bar")
-    (is (some? (desc/by-id (desc/main-window s :projectors) "rig-middle-choice")) "the tab asked for")
-    (is (nil? (desc/by-id (desc/main-window s :grid) "rig-middle-choice")) "and not another")))
+    (is (some? (desc/by-id (desc/main-window s :projectors) "projectors-scan-button")) "the tab asked for")
+    (is (nil? (desc/by-id (desc/main-window s :grid) "projectors-scan-button")) "and not another")))
