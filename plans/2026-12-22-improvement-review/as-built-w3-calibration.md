@@ -131,3 +131,16 @@ None of the reviews (`review-wave3-cal-*.md`) found a fault in the light sent.
 - Exactly 0.5 goes out up to half a code above half on outputs that round: 128 of 255 at 8 bits, 32,768 of 65,535 at 16 bits. IDN truncates and stays under. It did so before, and moving the constant is the owner's (cal-light 1).
 - `config-errors` still catches only Exception around the zone's `normalize`. I know of no zone that throws anything else.
 - **Open with the owner, not built:** whether one failing calibration effect, or a damaged calibration record, should also send the laser dark (cal-fail A and B).
+
+## Timing (the integrator, 2026-12-23)
+
+`projector-frame`, one call, shipped JVM flags, M-series Mac, 8 cores, no lane running: median of 40 × 1,500 calls after 15,000 warm-up calls, two runs each, master at `8514c1d5` against this branch. No case is measurably slower.
+
+| Case | Before, µs | After, µs |
+|---|---|---|
+| Show, 1,000 points, no calibration | 4.8, 5.3 | 4.6, 4.9 |
+| Show, Corner Pin | 27.3, 34.2 | 26.8, 31.0 |
+| Show, blocked area and Corner Pin | 88.7, 90.7 | 87.5, 90.1 |
+| Pattern, no calibration | 15.7, 16.6 | 18.2, 12.7 |
+| Pattern, Corner Pin | 22.6, 24.1 | 18.0, 19.4 |
+| Pattern, a curve that lifts it (0.999 before, 0.5 after) | 25.6, 30.6 | 26.7, 28.0 |
