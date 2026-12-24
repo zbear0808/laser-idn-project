@@ -192,26 +192,27 @@
       [runtime []])))
 
 (defn- on-clock-beat
-  [runtime {:keys [downbeat? beats]} {:keys [settled] :as app} kept key now-ms]
+  [runtime {:keys [downbeat? beats]} {:keys [settled] :as app} kept grid now-ms]
   (let [beats (double beats)
         kept-offset (cond
                       downbeat? 0.0
                       kept (:offset kept)
                       :else (- (double settled) beats))
         correction (link/beat-correction (+ beats (double kept-offset)) app)]
-    (cond-> (assoc runtime :midi-beat {:key key :offset kept-offset :checked-ms now-ms})
+    (cond-> (assoc runtime :midi-beat {:grid grid :offset kept-offset :checked-ms now-ms})
       correction (show-time/shift-beats correction))))
 
 (defn- followed-beat
   [{was :midi-beat :as runtime} state decoder now-ns now-ms]
-  (let [key [(:grid decoder) (get-in runtime [:applied :restart])]
-        kept (when (= key (:key was)) was)]
-    (if (and kept (< (- (double now-ms) (double (:checked-ms kept))) (double link/alignment-interval-ms)))
+  (let [grid (:grid decoder)
+        kept (when (= grid (:grid was)) was)
+        checked-ms (:checked-ms kept)]
+    (if (and checked-ms (< (- (double now-ms) (double checked-ms)) (double link/alignment-interval-ms)))
       runtime
       (let [beat (midi-clock/beat decoder now-ns)
             app (show-time/global-beats-at runtime (ex/bpm state) now-ns)]
         (if (and beat app)
-          (on-clock-beat runtime beat app kept key now-ms)
+          (on-clock-beat runtime beat app kept grid now-ms)
           (dissoc runtime :midi-beat))))))
 
 (defn- midi-beat-step
