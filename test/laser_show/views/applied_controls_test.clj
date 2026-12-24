@@ -14,13 +14,14 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.text :as text]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]))
 
 (def ^:private native-controls
   #{:check-box :radio-button :toggle-button :combo-box :choice-box :slider :spinner :color-picker
-    :check-menu-item :radio-menu-item :text-field})
+    :check-menu-item :radio-menu-item :text-field text/combo-box})
 
 (def ^:private change-props
   [:on-selected-changed :on-value-changed :on-action :on-text-changed])

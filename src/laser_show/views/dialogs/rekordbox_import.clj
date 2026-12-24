@@ -196,6 +196,10 @@
 
 (def ^:private gaps [0 2 5 10 15 30])
 
+(defn- gap-text [seconds] (str seconds " s"))
+
+(defn- fps-text [fps] (str fps " fps"))
+
 (defn- sync-section [{:keys [fx/context]}]
   (let [{{:keys [scheme gap-s fps]} :timecode} (fx/sub-ctx context rekordbox-subs/rekordbox-import)
         {:keys [offsets?]} (fx/sub-ctx context rekordbox-subs/rekordbox-import-summary)
@@ -227,7 +231,7 @@
                                        :items gaps
                                        :value gap-s
                                        :on-value-changed {:event/type :rekordbox-import/set-timecode :key :gap-s}}
-                                      (fn [g] (str g " s")))])
+                                      gap-text)])
                    timecode?
                    (into [(label nil "Frame rate" ["label-secondary"])
                           (text/combo {:fx/type :combo-box
@@ -235,7 +239,7 @@
                                        :items tc/frame-rates
                                        :value fps
                                        :on-value-changed {:event/type :rekordbox-import/set-timecode :key :fps}}
-                                      (fn [f] (str f " fps")))
+                                      fps-text)
                           (tip {:fx/type :button
                                 :id "rekordbox-copy-offsets"
                                 :text "Copy offset list"

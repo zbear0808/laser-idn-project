@@ -16,18 +16,16 @@
 
 (defn- type-combo
   [types driver]
-  (let [names (u/map-into :id :name types)
-        text #(get names % (str %))]
-    (text/combo {:fx/type :combo-box
-                 :id "add-projector-driver-combo"
-                 :fx/key :type
-                 :grid-pane/row 0
-                 :grid-pane/column 1
-                 :items (mapv :id types)
-                 :value driver
-                 :pref-width 280
-                 :on-value-changed {:event/type :projectors/set-manual-driver :driver :fx/event}}
-                text)))
+  (text/combo {:fx/type :combo-box
+               :id "add-projector-driver-combo"
+               :fx/key :type
+               :grid-pane/row 0
+               :grid-pane/column 1
+               :items (mapv :id types)
+               :value driver
+               :pref-width 280
+               :on-value-changed {:event/type :projectors/set-manual-driver :driver :fx/event}}
+              (u/map-into :id :name types)))
 
 (defn- idn-cells
   [row host-value host-warning port-value]

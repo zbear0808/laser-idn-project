@@ -266,6 +266,25 @@
   (ui/wait-for! #(some? (popup-item-node text)))
   (ui/click-node! robot (popup-item-node text)))
 
+(deftest a-snap-value-off-the-list-shows-itself-test
+  (show-editor/new-show-from-cue! 0 0)
+  (ui/wait-for! show-editor/editor-shown?)
+  (let [reads! (fn [text] (is (ui/wait-for! #(= text (ui/combo-text "#timeline-snap-value")))))
+        snap! (fn [beats] (events/write-state! assoc-in [:ui :timeline-prefs :snap :value] beats))]
+    (reads! "1/16")
+    (testing "one the ruler's new list doesn't have"
+      (events/dispatch! {:event/type :timeline/set-ruler-mode :mode :time})
+      (reads! "0.250")
+      (events/dispatch! {:event/type :timeline/set-ruler-mode :mode :bars})
+      (reads! "1/16"))
+    (testing "one set while the list stays, then another, then a listed one"
+      (snap! 0.3)
+      (reads! "0.300")
+      (snap! 0.7)
+      (reads! "0.700")
+      (snap! 1.0)
+      (reads! "1/4"))))
+
 (deftest timeline-overflow-radios-keep-their-mark-test
   (open-toolbar-editor-at! 640)
   (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-ruler"))

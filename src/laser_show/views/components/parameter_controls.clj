@@ -133,16 +133,16 @@
                               :max max
                               :is-int? is-int?)})))
 
-(defn- choice-text
-  [param-spec item]
-  (if (some? item) (get (:labels param-spec) item (name item)) ""))
+(defn choice-text
+  "The text of a choice, a keyword: its label among labels, else its name."
+  [labels item]
+  (get labels item (name item)))
 
 (defn- param-choice
   [{:keys [param-key param-spec current-value on-change-event label-width id]}]
   (let [{:keys [choices labels]} param-spec
         value (if (keyword? current-value) current-value (:default param-spec))
-        display-label (param-label param-key param-spec)
-        text #(choice-text param-spec %)]
+        display-label (param-label param-key param-spec)]
     (param-row display-label label-width
               {:fx/type applied-value/applied-control
                :property :value
@@ -153,7 +153,7 @@
                                        :id (or id (str "param-" (name param-key) "-choice"))
                                        :items (vec (or choices []))
                                        :pref-width (if labels 180 150)}
-                                      text)})))
+                                      [choice-text labels])})))
 
 (defn- param-checkbox
   [{:keys [param-key param-spec current-value on-change-event]}]
