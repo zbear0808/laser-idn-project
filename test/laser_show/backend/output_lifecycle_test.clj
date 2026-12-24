@@ -23,6 +23,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps-receiver :as rx]
             [laser-show.output.recording-driver :as rd]
@@ -31,7 +32,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
             [laser-show.views.components.load-warning :as load-warning])
-  (:import [java.net UnknownHostException URL URLClassLoader]))
+  (:import [java.net DatagramPacket InetAddress UnknownHostException URL URLClassLoader]))
 
 (def ^:dynamic *dac* nil)
 (def ^:dynamic *started* nil)
@@ -334,6 +335,29 @@
         (dispatch! {:event/type :idn/stop-multi-streaming})
         (is (dac/wait-for! #(nil? (status)) 3000)
             "once the registry is empty the status says stopped")))))
+
+(deftest a-broadcast-host-in-the-rig-is-dark-and-says-why-test
+  (testing "a rig that came with one, as a file or a paste brings it: that laser sends nothing and says why, the
+            other streams, and a host of its own puts it right"
+    (init-with-projectors! {:a (projector 1 true) :b (assoc (projector 2 true) :host "255.255.255.255")})
+    (let [streamed-to (atom #{})
+          send! hello/send-packet-to
+          status #(get-in (output-runtime/status) [:projectors %])]
+      (with-redefs [hello/send-packet-to (fn [socket ^DatagramPacket packet ^InetAddress address port]
+                                           (when (<= 0x40 (aget (.getData packet) 0))
+                                             (swap! streamed-to conj (.getHostAddress address)))
+                                           (when (.isLoopbackAddress address)
+                                             (send! socket packet address port)))]
+        (dispatch! {:event/type :idn/start-multi-streaming})
+        (is (dac/wait-for! #(and (= :streaming (:state (status :a))) (= :error (:state (status :b)))) 3000)
+            (pr-str (output-runtime/status)))
+        (is (= {:state :error :error "Won't send to 255.255.255.255: a broadcast address"} (status :b)))
+        (is (= #{1} (set (map :channel-id (dac/frames *dac*)))))
+        (dispatch! {:event/type :projectors/update-settings :projector-id :b :updates {:host "127.0.0.1"}})
+        (is (dac/wait-for! #(= :streaming (:state (status :b))) 3000) (pr-str (status :b)))
+        (is (stop-streaming!))
+        (is (= #{"127.0.0.1"} @streamed-to)
+            "Stream on's address check asks it as a scan does, and no more")))))
 
 (deftest status-is-published-only-when-it-changes-test
   (testing "publish-status! sends :output/status only when the status differs from what app state holds"
