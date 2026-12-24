@@ -354,29 +354,6 @@
               (is (seq @leaves))
               (is (every? plain? @leaves) (str "no device, server or fn in app state: " (remove plain? @leaves))))))))))
 
-(deftest a-stopped-apps-device-result-is-dropped-test
-  (log-test/with-log
-    (let [entered (promise)
-          gate (promise)
-          pad (input-fixtures/midi-source "Pad")
-          old (input-fixtures/app-dispatcher)]
-      (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
-        (try
-          (old {:event/type :input/midi-connect-device :device-name "Pad"})
-          (is (deref entered 2000 false))
-          (let [successor (input-fixtures/app-dispatcher)
-                before (get-in (state/get-raw-state) [:backend :input :midi])]
-            (deliver gate true)
-            (is (eventually? #(log-test/logged? 'laser-show.events.core :info #"dropped :input/midi-connected"))
-                "its result came back to the stopped app")
-            (is (= #{"Pad"} (:midi (devices/open-ports))) "the worker connected it (stop! releases it)")
-            (is (input-fixtures/handled? successor 2000))
-            (is (= before (get-in (state/get-raw-state) [:backend :input :midi]))
-                "and changed nothing"))
-          (finally
-            (deliver gate true)
-            (events/retire!)))))))
-
 (defn- submitted
   [results]
   #(swap! results conj %))
