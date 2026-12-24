@@ -8,7 +8,6 @@
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.handlers.input :as input-handlers]
-            [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.reroute :as reroute]))
@@ -163,13 +162,11 @@
 
 (defn wrap-show-lock
   "The innermost wrapper: while the lock is on, a blocked event's or a
-   widening safety edit's result is the notice alone. A stale clipboard paste
-   (h/stale-paste?) is nothing at all, lock or not."
+   widening safety edit's result is the notice alone."
   [handler]
   (fn [{:keys [state event/type] :as event}]
     (cond
       (not (locked? state)) (handler event)
-      (h/stale-paste? state event) {}
       (contains? blocked-events type) (refuse (answered state event) type (refused-text type))
       (reroute-edit? event) (refuse state type reroute-edit-refused)
       (show-timing-edit? event) (refuse state type show-timing-refused)

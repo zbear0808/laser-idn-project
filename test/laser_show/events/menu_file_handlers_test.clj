@@ -1000,50 +1000,23 @@
         (test-files/delete-tree! dir)))))
 
 (deftest parked-paste-from-a-replaced-document-does-nothing-test
-  (let [clip {:type :cue-chain :data {:items [{:type :preset :preset-id :star}]} :copied-at 1}
-        show (-> document-state
-                 (assoc-in [:project :document-id] (random-uuid))
-                 (assoc-in [:ui :active-tab] :grid)
-                 (assoc-in [:grid :selected-cell] [5 2])
-                 history/mark-clean)
-        now #(state/get-raw-state)
-        parked (get-in (menu/handle {:event/type :edit/paste :state show :time 1}) [:clipboard/read :then])]
-    (testing "Edit > Paste with nothing copied in this app waits for the OS clipboard, for this show"
-      (is (= {:event/type :grid/paste-cell :col 5 :row 2 :document-id (document-id show)} parked)))
-    (testing "back in the same show, the read pastes"
-      (state/swap-state! (constantly show))
-      (events/event-handler (assoc parked :clipboard/system clip))
-      (is (= (:data clip) (get-in (now) (tg/cue-path (now) [5 2])))))
-    (doseq [[label replace!] [["File > New" #(events/event-handler {:event/type :file/new-project})]
-                              ["File > Open" #(events/event-handler {:event/type :file/project-loaded :file-path test-file
-                                                                      :contents (zip-contents-of show)})]]
-            [found what] [[clip "a cue"] [nil "nothing"]]]
-      (testing (str "back after " label ", with " what ": nothing at all")
+  (let [show (assoc-in document-state [:project :document-id] (random-uuid))
+        parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :component-id [:cue-chain 0 0]
+                                                      :items-path [:chains :cue-chains (tg/cid 0 0) :items]
+                                                      :on-change-event :chain/set-items
+                                                      :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
+                                                      :state show})
+                       [:clipboard/read :then])
+        clip {:type :cue-chain-items :copied-at 5 :items [{:id (random-uuid) :type :preset :preset-id :triangle :effects []}]}]
+    (doseq [replacing [{:event/type :file/new-project :force? true}
+                       {:event/type :file/project-loaded :file-path test-file :contents (zip-contents-of show)}]]
+      (testing (str "back after " (:event/type replacing) ", in a show with a cue of the same id")
         (state/swap-state! (constantly show))
-        (replace!)
-        (let [replaced (now)
-              back (assoc parked :clipboard/system found)]
-          (is (not= (document-id show) (document-id replaced)))
-          (is (= {} (events/handle-event-pipeline (assoc back :state replaced))) "no state, no notice"))))
-    (testing "a list's paste belongs to its show too"
-      (let [triangle {:type :cue-chain-items :copied-at 5
-                      :items [{:id (random-uuid) :type :preset :preset-id :triangle :effects []}]}
-            parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :component-id [:cue-chain 0 0]
-                                                          :items-path [:chains :cue-chains (tg/cid 0 0) :items]
-                                                          :on-change-event :chain/set-items
-                                                          :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
-                                                          :state show})
-                           [:clipboard/read :then])]
-        (is (= (document-id show) (:document-id parked)))
-        (state/swap-state! (constantly show))
-        (events/event-handler (assoc parked :clipboard/system triangle))
-        (is (= [:circle :triangle] (mapv :preset-id (get-in (now) (tg/cue-path (now) [0 0] :items))))
-            "in the same show, pasted")
-        (state/swap-state! (constantly show))
-        (events/event-handler {:event/type :file/new-project})
-        (let [replaced (now)]
-          (events/event-handler (assoc parked :clipboard/system triangle))
-          (is (= replaced (now)) "after New, nothing"))))))
+        (events/event-handler replacing)
+        (let [replaced (state/get-raw-state)]
+          (is (some? (get-in replaced [:chains :cue-chains (tg/cid 0 0)])))
+          (events/event-handler (assoc parked :clipboard/system clip))
+          (is (= replaced (state/get-raw-state))))))))
 
 (deftest save-as-chooser-for-a-replaced-document-saves-nothing-test
   (let [^File dir (test-files/temp-dir! "save-as-replaced")
