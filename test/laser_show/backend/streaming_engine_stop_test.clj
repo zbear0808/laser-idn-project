@@ -116,23 +116,23 @@
 (deftest a-driver-call-under-way-across-stop-test
   (doseq [[why join-ms expected opts]
           [["C-13: a lit send throws: the tail still goes, three [] before the close"
-            1000 [[0 :open] [0 :lit] [0 :dark 3] [0 :close]]
+            se/STOP_JOIN_MS [[0 :open] [0 :lit] [0 :dark 3] [0 :close]]
             {:make-rec (stop-test-lit-send-throws {}) :make-engine (stop-test-push 5)
              :after-sends 2 :hold-until stop-test-stopped?}]
            ["C-13: the session's first lit send throws: no send ever returned, and the tail still goes"
-            1000 [[0 :open] [0 :lit] [0 :dark 3] [0 :close]]
+            se/STOP_JOIN_MS [[0 :open] [0 :lit] [0 :dark 3] [0 :close]]
             {:make-rec (stop-test-lit-send-throws {}) :make-engine (stop-test-push 5)
              :hold-until stop-test-stopped?}]
            ["C-13: a device-paced :ready? throws once: the tail still goes"
-            1000 [[0 :open] [0 :lit] [0 :dark 3] [0 :close]]
+            se/STOP_JOIN_MS [[0 :open] [0 :lit] [0 :dark 3] [0 :close]]
             {:make-rec stop-test-ready-throws :make-engine (stop-test-push 60)
              :after-sends 3 :hold-until stop-test-stopped?}]
            ["C-13: a :buffer-state throws: the tail still goes"
-            1000 [[0 :open] [0 :session-info] [0 :lit] [0 :dark 3] [0 :close]]
+            se/STOP_JOIN_MS [[0 :open] [0 :session-info] [0 :lit] [0 :dark 3] [0 :close]]
             {:make-rec (stop-test-buffer-state (fn [_] (throw (ex-info "test: :buffer-state fails after Stop" {}))))
              :make-engine stop-test-pull-engine :after-sends 3 :hold-until stop-test-stopped?}]
            ["C-8: a lit send throws {:reopen? true}: no [] follows"
-            1000 [[0 :open] [0 :lit] [0 :close]]
+            se/STOP_JOIN_MS [[0 :open] [0 :lit] [0 :close]]
             {:make-rec (stop-test-lit-send-throws {:reopen? true}) :make-engine (stop-test-push 5)
              :after-sends 2 :hold-until stop-test-stopped?}]
            ["C-3: a :buffer-state outlasts the join, and says the queue is empty once the session is closed: nothing is sent"
