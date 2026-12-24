@@ -8,8 +8,8 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn- intensity-kernel [time-ms bpm params ctx]
-  (effects/with-params [time-ms bpm params ctx] [amount]
+(defn- intensity-kernel [_time-ms _bpm params ctx]
+  (effects/with-params [params ctx] [amount]
     (if (effects/constant-one? amount)
       kr/clamp-rgb-kernel
       (effects/kernel [a base idx] {:at [amount]}
@@ -28,8 +28,8 @@
   (effects/kernel [a base _] {}
     (k/zero-rgb! a base)))
 
-(defn- blackout-kernel [time-ms bpm params ctx]
-  (when (:enabled (effects/resolve-params-global params time-ms bpm ctx))
+(defn- blackout-kernel [_time-ms _bpm params ctx]
+  (when (:enabled (effects/resolve-params-global params ctx))
     blackout))
 
 (effects/register-effect!
@@ -41,8 +41,8 @@
   :touches :rgb-write
   :point-kernel blackout-kernel})
 
-(defn- threshold-kernel [time-ms bpm params ctx]
-  (effects/with-params [time-ms bpm params ctx] [threshold]
+(defn- threshold-kernel [_time-ms _bpm params ctx]
+  (effects/with-params [params ctx] [threshold]
     (effects/kernel [a base idx] {:rgb [r g b] :at [threshold]}
       (when (< (Math/max (Math/max r g) b) threshold)
         (k/zero-rgb! a base)))))
@@ -65,7 +65,7 @@
     (- 1.0 t)))
 
 (defn- trace-fade-kernel
-  [time-ms bpm params ctx]
+  [_time-ms _bpm params ctx]
   (let [timing-ctx (:timing-ctx ctx)
         time-unit (get params :time-unit :beats)
         wave-shape (get params :wave-shape :exp)
@@ -76,7 +76,7 @@
                        (time/get-seconds-from-context timing-ctx)
                        (time/get-beats-from-context timing-ctx))
                      0.0)]
-    (effects/with-params [time-ms bpm params ctx] [period tail-length min-brightness]
+    (effects/with-params [params ctx] [period tail-length min-brightness]
       (effects/kernel [a base idx] {:at [period tail-length min-brightness]}
         (let [cycle-length (+ 1.0 tail-length)
               head-pos (u/mod-double (/ (* time-value cycle-length) (max 0.001 period)) cycle-length)
