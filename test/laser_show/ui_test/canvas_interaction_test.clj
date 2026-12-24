@@ -387,6 +387,7 @@
                   :draw-key [:a]
                   :value 0}
       (fn [_canvas _sent fire!]
+        (ui/wait-for! #(zero? (ci/running-pumps)))
         (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
         (fire! (mouse MouseEvent/MOUSE_DRAGGED 40.0 5.0))
         (pulse!)
@@ -431,6 +432,34 @@
     (live-edits/release! (first (keys (live-edits/entries))))
     (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:history :transaction])))
     (is (== 0.0 (angle)) "the render dropped it: so does the press")
+    (is (= steps (fixtures/undo-depth)))
+    (is (empty? (live-edits/entries)))))
+
+(deftest an-entry-dropped-before-the-next-pulse-aborts-its-press-test
+  (let [dial (open-dial!)
+        steps (fixtures/undo-depth)
+        gate (promise)
+        held (promise)
+        press (at-angle dial MouseEvent/MOUSE_PRESSED 0.0)
+        drag (at-angle dial MouseEvent/MOUSE_DRAGGED 40.0)
+        blocked (future (events/write-state! (fn [s] (deliver held true) (deref gate 5000 nil) s)))]
+    (is (true? (deref held 3000 false)))
+    (is (true? (ui/on-fx-thread
+                #(do (Event/fireEvent dial press)
+                     (Event/fireEvent dial drag)
+                     (@#'ci/pump-pulse! dial (System/nanoTime))
+                     (deliver gate true)
+                     (let [src (first (keys (live-edits/entries)))
+                           deadline (+ (System/nanoTime) 2000000000)
+                           open? (loop []
+                                   (or (live-edits/live-entry? src)
+                                       (when (< (System/nanoTime) deadline) (Thread/onSpinWait) (recur))))]
+                       (live-edits/release! src)
+                       open?))))
+        "its press opened after the pulse that sent it, and it was dropped before the next")
+    @blocked
+    (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:history :transaction])))
+    (is (== 0.0 (angle)))
     (is (= steps (fixtures/undo-depth)))
     (is (empty? (live-edits/entries)))))
 
