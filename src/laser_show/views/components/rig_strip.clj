@@ -95,8 +95,9 @@
   (if (pos? n) (str "Check rig (" n ")") "Check rig"))
 
 (defn rig-header
-  "Scan, Add Manual..., Check rig and what the cards hold, with the middle laser and the split width at the
-   right (group-matrix/rig-settings); under them, the last scan."
+  "Scan, Add Manual..., Check rig and what the cards hold; at the right, with a laser in
+   the rig, the middle laser and the split width (group-matrix/rig-settings); under
+   them, the last scan."
   [{:keys [fx/context]}]
   (let [cards (fx/sub-ctx context projector-subs/rig-cards)
         scanning? (fx/sub-ctx context projector-subs/projector-scanning?)
@@ -579,8 +580,6 @@
      :spacing 6
      :min-width 104
      :padding {:top 6}
-     :visible (pos? n)
-     :managed (pos? n)
      :children [{:fx/type :label :text "ORDER" :style-class ["header-section"]}
                 {:fx/type :h-box
                  :spacing 4
