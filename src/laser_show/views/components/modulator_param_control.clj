@@ -71,11 +71,12 @@
                    :address [on-select-event :type]
                    :value (or current-info (first all-types))
                    :on-change (fn [item] (when-let [id (:id item)] (assoc on-select-event :mod-type id)))
-                   :desc {:fx/type :combo-box
-                          :id (str "modulator-type-" (id-part on-select-event))
-                          :pref-width 140
-                          :items all-types
-                          :cell-factory {:fx/cell-type :list-cell :describe modulator-cell-desc}}}}}))
+                   :desc (text/combo {:fx/type :combo-box
+                                      :id (str "modulator-type-" (id-part on-select-event))
+                                      :pref-width 140
+                                      :items all-types
+                                      :cell-factory {:fx/cell-type :list-cell :describe modulator-cell-desc}}
+                                     :name)}}}))
 
 (defn- param-id
   [on-change-event key]
@@ -150,8 +151,7 @@
 (defn- modulator-param-choice
   [{:keys [param-def current-value on-change-event]}]
   (let [{:keys [key label choices default labels]} param-def
-        value (or current-value default)
-        text (fn [item] (when item (get labels item (name item))))]
+        value (or current-value default)]
     (field-row label
                {:fx/type applied-value/applied-control
                 :property :value
@@ -162,7 +162,7 @@
                                    :id (param-id on-change-event key)
                                    :items (vec choices)
                                    :pref-width (if labels 170 100)}
-                                  text)})))
+                                  [param-controls/choice-text labels])})))
 
 (defn- number-list-text
   [values]

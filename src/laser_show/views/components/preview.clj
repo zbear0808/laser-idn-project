@@ -454,13 +454,14 @@
                  :text "Preview Grid"
                  :style "-fx-text-fill: white; -fx-font-size: 12; -fx-font-weight: bold;"}
                 {:fx/type :region :h-box/hgrow :always}
-                {:fx/type :combo-box
-                 :id "preview-layout-selector"
-                 :value (str cols "x" rows)
-                 :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
-                 :on-value-changed {:event/type :preview/set-grid-layout}
-                 :pref-width 80
-                 :style "-fx-font-size: 10;"}
+                (text/combo {:fx/type :combo-box
+                             :id "preview-layout-selector"
+                             :value (str cols "x" rows)
+                             :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
+                             :on-value-changed {:event/type :preview/set-grid-layout}
+                             :pref-width 80
+                             :style "-fx-font-size: 10;"}
+                            identity)
                 {:fx/type clock-view/ext-clock-redraw
                  :redraw! #'redraw-frame-stats-label!
                  :every-ms show-time/frame-stats-interval-ms
