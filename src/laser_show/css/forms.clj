@@ -51,7 +51,7 @@
         {:-fx-font-size 11 :-fx-padding ["2px" "5px"]}
 
         ".dense .text-input"
-        {:-fx-font-size 11 :-fx-padding ["2px" "5px"]}
+        {:-fx-font-size 11 :-fx-padding ["2px" "4px"]}
 
         ".spinner"
         (merge (framed border-field bg-field)

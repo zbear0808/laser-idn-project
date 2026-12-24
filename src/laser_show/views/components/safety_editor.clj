@@ -172,6 +172,7 @@
    :id id
    :text (fmt value)
    :pref-width 56
+   :min-width 37
    :disable disable
    :on-commit (fn [typed]
                 (when-let [v (parse-coord typed)]
@@ -191,11 +192,11 @@
                    :disable (not editable?) :id (str id-prefix "-" k)}))
         text (fn [t] {:fx/type :label :text t :min-width :use-pref-size :style-class ["label-secondary"]})]
     {:fx/type :h-box
-     :spacing 4
+     :spacing 3
      :alignment :center-left
-     :children (cond-> [{:fx/type :label :text label :min-width 70 :style-class ["label-secondary"]}
-                        (text "x") (field "x0" 0) (text "to") (field "x1" 2)
-                        (text "y") (field "y0" 1) (text "to") (field "y1" 3)]
+     :children (cond-> [{:fx/type :label :text label :min-width 54 :style-class ["label-secondary"]}
+                        (text "x") (field "x0" 0) (text "–") (field "x1" 2)
+                        (text "y") (field "y0" 1) (text "–") (field "y1" 3)]
                  removable-index
                  (conj {:fx/type :button
                         :id (str "safety-remove-blocked-" removable-index)

@@ -1,10 +1,9 @@
 (ns laser-show.ui-gallery
-  "Headless screenshots of every tab, menu and dialog, for UI audits:
-   clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir [1024x700 …]]. Each
-   of `scenes` starts from a state snapshot, reaches its screen through the app's
-   events, and saves <file>.png (and <file>--scroll-<n>.png for content that
-   doesn't fit) with an index.md, which also lists what is cut off, into
-   debug-output/ui-gallery by default; with sizes, each in a folder of its own."
+  "Headless screenshots of every tab, menu and dialog, for UI audits: each of `scenes`,
+   reached through the app's events, as <file>.png (and <file>--scroll-<n>.png for content
+   that doesn't fit), with an index.md that lists what is cut off.
+   clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir [1024x700 …]]: with sizes,
+   each in a folder of its own; debug-output/ui-gallery by default."
   (:require [cljfx.plorer :as p]
             [clojure.java.io :as io]
             [clojure.string :as str]
