@@ -5,6 +5,8 @@
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `.clj-kondo/` or `plans/`.
 
+**Deleted once finished (2026-12-24):** `audit/00-overview.md`, `audit/01-phase-p1-midi-osc-ilda.md`, `audit/02-phase-p2-smpte-timecode.md`, `audit/03-phase-p3-dmx-artnet-sacn.md`, `audit/04-phase-p4-gdtf.md`, `audit/05-phase-p5-raster-ndi-citp.md`, `audit/round-2-reconcile.md`, `brief-audit.md`, `brief-wave1.md`, `review/wave1-dmx-codecs.md`, `review/wave1-ilda-export.md`, `review/wave1-p2-quality.md`, `review/wave1-p2-runtime.md`, `review/wave1-p2-specs.md`, `review/wave1-quality.md`, `review/wave1-rasterizer.md`. Read one with `git show 3feab830:plans/2026-12-09-protocols/<file>`.
+
 ## Start here
 Wave 1 is built and on master (as-built/): P1 S8–S10 (`.ild` export), P2 S1–S9 and C1–C3 (the timecode hub, LTC, MIDI Clock, MMC), P3a-1–3 (the `dmx/` codecs, merge and edges) and P5a 1–3 (the rasterizer, which the tech-debt review then moved to `test/laser_show/test_support/rasterizer.clj` until P5b needs it: `plans/2026-12-13-tech-debt-review/00-overview.md` Q4). §1 shows which parts of **MIDI**, **OSC**, **ILDA** and **SMPTE** shipped before this plan, and which protocols are new: **Art-Net**, **DMX**, **sACN**, **CITP**, **NDI** and **GDTF** (the owner wrote "GTDF": `Q-PR-2`).
 

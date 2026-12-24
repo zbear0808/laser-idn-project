@@ -2,7 +2,9 @@
 
 **Status:** Review (2026-12-19)   **Last verified against:** 570aca3c
 
-Seven read-only reviewers, one per part of the tick (brief: [`brief-review.md`](brief-review.md)), on the 200-laser stress scenario at master `48f07a97`, starting from the profiles in the brief and the last review ([`../2026-12-18-stress-200/00-overview.md`](../2026-12-18-stress-200/00-overview.md)). Fresh reviewers checked every High finding against the code; their verdicts close each area file. The GC and live numbers in § Measured were run after the reports by the one agent alone on the machine; every other gain is *unverified* arithmetic on the profiles.
+Seven read-only reviewers, one per part of the tick (brief: `plans/2026-12-19-tick-cost-review/brief-review.md@3feab830`), on the 200-laser stress scenario at master `48f07a97`, starting from the profiles in the brief and the last review ([`../2026-12-18-stress-200/00-overview.md`](../2026-12-18-stress-200/00-overview.md)). Fresh reviewers checked every High finding against the code; their verdicts close each area file. The GC and live numbers in § Measured were run after the reports by the one agent alone on the machine; every other gain is *unverified* arithmetic on the profiles.
+
+**Deleted once finished (2026-12-24):** `brief-review.md`. Read one with `git show 3feab830:plans/2026-12-19-tick-cost-review/<file>`.
 
 ## Start here
 

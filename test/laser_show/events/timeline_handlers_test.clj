@@ -665,15 +665,11 @@
         (testing "an ordinary show's edit, and a new follower"
           (is (= (sources s0) (sources (edit s0 u2 (assoc ordinary :name "x")))))
           (is (= {:next 6 :cells {(k u0) 3 (k u1) 4 (k u3) 5}} (sources (edit s0 u3 follower)))))
-        (testing "a grid cue that follows is versioned by its cue key"
-          (let [s (timeline-handlers/reconcile-chase-sources s0 (tg/with-cue s0 [2 0] follower))]
-            (is (= {:next 6 :cells {(k u0) 3 (k u1) 4 (tg/ck 2 0) 5}} (sources s)))))
-        (testing "a new document: its followers start at 0, shows' and cells' alike, the counter at the new one's"
+        (testing "a new document: its followers start at 0, the counter at the new one's"
           (let [s (timeline-handlers/reconcile-chase-sources s0 (-> s0
                                                                     (assoc-in [:project :document-id] :d2)
-                                                                    (tg/with-cue [5 5] follower)
                                                                     (assoc :playback (:playback base-state))))]
-            (is (= {:next 1 :cells {(k u0) 0 (k u1) 0 (tg/ck 5 5) 0}} (sources s)))))))
+            (is (= {:next 1 :cells {(k u0) 0 (k u1) 0}} (sources s)))))))
     (testing "through the pipeline: Follow on and off, undo and redo"
       (let [s0 (-> base-state
                    (assoc-in [:project :document-id] :d)

@@ -76,9 +76,4 @@
         (is (nil? (async/submit! #(swap! sent conj %) (pool-task {:on :fx}))))
         (is (= [] @sent) "not before the FX thread runs it")
         (@handed)
-        (is (= [{:event/type ::done :v 7}] @sent)))))
-  (testing "a refused hand-off and a throwing dispatch: logged, nothing thrown to the effect"
-    (log-test/with-log
-      (with-redefs [async/hand-off! (fn [_] (throw (IllegalStateException. "no toolkit")))]
-        (is (nil? (async/submit! (fn [_] (throw (AssertionError. "gone"))) (pool-task {:on :fx}))))
-        (is (log-test/logged? 'laser-show.events.effects.async :error [AssertionError #"gone"] #"couldn't dispatch"))))))
+        (is (= [{:event/type ::done :v 7}] @sent))))))

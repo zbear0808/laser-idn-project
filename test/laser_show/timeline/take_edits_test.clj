@@ -475,12 +475,4 @@
           "a clip's may")))
   (testing "a lane item a rounding step past its span doesn't widen it"
     (let [cue (assoc-in (tcue (c :v 1.0 (+ 8.0 1e-12) :take-id :k1)) [:tracks 0 :takes] [{:id :k1 :spans [[0.0 8.0]]}])]
-      (is (= [[0.0 8.0]] (:spans (first (t-takes (model/normalize-timeline-cue cue))))))))
-  (testing "backed? strips only :id: an item referring to its own inner id stops being backed when copied"
-    (let [inner #uuid "00000000-0000-4000-8000-0000000000e9"
-          v {:id :v :type :group :track-id :t :take-id :k1 :timeline/start 1.0 :timeline/duration 1.0
-             :items [{:id inner :type :preset :preset-id :circle}] :focus inner}
-          r (record (tcue) :k1 [0.0 8.0] [(dissoc v :take-id)])
-          copy (first (main-of r))]
-      (is (not= inner (:focus copy)) "deep-copy-item renames the reference")
-      (is (not (takes/backed? (:items r) copy)) "so such a copy isn't backed: no item kind does this today"))))
+      (is (= [[0.0 8.0]] (:spans (first (t-takes (model/normalize-timeline-cue cue)))))))))

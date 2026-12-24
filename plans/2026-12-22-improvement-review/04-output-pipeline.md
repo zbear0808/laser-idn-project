@@ -76,7 +76,7 @@ Counts: 1 High, 8 Med, 6 Low.
 **8. Low · Small leftovers.** *Read.*
 - `backend/multi_engine.clj:240` bumps a counter shared by every engine thread on every frame, even with logging off. The IDN side already moved this inside the check (`8d0197d7`).
 - `services/show_clock.clj:74` always gives JFR `:effects-time-us 0`; the field is in `java/laser_show/profiling/FrameGenerationEvent.java` too. Delete it: effects aren't timed apart from the render.
-- `idn/stream.clj:268-279` (`limit-points`) cuts with `frame/take`, which can end lit. The engine cuts first (`driver/frame-limit`), so the app never reaches it. `plans/2026-12-04-tech-debt/status-f.md` already says to route it through `cut-frame` or delete it.
+- `idn/stream.clj:268-279` (`limit-points`) cuts with `frame/take`, which can end lit. The engine cuts first (`driver/frame-limit`), so the app never reaches it. `plans/2026-12-04-tech-debt/status-f.md@3feab830` already says to route it through `cut-frame` or delete it.
 - `profiling/frame_profiler.clj:59-75` keeps a ring of up to 1,000 samples for every projector and driver ever started, until the app quits.
 - Only tests call `compose/cue-points` (`routing/compose.clj:257`), `safety/identity?` and `frame-service/show-grid` (`services/frame_service.clj:95`). `compose/split-sides?` (`:164`) and `compose/cue-plan` (`:189`) have no caller in `src/` either.
 

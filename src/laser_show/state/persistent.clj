@@ -5,9 +5,11 @@
    never a zip's. Each ILDA file a clip plays rides in the zip as
    ilda/<sha-256>.ild (referenced-ilda)."
   (:require [clojure.java.io :as io]
+            [clojure.set :as set]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [clojure.walk :as cwalk]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
@@ -101,6 +103,14 @@
                    (conj seen id)))
                #{}
                layout)
+    (when (= :cues grid)
+      (let [slots (set/map-invert layout)]
+        (doseq [[id cell] (sort-by (comp str key) cells)
+                :when (cue-chains/timeline-cue? cell)
+                :let [[col row] (get slots id)]]
+          (throw (format-error content-member (conj chains-path id)
+                               (str "is a timeline" (when col (str ", in cell " (u/cell-label col row)))
+                                    ": timeline shows live in the Shows tab"))))))
     (let [placed (set (vals layout))]
       (doseq [[id cell] (sort-by (comp str key) cells)
               :when (and (seq (:items cell)) (not (contains? placed id)))]
@@ -125,8 +135,8 @@
           (throw (format-error member (conj at :show/info) "is not a map of text")))))))
 
 (defn checked-project-files
-  "files ({filename data}) when they hold a show, else throws ex-info
-   {:member :path}: :cue-chains and :effect-chains {id chain}, each one with
+  "files ({filename data}) when they hold a show, else throws ex-info {:member
+   :path}: :cue-chains (no timeline) and :effect-chains {id chain}, each with
    items placed once by [:grid :cues] or [:grid :effects] {[col row] id}."
   [files]
   (let [content (:content zip-filenames)]
