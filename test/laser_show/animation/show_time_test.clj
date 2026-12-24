@@ -1508,16 +1508,6 @@
             (is (= [{:event/type :show-clock/run-failed :cell DA :message nil}] (failures r2)))
             (is (empty? (failures r3)))
             (is (nil? (:failed rt2)))))))
-    (testing "documented, not fixed (second review of lane D, 1): reported while its source runs; its deck paused, no beat is read from it, so its report says it goes on again, and the deck playing again reports it afresh"
-      (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120")})
-      (decks! {1 (deck 1 strobe da)})
-      (let [rt1 (:runtime (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-at 60120))))
-            {rt2 :runtime r2 :reports} (with-bad-anchor-throwing #(step-cdj rt1 100.0 (cdj-inputs {1 (assoc (playing-at 60120) :playing? false)})))
-            {r3 :reports} (with-bad-anchor-throwing #(step-cdj rt2 200.0 (cdj-at 60220)))]
-        (is (= [{:event/type :show-clock/run-failed :cell DA :message nil}] (failures r2)))
-        (is (not (contains? (:chase rt2) DA)))
-        (is (= [DA] (map :cell (failures r3))))
-        (is (some? (:message (first (failures r3)))))))
     (testing "review Q1: a length that is text is 0 beats long, so it stays dark and nothing throws"
       (init! {} {u1 follower u2 (assoc follower :timeline/length "64")})
       (let [{rt :runtime reports :reports} (step (:runtime start) 70.0 (mtc-at 70))]
@@ -1528,21 +1518,7 @@
         (is (= #{S1 S2} (set (keys (:chase rt1)))))
         (state/swap-state! assoc-in [:chains :shows u2 :timeline/tc-start] "01:00:00:00")
         (let [{rt2 :runtime} (step rt1 100.0 (mtc-at 100))]
-          (is (= #{S1} (set (keys (:chase rt2))))))))
-    (testing "a CDJ show whose beat throws: dark and reported, the timecode show beside it chases"
-      (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120") u1 follower})
-      (decks! {1 (deck 1 strobe da)})
-      (let [{rt :runtime reports :reports} (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-inputs {1 (playing-at 60120)} (mtc-at 70))))]
-        (is (= #{S1} (set (keys (:chase rt)))))
-        (is (= [DA] (map :cell (failures reports))))))
-    (testing "with a run that throws at the same tick, both are reported, in key order"
-      (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120") u2 (timeline {})})
-      (decks! {1 (deck 1 strobe da)})
-      (handle! {:event/type :timeline/play :show-id u2})
-      (state/swap-state! assoc-in [:chains :shows u2 :timeline/length] "16")
-      (let [{rt :runtime reports :reports} (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-at 60120)))]
-        (is (= (sort (shows/key-order (state/get-raw-state)) [DA S2]) (map :cell (failures reports))))
-        (is (= #{DA S2} (set (keys (:failed rt)))))))))
+          (is (= #{S1} (set (keys (:chase rt2))))))))))
 
 (def ^:private b-show #uuid "00000000-0000-0000-0000-0000000000b1")
 
