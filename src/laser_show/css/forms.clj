@@ -48,7 +48,7 @@
          :-fx-border-width 1}
 
         ".text-input.compact"
-        {:-fx-font-size 11 :-fx-padding ["2px" "5px"]}
+        {:-fx-font-size 11 :-fx-padding ["2px" "5px"] :-fx-min-width 40}
 
         ".dense .hint"
         {:-fx-font-size 10}

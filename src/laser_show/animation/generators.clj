@@ -175,25 +175,47 @@
         (.addClamped bld x y 0.0 0.0 0.0)))
     (.build bld)))
 
-(defn- abstract-spec [k label type default lo hi]
-  {:key k :label label :type type :default default :min lo :max hi})
+(defn- abstract-spec [section k label hint type default lo hi]
+  (cond-> {:key k :label label :section section :type type :default default :min lo :max hi}
+    hint (assoc :hint hint)))
 
 (def abstract-parameters
   "The Abstract preset's number params, as preset :parameters specs: the one
    table of their ranges. Frequencies and :num-points are whole; phases are
    turns, speeds turns per beat."
-  [(abstract-spec :x-freq "X Frequency" :int 3 1 12)
-   (abstract-spec :y-freq "Y Frequency" :int 2 1 12)
-   (abstract-spec :phase "Phase" :float 0.25 0.0 1.0)
-   (abstract-spec :phase-speed "Phase Speed" :float 0.0625 -1.0 1.0)
-   (abstract-spec :x2-freq "X2 Frequency" :int 0 -12 12)
-   (abstract-spec :y2-freq "Y2 Frequency" :int 0 -12 12)
-   (abstract-spec :mix "Mix" :float 0.0 0.0 1.0)
-   (abstract-spec :phase-2 "Phase 2" :float 0.0 0.0 1.0)
-   (abstract-spec :phase-2-speed "Phase 2 Speed" :float 0.0 -1.0 1.0)
-   (abstract-spec :decay "Decay" :float 0.0 0.0 4.0)
-   (abstract-spec :size "Size" :float 0.5 0.1 1.0)
-   (abstract-spec :num-points "Point Count" :int 256 16 512)])
+  [(abstract-spec :shape :x-freq "Swings across" "How many times the pen goes side to side in one loop" :int 3 1 12)
+   (abstract-spec :shape :y-freq "Swings up" "How many times the pen goes up and down in one loop" :int 2 1 12)
+   (abstract-spec :shape :phase "Twist" "Opens and flattens the shape" :float 0.25 0.0 1.0)
+   (abstract-spec :shape :phase-speed "Twist speed (per beat)" "Twists it by itself. Below zero goes backwards" :float 0.0625 -1.0 1.0)
+   (abstract-spec :second :mix "Second loop" "Blends in a second loop, for petals, stars and curls. 0 is off" :float 0.0 0.0 1.0)
+   (abstract-spec :second :x2-freq "Second swings across" "Below zero it goes round the other way" :int 0 -12 12)
+   (abstract-spec :second :y2-freq "Second swings up" "Below zero it goes round the other way" :int 0 -12 12)
+   (abstract-spec :second :phase-2 "Second twist" "Where the second loop starts" :float 0.0 0.0 1.0)
+   (abstract-spec :second :phase-2-speed "Second twist speed (per beat)" "Spins petals and stars" :float 0.0 -1.0 1.0)
+   (abstract-spec :finish :decay "Spiral in" "Shrinks the line towards the middle as it is drawn" :float 0.0 0.0 4.0)
+   (abstract-spec :finish :size "Size" nil :float 0.5 0.1 1.0)
+   (abstract-spec :finish :num-points "Smoothness (points)" "More is smoother, but slower for the laser to draw" :int 256 16 512)])
+
+(def abstract-sections
+  "The groups the editors show abstract-parameters in: :open? starts open, and
+   an :optional? one says whether it is in use."
+  [{:id :shape :label "Shape" :open? true}
+   {:id :second :label "Second loop" :open? true :optional? true}
+   {:id :finish :label "Finish" :open? true}])
+
+(def abstract-looks
+  "Starting points for the Abstract preset, each its params over the defaults."
+  [{:id :circle :name "Circle" :params {:x-freq 1 :y-freq 1 :phase-speed 0.0}}
+   {:id :figure-eight :name "Figure eight" :params {:x-freq 1 :y-freq 2 :phase 0.0}}
+   {:id :pretzel :name "Pretzel" :params {}}
+   {:id :basket :name "Basket" :params {:x-freq 5 :y-freq 4}}
+   {:id :clover :name "Clover"
+    :params {:x-freq 4 :y-freq 4 :x2-freq -2 :y2-freq -2 :mix 0.5 :phase-speed 0.0 :phase-2-speed 0.125}}
+   {:id :flower :name "Flower"
+    :params {:x-freq 4 :y-freq 4 :x2-freq -1 :y2-freq -1 :mix 0.5 :phase-speed 0.0 :phase-2-speed 0.125}}
+   {:id :star :name "Star"
+    :params {:x-freq 2 :y-freq 2 :x2-freq -3 :y2-freq -3 :mix 0.4 :phase-speed 0.0 :phase-2-speed 0.125}}
+   {:id :spiral :name "Spiral" :params {:x-freq 8 :y-freq 8 :decay 2.5 :phase-speed 0.0 :size 0.8}}])
 
 (def ^:private abstract-specs
   (u/map-into :key abstract-parameters))
@@ -205,6 +227,14 @@
 (defn- abstract-whole
   ^double [params k]
   (Math/rint (abstract-number params k)))
+
+(defn abstract-idle-keys
+  "The set of params that change nothing in params' frame, whatever their value:
+   the second loop's while :mix is 0."
+  [params]
+  (if (zero? (abstract-number params :mix))
+    #{:x2-freq :y2-freq :phase-2 :phase-2-speed}
+    #{}))
 
 (defn- abstract-colour
   ^double [params k]
