@@ -375,7 +375,7 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | `:name` | the card's title |
 | `:driver` | the output driver it sends through, set when it is created and never changed (OD-11); absent for IDN |
 | `:driver-config` | any other driver's settings, `{key value}` of its field specs (LSPS `{:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}`), kept as it is while the driver isn't installed (OD-10) |
-| `:host`, `:port`, `:unit-id`, `:output-config` | IDN's connection: the address, the port (default 7255), the unit id from discovery, the bit depths |
+| `:host`, `:port`, `:unit-id`, `:output-config` | IDN's connection: the address, the port (default 7255), the unit id from discovery, the bit depths. The address must be one unit's own: see below |
 | `:enabled?` | whether output goes to it |
 | `:scan-rate` | the points per second it draws, 1 000 to 100 000 (25 000 for a new projector); it sets each frame's duration on the wire |
 | `:fit` | its fit guard, `{:min-fps :reduce-points? :point-floor :dim? :dim-floor}`, each optional (`animation.fit-guard`): below `:min-fps` it draws fewer points, never under `:point-floor` of them, then dims if `:dim?`, never under `:dim-floor` |
@@ -384,6 +384,18 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | `:stable-id` | how a scan knows it again (`routing.rig/match-discovered`): IDN's `[:unit "0A 1B …" output]` or `[:host address output]`; another driver's `[:device driver device-key output-id]` from a scan, or `[:manual driver projector-id]` added by hand, never matched (§ 1.12) |
 | `:tags` | a set of tags such as `:graphics` and `:crowd-scanning` |
 | `:status` | runtime connection status, never saved |
+
+**An IDN `:host` is one unit's.** Every unit that takes a packet sent to a broadcast or multicast address would draw this laser's picture, whatever its own zone says, so the app refuses the limited broadcast, a directed broadcast (the last address of a network this computer is on, or its old form, the first) and multicast (`idn/host.clj`). Loopback, unicast addresses and names work.
+
+| When | What is checked |
+|---|---|
+| typed, on its card or in Add Manual | an address as written, against the newest interface list a scan or an address check read. A refused one isn't stored: a notice says why, or in Add Manual a line under the host. A name isn't looked up |
+| at the driver's `:open`, and at the look-up after a failed send when it gives another address, or when the OS refused the send (the same address at most every `RECHECK_MS` = 1000 ms) | the address the host resolves to, against the interfaces read then. A refused one gets no stream packet: the laser's status is an error, and the open is tried again every `REOPEN_MS` |
+| every packet | the OS: the socket has `SO_BROADCAST` off, so a send to a broadcast address of a network joined since, or of an interface list that couldn't be read, fails ("Permission denied") |
+
+A rig file, a show's rig copy, a paste or a scan keeps the host as it came, and `:open` refuses it. The broadcast address of a network this computer isn't on can't be told from a unit's. Another driver's `:host` field isn't checked.
+
+On a /31 link both addresses are units', and the app accepts them, but macOS counts them as broadcast addresses and refuses to send to them while `SO_BROADCAST` is off: the card says "Not allowed". Use a /30 there.
 
 ---
 

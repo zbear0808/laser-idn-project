@@ -1033,6 +1033,51 @@
       (is (= 1 (get-in p [:recorded :pass])) "the pass it was played in, not the next one's start")
       (is (< 9.7 (:timeline/start p) 10.0) (str "at its beat, just before the seek at about 10: " (:timeline/start p))))))
 
+(defn- sp-hits
+  [cue]
+  (filter #(and (= :press (:type %)) (:take-id %) (= :hit (:role %))) (:items cue)))
+
+(deftest a-press-in-a-pass-under-a-sixteenth-is-kept-test
+  (let [{:keys [world report]} (section-7-2)
+        short-report (assoc report :span [8.49 8.54] :stamps {1 8.5 2 8.5})
+        written (fn [world report] (recording-takes/write-pass world report))
+        cue-of #(get-in % [:state :chains :shows s1])
+        takes-of-track (fn [cue t] (:takes (model/find-track (:tracks cue) t)))]
+    (testing "a pass of 0.05 beats with a HIT in it: the HIT is in a take, at its beat"
+      (let [out (written world short-report)
+            cue (cue-of out)
+            [p & more] (sp-hits cue)]
+        (is (nil? more))
+        (is (= [8.5 takes/min-clip-length] ((juxt :timeline/start :timeline/duration) p)))
+        (is (= {:session rec-1 :pass 1} (:recorded p)))
+        (is (= "Record Take 1" (:label out)))
+        (is (some #(and (= :press (:type %)) (nil? (:take-id %)) (= 8.5 (:timeline/start %))) (:items cue)) "and it plays, on the main lane")
+        (is (nil? (takes-of-track cue t-vibe)) "a track nothing was pressed on keeps no sliver")))
+    (testing "whatever beat it starts at, rounding included"
+      (is (empty? (remove (fn [s]
+                            (let [b (+ s 0.005)]
+                              (= [b] (map :timeline/start (sp-hits (cue-of (written world (assoc short-report :span [s (+ s 0.01)] :stamps {1 b 2 b}))))))))
+                          (map #(* 0.37 %) (range 200))))))
+    (testing "at a show's end: the show isn't made longer"
+      (let [cue (cue-of (written (assoc-in world [:chains :shows s1 :timeline/length] 16.0)
+                                 (assoc report :span [15.97 16.0] :stamps {1 15.98 2 15.98})))]
+        (is (= [15.98] (map :timeline/start (sp-hits cue))))
+        (is (= 16.0 (:timeline/length cue)))))
+    (testing "nothing pressed in it: the show is as it was"
+      (let [out (written world (assoc short-report :stamps {}))]
+        (is (= (get-in world [:chains :shows s1]) (cue-of out)))
+        (is (nil? (:label out)))
+        (is (= 2 (get-in (written world (assoc short-report :last? false :stamps {})) [:state :recording :session :next-pass])))))))
+
+(deftest a-press-just-before-a-seek-is-in-the-pass-it-ended-test
+  (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 1000))
+        t (+ (:now w) o-ms 5.0)
+        w (-> (assoc w :state (a-run (:state w) {:event/type :vibe/press :role :hit :input-time t} t))
+              (as-> w (assoc w :state (a-run (:state w) {:event/type :timeline/seek :show-id s1 :beat 4.0} (+ t 5.0))))
+              (c-for 500) c-stop (c-for 400))
+        played (remove #(get-in % [:press :continued?]) (sp-hits (get-in w [:state :chains :shows s1])))]
+    (is (= [1] (map #(get-in % [:recorded :pass]) played)) (pr-str (passes w)))))
+
 (deftest a-late-input-before-a-wrap-lands-in-the-pass-it-was-played-in-test
   (testing "at a loop's wrap (RECORD_FUZZ seed 106): a FLASH dated 18 ms back, handled just after the wrap, lands at the end of the pass it was played in"
     (let [w (-> (c-world (-> (a-world)

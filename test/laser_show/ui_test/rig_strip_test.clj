@@ -585,6 +585,21 @@
         (is (empty? @(:received fake)) "nothing but Hello: no stream"))
       (finally (dac/stop! fake)))))
 
+(deftest a-broadcast-host-is-refused-where-it-is-typed-test
+  (let [robot (ui/robot)
+        host #(get-in (state/get-raw-state) [:projectors :a :host])
+        said "255.255.255.255 is a broadcast address: more than one laser can take what is sent there. Enter the laser's own address."]
+    (with-lasers!)
+    (events/write-state! assoc-in [:projector-ui :active-projector] :a)
+    (ui/click! robot "#projectors-tab")
+    (let [before (host)]
+      (ui/assert-text! "#projector-host-field" before)
+      (ui/fill! robot "#projector-host-field" "255.255.255.255")
+      (ui/submit! robot "#projector-host-field")
+      (ui/assert-text! "#status-notice-text" said)
+      (ui/wait-for! #(= before (ui/node-text "#projector-host-field")))
+      (is (= before (host))))))
+
 (deftest check-address-menu-item-test
   (let [robot (ui/robot)
         silent (dac/start! {:respond? false})]

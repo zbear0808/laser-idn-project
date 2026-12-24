@@ -135,7 +135,7 @@ The Recorded cell is what the runner compares with. A Recorded break is a known 
 | `NothingRunsAfterDrain` | P3a | holds | From the moment `drain!` returns, no engine's `:running?` is true | FV7, fixed: holds with `drain!`'s waits running out wherever the lifecycle thread is, a stall included, as `register-and-start!` registers and starts under `lock`, so `drain!`'s close either comes first or finds the engine running. With `register!`, `start!` and the closed recheck as three steps, it breaks in 10 steps, trace 5f5efd1a (FV7's path: the lifecycle thread between `register!` and `start!` through both waits). A projector streams after Quit, and nothing can stop it |
 | `NoSessionOpenAfterDrain` | P3b | BREAKS in 14 steps, trace 9c0b1b4b | From the moment `drain!` returns, every session opened is closed or being closed | FV13, accepted by the owner (2026-12-23): a Stop under way on the lifecycle thread when Quit comes outlasts `drain!`'s waits (`timeout-ms` + `CLOSE_MS`); `drain!`'s own `stop-all!` loses the CAS, so it closes nothing, and returns with the session open. No stall is needed, only a send stuck to the join's deadline or slow closes. The owner expects a DAC to go dark by itself once packets stop, so a Stop left unfinished at exit is fine by him: no fix is planned |
 
-Sync: `3371bf02` (move it only after confirming the models describe the code at the new commit, in a commit of its own)
+Sync: `591f57dd` (move it only after confirming the models describe the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/streaming_engine.clj` (`streaming-loop` and `pull-loop`), `src/laser_show/backend/output_runtime.clj`,
   `docs/OUTPUT_DRIVERS.md` §1.4 and §1.6a and §1.7

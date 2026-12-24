@@ -1,17 +1,20 @@
 (ns laser-show.idn.driver
-  "The built-in :idn output driver: IDN-Stream over UDP, wrapped in
-   IDN-Hello, at 8 or 16 bits for colour and position. It only handles the
-   wire; the streaming engine paces, keeps stats and blanks. Each engine opens
-   its own session (socket, buffer, sequence counter, config timer, address),
-   so engines on one device's services never interleave sequence numbers."
-  (:require [clojure.tools.logging :as log]
+  "The built-in :idn output driver: IDN-Stream over UDP in IDN-Hello, at 8 or 16
+   bits. It only handles the wire; the streaming engine paces, keeps stats and
+   blanks. Each engine has its own session, so engines on one device's services
+   never interleave sequence numbers. A host is looked up at :open and after an
+   error, and refused when more than one unit can take its packets (idn.host)."
+  (:require [clojure.string :as str]
+            [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.idn.hello :as hello]
+            [laser-show.idn.host :as idn-host]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
-            [laser-show.output.fields :as fields])
-  (:import [java.net DatagramPacket DatagramSocket InetAddress]
+            [laser-show.output.fields :as fields]
+            [laser-show.output.networks :as networks])
+  (:import [java.net BindException DatagramPacket DatagramSocket InetAddress]
            [java.nio ByteBuffer]))
 
 (set! *warn-on-reflection* true)
@@ -21,31 +24,6 @@
 
 ;; IDN-Stream §2.2: on unreliable links the configuration SHALL be present every 200 or 250 ms
 (def ^:const CONFIG_RESEND_INTERVAL_MS 200)
-
-(defn- open
-  [{:keys [host port channel-id service-id output-config]}
-   {:keys [id scan-rate fps]}]
-  (let [packet-buffer (stream/create-packet-buffer hello/HEADER_SIZE)
-        socket (hello/create-udp-socket)]
-    {:id id
-     :target-host host
-     :target-port port
-     :channel-id channel-id
-     :service-id service-id
-     :output-config output-config
-     :fps fps
-     :frame-interval-us (stream/frame-duration-us fps)
-     :scan-rate scan-rate
-     :encoder (stream/encoder output-config channel-id service-id stream/SERVICE_MODE_GRAPHIC_DISCRETE)
-     :packet-buffer packet-buffer
-     :packet (DatagramPacket. (.array ^ByteBuffer packet-buffer) 0 0)
-     :socket socket
-     :target-address (atom nil)
-     :last-address (atom nil)
-     :start-ns (timing/nanotime)
-     :last-config-ns (atom nil)
-     :last-send-ns (atom nil)
-     :sequence-counter (atom 0)}))
 
 (defn- describe
   [{:keys [host port service-id channel-id output-config]}]
@@ -80,12 +58,65 @@
   [session]
   (swap! (:sequence-counter session) #(bit-and (inc (long %)) 0xFFFF)))
 
+(defn- resolve-host
+  ^InetAddress [host]
+  (InetAddress/getByName host))
+
+(def ^:const RECHECK_MS
+  "While the OS refuses an accepted address's packets, it is checked against
+   the network interfaces again at most this often."
+  1000)
+
+(defn- check-address!
+  [session address]
+  (when-not (= address (:address @(:accepted session)))
+    (when-let [kind (idn-host/refusal address (networks/interfaces))]
+      (throw (ex-info (idn-host/refusal-message (:target-host session) address kind) {:reopen? true})))
+    (reset! (:accepted session) {:address address :at-ns (timing/nanotime)})))
+
 (defn- target-address!
   ^InetAddress [session]
   (or @(:target-address session)
-      (let [address (InetAddress/getByName (:target-host session))]
-        (reset! (:last-address session) address)
+      (let [address (resolve-host (:target-host session))]
+        (check-address! session address)
         (reset! (:target-address session) address))))
+
+(defn- new-session
+  [{:keys [host port channel-id service-id output-config]}
+   {:keys [id scan-rate fps]}
+   socket]
+  (let [packet-buffer (stream/create-packet-buffer hello/HEADER_SIZE)]
+    {:id id
+     :target-host host
+     :target-port port
+     :channel-id channel-id
+     :service-id service-id
+     :output-config output-config
+     :fps fps
+     :frame-interval-us (stream/frame-duration-us fps)
+     :scan-rate scan-rate
+     :encoder (stream/encoder output-config channel-id service-id stream/SERVICE_MODE_GRAPHIC_DISCRETE)
+     :packet-buffer packet-buffer
+     :packet (DatagramPacket. (.array ^ByteBuffer packet-buffer) 0 0)
+     :socket socket
+     :target-address (atom nil)
+     :accepted (atom nil)
+     :last-address (atom nil)
+     :start-ns (timing/nanotime)
+     :last-config-ns (atom nil)
+     :last-send-ns (atom nil)
+     :sequence-counter (atom 0)}))
+
+(defn- open
+  [config ctx]
+  (let [socket (hello/create-udp-socket)]
+    (try
+      (.setBroadcast socket false)
+      (doto (new-session config ctx socket)
+        (target-address!))
+      (catch Throwable t
+        (.close socket)
+        (throw t)))))
 
 (def ^:private stream-log-counter (atom 0))
 (def ^:const STREAM_LOG_INTERVAL 300)
@@ -107,21 +138,35 @@
         duration-us (wire-duration-us session frame include-config?)]
     (stream/write-message! buf (:encoder session) frame hello/HEADER_SIZE
                            (current-timestamp-us session now-ns) duration-us include-config? false false)
-    (let [seq-num (get-next-sequence! session)
+    (let [address (target-address! session)
+          seq-num (get-next-sequence! session)
           length (.position buf)]
+      (reset! (:last-address session) address)
       (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 seq-num)
       (.setLength packet length)
       (when (dev-config/idn-stream-logging?)
         (log-send! session frame length seq-num))
-      (hello/send-packet-to (:socket session) packet (target-address! session) (:target-port session)))
+      (hello/send-packet-to (:socket session) packet address (:target-port session)))
     (reset! (:last-send-ns session) now-ns)
     (when include-config?
       (reset! (:last-config-ns session) now-ns))
     {:transfers 1 :duration-us duration-us}))
 
+(defn- os-refused?
+  [^Throwable e]
+  (or (instance? BindException e)
+      (str/includes? (str/lower-case (str (.getMessage e))) "permission denied")))
+
+(defn- recheck-due?
+  [session]
+  (when-let [{:keys [at-ns]} @(:accepted session)]
+    (<= (timing/ms->nanos RECHECK_MS) (- (timing/nanotime) (long at-ns)))))
+
 (defn- on-error
-  [session _throwable]
-  (reset! (:target-address session) nil))
+  [session throwable]
+  (reset! (:target-address session) nil)
+  (when (and (os-refused? throwable) (recheck-due? session))
+    (reset! (:accepted session) nil)))
 
 (defn- datagram
   ^DatagramPacket [^bytes data]
@@ -129,7 +174,7 @@
 
 (defn- send-close-pair!
   [session socket]
-  (if-let [address (or @(:target-address session) @(:last-address session))]
+  (if-let [address @(:last-address session)]
     (try
       (let [timestamp-us (current-timestamp-us session (timing/nanotime))
             close-packet (stream/close-channel-packet (:channel-id session) timestamp-us)
@@ -141,7 +186,7 @@
         (hello/send-packet-to socket (datagram rt-close-packet) address (:target-port session)))
       (catch Exception e
         (log/error "Error sending close packet:" (.getMessage e))))
-    (log/debug "No close pair for" (:id session) "- its host was never resolved")))
+    (log/debug "No close pair for" (:id session) "- it never sent a frame")))
 
 (defn- close!
   [session]
