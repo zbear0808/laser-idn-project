@@ -304,6 +304,13 @@
     (catch Exception e
       (log/warn e "Error stopping streaming engines"))))
 
+(defn- finish-events!
+  []
+  (try
+    (events/flush! 1000)
+    (catch Exception e
+      (log/warn e "Error finishing the queued events"))))
+
 (defn- release-devices!
   []
   (doseq [[release! failed] [[devices/release! "Error releasing the MIDI inputs and the OSC server"]
@@ -341,7 +348,7 @@
     (dark-latch/release! (dark-latch/generation))
     (addons/unload-all!)
     (when app
-      (events/flush! 1000)
+      (finish-events!)
       (release-devices!))
     (events/retire!)
     (learn/retire!)
