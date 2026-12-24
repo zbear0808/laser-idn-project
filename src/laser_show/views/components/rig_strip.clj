@@ -29,7 +29,7 @@
 
 (def card-width
   "Every card's width, so the group rows under the cards line up with them."
-  136)
+  176)
 
 (def ^:private thumbnail-size
   44)
@@ -72,23 +72,22 @@
 
 (defn header-text
   "What the strip's header says of its cards: \"4 outputs · 3 on\", or what
-   to do when none is on or there are none."
+   to do when none is on."
   [cards]
   (let [n (count cards)
         on (count (filter :enabled? cards))]
-    (cond
-      (zero? n) "No lasers yet: Scan finds them, or add one with Add Manual..."
-      (zero? on) "Tick On on a card to send it output."
-      :else (str (phrases/count-text n "output" "outputs") " · " on " on"))))
+    (if (zero? on)
+      "Tick On on a card to send it output."
+      (str (phrases/count-text n "output" "outputs") " · " on " on"))))
 
 (defn header-lines
   "{:count :scan} for the header: header-text, and the last scan in words
-   (status.words/scan-summary). With no cards a scan's sentence takes the
-   count's place, since it says what to do."
+   (status.words/scan-summary); neither with no cards, where empty-rig-panel
+   says what to do."
   [cards last-scan]
-  (let [scan (words/scan-summary last-scan cards)]
-    {:count (when-not (and (empty? cards) scan) (header-text cards))
-     :scan scan}))
+  (when (seq cards)
+    {:count (header-text cards)
+     :scan (words/scan-summary last-scan cards)}))
 
 (defn check-button-text
   "What the Check rig button says of n rows: \"Check rig (3)\", no number for none."
@@ -96,45 +95,79 @@
   (if (pos? n) (str "Check rig (" n ")") "Check rig"))
 
 (defn rig-header
-  "Scan, Add Manual..., Check rig and what the cards hold; at the right, the
-   middle laser and the split width (group-matrix/rig-settings)."
+  "Scan, Add Manual..., Check rig and what the cards hold, with the middle laser and the split width at the
+   right (group-matrix/rig-settings); under them, the last scan."
   [{:keys [fx/context]}]
   (let [cards (fx/sub-ctx context projector-subs/rig-cards)
         scanning? (fx/sub-ctx context projector-subs/projector-scanning?)
         {count-line :count scan :scan} (header-lines cards (fx/sub-val context get-in [:rig-ui :last-scan]))
         problems (fx/sub-ctx context projector-subs/rig-problems)]
-    {:fx/type :h-box
+    {:fx/type :v-box
+     :spacing 6
+     :children [{:fx/type :h-box
+                 :spacing 8
+                 :alignment :center-left
+                 :children (cond->
+                            [{:fx/type :button
+                              :id "projectors-scan-button"
+                              :text (if scanning? "Scanning..." "Scan")
+                              :min-width :use-pref-size
+                              :disable scanning?
+                              :style-class ["button-primary"]
+                              :on-action {:event/type :projectors/scan-network}}
+                             {:fx/type :button
+                              :id "projectors-add-manual-button"
+                              :text "Add Manual..."
+                              :min-width :use-pref-size
+                              :style-class ["button-secondary"]
+                              :on-action {:event/type :ui/open-dialog
+                                          :dialog-id :add-projector-manual}}
+                             {:fx/type :button
+                              :id "rig-check-button"
+                              :text (check-button-text (count problems))
+                              :min-width :use-pref-size
+                              :style-class ["button-secondary"]
+                              :tooltip {:fx/type :tooltip
+                                        :text "What to fix before the show: audience lasers, safety zones, shared outputs, broadcast addresses, test patterns"}
+                              :on-action {:event/type :rig/toggle-check}}
+                             (text/optional-label count-line {:id "rig-header-count"
+                                                              :min-width :use-pref-size
+                                                              :style-class ["label-secondary"]})]
+                             (seq cards)
+                             (conj {:fx/type :region :h-box/hgrow :always}
+                                   {:fx/type group-matrix/rig-settings
+                                    :settings (fx/sub-ctx context projector-subs/rig-settings)}))}
+                (text/optional-label scan {:id "rig-header-scan"
+                                           :wrap-text true
+                                           :min-height :use-pref-size
+                                           :tooltip {:fx/type :tooltip :text (str scan) :wrap-text true :max-width 480}
+                                           :style-class ["label-secondary"]})]}))
+
+(defn empty-rig-panel
+  "What the Projectors tab shows in place of the cards while the rig has no laser:
+   what the last scan said, then one thing to do a line (status.words/empty-rig)."
+  [{:keys [fx/context]}]
+  (let [{:keys [title lines]} (words/empty-rig (fx/sub-val context get-in [:rig-ui :last-scan]))]
+    {:fx/type :v-box
+     :id "rig-empty"
      :spacing 8
-     :alignment :center-left
-     :children (into [{:fx/type :button
-                       :id "projectors-scan-button"
-                       :text (if scanning? "Scanning..." "Scan")
-                       :disable scanning?
-                       :style-class ["button-primary"]
-                       :on-action {:event/type :projectors/scan-network}}
-                      {:fx/type :button
-                       :id "projectors-add-manual-button"
-                       :text "Add Manual..."
-                       :style-class ["button-secondary"]
-                       :on-action {:event/type :ui/open-dialog
-                                   :dialog-id :add-projector-manual}}
-                      {:fx/type :button
-                       :id "rig-check-button"
-                       :text (check-button-text (count problems))
-                       :style-class ["button-secondary"]
-                       :tooltip {:fx/type :tooltip
-                                 :text "What to fix before the show: audience lasers, safety zones, shared outputs, broadcast addresses, test patterns"}
-                       :on-action {:event/type :rig/toggle-check}}
-                      (text/optional-label count-line {:id "rig-header-count"
-                                                  :style-class ["label-secondary"]})
-                      (text/optional-label scan {:id "rig-header-scan"
+     :alignment :center
+     :padding 24
+     :children [{:fx/type :v-box
+                 :spacing 10
+                 :max-width 560
+                 :children (into [{:fx/type :label
+                                   :id "rig-empty-title"
+                                   :text title
+                                   :style-class ["header-primary"]}]
+                                 (map-indexed (fn [i line]
+                                                {:fx/type :label
+                                                 :id (str "rig-empty-line-" i)
+                                                 :text line
                                                  :wrap-text true
-                                                 :max-width 640
-                                                 :tooltip {:fx/type :tooltip :text (str scan) :wrap-text true :max-width 480}
-                                                 :style-class ["label-secondary"]})
-                      {:fx/type :region :h-box/hgrow :always}
-                      {:fx/type group-matrix/rig-settings
-                       :settings (fx/sub-ctx context projector-subs/rig-settings)}])}))
+                                                 :min-height :use-pref-size
+                                                 :style-class ["rig-empty-line"]}))
+                                 lines)}]}))
 
 (defn- check-row
   [{:keys [row]}]
@@ -147,7 +180,9 @@
                                :id (str "rig-check-row-" key-text)
                                :text text
                                :wrap-text true
-                               :max-width 640
+                               :min-width 440
+                               :pref-width 440
+                               :max-width 440
                                :min-height :use-pref-size
                                :style-class (cond-> ["text-small"] (not= :warning level) (conj "label-secondary"))}
                         (= :warning level) (assoc :style (str "-fx-text-fill: " (css/orange) ";")))]
@@ -156,7 +191,7 @@
                                      :id (str "rig-check-fix-" key-text "-" i)
                                      :text label
                                      :min-width :use-pref-size
-                                     :style-class ["button-secondary"]
+                                     :style-class ["btn-sm"]
                                      :on-action event}))
                      actions)}))
 
@@ -165,7 +200,8 @@
    its fixes, warnings in amber, and Close."
   [{:keys [fx/context]}]
   (let [open? (fx/sub-val context get-in [:rig-ui :check-open?])
-        problems (fx/sub-ctx context projector-subs/rig-problems)]
+        problems (fx/sub-ctx context projector-subs/rig-problems)
+        no-lasers? (empty? (fx/sub-ctx context projector-subs/rig-cards))]
     (if-not open?
       {:fx/type :region :max-height 0 :managed false}
       {:fx/type :v-box
@@ -187,13 +223,15 @@
                                {:fx/type :button
                                 :id "rig-check-close"
                                 :text "Close"
-                                :style-class ["button-secondary"]
+                                :style-class ["btn-sm"]
                                 :on-action {:event/type :rig/toggle-check}}]}]
                   (if (seq problems)
                     (mapv (fn [row] {:fx/type check-row :fx/key (:id row) :row row}) problems)
                     [{:fx/type :label
                       :id "rig-check-nothing"
-                      :text "Nothing to fix: every laser has a safety zone, and no audience laser is in All."
+                      :text (if no-lasers?
+                              "No lasers to check yet."
+                              "Nothing to fix: every laser has a safety zone, and no audience laser is in All.")
                       :style-class ["label-secondary"]}]))})))
 
 (defn- badge
@@ -520,17 +558,36 @@
               (events/dispatch! {:event/type :projectors/select-projector :projector-id next-id}))))
         (.consume e)))))
 
-(defn- move-button [{:keys [id text tooltip disable selected delta column]}]
+(defn- move-button [{:keys [id text tooltip disable selected delta]}]
   {:fx/type :button
    :id id
    :text text
    :disable disable
    :tooltip {:fx/type :tooltip :text tooltip}
-   :style-class ["button-secondary"]
-   :grid-pane/column column
-   :grid-pane/row 0
-   :grid-pane/valignment :center
+   :min-width :use-pref-size
+   :style-class ["btn-sm"]
    :on-action {:event/type :rig/nudge-projector :projector-id selected :delta delta}})
+
+(defn- order-buttons
+  [ids selected]
+  (let [i (.indexOf ^java.util.List ids selected)
+        n (count ids)]
+    {:fx/type :v-box
+     :fx/key :order-buttons
+     :grid-pane/column 0
+     :grid-pane/row 0
+     :spacing 6
+     :min-width 104
+     :padding {:top 6}
+     :visible (pos? n)
+     :managed (pos? n)
+     :children [{:fx/type :label :text "ORDER" :style-class ["header-section"]}
+                {:fx/type :h-box
+                 :spacing 4
+                 :children [(move-button {:id "rig-move-left-button" :text "◀" :tooltip "Move the selected laser left (Alt+←)"
+                                          :disable (not (pos? i)) :selected selected :delta -1})
+                            (move-button {:id "rig-move-right-button" :text "▶" :tooltip "Move the selected laser right (Alt+→)"
+                                          :disable (not (and (>= i 0) (< i (dec n)))) :selected selected :delta 1})]}]}))
 
 (defn- cards-height
   [n detail-line?]
@@ -567,8 +624,8 @@
                       (some-> ^Region new .layoutBoundsProperty (.addListener on-layout)))))))
 
 (defn rig-strip
-  "The cards between ◀ and ▶ with the group rows under them, in one scroll pane, above
-   the inspector's divider."
+  "◀ ▶ and the cards, with the group rows under them, in one scroll pane, above the
+   inspector's divider."
   [{:keys [fx/context]}]
   (let [cards (fx/sub-ctx context projector-subs/rig-cards)
         matrix (fx/sub-ctx context projector-subs/rig-matrix)
@@ -576,7 +633,6 @@
         outputting? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
         ids (mapv :id cards)
         selected (some #(when (:selected? %) (:id %)) cards)
-        i (.indexOf ^java.util.List ids selected)
         n (count ids)
         detail-line? (boolean (some (comp second :address-lines) cards))]
     {:fx/type fx/ext-on-instance-lifecycle
@@ -598,19 +654,16 @@
                 :vgap 0
                 :padding 4
                 :event-filter (key-filter ids selected)
-                :children (-> [(move-button {:id "rig-move-left-button" :text "◀" :tooltip "Move left (Alt+←)"
-                                             :disable (not (pos? i)) :selected selected :delta -1 :column 0})]
+                :children (-> [(order-buttons ids selected)]
                               (into (map-indexed (fn [k card]
                                                    {:fx/type rig-card
                                                     :fx/key (:id card)
                                                     :grid-pane/column (inc k)
                                                     :grid-pane/row 0
                                                     :grid-pane/valignment :top
+                                                    :grid-pane/margin {:bottom 8}
                                                     :card card
                                                     :drop-mark drop-mark
                                                     :outputting? outputting?}))
                                     cards)
-                              (conj (move-button {:id "rig-move-right-button" :text "▶" :tooltip "Move right (Alt+→)"
-                                                  :disable (not (and (>= i 0) (< i (dec n)))) :selected selected :delta 1
-                                                  :column (inc n)}))
                               (into (group-matrix/rows matrix cards)))}}}))
