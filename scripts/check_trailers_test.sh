@@ -161,6 +161,12 @@ CLJ
 cat > $EFFECTS <<'CLJ'
 (ns laser-show.animation.effects)
 
+(defn make-effect-stage
+  [effect]
+  (if-let [stage (build effect)]
+    stage
+    (complain effect)))
+
 (defn- run-pairs
   [frame pairs facts]
   (reduce (fn [frame pair]
@@ -236,6 +242,7 @@ rewrite $RUNTIME '/(settings-errors state id)/d' "the status without the setting
 rewrite $RUNTIME 's/\[:points\]/[:points :fps]/' "the load on the card isn't the stage" 0
 rewrite $EFFECTS 's/:clean? (aget facts 0)/:clean? true/' "a chain that is always clean" 1
 rewrite $EFFECTS '/(note-failed! facts pair)/d' "a failing effect not noted" 1
+rewrite $EFFECTS 's/^    (complain effect)))/    nil))/' "an unknown effect read as off" 1
 rewrite $EFFECTS 's/(op frame)/(op! frame)/' "another fn of the effects isn't the stage" 0
 rewrite $ENGINE_TEST '/a-failing/,/^$/s/(= \[\] out)/(some? out)/' "a failing calibration's test weakened" 1
 rewrite $ENGINE_TEST '/^(deftest unknown/,/^$/s/(= \[\] out)/(some? out)/' "an unknown calibration's test weakened" 1

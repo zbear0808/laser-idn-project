@@ -185,3 +185,18 @@ Bytes a call, before this round and after:
 - **An export left dark by its safety zone** still says a plain "Exported".
 - `views/tabs/projectors_test.clj` still uses "Corner Pin skipped" as its example of a warning (structure N4).
 - `run-chain`'s report of an unknown effect keeps its condition (structure N1): without it a safety golden's list of reports changes.
+
+## Timing (the integrator, 2026-12-23)
+
+`projector-frame`, one call, shipped JVM flags, M-series Mac, 8 cores, no other busy JVM: median of 40 × 1,500 calls after 15,000 warm-up calls, three runs each, master at `5ee1aba6` against wave 4. No case is measurably slower.
+
+| Case | Before, µs | After, µs |
+|---|---|---|
+| Show, 1,000 points, no calibration | 4.7, 5.2, 5.2 | 5.1, 5.2, 2.6 |
+| Show, Corner Pin | 25.1, 28.6, 29.8 | 28.9, 26.5, 14.9 |
+| Show, groups two deep with a Corner Pin and a curve | 32.6, 34.1, 33.9 | 34.7, 35.2, 21.8 |
+| Show, blocked area and Corner Pin | 85.7, 87.3, 77.9 | 91.3, 86.8, 67.3 |
+| Pattern, Corner Pin | 24.7, 16.7, 17.5 | 17.0, 19.5, 17.1 |
+| Pattern, a curve that lifts it | 32.2, 18.8, 20.0 | 27.4, 23.5, 22.1 |
+
+`effects_pin.edn`: 64 of 3,326 cases changed, all on its frame with NaN (`review-wave4-cal-fixes.md`). `:throw-in-the-middle`'s 9 cases changed with the test's own input.
