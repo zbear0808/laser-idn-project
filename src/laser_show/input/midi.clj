@@ -160,11 +160,11 @@
 
           (system-real-time (:status msg))
           (when (chosen-input? midi-state :clock-input device-name)
-            (midi-clock/on-message! (:status msg)))
+            (midi-clock/on-message! device-name (:status msg)))
 
           (= :song-position-pointer (:status msg))
           (when (chosen-input? midi-state :clock-input device-name)
-            (midi-clock/on-song-position! (:data1 msg) (:data2 msg)))
+            (midi-clock/on-song-position! device-name (:data1 msg) (:data2 msg)))
 
           :else
           (let [channel-filter (:channel-filter midi-state)
