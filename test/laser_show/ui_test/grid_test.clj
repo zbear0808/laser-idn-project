@@ -210,14 +210,14 @@
         [copy paste] (if mac? ["⌘C" "⌘V"] ["Ctrl+C" "Ctrl+V"])]
     (ui/assert-visible! "#grid-cell-0-0")
     (testing "a cue cell, and an empty one"
-      (is (= [(str "Copy Cue (" copy ")") (str "Paste Cue (" paste ")")]
-             (take 2 (menu-texts "#grid-cell-0-0"))))
+      (is (= ["Edit Cue..." (str "Copy Cue (" copy ")") (str "Paste Cue (" paste ")")]
+             (take 3 (menu-texts "#grid-cell-0-0"))))
       (is (some #{(str "Paste Cue (" paste ")")} (menu-texts "#grid-cell-0-1"))))
     (testing "an effects cell"
       (ui/click! robot "#effects-tab")
       (ui/assert-visible! "#effects-cell-0-0")
-      (is (= [(str "Copy Effects (" copy ")") (str "Paste Effects (" paste ")")]
-             (take 2 (menu-texts "#effects-cell-0-0")))))
+      (is (= ["Edit Effect Chain..." (str "Copy Effects (" copy ")") (str "Paste Effects (" paste ")")]
+             (take 3 (menu-texts "#effects-cell-0-0")))))
     (is (not-any? #(str/includes? % (if mac? "Ctrl+" "⌘"))
                   (concat (menu-texts "#effects-cell-0-0") (menu-texts "#effects-cell-1-1"))))))
 
