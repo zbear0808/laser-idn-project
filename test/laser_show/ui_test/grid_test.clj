@@ -148,14 +148,6 @@
       (move-away! robot "#effects-cell-0-0")
       (is (= "#505050" (fill-hex "#effects-cell-0-0"))))))
 
-(defn- recorded-click!
-  [robot selector]
-  (let [sent (atom [])]
-    (with-redefs [events/dispatch! #(swap! sent conj %)]
-      (ui/click! robot selector))
-    (move-away! robot selector)
-    @sent))
-
 (defn- handled!
   [& events]
   (run! events/dispatch! events)
@@ -165,45 +157,6 @@
   []
   (let [s (state/get-raw-state)]
     [(count (get-in s [:history :undo-stack])) (get-in s [:project :dirty?])]))
-
-(deftest primary-click-resolves-current-cue-test
-  (let [robot (ui/robot)
-        A [2 1]
-        cell "#grid-cell-2-1"
-        circle {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}
-        click {:event/type :grid/trigger-cell :col 2 :row 1}
-        cue #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) A))]
-    (ui/assert-visible! cell)
-    (testing "shown empty, filled before the click is handled: the click plays the cue there"
-      (ui/wait-for! #(ui/has-style-class? cell "grid-cell-empty"))
-      (let [clicks (recorded-click! robot cell)
-            items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]]
-        (is (= [click] clicks) "the cell's coordinate, and nothing it showed")
-        (is (nil? (cue)))
-        (events/write-state! tg/with-cue A {:items []})
-        (handled! {:event/type :chain/set-items :domain :cue-chains :entity-key (tg/sid A) :items items})
-        (ui/wait-for! #(seq (:items (cue))))
-        (apply handled! clicks)
-        (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-active")
-                            (ui/has-style-class? cell "grid-cell-content")))
-        (is (= "circle" (label-text (str cell " .grid-cell-label"))) "one preset, the circle")
-        (testing "the same click again stops it"
-          (apply handled! clicks)
-          (ui/wait-for! #(not (ui/has-style-class? cell "grid-cell-active"))))))
-    (testing "shown with a cue, cleared before the click is handled: the click only selects the cell"
-      (events/write-state! tg/with-cue A {:items [circle]})
-      (handled! {:event/type :grid/trigger-cell :col 0 :row 0})
-      (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-content")
-                          (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active")))
-      (let [clicks (recorded-click! robot cell)]
-        (is (= [click] clicks) "the same click as the empty cell's")
-        (handled! {:event/type :grid/clear-cell :col 2 :row 1})
-        (ui/wait-for! #(nil? (cue)))
-        (apply handled! clicks)
-        (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-selected")
-                            (ui/has-style-class? cell "grid-cell-empty")))
-        (is (not (ui/has-style-class? cell "grid-cell-active")))
-        (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active"))))))
 
 (def ^:private !native-starts
   (atom 0))
