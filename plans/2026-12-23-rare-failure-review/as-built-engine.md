@@ -2,7 +2,7 @@
 
 Branch `rare-failure-review/engine`, from `81e91e9e`. Every finding of 01 is done except § 2.12 (D9). Wave 4 changed none of these tests or guards in a way that touches a finding's reasoning. `stop-all-interrupted-still-joins-each-engine-test` stays.
 
-**Lines** (`git diff --numstat 81e91e9e`): test 186 added, 710 removed, net **-524**; src 9 added, 24 removed, net **-15**. The verify reports expected about 503 test lines and 13 src.
+**Lines** (`git diff --numstat 81e91e9e`): test 186 added, 709 removed, net **-523**; src 9 added, 24 removed, net **-15**. The verify reports expected about 503 test lines and 13 src.
 
 ## By finding
 
