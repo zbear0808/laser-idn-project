@@ -3,7 +3,9 @@
 **Status:** Review (2026-12-18)   **Last verified against:** 673433cb
 **Depends on:** none   **Supersedes:** none   **Related findings:** none
 
-Four read-only reviewers, one per section of the output path, on the scenario in [`brief-review.md`](brief-review.md) (`test/laser_show/perf/stress_test.clj`: 200 lasers, each with its own zone group and its own 500-point circle turned by a sine). Nothing in the reports was timed: each gain is *unverified* unless it comes from the brief's numbers, and each report ends with the probe that settles it.
+Four read-only reviewers, one per section of the output path, on the scenario in `plans/2026-12-18-stress-200/brief-review.md@3feab830` (`test/laser_show/perf/stress_test.clj`: 200 lasers, each with its own zone group and its own 500-point circle turned by a sine). Nothing in the reports was timed: each gain is *unverified* unless it comes from the brief's numbers, and each report ends with the probe that settles it.
+
+**Deleted once finished (2026-12-24):** `brief-review.md`. Read one with `git show 3feab830:plans/2026-12-18-stress-200/<file>`.
 
 ## Start here
 

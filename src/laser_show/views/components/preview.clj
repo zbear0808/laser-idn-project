@@ -251,7 +251,7 @@
                         :spacing 3
                         :children [{:fx/type :label
                                     :id (str "rig-card-return-" id)
-                                    :style-class ["text-small" "label-hint"]
+                                    :style-class ["text-small" "hint"]
                                     :tooltip {:fx/type :tooltip :text thumbnail-tooltip}}
                                    {:fx/type :v-box
                                     :id (str "rig-card-meter-" id)
@@ -267,9 +267,7 @@
    :id (str "preview-zone-option-" cell-index "-" (zone-id-text zone-id))
    :spacing 6
    :alignment :center-left
-   :padding {:left 8 :right 8 :top 6 :bottom 6}
-   :style (str "-fx-cursor: hand;"
-               (when selected? " -fx-background-color: #404040;"))
+   :style-class (cond-> ["row" "plain"] selected? (conj "selected"))
    :on-mouse-clicked {:event/type :preview/set-cell-zone
                       :cell-index cell-index
                       :target zone-id}
@@ -279,18 +277,19 @@
                         :fill zone-color}
                        {:fx/type :label
                         :text zone-name
-                        :style "-fx-text-fill: white; -fx-font-size: 11;"}
+                        :style-class ["label" "label-small"]}
                        (when locked?
                          (zone-chips/lock-graphic {:kind :auto}))
                        (when selected?
                          {:fx/type :label
                           :text "✓"
-                          :style "-fx-text-fill: #4AD94A; -fx-font-size: 11;"})])})
+                          :style-class ["label" "text-info"]})])})
 
 (defn- popup-header [text]
   {:fx/type :label
    :text text
-   :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 9; -fx-font-weight: bold; -fx-padding: 4 8 2 8;")})
+   :style-class ["label" "section-title"]
+   :padding {:top 4 :right 8 :bottom 2 :left 8}})
 
 (defn- zone-selector-popup
   [{:keys [fx/context cell-index]}]
@@ -308,7 +307,8 @@
                 :selected? (= target current)
                 :locked? locked?})]
     {:fx/type :v-box
-     :style "-fx-background-color: #2D2D2D; -fx-padding: 4; -fx-background-radius: 4; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 8, 0, 0, 2); -fx-translate-y: 22;"
+     :style-class ["popup-panel"]
+     :translate-y 22
      :on-mouse-exited {:event/type :preview/close-zone-selector}
      :children (into []
                      (keep (fn [{:keys [kind text target]}]
@@ -335,10 +335,10 @@
                :fill zone-color}
               {:fx/type :label
                :text zone-name
-               :style "-fx-text-fill: white; -fx-font-size: 10;"}
+               :style-class ["label" "label-small"]}
               {:fx/type :label
                :text "▼"
-               :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 8;")}]})
+               :style-class ["label" "hint"]}]})
 
 (def ^:private zone-label-height 20)
 
@@ -452,22 +452,21 @@
      :padding {:left 8 :right 8 :top 4 :bottom 4}
      :children [{:fx/type :label
                  :text "Preview Grid"
-                 :style "-fx-text-fill: white; -fx-font-size: 12; -fx-font-weight: bold;"}
+                 :style-class ["label" "label-bold"]}
                 {:fx/type :region :h-box/hgrow :always}
                 {:fx/type :combo-box
                  :id "preview-layout-selector"
                  :value (str cols "x" rows)
                  :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
                  :on-value-changed {:event/type :preview/set-grid-layout}
-                 :pref-width 80
-                 :style "-fx-font-size: 10;"}
+                 :pref-width 80}
                 {:fx/type clock-view/ext-clock-redraw
                  :redraw! #'redraw-frame-stats-label!
                  :every-ms show-time/frame-stats-interval-ms
                  :desc {:fx/type :label
                         :id "preview-frame-stats"
                         :text ""
-                        :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}}]}))
+                        :style-class ["label" "hint"]}}]}))
 
 (defn preview-grid-panel
   "Complete preview panel with grid header and cells, which fill the space
@@ -475,7 +474,7 @@
   [{:keys [fx/context]}]
   {:fx/type :v-box
    :id "preview-panel"
-   :style "-fx-background-color: #121212;"
+   :style-class ["container-primary"]
    :children [{:fx/type preview-grid-header}
               {:fx/type measured/measured
                :v-box/vgrow :always

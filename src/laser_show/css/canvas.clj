@@ -38,16 +38,16 @@
        (* 0.0722 (lin (.getBlue c))))))
 
 (let [{:keys [bg-base blue orange red text-muted]} theme/base-colors
-      {:keys [text-primary text-secondary]} theme/semantic-colors]
+      {:keys [text-primary text-secondary bg-panel bg-raised border-panel]} theme/semantic-colors]
   (def tl-bg (web bg-base))
-  (def tl-lane (web "#181818"))
-  (def tl-lane-alt (web "#1C1C1C"))
-  (def tl-lane-folder (web "#222222"))
+  (def tl-lane (web bg-panel))
+  (def tl-lane-alt (web bg-raised))
+  (def tl-lane-folder (web border-panel))
   (def tl-lane-selected (web-a blue 0.10))
   (def tl-grid-bar (web "#3A3A3A"))
   (def tl-grid-beat (web "#2A2A2A"))
-  (def tl-grid-sub (web "#222222"))
-  (def tl-ruler-bg (web "#161616"))
+  (def tl-grid-sub (web border-panel))
+  (def tl-ruler-bg (web bg-panel))
   (def tl-ruler-text (web text-secondary))
   (def tl-ruler-text-dim (web text-muted))
   (def tl-playhead (web red))
@@ -63,8 +63,8 @@
   (def tl-snap-guide (web-a orange 0.5))
   (def tl-drop-target (web blue))
   (def tl-drop-lane (web-a blue 0.18))
-  (def tl-text-dark (web "#121212"))
-  (def tl-text-light (web "#FFFFFF"))
+  (def tl-text-dark (web bg-base))
+  (def tl-text-light (web text-primary))
   (def tl-text-muted (web text-muted))
   (def tl-ghost-text (web "#5A5A5A"))
   (def tl-past-end (web-a "#000000" 0.35))

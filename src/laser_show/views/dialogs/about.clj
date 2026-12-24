@@ -40,21 +40,21 @@
                :id "about-licence"
                :text "Free software under the GNU General Public License v3."
                :wrap-text true
-               :style-class ["label-hint"]}
+               :style-class ["hint"]}
               {:fx/type :h-box
                :alignment :center-right
                :spacing 8
                :children [{:fx/type :button
                            :id "about-documentation"
                            :text "Documentation"
-                           :style-class ["button-secondary"]
+                           :style-class ["button"]
                            :on-action {:event/type :help/documentation}}
                           {:fx/type :button
                            :id "about-close"
                            :text "Close"
                            :default-button true
                            :cancel-button true
-                           :style-class ["button-primary"]
+                           :style-class ["button"]
                            :on-action {:event/type :ui/close-dialog :dialog-id :about}}]}]})
 
 (defn about-dialog

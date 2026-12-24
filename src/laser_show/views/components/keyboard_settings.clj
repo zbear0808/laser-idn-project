@@ -2,7 +2,6 @@
   "The keyboard trigger switch and the built-in shortcuts this show's bindings override."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.css.core :as css]
             [laser-show.input.events :as input-events]
             [laser-show.input.keyboard :as keyboard]
             [laser-show.subs.input :as input-subs]
@@ -29,7 +28,6 @@
     {:fx/type :v-box
      :id "keyboard-settings"
      :style-class "card"
-     :style "-fx-background-radius: 8; -fx-border-radius: 8;"
      :padding 16
      :spacing 12
      :children [{:fx/type :h-box
@@ -45,7 +43,7 @@
                              :desc {:fx/type :check-box
                                     :id "keyboard-enabled"
                                     :text "Enable keyboard controls"
-                                    :style (str "-fx-text-fill: " (css/text-secondary) ";")
+                                    :style-class ["check-box" "text-secondary"]
                                     :tooltip {:fx/type :tooltip :text "Use Learn on a cue, effect or pad to assign a key."}}}]}
                 {:fx/type :v-box
                  :spacing 4

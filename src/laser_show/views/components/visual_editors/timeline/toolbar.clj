@@ -104,7 +104,7 @@
 
 (defn- icon-button [{:keys [id icon tooltip on-action disable]}]
   (cond-> {:fx/type :button
-           :style-class ["button" "tl-icon-button"]
+           :style-class ["button" "quiet"]
            :focus-traversable false
            :min-width :use-pref-size
            :graphic (toolbar-icon icon)
@@ -116,7 +116,7 @@
 (defn- toggle [{:keys [id icon tooltip selected on-action]}]
   {:fx/type :toggle-button
    :id id
-   :style-class ["toggle-button" "tl-toggle"]
+   :style-class ["toggle-button" "quiet"]
    :focus-traversable false
    :selected (boolean selected)
    :graphic (toolbar-icon icon)
@@ -138,7 +138,7 @@
   (let [{:keys [state text tooltip]} (fx/sub-ctx context timeline-subs/timecode-chip)]
     {:fx/type :label
      :id "timeline-mtc-chip"
-     :style-class ["label" "tl-mtc-chip" (str "tl-mtc-" (name state))]
+     :style-class ["label" "chip" "mono" (name state)]
      :text text
      :tooltip {:fx/type :tooltip :text tooltip}}))
 
@@ -183,7 +183,7 @@
    :refs {::record-group {:fx/type :toggle-group}}
    :desc {:fx/type :menu-button
           :id "timeline-quantize-menu"
-          :style-class ["menu-button" "tl-icon-button"]
+          :style-class ["menu-button" "quiet"]
           :focus-traversable false
           :graphic (toolbar-icon :grip-lines-vertical)
           :tooltip {:fx/type :tooltip :text "Quantize"}
@@ -251,7 +251,7 @@
    :desc {:fx/type :menu-button
           :id "timeline-overflow"
           :text "»"
-          :style-class ["menu-button" "tl-icon-button" "tl-overflow-button"]
+          :style-class ["menu-button" "quiet" "tl-overflow-button"]
           :focus-traversable false
           :min-width :use-pref-size
           :tooltip {:fx/type :tooltip :text "The controls that don't fit"}
@@ -323,7 +323,7 @@
                           (tempo-lock
                            {:fx/type :toggle-button
                             :id "timeline-tempo-lock"
-                            :style-class ["toggle-button" "tl-toggle"]
+                            :style-class ["toggle-button" "quiet"]
                             :focus-traversable false
                             :graphic (toolbar-icon (if locked :lock :lock-open))
                             :tooltip {:fx/type :tooltip
@@ -337,14 +337,14 @@
                :children [{:fx/type :toggle-button
                            :id "timeline-ruler-bars"
                            :text "Bars"
-                           :style-class ["toggle-button" "tl-toggle" "tl-segment"]
+                           :style-class ["toggle-button" "quiet" "compact"]
                            :focus-traversable false
                            :selected (not time-ruler?)
                            :on-action (ruler-mode :bars)}
                           {:fx/type :toggle-button
                            :id "timeline-ruler-time"
                            :text "Time"
-                           :style-class ["toggle-button" "tl-toggle" "tl-segment"]
+                           :style-class ["toggle-button" "quiet" "compact"]
                            :focus-traversable false
                            :selected time-ruler?
                            :on-action (ruler-mode :time)}]
@@ -359,14 +359,14 @@
                :children [{:fx/type :button
                            :id "timeline-add-track"
                            :text "+ Track"
-                           :style-class ["button" "tl-icon-button"]
+                           :style-class ["button" "quiet"]
                            :focus-traversable false
                            :on-action add-track}]
                :items [{:fx/type :menu-item :id "timeline-overflow-add-track" :text "Add track" :on-action add-track}]}
               {:unit :add-folder :tuck 6
                :children [{:fx/type :menu-button
                            :id "timeline-add-menu"
-                           :style-class ["menu-button" "tl-icon-button"]
+                           :style-class ["menu-button" "quiet"]
                            :focus-traversable false
                            :graphic (toolbar-icon :folder-plus)
                            :tooltip {:fx/type :tooltip :text "Add a folder"}

@@ -10,20 +10,21 @@
             [laser-show.css.core :as css]
             [laser-show.subs.projectors :as projector-subs]))
 
-(defn- state-color [state]
+(defn- state-look
+  [state]
   (case state
-    :loaded (css/green)
-    :skipped (css/accent-warning)
-    :pending (css/text-secondary)
-    (css/red)))
+    :loaded {:colour (css/green) :class "text-success"}
+    :skipped {:colour (css/accent-warning) :class "text-warning"}
+    :pending {:colour (css/text-secondary) :class "text-secondary"}
+    {:colour (css/red) :class "text-danger"}))
 
 (defn- row-label
-  [id text style]
+  [id text style-class]
   {:fx/type :label
    :id id
    :text text
    :wrap-text true
-   :style style})
+   :style-class ["label" style-class]})
 
 (defn- addon-row
   [{:keys [id title state state-text drivers file]}]
@@ -32,11 +33,9 @@
    :spacing 10
    :alignment :top-left
    :padding {:left 8 :right 8 :top 6 :bottom 6}
-   :style (str "-fx-background-color: " (css/bg-elevated) "; "
-               "-fx-background-radius: 4;")
    :children [{:fx/type :circle
                :radius 4
-               :fill (state-color state)
+               :fill (:colour (state-look state))
                :translate-y 5}
               {:fx/type :v-box
                :spacing 2
@@ -46,44 +45,43 @@
                                     :spacing 8
                                     :alignment :center-left
                                     :children [(row-label (str id "-title") title
-                                                          (str "-fx-text-fill: " (css/text-primary) "; -fx-font-weight: bold;"))
+                                                          "label-bold")
                                                {:fx/type :region :h-box/hgrow :always}
                                                (row-label (str id "-file") file
-                                                          (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;"))]}
+                                                          "hint")]}
                                    (row-label (str id "-state") state-text
-                                              (str "-fx-text-fill: " (state-color state) ";"))
+                                              (:class (state-look state)))
                                    (when drivers
                                      (row-label (str id "-drivers") (str "Drivers: " drivers)
-                                                (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 11;")))])}]})
+                                                "label-secondary"))])}]})
 
 (defn addon-settings-section
   [{:keys [fx/context]}]
   (let [dir (fx/sub-ctx context projector-subs/addons-dir)
         rows (fx/sub-ctx context projector-subs/addon-rows)
-        pending (fx/sub-ctx context projector-subs/pending-install-rows)
-        muted (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")]
+        pending (fx/sub-ctx context projector-subs/pending-install-rows)]
     (settings-card/card {:id "addons-section"} "Add-ons"
      [{:fx/type :button
        :id "addons-install-button"
        :text "Install add-on…"
-       :style-class ["button-primary"]
+       :style-class ["button" "primary"]
        :on-action {:event/type :addons/pick-install}}
       {:fx/type :button
        :id "addons-open-folder-button"
        :text "Open add-ons folder"
-       :style-class ["button-secondary"]
+       :style-class ["button"]
        :on-action {:event/type :addons/open-folder}}]
      [{:fx/type :v-box
        :spacing 2
        :children [{:fx/type :label
                    :text "Output drivers from add-on jars in this folder load when Laser Show starts."
                    :wrap-text true
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type :label
                    :id "addons-folder-path"
                    :text (str dir)
                    :wrap-text true
-                   :style (str "-fx-text-fill: " (css/text-primary) "; -fx-font-family: monospace;")}]}
+                   :style-class ["label" "text-monospace"]}]}
 
       {:fx/type :v-box
        :spacing 4
@@ -99,12 +97,11 @@
                      :id "addons-empty"
                      :text "No add-ons yet. Install one, or put its .jar in the folder and restart Laser Show."
                      :wrap-text true
-                     :style (str "-fx-text-fill: " (css/text-muted) "; "
-                                 "-fx-font-style: italic; "
-                                 "-fx-padding: 8;")}])}
+                     :style-class ["label" "hint"]
+                     :padding 8}])}
 
       {:fx/type :label
        :id "addons-remove-hint"
        :text "To remove an add-on, quit Laser Show and delete its file from the folder."
        :wrap-text true
-       :style muted}])))
+       :style-class ["label" "hint"]}])))
