@@ -1,9 +1,9 @@
 (ns laser-show.services.open-sweep-test
-  "Every number a saved show, cue or effect file holds, one per path shape, made ##NaN,
-   ##Inf, text or nil, opened as Open (or a file's load) opens it and played on the show
-   clock: no tick nor :input/sync may throw, and nothing that darkens every laser or
-   stops the status may fail. A saved field the fixture doesn't hold isn't swept;
-   settings.edn's are in settings-file-test/every-bad-number-reads-safe-test."
+  "Every number a saved show, cue or effect file holds, one per path shape, made each of
+   sweep/bad-values, opened as Open (or a file's load) opens it and played on the clock:
+   nothing may throw, darken every laser or stop the status, and no tick may pass
+   tick-limits. A field the fixture doesn't hold isn't swept; settings.edn's are in
+   settings-file-test/every-bad-number-reads-safe-test."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
@@ -23,10 +23,12 @@
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.grid :as grid-layout]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.alloc :as alloc]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.open-sweep :as sweep]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.shows :as shows])
+  (:import [java.lang.management ManagementFactory]))
 
 (def ^:private darkening-keys
   #{[:show-clock] [:routing] [:show-clock-status] [:vibe-step]})
@@ -35,6 +37,26 @@
   #{[:reroutes :cue sweep/cue-reroute-id] [:reroutes :effects sweep/cell-reroute-id]})
 
 (def ^:private tick-times-ns [0 100000000 1000000000 4000000000])
+
+(def ^:private tick-limits
+  {:bytes 64000000 :cpu-ns 2000000000})
+
+(defn- cpu-ns
+  ^long []
+  (.getCurrentThreadCpuTime (ManagementFactory/getThreadMXBean)))
+
+(defn- tick-trouble
+  [t]
+  (let [bytes-before (alloc/allocated-bytes)
+        cpu-before (cpu-ns)
+        thrown (try (show-clock/tick! t) nil
+                    (catch Throwable e
+                      (str (.getSimpleName (class e)) " at "
+                           (first (filter #(str/includes? (str %) "laser_show") (.getStackTrace e))))))
+        took {:bytes (- (alloc/allocated-bytes) bytes-before) :cpu-ns (- (cpu-ns) cpu-before)}]
+    (or thrown
+        (when (some (fn [[k limit]] (< limit (took k))) tick-limits)
+          (str "a tick took " took)))))
 
 (defn- play
   [st]
@@ -50,12 +72,7 @@
   (output-errors/clear!)
   (or (try (input-handlers/handle {:event/type :input/sync :state st}) nil
            (catch Throwable e (str ":input/sync: " (.getSimpleName (class e)))))
-      (some (fn [t]
-              (try (show-clock/tick! t) nil
-                   (catch Throwable e
-                     (str (.getSimpleName (class e)) " at "
-                          (first (filter #(str/includes? (str %) "laser_show") (.getStackTrace e)))))))
-            tick-times-ns)
+      (some tick-trouble tick-times-ns)
       (some (fn [id]
               (let [lead ((me/lead-ms-of id))]
                 (when-not (and (int? lead) (<= 5 lead 250)) (str id "'s lead is " (pr-str lead)))))
@@ -92,8 +109,10 @@
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      "[:preset false] :params :phase-speed" "[:preset false] :params :x2-freq"
                      "[:preset false] :params :b2-x-ofs"
+                     "[:preset false] :params :num-points" "[:preset false] :params :spikes"
+                     "[:preset false] :params :repeats-per-beam"
                      ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, repeats and scroll, an envelope's points, a track effect's param and a Grid Warp's mesh")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, repeats and scroll, an envelope's points, a track effect's param, a Grid Warp's mesh and a shape's counts")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b sweep/bad-values

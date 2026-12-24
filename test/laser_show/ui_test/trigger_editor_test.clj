@@ -17,7 +17,7 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(def ^:private follow "Follow the cue's mode (toggle, retrigger or while held)")
+(def ^:private follow "Follow the cue's trigger mode")
 (def ^:private while-held "While held (momentary)")
 
 (defn- open-trigger-editor! [col row cell-mode]
@@ -34,6 +34,11 @@
   []
   (let [^ComboBox combo (ui/query "#trigger-behavior-selector")]
     (ui/on-fx-thread #(some-> ^ComboBoxListViewSkin (.getSkin combo) ^Labeled (.getDisplayNode) .getText))))
+
+(defn- behavior-drawn
+  []
+  (let [^ComboBox combo (ui/query "#trigger-behavior-selector")]
+    (ui/shown-text (ui/on-fx-thread #(some-> ^ComboBoxListViewSkin (.getSkin combo) .getDisplayNode)))))
 
 (defn- behavior-choices
   []
@@ -91,7 +96,7 @@
                          {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow})
     (ui/assert-text! "#trigger-clear-all" "Clear All Controls")
     (ui/assert-text! "#trigger-mapped-list .danger" "Remove")
-    (is (not-any? #(re-find #"(?i)\btriggers?\b|\binputs?\b" %) (remove #{"A press does what the cue's trigger mode says."} (editor-texts)))
+    (is (not-any? #(re-find #"(?i)\btriggers?\b|\binputs?\b" %) (remove #{follow "A press does what the cue's trigger mode says: toggle, retrigger or while held."} (editor-texts)))
         "every text names a control, the cue's trigger mode aside")))
 
 (deftest effect-cell-trigger-editor-names-learned-controls-test
@@ -196,6 +201,16 @@
     (ui/wait-for! #(= ["Toggle on each press" while-held] (behavior-choices)))
     (ui/wait-for! #(= "Toggle on each press" (behavior-shown)))
     (is (= "Toggle on each press" (behavior-shown)))))
+
+(deftest ^:os-specific every-behavior-is-shown-whole-test
+  (doseq [[cell-mode choices] {:cue [follow while-held] :effects ["Toggle on each press" while-held]}
+          [behavior chosen] (map vector [:follow :momentary] choices)]
+    (testing (str cell-mode " " behavior)
+      (open-trigger-editor! 0 0 cell-mode)
+      (events/write-state! assoc-in [:ui :dialogs :trigger-editor :behavior] behavior)
+      (ui/wait-for! #(= choices (behavior-choices)))
+      (ui/wait-for! #(= chosen (behavior-shown)))
+      (is (= chosen (behavior-drawn)) "not cut off with an ellipsis"))))
 
 (deftest behavior-chosen-before-learning-sticks-test
   (let [robot (ui/robot)

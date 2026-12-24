@@ -71,7 +71,7 @@
    :name "Star"
    :category :geometric
    :parameters (into (color-params "Color" [1.0 1.0 1.0])
-                     [(int-param :spikes "Spikes" 5 3 12)
+                     [(int-param :spikes "Spikes" 5 3 gen/max-spikes)
                       (float-param :outer-radius "Outer Radius" 0.5 0.2 1.0)
                       (float-param :inner-radius "Inner Radius" 0.25 0.1 0.5)
                       (int-param :num-points "Point Count" 8 3 32)])
@@ -93,7 +93,7 @@
    :category :beam
    :parameters (into (color-params "Color" [1.0 1.0 1.0])
                      [(int-param :num-points "Points" 8 2 32)
-                      (int-param :repeats-per-beam "Brightness" 1 1 10)])
+                      (int-param :repeats-per-beam "Brightness" 1 1 gen/max-repeats-per-beam)])
    :generator gen/beam-fan-frame})
 
 (def preset-horizontal-line
