@@ -175,6 +175,15 @@
   [snapshot projector-id]
   (some-> (get (:composed snapshot) projector-id) deref))
 
+(defn calibration-failure
+  "Why laser projector-id's calibration darkens the frame snapshot composed for it, as its card
+   says it; nil when it doesn't, or nothing is composed there. Runs the calibration again."
+  [projector-id snapshot]
+  (when-some [frame (:frame (composed-frame snapshot projector-id))]
+    (let [out (run-chain frame (calibration-of (:engine-inputs snapshot) projector-id) (:projector-ctx snapshot))]
+      (when (chain-failed? out)
+        (output-errors/message (.-why ^ChainFailed out))))))
+
 (defn- stalled
   [snapshot now-ns now-wall-ms]
   (ex-info "Show clock stalled"
