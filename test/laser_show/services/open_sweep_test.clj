@@ -1,9 +1,8 @@
 (ns laser-show.services.open-sweep-test
-  "Every number a saved show, cue or effect file holds, one per path shape, made ##NaN,
-   ##Inf, text, nil or a huge count, opened as Open (or a file's load) opens it and played
-   on the show clock: no tick nor :input/sync may throw, no tick may allocate or work past
-   tick-limits, and nothing that darkens every laser or stops the status may fail. A saved
-   field the fixture doesn't hold isn't swept; settings.edn's are in
+  "Every number a saved show, cue or effect file holds, one per path shape, made each of
+   sweep/bad-values, opened as Open (or a file's load) opens it and played on the clock:
+   nothing may throw, darken every laser or stop the status, and no tick may pass
+   tick-limits. A field the fixture doesn't hold isn't swept; settings.edn's are in
    settings-file-test/every-bad-number-reads-safe-test."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
