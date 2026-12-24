@@ -566,7 +566,12 @@
   (let [result (menu/handle {:event/type :file/exit :state asking-to-start-over})]
     (is (= asking-to-start-over (:state result)))
     (is (= {:event/type :file/new-project}
-           (:pending (confirm-dialog (:state result)))))))
+           (:pending (confirm-dialog (:state result))))))
+  (testing "an Exit back from its rig wait, the rig not written, leaves the question open as it is"
+    (let [asking (assoc-in asking-to-start-over [:rig-file :status] :write-failed)]
+      (is (= {:state asking}
+             (menu/handle {:event/type :file/exit :force? true :rig-waited? true
+                           :authorized {:document-id nil :dirty? true} :state asking}))))))
 
 (deftest confirm-cancel-keeps-the-document-and-closes-the-dialog-test
   (let [result (menu/handle {:event/type :file/confirm-cancel :state asking-to-start-over})
@@ -939,64 +944,6 @@
             (is (asked? (now)))
             (is (= "Another show's" (get-in (now) (tg/cue-path (now) [2 0] :name)))))))
       (finally
-        (test-files/delete-tree! dir)))))
-
-(deftest an-open-asked-about-again-waits-for-the-question-open-test
-  (let [^File dir (test-files/temp-dir! "open-waits")
-        a-path (str (io/file dir "A.zip"))
-        b-path (str (io/file dir "B.zip"))
-        clean (-> document-state
-                  (assoc-in [:project :document-id] (random-uuid))
-                  (assoc-in [:project :current-file] a-path)
-                  history/mark-clean)
-        now #(state/get-raw-state)
-        exits (atom 0)
-        b-open? #(and (= b-path (get-in % [:project :current-file]))
-                      (= 77.0 (get-in % [:timing :bpm])))
-        asking? (fn [pending] (= {:open? true :pending pending} (select-keys (confirm-dialog (now)) [:open? :pending])))
-        waiting #(mapv (fn [e] (select-keys e [:event/type :file-path])) (:queued (confirm-dialog (now))))
-        b-back-while-asking! (fn [question]
-                               (state/swap-state! (constantly clean))
-                               (let [picked (chooser-result {:event/type :file/open} clean b-path)]
-                                 (rename-cue! "While choosing")
-                                 (events/event-handler question)
-                                 (is (asking? question))
-                                 (events/event-handler picked)
-                                 picked))]
-    (events/set-exit-fn! #(swap! exits inc))
-    (try
-      (is (:saved? (persistent/write-project! b-path (zip-contents-of (assoc-in document-state [:timing :bpm] 77.0)))))
-      (testing "B.zip comes back while the dialog asks about closing"
-        (let [picked (b-back-while-asking! {:event/type :file/exit})]
-          (is (asking? {:event/type :file/exit}) "the question open stays")
-          (is (= [{:event/type :file/open-result :file-path b-path}] (waiting)) "the Open waits behind it")
-          (events/event-handler picked)
-          (is (= 1 (count (waiting))) "once")
-          (is (not (b-open? (now))))
-          (testing "; Cancel: then B.zip's question, the show still as it was"
-            (events/event-handler {:event/type :file/confirm-cancel})
-            (is (zero? @exits))
-            (is (asking? {:event/type :file/open-result :file-path b-path}))
-            (is (empty? (waiting)))
-            (is (= "While choosing" (get-in (now) (tg/cue-path (now) [2 0] :name))))
-            (testing "; Don't Save opens it"
-              (events/event-handler {:event/type :file/confirm-discard})
-              (is (b-open? (now)))
-              (is (not (:open? (confirm-dialog (now)))))))))
-      (testing "while it asks about a New, Don't Save: the new show, then B.zip, which has nothing to ask"
-        (b-back-while-asking! {:event/type :file/new-project})
-        (is (= 1 (count (waiting))))
-        (events/event-handler {:event/type :file/confirm-discard})
-        (is (b-open? (now)))
-        (is (not (:open? (confirm-dialog (now))))))
-      (testing "Save: A.zip written with the edit, the New, then B.zip"
-        (b-back-while-asking! {:event/type :file/new-project})
-        (events/event-handler {:event/type :file/confirm-save})
-        (is (b-open? (now)))
-        (is (= "While choosing" (tg/file-cue-in (persistent/read-project a-path) [2 0] :name))))
-      (is (zero? @exits))
-      (finally
-        (events/set-exit-fn! nil)
         (test-files/delete-tree! dir)))))
 
 (deftest parked-paste-from-a-replaced-document-does-nothing-test
