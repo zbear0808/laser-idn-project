@@ -15,7 +15,8 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains])
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.points :as points])
   (:import [laser_show.animation.kernel PointKernel]))
 
 (defn- calibration-dark-fixture
@@ -315,3 +316,59 @@
     (testing "the show stopped: cleared"
       (is (nil? (me/projector-frame :p (dark-snapshot))))
       (is (nil? (error-message :safety :p))))))
+
+(def ^:private failing-effects
+  [{:id :test-fails-to-build :name "Test: fails to build" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: can't be made" {})))}
+   {:id :test-makes-no-stage :name "Test: makes no stage" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] 5)}
+   {:id :test-fails-at-a-point :name "Test: fails at a point" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                  (run [_ _a _base _idx] (throw (ex-info "test: a point" {})))))}])
+
+(defn- with-failing-effects
+  [f]
+  (run! effects/register-effect! failing-effects)
+  (try (f)
+       (finally (swap! effects/!effect-registry #(apply dissoc % (map :id failing-effects))))))
+
+(defn- fx-item
+  [n effect-id params]
+  {:id (java.util.UUID. 23 n) :effect-id effect-id :enabled? true :params params})
+
+(def ^:private mirror-item (fx-item 1 :axis-transform {:mirror-x? true}))
+
+(defn- draw-saved!
+  [saved pattern?]
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {:safety {:limit [-0.8 -0.8 0.8 0.8]}})
+                          (assoc-in [:projector-ui :calibrating-projector-id] (when pattern? :p))
+                          (assoc-in [:chains :projector-effects] saved)))
+  (me/projector-frame :p (dark-snapshot :playing? true)))
+
+(deftest a-disabled-calibration-effect-is-no-failure-test
+  (with-failing-effects
+    (fn []
+      (doseq [pattern? [false true]
+              :let [drawn (points/frame-bits (draw-saved! {:p {:items [mirror-item]}} pattern?))]
+              [label item] (concat (for [id (conj (map :id failing-effects) :acme/keystone)
+                                         :let [off (assoc (fx-item 2 id {}) :enabled? false)]
+                                         [where item] {"off" off
+                                                       "in a group that is on" {:type :group :enabled? true :items [off]}
+                                                       "in a group that is off" {:type :group :enabled? false :items [(fx-item 2 id {})]}}]
+                                     [(str id " " where) item])
+                                   [["a group that is off and can't be read" {:type :group :enabled? false :items 5}]])]
+        (testing (str label (if pattern? ", the test pattern" ", a show"))
+          (is (= drawn (points/frame-bits (draw-saved! {:p {:items [item mirror-item]}} pattern?))) "the bits drawn without it")
+          (is (= {} (output-errors/snapshot)))
+          (is (= :streaming (:state (card-status :p)))))))))
+
+(deftest a-laser-with-no-calibration-draws-test
+  (doseq [pattern? [false true]
+          :let [drawn (points/frame-bits (draw-saved! {} pattern?))]
+          saved [nil {:p nil} {:p {:items []}} {:p {:items ()}} {:p {:items [{:type :group :enabled? true :items []}]}} {:q 5}]]
+    (testing (str (pr-str saved) (if pattern? ", the test pattern" ", a show"))
+      (is (< 0 (lit-count (draw-saved! saved pattern?))))
+      (is (= drawn (points/frame-bits (draw-saved! saved pattern?))))
+      (is (= {} (output-errors/snapshot)))
+      (is (= :streaming (:state (card-status :p)))))))
