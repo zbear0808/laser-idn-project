@@ -15,7 +15,7 @@
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.output.networks :as networks])
-  (:import [java.net BindException DatagramSocket InetAddress UnknownHostException]
+  (:import [java.net BindException DatagramSocket InetAddress NoRouteToHostException SocketException UnknownHostException]
            [java.util Random]))
 
 (def ^:private lit
@@ -173,7 +173,16 @@
                                  ["all.example" "Won't send to all.example (192.0.2.255): a broadcast address"]]]
            (is (= message (some-> (thrown-by #(open-to host)) ex-message)) host))
          (is (= [] @sent))
-         (is (every? #(.isClosed ^DatagramSocket %) @sockets) "a refused open leaves no socket"))))))
+         (is (= [true true true true true] (mapv #(.isClosed ^DatagramSocket %) @sockets)) "a refused open leaves no socket"))))))
+
+(deftest a-socket-that-can-not-be-set-up-is-closed-test
+  (let [closed (atom 0)]
+    (with-redefs-fn {#'hello/create-udp-socket (fn ^DatagramSocket []
+                                                 (proxy [DatagramSocket] []
+                                                   (setBroadcast [_] (throw (SocketException. "odd")))
+                                                   (close [] (swap! closed inc) (let [^DatagramSocket this this] (proxy-super close)))))}
+      #(is (instance? SocketException (thrown-by (fn [] (open-to "192.0.2.7"))))))
+    (is (= 1 @closed))))
 
 (deftest an-unreadable-interface-list-refuses-only-what-is-certain-test
   (sending-nothing
@@ -221,20 +230,27 @@
                  (is (= "Won't send to 192.0.2.255: a broadcast address" (some-> refused ex-message)))
                  (is (true? (:reopen? (ex-data refused))) "a new open, REOPEN_MS later, not a look-up on every frame"))
                (is (= ["192.0.2.255" "192.0.2.255"] @sent))))))))
-    (testing "an unplugged laser, failing on every frame for 2 s: the interfaces are read once a second"
-      (let [reads (atom 0)
-            clock (atom 0)]
-        (sending-nothing
-         {:interfaces (atom []) :names (atom {})}
-         (fn [_]
-           (with-redefs [timing/nanotime (fn ^long [] (long @clock))
-                         networks/interfaces (fn [] (swap! reads inc) [home-network])]
-             (let [session (open-to "192.0.2.7")]
-               (dotimes [frame 120]
-                 (reset! clock (* frame 16666667))
-                 (on-error session (BindException. "No route to host"))
-                 (send-frame! session lit nil))
-               (is (= 2 @reads))))))))
+    (testing "60 failed sends a second for 2 s: the interfaces are listed again, once a second, only while the OS
+              refuses the sends, so nothing else keeps the dark frame waiting for a listing"
+      (doseq [[error listings] [[(NoRouteToHostException. "No route to host") 1]
+                                [(SocketException. "No buffer space available") 1]
+                                [(SocketException. "Network is unreachable") 1]
+                                [(BindException. "Permission denied") 2]
+                                [(BindException. "Keine Berechtigung") 2]
+                                [(SocketException. "Permission denied: NioSocketError") 2]]]
+        (let [reads (atom 0)
+              clock (atom 0)]
+          (sending-nothing
+           {:interfaces (atom []) :names (atom {})}
+           (fn [_]
+             (with-redefs [timing/nanotime (fn ^long [] (long @clock))
+                           networks/interfaces (fn [] (swap! reads inc) [home-network])]
+               (let [session (open-to "192.0.2.7")]
+                 (dotimes [frame 120]
+                   (reset! clock (* frame 16666667))
+                   (on-error session error)
+                   (send-frame! session lit nil))
+                 (is (= listings @reads) (str error)))))))))
     (testing "a name that moved from a unit to a broadcast address: the unit gets the close pair, the address nothing"
       (let [names (atom {"truss.example" "192.0.2.7"})]
         (sending-nothing
@@ -243,7 +259,7 @@
            (let [session (open-to "truss.example")]
              (send-frame! session lit nil)
              (swap! names assoc "truss.example" "192.0.2.255")
-             (on-error session (BindException. "Permission denied"))
+             (on-error session (NoRouteToHostException. "No route to host"))
              (is (some? (thrown-by #(send-frame! session lit nil))))
              (close! session)
              (is (= ["192.0.2.7" "192.0.2.7" "192.0.2.7"] @sent)))))))))
@@ -254,7 +270,7 @@
     (with-redefs-fn {#'hello/create-udp-socket (fn ^DatagramSocket [] (reset! socket (create)))
                      #'idn-driver/resolve-host (fn [host] (throw (UnknownHostException. host)))}
       #(is (instance? UnknownHostException (thrown-by (fn [] (open-to "truss.example"))))))
-    (is (or (nil? @socket) (.isClosed ^DatagramSocket @socket)))))
+    (is (true? (some-> ^DatagramSocket @socket .isClosed)))))
 
 (deftest sequence-wraps-at-16-bits-test
   (testing "a session whose counter stands at 65534 numbers two frames and the close pair 65535, 0, 1 and 2"
