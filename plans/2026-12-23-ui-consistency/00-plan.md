@@ -1,18 +1,19 @@
 # One look: VS Code tabs, Ableton timeline, Photoshop fields
 
 **Status:** Proposed (2026-12-23)   **Last verified against:** `dc7a1a80`
-**Depends on:** none   **Supersedes:** once approved, what is left of `plans/2026-12-04-tech-debt/01-theme-tokens.md`   **Related findings:** `plans/2026-12-22-improvement-review/01-views-ui.md` #12, L2
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-22-improvement-review/01-views-ui.md` #12, L2
 
 ## Start here
 
 - Nothing is built. **Next is** the owner's answers to § Decisions; P1 needs none of them and can start first.
 - **Kept as they are, and used as the reference:** the main tabs (`.tab-btn`), the timeline editor, and the dropdowns, menus and sliders (`css/forms.clj`, `css/title_bar.clj`). E-STOP, BLACKOUT and the cue grid's pads also stay.
+- Once approved, this replaces what is left of `plans/2026-12-04-tech-debt/01-theme-tokens.md` (§ 8 says why); P1 marks that one Superseded.
 - Tier 1 by path (CSS and view styling). It is longer than a brief because § 3 and § 4 are tables.
 - Evidence: the UI gallery (41 screens) taken at the commit above with `clj -M:mac-arm:dev:test-ui-headless:ui-gallery`, and a read of all of `css/`. File names in § 2 are gallery screens. Causes marked *unverified* were read, not tried.
 
 ## Decisions for the owner
 
-1. **D1 · What does a green button mean?** Today green is Close, New Show, Scan, OK, "I understand", and also "connected" and "running". Close is green in five dialogs but grey in Quantize.
+1. **D1 · What does a green button mean?** Today green is Close, New Show, Scan, OK, "I understand", and also "connected" and "running". Close is green in eight dialogs but grey in Quantize.
    - ★ **Green means running or connected, never a button.** The one main action in a window is blue (as in VS Code); Close is grey, because it commits nothing. Costs: the most visible change here.
    - Keep green for main actions, and only make Close grey. Costs: green keeps two meanings.
    - Blocks P2.
@@ -85,7 +86,7 @@ One NEW stylesheet, `laser-show.css.controls`, replaces `css/buttons.clj`. It st
 | `.tab-btn` | `.vibe-slot(-active)` |
 | `.row`, `.row.selected` | `.list-item(-selected)`, `.chain-item`, `.group-header`, `.tl-header-row(-selected)`, `.rk-playlist(-selected)` |
 | `.card`, `.card.selected` | `.vibe-card`, `.panel-primary`, `.panel-elevated`, `.dialog-section`, the inline settings and laser cards |
-| `.section-title` | `.header-section`, `.tl-section-label`, `.tl-inspector-title`, `.rk-section-label`, `.vibe-section-title`, 6 inline copies of "#808080, 11, bold" |
+| `.section-title` | `.header-section`, `.tl-section-label`, `.tl-inspector-title`, `.rk-section-label`, `.vibe-section-title`, 4 inline copies of "#808080, 11, bold" |
 | `.hint` | `.label-hint`, `.text-description`, `.tl-hint`, `.zone-hint`, `.chain-hint-text`, `.visual-editor-hint` |
 | `.chip` + a tone | `.tl-mtc-chip`, `.shows-tc-chip` (the same rules twice), `.rk-chip`, `.output-held-chip`, `.low-fps-chip`, `.rig-badge` |
 
