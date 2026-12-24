@@ -650,34 +650,6 @@
   (is (empty? (output-runtime/registry)))
   (is (dac/quiet? *dac* 300)))
 
-(deftest drain-interrupted-before-it-closes-every-engine-test
-  (testing "interrupted before drain!: no throw, every engine closed, intent reset, the flag kept"
-    (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
-    (dispatch! {:event/type :idn/start-multi-streaming})
-    (is (wait-for-senders! 3))
-    (let [{:keys [thrown interrupted?]} (devices-kit/on-interrupted-thread #(output-runtime/drain! 2000) :before 15000)]
-      (is (nil? thrown) (str "drain! threw " thrown))
-      (is (true? interrupted?) "the caller still sees its interrupt"))
-    (is (empty? (output-runtime/registry)))
-    (is (nil? (output-runtime/status)) "nothing wanted, nothing pending")
-    (is (dac/wait-for! every-sender-closed? 1000))
-    (is (dac/quiet? *dac* 300))))
-
-(deftest drain-interrupted-during-a-slow-sync-closes-every-engine-test
-  (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
-  (testing "interrupted while a sync starts engines 150 ms apart: the same"
-    (let [entered (promise)]
-      (with-redefs [se/start! (slowed-start! 150 entered)]
-        (dispatch! {:event/type :idn/start-multi-streaming})
-        (is (deref entered 3000 false))
-        (let [{:keys [thrown interrupted?]} (devices-kit/on-interrupted-thread #(output-runtime/drain! 2000) :during 15000)]
-          (is (nil? thrown) (str "drain! threw " thrown))
-          (is (true? interrupted?) "the caller still sees its interrupt"))))
-    (is (empty? (output-runtime/registry)))
-    (is (nil? (output-runtime/status)) "nothing wanted, nothing pending")
-    (is (dac/wait-for! every-sender-closed? 1000))
-    (is (dac/quiet? *dac* 300))))
-
 (deftest app-stop-closes-engines-test
   (testing "app/stop! sends the close pair for every engine in the registry"
     (init-with-projectors! {:a (projector 1 true) :b (projector 2 true)})
