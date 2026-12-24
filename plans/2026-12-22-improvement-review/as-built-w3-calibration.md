@@ -48,7 +48,7 @@ The status is an error and its sentence says the laser stays dark. A show's fram
 
 ## For the reviewers: a safety golden changed
 
-`test/laser_show/animation/test_pattern_pin.edn` says its golden needs the owner's yes. **That yes isn't given yet:** the integrator has asked the owner. I took the yes to D11 to cover it, since D11 can't be built without it. The fix round didn't touch the file.
+`test/laser_show/animation/test_pattern_pin.edn` says its golden needs the owner's yes. **The owner gave it on 2026-12-23,** asked for these 12 cases by number: "Everything else we can approve". The fix round didn't touch the file.
 
 - 12 of 1,090 cases changed: `:curves-and-pin` at brightness 0.5, the values clamped to 0.5, and the double just under 0.5, each in two zones.
 - Checked by script against the old file: with the hold taken out, every case is as recorded. The 12 are exactly the cases that had a channel above 0.5. Each new frame is the old one with those channels at 0.5, with the same points in the same places.
