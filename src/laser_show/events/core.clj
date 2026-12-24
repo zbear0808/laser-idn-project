@@ -655,9 +655,11 @@
   [{:keys [path state export on-result]} dispatch]
   (async/submit! dispatch {:task :ilda/write
                            :on :pool
-                           :work #(ilda-files/write-file! path (fn [write!]
-                                                                 (offline-render/ilda-export! state export (offline-render/input-values state) write!)))
-                           :done #(assoc on-result :path %)
+                           :work #(let [why (volatile! nil)
+                                        export! (partial offline-render/ilda-export! state export (offline-render/input-values state))]
+                                    (ilda-files/write-file! path (fn [write!] (vreset! why (export! write!))))
+                                    (cond-> {:path path} @why (assoc :dark-reason @why)))
+                           :done #(merge on-result %)
                            :failed #(merge on-result (ilda-files/write-failure path %))
                            :level :warn
                            :message (str "Couldn't export the ILDA file " path)}))
