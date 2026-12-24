@@ -592,26 +592,13 @@
     (with-lasers!)
     (events/write-state! assoc-in [:projector-ui :active-projector] :a)
     (ui/click! robot "#projectors-tab")
-    (let [before (host)
-          lasers (count (:projectors (state/get-raw-state)))]
-      (testing "in a laser's settings: the field shows the old host again, and a notice says why"
-        (ui/assert-text! "#projector-host-field" before)
-        (ui/fill! robot "#projector-host-field" "255.255.255.255")
-        (ui/submit! robot "#projector-host-field")
-        (ui/assert-text! "#status-notice-text" said)
-        (ui/wait-for! #(= before (ui/node-text "#projector-host-field")))
-        (is (= before (host))))
-      (testing "in Add Manual: the form stays open as typed, and adds nothing"
-        (events/write-state! assoc-in [:ui :notice] nil)
-        (ui/click! robot "#projectors-add-manual-button")
-        (ui/wait-for! #(ui/window-showing? "Add Projector"))
-        (ui/fill! robot "#add-projector-host-field" "255.255.255.255")
-        (ui/assert-enabled! "#add-projector-confirm-button")
-        (ui/click! robot "#add-projector-confirm-button")
-        (ui/wait-for! #(= said (get-in (state/get-raw-state) [:ui :notice :text])))
-        (is (ui/window-showing? "Add Projector"))
-        (ui/assert-text! "#add-projector-host-field" "255.255.255.255")
-        (is (= lasers (count (:projectors (state/get-raw-state)))))))))
+    (let [before (host)]
+      (ui/assert-text! "#projector-host-field" before)
+      (ui/fill! robot "#projector-host-field" "255.255.255.255")
+      (ui/submit! robot "#projector-host-field")
+      (ui/assert-text! "#status-notice-text" said)
+      (ui/wait-for! #(= before (ui/node-text "#projector-host-field")))
+      (is (= before (host))))))
 
 (deftest check-address-menu-item-test
   (let [robot (ui/robot)

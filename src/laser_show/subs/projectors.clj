@@ -5,9 +5,12 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.safety :as safety]
+            [laser-show.idn.host :as idn-host]
             [laser-show.output.driver :as driver]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.rig-check :as rig-check]
+            [laser-show.state.extractors :as ex]
+            [laser-show.status.words :as words]
             [laser-show.subs :as subs]))
 
 (defn streaming-status
@@ -153,13 +156,15 @@
 
 (defn add-manual-form
   "The Add Projector form as typed: {:driver :descriptor :fields :inputs
-   :config :errors :can-add? :default-name}, :errors driver/coerce-config's,
-   :can-add? a host for IDN, no field error for another driver."
+   :config :errors :host-error :can-add? :default-name}, :errors driver/coerce-config's,
+   :host-error why IDN's host is refused; Add needs a host and no error."
   [context]
   (let [{:keys [driver-config host] :as data} (fx/sub-ctx context subs/dialog-data :add-projector-manual)
         id (rig/driver-id data)]
     (if (= :idn id)
-      {:driver :idn :can-add? (not (str/blank? (str host)))}
+      (let [refused (idn-host/typed-refusal host (fx/sub-val context ex/known-interfaces))]
+        (cond-> {:driver :idn :can-add? (and (not refused) (not (str/blank? (str host))))}
+          refused (assoc :host-error (words/refused-host-text refused))))
       (let [descriptor (fx/sub-ctx context driver-descriptor id)
             fields (:fields descriptor [])
             inputs (or driver-config {})
