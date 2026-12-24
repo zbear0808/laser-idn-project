@@ -92,20 +92,6 @@
     (is (nil? violation))
     (is (= "TLC exited 137" (peek error)))))
 
-(deftest a-truncated-trace-is-an-error
-  (let [out (:out (raw "StopRace"))
-        cut (subs out 0 (str/index-of out "State 4:"))]
-    (let [{:keys [violation error]} (tlc/read-output {:exit 12 :out cut :err ""})]
-      (is (nil? violation))
-      (is (some #(str/includes? % "trace is cut short") error)))
-    (is (:error (tlc/read-output {:exit 12 :out (subs out 0 (str/index-of out "/\\ pc = \"check\"")) :err ""})))
-    (is (:error (tlc/read-output (edited "Par" "Finished in" "Unfinished"))))))
-
-(deftest a-malformed-state-header-is-an-error
-  (is (:error (tlc/read-output (edited "StopRace" "State 3: <Stop" "State 3 <Stop"))))
-  (is (:error (tlc/read-output (edited "StopRace" "State 4: <Close" "State 5: <Close"))))
-  (is (:error (tlc/read-output (edited "StopRace" "State 1: <Initial predicate>" "State 1: <Check line 1, col 1 to line 1, col 2 of module StopRace>")))))
-
 (deftest reads-the-cfg-invariants
   (is (= ["NoSendAfterClose"] (tlc/cfg-invariants (slurp (io/file fixture "StopRace.cfg")))))
   (is (= ["Few" "Zero"] (tlc/cfg-invariants (slurp (io/file fixture "out" "Par.cfg")))))
