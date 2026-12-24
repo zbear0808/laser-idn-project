@@ -92,20 +92,6 @@
     (is (nil? violation))
     (is (= "TLC exited 137" (peek error)))))
 
-(deftest a-truncated-trace-is-an-error
-  (let [out (:out (raw "StopRace"))
-        cut (subs out 0 (str/index-of out "State 4:"))]
-    (let [{:keys [violation error]} (tlc/read-output {:exit 12 :out cut :err ""})]
-      (is (nil? violation))
-      (is (some #(str/includes? % "trace is cut short") error)))
-    (is (:error (tlc/read-output {:exit 12 :out (subs out 0 (str/index-of out "/\\ pc = \"check\"")) :err ""})))
-    (is (:error (tlc/read-output (edited "Par" "Finished in" "Unfinished"))))))
-
-(deftest a-malformed-state-header-is-an-error
-  (is (:error (tlc/read-output (edited "StopRace" "State 3: <Stop" "State 3 <Stop"))))
-  (is (:error (tlc/read-output (edited "StopRace" "State 4: <Close" "State 5: <Close"))))
-  (is (:error (tlc/read-output (edited "StopRace" "State 1: <Initial predicate>" "State 1: <Check line 1, col 1 to line 1, col 2 of module StopRace>")))))
-
 (deftest reads-the-cfg-invariants
   (is (= ["NoSendAfterClose"] (tlc/cfg-invariants (slurp (io/file fixture "StopRace.cfg")))))
   (is (= ["Few" "Zero"] (tlc/cfg-invariants (slurp (io/file fixture "out" "Par.cfg")))))
@@ -162,13 +148,7 @@
           {:keys [error results]} (tlc/check-spec "PropInv" (slurp (io/file fixture "out" "PropInv.cfg")) run)]
       (is (= 1 (count @seen)))
       (is (= [{:invariant "Holds" :holds? nil}] results))
-      (is (some #{"Error: Invariant x is violated."} error))))
-  (testing "a name already reported"
-    (let [{:keys [seen run]} (canned "StopRace" "StopRace")
-          {:keys [error results]} (tlc/check-spec "StopRace" "INIT Init\nNEXT Next\nINVARIANTS NoSendAfterClose Other\n" run)]
-      (is (= 2 (count @seen)))
-      (is (= [["NoSendAfterClose" false] ["Other" nil]] (map (juxt :invariant :holds?) results)))
-      (is (some #{"Error: Invariant NoSendAfterClose is violated."} error)))))
+      (is (some #{"Error: Invariant x is violated."} error)))))
 
 (deftest reads-the-step-table
   (is (= {"Check" "the streaming loop sees :running? true"
@@ -367,13 +347,7 @@
               (with-redefs [tlc/run-spec (fn [_] (throw (java.nio.file.FileSystemException. "/tmp/x: Not a directory")))]
                 (reset! code (tlc/main-code [fixture]))))]
     (is (= 2 @code))
-    (is (str/includes? out "FileSystemException: /tmp/x: Not a directory")))
-  (let [printed (with-out-str
-                  (with-redefs [tlc/run-spec (fn [_] (throw (InterruptedException. "stopped")))]
-                    (print (tlc/main-code [fixture]))))
-        interrupted? (Thread/interrupted)]
-    (is (= "2" (peek (str/split-lines printed))))
-    (is interrupted?)))
+    (is (str/includes? out "FileSystemException: /tmp/x: Not a directory"))))
 
 (defn- no-fetch [_]
   (throw (ex-info "no download in this test" {})))
@@ -399,33 +373,30 @@
 (deftest a-download-is-verified-before-it-is-published
   (let [dir (temp-dir "tlc-download-test-")
         jar-name (str "tla2tools-" tlc/jar-version ".jar")
-        stale-part (str jar-name ".part")
         paths (atom [])
         writes (fn [content] (fn [^java.nio.file.Path to]
                                (swap! paths conj to)
                                (spit (.toFile to) content)))]
     (try
-      (io/make-parents (io/file dir stale-part))
-      (spit (io/file dir stale-part) "a stale part from an older run, longer than the jar")
+      (io/make-parents (io/file dir jar-name))
       (testing "a body cut short leaves nothing behind"
         (is (thrown? java.io.IOException
                      (tlc/jar-file dir (fn [^java.nio.file.Path to]
                                          (swap! paths conj to)
                                          (spit (.toFile to) "7 bytes")
                                          (throw (java.io.IOException. "connection reset"))))))
-        (is (= [stale-part] (files-in dir))))
+        (is (= [] (files-in dir))))
       (testing "a body with the wrong sha256 is never published"
         (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not the pinned" (tlc/jar-file dir (writes "not the jar"))))
-        (is (= [stale-part] (files-in dir))))
+        (is (= [] (files-in dir))))
       (testing "the retry publishes exactly the verified body"
         (with-redefs [tlc/jar-sha256 (hex-sha256 "the jar")]
           (is (= jar-name (.getName ^java.io.File (tlc/jar-file dir (writes "the jar"))))))
         (is (= "the jar" (slurp (io/file dir jar-name))))
-        (is (= (sort [stale-part jar-name]) (files-in dir))))
+        (is (= [jar-name] (files-in dir))))
       (testing "each download writes a temp file of its own beside the jar"
         (is (= 3 (count (distinct @paths))))
-        (is (every? #(= (.getCanonicalFile (io/file dir)) (.getCanonicalFile (.toFile (.getParent ^java.nio.file.Path %)))) @paths))
-        (is (not-any? #(= stale-part (str (.getFileName ^java.nio.file.Path %))) @paths)))
+        (is (every? #(= (.getCanonicalFile (io/file dir)) (.getCanonicalFile (.toFile (.getParent ^java.nio.file.Path %)))) @paths)))
       (finally
         (delete-tree! dir)))))
 

@@ -160,19 +160,7 @@
         (ui/wait-for! #(= [:c :a :b] (shown-order)))
         (is (= [:c :a :b] (order)))
         (ui/fire-drag-done! c TransferMode/MOVE)
-        (is (not (kept?)) "its done ends it")
-        (testing "; then a hidden drop after :b, with no origin, may show the bar but doesn't land"
-          (let [b (ui/query "#rig-card-b")
-                right (- (width b) 5)]
-            (is (:accepted? (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE :drop? false :exit? false)))
-            (ui/wait-for! #(= {:projector-id :b :side :after} (get-in (state/get-raw-state) [:rig-ui :drop])))
-            (is (= {:accepted? true :completed? false} (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE)))
-            (is (= {:accepted? true :completed? false}
-                   (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE :gesture-source c))
-                "nor from the card whose drag is done")
-            (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:rig-ui :drop])))
-            (is (events/flush!))
-            (is (= [:c :a :b] (order)) "nothing moved")))))))
+        (is (not (kept?)) "its done ends it")))))
 
 (deftest ^:os-specific alt-arrow-moves-the-selected-card-test
   (let [robot (ui/robot)

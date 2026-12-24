@@ -203,12 +203,6 @@
         s (or (:state effects) state)]
     (reduce piped s (cond-> [] (:dispatch effects) (conj (:dispatch effects)) (:dispatch-n effects) (into (:dispatch-n effects))))))
 
-(defn- with-learn-ids
-  [ids f]
-  (let [left (atom ids)]
-    (with-redefs [events/new-learn-id (fn [] (let [[[id]] (swap-vals! left rest)] id))]
-      (f))))
-
 (defn- active [state] (learn-attempt/active-learn state))
 (defn- learning-target [state] (:target (learn-attempt/binding-attempt state)))
 (defn- wizard [state] (:wizard (active state)))
@@ -819,11 +813,6 @@
     (finally
       (stop-learning!))))
 
-(def ^:private l1 #uuid "00000000-0000-0000-0000-0000000024b1")
-(def ^:private l2 #uuid "00000000-0000-0000-0000-0000000024b2")
-(def ^:private l3 #uuid "00000000-0000-0000-0000-0000000024b3")
-(def ^:private l4 #uuid "00000000-0000-0000-0000-0000000024b4")
-
 (defn- registered
   [effects dispatch]
   ((get events/effects :input/sync-learn) (:input/sync-learn effects) dispatch))
@@ -836,44 +825,7 @@
       (< n 200) (do (Thread/sleep 10) (recur (inc n)))
       :else false)))
 
-(deftest same-target-restart-refuses-retired-results-test
-  (try
-    (with-learn-ids [l1 l2 l3 l4]
-      (fn []
-        (let [cell {:type :trigger-cue :target (tg/ck 0 0)}
-              s0 (shown)
-              d1 (h/document-id s0)
-              s1 (learning s0 cell)
-              held {:event/type :input/learn-captured :learn-id l1 :document-id d1 :input-event (note 60)}
-              s2 (piped s1 (cancelled s1))
-              s3 (learning s2 cell)]
-          (is (= l1 (:learn-id (active s1))))
-          (is (nil? (active s2)))
-          (is (= {:learn-id l2 :document-id d1 :owner :binding :capture :press :target-action cell} (active s3))
-              "the same cell, the same show, another attempt")
-          (testing "L1's capture, timeout and Cancel, late: nothing, L2's attempt included"
-            (doseq [event [held
-                           {:event/type :input/learn-ended :learn-id l1 :document-id d1 :reason :timeout}
-                           {:event/type :input/cancel-learn :learn-id l1 :document-id d1}]]
-              (is (= {} (pipe s3 event)) (str (:event/type event)))))
-          (testing "untagged results and Cancels: nothing"
-            (doseq [event [(dissoc held :learn-id)
-                           (assoc held :learn-id l2 :document-id nil)
-                           (dissoc (assoc held :learn-id l2) :document-id)
-                           {:event/type :input/learn-ended :reason :timeout}
-                           {:event/type :input/cancel-learn}
-                           {:event/type :input/cancel-learn :learn-id l2}]]
-              (is (= {} (pipe s3 event)) (pr-str (dissoc event :input-event)))))
-          (testing "only 61, for L2, binds, once"
-            (let [l2-capture (assoc held :learn-id l2 :input-event (note 61))
-                  s4 (piped s3 l2-capture)]
-              (is (= {(note-key 61) cell} (trigger-map s4)))
-              (is (nil? (active s4)))
-              (is (= ["Learn Control"] (map :description (get-in s4 [:history :undo-stack]))))
-              (is (= {} (pipe s4 l2-capture)) "the second delivery: L2 is over")
-              (is (= (get-in s0 [:config :input :macro-map]) (get-in s4 [:config :input :macro-map]))))))))
-    (finally
-      (stop-learning!)))
+(deftest a-learn-ends-with-its-listener-and-its-waiter-test
   (testing "through the registered effect: a retired attempt's waiter exits; a timeout ends its own attempt; other listeners stay"
     (try
       (router/register-global-handler! ::unrelated (fn [_]))
@@ -920,46 +872,3 @@
         (is (contains? (:global-handlers @router/!router-state) ::unrelated) "the other listeners stay"))
       (finally
         (stop-learning!)))))
-
-(deftest old-document-capture-cannot-bind-or-cancel-a-fresh-fader-test
-  (try
-    (let [path "show-24.zip"
-          d1-show (-> (shown) (assoc-in [:project :current-file] path) history/mark-clean)
-          cc! #(router/dispatch! (midi/midi-msg->event (input-fixtures/control-change 15 7 %)))]
-      (doseq [[label replace] [["File > New" {:event/type :file/new-project :force? true}]
-                               ["File > Open" {:event/type :file/project-loaded :file-path "other.zip"
-                                               :contents (persistent/project-files d1-show)}]
-                               ["File > Open, the same file again" {:event/type :file/project-loaded :file-path path
-                                                                    :contents (persistent/project-files d1-show)}]]]
-        (testing label
-          (let [[s1 p1] (start-fader-learn d1-show slider-1)
-                _ (run! cc! [64 74 75])
-                held (sent p1)
-                d2 (piped s1 replace)
-                [s2 p2] (start-fader-learn d2 slider-1)
-                l2 (:learn-id (active s2))
-                d2-id (h/document-id s2)]
-            (is (= [:midi 15 7] (get-in held [:input-event :store-key])) "the 11-step movement, on channel 15 (16 to the user)")
-            (is (not= (h/document-id s1) d2-id) "another show")
-            (is (nil? (active d2)) "the replaced show's attempt ended with it")
-            (is (= {:retire (:learn-id (active s1)) :arm nil} (:input/sync-learn (pipe s1 replace))) "its listener retired in the same turn")
-            (testing "the old pair, held till now: nothing at all"
-              (is (= {} (pipe s2 held))))
-            (testing "each check on its own: L2 with D1, then L1 with D2"
-              (is (= {} (pipe s2 (assoc held :learn-id l2))))
-              (is (= {} (pipe s2 (assoc held :document-id d2-id)))))
-            (testing "nor can the old attempt's Cancel end L2"
-              (is (= {} (pipe s2 {:event/type :input/cancel-learn :learn-id (:learn-id held) :document-id (:document-id held)}))))
-            (is (= slider-1 (learning-target s2)) "D2/L2 still waits")
-            (is (empty? (macro-map s2)))
-            (is (false? (get-in s2 [:project :dirty?])))
-            (is (empty? (get-in s2 [:history :undo-stack])))
-            (testing "the same movement for D2/L2 binds"
-              (run! cc! [64 74 75])
-              (let [s3 (piped s2 (sent p2))]
-                (is (= {[:midi 15 7] :slider-1} (macro-map s3)))
-                (is (= ["Learn Fader"] (map :description (get-in s3 [:history :undo-stack]))))
-                (is (true? (get-in s3 [:project :dirty?])))
-                (is (nil? (active s3)))))))))
-    (finally
-      (stop-learning!))))

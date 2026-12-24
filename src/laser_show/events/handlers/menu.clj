@@ -54,32 +54,6 @@
                        :open? true
                        :pending (parked-request event))}))
 
-(defn- ask-again
-  ([state event] (ask-again state event ask-first))
-  ([state event ask]
-   (let [{:keys [open? pending queued]} (get-in state confirm-path)
-         parked (parked-request event)]
-     (cond
-       (not open?) (ask state event)
-       (or (= parked (parked-request pending)) (some #(= parked (parked-request %)) queued)) {:state state}
-       :else (let [waiting (cond-> (assoc parked :authorized {:document-id (h/document-id state) :dirty? false})
-                             (= :file/exit (:event/type parked)) (-> (assoc :queued? true) (h/for-document state)))]
-               (log/info "Asking about" parked "once the question open now is answered")
-               {:state (update-in state (conj confirm-path :queued) (fnil conj []) waiting)})))))
-
-(defn- stale-exit?
-  [state {:keys [queued?] :as event}]
-  (and queued? (not (h/same-document? state event))))
-
-(defn- then-queued
-  [effects state]
-  (if-let [queued (seq (get-in state (conj confirm-path :queued)))]
-    (let [{answer :dispatch} effects]
-      (-> effects
-          (dissoc :dispatch)
-          (assoc :dispatch-n (into (if answer [answer] []) queued))))
-    effects))
-
 (defn- discard-authorization
   [state]
   {:document-id (h/document-id state)
@@ -102,7 +76,7 @@
                                  :authorized (or authorized (discard-authorization state))})}))
 
 (defn- close-confirm [state]
-  (update-in state confirm-path #(-> % (assoc :open? false :pending nil) (dissoc :reason :error :queued))))
+  (update-in state confirm-path #(-> % (assoc :open? false :pending nil) (dissoc :reason :error))))
 
 (defn- recording-waits?
   [state]
@@ -237,8 +211,8 @@
     (recording-waits? state) (wait-for-recording state)
 
     (and authorized (not (may-discard? state authorized)))
-    (do (log/info "The show changed while" (file-name file-path) "was being chosen: asking before opening it")
-        (ask-again state {:event/type :file/open-result :file-path file-path}))
+    (do (log/info "The show changed while" (file-name file-path) "was being chosen: not opened without asking")
+        (ask-first state {:event/type :file/open-result :file-path file-path}))
 
     :else
     (let [{:keys [opened reason]} (try
@@ -339,13 +313,9 @@
   (log/debug "File > Exit")
   (cond
     (recording-waits? state) (wait-for-recording state)
-    (stale-exit? state event) (do (log/info "Not closing: the show this Exit waited for is no longer open")
-                                  {})
-    (and authorized (not (may-discard? state authorized))) (ask-again state {:event/type :file/exit})
+    (and authorized (not (may-discard? state authorized))) (ask-first state {:event/type :file/exit})
     (guard-needed? state event) (ask-first state event)
-    (rig-guard-needed? state event) (if authorized
-                                      (ask-again state event ask-about-the-rig)
-                                      (ask-about-the-rig state event))
+    (rig-guard-needed? state event) (ask-about-the-rig state event)
     (rig-wait-needed? state event) (wait-for-the-rig state event)
     :else (if-let [request (settings-autosave/write-request state)]
             (array-map :settings/write request :system/exit true)
@@ -356,32 +326,29 @@
 
 (defn- handle-file-confirm-cancel
   [{:keys [state]}]
-  (then-queued {:state (close-confirm state)} state))
+  {:state (close-confirm state)})
 
 (defn- handle-file-confirm-discard
   [{:keys [state]}]
   (let [pending (pending-action state)]
-    (then-queued (cond-> {:state (close-confirm state)}
-                   pending (assoc :dispatch (assoc pending :force? true)))
-                 state)))
+    (cond-> {:state (close-confirm state)}
+      pending (assoc :dispatch (assoc pending :force? true)))))
 
 (defn- handle-file-confirm-save
   [{:keys [state] :as event}]
   (let [pending (pending-action state)
         closed (close-confirm state)]
-    (then-queued (if pending
-                   (handle-file-save (assoc event
-                                            :state closed
-                                            :then (assoc pending :force? true)))
-                   {:state closed})
-                 state)))
+    (if pending
+      (handle-file-save (assoc event
+                               :state closed
+                               :then (assoc pending :force? true)))
+      {:state closed})))
 
 (defn- handle-file-confirm-retry
   [{:keys [state]}]
   (let [pending (pending-action state)]
-    (then-queued (cond-> {:state (close-confirm state)}
-                   pending (assoc :dispatch {:event/type :rig/retry-write :then (assoc pending :force? true)}))
-                 state)))
+    (cond-> {:state (close-confirm state)}
+      pending (assoc :dispatch {:event/type :rig/retry-write :then (assoc pending :force? true)}))))
 
 (defn- handle-edit-undo
   [event]

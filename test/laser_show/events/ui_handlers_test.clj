@@ -238,57 +238,18 @@
         (let [imported (pipeline/run-event (pipeline/run-event a-streaming forgery) {:event/type :rig/import-new-lasers})]
           (is (= (:projectors a-streaming) (:projectors imported)) (str (:event/type forgery))))))))
 
-(defn- a-asked
-  []
-  (-> (pipeline/run-event a-streaming {:event/type :projectors/reset-safety :projector-id :p1})
-      (assoc-in [:project :dirty?] true)
-      (pipeline/run-event {:event/type :file/new-project})
-      (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip" :chains {} :pins {}
-                                            :hardware {:projectors {}}})))
-
-(deftest generic-dialog-writes-leave-handler-owned-keys-test
-  (let [asked (a-asked)
-        forged-data {:open? false :title "Forged" :message "Forged" :choice-value :left :pending {:event/type :file/exit}
-                     :confirm-event {:event/type :file/exit :force? true} :hardware {:projectors {}} :mode :set-up}]
-    (is (every? #(get-in asked [:ui :dialogs % :open?]) [:confirm :unsaved-confirm :rig-report]) "each asks")
-    (doseq [dialog-id [:confirm :unsaved-confirm :rig-report]
-            forgery (conj (a-forgeries dialog-id forged-data)
-                          {:event/type :ui/update-dialog-data :dialog-id dialog-id :tab-id :forged})]
-      (testing (str dialog-id " " (:event/type forgery) (when (:updates forgery) " with :updates"))
-        (let [after (get-in (pipeline/run-event asked forgery) [:ui :dialogs dialog-id])
-              before (get-in asked [:ui :dialogs dialog-id])]
-          (if (and (= :confirm dialog-id) (= :ui/update-dialog-data (:event/type forgery)) (not (:tab-id forgery)))
-            (is (= (assoc before :choice-value :left) after) "only the choice's value")
-            (is (= before after) "nothing")))))
-    (testing "a closed question isn't opened again, with what it held before"
-      (doseq [dialog-id [:confirm :unsaved-confirm :rig-report]]
-        (let [closed (assoc-in asked [:ui :dialogs dialog-id :open?] false)]
-          (is (false? (get-in (pipeline/run-event closed {:event/type :ui/open-dialog :dialog-id dialog-id}) [:ui :dialogs dialog-id :open?]))
-              (str dialog-id)))))
-    (testing "a forged :pending isn't what Don't Save goes on with"
-      (let [clean (history/mark-clean base-state)]
-        (doseq [forgery (a-forgeries :unsaved-confirm {:open? true :pending {:event/type :file/exit}})]
-          (is (nil? (:dispatch (events/handle-event-pipeline {:event/type :file/confirm-discard
-                                                              :state (pipeline/run-event clean forgery)})))
-              (str (:event/type forgery))))))
-    (testing "the confirm's choice is what its combo picks"
-      (let [choosing (assoc-in base-state [:ui :dialogs :confirm]
-                               {:open? true :title "Delete \"Balcony\"?"
-                                :confirm-event {:event/type :zone-groups/remove :group-id :group-balcony}
-                                :choice {:key :retarget-to :label "Send its cues to:"
-                                         :options [{:value :all :text "All"} {:value :left :text "Left"}]}
-                                :choice-value :all})
-            picked (pipeline/run-event choosing {:event/type :ui/update-dialog-data :dialog-id :confirm
-                                       :updates {:choice-value :fx/event} :fx/event :left})]
-        (is (= :left (get-in picked [:ui :dialogs :confirm :choice-value])))
-        (is (= {:event/type :zone-groups/remove :group-id :group-balcony :retarget-to :left}
-               (:dispatch (ui-handlers/handle {:event/type :ui/confirm :state picked}))))))
-    (testing "Cancel still closes each"
-      (doseq [[dialog-id close] [[:confirm {:event/type :ui/close-dialog :dialog-id :confirm
-                                            :review-id (get-in asked [:ui :dialogs :confirm :safety-review :id])}]
-                                 [:unsaved-confirm {:event/type :file/confirm-cancel}]
-                                 [:rig-report {:event/type :ui/close-dialog :dialog-id :rig-report}]]]
-        (is (false? (get-in (pipeline/run-event asked close) [:ui :dialogs dialog-id :open?])) (str dialog-id))))))
+(deftest the-confirms-choice-is-what-its-combo-picks-test
+  (let [choosing (assoc-in base-state [:ui :dialogs :confirm]
+                           {:open? true :title "Delete \"Balcony\"?"
+                            :confirm-event {:event/type :zone-groups/remove :group-id :group-balcony}
+                            :choice {:key :retarget-to :label "Send its cues to:"
+                                     :options [{:value :all :text "All"} {:value :left :text "Left"}]}
+                            :choice-value :all})
+        picked (pipeline/run-event choosing {:event/type :ui/update-dialog-data :dialog-id :confirm
+                                             :updates {:choice-value :fx/event} :fx/event :left})]
+    (is (= :left (get-in picked [:ui :dialogs :confirm :choice-value])))
+    (is (= {:event/type :zone-groups/remove :group-id :group-balcony :retarget-to :left}
+           (:dispatch (ui-handlers/handle {:event/type :ui/confirm :state picked}))))))
 
 (deftest update-dialog-data-writes-no-co-effects-test
   (let [dialog (fn [state] (get-in state [:ui :dialogs :cue-chain-editor]))

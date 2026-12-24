@@ -63,7 +63,7 @@
 (defn label
   "A cue's text on its cell, from grid-content's map with :name: its name, else its
    first preset's (its :first-label when it has one) and the count of the others;
-   'Timeline' for a timeline cue an Open couldn't move."
+   'Timeline' for a timeline cue."
   [{:keys [name first-preset-id first-label preset-count timeline?]}]
   (let [first-text (if (some? first-label)
                      first-label

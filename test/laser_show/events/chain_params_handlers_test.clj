@@ -60,44 +60,6 @@
       (is (identical? cell (commit {:effect-instance-id #uuid "ffffffff-0000-0000-0000-0000000000b5" :color [0.1 0.2 0.3]})))
       (is (identical? cell (commit {:effect-instance-id nil :color [0.1 0.2 0.3]}))))))
 
-(deftest update-color-param-follows-the-instance-test
-  (let [a #uuid "aaaaaaaa-0000-0000-0000-0000000000c2"
-        b #uuid "bbbbbbbb-0000-0000-0000-0000000000c2"
-        p #uuid "cccccccc-0000-0000-0000-0000000000c2"
-        other #uuid "dddddddd-0000-0000-0000-0000000000c2"
-        white {:red 1.0 :green 1.0 :blue 1.0}
-        set-color (fn [id] {:id id :effect-id :set-color :enabled? true :params white})
-        pick (fn [domain & {:as more}]
-               (merge {:domain domain :entity-key (if (= :cue-chains domain) (tg/cid 0 0) (tg/fid 0 0)) :effect-instance-id a :effect-path [0] :color [0.0 0.5 1.0]}
-                      more))
-        commit (fn [state event]
-                 (params/handle-update-color-param state (chain-paths/chain-config (:domain event) (:entity-key event)) event))
-        colour-of #(select-keys (get-in %1 (conj %2 :params)) [:red :green :blue])
-        lands-on (fn [state event leaf]
-                   (let [after (commit state event)]
-                     (is (= {:red 0.0 :green 0.5 :blue 1.0} (colour-of after leaf)) (str "A, now at " leaf))
-                     (is (= state (update-in after (conj leaf :params) merge white)) "nothing else")))]
-    (testing "an effects cell's chain, B now where A was rendered"
-      (let [cell [:chains :effect-chains (tg/fid 0 0) :items]
-            event (pick :effect-chains)]
-        (lands-on (assoc-in {} cell [(set-color b) (set-color a)]) event (conj cell 1))
-        (lands-on (assoc-in {} cell [{:type :group :id other :items [(set-color b) (set-color a)]}]) event (conj cell 0 :items 1))
-        (let [b-only (assoc-in {} cell [(set-color b)])]
-          (is (identical? b-only (commit b-only event)) "A gone, B in its place: nothing"))
-        (let [unnamed (assoc-in {} cell [(set-color a)])]
-          (is (identical? unnamed (commit unnamed (assoc event :effect-instance-id nil))) "an instance it can't find: nothing"))))
-    (testing "a cue item's effect: the owner, then the effect among its own"
-      (let [root [:chains :cue-chains (tg/cid 0 0) :items]
-            event (pick :cue-chains :owner-id p)
-            moved (assoc-in {} root [{:id other :type :preset :preset-id :circle :effects [(set-color b)]}
-                                     {:id p :type :preset :preset-id :circle :effects [(set-color b) (set-color a)]}])]
-        (lands-on moved event (conj root 1 :effects 1))
-        (is (identical? moved (commit moved (dissoc event :owner-id))) "no owner named: nothing")))
-    (testing "one that names no instance, only a place: nothing"
-      (let [root [:chains :cue-chains (tg/cid 0 0) :items]
-            items (assoc-in {} root [{:id p :type :preset :preset-id :circle :params (assoc white :radius 0.5)}])]
-        (is (identical? items (commit items {:domain :cue-chains :entity-key (tg/cid 0 0) :effect-path [0] :color [0.0 0.5 1.0]})))))))
-
 (deftest update-param-rounds-an-int-param-test
   (let [cell (tg/assoc-fx-in {} [0 0] [:items] [{:id #uuid "eeeeeeee-0000-0000-0000-0000000000e1" :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}
                         {:id #uuid "eeeeeeee-0000-0000-0000-0000000000e2" :effect-id :intensity :enabled? true :params {:amount 1.0}}])

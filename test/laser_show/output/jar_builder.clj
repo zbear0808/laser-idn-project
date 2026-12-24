@@ -1,7 +1,7 @@
 (ns laser-show.output.jar-builder
   "Builds add-on jars for the loader's tests from test-resources/addons with
    java.util.jar: build! from a fixture, its namespace root renamed per jar
-   so no two share one; write-jar! from a map of entries."
+   so no two share one unless asked to; write-jar! from a map of entries."
   (:require [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [java.io File]
@@ -49,13 +49,12 @@
   (or (str/ends-with? entry ".clj") (str/ends-with? entry ".edn")))
 
 (defn build!
-  "Build fixture into dir as a jar, its namespaces renamed to their own root:
-   {:file :ns-root}. opts: :file-name, :descriptor (its text), :replace
-   {from to}, :without (entry names), :extra {entry content}."
-  [dir fixture & {:keys [file-name descriptor replace without extra]}]
-  (let [n (swap! !builds inc)
-        ns-root (str placeholder "-" n)
-        path-root (str placeholder-path "_" n)
+  "Build fixture into dir as a jar under :ns-root, its own if not given: {:file
+   :ns-root}. opts: :file-name, :descriptor (its text), :replace {from to},
+   :without (entry names), :extra {entry content}, :ns-root."
+  [dir fixture & {:keys [file-name descriptor replace without extra ns-root]}]
+  (let [ns-root (or ns-root (str placeholder "-" (swap! !builds inc)))
+        path-root (str/replace ns-root "-" "_")
         rename #(-> %
                     (str/replace placeholder ns-root)
                     (str/replace placeholder-path path-root))

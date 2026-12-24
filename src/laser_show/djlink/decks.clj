@@ -136,8 +136,8 @@
   (vec (vals (into (sorted-map) (:devices snapshot)))))
 
 (defn- can-drive?
-  [{:keys [playing? show-id caps]}]
-  (and playing? (some? show-id) (:metadata? caps)))
+  [{:keys [playing? show-id]}]
+  (and playing? (some? show-id)))
 
 (defn driving
   "The player whose show plays, or nil: the tempo master if it can drive, else of the decks

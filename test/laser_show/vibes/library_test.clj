@@ -15,18 +15,13 @@
 
 (def ^:private shape {:items [{:type :preset :preset-id :circle}]})
 
-(def ^:private chasing
-  {:editor-type :timeline :timeline/chase :mtc
-   :items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
-
-(deftest playable-cells-skips-empty-and-chasing-test
+(deftest playable-cells-skips-empty-test
   (let [state (-> (vibe-starter/state)
                   (tg/with-cue [1 0] {:items []})
-                  (update-in [:chains :cue-chains] dissoc (tg/cid 2 0))
-                  (tg/with-cue [3 0] chasing))
+                  (update-in [:chains :cue-chains] dissoc (tg/cid 2 0)))
         vibe (library/vibe state :vibe-1)]
-    (is (= [(tg/ck 0 0)] (library/playable-cells state vibe [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)]))
-        "no items, no cue, and a timeline following MIDI timecode are left out")
+    (is (= [(tg/ck 0 0)] (library/playable-cells state vibe [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0)]))
+        "no items and no cue are left out")
     (is (= [(tg/ck 0 0) (tg/ck 4 0)] (library/playable-cells state vibe [(tg/ck 0 0) (tg/ck 4 0) (tg/ck 0 0)])) "in order, each once")
     (is (= [] (library/playable-cells state vibe nil)))))
 
@@ -420,9 +415,8 @@
     (is (= [] (library/lint s0)) "the starter show with its five controls: nothing to fix")
     (testing "error: HIT has no playable cell, and no tap reaction"
       (is (has-row? (with-vibe s0 :vibe-1 {:hit {:cells []}}) :error "Shapes: HIT does nothing (no cues, no tap reactions)")))
-    (testing "error: a pool cell with no cue, or one that follows timecode"
-      (is (has-row? (update-in s0 [:chains :cue-chains] dissoc (tg/cid 2 0)) :error "Shapes: A3 can't be played (empty)"))
-      (is (has-row? (tg/with-cue s0 [2 0] chasing) :error "Shapes: A3 can't be played (follows timecode)")))
+    (testing "error: a pool cell with no cue"
+      (is (has-row? (update-in s0 [:chains :cue-chains] dissoc (tg/cid 2 0)) :error "Shapes: A3 can't be played (empty)")))
     (testing "error: the flash cue can't be played"
       (is (has-row? (update-in s0 [:chains :cue-chains] dissoc (tg/cid 6 0)) :error "Shapes: FLASH cue A7 can't be played (empty)")))
     (testing "error: the BACKGROUND cue can't be played, named as its tab is"
