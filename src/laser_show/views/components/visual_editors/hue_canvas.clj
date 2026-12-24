@@ -18,8 +18,7 @@
         gradient-top 0.0]
     (.clearRect gc 0 0 w h)
 
-    (let [gradient (gradient-cache/get-hsv-gradient! (int w))]
-      (gradient-cache/draw-gradient-strip! gc gradient 0 gradient-top w gradient-height))
+    (gradient-cache/draw-gradient-strip! gc @gradient-cache/hsv-gradient 0 gradient-top w gradient-height)
 
     (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)
