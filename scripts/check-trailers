@@ -59,11 +59,12 @@ oracle='^(test-resources/idn-reference/|test-resources/ilda-files/|test/laser_sh
 # The safety stage (AGENTS.md, ask first): these files whole, ...
 safety='^(src/laser_show/animation/safety\.clj|src/laser_show/idn/frame_rules\.clj|src/laser_show/events/safety_guard\.clj|test/laser_show/(.*/)?[^/]*(safety|frame_rules|test_pattern|_dark_test)[^/]*)$'
 # ... and in these, a hunk whose changed lines, or (@@) the top-level form it is in,
-# match the pattern: guard-safety and projector-frame, the sanitize call, and the
-# safety tests among the others.
+# match the pattern: guard-safety, projector-frame and what darkens a failed
+# calibration, the test pattern's ceiling, the sanitize call, and the safety tests
+# among the others.
 shared=(
-  'src/laser_show/backend/multi_engine.clj ^(@@|[-+]).*(guard-safety|[^a-z-]projector-frame([^a-z-]|$)|clamp-brightness)'
-  'src/laser_show/animation/test_pattern.clj ^[-+].*(min-brightness|max-brightness|clamp-brightness)'
+  'src/laser_show/backend/multi_engine.clj ^(@@|[-+]).*(guard-safety|[^a-z-](projector-frame|test-pattern-frame|calibrate|apply-projector-effects)([^a-z-]|$)|run-chain|chain-failed|hold-to-ceiling|clamp-brightness)'
+  'src/laser_show/animation/test_pattern.clj ^(@@|[-+]).*(min-brightness|max-brightness|clamp-brightness|hold-to-ceiling|above-ceiling|first-above)'
   'src/laser_show/backend/streaming_engine.clj ^[-+].*sanitize-frame'
   'test/laser_show/backend/multi_engine_test.clj ^(@@|[-+]).*(safety|sanitiz)'
   'test/laser_show/backend/streaming_engine_test.clj ^(@@|[-+]).*(safety|sanitiz)'
