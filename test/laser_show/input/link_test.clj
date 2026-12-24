@@ -279,7 +279,7 @@
     (fn [carabiner]
       (let [sent (atom [])]
         (link/connect! {} #(swap! sent conj %))
-        (is (wait/until link/holds-connection?))
+        (is (wait/until #(= [connected] @sent)))
         (let [[on-closed] (seq (:disconnection-listeners @carabiner))]
           (swap! carabiner assoc :connected? false)
           (link/connect! {} #(swap! sent conj %))
