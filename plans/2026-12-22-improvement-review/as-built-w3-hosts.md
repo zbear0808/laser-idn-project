@@ -69,6 +69,16 @@ An IDN laser is sent to one unit's own address. `10.0.0.176/24` is this computer
 
 ## Left
 
-- Apply the patch.
-- Add Manual shows the refusal in the main window's status bar, behind its own dialog. A line in the dialog needs `subs/projectors.clj` (`add-manual-form`) and `views/dialogs/add_projector_manual.clj`.
-- The Stream-on notice of a refused host still says "didn't answer … check its cable" (`stream-on-notice`); its card says the real reason.
+- The Linux and Windows check in H1.
+
+## Second round: the dialog and the Stream-on notice
+
+The patch is in (`1bc37b01`), so the interface reader exists once. This replaces what the contract and "Considered" above say of Add Manual's notice.
+
+- **Add Manual** says why under the host field (`#add-projector-host-error`), as another driver's fields do, and Add is off meanwhile. The line is worked out from the host as typed (`projector-subs/add-manual-form`), so nothing is stored: an edit or a close clears it. It shows as the host is typed, not after a press of Add. A submit that comes anyway adds nothing and gives no notice.
+- **The Stream-on notice** says a refused laser is dark and why, apart from those that didn't answer: "Truss is dark: 10.0.0.255 is a broadcast address, not one laser's. Set its own address on its card." Its words moved to `status.words/stream-on-text`; the text for lasers that didn't answer is as it was.
+- **`known-interfaces`** moved from the handler to `state/extractors.clj`, since the form's subscription reads it too.
+- **Limit:** a directed broadcast typed before any scan or address check has read the interfaces shows no line. It is stored, and the open refuses it.
+- **Red first:** 11 failures in `projector-handlers-test` and `subs.projectors-test`, and the new UI test timed out waiting for the line.
+- **The UI tests:** `add-projector-says-why-a-host-is-refused-test` replaces the Add Manual half of `a-broadcast-host-is-refused-where-it-is-typed-test`, which waited for the notice. It also checks that the line shows whole and the button stays in the window.
+- **Green:** 10 focused unit namespaces (183 tests) and `setup-dialogs-test`, `projector-drivers-test` and `rig-strip-test` headless (65 tests); kondo and the reflection check are clean.
