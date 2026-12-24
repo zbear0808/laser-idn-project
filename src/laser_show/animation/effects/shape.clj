@@ -51,7 +51,7 @@
   (fn [frame]
     (kr/run-kernel frame (scale-around x-scale y-scale (content-center frame) clamp?) :xy)))
 
-(defn- scale-op [_time-ms _bpm params ctx]
+(defn- scale-op [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         x-scale (effects/make-param-resolver :x-scale params ctx)
         y-scale (if (true? (:uniform? params))
@@ -78,7 +78,7 @@
   :touches :xy
   :frame-op scale-op})
 
-(defn- translate-kernel [_time-ms _bpm params ctx]
+(defn- translate-kernel [params ctx]
   (let [clamp? (effects/clamp-after? ctx)]
     (effects/with-params [params ctx] [x y]
       (if (and (effects/constant-zero? x) (effects/constant-zero? y))
@@ -103,7 +103,7 @@
   `(let [x# (double ~x) y# (double ~y) cos-a# (double ~cos-a) sin-a# (double ~sin-a)]
      (k/set-xy! ~a ~base (- (* x# cos-a#) (* y# sin-a#)) (+ (* x# sin-a#) (* y# cos-a#)) ~clamp?)))
 
-(defn- rotation-kernel [_time-ms _bpm params ctx]
+(defn- rotation-kernel [params ctx]
   (let [clamp? (effects/clamp-after? ctx)]
     (effects/with-params [params ctx] [angle]
       (cond
@@ -176,7 +176,7 @@
                    clamp?)))
 
 (defn- corner-pin-kernel
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         resolvers (mapv #(effects/make-param-resolver % params ctx) warp/corner-keys)]
     (if (every? #(instance? ConstantNumber %) resolvers)
@@ -214,7 +214,7 @@
   (+ y (* amount (- 1.0 (* x x)))))
 
 (defn- bend-kernel
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [clamp? (effects/clamp-after? ctx)]
     (effects/with-params [params ctx] [amount squareness]
       (if (and (effects/constant-zero? amount) (effects/constant-zero? squareness))
@@ -405,7 +405,7 @@
     (k/zero-rgb! a base)))
 
 (defn- reveal-op
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [params (effects/resolve-params-global params ctx)
         start (param-in reveal-params params :start)
         end (param-in reveal-params params :end)
@@ -526,7 +526,7 @@
     (.build b)))
 
 (defn- clip-op
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [params (effects/resolve-params-global params ctx)
         box (double-array (map #(param-in clip-params params %) [:x-min :x-max :y-min :y-max]))
         outside? (= :outside (:mode params))

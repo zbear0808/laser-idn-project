@@ -68,8 +68,8 @@
   #{:xy :rgb :all :rgb-write})
 
 (defn register-effect!
-  "Register effect-def {:id :name :category :parameters} with one factory,
-   :point-kernel or :frame-op (which may give a kernel too); :touches :xy :rgb
+  "Register effect-def {:id :name :category :parameters} with one factory of
+   [params ctx], :point-kernel or :frame-op (a kernel too); :touches :xy :rgb
    :all, or :rgb-write: reads r g b by dark? only, then throws or sets all 3."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
@@ -388,10 +388,9 @@
     (let [effect-id (:effect-id effect-instance)]
       (if-let [effect-def (get-effect effect-id)]
         (try
-          (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))
-                {:keys [time-ms bpm]} (:timing-ctx frame-ctx)]
+          (let [factory (if-let [k (:point-kernel effect-def)] k (:frame-op effect-def))]
             (stage-of effect-def
-                      (factory time-ms bpm (setup-params effect-instance effect-def frame-ctx)
+                      (factory (setup-params effect-instance effect-def frame-ctx)
                                (cond-> frame-ctx
                                  (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
                                  (assoc :clamp-after? false)))))

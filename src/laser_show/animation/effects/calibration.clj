@@ -40,7 +40,7 @@
       luts)))
 
 (defn- rgb-curves-kernel
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [{r-points :r-curve-points g-points :g-curve-points b-points :b-curve-points}
         (effects/resolve-params-global params ctx)]
     (when-not (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
@@ -69,7 +69,7 @@
        (effects/kernel [~a ~base ~idx] {:xy [~x ~y]}
          (k/set-xy! ~a ~base ~(if swap-axes? y' x') ~(if swap-axes? x' y') ~c)))))
 
-(defn- axis-transform-kernel [_time-ms _bpm params ctx]
+(defn- axis-transform-kernel [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         resolved (effects/resolve-params-global params ctx)]
     (case (+ (if (:mirror-x? resolved) 4 0) (if (:mirror-y? resolved) 2 0) (if (:swap-axes? resolved) 1 0))
@@ -102,7 +102,7 @@
   0.15)
 
 (defn- lens-op
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         k (cue-timing/finite-in (:amount (effects/resolve-params-global params ctx)) (- lens-limit) lens-limit 0.0)]
     (if (zero? k)
@@ -129,7 +129,7 @@
    :shear-x "Shear X" :shear-y "Shear Y"})
 
 (defn- scanner-geometry-op
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         resolved (effects/resolve-params-global params ctx)
         terms (double-array (map #(cue-timing/finite-in (get resolved %) (- term-limit) term-limit 0.0) warp/scanner-terms))]
@@ -149,7 +149,7 @@
   :frame-op scanner-geometry-op})
 
 (defn- grid-warp-op
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [clamp? (effects/clamp-after? ctx)]
     (if-let [plan (warp/mesh-plan (:mesh params))]
       (warped clamp? (fn [io ^long _] (warp/mesh! plan io)))

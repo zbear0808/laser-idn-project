@@ -476,10 +476,10 @@
 
 (def ^:private failing-calibration-effects
   [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (reify PointKernel
+    :point-kernel (fn [_ _] (reify PointKernel
                                   (run [_ _a _base _idx] (throw (ex-info "test: corner pin failed" {})))))}
    {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters [] :touches :xy
-    :point-kernel (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
+    :point-kernel (fn [_ _] (throw (ex-info "test: bad calibration params" {})))}])
 
 (deftest a-failing-calibration-effect-darkens-the-laser-test
   (run! effects/register-effect! failing-calibration-effects)

@@ -27,7 +27,7 @@
       (fit-guard/thin frame (- n budget)))))
 
 (defn- decimate-op
-  [_time-ms _bpm params ctx]
+  [params ctx]
   (let [{:keys [kpps fps]} (effects/resolve-params-global params ctx)
         kpps (cue-timing/finite-in-spec kpps kpps-param)
         fps (cue-timing/finite-in-spec fps fps-param)]

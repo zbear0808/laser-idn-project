@@ -88,7 +88,7 @@
     (let [thrown (ex-info "once" {})
           left (atom 1)]
       (effects/register-effect! {:id :test-static-throws-once :name "Test: throws once" :category :shape :parameters [] :touches :xy
-                                 :point-kernel (fn [_ _ _ _] (reify PointKernel
+                                 :point-kernel (fn [_ _] (reify PointKernel
                                                                (run [_ _a _base _idx] (when (= 1 (first (swap-vals! left dec))) (throw thrown)))))})
       (try
         (let [run (effects/chain-run frame {:effects [scale (fx 11 :test-static-throws-once {})]} ctx)]

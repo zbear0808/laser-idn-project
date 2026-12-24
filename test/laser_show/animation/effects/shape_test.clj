@@ -426,7 +426,7 @@
         frame))
 
 (defn- rotate-directly [frame angle clamp?]
-  (points/run-factory (effects/get-effect :rotation) {:angle angle} (frame/from-vectors frame) {:time-ms 0.0 :bpm 120.0}
+  (points/run-factory (effects/get-effect :rotation) {:angle angle} (frame/from-vectors frame)
                       {:point-count (count frame) :clamp-after? clamp?}))
 
 (defn- random-coordinate [^java.util.Random rng]
