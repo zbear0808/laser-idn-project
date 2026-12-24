@@ -559,3 +559,11 @@
     (is (= {:slider-1 0.5} (replay/automation-at idx 4.0)))
     (is (= {:slider-1 0.0} (replay/automation-at idx 10.0)) "held after its last point, inside its span")
     (is (= {} (replay/automation-at idx 12.0)) "past its end it hands back to the live fader")))
+
+(deftest a-recorded-press-ages-in-real-time-test
+  (let [idx (index-of (show-of [[:hit 6.0 0.5]]))
+        tempos [{:beat 0.0 :ms 0.0 :ms-per-beat 500.0} {:beat 8.0 :ms 4000.0 :ms-per-beat 1000.0}]
+        hit (fn [beat opts] ((juxt :beats :ms) (:hit (replay/pulses-at idx beat (merge {:bpm 60.0} opts)))))]
+    (is (= [2.0 1000.0] (hit 8.0 {:tempos tempos})) "the tempo has just halved: still a second old")
+    (is (= [3.0 2000.0] (hit 9.0 {:tempos tempos})))
+    (is (= [2.0 2000.0] (hit 8.0 {})) "one tempo throughout")))

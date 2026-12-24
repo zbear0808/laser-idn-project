@@ -3,7 +3,8 @@
    rotation, scale, bend, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
    the values; the single-value ones have a ∿ toggle. :size :compact draws smaller,
    drops the hint and puts readouts beside."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
+  (:require [laser-show.animation.chain-paths :as chain-paths]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.modulator-registry :as reg]
@@ -549,12 +550,9 @@
 
 (defn rgb-curves-visual-editor
   "RGB curves' editor with R/G/B tabs; :dialog-data holds the effect's active channel
-   under its id (events.handlers.chain.params/ui-mode-key)."
+   under its id (chain-paths/ui-key)."
   [{:keys [current-params event-template dialog-data size]}]
-  (let [{:keys [effect-path effect-instance-id]} event-template
-
-        active-channel (get-in dialog-data [:ui-modes (if (some? effect-instance-id) effect-instance-id effect-path)
-                                            :active-curve-channel]
+  (let [active-channel (get-in dialog-data [:ui-modes (chain-paths/ui-key event-template) :active-curve-channel]
                                :r)
 
         r-points (get current-params :r-curve-points curves/identity-points)

@@ -28,7 +28,7 @@
                    {:path [:chains :projector-effects] :owner :rig}]}
           :settings
           {:paths [{:path [:config] :owner :machine :merge-defaults? true
-                    :keys [:window :midi :osc :djlink :timecode :places]}]}}
+                    :keys [:window :midi :osc :djlink :timecode :places :link :gamepad :keyboard]}]}}
          persistent/persistent-state-mapping)))
 
 (deftest rig-file-paths-test

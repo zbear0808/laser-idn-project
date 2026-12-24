@@ -95,9 +95,15 @@
 (defn- with-link-settings [state link-state]
   (follow-link-tempo (assoc-in state [:backend :link] link-state) (:link-bpm link-state)))
 
+(defn- set-link-setting [state k v]
+  (-> state
+      (assoc-in [:backend :link k] v)
+      (assoc-in [:config :link k] v)))
+
 (defn- set-link-bpm-sync [state enabled?]
-  (cond-> (with-link-settings state (assoc (get-in state [:backend :link]) :sync-enabled? enabled?))
-    enabled? (assoc-in [:config :midi :clock-follow?] false)))
+  (let [state (set-link-setting state :sync-enabled? enabled?)]
+    (cond-> (follow-link-tempo state (get-in state [:backend :link :link-bpm]))
+      enabled? (assoc-in [:config :midi :clock-follow?] false))))
 
 (def ^:private clock-switches #{:clock-follow? :clock-transport? :mmc?})
 
@@ -153,7 +159,7 @@
     (let [on? (boolean enabled?)
           s (assoc-in state [:config :midi setting] on?)]
       {:state (if (and on? (= :clock-follow? setting))
-                (-> (with-link-settings s (assoc (get-in s [:backend :link]) :sync-enabled? false))
+                (-> (set-link-bpm-sync s false)
                     (follow-clock-tempo (get-in s [:backend :input :midi :clock])))
                 s)})
     {}))
@@ -267,19 +273,19 @@
 
 (defn- handle-timing-link-set-sync-enabled
   [{:keys [state fx/event]}]
-  {:state (set-link-bpm-sync state event)})
+  {:state (set-link-bpm-sync state (boolean event))})
 
 (defn- handle-timing-link-set-beat-sync
   [{:keys [state fx/event]}]
-  {:state (assoc-in state [:backend :link :beat-sync?] (boolean event))})
+  {:state (set-link-setting state :beat-sync? (boolean event))})
 
 (defn- handle-timing-link-set-auto-connect
   [{:keys [state fx/event]}]
-  {:state (assoc-in state [:backend :link :auto-connect?] (boolean event))})
+  {:state (set-link-setting state :auto-connect? (boolean event))})
 
 (defn- handle-timing-link-set-latency
   [{:keys [state fx/event]}]
-  {:state (assoc-in state [:backend :link :latency-ms] (int (or event 0)))})
+  {:state (set-link-setting state :latency-ms (status/link-latency event))})
 
 (defn- handle-timing-link-peers-changed
   [{:keys [state peers]}]

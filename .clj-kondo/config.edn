@@ -178,9 +178,7 @@
              {:pattern "^laser-show\\.events\\.handlers\\." :name handlers}]
 
  :config-in-ns
- {;; discover-devices' unread timeout-ms: tech-debt/07 § 1 Discovery fixes it, then this goes.
-  laser-show.idn.hello {:linters {:unused-binding {:level :off}}}
-  test-code {:linters {:discouraged-var {:level :off}
+ {test-code {:linters {:discouraged-var {:level :off}
                        :discouraged-java-method
                        {java.lang.Thread {sleep {:level :off}}
                         javafx.application.Platform {runLater {:level :off}}

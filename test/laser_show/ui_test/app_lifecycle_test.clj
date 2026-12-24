@@ -12,7 +12,9 @@
             [laser-show.events.handlers.dev :as dev]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
+            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.input.devices :as devices]
+            [laser-show.input.gamepad :as gamepad]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -21,6 +23,9 @@
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.output.discovery :as discovery]
+            [laser-show.backend.output-runtime :as output-runtime]
+            [laser-show.services.show-clock :as show-clock]
+            [laser-show.state.settings-file :as settings-file]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
@@ -204,6 +209,75 @@
                     persistent/default-rig-file stop-here]
         (is (thrown-with-msg? clojure.lang.ExceptionInfo #"start! stops here" (app/start!)))))
     (is (false? (app/test-mode?)) "while the test-mode app is still mounted")))
+
+(defn- started-for-midi
+  [os list-midi f]
+  (app/stop!)
+  (settings-file/write! (settings-file/default-path) {:midi {:devices #{"Pad"}}})
+  (let [threads (atom [])
+        pad (input-fixtures/midi-source "Pad")
+        platform app-dirs/platform]
+    (try
+      (with-redefs [app-dirs/platform (fn
+                                        ([] (assoc (platform) :os os))
+                                        ([os-name os-arch] (platform os-name os-arch)))
+                    app/first-midi-list-ms 200
+                    midi/list-devices (fn []
+                                        (swap! threads conj (.getName (Thread/currentThread)))
+                                        (list-midi)
+                                        [pad])
+                    output-runtime/install-shutdown-hook! (fn [])
+                    rig-store/install-shutdown-hook! (fn [])
+                    discovery/scan (constantly {:devices []})
+                    show-clock/start! (fn [])
+                    link/connect! (fn [_ _] true)
+                    gamepad/start! (fn [& _])]
+        (app/start!)
+        (f #(vec (dedupe @threads))))
+      (finally
+        (app/stop!)))))
+
+(defn- pad-connected?
+  []
+  (= #{"Pad"} (get-in (state/get-raw-state) [:backend :input :midi :connected-devices])))
+
+(deftest the-first-midi-list-of-a-start-is-on-the-fx-thread-test
+  (testing "macOS tells Java of a pulled input through the thread that listed first, which needs a run loop"
+    (started-for-midi :macos (fn [])
+                      (fn [threads]
+                        (ui/wait-for! pad-connected?)
+                        (is (= ["JavaFX Application Thread" "input-devices"] (threads))))))
+  (testing "elsewhere the worker lists alone"
+    (doseq [os [:windows :linux]]
+      (started-for-midi os (fn [])
+                        (fn [threads]
+                          (ui/wait-for! pad-connected?)
+                          (is (= ["input-devices"] (threads)) (str os))))))
+  (testing "a test-mode app lists nothing"
+    (let [listed (atom 0)]
+      (with-redefs [midi/list-devices #(do (swap! listed inc) [])]
+        (app/start-test!)
+        (is (events/flush!))
+        (ui/sync-fx!)
+        (is (zero? @listed))))))
+
+(deftest a-midi-system-that-hangs-or-throws-does-not-stop-the-start-test
+  (testing "throws"
+    (started-for-midi :macos #(when (Platform/isFxApplicationThread) (throw (ex-info "no MIDI" {})))
+                      (fn [_] (ui/wait-for! pad-connected?))))
+  (testing "hangs: start! waits first-midi-list-ms, then the worker carries on"
+    (let [gate (promise)]
+      (try
+        (started-for-midi :macos #(when (Platform/isFxApplicationThread) (deref gate 20000 nil))
+                          (fn [threads]
+                            (is (nil? (deref gate 0 nil)) "start! returned while it hangs")
+                            (is (loop [n 0]
+                                  (cond (pad-connected?) true
+                                        (< n 100) (do (Thread/sleep 50) (recur (inc n)))
+                                        :else false)))
+                            (is (= ["JavaFX Application Thread" "input-devices"] (threads)))
+                            (deliver gate true)))
+        (finally (deliver gate true))))))
 
 (defn- starter
   []

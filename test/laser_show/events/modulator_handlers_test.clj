@@ -322,7 +322,7 @@
                    (tg/with-cue [0 0] {:name "Example" :items [{:type :preset :preset-id :circle}]})
                    (tg/assoc-fx-in [0 0] [:items] [(assoc intensity :id amount-id :params {:amount amount})])
                    (tg/assoc-fx-in [1 0] [:items] [(assoc intensity :id #uuid "66666666-6666-6666-6666-666666666666" :params {:amount 1.0}
-                                     :keyframe-modulator {:enabled? true :selected-keyframe 1
+                                     :keyframe-modulator {:enabled? true
                                                           :keyframes [{:position 0.0 :params {:amount 0.3}}
                                                                       {:position 1.0 :params {:amount 0.9}}]})])
                    history/mark-clean)

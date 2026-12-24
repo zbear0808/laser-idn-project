@@ -180,10 +180,12 @@
   [runtime state pulses now-ms wall-ms]
   (try
     (let [report (rotation/due state wall-ms (ex/bpm state))
+          held-since (watchdog/held-since (:held-since runtime) state now-ms)
           stuck (watchdog/due state wall-ms pulses)
-          [vibe-sent reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (or stuck []) report (conj report)) now-ms)]
+          held-long (watchdog/due-holds state held-since now-ms)
+          [vibe-sent reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (or stuck []) held-long (into held-long) report (conj report)) now-ms)]
       (output-errors/ok! [:vibe-step])
-      [(assoc runtime :vibe-sent vibe-sent) reports])
+      [(assoc runtime :vibe-sent vibe-sent :held-since held-since) reports])
     (catch Throwable e
       (output-errors/report! [:vibe-step] e)
       [runtime []])))

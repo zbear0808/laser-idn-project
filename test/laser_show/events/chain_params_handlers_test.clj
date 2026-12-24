@@ -252,8 +252,8 @@
         set-mode #(:state (events/handle-event-pipeline (merge {:event/type :chain/set-ui-mode :domain :effect-chains
                                                                 :entity-key (tg/fid 0 0) :state cell}
                                                                %)))]
-    (is (= :a (params/ui-mode-key {:effect-path [1] :effect-instance-id :a})))
-    (is (= [1] (params/ui-mode-key {:effect-path [1]})))
+    (is (= :a (chain-paths/ui-key {:effect-path [1] :effect-instance-id :a})))
+    (is (= [1] (chain-paths/ui-key {:effect-path [1]})))
     (let [s (set-mode {:effect-path [0] :effect-instance-id :a :mode :numeric})]
       (is (= :numeric (get-in s (conj ui-modes :a))) "A, shown at [0], now at [1]: under its id")
       (is (nil? (get-in s (conj ui-modes [0]))) "not under the place it was shown at, B's now")

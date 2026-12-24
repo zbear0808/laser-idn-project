@@ -5,7 +5,7 @@ set -u -o pipefail
 usage() {
   cat <<'EOF'
 usage: scripts/ci-failures [RUN|latest|SHA] [--watch] [--no-macos] [--log-file FILE]
-  RUN       a run id (digits), of either workflow: that run alone
+  RUN       a run id (digits), of any workflow, the nightly too: that run alone
   latest    the newest Build and Test and Commit trailers runs on master (the default)
   SHA       any commit git can resolve (HEAD, a branch, a short sha): its newest
             run of each, waiting up to 60 s for them to appear after a push. A

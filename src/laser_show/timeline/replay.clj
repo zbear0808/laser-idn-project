@@ -180,9 +180,8 @@
       lo)))
 
 (defn- source-view
-  [source {:keys [^doubles starts ^doubles ends ^doubles wrap-ends holds]} beat ms-per-beat lp]
+  [source {:keys [^doubles starts ^doubles ends ^doubles wrap-ends holds]} beat bpm tempos lp]
   (let [beat (double beat)
-        ms-per-beat (double ms-per-beat)
         b+ (+ beat eps)
         k (upper starts b+)
         [lo hi len] (if lp
@@ -229,24 +228,23 @@
                            (concat (map #(vector % false) cur) (map #(vector % true) before))))]
         {:count (if ni (inc (long ni)) 0)
          :beats age
-         :ms (* age ms-per-beat)
+         :ms (cue-timing/played-ms tempos bpm beat age)
          :held? held?
          :since-release (when (and r? (not held?)) end-age)
          :recent recent}))))
 
 (defn pulses-at
-  "The show's own pulse view at its beat (pulses/view's shape), :ms at bpm;
-   once wrapped with loop on, only presses inside the loop count. {} for a
-   nil index."
-  [index beat {:keys [bpm wrapped? loop]}]
+  "The show's own pulse view at its beat (pulses/view's shape), :ms by tempos
+   and bpm (cue-timing/played-ms); once wrapped with loop on, only presses
+   inside the loop count. {} for a nil index."
+  [index beat {:keys [bpm tempos wrapped? loop]}]
   (let [presses (:presses index)]
     (if (empty? presses)
       {}
       (let [beat (double beat)
-            ms-per-beat (/ 60000.0 (double bpm))
             lp (when wrapped? (model/loop-of {:loop loop}))
             v (reduce-kv (fn [acc source idx]
-                           (if-let [s (source-view source idx beat ms-per-beat lp)]
+                           (if-let [s (source-view source idx beat bpm tempos lp)]
                              (assoc acc source s)
                              acc))
                          {}
@@ -280,17 +278,16 @@
 (defn look-ctx
   "The clock a look chain runs on: the show's timing-ctx, its beats moved on
    by offset (:fx/beat-offset, so its clock runs as the grid's did in its
-   pass) and its ms by as long at the show's tempo."
-  [timing-ctx offset]
-  (let [o (double offset)]
-    (if (zero? o)
-      timing-ctx
-      (let [ms (* o (/ 60000.0 (double (:bpm timing-ctx))))]
-        (assoc timing-ctx
-               :accumulated-beats (+ (double (:accumulated-beats timing-ctx)) o)
-               :effective-beats (+ (double (:effective-beats timing-ctx)) o)
-               :accumulated-ms (+ (double (:accumulated-ms timing-ctx)) ms)
-               :time-ms (+ (double (:time-ms timing-ctx)) ms))))))
+   pass), its ms how long they took to play (cue-timing/played-ms)."
+  [{:keys [accumulated-beats effective-beats tempos bpm] :as timing-ctx} offset]
+  (let [o (double offset)
+        beats (+ (double effective-beats) o)
+        ms (cue-timing/played-ms tempos bpm effective-beats beats)]
+    (assoc timing-ctx
+           :accumulated-beats (+ (double accumulated-beats) o)
+           :effective-beats beats
+           :accumulated-ms ms
+           :time-ms ms)))
 
 (defn dark?
   "Does a recorded BLACKOUT play at the show's window beat?"

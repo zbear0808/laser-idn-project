@@ -18,7 +18,7 @@ clj -M:tlc .agents/skills/verify-safety-stage
 About 7 s on an Apple-silicon Mac: 586,848 distinct states (the runner's count is TLC's first progress line on a run that prints one), and a rerun for each break. Run it from the repo root. The runner compares each invariant's result with its Recorded cell below, prints `as recorded` or `CHANGED (recorded: …)` on each row, and a trace id beside each break. Its exit code:
 
 - **0**: every invariant holds, as recorded.
-- **1**: at least one breaks, and every result is as recorded: only the known findings. Today it is 0: FS1 to FS4 are fixed.
+- **1**: at least one breaks, and every result is as recorded: only the known findings. Today it is 0: FS1 to FS5 are fixed.
 - **3**: a result differs from its Recorded cell, or an invariant has no row. This is the one to read.
 - **2**: a tool error (a parse error, a TLC crash, a cut-off trace, an unknown sync commit, a bad jar).
 
@@ -53,7 +53,7 @@ It doesn't when it changes only the geometry inside `apply-safety` or `cut-frame
 | `ShowThroughSafety` | `laser-show.backend.multi-engine/show-frame` through `guard-safety`: the composed frame through `laser-show.backend.multi-engine/apply-projector-effects` (`laser-show.animation.effects/apply-effect-chain`: `[]` with an enabled unknown id; the composed frame itself when no point changes; a throwing effect, or one whose factory's return doesn't match its key, skipped one by one, inside `run-chain`'s catch; then `laser-show.backend.multi-engine/report-skips!` outside it, on an empty chain too, which clears `[:projector-effects id]` and `[:calibration id]` when nothing is unknown or skipped), then `fill`, then `laser-show.animation.safety/apply-safety` with the zone `normalize` read, then `ok!` of `[:safety id]` | P1, P2b, P3, P4 |
 | `ShowSafetyThrows` | the same `show-frame` through `guard-safety` when `fill`, `apply-safety` or `report-skips!` throws on the frame: the calibration's errors as above, then `guard-safety`'s catch reports `[:safety id]` and the frame is `[]`; a cause `config-errors` can't see, as it lies in the frame, not the settings (`src/laser_show/backend/multi_engine.clj:155-164`) | P2, P4a |
 | `PatternThroughSafety` | `laser-show.backend.multi-engine/test-pattern-frame` through `guard-safety`: `content-layer` through `apply-projector-effects`; `[]` when `unknown-calibration` finds an enabled unknown effect, the outline too; else concatenated with `laser-show.animation.test-pattern/safety-layer` of the zone, which no calibration touches (`src/laser_show/backend/multi_engine.clj:177-188`); then `fill`, `apply-safety` and `ok!` of `[:safety id]` | P1, P2b, P3, P4 |
-| `SendSanitized` | `laser-show.backend.streaming-engine/send-provided!`: `laser-show.idn.frame-rules/sanitize-frame` of the frame (`[]` for nil or anything but a Frame), cut to the driver's limit, which drops the points with a NaN and adds only dark ones; `prepare` keeps or drops it whole; then the driver's `:send-frame!` (`src/laser_show/backend/streaming_engine.clj:389-394`) | P1, P3 |
+| `SendSanitized` | `laser-show.backend.streaming-engine/send-provided!`: `laser-show.idn.frame-rules/sanitize-frame` of the frame (`[]` for nil or anything but a Frame), cut to the driver's limit, which drops the points with a NaN and adds only dark ones; `prepare` keeps or drops it whole; then the driver's `:send-frame!` (`src/laser_show/backend/streaming_engine.clj:393-398`) | P1, P3 |
 
 ## The invariants
 
@@ -76,7 +76,7 @@ clj -M:mac-arm .agents/skills/verify-safety-stage/replay.clj
 
 (use your platform's alias; about 4 s). At the sync commit it prints, for the fixed FS1, 0 lit points under the unknown-effect error; for FS2, that error, and the safety error for a zone with a `:foo` key, while nothing plays; for FS3, 2 lit points and `{:state :streaming}` once the chain is emptied, as when it's disabled. For the fixed FS4, `{:state :streaming}` once Calibrate stops after a bad brightness, once a show with an unreadable zone stops and the zone is fixed, and once a show with an unknown effect stops and its chain is emptied. For the fixed FS5, "zone failed" on every tick of a chase whose frame makes `apply-safety` throw, the ticks that compose nothing too, with one stack in the log, and `{:state :streaming}` once the show stops.
 
-Sync: `ba03c275` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
+Sync: `61e0500f` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/multi_engine.clj`, `src/laser_show/animation/safety.clj` (normalize and apply-safety), `src/laser_show/idn/frame_rules.clj`,
   `src/laser_show/animation/effects.clj` (make-effect-stage and apply-effect-chain), `src/laser_show/animation/kernel.clj` and `src/laser_show/animation/kernel_run.clj` (what a run reads and sets), `src/laser_show/animation/frame.clj` (finite-at?, the zone's and the sanitizer's finite check), `src/laser_show/animation/test_pattern.clj`,

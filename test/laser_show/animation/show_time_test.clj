@@ -1895,3 +1895,171 @@
   (doseq [bad [##NaN ##Inf ##-Inf "2" {:type :sine :min 1.0 :max 2.0} {:type :midi :cc 1 :min ##NaN :max 1.0}]]
     (is (= 1.0 (show-time/cue-speed {:speed bad} nil)) (pr-str bad)))
   (is (close? 2.0 (beats (stm-speed-run ##NaN (stm-ticks 1) :inputs (constantly nil)) (tg/ck 0 0)))))
+
+(def ^:private cs-late {:id :late :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
+                        :timeline/start 8.0 :timeline/duration 56.0})
+
+(defn- cs-play! [extra from]
+  (init! {} {tl (timeline (merge {:items [cs-late] :timeline/length 64.0} extra))})
+  (handle! {:event/type :timeline/play :show-id tl :from from})
+  (run-at (:runtime start) 0.0))
+
+(defn- cs-tempo! [bpm] (handle! {:event/type :timing/set-bpm :bpm bpm}))
+
+(defn- cs-now [rt] (get-in rt [:global :last-frame-time]))
+
+(defn- cs-on [rt ms]
+  (let [t (cs-now rt)]
+    (reduce #(run-at %1 (+ t (* 250.0 %2))) rt (range 1 (inc (long (/ ms 250.0)))))))
+
+(defn- cs-ctx [rt]
+  (let [cue (shows/show-at (state/get-raw-state) tl)
+        timing (some #(when (= TL (:cell %)) (:cue-timing %)) (show-time/active-runs (state/get-raw-state) rt))]
+    (cue-timing/get-cue-timing-context timing (playback/cue-bpm cue (get-in (state/get-raw-state) [:timing :bpm])))))
+
+(defn- cs-clip
+  ([rt] (cs-clip rt cs-late))
+  ([rt clip]
+   (let [ctx (cs-ctx rt)
+         own (playback/clip-timing-ctx ctx clip (:bpm ctx))]
+     (is (= (:time-ms own) (:accumulated-ms own)))
+     [(:effective-beats own) (:time-ms own)])))
+
+(defn- cs-close? [[beat ms] [beat' ms']]
+  (and (close? beat beat') (close? ms ms')))
+
+(deftest a-clips-seconds-keep-their-place-when-the-tempo-changes-test
+  (testing "a tempo set mid-clip: the same place, then real time on"
+    (let [rt (cs-on (cs-play! {} 0.0) 20000.0)
+          _ (is (cs-close? [32.0 16000.0] (cs-clip rt)))
+          _ (cs-tempo! 128.0)
+          rt (run-at rt (cs-now rt))
+          _ (is (cs-close? [32.0 16000.0] (cs-clip rt)))
+          rt (cs-on rt 3750.0)]
+      (is (cs-close? [40.0 19750.0] (cs-clip rt)) "beat 48: 8 beats at 128 later")))
+  (testing "set before the clip starts: only the tempo it plays at counts"
+    (let [rt (cs-on (cs-play! {} 0.0) 2000.0)
+          _ (cs-tempo! 60.0)]
+      (is (cs-close? [2.0 2000.0] (cs-clip (cs-on rt 6000.0))))))
+  (testing "Link's nudges"
+    (let [rt (cs-on (cs-play! {} 0.0) 20000.0)
+          nudged (reduce (fn [rt bpm]
+                           (state/swap-state! update-in [:backend :link] assoc :link-enabled? true :sync-enabled? true)
+                           (handle! {:event/type :timing/link-bpm-changed :bpm bpm})
+                           (is (= bpm (get-in (state/get-raw-state) [:timing :bpm])))
+                           (cs-on rt 250.0))
+                         rt
+                         [120.1 119.9 120.0 121.0])]
+      (is (close? 17000.0 (second (cs-clip nudged))) "a second later, a second on")))
+  (testing "taps"
+    (let [rt (cs-on (cs-play! {} 0.0) 20000.0)]
+      (doseq [ms [0 400 800 1200]] (handle! {:event/type :timing/tap-tempo :input-time ms}))
+      (is (close? 150.0 (get-in (state/get-raw-state) [:timing :bpm])))
+      (is (cs-close? [32.0 16000.0] (cs-clip (run-at rt (cs-now rt)))))))
+  (testing "a locked show: the global tempo is nothing to it, a new lock is a tempo change"
+    (let [rt (cs-on (cs-play! {:timeline/tempo-bpm 100.0} 0.0) 6000.0)
+          _ (cs-tempo! 60.0)
+          rt (cs-on rt 500.0)
+          _ (is (close? 1700.0 (second (cs-clip rt))) "10.83 beats in")
+          _ (state/swap-state! assoc-in [:chains :shows tl :timeline/tempo-bpm] 200.0)]
+      (is (close? 2200.0 (second (cs-clip (cs-on rt 500.0))))))))
+
+(deftest a-clips-seconds-after-a-pause-a-seek-a-wrap-and-a-restart-test
+  (testing "paused, the tempo changes: held, then real time on"
+    (let [rt (cs-on (cs-play! {} 0.0) 20000.0)
+          _ (handle! {:event/type :timeline/toggle-play :show-id tl})
+          _ (cs-tempo! 60.0)
+          rt (cs-on rt 5000.0)
+          _ (is (cs-close? [32.0 16000.0] (cs-clip rt)))
+          _ (handle! {:event/type :timeline/play :show-id tl})]
+      (is (cs-close? [33.0 17000.0] (cs-clip (cs-on rt 1000.0))))))
+  (testing "a seek: from its beats, at the tempo then"
+    (let [rt (cs-on (cs-play! {} 0.0) 20000.0)
+          _ (cs-tempo! 128.0)
+          rt (cs-on rt 250.0)
+          _ (handle! {:event/type :timeline/seek :show-id tl :beat 24.0})]
+      (is (cs-close? [16.0 7500.0] (cs-clip (run-at rt (cs-now rt)))))))
+  (testing "a seek while paused, then the tempo changes: held"
+    (let [rt (cs-on (cs-play! {} 0.0) 5000.0)
+          _ (handle! {:event/type :timeline/toggle-play :show-id tl})
+          _ (handle! {:event/type :timeline/seek :show-id tl :beat 24.0})
+          rt (cs-on rt 250.0)
+          _ (cs-tempo! 60.0)
+          rt (cs-on rt 250.0)]
+      (is (cs-close? [16.0 8000.0] (cs-clip rt)))))
+  (testing "a loop wrap: from its beats, at the tempo then"
+    (let [rt (cs-on (cs-play! {:loop {:enabled? true :start 0.0 :duration 16.0}} 0.0) 6000.0)
+          _ (cs-tempo! 60.0)]
+      (is (cs-close? [2.0 2000.0] (cs-clip (cs-on rt 14000.0))))))
+  (testing "a wrap to the middle of a clip"
+    (let [rt (cs-on (cs-play! {:loop {:enabled? true :start 16.0 :duration 16.0}} 16.0) 2000.0)
+          _ (cs-tempo! 60.0)
+          rt (cs-on rt 11750.0)
+          _ (is (cs-close? [23.75 (+ 6000.0 11750.0)] (cs-clip rt)))]
+      (is (cs-close? [8.0 8000.0] (cs-clip (cs-on rt 250.0))))))
+  (testing "Retrigger, then the show's own restart: from its top"
+    (doseq [event [{:event/type :modulator/retrigger :domain :timeline-items :entity-key TL
+                    :effect-instance-id (random-uuid) :param-key :amount}
+                   {:event/type :transport/retrigger}]]
+      (let [rt (cs-on (cs-play! {} 0.0) 6000.0)
+            _ (cs-tempo! 60.0)
+            rt (cs-on rt 250.0)
+            _ (handle! event)
+            rt (run-at rt (cs-now rt))]
+        (is (cs-close? [0.0 0.0] (cs-clip (cs-on rt 8000.0))) (:event/type event))
+        (is (cs-close? [2.0 2000.0] (cs-clip (cs-on rt 10000.0))) (:event/type event)))))
+  (testing "a paused show made shorter: from its new end's beats"
+    (let [rt (cs-on (cs-play! {} 0.0) 5000.0)
+          _ (cs-tempo! 60.0)
+          rt (cs-on rt 10000.0)
+          _ (handle! {:event/type :timeline/toggle-play :show-id tl})
+          _ (handle! {:event/type :timeline/apply-op :show-id tl :op {:op :set-length :beats 9.0}})
+          rt (cs-on rt 250.0)]
+      (is (cs-close? [1.0 1000.0] (cs-clip rt)))))
+  (testing "a clip moved or trimmed while it plays: the time since its new first beat"
+    (let [rt (cs-on (cs-play! {} 0.0) 6000.0)
+          _ (cs-tempo! 60.0)
+          rt (cs-on rt 4000.0)]
+      (is (cs-close? [6.0 5000.0] (cs-clip rt (assoc cs-late :timeline/start 10.0))))
+      (is (cs-close? [10.0 7000.0] (cs-clip rt (assoc cs-late :timeline/offset 2.0)))))))
+
+(deftest a-chased-clips-seconds-are-its-beats-at-the-shows-tempo-test
+  (doseq [lock [120.0 nil]]
+    (init! {} {tl (assoc follower :items [cs-late] :timeline/tempo-bpm lock)})
+    (let [at (fn [rt now-ms seconds] (:runtime (step rt now-ms (running (+ 3600.0 seconds)))))
+          rt (at (:runtime start) 0.0 10.0)]
+      (is (cs-close? [12.0 6000.0] (cs-clip rt)))
+      (is (cs-close? [2.0 1000.0] (cs-clip (at rt 20.0 5.0))) "a jump back")
+      (cs-tempo! 60.0)
+      (is (cs-close? (if lock [2.0 1000.0] [1.0 1000.0]) (cs-clip (at rt 40.0 (if lock 5.0 9.0))))
+          "the position is the timecode's, set each tick"))))
+
+(deftest a-shows-look-keeps-its-seconds-when-the-tempo-changes-test
+  (let [look (fn [rt] ((juxt :effective-beats :accumulated-ms :time-ms) (replay/look-ctx (cs-ctx rt) 4.0)))
+        near? (fn [expected actual] (every? true? (map close? expected actual)))
+        rt (cs-on (cs-play! {} 0.0) 4000.0)
+        _ (is (near? [12.0 6000.0 6000.0] (look rt)))
+        _ (cs-tempo! 60.0)
+        rt (run-at rt (cs-now rt))
+        _ (is (near? [12.0 6000.0 6000.0] (look rt)))
+        rt (cs-on rt 1000.0)
+        _ (is (near? [13.0 7000.0 7000.0] (look rt)))
+        _ (handle! {:event/type :timeline/seek :show-id tl :beat 2.0})]
+    (is (near? [6.0 6000.0 6000.0] (look (run-at rt (cs-now rt)))) "a seek: from its beats")))
+
+(deftest a-shows-beats-and-steady-seconds-are-as-its-beats-say-bit-for-bit-test
+  (let [rt (cs-play! {} 0.0)
+        steady (reduce #(run-at %1 (* tick-ms %2)) rt (range 1 700))
+        b (beats steady TL)]
+    (is (= [(- b 8.0) (* (- b 8.0) 500.0)] (cs-clip steady)) "one tempo: its beats at it")
+    (let [tempos (cycle [120.0 97.3 128.0 128.0 60.1])
+          walked (reduce (fn [[rt sum] [i bpm]]
+                           (cs-tempo! bpm)
+                           (let [t (* tick-ms i)]
+                             [(run-at rt t) (+ sum (* (- t (cs-now rt)) (/ bpm 60000.0)))]))
+                         [rt 0.0]
+                         (map vector (range 1 900) tempos))]
+      (is (= (second walked) (beats (first walked) TL)) "however the tempo moves, the beats are the ticks' sum")
+      (is (close? (:accumulated-ms (run-of (first walked) TL))
+                  (second (cs-clip (first walked) (assoc cs-late :timeline/start 0.0))))
+          "and a clip from the top has played as long as the show"))))
