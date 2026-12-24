@@ -201,39 +201,6 @@
   :touches :xy
   :point-kernel corner-pin-kernel})
 
-(defn bent-x
-  "Where Bend at squareness puts a point at x (field units): x + (squareness/2)·x·(1 - x²),
-   x = ±1 kept."
-  ^double [^double x ^double squareness]
-  (+ x (* 0.5 squareness x (- 1.0 (* x x)))))
-
-(defn bent-y
-  "Where Bend at amount puts a point at x, y: y + amount·(1 - x²), the middle moved by
-   amount, x = ±1 kept."
-  ^double [^double x ^double y ^double amount]
-  (+ y (* amount (- 1.0 (* x x)))))
-
-(defn- bend-kernel
-  [time-ms bpm params ctx]
-  (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [time-ms bpm params ctx] [amount squareness]
-      (if (and (effects/constant-zero? amount) (effects/constant-zero? squareness))
-        (effects/xy-at-rest clamp?)
-        (effects/kernel [a base idx] {:xy [x y] :at [amount squareness]}
-          (k/set-xy! a base (bent-x x squareness) (bent-y x y amount) clamp?))))))
-
-(effects/register-effect!
- {:id :bend
-  :reads-time? false
-  :transforms-xy? true
-  :name "Bend"
-  :category :shape
-  :parameters [{:key :amount :label "Amount" :type :float :default 0.0 :min -2.0 :max 2.0}
-               {:key :squareness :label "Squareness" :type :float :default 0.0 :min -1.0 :max 1.0}]
-  :ui-hints {:renderer :bend-2d}
-  :touches :xy
-  :point-kernel bend-kernel})
-
 (def ^:private ^:const handle-limit
   2.0)
 
@@ -286,7 +253,7 @@
   :parameters (vec (for [j (range warp/handle-size) i (range warp/handle-size) axis [:x :y]
                          :let [k (warp/handle-key axis i j)]]
                      {:key k
-                      :label (str "Column " (inc (long i)) ", Row " (inc (long j)) " " ({:x "X" :y "Y"} axis))
+                      :label (str "C" (inc (long i)) " R" (inc (long j)) " " ({:x "X" :y "Y"} axis))
                       :type :float :default (warp/handle-identity k) :min (- handle-limit) :max handle-limit}))
   :ui-hints {:renderer :warp-2d}
   :touches :xy
