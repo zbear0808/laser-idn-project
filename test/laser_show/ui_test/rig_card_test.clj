@@ -280,7 +280,7 @@
                 (ui/on-fx-thread #(.close stage))))))
         (testing "in its card: the tab's content goes, and comes back with a new sample of the current owner"
           (ui/click! robot "#projectors-tab")
-          (ui/wait-for! #(ui/visible? "#rig-strip"))
+          (ui/wait-for! #(ui/visible? "#rig-empty"))
           (let [base (clock-view/running-timers)]
             (events/write-state! assoc :projectors {:a (laser)})
             (ui/wait-for! #(= (inc base) (clock-view/running-timers)))

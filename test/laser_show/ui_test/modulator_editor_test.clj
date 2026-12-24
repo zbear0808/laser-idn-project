@@ -59,11 +59,11 @@
   (let [config {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8 :value 0.6}
         enable-keyframes ".keyframe-panel-header .check-box"]
     (open-amount-editor! config)
-    (ui/click! (ui/robot) ".modulator-toggle-active")
-    (ui/wait-for! #(and (= (assoc config :active? false) (amount)) (some? (ui/first-node ".modulator-toggle"))))
+    (ui/click! (ui/robot) "#modulate-amount")
+    (ui/wait-for! #(and (= (assoc config :active? false) (amount)) (not (ui/selected? "#modulate-amount"))))
     (ui/on-fx-thread
      #(let [keyframes (ui/first-node enable-keyframes)
-            modulate (ui/first-node ".modulator-toggle")]
+            modulate (ui/first-node "#modulate-amount")]
         (.fire ^CheckBox keyframes)
         (.fire ^ToggleButton modulate)
         (events/dispatch! {:event/type :edit/undo})))
@@ -71,7 +71,7 @@
                             (= (assoc config :active? false) (amount))))
         "Undo returns the editor to keyframes")
     (events/dispatch! {:event/type :edit/redo})
-    (is (ui/wait-for! #(and (not (ui/selected? enable-keyframes)) (ui/selected? ".modulator-toggle-active")
+    (is (ui/wait-for! #(and (not (ui/selected? enable-keyframes)) (ui/selected? "#modulate-amount")
                             (= "△ Triangle" (shown "#modulator-type-amount")) (= config (amount))))
         "Redo restores the stored modulator and its controls")))
 

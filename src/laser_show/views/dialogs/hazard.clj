@@ -52,12 +52,12 @@
                            :id "hazard-quit"
                            :text "Quit"
                            :cancel-button true
-                           :style-class ["button-secondary"]
+                           :style-class ["button"]
                            :on-action {:event/type :file/exit}}
                           {:fx/type :button
                            :id "hazard-ok"
                            :text "I understand"
-                           :style-class ["button-primary"]
+                           :style-class ["button" "primary"]
                            :on-action {:event/type :ui/close-dialog :dialog-id :hazard}}]}]})
 
 (defn- quit-on-close

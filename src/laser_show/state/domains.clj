@@ -363,7 +363,7 @@
    :reach {:default {}
            :doc "{projector-id reach}: the last address check of each IDN laser (hello/check-unit's result with :check-id :batch :host :port :at-ms :os :networks, or {:state :checking …} while it runs). helpers/with-checks starts one; a result counts only under its :check-id"}
    :last-scan {:default nil
-               :doc "The last scan's result, for the Projectors header's sentence (status.words/scan-summary): {:at-ms :failed? false :found n :new n :moved n :timeout-ms :networks [interface …] :os} or {:at-ms :failed? true :error s :os}; :os app-dirs/platform's, read in the effect; nil before one"}
+               :doc "The last scan's result, for the Projectors tab's sentences (status.words/scan-summary, empty-rig): {:at-ms :failed? false :found n :new n :moved n :timeout-ms :networks [interface …] :os} or {:at-ms :failed? true :error s :os}; :os app-dirs/platform's, read in the effect; nil before one"}
    :looked-at {:default #{}
                :doc "The ids of the lasers whose test pattern or Identify lit while outputting this session (Check rig's look at an audience laser); New and Open keep it"}
    :check-open? {:default false
