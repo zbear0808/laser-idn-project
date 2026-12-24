@@ -1,5 +1,7 @@
-(require '[clojure.java.io :as io]
-         '[clojure.string :as str])
+(ns candidates
+  "Ranks the tests that stage a coincidence, for the rare-failure-audit skill."
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]))
 
 (def signals
   "What a test does to stage a coincidence: each kind's pattern and its weight."
