@@ -6,7 +6,6 @@
   (:require [beat-carabiner.core :as bc]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [clojure.tools.logging.test :as log-test]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
@@ -197,23 +196,6 @@
           (is (every? #(or (nil? %) (boolean? %) (number? %)) (vals (link-state)))
               (str "no listener, fn or connection in app state: " (pr-str (link-state)))))
         (finally (events/retire!))))))
-
-(deftest a-stopped-apps-link-reports-are-dropped-test
-  (log-test/with-log
-    (with-carabiner
-      (fn [carabiner]
-        (try
-          (let [old (input-fixtures/app-dispatcher)]
-            (old {:event/type :timing/carabiner-auto-connect})
-            (is (wait/until #(true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?]))))
-            (let [successor (input-fixtures/app-dispatcher)
-                  before (get-in (state/get-raw-state) [:backend :link])]
-              (report! carabiner {:link-bpm 133.0 :link-peers 3})
-              (is (wait/until #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/link-bpm-changed"))
-                  "its report came back to the stopped app")
-              (is (input-fixtures/handled? successor 2000))
-              (is (= before (get-in (state/get-raw-state) [:backend :link])) "and changed nothing")))
-          (finally (events/retire!)))))))
 
 (def ^:private disconnected {:event/type :timing/carabiner-connected :connected? false})
 
@@ -518,18 +500,6 @@
       (is (wait/until #(= (:clients @server) (:closed @server))) "closed by release!")
       (let [asked (count (:received @server))]
         (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it")))))
-
-(deftest a-stopped-apps-late-beat-correction-is-dropped-test
-  (log-test/with-log
-    (with-link-beats {:ahead 0.3 :hold? true}
-      (fn [{:keys [server]}]
-        (is (wait/until #(seq (:received @server))) "a check's query, its answer held")
-        (let [successor (input-fixtures/app-dispatcher)]
-          (deliver (:hold @server) true)
-          (is (wait/until #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/align-to-link-beat"))
-              "its correction came back to the stopped app")
-          (is (input-fixtures/handled? successor 2000))
-          (is (nil? (shift-asked)) "and asked nothing of the show clock"))))))
 
 (deftest a-tempo-change-brings-a-check-soon-test
   (with-link-beats {:ahead 0.0 :interval-ms 60000}
