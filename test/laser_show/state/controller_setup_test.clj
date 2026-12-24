@@ -155,6 +155,23 @@
         (is (= #{"Pad" "Keys" "APC40"} (:devices (saved keys-too :midi))))
         (is (= #{"Pad" "Keys"} (:devices (saved s :midi))))
         (is (= #{} (get-in s [:backend :input :midi :pulled-devices])))))
+    (testing "a saved input that was absent at the start stays saved, whatever else connects or goes"
+      (let [start (-> s0
+                      (assoc-in [:config :midi :devices] #{"Pad" "Keys"})
+                      (assoc-in [:backend :input :midi :connected-devices] #{"Keys"}))
+            c (handle start {:event/type :input/midi-connect-device :device-name "APC40"})
+            more (:state (handle (:state c) (answer c :input/midi-connect :input/midi-connected :connected-devices #{"Keys" "APC40"})))
+            d (handle more {:event/type :input/midi-disconnect-device :device-name "Keys"})
+            fewer (:state (handle (:state d) (answer d :input/midi-disconnect :input/midi-disconnected :connected-devices #{"APC40"})))
+            all (handle fewer {:event/type :input/midi-disconnect-all})
+            none (:state (handle (:state all) (answer all :input/midi-disconnect :input/midi-disconnected :connected-devices #{})))]
+        (is (= #{"Pad" "Keys" "APC40"} (:devices (saved more :midi))))
+        (is (= #{"Pad" "APC40"} (:devices (saved fewer :midi))))
+        (is (= #{} (:devices (saved none :midi))) "Disconnect All forgets it too")))
+    (testing "a saved list that isn't one is replaced by what connected"
+      (let [c (handle (assoc-in s0 [:config :midi :devices] 5) {:event/type :input/midi-connect-device :device-name "Pad"})
+            s (:state (handle (:state c) (answer c :input/midi-connect :input/midi-connected :connected-devices #{"Pad"})))]
+        (is (= #{"Pad"} (:devices (saved s :midi))))))
     (testing "Start Server saves on when it listens, off when it couldn't; Stop Server saves off"
       (let [start (handle s0 {:event/type :input/osc-start-server})
             on (:state (handle (:state start) (answer start :input/osc-start :input/osc-started :server-running? true :port 9000)))
