@@ -23,9 +23,10 @@
 
 (defonce ^{:doc "Registry atom: map from modulator type keyword to compiler function.
    
-   Compilers are optional - not all modulator types have them.
-   Each compiler function takes [config point-count] and returns
-   an optimized (fn [x y idx] -> value) for per-point evaluation."}
+   A compiler takes [config point-count context], context the frame's
+   modulation context or nil, and returns (fn [x y idx] -> value). A type
+   has one when it is read at each point: a per-point type, or a wave that
+   can spread."}
   !compilers
   (atom {}))
 
@@ -164,17 +165,14 @@
        (get value :active? true)))
 
 (defn register-compiler!
-  "Register compiler-fn, (fn [config point-count] (fn [x y idx] value)), for
-   mod-type, and return it."
+  "Register compiler-fn, (fn [config point-count context] (fn [x y idx]
+   value)), for mod-type, and return it."
   [mod-type compiler-fn]
   {:pre [(keyword? mod-type) (fn? compiler-fn)]}
   (swap! !compilers assoc mod-type compiler-fn)
   compiler-fn)
 
 (defn get-compiler
-  "Get compiler function for a modulator type.
-   Returns nil if no compiler registered (use interpreter fallback).
-   
-   Returns: Compiler function or nil"
+  "The compiler registered for mod-type (register-compiler!), or nil."
   [mod-type]
   (get @!compilers mod-type))
