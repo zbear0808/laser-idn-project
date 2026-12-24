@@ -18,7 +18,8 @@ Six read-only reviews ran in parallel, one per area. Four fresh reviewers then t
 - **Wave 3, second land:** 2.7 (D11, D12), `as-built-w3-calibration.md` and `review-wave3-cal-*.md`.
 - **Wave 4 is done** (2026-12-23): D10 B, D19, D21, D23 and 2.5, and Link's shift keeps a cue's glide. `as-built-w4-<lane>.md`, `review-wave4-*.md`.
 - **Wave 5 is done** (2026-12-24): 2.10's effect contract, 3.1, 3.2, 3.3, 3.5 and 3.7. `as-built-w5-<lane>.md`, `review-wave5-*.md`. Dropped with reasons there: 03 M3 as one reader for every shape param.
-- **Next is** a bound on a saved Point Count (what is left of 03 M3: a hand-edited 10⁹ can exhaust memory on the clock's thread; re-record the out-of-range fixtures first), D25 as answered, 2.1 as BP1 to BP3 are answered, and 2.8 (watch the DAC while streaming), which needs a plan and hardware.
+- **Leftovers are done** (2026-12-24): saved counts are bounded (what was left of 03 M3), and the Behavior list fits (`as-built-leftovers.md`).
+- **Next is** D25 as answered, 2.1 as BP1 to BP3 are answered, and 2.8 (watch the DAC while streaming), which needs a plan and hardware.
 - **2.1 has its plan:** `plans/2026-12-24-buffered-pacing/` (BP1 is D13; BP2 and BP3 are open).
 - **Asked on 2026-12-23, open:** D13. D24, frames over about 200 points to a broadcast address from macOS (★ no; `as-built-w4-hosts.md`). D25, a laser goes dark when a calibration effect has a value it reads as "no correction" (★ yes; `as-built-w4-calibration.md`).
 - **The owner, 2026-12-23, second answer:** "Actually I don't mind potentially using broadcast addresses. Everything else we can approve". So **D10 is now B: a broadcast or multicast IDN host is allowed, with a warning**, which takes back what wave 3 landed, and D22 is B: LSPS stays as it is. D15, D19, D20, D21 and D23 are their ★, and so are the 12 changed results in `test_pattern_pin.edn`. D13 wasn't answered: 2.1 keeps its place.
