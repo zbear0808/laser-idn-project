@@ -367,9 +367,9 @@
     (close-query!)
     nil))
 
-(defn enable-link!
-  "state with Link enabled for display and BPM sync. Needs Carabiner
-   connected; no set-sync-mode, which only Pioneer gear needs."
+(defn link-on
+  "link-state with Link's data shown and its BPM followed; unchanged, with a
+   warning logged, while Carabiner isn't connected."
   [link-state]
   (if-not (:carabiner-connected? link-state)
     (do
@@ -379,11 +379,8 @@
       (log/info "Ableton Link enabled (read-only mode)")
       (assoc link-state :link-enabled? true))))
 
-(defn disable-link!
-  "Disables Link data display and BPM sync.
-   
-   Returns updated state map."
+(defn link-off
+  "link-state with Link's data and BPM sync off."
   [link-state]
   (log/info "Ableton Link disabled")
-  (-> link-state
-      (assoc :link-enabled? false)))
+  (assoc link-state :link-enabled? false))

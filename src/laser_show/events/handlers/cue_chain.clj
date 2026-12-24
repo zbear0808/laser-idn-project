@@ -46,8 +46,6 @@
                         :col col
                         :row row
                         :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
-                        :selected-effect-id nil
-                        :item-effects-ui {}
                         :editing-name? false})
      :dispatch {:event/type :list/auto-select-single-item
                 :component-id [:cue-chain col row]

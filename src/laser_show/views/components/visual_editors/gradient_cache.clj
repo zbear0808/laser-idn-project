@@ -1,57 +1,39 @@
 (ns laser-show.views.components.visual-editors.gradient-cache
-  "Pre-rendered gradient images for efficient canvas rendering.
-   
-   Gradients are computed once and cached in module-level atoms.
-   Subsequent renders use fast drawImage calls instead of per-pixel fillRect."
+  "The hue gradients the hue editors draw, each made once, as wide as the full-size strip and
+   scaled to the one it fills."
   (:require [laser-show.animation.colors :as colors]
-            [laser-show.common.util :as u])
+            [laser-show.common.util :as u]
+            [laser-show.views.components.visual-editors.sizing :as sizing])
   (:import [javafx.scene.image WritableImage]
            [javafx.scene.paint Color]
            [javafx.scene.canvas GraphicsContext]))
 
-(defonce !hsv-gradient (atom nil))
-(defonce !oklab-gradient (atom nil))
-
-(defn- create-hsv-gradient-image
-  ^WritableImage [^long width]
-  (let [img (WritableImage. width 1)
+(defn- gradient-image
+  ^WritableImage [hue->rgb]
+  (let [width (int (first (:hue-strip (sizing/dims :full))))
+        img (WritableImage. width 1)
         pw (.getPixelWriter img)]
     (dotimes [x width]
-      (let [hue (* (/ (double x) (double width)) 360.0)
-            [r g b] (colors/hsv->normalized hue 1.0 1.0)]
+      (let [[r g b] (hue->rgb (* (/ (double x) (double width)) 360.0))]
         (.setColor pw x 0 (Color/color r g b 1.0))))
     img))
 
-(defn- create-oklab-gradient-image
-  ^WritableImage [^long width lightness chroma]
-  (let [img (WritableImage. width 1)
-        pw (.getPixelWriter img)]
-    (dotimes [x width]
-      (let [hue (* (/ (double x) (double width)) 360.0)
-            [L a b-ok] (colors/oklch->oklab lightness chroma hue)
-            [r g b] (colors/oklab->rgb L a b-ok)]
-        (.setColor pw x 0 (Color/color (u/clamp r 0.0 1.0)
-                                       (u/clamp g 0.0 1.0)
-                                       (u/clamp b 0.0 1.0)
-                                       1.0))))
-    img))
+(defn- hsv-hue->rgb
+  [hue]
+  (colors/hsv->normalized hue 1.0 1.0))
 
-(defn get-hsv-gradient!
-  "Get or create the cached HSV gradient image for given width."
-  ^WritableImage [^long width]
-  (or @!hsv-gradient
-      (let [img (create-hsv-gradient-image width)]
-        (reset! !hsv-gradient img)
-        img)))
+(defn- oklab-hue->rgb
+  [hue]
+  (let [[L a b-ok] (colors/oklch->oklab 0.70 0.16 hue)]
+    (mapv #(u/clamp % 0.0 1.0) (colors/oklab->rgb L a b-ok))))
 
-(defn get-oklab-gradient!
-  "Get or create the cached Oklab gradient image for given width.
-   Uses fixed L=0.70 C=0.16 for perceptually uniform hue wheel."
-  ^WritableImage [^long width]
-  (or @!oklab-gradient
-      (let [img (create-oklab-gradient-image width 0.70 0.16)]
-        (reset! !oklab-gradient img)
-        img)))
+(defonce ^{:doc "A delay of the HSV hue wheel's image, 0° to 360° at full saturation and value."}
+  hsv-gradient
+  (delay (gradient-image hsv-hue->rgb)))
+
+(defonce ^{:doc "A delay of the Oklab hue wheel's image, 0° to 360° at L=0.70 C=0.16."}
+  oklab-gradient
+  (delay (gradient-image oklab-hue->rgb)))
 
 (defn draw-gradient-strip!
   "Draw a cached gradient image onto the graphics context, stretched to fill the target rect."

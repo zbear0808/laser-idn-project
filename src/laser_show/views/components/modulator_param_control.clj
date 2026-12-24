@@ -20,7 +20,8 @@
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.text :as text]
             [laser-show.views.components.visual-editors.sizing :as sizing]
-            [laser-show.views.components.visual-editors.timeline.param-readout :as param-readout]))
+            [laser-show.views.components.visual-editors.timeline.param-readout :as param-readout])
+  (:import [javafx.scene.control ComboBox]))
 
 (defn- field-event
   [base event-type param-key]
@@ -36,6 +37,10 @@
         {:text (:name item)
          :graphic {:fx/type fa/icon :name icon-name :style icon-style :size 12}})
       {:text (str (:icon item) " " (:name item))})))
+
+(defn- shown-as-listed!
+  [^ComboBox combo]
+  (.setButtonCell combo (.call (.getCellFactory combo) nil)))
 
 (defn modulator-choices
   "The modulator types the dropdown offers in domain, from the published descriptors:
@@ -59,16 +64,19 @@
         current-info (get descriptors current-type)]
     {:fx/type fx/ext-recreate-on-key-changed
      :key all-types
-     :desc {:fx/type applied-value/applied-control
-            :property :value
-            :address [on-select-event :type]
-            :value (or current-info (first all-types))
-            :on-change (fn [item] (when-let [id (:id item)] (assoc on-select-event :mod-type id)))
-            :desc (text/cells {:fx/type :combo-box
-                               :id (str "modulator-type-" (id-part on-select-event))
-                               :pref-width 140
-                               :items all-types}
-                              (fn [item] (modulator-cell-desc item)))}}))
+     :desc {:fx/type fx/ext-on-instance-lifecycle
+            :on-created shown-as-listed!
+            :desc {:fx/type applied-value/applied-control
+                   :property :value
+                   :address [on-select-event :type]
+                   :value (or current-info (first all-types))
+                   :on-change (fn [item] (when-let [id (:id item)] (assoc on-select-event :mod-type id)))
+                   :desc (text/combo {:fx/type :combo-box
+                                      :id (str "modulator-type-" (id-part on-select-event))
+                                      :pref-width 140
+                                      :items all-types
+                                      :cell-factory {:fx/cell-type :list-cell :describe modulator-cell-desc}}
+                                     :name)}}}))
 
 (defn- param-id
   [on-change-event key]
@@ -141,19 +149,18 @@
 (defn- modulator-param-choice
   [{:keys [param-def current-value on-change-event]}]
   (let [{:keys [key label choices default labels]} param-def
-        value (or current-value default)
-        text (fn [item] (when item (get labels item (name item))))]
+        value (or current-value default)]
     (field-row label
                {:fx/type applied-value/applied-control
                 :property :value
                 :address [on-change-event key]
                 :value value
                 :on-change (fn [v] (when (some? v) (assoc on-change-event :mod-param-key key :fx/event v)))
-                :desc (text/cells {:fx/type :combo-box
+                :desc (text/combo {:fx/type :combo-box
                                    :id (param-id on-change-event key)
                                    :items (vec choices)
                                    :pref-width (if labels 170 100)}
-                                  (fn [item] {:text (text item)}))})))
+                                  [param-controls/choice-text labels])})))
 
 (defn- number-list-text
   [values]

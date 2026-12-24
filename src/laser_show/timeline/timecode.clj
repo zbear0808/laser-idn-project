@@ -6,6 +6,9 @@
    chase."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def frame-rates
   "Supported frame rates. 29.97 is drop-frame."
   [24 25 29.97 30])
@@ -17,7 +20,7 @@
 (defn frame-rate?
   "Is fps one of frame-rates (as a number: 30.0 is 30)?"
   [fps]
-  (boolean (and (number? fps) (some #(== % (double fps)) frame-rates))))
+  (boolean (and (number? fps) (some #(== (double %) (double fps)) frame-rates))))
 
 (defn- frame-rate
   [fps]
@@ -29,9 +32,9 @@
   ^long [fps]
   (long (Math/round (double fps))))
 
-(defn beats->seconds [beats bpm] (* (double beats) (/ 60.0 (double bpm))))
+(defn beats->seconds ^double [beats bpm] (* (double beats) (/ 60.0 (double bpm))))
 
-(defn seconds->beats [seconds bpm] (* (double seconds) (/ (double bpm) 60.0)))
+(defn seconds->beats ^double [seconds bpm] (* (double seconds) (/ (double bpm) 60.0)))
 
 (defn- frames->tc [^long frames fps]
   (let [n (nominal-fps fps)
@@ -39,7 +42,7 @@
                  (let [per-10min 17982
                        per-min 1798
                        d (quot frames per-10min)
-                       r (mod frames per-10min)]
+                       r (long (mod frames per-10min))]
                    (+ frames (* 18 d) (if (> r 1) (* 2 (quot (- r 2) per-min)) 0)))
                  frames)
         f (mod frames n)
@@ -70,7 +73,7 @@
   "Is t a drop-frame address that doesn't exist: frames 00 and 01 of a
    minute's first second, but every tenth minute's (ITU-R BR.780-2 §1.3)?"
   [{:keys [m s f drop?]}]
-  (boolean (and drop? (zero? (long s)) (< (long f) 2) (pos? (mod (long m) 10)))))
+  (boolean (and drop? (zero? (long s)) (< (long f) 2) (pos? (long (mod (long m) 10))))))
 
 (defn seconds->tc
   "Timecode {:h :m :s :f :drop?} of the frame containing `seconds`."
@@ -98,7 +101,7 @@
   [text fps]
   (when-let [[_ h m s f] (re-matches #"\s*(\d{1,2})[:;](\d{1,2})[:;](\d{1,2})[:;](\d{1,2})\s*" (str text))]
     (let [tc {:h (parse-long h) :m (parse-long m) :s (parse-long s) :f (parse-long f) :drop? (drop-frame? fps)}]
-      (when (and (< (:m tc) 60) (< (:s tc) 60) (< (:f tc) (nominal-fps fps)))
+      (when (and (< (long (:m tc)) 60) (< (long (:s tc)) 60) (< (long (:f tc)) (nominal-fps fps)))
         tc))))
 
 (defn tc-start

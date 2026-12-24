@@ -76,7 +76,7 @@
                  :text "Trigger:"
                  :min-width :use-pref-size
                  :style-class "field-label"}
-                (text/cells {:fx/type :combo-box
+                (text/combo {:fx/type :combo-box
                              :id "cue-trigger-mode"
                              :value current-option
                              :pref-width 120
@@ -90,7 +90,7 @@
                              :on-value-changed {:event/type :cue-chain/set-trigger-mode
                                                 :col col
                                                 :row row}}
-                            (fn [mode] {:text (or (:name mode) "Toggle")}))]}))
+                            :name)]}))
 
 (defn undo-redo-event
   "The event a key press in an editor window means: :edit/undo for

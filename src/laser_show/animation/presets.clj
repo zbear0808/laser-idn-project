@@ -138,7 +138,7 @@
                                :labels {:still "Still" :scroll "Scroll"} :default :still}
                               {:key :align :label "Align" :type :choice :choices [:left :center :right]
                                :labels {:left "Left" :center "Centre" :right "Right"} :default :center}
-                              {:key :fit? :label "Fit to width" :type :bool :default true}
+                              {:key :fit? :label "Fit to width" :type :boolean :default true}
                               (text-number :scroll-speed "Scroll speed")
                               (text-number :window "Window")
                               (text-number :point-spacing "Detail")]))

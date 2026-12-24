@@ -10,13 +10,8 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
-            [laser-show.views.components.applied-value :as applied-value])
-  (:import [javafx.util StringConverter]))
-
-(def ^:private option-name
-  (proxy [StringConverter] []
-    (toString [option] (str (:name option)))
-    (fromString [_] nil)))
+            [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.text :as text]))
 
 (defn- behavior-options
   [cell-mode]
@@ -190,10 +185,10 @@
                                   :target-action current-target
                                   :document-id document-id
                                   :fx/event chosen})
-         :desc {:fx/type :combo-box
-                :id "trigger-behavior-selector"
-                :items options
-                :converter option-name}}]}
+         :desc (text/combo {:fx/type :combo-box
+                            :id "trigger-behavior-selector"
+                            :items options}
+                           :name)}]}
 
       {:fx/type :label
        :id "trigger-behavior-description"

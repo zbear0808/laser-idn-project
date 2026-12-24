@@ -6,7 +6,8 @@
    value is nil, so one row never fails the read."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
-            [laser-show.animation.cue-timing :as cue-timing])
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.rekordbox.library :as library])
   (:import [java.io File]
            [java.nio.file CopyOption Files Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]
@@ -33,8 +34,7 @@
 
 (defn- ->long [x]
   (cond
-    (integer? x) (long x)
-    (number? x) (long x)
+    (number? x) (library/->long x)
     (string? x) (some-> (str/trim x) parse-long)
     :else nil))
 
@@ -44,9 +44,11 @@
 (defn- sequence-no [row]
   (or (->long (row "sequenceNo")) 0))
 
+(def ^:private max-length (quot Long/MAX_VALUE 1000))
+
 (defn- length->ms
   [length file-size bitrate]
-  (when-let [length (positive length)]
+  (when-let [length (when (and (positive length) (<= length max-length)) length)]
     (let [as-seconds (* 1000 length)
           estimate-s (when (and (positive file-size) (positive bitrate))
                        (/ (* 8.0 file-size) (* 1000.0 bitrate)))

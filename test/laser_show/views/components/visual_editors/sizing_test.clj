@@ -174,5 +174,5 @@
       (let [d (param-editor/effect-parameter-editor {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                                                      :effect {:id (random-uuid) :effect-id :rotation :params {:angle 0.0}}
                                                      :effect-def (effects/get-effect :rotation)
-                                                     :dialog-data {} :size size})]
+                                                     :effect-ui {} :size size})]
         (is (= title? (contains? (strings d) "PARAMETERS: Rotation")))))))

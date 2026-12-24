@@ -21,10 +21,10 @@
 
 (defn effect-parameter-editor
   "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
-   effect) with the effect's :id is how each edit finds it; :dialog-data, the editor's UI
-   state (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
+   effect) with the effect's :id is how each edit finds it; :effect-ui, its editor's
+   {:ui-modes :selected-keyframes} (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
   [{:keys [domain entity-key effect-path item-path owner-id
-           effect effect-def dialog-data size]}]
+           effect effect-def effect-ui size]}]
   (let [dims (sizing/dims size)
         full-effect-path (compute-full-effect-path domain item-path effect-path)
 
@@ -32,7 +32,7 @@
         keyframe-enabled? (:enabled? keyframe-mod false)
         keyframes (:keyframes keyframe-mod [])
         ui-key (chain-paths/ui-key {:effect-instance-id (:id effect) :effect-path full-effect-path})
-        selected-kf-idx (kf/selected-index keyframes (get-in dialog-data [:selected-keyframes ui-key]))
+        selected-kf-idx (kf/selected-index keyframes (get-in effect-ui [:selected-keyframes ui-key]))
 
         current-params (if (and keyframe-enabled? (seq keyframes))
                          (get-in keyframes [selected-kf-idx :params] {})
@@ -40,7 +40,7 @@
 
         params-map (param-controls/params-vector->map (:parameters effect-def []))
 
-        ui-mode (get-in dialog-data [:ui-modes ui-key])
+        ui-mode (get-in effect-ui [:ui-modes ui-key])
 
         base-event-params (cond-> {:domain domain
                                    :entity-key entity-key
@@ -103,7 +103,6 @@
                     :current-params current-params
                     :ui-mode ui-mode
                     :params-map params-map
-                    :dialog-data dialog-data
                     :enable-modulators? (not keyframe-enabled?)
                     :spatial-event-template spatial-event-template
                     :spatial-event-keys (assoc base-event-params :keyframe-idx (when keyframe-enabled? selected-kf-idx))

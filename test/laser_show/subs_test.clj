@@ -18,7 +18,7 @@
    [laser-show.test-support.rig-shows :as rig-shows]
    [laser-show.test-support.grid :as tg]
    [laser-show.test-support.starter :as starter]
-   [laser-show.test-support.subs :refer [cue-chain base-state context status-write comparison-context grid-cells counting vibe-state counted-calls edit-steps published]]
+   [laser-show.test-support.subs :refer [base-state context status-write comparison-context grid-cells counting vibe-state counted-calls edit-steps published]]
    [laser-show.timeline.shows :as shows]
    [laser-show.vibes.faders :as faders]))
 
@@ -26,7 +26,6 @@
   (let [ctx (context base-state)]
     (is (= {:col 0 :row 0
             :name "Intro"
-            :cue-chain cue-chain
             :preset-count 3
             :first-preset-id :circle
             :active? true
@@ -37,7 +36,6 @@
     (testing "empty cell"
       (is (= {:col 3 :row 2
               :name nil
-              :cue-chain {:items []}
               :preset-count 0
               :first-preset-id nil
               :active? false

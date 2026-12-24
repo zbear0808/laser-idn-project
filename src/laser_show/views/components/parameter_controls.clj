@@ -1,6 +1,6 @@
 (ns laser-show.views.components.parameter-controls
   "The parameter controls of effects and presets, each sending an event template merged
-   with its :param-key: :float and :int sliders with a text field, :bool, :choice,
+   with its :param-key: :float and :int sliders with a text field, :boolean, :choice,
    :ref-table (a Reroute's), :ilda-file and :text. A colour is three float
    params, :red :green :blue, edited as one by param-color-picker."
   (:require [laser-show.views.components.text :as view-text]
@@ -137,27 +137,27 @@
                               :max max
                               :is-int? is-int?)})))
 
-(defn- choice-text
-  [param-spec item]
-  (if (some? item) (get (:labels param-spec) item (name item)) ""))
+(defn choice-text
+  "The text of a choice, a keyword: its label among labels, else its name."
+  [labels item]
+  (get labels item (name item)))
 
 (defn- param-choice
   [{:keys [param-key param-spec current-value on-change-event label-width id]}]
   (let [{:keys [choices labels]} param-spec
         value (if (keyword? current-value) current-value (:default param-spec))
-        display-label (param-label param-key param-spec)
-        text #(choice-text param-spec %)]
+        display-label (param-label param-key param-spec)]
     (hinted-row param-spec display-label label-width
               {:fx/type applied-value/applied-control
                :property :value
                :address [on-change-event param-key]
                :value value
                :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
-               :desc (view-text/cells {:fx/type :combo-box
+               :desc (view-text/combo {:fx/type :combo-box
                                        :id (or id (str "param-" (name param-key) "-choice"))
                                        :items (vec (or choices []))
                                        :pref-width (if labels 180 150)}
-                                      (fn [item] {:text (text item)}))})))
+                                      [choice-text labels])})))
 
 (defn- param-checkbox
   [{:keys [param-key param-spec current-value on-change-event]}]
@@ -370,11 +370,11 @@
                 :param-spec param-spec
                 :current-value (:current-value props)
                 :label-width (:label-width props)}
-    (:bool :boolean) {:fx/type param-checkbox
-                      :param-key (:param-key props)
-                      :param-spec param-spec
-                      :current-value (:current-value props)
-                      :on-change-event (:on-change-event props)}
+    :boolean {:fx/type param-checkbox
+              :param-key (:param-key props)
+              :param-spec param-spec
+              :current-value (:current-value props)
+              :on-change-event (:on-change-event props)}
     {:fx/type param-slider
      :param-key (:param-key props)
      :param-spec param-spec
@@ -413,7 +413,7 @@
                    (let [v (get current-params k)]
                      (case type
                        :choice (contains? (disj (set choices) default :off) v)
-                       :bool (and (boolean? v) (not= default v))
+                       :boolean (and (boolean? v) (not= default v))
                        (not (== (double default) (double (static-value spec v)))))))
                  params-map)))
 

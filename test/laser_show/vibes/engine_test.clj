@@ -51,6 +51,18 @@
       (is (= :vibe-1 (at 10900)) (pr-str bad))
       (is (= :vibe-2 (at 11000)) (str (pr-str bad) ": two beats at domains/default-bpm, 1 s")))))
 
+(deftest a-bad-hold-setting-reads-as-its-default-test
+  (doseq [bad [nil "200" :x ##NaN ##Inf]]
+    (testing (pr-str bad)
+      (let [state (update-in (starter) [:config :vibes :settings] assoc :quick-tap-ms bad :lock-hold-ms bad)
+            hit (press state :hit 1000)
+            cell (rt hit :voices :hit :cell)
+            vibe-key (press state :vibe 1000)]
+        (is (some? (intent (release hit :hit 1149) cell)) "under 150 ms: a tap, its cue decays")
+        (is (nil? (intent (release hit :hit 1150) cell)) "150 ms: held, its cue ends")
+        (is (= :vibe-2 (rt (release vibe-key :vibe 1599) :current)) "under 600 ms: the next vibe")
+        (is (= :locked (rt (release vibe-key :vibe 1600) :rotation)) "600 ms: the lock")))))
+
 (deftest hit-press-starts-a-pool-cue-test
   (let [{:keys [state dispatch]} (engine/press (starter) {:role :hit :time 1000})
         {:keys [cell run]} (rt state :voices :hit)]

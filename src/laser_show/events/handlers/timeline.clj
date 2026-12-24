@@ -485,7 +485,7 @@
        :history/description "Add Clip"})))
 
 (def ^:private clip-param-types
-  #{:float :int :choice :bool :boolean :text})
+  #{:float :int :choice :boolean :text})
 
 (defn- clip-param-value
   [spec {:keys [text] :as event}]
@@ -686,15 +686,6 @@
           after
           (assoc-in after path trimmed))))))
 
-(defn- turn-off-reason
-  [shows {:keys [reason with]}]
-  (case reason
-    :no-track "needs a track"
-    :no-bpm "needs a BPM"
-    :bad-start "its timecode start can't be read"
-    :empty "empty"
-    :overlap (str "overlaps '" (shows/title (get shows with)) "'")))
-
 (defn- turn-off-text
   [shows off]
   (let [sources (set (map (fn [[id]] (get-in shows [id :timeline/chase])) off))
@@ -712,7 +703,7 @@
                :overlap (str "it now overlaps '" (shows/title (get shows with)) "' ("
                              (shows/tc-range-text range) ")"))))
       (str what " for " (count off) " shows: "
-           (str/join ", " (map (fn [[id p]] (str "'" (shows/title (get shows id)) "' (" (turn-off-reason shows p) ")"))
+           (str/join ", " (map (fn [[id p]] (str "'" (shows/title (get shows id)) "' (" (h/sync-problem-words shows p) ")"))
                                off))))))
 
 (defn- turn-off-invalid

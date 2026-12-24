@@ -191,7 +191,7 @@
     false))
 
 (defn cell-display-data
-  "The grid cell [col row] as it draws: {:col :row :name :cue-chain
+  "The grid cell [col row] as it draws: {:col :row :name
    :preset-count :first-preset-id :active? :selected? :timeline? :has-content?},
    the content keys cue-chains/grid-content's (the rule a press follows)."
   [context col row]
@@ -199,7 +199,6 @@
     (merge {:col col
             :row row
             :name (:name cue-chain-data)
-            :cue-chain cue-chain-data
             :active? (fx/sub-ctx context cue-cell-active? col row)
             :selected? (fx/sub-ctx context cell-selected? :trigger-cue col row)}
            (cue-chains/grid-content cue-chain-data))))
@@ -503,6 +502,12 @@
    Returns the dialog map without :open? - all fields are at the same level as :open?."
   [context dialog-id]
   (dissoc (get (fx/sub-val context ex/dialogs) dialog-id) :open?))
+
+(defn effect-editor-ui
+  "What dialog-id, an effect editor, keeps for its parameter editor: {:ui-modes
+   :selected-keyframes}, each by effect (chain-paths/ui-key)."
+  [context dialog-id]
+  (select-keys (fx/sub-ctx context dialog-data dialog-id) [:ui-modes :selected-keyframes]))
 
 (def ^:private max-preview-side
   8)

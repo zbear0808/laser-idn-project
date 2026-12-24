@@ -12,6 +12,8 @@
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.vibes :as vibe-subs]
+            [laser-show.routing.reroute :as reroute]
+            [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.views.components.step-pad :as step-pad]
             [laser-show.views.components.slider-meters :as slider-meters]
             [laser-show.views.components.target-control :as target-control]
@@ -61,3 +63,22 @@
         "nor does a selector under them that read a whole grid, but the meters for the effects grid, whose switches they read")
     (is (= {:step-pad 1} (:selectors learned))
         "the STEP pad reads its keys again; nothing reads the grid")))
+
+(deftest a-cells-parameter-edit-draws-no-cell-test
+  (let [cells {:fx/type :h-box
+               :children [{:fx/type grid-cell/grid-cell :col 7 :row 0}
+                          {:fx/type grid-cell/effects-cell :col 1 :row 0}
+                          {:fx/type grid-cell/effects-cell :col 1 :row 3}]}
+        ran (harness/each-render (tg/with-fx show [1 3] {:items [(reroute/instance)
+                                                                 {:id :sc :effect-id :scale :params {:x-scale 1.0}}]})
+                                 state/cache-factory cells
+                                 [(fn [s] (tg/assoc-cue-in s [7 0] [:items 0 :params :length] 0.9))
+                                  (fn [s] (tg/assoc-fx-in s [1 0] [:items 0 :params :x-scale] 1.2))
+                                  (fn [s] (tg/assoc-fx-in s [1 3] [:items 1 :params :x-scale] 1.2))
+                                  (fn [s] (tg/assoc-fx-in s [1 3] [:items 0 :params :table] {:auto/left :auto/right}))
+                                  (fn [s] (tg/assoc-cue-in s [7 0] [:name] "Lines end"))]
+                                 (fn [step] (into {} (map (juxt (juxt :col :row) (constantly 1)))
+                                                  (concat (harness/ran-of step grid-cell/grid-cell)
+                                                          (harness/ran-of step grid-cell/effects-cell)))))]
+    (is (= [{} {} {}] (subvec ran 1 4)) "a preset's or an effect's parameter: no cell shows it")
+    (is (= [{[1 3] 1} {[7 0] 1}] (subvec ran 4)) "a Reroute's places are in its cell's tooltip, a cue's name in its cell")))

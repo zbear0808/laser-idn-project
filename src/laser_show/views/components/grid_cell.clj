@@ -391,7 +391,7 @@
                       :effect-count (:effect-count display-data)
                       :first-effect-id (:first-effect-id display-data)
                       :effect-ids (:effect-ids display-data)
-                      :effect-lines (when has-effects? (effect-lines context col row))
+                      :effect-lines (when has-effects? (fx/sub-ctx context effect-lines col row))
                       :has-effects? has-effects?
                       :master? (and has-effects? (fx/sub-ctx context subs/effect-cell-holds-master? col row))
                       :name (:name display-data)

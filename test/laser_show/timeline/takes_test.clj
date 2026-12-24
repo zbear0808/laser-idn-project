@@ -19,6 +19,25 @@
     (is (not (takes/overlaps? [[0 8]] [8 10])) "a point isn't a meeting")
     (is (not (takes/overlaps? [] [0 1])))))
 
+(deftest normalize-spans-test
+  (doseq [[spans expected why]
+          [[nil [] "none"]
+           [5 [] "not a list"]
+           [{0.0 4.0} [] "a map"]
+           [[[##NaN 4.0] [0.0 ##Inf] ["0" 4.0] [nil 4.0] [1.0] [1.0 2.0 3.0] nil 7 [4.0 8.0]] [[4.0 8.0]] "each bad span goes, the good one stays"]
+           [[[-2.0 4.0]] [[0.0 4.0]] "cut at the show's start"]
+           [[[-4.0 -2.0]] [] "wholly before it"]
+           [[[4.0 2.0] [5.0 5.0]] [] "backwards, and empty"]
+           [[[3.0 6.0] [0.0 4.0]] [[0.0 6.0]] "out of order and overlapping"]
+           [[[0.0 4.0] [4.0 6.0] [7.0 8.0]] [[0.0 6.0] [7.0 8.0]] "touching"]
+           [[[-1.0 1.0] [0.5 2.0]] [[0.0 2.0]] "cut, then merged"]
+           [[[0.0 0.0625] [1.0 1.0624]] [[0.0 0.0625]] "min-clip-length long stays, a hair shorter goes"]
+           [[[0.0 0.04] [0.04 0.08]] [[0.0 0.08]] "two slivers that touch are one long enough"]
+           [['(0.0 4.0)] [[0.0 4.0]] "a span read as a list"]]]
+    (is (= expected (#'takes/normalize-spans spans)) why))
+  (let [spans [[0.0 4.0] [5.0 6.0]]]
+    (is (identical? spans (#'takes/normalize-spans spans)) "in normal form already: itself")))
+
 (def ^:private main-t1 {:id :a :track-id :t1})
 (def ^:private lane-t1-k1 {:id :b :track-id :t1 :take-id :k1})
 (def ^:private main-t2 {:id :c :track-id :t2})

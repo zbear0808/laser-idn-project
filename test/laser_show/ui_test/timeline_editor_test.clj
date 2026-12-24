@@ -200,13 +200,14 @@
     (ui/wait-for! #(= :time (get-in (state/get-raw-state) [:ui :timeline-prefs :ruler-mode])))
     (events/dispatch! {:event/type :timeline/set-snap :value 2.0})
     (ui/wait-for! #(= ["1 s" 2] (snap-combo-shows)))
-    (testing "at 60 BPM two beats are no option: none is highlighted, the box still shows it"
+    (testing "at 60 BPM two beats are no option of the grid's: listed after them, highlighted and shown"
       (events/dispatch! {:event/type :timing/set-bpm :bpm 60.0})
       (ui/wait-for! #(= "2.00" (first (snap-combo-shows))))
-      (is (= ["2.00" -1] (snap-combo-shows)))
+      (ui/wait-for! #(= ["2.00" 4] (snap-combo-shows)))
+      (is (= ["2.00" 2.0] (snap-combo-item 4)))
       (events/dispatch! {:event/type :timing/set-bpm :bpm 90.0})
       (ui/wait-for! #(= ["1 s" 1.5] (snap-combo-item 2)))
-      (is (= ["2.00" -1] (snap-combo-shows)) "and at 90 BPM"))
+      (is (= ["2.00" 4] (snap-combo-shows)) "and at 90 BPM"))
     (testing "back at 120 BPM, 1 s again"
       (events/dispatch! {:event/type :timing/set-bpm :bpm 120.0})
       (ui/wait-for! #(= "1 s" (first (snap-combo-shows))))

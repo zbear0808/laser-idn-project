@@ -6,6 +6,7 @@
    (vibes in, vibes out) and the lint; vibes.engine plays them."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.zone]
             [laser-show.common.util :as u]
@@ -33,6 +34,13 @@
   "The vibe settings, a key missing from the project as its default."
   [state]
   (merge (:settings empty-library) (get-in state [:config :vibes :settings])))
+
+(defn hold-ms
+  "The vibe setting k, :quick-tap-ms or :lock-hold-ms, which a key's hold is
+   compared with: its default when the show's is no finite number."
+  ^double [state k]
+  (cue-timing/finite-or (get-in state [:config :vibes :settings k])
+                        (double (get-in empty-library [:settings k]))))
 
 (defn vibe
   "The vibe with id, or nil."

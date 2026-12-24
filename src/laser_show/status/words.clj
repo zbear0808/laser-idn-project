@@ -5,7 +5,8 @@
   (:require [clojure.string :as str]
             [laser-show.idn.host :as idn-host])
   (:import [java.time Instant ZoneId]
-           [java.time.format DateTimeFormatter]))
+           [java.time.format DateTimeFormatter]
+           [java.util Locale]))
 
 (defn- class-and-message
   [raw]
@@ -82,7 +83,7 @@
       (assoc words :raw (if (= :safety kind) (str detail) raw)))))
 
 (def ^:private clock-format
-  (DateTimeFormatter/ofPattern "HH:mm"))
+  (DateTimeFormatter/ofPattern "HH:mm" Locale/ENGLISH))
 
 (defn clock-text
   "at-ms as this computer's wall clock shows it: \"14:02\"."

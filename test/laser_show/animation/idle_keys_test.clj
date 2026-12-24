@@ -15,7 +15,7 @@
     :float (+ (double min) (* (.nextDouble rng) (- (double max) (double min))))
     :int (+ (long min) (.nextInt rng (inc (- (long max) (long min)))))
     :choice (idle-pick rng choices)
-    :bool (.nextBoolean rng)))
+    :boolean (.nextBoolean rng)))
 
 (defn- idle-params
   [^SplittableRandom rng parameters]

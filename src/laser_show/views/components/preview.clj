@@ -456,12 +456,13 @@
                  :text "Preview Grid"
                  :style-class ["label" "label-bold"]}
                 {:fx/type :region :h-box/hgrow :always}
-                {:fx/type :combo-box
-                 :id "preview-layout-selector"
-                 :value (str cols "x" rows)
-                 :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
-                 :on-value-changed {:event/type :preview/set-grid-layout}
-                 :pref-width 80}
+                (text/combo {:fx/type :combo-box
+                             :id "preview-layout-selector"
+                             :value (str cols "x" rows)
+                             :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
+                             :on-value-changed {:event/type :preview/set-grid-layout}
+                             :pref-width 80}
+                            identity)
                 {:fx/type clock-view/ext-clock-redraw
                  :redraw! #'redraw-frame-stats-label!
                  :every-ms show-time/frame-stats-interval-ms

@@ -4,6 +4,7 @@
    (double-click renames), Target chip, mute; a right-click menu; rows drag to reorder
    (:timeline/update-tracks), and bank items drop on them (timeline.drop)."
   (:require [cljfx.api :as fx]
+            [cljfx.fx.node :as fx.node]
             [clj-font-awesome.core :as fa]
             [laser-show.events.core :as events]
             [laser-show.subs.timeline :as timeline-subs]
@@ -16,7 +17,8 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.components.target-control :as target-control]
-            [laser-show.views.components.visual-editors.timeline.drop :as drop])
+            [laser-show.views.components.visual-editors.timeline.drop :as drop]
+            [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.css PseudoClass]
@@ -536,11 +538,11 @@
      :tooltip {:fx/type :tooltip :text "Close this automation lane"}
      :on-action {:event/type :timeline/close-envelope :show-id show-id}}])})
 
-(defn header-column
-  "The header column: track, folder and take rows (ids by :index), curve tracks' lane
-   labels, an envelope row's label and close, a lit Re-Enable on an overridden lane, and
-   Automation Arm with the show's Re-Enable Automation."
-  [{:keys [fx/context rows view show-id on-scroll] :as props}]
+(def ^:private ext-scrolled
+  (fx/make-ext-with-props (select-keys fx.node/props [:translate-y])))
+
+(defn- header-rows
+  [{:keys [fx/context rows show-id] :as props}]
   (let [props (assoc props
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
                      :fader-curves (into #{} (keep #(get-in % [:curve :slot])) rows)
@@ -548,48 +550,56 @@
                      :armed (fx/sub-ctx context timeline-subs/armed-tracks show-id)
                      :recording? (= show-id (:show-id (fx/sub-ctx context timeline-subs/recording-status))))]
     {:fx/type :v-box
-     :style-class "tl-header-column"
-     :children
-     [{:fx/type :h-box
-       :style-class "tl-header-corner"
-       :children [{:fx/type :label :text "TRACKS" :style-class "section-title"}
-                  {:fx/type :region :h-box/hgrow :always}
-                  {:fx/type automation-arm-toggle}
-                  (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]
-                    (re-enable-button
-                     {:id "timeline-re-enable-automation" :lit? overridden?
-                      :style-class ["button" "quiet"] :size 11
-                      :tooltip (if overridden?
-                                 "Re-Enable Automation: play every curve you overrode by hand again"
-                                 "Re-Enable Automation: nothing is overridden")
-                      :on-action (op-event show-id {:op :re-enable-all-automation})}))
-                  {:fx/type :button
-                   :id "timeline-header-add-track"
-                   :style-class ["button" "quiet"]
-                   :focus-traversable false
-                   :tooltip {:fx/type :tooltip :text "Add track"}
-                   :graphic {:fx/type fa/icon :name :plus :size 11}
-                   :on-action {:event/type :timeline/add-track :show-id show-id}}]}
-      {:fx/type fx/ext-on-instance-lifecycle
-       :v-box/vgrow :always
-       :on-created (fn [^Region pane]
-                     (let [clip (Rectangle.)]
-                       (.bind (.widthProperty clip) (.widthProperty pane))
-                       (.bind (.heightProperty clip) (.heightProperty pane))
-                       (.setClip pane clip))
-                     (list-dnd/setup-container-drop-target! pane #(track-list pane)))
-       :desc {:fx/type :pane
-              :min-height 0
-              :pref-height 0
-              :user-data {:show-id show-id}
-              :on-scroll on-scroll
-              :children [{:fx/type :v-box
-                          :spacing (:row-gap layout/metrics)
-                          :translate-y (- (double (:scroll-y view)))
-                          :pref-width (:header-w layout/metrics)
-                          :children (mapv (fn [r]
-                                            (case (:kind r)
-                                              :take (take-header-row props r)
-                                              :envelope (envelope-header-row props r)
-                                              (header-row props (:index r) r)))
-                                          rows)}]}}]}))
+     :spacing (:row-gap layout/metrics)
+     :pref-width (:header-w layout/metrics)
+     :children (mapv (fn [r]
+                       (case (:kind r)
+                         :take (take-header-row props r)
+                         :envelope (envelope-header-row props r)
+                         (header-row props (:index r) r)))
+                     rows)}))
+
+(defn header-column
+  "The header column: Automation Arm with the show's Re-Enable Automation, then, scrolled
+   to :scroll-y, track, folder and take rows (ids by :index), curve tracks' lane labels,
+   an envelope row's label and close, and a lit Re-Enable on an overridden lane."
+  [{:keys [fx/context show-id scroll-y viewport] :as props}]
+  {:fx/type :v-box
+   :style-class "tl-header-column"
+   :children
+   [{:fx/type :h-box
+     :style-class "tl-header-corner"
+     :children [{:fx/type :label :text "TRACKS" :style-class "section-title"}
+                {:fx/type :region :h-box/hgrow :always}
+                {:fx/type automation-arm-toggle}
+                (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]
+                  (re-enable-button
+                   {:id "timeline-re-enable-automation" :lit? overridden?
+                    :style-class ["button" "quiet"] :size 11
+                    :tooltip (if overridden?
+                               "Re-Enable Automation: play every curve you overrode by hand again"
+                               "Re-Enable Automation: nothing is overridden")
+                    :on-action (op-event show-id {:op :re-enable-all-automation})}))
+                {:fx/type :button
+                 :id "timeline-header-add-track"
+                 :style-class ["button" "quiet"]
+                 :focus-traversable false
+                 :tooltip {:fx/type :tooltip :text "Add track"}
+                 :graphic {:fx/type fa/icon :name :plus :size 11}
+                 :on-action {:event/type :timeline/add-track :show-id show-id}}]}
+    {:fx/type fx/ext-on-instance-lifecycle
+     :v-box/vgrow :always
+     :on-created (fn [^Region pane]
+                   (let [clip (Rectangle.)]
+                     (.bind (.widthProperty clip) (.widthProperty pane))
+                     (.bind (.heightProperty clip) (.heightProperty pane))
+                     (.setClip pane clip))
+                   (list-dnd/setup-container-drop-target! pane #(track-list pane)))
+     :desc {:fx/type :pane
+            :min-height 0
+            :pref-height 0
+            :user-data {:show-id show-id}
+            :on-scroll #(viewport/on-wheel! viewport %)
+            :children [{:fx/type ext-scrolled
+                        :props {:translate-y (- (double scroll-y))}
+                        :desc (assoc (dissoc props :fx/context :scroll-y :viewport) :fx/type header-rows)}]}}]})

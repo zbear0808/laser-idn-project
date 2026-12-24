@@ -1,6 +1,9 @@
-(require '[clojure.string :as str]
-         '[nrepl.core :as nrepl]
-         '[nrepl.transport :as transport])
+(ns nrepl-eval
+  "The app-repl skill's client: evaluates a form in the REPL .nrepl-port names.
+   Run as a script."
+  (:require [clojure.string :as str]
+            [nrepl.core :as nrepl]
+            [nrepl.transport :as transport]))
 
 (def ^:private limit
   20000)

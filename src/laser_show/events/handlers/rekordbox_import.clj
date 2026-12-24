@@ -9,24 +9,24 @@
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.rekordbox.match :as match]
             [laser-show.rekordbox.timecode :as rtc]
+            [laser-show.state.domains :as domains]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
 (def dialog-path [:ui :dialogs :rekordbox-import])
 
+(def closed
+  "The dialog's state while it is closed: [:ui :dialogs :rekordbox-import]'s
+   default."
+  (get-in domains/ui-initial [:dialogs :rekordbox-import]))
+
 (def default-timecode
   "The sync choice a dialog starts with: one hour per track."
-  {:scheme :hour-per-track :gap-s 0 :fps 30})
+  (:timecode closed))
 
 (def schemes
   "The sync choices, in the dialog's order."
   [:hour-per-track :back-to-back :djlink :none])
-
-(def closed
-  "The dialog's state while it is closed ([:ui :dialogs :rekordbox-import]'s
-   default, state/domains.clj)."
-  {:open? false :request-id nil :reading? false :source nil :library nil :error nil
-   :playlist-id nil :rows [] :timecode default-timecode})
 
 (defn- dialog [state] (get-in state dialog-path))
 

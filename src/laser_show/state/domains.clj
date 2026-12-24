@@ -142,20 +142,12 @@
                 :doc "currently active tab (views/root.clj main-tabs): :grid :vibes :perform :shows :effects :projectors :zones :settings"}
    :notice {:default nil
             :doc "the notice at the left of the status bar, {:id uuid :text :level (:error :warning :info)}, or nil; set by failure handlers (common.notice/show-notice), cleared by :ui/clear-notice after 6 s or on a click"}
-   :drag {:default {:active? false
-                    :source-type nil
-                    :source-id nil
-                    :source-key nil
-                    :data nil}
-          :doc "current drag operation state"}
    :dialogs {:default {:cue-chain-editor {:open? false
                                           :cue nil
                                           :col nil
                                           :row nil
                                           :active-preset-tab :geometric
-                                          :active-effect-tab :shape
-                                          :selected-effect-id nil
-                                          :item-effects-ui {}}
+                                          :active-effect-tab :shape}
                        :effect-chain-editor {:open? false
                                              :col nil
                                              :row nil
@@ -195,9 +187,6 @@
                  :doc "whether the main window is in full screen"}
    :window-size {:default nil
                  :doc "The main window's size now, {:width :height}, as it last changed outside full screen (views/root.clj, :ui/window-resized); nil until it does. Save writes it as the show's [:config :window] size (persistent/project-files), and a resize doesn't make the show unsaved. Session only"}
-   :preview {:default {:frame nil
-                       :last-render-time 0}
-             :doc "preview panel state"}
    :timeline-editor {:default {}
                      :doc "timeline editor view state per show: show-id -> {:selection #{clip-id} :cursor-beat}; for the session, reset on New and Open"}
    :timeline-prefs {:default editor-defaults/default-prefs
@@ -216,14 +205,7 @@
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
    :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0}
-             :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
-   :components {:default {:main-frame nil
-                          :preview-panel nil
-                          :grid-panel nil
-                          :effects-panel nil
-                          :status-bar nil
-                          :toolbar nil}
-                :doc "references to UI components for programmatic access"}})
+             :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}})
 
 (defstate list-ui
   "The hierarchical lists' UI state, {component-id {:selected-ids
@@ -259,7 +241,7 @@
          :doc "The OSC setup: :enabled?, start the server; :port; :address-mappings, as Settings' Load defaults and Remove left them (input.osc/default-mappings). Settings writes it with the live status ([:backend :input :osc]), and :input/sync applies it at start-up (events/handlers/input.clj): the server starts when :enabled?, and a running one is never stopped. This machine's settings.edn, never a show's: Open and New keep it"}
    :midi {:default {:enabled? true :devices #{} :channel-filter nil
                     :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
-          :doc "The MIDI setup: :enabled?, the switch; :devices, the names of the inputs connected, or pulled out and waited for, after the operator's last Connect, Auto-Connect or Disconnect; :channel-filter, nil or #{channel 0-15}; the MIDI Clock switches (events/handlers/timing.clj :timing/midi-clock-sync): :clock-follow?, the BPM follows the incoming clock (it and Link sync exclude each other), :clock-transport?, Start and Continue play and Stop stops, :mmc?, MMC Play plays and Stop and Pause stop; :mmc-device-id, the MMC device ID 0-126 this app answers besides the all-call 7F, nil for none (input.midi/mmc-device-id reads it); :clock-input, the one input MIDI Clock and MMC are taken from, nil for any. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. This machine's settings.edn, never a show's: Open and New keep it"}
+          :doc "The MIDI setup: :enabled?, the switch; :devices, the names of the inputs to connect at start: each one the operator connected (Connect, Auto-Connect), there or not, until its Disconnect or Disconnect All; :channel-filter, nil or #{channel 0-15}; the MIDI Clock switches (events/handlers/timing.clj :timing/midi-clock-sync): :clock-follow?, the BPM follows the incoming clock (it and Link sync exclude each other), :clock-transport?, Start and Continue play and Stop stops, :mmc?, MMC Play plays and Stop and Pause stop; :mmc-device-id, the MMC device ID 0-126 this app answers besides the all-call 7F, nil for none (input.midi/mmc-device-id reads it); :clock-input, the one input MIDI Clock and MMC are taken from, nil for any. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. This machine's settings.edn, never a show's: Open and New keep it"}
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up); :latency-ms, added to a deck's position when a show follows it (-500 to 500). This machine's settings.edn, never a show's: Open and New keep it"}
    :link {:default {:auto-connect? true :sync-enabled? false :beat-sync? true :latency-ms 0}

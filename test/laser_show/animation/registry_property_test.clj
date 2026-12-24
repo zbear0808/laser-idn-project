@@ -87,7 +87,7 @@
     :text (if max-length (random-text rng) default)
     :float (in-range rng min max)
     :int (+ (long min) (.nextInt rng (inc (- (long max) (long min)))))
-    (:bool :boolean) (.nextBoolean rng)
+    :boolean (.nextBoolean rng)
     :choice (one-of rng choices)
     :curve-points (curve-points rng)
     :number-list (vec (repeatedly (.nextInt rng 5) #(in-range rng -10.0 10.0)))
@@ -95,7 +95,7 @@
     default))
 
 (def ^:private generated-types
-  #{:float :int :bool :boolean :choice :curve-points :number-list :mesh})
+  #{:float :int :boolean :choice :curve-points :number-list :mesh})
 
 (defn- random-params [rng defs]
   (into {} (map (juxt :key #(param-value rng %))) defs))
@@ -286,7 +286,7 @@
           v (mod/evaluate-modulator config (mod/make-context ctx))
           [lo hi] (value-range (merge (into {} (map (juxt :key :default)) (reg/get-params (:type config))) config))
           compiled (when (and point-count (pos? (long point-count)))
-                     (mod/compile-per-point-modulator config point-count (mod/make-base-context ctx)))
+                     (mod/compile-per-point-modulator config point-count (mod/make-context ctx)))
           cv (when compiled (compiled (double x) (double y) (long point-index)))]
       (when-let [p (cond
                      (not (finite? v)) (str "gave " v)
@@ -304,14 +304,12 @@
     (let [read (volatile! [])
           param-resolver effects/make-param-resolver
           resolve-global effects/resolve-params-global
-          global (fn [raw time-ms bpm c] (let [r (resolve-global raw time-ms bpm c)] (vswap! read into r) r))]
+          global (fn [raw c] (let [r (resolve-global raw c)] (vswap! read into r) r))]
       (try
-        (with-redefs [effects/make-param-resolver (fn [k ps time-ms bpm c]
-                                                    (let [f (param-resolver k ps time-ms bpm c)]
+        (with-redefs [effects/make-param-resolver (fn [k ps c]
+                                                    (let [f (param-resolver k ps c)]
                                                       (fn [x y idx] (let [v (f x y idx)] (vswap! read conj [k v]) v))))
-                      effects/resolve-params-global (fn
-                                                      ([raw time-ms bpm] (global raw time-ms bpm nil))
-                                                      ([raw time-ms bpm c] (global raw time-ms bpm c)))]
+                      effects/resolve-params-global global]
           (points/run-chain frame {:effects [{:effect-id effect-id :enabled? true :params params}]} ctx))
         (finally (output-errors/clear!)))
       @read)))

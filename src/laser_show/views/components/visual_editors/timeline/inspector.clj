@@ -123,6 +123,8 @@
                                                                    :snap? false}))})
                      :grid-pane/row 1 :grid-pane/column 1)]})
 
+(defn- track-text [track] (:name track "Track"))
+
 (defn- clip-section
   [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
@@ -137,14 +139,14 @@
        {:fx/type :region :managed false})
      (timing-grid show-id clip "Length")
      (field-label "Track")
-     (text/cells {:fx/type :combo-box
+     (text/combo {:fx/type :combo-box
                   :items leaves
                   :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
                   :max-width Double/MAX_VALUE
                   :on-value-changed (fn [t]
                                       (when (and t (not= (:id t) (:track-id clip)))
                                         (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
-                 (fn [t] {:text (:name t "Track")}))
+                 track-text)
      (if (= :fx (:type clip))
        {:fx/type :region :managed false}
        {:fx/type target-control/target-field
@@ -383,12 +385,12 @@
                                          (when-let [t (tc/parse-tc text fps)]
                                            (op-event show-id {:op :set-tc-start :seconds (tc/tc->seconds t fps)})))})
                  (cell 3 0 (field-label "Frame rate"))
-                 (cell 3 1 (text/cells {:fx/type :combo-box
+                 (cell 3 1 (text/combo {:fx/type :combo-box
                                         :id "timeline-tc-fps"
                                         :items tc/frame-rates
                                         :value fps
                                         :on-value-changed {:event/type :timeline/set-tc-fps :show-id show-id}}
-                                       (fn [f] {:text (fps-name f)})))
+                                       fps-name))
                  (cell 4 0 (field-label "Follow"))
                  (cell 4 1 (assoc (chase-toggle show-id chase) :grid-pane/column-span 2))]}
      {:fx/type mtc-rate-warning :fps fps}
