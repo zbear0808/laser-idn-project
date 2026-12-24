@@ -6,14 +6,16 @@
   [[:interrupt 3 #"\.interrupt\b|on-interrupted-thread|InterruptedException"]
    [:throw 2 #"\(throw\b|:fail\b|:error-with|-throws\b|failing-"]
    [:gate 2 #"\(promise\)|\bgated\b|CountDownLatch|:hold-until|\bhold!|:gate\b"]
-   [:redef 1 #"with-redefs"]
+   [:redef 1 #"with-redefs\s+\[(?!events/dispatch!)"]
+   [:one-turn 2 nil]
+   [:restart 2 #"events/retire!|events/new-instance!|\(app/start-test!|successor"]
    [:private 1 #"@#'|\(#'"]
    [:thread 1 #"\(future\b|\(Thread\.|Thread/start"]
-   [:late 1 #"(?i)\b(late|stale|retired|orphan\w*|outlast\w*|gave up|gives up|under way|in flight|meanwhile|too late|superseded)\b"]])
+   [:late 1 #"(?i)\b(late|stale|retired|orphan\w*|outlast\w*|gave up|gives up|under way|in flight|meanwhile|too late|superseded|outlives|queued behind|one render|re-?rendered)\b"]])
 
 (def name-words
   "Words in a test's name or testing strings that join one condition to another."
-  #"(?i)\b(while|during|mid|before|after|again|twice|until|then|late|stale|races?|interrupted|retired|outlasts?)\b")
+  #"(?i)\b(while|during|mid|before|after|again|twice|until|then|late|stale|races?|interrupted|retired|outlasts?|behind|queued|fences?|old|too|supersed\w+)\b")
 
 (def dont-flag
   "File patterns the audit never proposes to cut, with the reason."
@@ -48,8 +50,23 @@
         (recur (into (pop todo) (map by-name) found) (into seen found)))
       (map by-name (disj seen (:name form))))))
 
+(defn- form-at [text start]
+  (loop [i start depth 0]
+    (if (>= i (count text))
+      (subs text start)
+      (let [d (case (.charAt ^String text i) \( (inc depth) \) (dec depth) depth)]
+        (if (zero? d) (subs text start (inc i)) (recur (inc i) (long d)))))))
+
+(defn- one-turn? [text]
+  (loop [from 0]
+    (let [i (str/index-of text "(ui/on-fx-thread" from)]
+      (cond (nil? i) false
+            (< 1 (count (re-seq #"\(\.fire(?:Event)?\b|events/dispatch!" (form-at text i)))) true
+            :else (recur (+ i 1))))))
+
 (defn- kinds [text]
-  (set (for [[kind _ re] signals :when (re-find re text)] kind)))
+  (cond-> (set (for [[kind _ re] signals :when (and re (re-find re text))] kind))
+    (one-turn? text) (conj :one-turn)))
 
 (defn- words [{:keys [name body]}]
   (let [said (str (str/replace name "-" " ") " "
@@ -75,20 +92,26 @@
 (defn rows
   "Every deftest under test/, highest score first."
   [times]
-  (->> (for [^java.io.File f (file-seq (io/file "test"))
-             :when (str/ends-with? (.getName f) ".clj")
+  (->> (for [root ["test" "scripts"]
+             ^java.io.File f (file-seq (io/file root))
+             :when (and (str/ends-with? (.getName f) ".clj") (or (= "test" root) (str/ends-with? (.getName f) "_test.clj")))
              :let [path (str/replace (.getPath f) "\\" "/")
                    forms (top-forms f)
                    nspace (some #(when (= "ns" (:definer %)) (:name %)) forms)
                    by-name (into {} (map (juxt :name identity))
-                                 (filter #(some-> (:definer %) (str/starts-with? "def")) forms))]
+                                 (filter #(some-> (:definer %) (str/starts-with? "def")) forms))
+                   helpers (into {} (remove #(= "deftest" (:definer (val %)))) by-name)
+                   deftests (filter #(= "deftest" (:definer %)) forms)
+                   helped-by (into {} (map (juxt :name #(helpers-of helpers %))) deftests)
+                   users (frequencies (mapcat #(map :name %) (vals helped-by)))]
              {:keys [definer name line body lines] :as form} forms
              :when (= "deftest" definer)
              :let [own (kinds body)
-                   helped (kinds (str/join "\n" (map :body (helpers-of (into {} (remove #(= "deftest" (:definer (val %)))) by-name) form))))
+                   used (helped-by name)
+                   helped (kinds (str/join "\n" (map :body used)))
                    said (words form)]]
          {:score (score own helped said) :file path :line line :test (str nspace "/" name)
-          :lines lines :secs (get times (str nspace "/" name) 0.0)
+          :lines (reduce + lines (map :lines (filter #(= 1 (users (:name %))) used))) :secs (get times (str nspace "/" name) 0.0)
           :own (vec (sort own)) :helpers (vec (sort (remove own helped))) :words (vec (sort (keys said)))
           :dont-flag (some (fn [[re why]] (when (re-find re path) why)) dont-flag)})
        (sort-by (juxt (comp - :score) (comp - :lines) :test))))
