@@ -100,9 +100,8 @@
         {}))))
 
 (defn handle
-  "Handles a :chain/* event on the chain its :domain and :entity-key name,
-   while their owner is there (for-owner). :chain/set-items makes a laser's
-   first chain, but none for a cue or effect cell that is gone. In a show, an
-   automated param it changes is overridden (with-automation-override)."
+  "Handles a :chain/* event on its :domain and :entity-key's chain, while their owner is there (for-owner).
+   :chain/set-items makes a laser's first chain, but none for a cue or effect cell that is gone. In a show,
+   an automated param it changes is overridden (with-automation-override)."
   [event]
   (with-automation-override event (chain-helpers/for-owner handle-chain-event event)))
