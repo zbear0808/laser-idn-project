@@ -84,10 +84,9 @@
   (= (:document-id event) (document-id state)))
 
 (defn with-clipboard
-  "A paste's one look at the clipboard: (f state clip), nil when the target
-   takes nothing. An empty slot asks the OS clipboard first ({:clipboard/read
-   {:then event}}); a read finding nothing says \"Nothing to paste here\", and
-   one back after New or Open replaced its show does nothing ({})."
+  "A paste's one look at the clipboard: (f state clip), nil when the target takes nothing. An empty slot asks
+   the OS clipboard first ({:clipboard/read {:then event}}); a read finding nothing says \"Nothing to paste
+   here\", and one back after New or Open replaced its show does nothing ({})."
   [{:keys [state] :as event} f]
   (let [read? (contains? event :clipboard/system)]
     (cond
