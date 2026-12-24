@@ -1,7 +1,8 @@
 (ns laser-show.views.open-render-sweep-test
-  "Every number test-support.open-sweep's saved show holds, made ##NaN, ##Inf, text or
-   nil, opened as Open opens it, then each screen that shows it mounted with what holds
-   the number selected: no screen may throw. laser-show.services.open-sweep-test plays the same shows."
+  "Every number test-support.open-sweep's saved show holds, made ##NaN, ##Inf, text, nil or
+   a huge count, opened as Open opens it, then each screen that shows it mounted with what
+   holds the number selected: no screen may throw. laser-show.services.open-sweep-test plays
+   the same shows."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.registries :as registries]
