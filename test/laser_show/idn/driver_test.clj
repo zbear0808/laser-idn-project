@@ -12,8 +12,11 @@
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.idn.driver :as idn-driver]
-            [laser-show.idn.output-config :as output-config])
-  (:import [java.util Random]))
+            [laser-show.idn.hello :as hello]
+            [laser-show.idn.output-config :as output-config]
+            [laser-show.output.networks :as networks])
+  (:import [java.net BindException DatagramSocket InetAddress UnknownHostException]
+           [java.util Random]))
 
 (def ^:private lit
   (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))
@@ -117,6 +120,141 @@
       (is (= [0 1 2 3 4] (config-frames sent)))
       (is (= [:config :config :config :config] (mapv :rule found)))
       (is (every? #(str/includes? (:detail %) "300000") found)))))
+
+(deftest loopback-hosts-and-names-are-sent-to-test
+  (testing "an address or a name of one unit gets its frame and its close pair"
+    (doseq [host ["127.0.0.1" "localhost"]]
+      (let [fake (dac/start!)
+            {:keys [open send-frame! close!]} idn-driver/driver]
+        (try
+          (let [session (open {:host host :port (:port fake) :channel-id 0 :service-id 0
+                               :output-config output-config/standard-config}
+                              {:id :driver-test :scan-rate 25000 :fps 60})]
+            (try
+              (send-frame! session lit nil)
+              (finally
+                (close! session))))
+          (is (dac/wait-for! #(= 3 (count @(:received fake))) 2000) host)
+          (is (= [0x40 0x40 0x44] (mapv :cmd (dac/messages fake))) host)
+          (finally
+            (dac/stop! fake)))))))
+
+(def ^:private home-network
+  {:name "en0" :up? true :loopback? false :broadcasts ["192.0.2.255"] :networks [{:address "192.0.2.20" :prefix 24}]})
+
+(defn- open-to
+  [host]
+  ((:open idn-driver/driver) {:host host :port 7255 :channel-id 0 :service-id 0 :output-config output-config/standard-config}
+                             {:id :driver-test :scan-rate 25000 :fps 60}))
+
+(defn- thrown-by
+  [f]
+  (try (f) nil (catch Exception e e)))
+
+(defn- sending-nothing
+  [{:keys [interfaces names]} f]
+  (let [sent (atom [])]
+    (with-redefs-fn {#'networks/interfaces (fn [] @interfaces)
+                     #'idn-driver/resolve-host (fn [host] (InetAddress/getByName (get @names host host)))
+                     #'hello/send-packet-to (fn [_ _ ^InetAddress address _] (swap! sent conj (.getHostAddress address)))}
+      #(f sent))))
+
+(deftest a-host-more-than-one-unit-takes-is-refused-at-open-test
+  (let [sockets (atom [])
+        create hello/create-udp-socket]
+    (sending-nothing
+     {:interfaces (atom [home-network]) :names (atom {"all.example" "192.0.2.255"})}
+     (fn [sent]
+       (with-redefs [hello/create-udp-socket (fn ^DatagramSocket [] (let [s (create)] (swap! sockets conj s) s))]
+         (doseq [[host message] [["255.255.255.255" "Won't send to 255.255.255.255: a broadcast address"]
+                                 ["192.0.2.255" "Won't send to 192.0.2.255: a broadcast address"]
+                                 ["192.0.2.0" "Won't send to 192.0.2.0: a broadcast address"]
+                                 ["239.255.0.1" "Won't send to 239.255.0.1: a multicast address"]
+                                 ["all.example" "Won't send to all.example (192.0.2.255): a broadcast address"]]]
+           (is (= message (some-> (thrown-by #(open-to host)) ex-message)) host))
+         (is (= [] @sent))
+         (is (every? #(.isClosed ^DatagramSocket %) @sockets) "a refused open leaves no socket"))))))
+
+(deftest an-unreadable-interface-list-refuses-only-what-is-certain-test
+  (sending-nothing
+   {:interfaces (atom []) :names (atom {})}
+   (fn [_]
+     (is (some? (thrown-by #(open-to "255.255.255.255"))))
+     (is (some? (thrown-by #(open-to "224.0.0.1"))))
+     ((:close! idn-driver/driver) (open-to "192.0.2.255")))))
+
+(deftest a-session-that-sent-no-frame-sends-no-close-pair-test
+  (sending-nothing
+   {:interfaces (atom []) :names (atom {})}
+   (fn [sent]
+     ((:close! idn-driver/driver) (open-to "192.0.2.7"))
+     (is (= [] @sent)))))
+
+(deftest a-session-never-asks-the-os-to-broadcast-test
+  (sending-nothing
+   {:interfaces (atom []) :names (atom {})}
+   (fn [_]
+     (let [{:keys [socket] :as session} (open-to "192.0.2.255")]
+       (is (false? (.getBroadcast ^DatagramSocket socket))
+           "so the OS refuses a broadcast address the open couldn't know, at every packet")
+       ((:close! idn-driver/driver) session)))))
+
+(deftest a-host-is-looked-at-again-after-an-error-test
+  (let [{:keys [send-frame! on-error close!]} idn-driver/driver]
+    (testing "the computer joined the network the address broadcasts to: the OS refuses its packets, and the
+              driver does from the first look-up RECHECK_MS after the last check"
+      (let [interfaces (atom [])
+            clock (atom 0)]
+        (sending-nothing
+         {:interfaces interfaces :names (atom {})}
+         (fn [sent]
+           (with-redefs [timing/nanotime (fn ^long [] (long @clock))]
+             (let [session (open-to "192.0.2.255")
+                   refused-at (fn [ms]
+                                (reset! clock (* 1000000 ms))
+                                (on-error session (BindException. "Permission denied"))
+                                (thrown-by #(send-frame! session lit nil)))]
+               (send-frame! session lit nil)
+               (reset! interfaces [home-network])
+               (is (nil? (refused-at 999)))
+               (let [refused (refused-at 1000)]
+                 (is (= "Won't send to 192.0.2.255: a broadcast address" (some-> refused ex-message)))
+                 (is (true? (:reopen? (ex-data refused))) "a new open, REOPEN_MS later, not a look-up on every frame"))
+               (is (= ["192.0.2.255" "192.0.2.255"] @sent))))))))
+    (testing "an unplugged laser, failing on every frame for 2 s: the interfaces are read once a second"
+      (let [reads (atom 0)
+            clock (atom 0)]
+        (sending-nothing
+         {:interfaces (atom []) :names (atom {})}
+         (fn [_]
+           (with-redefs [timing/nanotime (fn ^long [] (long @clock))
+                         networks/interfaces (fn [] (swap! reads inc) [home-network])]
+             (let [session (open-to "192.0.2.7")]
+               (dotimes [frame 120]
+                 (reset! clock (* frame 16666667))
+                 (on-error session (BindException. "No route to host"))
+                 (send-frame! session lit nil))
+               (is (= 2 @reads))))))))
+    (testing "a name that moved from a unit to a broadcast address: the unit gets the close pair, the address nothing"
+      (let [names (atom {"truss.example" "192.0.2.7"})]
+        (sending-nothing
+         {:interfaces (atom [home-network]) :names names}
+         (fn [sent]
+           (let [session (open-to "truss.example")]
+             (send-frame! session lit nil)
+             (swap! names assoc "truss.example" "192.0.2.255")
+             (on-error session (BindException. "Permission denied"))
+             (is (some? (thrown-by #(send-frame! session lit nil))))
+             (close! session)
+             (is (= ["192.0.2.7" "192.0.2.7" "192.0.2.7"] @sent)))))))))
+
+(deftest a-name-that-is-not-found-leaves-no-socket-test
+  (let [socket (atom nil)
+        create hello/create-udp-socket]
+    (with-redefs-fn {#'hello/create-udp-socket (fn ^DatagramSocket [] (reset! socket (create)))
+                     #'idn-driver/resolve-host (fn [host] (throw (UnknownHostException. host)))}
+      #(is (instance? UnknownHostException (thrown-by (fn [] (open-to "truss.example"))))))
+    (is (or (nil? @socket) (.isClosed ^DatagramSocket @socket)))))
 
 (deftest sequence-wraps-at-16-bits-test
   (testing "a session whose counter stands at 65534 numbers two frames and the close pair 65535, 0, 1 and 2"
