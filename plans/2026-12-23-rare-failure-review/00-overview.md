@@ -5,11 +5,11 @@
 
 ## Start here
 
-The owner asked which tests stage failures that need several things to go wrong at once. Eight reviewers judged the tree with the `rare-failure-audit` skill (`01-` to `08-`), and six fresh ones tried to refute every cut (`verify-1-` to `verify-6-`), many by breaking the guard in a scratch copy. **Where an area report and its verify report differ, the verify report wins.** Nothing has been deleted.
+The owner asked which tests stage failures that need several things to go wrong at once. Eight reviewers judged the tree with the `rare-failure-audit` skill (`01-` to `08-`), and six fresh ones tried to refute every cut (`verify-1-` to `verify-6-`), many by breaking the guard in a scratch copy. **Where an area report and its verify report differ, the verify report wins.** The approved cuts are built: about 4,050 test lines and 230 src lines net.
 
 **The owner answered on 2026-12-23: "All star".** So D1 A, D2 A, D3 A, D4 A, D5 B (keep), D6 A, D7 B (rows go, src checks stay), D8 A, D9 B (not now).
 
-Next is the build: six lanes from this branch, which has wave 4 merged in (§ 5 and `brief-build.md`). Nothing lands while master's Windows UI job is red (`a-dropped-entry-aborts-its-press-test`; its fix is on `improvement-review/drag-abort`).
+The six lanes are merged and the whole diff reviewed (`review-*.md`; two should-fixes in code, both fixed). Next is the gate, then the land. It waits for master's Windows UI job (`a-dropped-entry-aborts-its-press-test`; its fix is on `improvement-review/drag-abort`).
 
 ## 1. What survives
 
@@ -41,10 +41,35 @@ About 210 of 4,900 tests change. The time saved is under 30 s of summed CI test 
 
 ## 3. Found on the way
 
-- **Bug: a late list paste leaves a show that can't be saved.** *Ran* at `5ee1aba6`, through the event pipeline: paste into a cue's list, clear that cue before the clipboard read comes back, and Save fails with "what was written didn't read back the same". Undo mends it. `:chain/set-items` (`events/handlers/chain/core.clj:42`) writes a chain for a cue that is gone. Rare, but the harm is loss. The fix is for it to ignore a cue that isn't there, which also covers New and Open and lets all of 03 F4 go. Check first that no list relies on it to make a first chain, as a laser with no calibration might.
-- **No test covers these, before or after:** `send-provided!`'s own `@running?` (verify-2). **After the cuts, also:** the MIDI port that fails to close and the late drop (02 F7, F8), the OSC port move (04 F7), two Step Grid clauses (04 F4), the close after a reopen throw at Stop (01 § 2.3). Each guard stays, untested, and each harm is minor.
-- **Tests to add with the cuts:** a returning Exit doesn't replace an open question (6 lines, verify-3); timecode that enters while Stop holds a cue gives a show no authority to start output (8 lines, verify-5); a broken `addon-1.0.jar` beside a good `addon-1.1.jar` (verify-6).
-- **Rows other cuts lean on, so they must stay:** the tables in `timing_handlers_test` (06 R2), three `core-test` retired-instance tests (07 F2), the three UI siblings 07 F3 names.
+- **Fixed: a late list paste left a show that couldn't be saved.** `:chain/set-items` writes nothing now for a cue or effect cell that is gone (`abca32ba`). The clipboard read's show check stays: cue ids survive New and a reopen.
+- **Fixed in review: an interrupted `(stop!)` skipped every release after `events/flush!`,** more than D2 said. The flush has the catch its siblings have.
+- **Two cuts not made:** the colour picker's and the modulator's "behind a reorder" UI tests (07 F3), since 04 F1's fold leans on them.
+
+Guards that stay in src with no test of their own on a push. Each is rare with minor harm by its report, or approved as such (D4, D6, D7):
+
+| Guard | From |
+|---|---|
+| `recover!`'s second `@running?`; the session taken at the throw; the second `late?`; a second stop's deadline | engine as-built |
+| `pull-loop`'s own `@running?`: the C-3 row goes red only with both reads gone | verify-2 § 2, engine as-built |
+| `record-outcome!`'s run and session tokens; `report-ok!` ignoring a stopped run (green at the walk's default seeds) | 01 § 2.2, verify-2 § 2 |
+| `drain!`'s second wait (untested before too) | verify-1 § 3 |
+| `join-fully`'s loop on an interrupt, its one real path being an LTC line's close; the stops of the show clock and the gamepad that promise it in their docstrings | 02 F1, 06 R5, verify-1 § 1 |
+| the show clock's warning when its last tick outlasts the wait | 06 R5 |
+| djlink's restored interrupt; djlink refusing a request after `release!` (the app-lifecycle test checks only the devices and Link) | 02 F1, F5 |
+| `:rig/flush`'s `:failed`: without it, a wait that throws leaves Exit doing nothing | 03 F9 |
+| a throw in a timer's dispatch being caught and logged | 03 F7 |
+| a stale scan *failure*; a scan result delivered twice | 04 F9 |
+| the refusal to open or refill the unsaved-changes question with a generic event | 04 F8 |
+| `:show-clock/cue-ended` with no run or no position ids, and the `contains?` checks on a chase report. **On the path that can start output after Stop** | 04 F11, D7 |
+| Capture's clamp at a restart. Without it a phrase lands a bar late | 05 F6, verify-5 § 3 |
+| `stamp-new` keeping `:pass-floor`, and `open-pass` keeping `:nil-stamps`: only `RECORD_FUZZ` seed 34, so nightly, not on a push | verify-5 § 4 |
+| the effect's id in `slider-source-id` | 07 F6 |
+| `replace-learn-listener!` comparing ids (untested before too) | verify-6 § 3 |
+| a stopped app's late result from MIDI, Link, a scan or a learn going to the app that asked. The three `core-test` tests hold the dropping, not the routing | 02 F3 with 07 F2, verify-1 § 4 |
+| `send-provided!`'s own `@running?` (untested before too) | verify-2 |
+| the MIDI port that fails to close; a drop heard after the reconnect | 02 F7, F8 |
+| the OSC port move; two Step Grid clauses | 04 F7, F4 |
+| the wait for a dead session's close after a late reopen throw | 01 § 2.3 |
 
 ## 4. Decisions
 

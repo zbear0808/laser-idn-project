@@ -15,7 +15,8 @@
 (defn for-owner
   "(handler event), or {} once the owner of :domain and :entity-key is gone:
    a :projector-effects chain whose projector isn't in state, so a late event
-   makes no orphan chain. Other chains are made by their first write."
+   makes no orphan chain. A cue's or effect cell's :chain/set-items checks its
+   own (chain.core)."
   [handler {:keys [event/type domain entity-key state] :as event}]
   (if (missing-owner? state domain entity-key)
     (do (log/debug "Ignoring" type "for a projector that is gone:" entity-key)

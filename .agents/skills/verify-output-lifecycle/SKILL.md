@@ -18,7 +18,7 @@ About 4 minutes on an Apple-silicon Mac (OutputEngine 11,220,518 states and a re
 - **0**: every invariant holds, as recorded.
 - **1**: at least one breaks, and every result is as recorded: only the known findings. **Today it is 1.**
 - **3**: a result differs from its Recorded cell (a break that now holds, a hold that breaks, another step count or trace id), or an invariant has no row or no Recorded cell. This is the one to read.
-- **2**: a tool error (a parse error, a TLC crash, a cut-off trace, an unknown sync commit, a bad jar). 2 wins over 3, and 3 over 1.
+- **2**: a tool error (a parse error, a TLC crash, an unknown sync commit, a bad jar). 2 wins over 3, and 3 over 1.
 
 Each break today is a finding in the code that the owner accepted on 2026-12-23 (each row says why): these rare stop, close and quit orderings aren't worth the code to him, since he expects a DAC to go dark by itself when packets stop (his reason, not checked here for each device). Don't plan them again. A break that isn't in the table, or a Recorded cell that moves, is new: replay it (below) and plan its fix as a tier-2 plan, its replay the red-first test, changing the row's Recorded cell in the fix's commit.
 
