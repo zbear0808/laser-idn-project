@@ -272,6 +272,7 @@ Art-Net timecode from a console joins this check once the app listens for Art-Ne
 1. Send MIDI Clock from Ableton Live or Logic to a connected input; tick **Settings → MIDI Clock → Follow MIDI Clock**. The BPM follows the DAW's tempo to 0.1 BPM within a beat of each change, and doesn't wobble by more than 0.2 BPM at a steady tempo. Link sync turns off.
 2. Tick **MIDI Clock transport**: the DAW's Play starts the lasers on its first beat, Stop stops them, Continue resumes.
 3. Tick **MIDI Machine Control** and send MMC Play, Stop and Pause (Logic's MMC transmit, or Live with an MMC device): each does what its name says. Repeat on Windows.
+4. With Follow and transport on, play a click at 127.95 BPM from the song's start for ten minutes, with a beat-synced strobe: it is still on the click at the end (within about 10 ms, plus the output's own delay). Then stop, move the song to the middle of a bar, and play on: the strobe is on the click again within four bars. Note whether the DAW sends a Song Position Pointer first (Live and Logic, *unverified*).
 
 **If not:** a tempo that never comes is a channel filter or a device the clock doesn't come from; MMC that never arrives on macOS is Java Sound's SysEx (try another interface or the IAC bus).
 

@@ -66,6 +66,13 @@
   (midi-msg (doto (ShortMessage.)
               (.setMessage (int status)))))
 
+(defn song-position
+  "A Song Position Pointer (0xF2) as midi-clj delivers it, with its two data
+   bytes, the low 7 bits first."
+  [lsb msb]
+  (midi-msg (doto (ShortMessage.)
+              (.setMessage (int ShortMessage/SONG_POSITION_POINTER) (int lsb) (int msb)))))
+
 (defn sysex-msg
   "A SysEx message map as midi-clj's sysex handler receives it. bytes
    include the leading F0 (like the wire); :data is what getData returns."

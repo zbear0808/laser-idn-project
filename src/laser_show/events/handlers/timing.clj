@@ -117,6 +117,10 @@
   {:start :clock-transport? :continue :clock-transport? :stop :clock-transport?
    :mmc-play :mmc? :mmc-stop :mmc? :mmc-pause :mmc?})
 
+(defn- keeps-beat?
+  [state clock]
+  (and (some? (:bpm clock)) (midi-clock/followed? state)))
+
 (defn- apply-clock-command
   [state old-clock clock]
   (let [[_ kind :as command] (:command clock)
@@ -128,7 +132,7 @@
         (:start :continue :mmc-play) (if (or playing? (ex/estop? state))
                                        state
                                        (cond-> (:state (handle-transport-play {:state state}))
-                                         (= :start kind) (request :align)))
+                                         (and (= :start kind) (not (keeps-beat? state clock))) (request :align)))
         (:stop :mmc-stop :mmc-pause) (if playing?
                                        (:state (handle-transport-stop {:state state}))
                                        state))
