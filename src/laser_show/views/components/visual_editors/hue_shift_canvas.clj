@@ -1,29 +1,13 @@
 (ns laser-show.views.components.visual-editors.hue-shift-canvas
   "Two hue strips, input over the shifted output, dragged left or right (looping), arrow
    keys ±1° (±10° with Shift)."
-  (:require [laser-show.animation.colors :as colors]
-            [laser-show.common.util :as u]
-            [laser-show.css.canvas :as cc]
+  (:require [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache]
             [laser-show.views.components.visual-editors.sizing :as sizing])
   (:import [javafx.scene.canvas Canvas]
            [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.text Font]))
-
-(defn hsv-hue->rgb
-  "HSV color function: hue-degrees -> [r g b] at full saturation/value."
-  [hue-degrees]
-  (colors/hsv->normalized hue-degrees 1.0 1.0))
-
-(defn oklab-hue->rgb
-  "Oklab color function: hue-degrees -> [r g b] at fixed L=0.70 C=0.16."
-  [hue-degrees]
-  (let [[L a b-ok] (colors/oklch->oklab 0.70 0.16 hue-degrees)
-        [r g b] (colors/oklab->rgb L a b-ok)]
-    [(u/clamp r 0.0 1.0)
-     (u/clamp g 0.0 1.0)
-     (u/clamp b 0.0 1.0)]))
 
 (defn- draw-hue-shift-strips!
   [^Canvas canvas width height shift-degrees gradient-key]
@@ -38,8 +22,8 @@
         output-top (+ strip-height gap)
         label-y (+ output-top strip-height 16)
         gradient (case gradient-key
-                   :hsv (gradient-cache/get-hsv-gradient! (int strip-width))
-                   :oklab (gradient-cache/get-oklab-gradient! (int strip-width)))]
+                   :hsv @gradient-cache/hsv-gradient
+                   :oklab @gradient-cache/oklab-gradient)]
     (.clearRect gc 0 0 w h)
 
     (gradient-cache/draw-gradient-strip! gc gradient 0 input-top strip-width strip-height)

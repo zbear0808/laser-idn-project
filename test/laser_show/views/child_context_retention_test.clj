@@ -323,7 +323,7 @@
                 :effect-path [0]
                 :effect effect
                 :effect-def (effects/get-effect :reroute)
-                :dialog-data {}}
+                :effect-ui {}}
           stage (volatile! nil)]
       (try
         (let [[before after]

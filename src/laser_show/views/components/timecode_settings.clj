@@ -20,8 +20,6 @@
 (def ^:private state-names
   {:running "Running" :freewheel "Freewheeling" :stopped "Stopped"})
 
-(defn- item-cell [item] {:text (str (:name item))})
-
 (defn- combo
   [{:keys [id address value items on-change]}]
   {:fx/type applied-value/applied-control
@@ -29,11 +27,11 @@
    :address address
    :value value
    :on-change on-change
-   :desc (text/cells {:fx/type :combo-box
+   :desc (text/combo {:fx/type :combo-box
                       :id id
                       :pref-width 240
                       :items items}
-                     item-cell)})
+                     :name)})
 
 (defn- row
   [label & children]

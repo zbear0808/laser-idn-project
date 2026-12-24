@@ -2,6 +2,7 @@
   "Toolbar: transport, BPM input, trigger mode, tap tempo, the beat
    indicator and the streaming status."
   (:require [beat-carabiner.core :as bc]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [laser-show.backend.dark-latch :as dark-latch]
@@ -62,6 +63,16 @@
       (ui/click! robot "#grid-cell-1-0")
       (ui/wait-for! #(false? (playing?)))
       (is (not (ui/visible? "#output-held-chip"))))))
+
+(deftest a-state-change-keeps-the-trigger-combos-cell-test
+  (ui/wait-for! #(= "Default" (ui/combo-text "#trigger-mode-selector")))
+  (let [cell (ui/combo-cell "#trigger-mode-selector")]
+    (events/dispatch! {:event/type :timing/set-bpm :bpm 141.0})
+    (ui/wait-for! #(str/includes? (ui/node-text "#bpm-input") "141"))
+    (is (identical? cell (ui/combo-cell "#trigger-mode-selector")))
+    (events/dispatch! {:event/type :timing/set-global-trigger-mode :fx/event {:id :retrigger}})
+    (is (ui/wait-for! #(= "Retrigger" (ui/combo-text "#trigger-mode-selector"))))
+    (is (identical? cell (ui/combo-cell "#trigger-mode-selector")))))
 
 (deftest bpm-input-commits-valid-value
   (let [robot (ui/robot)]

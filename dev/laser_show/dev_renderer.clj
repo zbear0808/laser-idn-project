@@ -15,7 +15,7 @@
 (s/def :cljfx.composite.split-menu-button/style-class :cljfx/style-class)
 
 (defn middleware
-  "fx/create-app's :renderer-middleware in dev mode: delegate with each call's
+  "fx/create-renderer's :middleware in dev mode: delegate with each call's
    :fx.opt/type->lifecycle wrapped once by cljfx.dev's wrap-type->lifecycle, so
    views keep their context and lifecycles; everything else passes through."
   [delegate]

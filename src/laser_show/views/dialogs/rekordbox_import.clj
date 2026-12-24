@@ -116,17 +116,15 @@
    :spacing 4
    :alignment :center-left
    :pref-width (width-of :show) :min-width (width-of :show) :max-width (width-of :show)
-   :children (cond-> [{:fx/type :combo-box
-                       :id (row-id index "show")
-                       :h-box/hgrow :always
-                       :max-width Double/MAX_VALUE
-                       :items options
-                       :value selected
-                       :prompt-text "Pick a show…"
-                       :button-cell (fn [o] {:text (if o (:name o) "Pick a show…")})
-                       :cell-factory {:fx/cell-type :list-cell
-                                      :describe (fn [o] {:text (:name o "")})}
-                       :on-value-changed {:event/type :rekordbox-import/set-row :index index}}]
+   :children (cond-> [(text/combo {:fx/type :combo-box
+                                   :id (row-id index "show")
+                                   :h-box/hgrow :always
+                                   :max-width Double/MAX_VALUE
+                                   :items options
+                                   :value selected
+                                   :prompt-text "Pick a show…"
+                                   :on-value-changed {:event/type :rekordbox-import/set-row :index index}}
+                                  :name)]
                tempo (conj (tip (label (row-id index "tempo") (str "⚠ " (format "%.2f" (double (:show-bpm tempo))))
                                        ["rk-tempo-flag"])
                                 (str "The show is locked at " (format "%.2f" (double (:show-bpm tempo)))
@@ -224,20 +222,20 @@
        :children (cond-> []
                    (= :back-to-back scheme)
                    (into [(label nil "Gap" ["label-secondary"])
-                          (text/cells {:fx/type :combo-box
+                          (text/combo {:fx/type :combo-box
                                        :id "rekordbox-sync-gap"
                                        :items gaps
                                        :value gap-s
                                        :on-value-changed {:event/type :rekordbox-import/set-timecode :key :gap-s}}
-                                      (fn [g] {:text (str g " s")}))])
+                                      (fn [g] (str g " s")))])
                    timecode?
                    (into [(label nil "Frame rate" ["label-secondary"])
-                          (text/cells {:fx/type :combo-box
+                          (text/combo {:fx/type :combo-box
                                        :id "rekordbox-sync-fps"
                                        :items tc/frame-rates
                                        :value fps
                                        :on-value-changed {:event/type :rekordbox-import/set-timecode :key :fps}}
-                                      (fn [f] {:text (str f " fps")}))
+                                      (fn [f] (str f " fps")))
                           (tip {:fx/type :button
                                 :id "rekordbox-copy-offsets"
                                 :text "Copy offset list"
