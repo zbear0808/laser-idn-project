@@ -1,7 +1,7 @@
 (ns laser-show.events.core-test
   "Tests for the event wiring in laser-show.events.core: which effects continue
    the current event inline, which call back through the dispatcher they are
-   given, the no-app dispatch! fallback, and the dev-mode lost-update detector."
+   given, and the no-app dispatch! fallback."
   (:require
    [laser-show.test-support.grid :as tg]
    [cljfx.api :as fx]
@@ -27,7 +27,6 @@
    [laser-show.state.recent-file :as recent-file]
    [laser-show.state.rig-store :as rig-store]
    [laser-show.test-support.files :as test-files]
-   [laser-show.test-support.isolation :as isolation]
    [laser-show.test-support.strict-events :as strict]
    [laser-show.test-support.wait :as wait])
   (:import [java.io File]
@@ -631,64 +630,6 @@
         (is (not= 99.0 (bpm)) "and none after it")
         (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice")
         (is (log-test/logged? 'laser-show.events.core :error java.io.IOException #":project/save") "and the log as ever")))))
-
-(defn- detector-entries []
-  (filterv #(and (= "laser-show.events.core" (str (:logger-ns %)))
-                 (str/includes? (str (:message %)) "lost update"))
-           (log-test/the-log)))
-
-(defn- set-bpm-with-a-write-in-between!
-  [write!]
-  (let [handle timing/handle]
-    (with-redefs [timing/handle (fn [event] (write!) (handle event))]
-      (events/event-handler {:event/type :timing/set-bpm :bpm 128.0}))))
-
-(deftest lost-update-detector-test
-  (isolation/with-system-properties {"laser-show.dev" "true"}
-    (fn []
-      (testing "a write by another writer between snapshot and reset logs a WARN"
-        (log-test/with-log
-          (set-bpm-with-a-write-in-between!
-           #(state/swap-state! assoc-in [:projectors :elsewhere] {:name "written meanwhile"}))
-          (let [entries (detector-entries)]
-            (is (= 1 (count entries)))
-            (is (= :warn (:level (first entries))))
-            (is (str/includes? (:message (first entries)) ":timing/set-bpm"))
-            (is (str/includes? (:message (first entries)) ":projectors")))
-          (is (= 128.0 (get-in (state/get-raw-state) [:timing :bpm])))))
-      (testing "the cues and transport are the event flow's alone now: a write to them in between is a WARN"
-        (log-test/with-log
-          (set-bpm-with-a-write-in-between!
-           #(state/swap-state! assoc-in [:playback :active-cues (tg/ck 0 0)] {:run (random-uuid)}))
-          (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))))))
-      (testing "nothing in between logs nothing"
-        (log-test/with-log
-          (events/event-handler {:event/type :timing/set-bpm :bpm 100.0})
-          (is (empty? (detector-entries)))))
-      (testing "the snapshot does not end up in app state"
-        (is (empty? (meta (state/get-raw-state))))))))
-
-(deftest lost-update-check-has-no-exemptions-test
-  (testing "the show clock writes app state only through events now, so a write to what
-            its mirror wrote is a lost update like any other"
-    (isolation/with-system-properties {"laser-show.dev" "true"}
-      (fn []
-        (doseq [[path value] [[[:backend :streaming :cue-warnings] {[0 0] {:points 3000}}]
-                              [[:backend :timecode] {:state :running :fps 25 :text "00:00:01:00"}]
-                              [[:timing :global-clock] {:accumulated-beats 4.0}]
-                              [[:playback :positions] {[0 0] 2.5}]
-                              [[:backend :streaming :current-frame] {:points []}]]]
-          (log-test/with-log
-            (set-bpm-with-a-write-in-between! #(state/swap-state! assoc-in path value))
-            (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))) (str path))))))))
-
-(deftest lost-update-detector-is-off-outside-dev-mode-test
-  (isolation/with-system-properties {"laser-show.dev" nil}
-    (fn []
-      (log-test/with-log
-        (set-bpm-with-a-write-in-between!
-         #(state/swap-state! assoc-in [:projectors :elsewhere] {:name "written meanwhile"}))
-        (is (empty? (detector-entries)))))))
 
 (defn- seen-by-handler
   [event]

@@ -6,7 +6,6 @@
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
-            [laser-show.dev-config :as dev-config]
             [laser-show.output.addons :as addons]
             [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
@@ -111,52 +110,15 @@
         (finally
           (.set turn-type outer))))))
 
-(defn- changed-paths
-  [a b depth]
-  (mapcat (fn [k]
-            (let [va (get a k)
-                  vb (get b k)]
-              (cond
-                (= va vb) nil
-                (and (pos? depth) (map? va) (map? vb)) (map #(into [k] %) (changed-paths va vb (dec depth)))
-                :else [[k]])))
-          (distinct (concat (keys a) (keys b)))))
-
-(defn- check-lost-update!
-  [event-type snapshot replaced]
-  (when-not (identical? snapshot replaced)
-    (when-let [paths (seq (changed-paths snapshot replaced 1))]
-      (log/warn "Possible lost update:" event-type
-                "wrote back a state snapshot, but another writer changed" (vec paths)
-                "in the meantime"))))
-
-(defn- wrap-lost-update-check
-  [handler]
-  (fn [event]
-    (let [result (handler event)
-          new-state (:state result)]
-      (if (and (instance? clojure.lang.IObj new-state)
-               (some? (:state event))
-               (dev-config/dev-mode?))
-        (assoc result :state (vary-meta new-state assoc
-                                         ::snapshot (:state event)
-                                         ::event-type (:event/type event)))
-        result))))
-
 (def ^:private not-written
   "state not written: init-state! has made another context since")
 
 (defn- effect-state
   [new-state _dispatch]
-  (let [{::keys [snapshot event-type]} (meta new-state)
-        new-state (cond-> new-state snapshot (vary-meta dissoc ::snapshot ::event-type))
-        instance (current-instance)]
-    (if-let [[replaced _] (if instance
-                            (state/swap-state-in-epoch! (:epoch instance) (constantly new-state))
-                            (state/reset-state-vals! new-state))]
-      (when snapshot
-        (check-lost-update! event-type snapshot replaced))
-      (log/info "App instance" (:id instance) not-written))))
+  (if-let [instance (current-instance)]
+    (when-not (state/swap-state-in-epoch! (:epoch instance) (constantly new-state))
+      (log/info "App instance" (:id instance) not-written))
+    (state/reset-state-vals! new-state)))
 
 (defn- swap-app-state!
   [f & args]
@@ -730,7 +692,7 @@
 (def handle-event-pipeline
   "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker; inside
    history, which never sees [:recording]), history, dirty, safety versions, output sync, rig autosave, recovery
-   copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event, BLACKOUT's latch gen."
+   copy, settings autosave, learn lifetime, learn id, :fx/event, BLACKOUT's latch gen."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
@@ -741,7 +703,6 @@
       recovery-handlers/wrap-recovery
       settings-autosave/wrap-settings-autosave
       input-handlers/wrap-learn-lifetime
-      wrap-lost-update-check
       with-fresh-learn-id
       with-fx-event
       latching/wrap-latch-gen))
@@ -767,8 +728,8 @@
 
 (defn- with-handler-errors
   [handler]
-  (let [notice (in-effect-order (wrap-lost-update-check (fn [{:keys [event/type] :as event}]
-                                                          (failure-notice (:state event) type))))]
+  (let [notice (in-effect-order (fn [{:keys [event/type] :as event}]
+                                  (failure-notice (:state event) type)))]
     (fn [event]
       (.set turn-type (:event/type event))
       (try
