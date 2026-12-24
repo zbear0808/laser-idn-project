@@ -387,17 +387,20 @@
 
 (defn preset-param-rows
   "A preset's param rows in order: its :color-group? :red :green :blue as one
-   param-color-picker (on-color-event), every other a param-control."
+   param-color-picker (on-color-event), every other a param-control. Each is keyed by
+   its param, so a row shown or hidden above a control leaves it on its own param."
   [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width]}]
   (vec
    (for [[param-key param-spec] params-map
          :when (not (and (:color-group? param-spec) (#{:green :blue} param-key)))]
      (if (and (:color-group? param-spec) (= :red param-key))
        {:fx/type param-color-picker
+        :fx/key param-key
         :current-params current-params
         :on-change-event on-color-event
         :label-width label-width}
        {:fx/type param-control
+        :fx/key param-key
         :param-key param-key
         :param-spec param-spec
         :current-value (get current-params param-key)
@@ -408,11 +411,12 @@
 
 (defn- in-use?
   [params-map current-params]
-  (boolean (some (fn [[k {:keys [default type]}]]
-                   (let [v (get current-params k default)]
-                     (if (= :choice type)
-                       (not (contains? #{default :off} v))
-                       (not= default v))))
+  (boolean (some (fn [[k {:keys [default type choices] :as spec}]]
+                   (let [v (get current-params k)]
+                     (case type
+                       :choice (contains? (disj (set choices) default :off) v)
+                       :bool (and (boolean? v) (not= default v))
+                       (not (== (double default) (double (static-value spec v)))))))
                  params-map)))
 
 (defn- section-text
@@ -429,6 +433,7 @@
                   (let [heading (:heading (val (first entries)))]
                     (cond->> (preset-param-rows entries current-params opts)
                       heading (cons {:fx/type :label
+                                     :fx/key [:heading heading]
                                      :text heading
                                      :style-class ["label" "param-heading"]})))))
         (partition-by (comp :heading val) params-map)))

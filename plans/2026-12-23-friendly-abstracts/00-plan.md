@@ -71,5 +71,6 @@ The params are written where they are today: the item's `:params`, saved and und
 - **Pictures use `preview/draw-thumbnail!`,** made public, instead of `draw-lines!`: it is the one drawing on black.
 - **Cells and file names say a preset's name** ("Circle", not "circle"), so a cue saved to a file with no name of its own is `Circle.edn`.
 - **In every param list, the slider now gives way before its number box,** which the 300 px timeline inspector used to squeeze to one digit.
+- **Two exceptions to "a slider never moves while it is dragged":** ticking Use depth waves adds the Depth rows to the layers above it, and dragging a multiplier's Position to exactly 0 hides that row (undo brings it back).
 - **Cost:** the heaviest figure (1,000 points, seven copies) took 2.4 to 6.6 ms a picture on the FX thread, 30 times a second, on a busy machine (8 cores, load 86). It is only drawn while its editor is open. Not a quiet-machine number.
 - `effects_pin.edn` and `frame_packed_golden.edn` are unchanged, and the looks are drawn by the same generators as the two sheets here.

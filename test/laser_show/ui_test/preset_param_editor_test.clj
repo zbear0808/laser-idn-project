@@ -233,8 +233,26 @@
       (testing "the second loop's rows show, and its section says it's in use"
         (is (ui/wait-for! #(some? (ui/first-node "#param-x2-freq-field"))))
         (is (ui/wait-for! #(= "Second loop · in use" (.getText ^Labeled (ui/query "#param-section-second"))))))
-      (testing "the picture is drawn without the cue playing"
-        (is (some? (ui/first-node "#figure-view")))))))
+      (testing "the picture is drawn, in the item's red, without the cue playing"
+        (is (ui/wait-for! (fn [] (some #(= 0xFFFF0000 (bit-and (long %) 0xFFFFFFFF)) (ui/node-pixels "#figure-view")))))))))
+
+(deftest a-row-shown-above-a-field-leaves-it-on-its-param-test
+  (let [id (random-uuid)
+        height #(ui/query "#param-b1-y-amp-field")]
+    (events/write-state! #(-> %
+                              (tg/with-cue [0 0] {:items [{:type :preset :id id :preset-id :abstraction :enabled? true :effects []
+                                                           :params (assoc (presets/get-default-params :abstraction) :b1-x-amp 0.0)}]})
+                              (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{id} :last-selected-id id})))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (height)))
+    (let [field (height)]
+      (is (nil? (ui/query "#param-b1-x-speed-field")) "no width: its wave's rows are hidden")
+      (events/dispatch! {:event/type :cue-chain/update-preset-param :col 0 :row 0 :item-id id :param-key :b1-x-amp :value 0.3})
+      (is (ui/wait-for! #(some? (ui/query "#param-b1-x-speed-field"))))
+      (is (identical? field (height)) "the same field, still Height's")
+      (ui/on-fx-thread #(ui/fill-node! field "0.5"))
+      (is (ui/wait-for! #(= 0.5 (:b1-y-amp (params-of id)))))
+      (is (= 0.1 (:b1-x-speed (params-of id))) "and Drift as it was"))))
 
 (deftest text-edited-in-simplex-keeps-what-it-cant-draw-test
   (let [robot (ui/robot)

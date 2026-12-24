@@ -11,20 +11,19 @@
                   text-primary text-secondary text-muted
                   accent-info
                   selection-bg border-default]} theme/semantic-colors
-          {:keys [interactive]} theme/base-colors]
+          {:keys [interactive]} theme/base-colors
+          titled-pane (fn [title-color content]
+                        {" > .title" {:-fx-background-color bg-interactive}
+                         " > .title > .text" {:-fx-fill title-color}
+                         " > .content" (merge {:-fx-background-color bg-surface :-fx-border-color border-default} content)
+                         " .check-box" {:-fx-text-fill text-primary}})]
       
       {
        ".transform-advanced"
-       {" > .title" {:-fx-background-color bg-interactive}
-        " > .title > .text" {:-fx-fill text-secondary}
-        " > .content" {:-fx-background-color bg-surface :-fx-border-color border-default}
-        " .check-box" {:-fx-text-fill text-primary}}
+       (titled-pane text-secondary {})
 
        ".param-section"
-       {" > .title" {:-fx-background-color bg-interactive}
-        " > .title > .text" {:-fx-fill text-primary}
-        " > .content" {:-fx-background-color bg-surface :-fx-border-color border-default :-fx-padding 2}
-        " .check-box" {:-fx-text-fill text-primary}}
+       (titled-pane text-primary {:-fx-padding 2})
 
        ".param-heading"
        {:-fx-text-fill accent-info
