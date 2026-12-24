@@ -10,6 +10,13 @@
   [usb-path]
   (str "t:" usb-path))
 
+(defn ->long
+  "x, a number read from a file, as a long without its fraction; nil past a
+   long's range or for NaN."
+  [x]
+  (when (<= (double Long/MIN_VALUE) (double x) (double Long/MAX_VALUE))
+    (long x)))
+
 (defn first-downbeat-ms
   "Track time (ms) of the first beat that starts a bar: the first entry of
    beats ({:beat-in-bar n :ms ms}, in track order) with :beat-in-bar 1.
