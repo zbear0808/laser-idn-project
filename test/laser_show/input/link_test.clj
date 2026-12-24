@@ -360,7 +360,7 @@
     (+ (* (/ (- (* 1000.0 t-us) t0) 1e9) 2.0) ahead)))
 
 (defn- with-link-beats
-  [{:keys [ahead link hold? interval-ms]} f]
+  [{:keys [ahead link interval-ms]} f]
   (input-fixtures/with-phase-server
           (fn [server]
             (state/init-state! (update-in (domains/build-initial-state) [:backend :link] merge
@@ -372,15 +372,13 @@
                       (fn [carabiner]
                         (with-ticking-clock
                           (fn [t0]
-                            (swap! server assoc :phase-at (link-ahead t0 (or ahead 0.0)) :hold (when hold? (promise)))
+                            (swap! server assoc :phase-at (link-ahead t0 (or ahead 0.0)))
                             (let [app (input-fixtures/app-dispatcher)
                                   sent (atom [])]
                               (try
                                 (link/connect! {} (fn [event] (swap! sent conj event) (app event)))
                                 (f {:server server :carabiner carabiner :sent sent :app app})
-                                (finally
-                                  (some-> (:hold @server) (deliver true))
-                                  (events/retire!))))))))))))
+                                (finally (events/retire!))))))))))))
 
 (defn- corrections [sent] (filterv #(= :timing/align-to-link-beat (:event/type %)) @sent))
 
