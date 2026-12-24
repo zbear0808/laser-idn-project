@@ -128,7 +128,7 @@
   (let [sources [{:name "USB MIDI (Port 1)"} {:name "Launchpad Mini"} {:name "Launchpad"}]]
     (is (= "Launchpad" (:name (midi/find-device sources "Launchpad"))) "its own name first")
     (is (= "USB MIDI (Port 1)" (:name (midi/find-device sources "USB MIDI (Port 1)"))) "a name is not a pattern")
-    (is (= "Launchpad Mini" (:name (midi/find-device sources "mini"))) "else part of a name, any case")
+    (is (nil? (midi/find-device sources "mini")) "nor part of one")
     (is (nil? (midi/find-device sources "Keystation")))
     (is (nil? (midi/find-device sources nil)))))
 

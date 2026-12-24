@@ -2,8 +2,7 @@
   "MIDI input through overtone/midi-clj: lists the inputs, converts messages
    to input events, and opens and closes ports for input.devices, which owns
    them and calls these on its worker thread. App state holds plain data only."
-  (:require [clojure.string :as str]
-            [clojure.tools.logging :as log]
+  (:require [clojure.tools.logging :as log]
             [overtone.midi :as m]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.events :as input-events]
@@ -28,13 +27,11 @@
   (mapv :name (list-devices)))
 
 (defn find-device
-  "The input in sources (as list-devices lists them) named device-name,
-   else the first whose name contains it, ignoring case; nil if none."
+  "The first input in sources (as list-devices lists them) named exactly
+   device-name; nil if none."
   [sources device-name]
   (when device-name
-    (let [part (str/lower-case device-name)]
-      (or (u/seek #(= device-name (:name %)) sources)
-          (u/seek #(some-> (:name %) str/lower-case (str/includes? part)) sources)))))
+    (u/seek #(= device-name (:name %)) sources)))
 
 (defn- message-command
   [msg]

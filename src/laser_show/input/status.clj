@@ -21,6 +21,12 @@
   [midi-state]
   (:enabled? midi-state true))
 
+(defn saved-midi-inputs
+  "The names in saved, [:config :midi :devices], as a set: the inputs to
+   connect at start. Empty when it isn't a list of names."
+  [saved]
+  (if (and (coll? saved) (every? string? saved)) (set saved) #{}))
+
 (def ^:private max-ltc-channel 63)
 
 (defn ltc-channel

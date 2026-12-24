@@ -10,9 +10,12 @@
             [laser-show.views.components.midi-settings :as midi-settings]))
 
 (defn- card
-  [midi]
-  (midi-settings/midi-settings-section
-   {:fx/context (desc/context (update-in (domains/build-initial-state) [:backend :input :midi] merge midi))}))
+  ([midi] (card midi #{}))
+  ([midi saved]
+   (midi-settings/midi-settings-section
+    {:fx/context (desc/context (-> (domains/build-initial-state)
+                                   (update-in [:backend :input :midi] merge midi)
+                                   (assoc-in [:config :midi :devices] saved)))})))
 
 (defn- field
   [tree]
@@ -47,8 +50,8 @@
 (def ^:private row-type @#'midi-settings/midi-device-row)
 
 (defn- rows
-  [midi]
-  (for [d (desc/descs (card midi)) :when (= row-type (:fx/type d))]
+  [& args]
+  (for [d (desc/descs (apply card args)) :when (= row-type (:fx/type d))]
     (let [row (desc/descs (row-type d))]
       [(:device-name d)
        (some #(when (= :button (:fx/type %)) [(:text %) (get-in % [:on-action :event/type])]) row)
@@ -65,3 +68,16 @@
   (testing "Disconnect All stops the wait too"
     (doseq [[pulled off?] [[#{"APC40"} false] [#{} true]]]
       (is (= off? (:disable (desc/by-id (card {:pulled-devices pulled}) "midi-disconnect-all-button")))))))
+
+(deftest a-saved-input-that-is-absent-has-a-row-that-forgets-it-test
+  (is (= [["APC40" ["Disconnect" :input/midi-disconnect-device] ["APC40" "Not found or in use: tried again at each start"]]
+          ["Keys" ["Disconnect" :input/midi-disconnect-device] ["Keys"]]
+          ["Pad" ["Disconnect" :input/midi-disconnect-device] ["Pad" "Unplugged: connects when it is back"]]]
+         (sort (rows {:available-devices [] :connected-devices #{"Keys"} :pulled-devices #{"Pad"}} #{"APC40" "Keys" "Pad"})))
+      "each once, a connected one that no Refresh has listed too")
+  (is (= [["APC40" ["Connect" :input/midi-connect-device] ["APC40"]]]
+         (rows {:available-devices ["APC40"]} #{"APC40"}))
+      "plugged in since")
+  (testing "Disconnect All is there for it"
+    (doseq [[saved off?] [[#{"APC40"} false] [#{} true] [5 true]]]
+      (is (= off? (:disable (desc/by-id (card {} saved) "midi-disconnect-all-button"))) (pr-str saved)))))
