@@ -161,7 +161,8 @@
                                     ["nothing sent" {} [] []]
                                     ["only empty frames: never lit" {} [[]] []]
                                     ["a reopen: C-8" {:fail-send? #(when (= 1 %) {:reopen? true})} [good-frame good-frame] []]
-                                    ["the tail's [] threw" {:fail-send? #{1}} [good-frame []] []]]]
+                                    ["the tail's [] threw" {:fail-send? #{1}} [good-frame []] []]
+                                    ["a lit send threw last: C-13 owes a tail" {:fail-send? #{0}} [good-frame] [[:c-13 :close]]]]]
     (let [rec (rd/recording-driver opts)
           s (open! rec)]
       (doseq [frame sends]

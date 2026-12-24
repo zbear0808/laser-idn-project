@@ -9,7 +9,7 @@
   (println "\n== FV1, DarkAfterLateFrame (16 steps): a lit send stuck across the cutoff, released inside the late margin before the deadline")
   (let [h (r/hold)
         armed (atom false)
-        rec (rd/recording-driver {:result (fn [frame] (when (and @armed (seq frame)) (r/hold! h)) nil)})
+        rec (rd/recording-driver {:result (fn [frame] (when (and @armed (pos? (count frame))) (r/hold! h)) nil)})
         e (r/engine rec (constantly r/lit-frame) 5)
         t0 (System/nanoTime)
         close-at (atom nil)]

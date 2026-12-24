@@ -2,11 +2,12 @@
   "What the replays of verify-output-lifecycle's findings share: holds at the
    app's own steps, named threads, a log with times, and the recording
    driver's verdict."
-  (:require [laser-show.backend.streaming-engine :as se]
+  (:require [laser-show.animation.frame :as frame]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.output.recording-driver :as rd])
   (:import [java.util.concurrent.locks LockSupport]))
 
-(def lit-frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]])
+(def lit-frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 1.0 1.0]]))
 
 (defn pause! [ms]
   (let [end (+ (System/nanoTime) (* 1000000 (long ms)))]

@@ -9,9 +9,9 @@
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def clauses
-  "The driver contract's clauses a recording driver checks, the
-   keys of :unchecked: :c-1 is a frame's shape and finite numbers, :c-2 the
-   [] after a failed call, :c-13 a dark frame last before a stop's close."
+  "The driver contract's clauses a recording driver checks, the keys of :unchecked: :c-1 is a frame's
+   shape and finite numbers, :c-2 the [] after a failed call, :c-13 a dark frame last before a stop's
+   close (a [] that threw counts; a lit send that threw doesn't)."
   #{:c-1 :c-2 :c-3 :c-4 :c-7 :c-8 :c-12 :c-13})
 
 (defn- answers
@@ -78,11 +78,10 @@
     [[:c-7 (str "on " thread ", not " (expected-thread call id))]]))
 
 (defn- no-dark-tail?
-  [{:keys [last-lit? in reopened? send-threw?]}]
+  [{:keys [last-lit? in reopened?]}]
   (and last-lit?
        (not reopened?)
-       (empty? in)
-       (not send-threw?)))
+       (empty? in)))
 
 (defn- call-problems
   [{:keys [id opened? closes in reopened? dark-next?] :as session} {:keys [call thread frame sender-alive?]}]
@@ -117,7 +116,6 @@
   (if (and (#{:send :ready? :buffer-state :session-info} call) (get-in state [:sessions session :opened?]))
     (update-in state [:sessions session]
                #(cond-> (update % :in disj call)
-                  (= :send call) (assoc :send-threw? (not= :ok outcome))
                   (= :reopen outcome) (assoc :reopened? true)
                   (and (= :error outcome) (not blank?)) (assoc :dark-next? true)))
     state))
