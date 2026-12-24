@@ -25,25 +25,40 @@ Both 05 M3 and M4 still held at the base (`66bbba55`). Each commit body has its 
 
 ## Deviations
 
-- **No `:shift` event.** The show clock moves its own runtime. The proposal's `:shift` has a fault, below, which corrections every few seconds would have shown often.
+- **No `:shift` event.** The show clock moves its own runtime, by the rule `:shift` uses (Round 2).
 - **Song Position Pointer is read now.** The README said it was ignored. Without it a Continue after a locate would be put confidently on the wrong sixteenth.
 - **MMC between Start and its first clock** used to drop the Start. It still takes the command's place, but the song's start is kept. The walk found it.
 - Files outside the lane's list: `README.md`, `plans/2026-11-25-manual-checks.md` (H17 step 5, H18 step 4).
 
-## Request: `animation/show_time.clj` (not this lane's)
+## Round 2 · One rule for Link's and MIDI Clock's corrections
 
-`:shift` (Link's correction) sets each target to *current phase + offset*, so a cue still gliding to the beat loses its glide. *Ran:* a run at 0.0 with target 0.5, shifted by 0.03, gets target 0.03 and stays half a beat off the others. In `apply-request`:
+- **The fault:** `:shift` (Link) set every target to *that clock's phase + offset*, so a cue still gliding to the beat lost its glide and stayed off by what was left of it.
+- **The rule, `show-time/shift-beats`:** the offset is from the global clock's phase now, as `link/beat-correction` gives it. The global target goes there, and every run's target moves by as much. Timelines aren't moved. `:shift` and the MIDI Clock step both call it, and the show clock's own copy is gone.
+- Because the offset is from the phase now, a correction applied twice, or a newer one mid-glide, isn't added up.
+- **Red:** with the old rule behind the new name, 5 failures: a target of 0.5 shifted by 0.03 gave 0.03; three shifts in one glide ended half a beat apart (8.5 beats); and Link end to end (the loopback Carabiner, the real handler, a cue started half way through a beat) left the cue off Link's beat.
+- `:shift` no longer defaults a missing offset to 0 (its only sender always gives one), so that line left the `or` baseline.
+- `!runtime`'s docstring lists `:midi-beat`.
 
-```clojure
-:shift (let [{:keys [phase-offset phase-offset-target]} (:global runtime)
-             delta (- (+ (double phase-offset) (double (or (:offset request) 0.0))) (double phase-offset-target))
-             move #(update % :phase-offset-target (fn [target] (+ (double target) delta)))]
-         (-> runtime
-             (update :global move)
-             (update :runs update-vals #(if (:timeline? %) % (move %)))))
-```
+### Allocation scorecard
 
-`shift-target` then has no caller. Not built or tested. The `!runtime` docstring there should also list `:midi-beat {:key :offset :checked-ms}`.
+Bytes a call, escape analysis off, JDK 25, macOS arm64. The middle column is this lane alone, before round 2 (`c6067a73`).
+
+| Row | origin/master (`5ee1aba6`) | Lane alone | Wave 4 + round 2 |
+|---|---|---|---|
+| tick | 437,854 | 437,942 | 438,334 |
+| tick-show-plain | 143,463 | 143,551 | 143,551 |
+| tick-show-param-curves | 240,322 | 240,390 | 240,414 |
+| tick-show-takes | 167,218 | 167,306 | 167,305 |
+| tick-recording | 182,028 | 182,116 | 181,988 |
+| tick-show | 171,071 | 171,159 | 194,956 |
+| tick-capture | 143,462 | 143,550 | 143,550 |
+| tick-ilda | 37,335 | 37,423 | 37,422 |
+| tick-pictures-200 | 1,010,954 | 1,010,954 | 1,010,954 |
+| tick-stress-10 | 292,794 | 292,882 | 292,882 |
+| tick-static-200 | 435,949 | 436,037 | 436,037 |
+
+- **This lane costs about 88 bytes a tick.** The rise in `tick-show` isn't in the lane-alone column; `82ef9f4f` (brightness) raised that baseline.
+- No row follows a MIDI Clock, so the cost while following isn't measured.
 
 ## Limits
 
@@ -64,4 +79,4 @@ Both 05 M3 and M4 still held at the base (`66bbba55`). Each commit body has its 
 ## For the integrator
 
 - `tick!` in `services/show_clock.clj` is on the `verify-safety-stage` Covers list, so the runner will list `23e96295`. It changes only phase targets, before the render; it adds no read of app state and no stage. The sync commit wasn't moved.
-- The allocation scorecard wasn't run. Not followed, the tick gains one check; followed, one small vector a tick and the beat once a second. *Unverified.*
+- Round 2 changes `:shift` in `show-time/step`, which `tick!` calls: phase targets only, as before.
