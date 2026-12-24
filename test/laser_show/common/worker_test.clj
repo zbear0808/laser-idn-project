@@ -1,8 +1,7 @@
 (ns laser-show.common.worker-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.common.worker :as worker])
-  (:import [java.lang Thread$State]
-           [java.util.concurrent CountDownLatch ExecutorService Executors TimeUnit]))
+  (:import [java.util.concurrent CountDownLatch ExecutorService Executors TimeUnit]))
 
 (def ^:private ^:dynamic *worker-dedupe-binding* :root)
 
@@ -114,64 +113,6 @@
       (worker/stop! executor 50 #(swap! warned inc)))
     (is (= 1 @warned))
     (is (true? (deref interrupted 5000 false)))))
-
-(defn- worker-interrupt-on-thread
-  [before f]
-  (let [p (promise)
-        t (Thread. ^Runnable
-                   (fn []
-                     (before (Thread/currentThread))
-                     (let [r (try {:value (f)} (catch Throwable e {:thrown e}))]
-                       (deliver p (assoc r :interrupted? (Thread/interrupted))))))]
-    (.start t)
-    {:thread t :result p}))
-
-(defn- worker-interrupt-blocked-task!
-  []
-  (let [!runtime (atom worker/idle)
-        started (CountDownLatch. 1)
-        interrupted (promise)]
-    (worker/execute! !runtime (worker-dedupe-executor "worker-test")
-                     (fn [_ _]
-                       (.countDown started)
-                       (try (.await (CountDownLatch. 1))
-                            (catch InterruptedException _ (deliver interrupted true)))))
-    (is (.await started 5 TimeUnit/SECONDS))
-    {:executor (:executor (worker/close! !runtime)) :interrupted interrupted}))
-
-(defn- worker-timed-waiting?
-  [^Thread t timeout-ms]
-  (let [deadline (+ (System/currentTimeMillis) (long timeout-ms))]
-    (loop []
-      (cond
-        (= Thread$State/TIMED_WAITING (.getState t)) true
-        (< (System/currentTimeMillis) deadline) (do (Thread/sleep 1) (recur))
-        :else false))))
-
-(deftest stop-on-an-interrupted-thread-stops-and-keeps-the-interrupt-test
-  (doseq [[what before?] [["interrupted before stop!" true]
-                          ["interrupted while stop! waits" false]]]
-    (testing what
-      (let [{:keys [^ExecutorService executor interrupted]} (worker-interrupt-blocked-task!)
-            warned (atom 0)
-            waiting (CountDownLatch. 1)
-            {:keys [^Thread thread result]}
-            (worker-interrupt-on-thread
-             (fn [^Thread t] (when before? (.interrupt t)))
-             (fn []
-               (.countDown waiting)
-               (worker/stop! executor 10000 #(swap! warned inc))))]
-        (when-not before?
-          (is (.await waiting 5 TimeUnit/SECONDS))
-          (is (worker-timed-waiting? thread 5000) "stop! is in its await")
-          (.interrupt thread))
-        (let [r (deref result 5000 ::timed-out)]
-          (is (not= ::timed-out r) "stop! stops waiting at the interrupt")
-          (is (nil? (:thrown r)) "and doesn't throw")
-          (is (true? (:interrupted? r)) "the interrupt flag is set again when it returns"))
-        (is (.isShutdown executor))
-        (is (true? (deref interrupted 5000 false)) "the running task is interrupted")
-        (is (zero? @warned) "an interrupt isn't a timeout: no warning")))))
 
 (deftest daemon-thread-test
   (let [ran (promise)

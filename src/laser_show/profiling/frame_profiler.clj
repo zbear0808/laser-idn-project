@@ -50,7 +50,6 @@
           (cond
             (nil? sample) (recur (dec i) acc)
             (>= (long (time-of sample)) from-ns) (recur (dec i) (conj acc sample))
-            (empty? acc) (recur (dec i) acc)
             :else (vec acc)))))))
 
 (defonce ^:private tick-ring

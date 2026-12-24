@@ -77,16 +77,10 @@
 
 (defn stop!
   "Shuts executor down (nil: nothing), giving its tasks timeout-ms, then
-   (on-timeout) and an interrupt. An interrupt of the caller ends the wait at
-   once (no on-timeout), the flag set again; never throws."
+   (on-timeout) and an interrupt."
   [^ExecutorService executor timeout-ms on-timeout]
   (when executor
     (.shutdown executor)
-    (when-not (try
-                (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
-                (catch InterruptedException _
-                  (.shutdownNow executor)
-                  (.interrupt (Thread/currentThread))
-                  true))
+    (when-not (.awaitTermination executor timeout-ms TimeUnit/MILLISECONDS)
       (on-timeout)
       (.shutdownNow executor))))
