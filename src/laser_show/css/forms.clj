@@ -50,6 +50,8 @@
         ".text-input.compact"
         {:-fx-font-size 11 :-fx-padding ["2px" "5px"]}
 
+        ".dense .hint"
+        {:-fx-font-size 10}
         ".dense .text-input"
         {:-fx-font-size 11 :-fx-padding ["2px" "4px"]}
 

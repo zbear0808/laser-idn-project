@@ -22,6 +22,10 @@
         :-fx-text-fill blue
         :-fx-cursor "hand"
         :-fx-mark-color "transparent"}
+       ".target-chip:hover"
+       {:-fx-background-color (str blue "66")}
+       ".target-chip:pressed"
+       {:-fx-background-color (str blue "66")}
        ".menu-button.target-chip > .label"
        {:-fx-text-fill "inherit"}
        ".menu-button.target-chip > .arrow-button"

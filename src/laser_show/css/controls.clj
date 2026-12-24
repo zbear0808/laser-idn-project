@@ -28,7 +28,8 @@
           filled (fn [variant bg hover]
                    (merge (each buttons variant {:-fx-background-color bg :-fx-text-fill text-primary})
                           (each buttons (str variant ":hover") (fill hover))
-                          (each buttons (str variant ":pressed") (fill bg))))
+                          (each buttons (str variant ":pressed") (fill bg))
+                          (each buttons (str variant ":hover:pressed") (fill bg))))
           on {:-fx-background-color on-bg
               :-fx-text-fill on-text}]
       (merge
@@ -41,11 +42,12 @@
               :-fx-cursor "hand"})
        (each buttons ":hover" (fill bg-hover))
        (each buttons ":pressed" (fill bg-active))
+       (each buttons ":hover:pressed" (fill bg-active))
        (each buttons ":disabled" {:-fx-cursor "default"})
        (each buttons ":focus-visible"
              {:-fx-border-color focus-ring
               :-fx-border-radius 2
-              :-fx-border-insets 0})
+              :-fx-border-insets -1})
 
        (filled ".primary" primary-bg primary-hover)
        (filled ".danger" danger-bg danger-hover)

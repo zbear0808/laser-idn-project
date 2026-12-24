@@ -287,7 +287,7 @@
         chip (fn [text tip]
                {:fx/type :label :id (str "shows-status-" show-id) :text text
                 :min-width Region/USE_PREF_SIZE
-                :style-class ["label" "chip" "running"]
+                :style-class ["label" "chip" "mono" "running"]
                 :tooltip {:fx/type :tooltip :text tip}})]
     (cond
       (fx/sub-ctx context input-subs/learn-for-target (learn-target show-id))

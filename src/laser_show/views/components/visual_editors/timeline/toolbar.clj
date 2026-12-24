@@ -138,7 +138,7 @@
   (let [{:keys [state text tooltip]} (fx/sub-ctx context timeline-subs/timecode-chip)]
     {:fx/type :label
      :id "timeline-mtc-chip"
-     :style-class ["label" "chip" (name state)]
+     :style-class ["label" "chip" "mono" (name state)]
      :text text
      :tooltip {:fx/type :tooltip :text tooltip}}))
 

@@ -10,7 +10,7 @@
     (let [{:keys [bg-primary bg-surface bg-panel bg-raised bg-interactive bg-hover
                   text-primary text-secondary text-muted
                   accent-info accent-success accent-warning
-                  selection-bg border-default border-raised]} theme/semantic-colors
+                  selection-bg border-default border-raised focus-ring]} theme/semantic-colors
           {:keys [on-bg on-bg-hover]} theme/computed-colors]
       
       {
@@ -37,6 +37,8 @@
         :-fx-border-color ["transparent" "transparent" "transparent" selection-bg]}
        ".row.selected:hover"
        {:-fx-background-color on-bg-hover}
+       ".row.selected:focus-visible"
+       {:-fx-border-color ["transparent" "transparent" "transparent" focus-ring]}
        ".row.plain"
        {:-fx-background-color "transparent"}
        ".row.plain:hover"
@@ -58,6 +60,8 @@
         :-fx-padding ["1px" "8px"]
         :-fx-text-fill text-secondary
         :-fx-font-size 11}
+       ".chip.mono"
+       {:-fx-font-family theme/mono-family}
        ".chip.running"
        {:-fx-background-color accent-success
         :-fx-text-fill text-primary}

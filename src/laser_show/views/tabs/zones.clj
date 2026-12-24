@@ -46,7 +46,7 @@
   {:fx/type :label
    :text text
    :style-class ["section-title"]
-  :padding {:top 6 :left 4}})
+   :padding {:top 6 :left 4}})
 
 (defn- zone-groups-panel
   [{:keys [fx/context]}]

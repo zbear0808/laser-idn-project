@@ -61,7 +61,7 @@
     {:fx/type :label
      :id "shows-mtc-chip"
      :min-width :use-pref-size
-     :style-class ["label" "chip" (name state)]
+     :style-class ["label" "chip" "mono" (name state)]
      :text text
      :tooltip {:fx/type :tooltip :text tooltip}}))
 

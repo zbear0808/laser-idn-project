@@ -8,12 +8,19 @@
             [clojure.test :refer [deftest is]]
             [laser-show.css.components :as components]
             [laser-show.css.controls :as controls]
+            [laser-show.css.cue-chain-editor :as chain-editor]
             [laser-show.css.forms :as forms]
+            [laser-show.css.grid-cells :as grid-cells]
             [laser-show.css.layout :as layout]
             [laser-show.css.list :as list]
+            [laser-show.css.rekordbox-import :as rekordbox]
             [laser-show.css.shows :as shows]
+            [laser-show.css.theme :as theme]
             [laser-show.css.timeline :as timeline]
+            [laser-show.css.title-bar :as title-bar]
+            [laser-show.css.typography :as typography]
             [laser-show.css.vibes :as vibes]
+            [laser-show.css.visual-editors :as visual-editors]
             [laser-show.css.zones :as zones]))
 
 (def ^:private baseline-file "test-resources/inline-style-baseline.edn")
@@ -57,7 +64,7 @@
 
 (defn- lost-class
   [{control :fx/type :keys [style-class]}]
-  (when-let [own (own-class control)]
+  (when-let [own (own-class (if (= 'commit-field/commit-field control) :text-field control))]
     (let [named (strings style-class)]
       (when (and (seq named) (not (some #{'style-class} (tree-seq coll? seq style-class))) (not (named own)) (not-any? replaced-on-purpose named))
         (str control " has " (pr-str style-class) ", without \"" own "\"")))))
@@ -86,7 +93,9 @@
           style))
 
 (deftest no-rule-has-an-empty-value-test
-  (doseq [style [components/components controls/controls forms/forms layout/layout list/list
-                 shows/shows timeline/timeline vibes/vibes zones/zones]]
+  (doseq [style [chain-editor/cue-chain-editor components/components controls/controls forms/forms
+                 grid-cells/grid-cells layout/layout list/list rekordbox/rekordbox-import shows/shows
+                 theme/theme timeline/timeline title-bar/menu-theme typography/typography vibes/vibes
+                 visual-editors/visual-editors zones/zones]]
     (is (= [] (vec (empty-values [] (dissoc style ::css/url))))))
   (is (= [[".a" :-fx-text-fill]] (vec (empty-values [] {".a" {:-fx-text-fill nil}})))))

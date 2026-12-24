@@ -43,7 +43,7 @@
 
        ".label-error"
        {:-fx-text-fill accent-danger
-        :-fx-font-size 10}
+        :-fx-font-size 11}
 
        ".label-bold"
        {:-fx-text-fill text-primary

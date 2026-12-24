@@ -4,8 +4,6 @@
  "components/group_matrix.clj" 2
  "components/list.clj" 2
  "components/modulator_param_control.clj" 1
- "components/osc_settings.clj" 1
- "components/parameter_controls.clj" 1
  "components/preview.clj" 2
  "components/rig_file_status.clj" 1
  "components/rig_strip.clj" 4

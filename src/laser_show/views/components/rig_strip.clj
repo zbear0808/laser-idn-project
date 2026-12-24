@@ -143,14 +143,13 @@
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
-     :children (into [(cond-> {:fx/type :label
+     :children (into [{:fx/type :label
                                :id (str "rig-check-row-" key-text)
                                :text text
                                :wrap-text true
                                :max-width 640
                                :min-height :use-pref-size
-                               :style-class (cond-> ["text-small"] (not= :warning level) (conj "label-secondary"))}
-                        (= :warning level) (assoc :style (str "-fx-text-fill: " (css/orange) ";")))]
+                               :style-class ["label" (if (= :warning level) "label-warning" "label-secondary")]}]
                      (map-indexed (fn [i {:keys [label event]}]
                                     {:fx/type :button
                                      :id (str "rig-check-fix-" key-text "-" i)

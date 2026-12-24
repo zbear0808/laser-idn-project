@@ -645,7 +645,7 @@
                               {:fx/type :button
                                :id "projector-remove-button"
                                :text "Remove..."
-                               :style-class ["button" "danger" "container-primary"]
+                               :style-class ["button" "danger"]
                                :tooltip {:fx/type :tooltip
                                          :text "Remove this projector and its calibration"}
                                :on-action {:event/type :projectors/request-remove

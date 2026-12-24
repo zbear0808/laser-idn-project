@@ -1,6 +1,5 @@
 (ns laser-show.css.layout
-  "Layout styles: the toolbar (its OUTPUT OFF and LOW FPS chips), status indicators,
-   panels, a rig card's load meter and badges."
+  "Layout styles: the toolbar, status indicators, a rig card's load meter and badges."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

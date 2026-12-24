@@ -6,7 +6,6 @@
             [clojure.string :as str]
             [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
-            [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.subs :as subs]
@@ -56,7 +55,7 @@
                                                    (str/join ", " (map #(str (:name %) " (" (:host %) ")") matched-by-ip)))))
                (when (seq unreadable)
                  (assoc (text-line "rig-setup-unreadable" (unreadable-text unreadable file))
-                        :style (str "-fx-text-fill: " (css/orange) ";")))
+                        :style-class ["label" "text-warning"]))
                {:fx/type :h-box
                 :alignment :center-right
                 :spacing 8

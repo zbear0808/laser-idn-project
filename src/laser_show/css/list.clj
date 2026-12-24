@@ -1,7 +1,7 @@
 (ns laser-show.css.list
   "Hierarchical list styles: the sidebar, group headers by depth and state, items by
-   state, the toolbar buttons and the indent classes. A state is a compound selector
-   (.chain-item.chain-item-selected), for its specificity; a depth is one class
+   state and the indent classes, over components' .row. A state is a compound selector
+   (.chain-item.chain-item-disabled), for its specificity; a depth is one class
    (.group-depth-0), so every state outranks it."
   (:refer-clojure :exclude [list])
   (:require [cljfx.css :as css]
