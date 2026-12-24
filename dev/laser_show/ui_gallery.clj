@@ -149,6 +149,11 @@
     {:file "tab-shows-empty" :shot :main :tab :shows :about "The Shows library with no shows"}
     {:file "tab-effects" :shot :main :tab :effects :about "The effects grid, the starter chain in D1"}
     {:file "tab-projectors-empty" :shot :main :tab :projectors :about "The rig with no projectors"}
+    {:file "tab-projectors-empty-scanned" :shot :main :tab :projectors
+     :setup #(events/write-state! assoc-in [:rig-ui :last-scan]
+                                  {:at-ms 0 :timeout-ms 3000 :found 0 :new 0 :os :macos
+                                   :networks [{:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"]}]})
+     :about "The rig with no projectors after a scan that found none"}
     {:file "tab-zones" :shot :main :tab :zones :about "The starter zone groups, no lasers"}
     {:file "tab-settings" :shot :main :tab :settings :about "Link, CDJ, MIDI, OSC, keyboard, gamepad and add-ons"}
     {:file "tab-projectors" :shot :main :tab :projectors :from :populated :setup #(select-laser! "Laser A")

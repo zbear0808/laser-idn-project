@@ -7,7 +7,7 @@
   "Layout and container styles for the application."
   (css/register ::layout
     (let [{:keys [bg-primary bg-subtle
-                  text-primary text-muted border-subtle border-default
+                  text-primary text-secondary text-muted border-subtle border-default
                   accent-info accent-success accent-danger accent-warning]} theme/semantic-colors]
       
       {".toolbar"
@@ -49,6 +49,10 @@
        
        ".load-meter.load-meter-over"
        {:-fx-background-color accent-danger}
+
+       ".rig-empty-line"
+       {:-fx-text-fill text-secondary
+        :-fx-font-size 13}
 
        ".rig-badge"
        {:-fx-font-size 10
