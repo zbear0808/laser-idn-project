@@ -385,17 +385,17 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | `:tags` | a set of tags such as `:graphics` and `:crowd-scanning` |
 | `:status` | runtime connection status, never saved |
 
-**An IDN `:host` is one unit's.** Every unit that takes a packet sent to a broadcast or multicast address would draw this laser's picture, whatever its own zone says, so the app refuses the limited broadcast, a directed broadcast (the last address of a network this computer is on, or its old form, the first) and multicast (`idn/host.clj`). Loopback, unicast addresses and names work.
+**An IDN `:host` may be a broadcast or multicast address.** Every unit that takes its packets then draws this laser's picture, whatever that unit's own zone says, so the app warns and never blocks. It knows the limited broadcast, multicast, and a directed broadcast: the last address of a network this computer is on, or its old form, the first (`idn/host.clj`). A /31 or a /32 has none.
 
-| When | What is checked |
+| Where | What it says |
 |---|---|
-| typed, on its card or in Add Manual | an address as written, against the newest interface list a scan or an address check read. A refused one isn't stored: a notice says why, or in Add Manual a line under the host. A name isn't looked up |
-| at the driver's `:open`, and at the look-up after a failed send when it gives another address, or when the OS refused the send (the same address at most every `RECHECK_MS` = 1000 ms) | the address the host resolves to, against the interfaces read then. A refused one gets no stream packet: the laser's status is an error, and the open is tried again every `REOPEN_MS` |
-| every packet | the OS: the socket has `SO_BROADCAST` off, so a send to a broadcast address of a network joined since, or of an interface list that couldn't be read, fails ("Permission denied") |
+| the card's check line | "10.0.0.255 is a broadcast address", after an address check, which also looks a name up; after the fps while it streams |
+| Add Manual, under the host | the warning, for an address as written; Add stays on |
+| Check rig | a row for each such laser that is on; a name counts once its address check has looked it up |
 
-A rig file, a show's rig copy, a paste or a scan keeps the host as it came, and `:open` refuses it. The broadcast address of a network this computer isn't on can't be told from a unit's. Another driver's `:host` field isn't checked.
+A directed broadcast is known from the newest interface list a scan or an address check read. The broadcast address of a network this computer isn't on can't be told from a unit's. Another driver's `:host` field gets no warning.
 
-On a /31 link both addresses are units', and the app accepts them, but macOS counts them as broadcast addresses and refuses to send to them while `SO_BROADCAST` is off: the card says "Not allowed". Use a /30 there.
+The driver looks the host up at `:open` and after a failed send. Its socket has `SO_BROADCAST` on. macOS doesn't fragment a packet to a broadcast address, so one larger than the network's MTU (about 1,470 bytes of data on Ethernet, near 200 points at 8-bit colour) fails there, and the card says "Frame too big". It does fragment one to a multicast or a unit's own address. A multicast packet stays on the local network (Java's default TTL, 1).
 
 ---
 

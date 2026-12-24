@@ -156,15 +156,15 @@
 
 (defn add-manual-form
   "The Add Projector form as typed: {:driver :descriptor :fields :inputs
-   :config :errors :host-error :can-add? :default-name}, :errors driver/coerce-config's,
-   :host-error why IDN's host is refused; Add needs a host and no error."
+   :config :errors :host-warning :can-add? :default-name}, :errors driver/coerce-config's,
+   :host-warning about an IDN host more than one unit takes; Add needs a host and no error."
   [context]
   (let [{:keys [driver-config host] :as data} (fx/sub-ctx context subs/dialog-data :add-projector-manual)
         id (rig/driver-id data)]
     (if (= :idn id)
-      (let [refused (idn-host/typed-refusal host (fx/sub-val context ex/known-interfaces))]
-        (cond-> {:driver :idn :can-add? (and (not refused) (not (str/blank? (str host))))}
-          refused (assoc :host-error (words/refused-host-text refused))))
+      (let [shared (idn-host/typed-shared host (fx/sub-val context ex/known-interfaces))]
+        (cond-> {:driver :idn :can-add? (not (str/blank? (str host)))}
+          shared (assoc :host-warning (words/shared-host-text shared))))
       (let [descriptor (fx/sub-ctx context driver-descriptor id)
             fields (:fields descriptor [])
             inputs (or driver-config {})
@@ -368,7 +368,9 @@
   {:projectors (fx/sub-val context :projectors)
    :rig (fx/sub-val context :rig)
    :projector-ui {:calibrating-projector-id (fx/sub-val context get-in [:projector-ui :calibrating-projector-id])}
-   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])}
+   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])
+            :last-scan (fx/sub-val context get-in [:rig-ui :last-scan])
+            :reach (fx/sub-val context get-in [:rig-ui :reach])}
    :backend {:streaming {:running? (fx/sub-val context get-in [:backend :streaming :running?])}}})
 
 (defn rig-problems
