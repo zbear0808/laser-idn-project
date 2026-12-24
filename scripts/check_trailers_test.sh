@@ -68,6 +68,81 @@ done
 change test/laser_show/backend/dark_latch_test.clj "The kill latch"
 last "dark_latch_test.clj isn't one" 0 0
 
+ENGINE=src/laser_show/backend/multi_engine.clj
+PATTERN=src/laser_show/animation/test_pattern.clj
+mkdir -p "$(dirname "$ENGINE")" "$(dirname "$PATTERN")"
+cat > $ENGINE <<'CLJ'
+(ns laser-show.backend.multi-engine)
+
+(def ^:private routing-log-counter
+  (atom 0))
+
+(defn- run-chain
+  [frame items]
+  (try
+    (apply-chain frame items)
+    (catch Throwable e
+      (report! e)
+      chain-failed)))
+
+(defn- calibrate
+  [frame items]
+  (let [out (run-chain frame items)]
+    out))
+
+(defn- apply-projector-effects
+  [frame items]
+  (let [out (calibrate frame items)]
+    (if (identical? chain-failed out)
+      []
+      out)))
+
+(defn- test-pattern-frame
+  [content zone]
+  (join
+   [(test-pattern/hold-to-ceiling content)
+    (outline zone)]))
+
+(defn- create-projector-frame-provider
+  [id]
+  (constantly id))
+CLJ
+cat > $PATTERN <<'CLJ'
+(ns laser-show.animation.test-pattern)
+
+(defn- above-ceiling-at?
+  [a i]
+  (let [v (aget a i)]
+    (> v 0.5)))
+
+(defn hold-to-ceiling
+  [f]
+  (let [held (copy f)]
+    (lower! held)
+    held))
+
+(defn- outline!
+  [b]
+  (add b))
+CLJ
+git add -A; git commit -qm "The engine and the test pattern"
+rewrite() { # file, sed script, what, warnings
+  sed "$2" "$1" > "$SB/edited"
+  if cmp -s "$1" "$SB/edited"; then echo "FAIL $3: the edit changed nothing"; FAILS=$((FAILS+1)); return; fi
+  cp "$SB/edited" "$1" && git commit -qam "$3"
+  last "$3" 0 "$4"
+  git reset -q --hard HEAD^
+}
+rewrite $ENGINE 's/(test-pattern\/hold-to-ceiling content)/content/' "the hold taken out of the test pattern" 1
+rewrite $ENGINE 's/^      \[\]$/      frame/' "a failed chain sent uncalibrated" 1
+rewrite $ENGINE 's/^      chain-failed)))/      frame)))/' "a throw that gives the uncalibrated frame" 1
+rewrite $ENGINE 's/(outline zone)/nil/' "another line of the test pattern's frame" 1
+rewrite $PATTERN '/(lower! held)/d' "the hold lowering nothing" 1
+rewrite $PATTERN 's/(> v 0.5)/(> v 0.9)/' "the hold's ceiling raised" 1
+rewrite $ENGINE 's/(atom 0)/(atom 1)/' "a counter in the engine isn't the stage" 0
+rewrite $ENGINE 's/(constantly id)/(fn [] id)/' "nor is the frame provider" 0
+rewrite $PATTERN 's/(add b)/(add! b)/' "nor the outline's drawing" 0
+
 lane() { # name: a branch with an oracle and a safety change, neither with a trailer
   git switch -q -c "$1" && change $ORACLE "Oracle on $1" && change $STAGE "Stage on $1" && git switch -q master
 }

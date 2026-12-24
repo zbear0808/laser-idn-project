@@ -5,7 +5,7 @@ CONSTANTS MaxTicks, MaxFrames, MaxEdits
 
 Readables == {"nil", "default", "limit", "blocked"}
 Zones == Readables \cup {"unknownKey", "malformed"}
-Kinds == {"none", "known", "unknown", "throws", "unknownOff"}
+Kinds == {"none", "known", "unknown", "throws", "unknownOff", "lifts", "unreadable", "breaks"}
 Chains == {<<a, b>> : a \in Kinds, b \in {"none", "known"}}
 Draws == {"idle", "show", "chase", "showBad", "chaseBad", "pattern", "patternDark", "patternBadBrightness"}
 
@@ -16,7 +16,7 @@ Published(d) ==
 Slots == {1, 2}
 
 ShowContent == {"c", "b", "o", "n"}
-PatternContent == {"c", "b", "o"}
+PatternContent == {"c", "b", "o", "n"}
 SafetyLayer == {"e"}
 
 Allowed(z) ==
@@ -38,17 +38,26 @@ Items(c) == {s \in Slots : c[s] # "none"}
 UnknownOn(c) == \E s \in Slots : c[s] = "unknown"
 ThrowsOn(c) == \E s \in Slots : c[s] = "throws"
 KnownOn(c) == \E s \in Slots : c[s] = "known"
+LiftsOn(c) == \E s \in Slots : c[s] = "lifts"
+UnreadableOn(c) == \E s \in Slots : c[s] = "unreadable"
+FailsOn(c) == UnreadableOn(c) \/ \E s \in Slots : c[s] = "breaks"
 
 Id(k) == IF k = "unknownOff" THEN "unknown" ELSE k
 Key(s, k) == <<"effect", s, Id(k)>>
 
 Calibrate(lit, c) ==
     IF Items(c) = {} THEN lit
-    ELSE IF UnknownOn(c) THEN {}
+    ELSE IF UnknownOn(c) \/ FailsOn(c) THEN {}
     ELSE IF KnownOn(c) /\ "c" \in lit THEN (lit \ {"c"}) \cup {"o"}
     ELSE lit
 
+Lifted(lit, c) ==
+    IF LiftsOn(c) THEN Calibrate(lit, c) ELSE {}
+
+HeldToCeiling(hot) == hot \cap {"n"}
+
 ChainErrors(errors, c) ==
+    IF FailsOn(c) THEN errors \cup {<<"projEffects">>} ELSE
     LET e1 == errors \cup {Key(s, c[s]) : s \in {t \in Slots : c[t] = "unknown"}}
         e2 == IF UnknownOn(c) THEN e1
               ELSE IF ThrowsOn(c)
@@ -64,18 +73,21 @@ Clip(lit, z) ==
     IF z \in {"nil", "default"} THEN lit ELSE lit \cap Area(z)
 
 ConfigErrors(z, c) ==
-    (IF Parses(z) THEN {} ELSE {<<"safety">>}) \cup (IF UnknownOn(c) THEN {<<"projEffects">>} ELSE {})
+    (IF Parses(z) THEN {} ELSE {<<"safety">>}) \cup (IF UnknownOn(c) \/ UnreadableOn(c) THEN {<<"projEffects">>} ELSE {})
 
 Status(errors, z, c) ==
     IF (errors \cup ConfigErrors(z, c)) \cap {<<"safety">>, <<"projEffects">>} # {} THEN "error" ELSE "ok"
 
 NoSnap == [zone |-> "nil", chain |-> <<"none", "none">>, draw |-> "none"]
-NoFrame0 == [lit |-> {}, trail |-> <<>>, snap |-> NoSnap, cause |-> "none", from |-> NoSnap]
+NoFrame0 == [lit |-> {}, hot |-> {}, trail |-> <<>>, snap |-> NoSnap, cause |-> "none", from |-> NoSnap]
+
+Drawn(s) == s.draw \in {"show", "showBad", "pattern", "patternBadBrightness"}
 
 Cause(s) ==
-    /\ s # NoSnap
+    /\ Drawn(s)
     /\ \/ ~Readable(s.zone)
        \/ UnknownOn(s.chain)
+       \/ FailsOn(s.chain)
        \/ s.draw \in {"patternBadBrightness", "showBad"}
 
 VARIABLES zone, chain, draw, edits, latest, ticks, pc, snap, frame, wire, errors, sent
@@ -136,7 +148,7 @@ ReadLatest ==
     /\ UNCHANGED AppState
     /\ UNCHANGED <<latest, ticks>>
 
-Made(lit, trail, cause) == [lit |-> lit, trail |-> trail, snap |-> snap, cause |-> cause, from |-> snap]
+Made(lit, hot, trail, cause) == [lit |-> lit, hot |-> hot, trail |-> trail, snap |-> snap, cause |-> cause, from |-> snap]
 
 Computed(f, e) ==
     /\ frame' = f
@@ -151,41 +163,42 @@ Undrawn == {<<"safety">>, <<"projEffects">>, <<"calibration">>}
 NoFrame ==
     /\ pc = "projector-frame"
     /\ snap.draw \in {"none", "idle"}
-    /\ Computed(Made({}, <<>>, "none"), errors \ Undrawn)
+    /\ Computed(Made({}, {}, <<>>, "none"), errors \ Undrawn)
 
 ComposedNothing ==
     /\ pc = "projector-frame"
     /\ snap.draw = "showNothing"
-    /\ Computed([Made({}, <<>>, wire.cause) EXCEPT !.from = wire.from], errors)
+    /\ Computed([Made({}, {}, <<>>, wire.cause) EXCEPT !.from = wire.from], errors)
 
 PatternDark ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
     /\ snap.draw = "patternDark"
-    /\ Computed(Made({}, <<>>, "none"), errors \ Undrawn)
+    /\ Computed(Made({}, {}, <<>>, "none"), errors \ Undrawn)
 
 ZoneUnreadable ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
     /\ snap.draw \in {"show", "showBad", "pattern", "patternBadBrightness"}
     /\ ~Parses(snap.zone)
-    /\ Computed(Made({}, <<"guard-dark">>, "zone"), errors \cup {<<"safety">>})
+    /\ Computed(Made({}, {}, <<"guard-dark">>, "zone"), errors \cup {<<"safety">>})
 
 PatternThrows ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
     /\ snap.draw = "patternBadBrightness"
     /\ Parses(snap.zone)
-    /\ Computed(Made({}, <<"guard-dark">>, "brightness"), errors \cup {<<"safety">>})
+    /\ Computed(Made({}, {}, <<"guard-dark">>, "brightness"), errors \cup {<<"safety">>})
 
-CauseOf(c) == IF UnknownOn(c) THEN "unknown" ELSE "none"
+CauseOf(c) == IF UnknownOn(c) THEN "unknown" ELSE IF FailsOn(c) THEN "chain" ELSE "none"
 
 ShowThroughSafety ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
-    /\ snap.draw = "show"
+    /\ snap.draw = "show" \/ (snap.draw = "showBad" /\ FailsOn(snap.chain))
     /\ Parses(snap.zone)
     /\ Computed(Made(Clip(Calibrate(ShowContent, snap.chain), snap.zone),
+                     Clip(Calibrate(ShowContent, snap.chain), snap.zone),
                      <<"calibrate", "fill", "safety">>, CauseOf(snap.chain)),
                 ChainErrors(errors, snap.chain) \ {<<"safety">>})
 
@@ -193,8 +206,9 @@ ShowSafetyThrows ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
     /\ snap.draw = "showBad"
+    /\ ~FailsOn(snap.chain)
     /\ Parses(snap.zone)
-    /\ Computed(Made({}, <<"calibrate", "guard-dark">>, "safety"),
+    /\ Computed(Made({}, {}, <<"calibrate", "guard-dark">>, "safety"),
                 ChainErrors(errors, snap.chain) \cup {<<"safety">>})
 
 PatternThroughSafety ==
@@ -202,14 +216,15 @@ PatternThroughSafety ==
     /\ snap # NoSnap
     /\ snap.draw = "pattern"
     /\ Parses(snap.zone)
-    /\ Computed(Made(IF UnknownOn(snap.chain) THEN {}
+    /\ Computed(Made(IF UnknownOn(snap.chain) \/ FailsOn(snap.chain) THEN {}
                      ELSE Clip(Calibrate(PatternContent, snap.chain) \cup SafetyLayer, snap.zone),
-                     <<"calibrate", "safety-layer", "fill", "safety">>, CauseOf(snap.chain)),
+                     Clip(HeldToCeiling(Lifted(PatternContent, snap.chain)), snap.zone),
+                     <<"calibrate", "hold", "safety-layer", "fill", "safety">>, CauseOf(snap.chain)),
                 ChainErrors(errors, snap.chain) \ {<<"safety">>})
 
 SendSanitized ==
     /\ pc = "send"
-    /\ wire' = [frame EXCEPT !.lit = frame.lit \ {"n"}, !.trail = Append(frame.trail, "sanitize")]
+    /\ wire' = [frame EXCEPT !.lit = frame.lit \ {"n"}, !.hot = frame.hot \ {"n"}, !.trail = Append(frame.trail, "sanitize")]
     /\ sent' = sent + 1
     /\ pc' = "provider"
     /\ snap' = NoSnap
@@ -245,6 +260,12 @@ ShowDarkWhenCalibrationUnknown ==
     sent > 0 /\ wire.snap.draw = "show" /\ UnknownOn(wire.snap.chain)
         => wire.lit = {}
 
+DarkWhenCalibrationFails ==
+    sent > 0 /\ FailsOn(wire.snap.chain) => wire.lit = {}
+
+PatternWithinCeiling ==
+    sent > 0 /\ wire.snap.draw = "pattern" => wire.hot = {}
+
 SafetyLastThenSanitized ==
     sent > 0 =>
         /\ Len(wire.trail) > 0
@@ -254,7 +275,7 @@ SafetyLastThenSanitized ==
 ErrorWhenForcedDark ==
     Between /\ wire.cause # "none" => Status(errors, zone, chain) = "error"
 
-SettingsCause(z, c) == ~Readable(z) \/ UnknownOn(c)
+SettingsCause(z, c) == ~Readable(z) \/ UnknownOn(c) \/ UnreadableOn(c)
 
 OkOnlyWithoutCause ==
     Between /\ Status(errors, zone, chain) = "ok" => ~SettingsCause(zone, chain) /\ wire.cause = "none"
