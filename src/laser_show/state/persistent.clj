@@ -135,10 +135,9 @@
           (throw (format-error member (conj at :show/info) "is not a map of text")))))))
 
 (defn checked-project-files
-  "files ({filename data}) when they hold a show, else throws ex-info
-   {:member :path}: :cue-chains and :effect-chains {id chain}, each one with
-   items placed once by [:grid :cues] or [:grid :effects] {[col row] id}, no
-   timeline among the cues."
+  "files ({filename data}) when they hold a show, else throws ex-info {:member
+   :path}: :cue-chains (no timeline) and :effect-chains {id chain}, each with
+   items placed once by [:grid :cues] or [:grid :effects] {[col row] id}."
   [files]
   (let [content (:content zip-filenames)]
     (when-not (map? files)
