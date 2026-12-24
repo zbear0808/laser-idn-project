@@ -13,7 +13,7 @@
   (let [{item-id :id :keys [params]} item]
     (cond-> {:fx/type :button
              :text (get item :name "Unknown")
-             :style-class "bank-item-btn"
+             :style-class ["button" "compact" "bank-item-btn"]
              :on-action (cond-> (merge event-template {:item-id item-id})
                           (some? params) (assoc :params params))}
       drag-kind

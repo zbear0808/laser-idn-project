@@ -345,7 +345,7 @@
                              :id "cue-chain-new-show"
                              :text "New Show from Cue"
                              :min-width :use-pref-size
-                             :style-class "button-secondary"
+                             :style-class ["button"]
                              :tooltip {:fx/type :tooltip
                                        :text "Copy this cue into a new timeline show (the cue stays here)"}
                              :on-action (fn [_]

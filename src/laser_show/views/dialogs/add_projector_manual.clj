@@ -42,7 +42,7 @@
      :prompt-text "192.168.1.100"
      :pref-width 180
      :max-width 180
-     :style-class ["text-field"]
+     :style-class ["text-input" "text-field"]
      :on-text-changed {:event/type :ui/update-dialog-data
                        :dialog-id :add-projector-manual
                        :updates {:host :fx/event}}}
@@ -56,7 +56,7 @@
      :prompt-text (str stream/IDN_PORT)
      :pref-width 80
      :max-width 80
-     :style-class ["text-field"]
+     :style-class ["text-input" "text-field"]
      :on-text-changed {:event/type :ui/update-dialog-data
                        :dialog-id :add-projector-manual
                        :updates {:port :fx/event}}}]
@@ -114,7 +114,7 @@
                                  :text name-value
                                  :prompt-text (or default-name "My Projector")
                                  :pref-width 280
-                                 :style-class ["text-field"]
+                                 :style-class ["text-input" "text-field"]
                                  :on-text-changed {:event/type :ui/update-dialog-data
                                                    :dialog-id :add-projector-manual
                                                    :updates {:name :fx/event}}}]
@@ -134,14 +134,14 @@
                  :children [{:fx/type :button
                              :id "add-projector-cancel-button"
                              :text "Cancel"
-                             :style-class ["button-secondary"]
+                             :style-class ["button"]
                              :cancel-button true
                              :on-action {:event/type :ui/close-dialog
                                          :dialog-id :add-projector-manual}}
                             {:fx/type :button
                              :id "add-projector-confirm-button"
                              :text "Add Projector"
-                             :style-class ["button-primary"]
+                             :style-class ["button" "primary"]
                              :disable (not can-add?)
                              :on-action {:event/type :projectors/submit-manual-form}}]}]}))
 

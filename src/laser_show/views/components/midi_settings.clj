@@ -31,7 +31,7 @@
                               :style (str "-fx-text-fill: " (css/text-muted) ";")})
                true (conj {:fx/type :button
                            :text (if (or connected? waiting) "Disconnect" "Connect")
-                           :style-class [(if (or connected? waiting) "button-warning" "button-primary")]
+                           :style-class ["button" (if (or connected? waiting) "warning" "primary")]
                            :on-action {:event/type (if (or connected? waiting)
                                                      :input/midi-disconnect-device
                                                      :input/midi-connect-device)
@@ -90,7 +90,7 @@
                                :h-box/hgrow :always}
                               {:fx/type :button
                                :text "Refresh"
-                               :style-class ["button-secondary"]
+                               :style-class ["button"]
                                :on-action {:event/type :input/midi-refresh-devices}}]}
                   
                   {:fx/type :v-box
@@ -135,11 +135,11 @@
        :children [{:fx/type :region :h-box/hgrow :always}
                   {:fx/type :button
                    :text "Auto-Connect"
-                   :style-class ["button-secondary"]
+                   :style-class ["button"]
                    :on-action {:event/type :input/midi-auto-connect}}
                   {:fx/type :button
                    :id "midi-disconnect-all-button"
                    :text "Disconnect All"
-                   :style-class ["button-secondary"]
+                   :style-class ["button"]
                    :disable (and (empty? (:connected-devices midi-config)) (empty? (:pulled-devices midi-config)))
                    :on-action {:event/type :input/midi-disconnect-all}}]}])))

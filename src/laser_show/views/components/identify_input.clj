@@ -46,7 +46,7 @@
                         [{:fx/type :button
                           :id (str id "-button")
                           :text (if waiting? "Cancel" (str "Identify " source-name " input"))
-                          :style-class [(if waiting? "button-warning" "button-primary")]
+                          :style-class ["button" (if waiting? "warning" "primary")]
                           :disable (and (not waiting?) (not available?))
                           :on-action (if waiting?
                                        {:event/type (if (= :osc source) :input/osc-cancel-learn :input/midi-cancel-learn)

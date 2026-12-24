@@ -36,7 +36,7 @@
                          :id "carabiner-connect-button"
                          :text (if connecting "Connecting…" "Connect Carabiner")
                          :disable (some? connecting)
-                         :style-class ["button-primary"]
+                         :style-class ["button" "primary"]
                          :tooltip {:fx/type :tooltip :text "Connect to the Carabiner daemon (or start the embedded one)"}
                          :on-action {:event/type :timing/carabiner-connect}}]))}
     
@@ -120,7 +120,7 @@
      [{:fx/type :button
        :text (if link-enabled? "Disable Link" "Enable Link")
        :disable (not carabiner-connected?)
-       :style-class [(if link-enabled? "button-warning" "button-primary")]
+       :style-class ["button" (if link-enabled? "warning" "primary")]
        :on-action {:event/type :timing/link-toggle}}]
      [{:fx/type dual-status-row
        :carabiner-connected? carabiner-connected?

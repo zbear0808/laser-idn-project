@@ -446,7 +446,7 @@
            :id id
            :text text
            :graphic (assoc icon :fx/type fa/icon :size 8)
-           :style-class (if (= :list/delete-selected event-type) "chain-toolbar-btn-danger" "chain-toolbar-btn")
+           :style-class (cond-> ["button" "compact"] (= :list/delete-selected event-type) (conj "danger"))
            :tooltip {:fx/type :tooltip :text tip}
            :on-action (list-actions event-type)}
     (some? disable) (assoc :disable disable)))

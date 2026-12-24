@@ -77,7 +77,7 @@
    is the event, or nil to reject it and show :text again, as a refused event does too.
    ⌘Z / ⇧⌘Z are the app's Undo and Redo."
   [{:keys [id text on-commit pref-width disable style-class style prompt-text]
-    :or {style-class ["text-field-dark"]}}]
+    :or {style-class ["text-input" "text-field"]}}]
   (let [commit! (fn [^TextField field]
                   (let [typed (.getText field)
                         step (commit text typed on-commit)]

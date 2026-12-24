@@ -20,25 +20,6 @@
         " > .content" {:-fx-background-color bg-surface :-fx-border-color border-default}
         " .check-box" {:-fx-text-fill text-primary}}
 
-       ".chip"
-       {:-fx-text-fill "white"
-        :-fx-padding ["2px" "6px"]
-        :-fx-background-radius 8
-        :-fx-font-size 10
-        :-fx-cursor "hand"
-        :-fx-opacity 0.6
-        
-        ":hover"
-        {:-fx-opacity 1.0}}
-       
-       ".chip-selected"
-       {:-fx-text-fill "white"
-        :-fx-padding ["2px" "6px"]
-        :-fx-background-radius 8
-        :-fx-font-size 10
-        :-fx-cursor "hand"
-        :-fx-opacity 1.0}
-
        ".list-item"
        {:-fx-background-color interactive
         :-fx-background-radius 4
@@ -70,7 +51,6 @@
         
         " > .viewport"
         {:-fx-background-color bg-surface}}
-
 
        ".scroll-bar"
        {:-fx-background-color "transparent"

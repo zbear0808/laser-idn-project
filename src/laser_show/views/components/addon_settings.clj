@@ -66,12 +66,12 @@
      [{:fx/type :button
        :id "addons-install-button"
        :text "Install add-on…"
-       :style-class ["button-primary"]
+       :style-class ["button" "primary"]
        :on-action {:event/type :addons/pick-install}}
       {:fx/type :button
        :id "addons-open-folder-button"
        :text "Open add-ons folder"
-       :style-class ["button-secondary"]
+       :style-class ["button"]
        :on-action {:event/type :addons/open-folder}}]
      [{:fx/type :v-box
        :spacing 2

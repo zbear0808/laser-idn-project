@@ -14,7 +14,10 @@
    :hover        "#606060"
    :text-muted   "#808080"
    :inset        "#0A0A0A"
+   :panel        "#161616"
    :raised       "#1E1E1E"
+   :panel-line   "#262626"
+   :raised-line  "#2E2E2E"
    :ring         "#C8C8C8"
    :shadow       "#00000099"
    
@@ -32,10 +35,13 @@
   "Colors with semantic meaning - use these in your code.
    Maps meaningful UI concepts to base color values."
   (let [{:keys [bg-base interactive border hover text-muted green blue orange red
-                inset raised ring shadow]} base-colors]
+                inset panel raised panel-line raised-line ring shadow]} base-colors]
     {:bg-primary     bg-base
      :bg-surface     bg-base
      :bg-elevated    bg-base
+     :bg-panel       panel
+     :bg-raised      raised
+     :bg-subtle      raised
      :bg-interactive interactive
      :bg-hover       hover
      :bg-active      border
@@ -46,6 +52,8 @@
      
      :border-subtle  interactive
      :border-default border
+     :border-panel   panel-line
+     :border-raised  raised-line
      
      :accent-success green
      :accent-info    blue
@@ -102,7 +110,7 @@
 (def computed-colors
   "Automatically derived color variants for different UI states.
    Generated using the color utility functions."
-  (let [{:keys [bg-interactive accent-success accent-danger selection-bg text-muted]} semantic-colors
+  (let [{:keys [bg-interactive accent-success accent-warning accent-danger selection-bg text-muted]} semantic-colors
         {:keys [blue interactive border]} base-colors]
     {:bg-interactive-hover  (colors/lighten bg-interactive 0.10)
      :bg-interactive-active (colors/darken bg-interactive 0.10)
@@ -112,6 +120,15 @@
      
      :accent-danger-hover   (colors/darken accent-danger 0.15)
      :accent-danger-active  (colors/darken accent-danger 0.25)
+     
+     :primary-bg            (colors/darken selection-bg 0.30)
+     :primary-hover         (colors/darken selection-bg 0.15)
+     :danger-bg             (colors/darken accent-danger 0.55)
+     :danger-hover          (colors/darken accent-danger 0.40)
+     :warning-bg            (colors/darken accent-warning 0.5)
+     :warning-hover         (colors/darken accent-warning 0.3)
+     :on-bg                 (colors/with-alpha selection-bg 0.2)
+     :on-text               selection-bg
      
      :selection-hover       (colors/lighten selection-bg 0.10)
      :selection-focus       (colors/lighten selection-bg 0.15)
@@ -191,9 +208,6 @@
         :-fx-highlight-text-fill text-primary
         :-fx-prompt-text-fill text-muted}
 
-       ".panel-primary"
-       {:-fx-background-color bg-primary}
-       
        ".text-muted"
        {:-fx-text-fill text-muted}
        
@@ -205,5 +219,4 @@
         :-fx-background "transparent"
         
         " > .viewport"
-        {:-fx-background-color "transparent"}}
-       })))
+        {:-fx-background-color "transparent"}}})))

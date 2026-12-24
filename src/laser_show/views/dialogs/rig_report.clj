@@ -64,13 +64,13 @@
                             :id "rig-setup-not-now"
                             :text "Not now"
                             :cancel-button true
-                            :style-class ["button-secondary"]
+                            :style-class ["button"]
                             :on-action {:event/type :ui/close-dialog :dialog-id :rig-report}}
                            {:fx/type :button
                             :id "rig-setup-button"
                             :text "Set up rig"
                             :default-button true
-                            :style-class ["button-primary"]
+                            :style-class ["button" "primary"]
                             :on-action {:event/type :rig/set-up-from-show}}]}])}))
 
 (defn- report-inputs
@@ -103,7 +103,7 @@
         (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
 
 (defn- button [id text event]
-  {:fx/type :button :id id :text text :min-width :use-pref-size :style-class ["button-secondary"] :on-action event})
+  {:fx/type :button :id id :text text :min-width :use-pref-size :style-class ["button"] :on-action event})
 
 (defn- report-row
   [id mark text buttons]
@@ -146,7 +146,7 @@
                   :id (str "rig-report-pin-to-" l)
                   :text (str "Pin " them " to…")
                   :disable (empty? lasers)
-                  :style-class ["button-secondary"]
+                  :style-class ["menu-button"]
                   :items (mapv (fn [{:keys [id audience?] n :name}]
                                  (cond-> {:fx/type :menu-item
                                           :id (str "rig-report-pin-" l "-to-" (text/id-text id))
@@ -229,7 +229,7 @@
                                          :text "Close"
                                          :cancel-button true
                                          :default-button true
-                                         :style-class ["button-primary"]
+                                         :style-class ["button"]
                                          :on-action {:event/type :ui/close-dialog :dialog-id :rig-report}}))}]}))
 
 (defn rig-report-dialog

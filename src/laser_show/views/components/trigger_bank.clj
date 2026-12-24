@@ -125,7 +125,7 @@
                 {:fx/type :button
                  :id (str "trigger-remove-" (hash trigger-key))
                  :text "Remove"
-                 :style-class "button-danger"
+                 :style-class ["button" "danger"]
                  :on-action {:event/type :input/remove-trigger :trigger-key trigger-key}}]}))
 
 (defn trigger-bank
@@ -169,7 +169,7 @@
           [{:fx/type :button
             :id "trigger-clear-all"
             :text "Clear All Controls"
-            :style-class "button-secondary"
+            :style-class ["button"]
             :on-action {:event/type :input/clear-cell-triggers
                         :target-action current-target}}])}
         {:fx/type :label
@@ -212,12 +212,12 @@
           {:fx/type :button
            :id "trigger-cancel-learn-button"
            :text "Cancel Learning"
-           :style-class "button-danger"
+           :style-class ["button" "danger"]
            :on-action (merge {:event/type :input/cancel-learn} learn)}]}
         {:fx/type :button
          :id "trigger-learn-button"
          :text "Learn Control…"
-         :style-class "button-primary"
+         :style-class ["button" "primary"]
          :on-action {:event/type :input/start-learn
                      :owner :trigger-editor
                      :target-action current-target

@@ -242,7 +242,7 @@
                    :props {:draft-text (fx/sub-ctx context show-subs/show-edit-draft)}
                    :desc {:fx/type :text-field
                           :id "shows-edit-field"
-                          :style-class (cond-> ["text-field" "text-field-dark" "shows-edit-field"]
+                          :style-class (cond-> ["text-input" "text-field" "shows-edit-field"]
                                          invalid? (conj "text-field-invalid"))
                           :min-width 0
                           :max-width Double/MAX_VALUE

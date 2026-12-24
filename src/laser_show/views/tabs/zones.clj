@@ -70,7 +70,7 @@
                             {:fx/type :button
                              :id "zone-groups-add-button"
                              :text "+"
-                             :style-class ["button-primary"]
+                             :style-class ["button" "compact"]
                              :tooltip {:fx/type :tooltip :text "New zone group"}
                              :on-action {:event/type :zone-groups/add}}]}
                 {:fx/type :scroll-pane
@@ -234,7 +234,7 @@
                             :children [{:fx/type :button
                                         :id "zone-group-projectors-link"
                                         :text "Projectors tab"
-                                        :style-class ["button-secondary"]
+                                        :style-class ["button"]
                                         :on-action {:event/type :ui/set-active-tab :tab-id :projectors}}
                                        {:fx/type :label
                                         :text "to change the order or the middle laser."
@@ -329,7 +329,7 @@
                      :children [{:fx/type :button
                                  :id "zone-group-edit-button"
                                  :text "Edit..."
-                                 :style-class ["button-secondary"]
+                                 :style-class ["button"]
                                  :on-action {:event/type :zone-groups/edit
                                              :group-id (:id group)}}
                                 (if crowd?
@@ -341,7 +341,7 @@
                                   {:fx/type :button
                                    :id "zone-group-delete-button"
                                    :text "Delete..."
-                                   :style-class ["button-danger"]
+                                   :style-class ["button" "danger"]
                                    :on-action {:event/type :zone-groups/request-remove
                                                :group-id (:id group)}})]}
                     {:fx/type :label

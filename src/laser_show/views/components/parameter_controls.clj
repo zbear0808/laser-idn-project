@@ -37,7 +37,7 @@
    :id id
    :text text
    :pref-width pref-width
-   :style-class ["text-field" "param-text-field"]
+   :style-class ["text-input" "text-field" "compact"]
    :style style
    :on-commit (fn [typed] (assoc event :text typed))})
 
@@ -290,7 +290,7 @@
                                                         :id (str "reroute-remove-" i)
                                                         :text "×"
                                                         :focus-traversable false
-                                                        :style-class ["button" "reroute-place-remove"]
+                                                        :style-class ["button" "quiet"]
                                                         :tooltip {:fx/type :tooltip :text (str "Stop moving " (text from))}
                                                         :on-action (edit-event {:op :remove :from from})}]
                                                 (not (contains? moves from))
@@ -304,7 +304,7 @@
                                  :text "+ Add"
                                  :disable (nil? free)
                                  :focus-traversable false
-                                 :style-class ["button-secondary"]
+                                 :style-class ["button"]
                                  :tooltip {:fx/type :tooltip :text "A new row: pick the place a picture is drawn into, then where it goes"}
                                  :on-action (edit-event {:op :add :refs candidates})})})))
 
@@ -327,7 +327,7 @@
                                     :id (str "param-" (name param-key) "-text")
                                     :text typed
                                     :pref-width 180
-                                    :style-class ["text-field" "param-text-field"]
+                                    :style-class ["text-input" "text-field" "compact"]
                                     :on-commit (fn [t] (assoc on-change-event :param-key param-key :value t))}]
                             (not= typed drawn)
                             (conj {:fx/type :label

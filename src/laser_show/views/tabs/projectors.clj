@@ -213,7 +213,7 @@
                      :desc {:fx/type :text-field
                             :id "projector-name-field"
                             :pref-width 200
-                            :style-class ["text-field-dark"]}}
+                            :style-class ["text-input" "text-field"]}}
                     (driver-fields/label-cell 2 "Type:")
                     {:fx/type :label
                      :fx/key :type
@@ -310,7 +310,7 @@
                                     :id "projector-audience-exclude-button"
                                     :text "Exclude from All"
                                     :min-width :use-pref-size
-                                    :style-class ["button-secondary"]
+                                    :style-class ["button"]
                                     :on-action {:event/type :projectors/set-exclude-from-all :projector-id id :exclude? true}}]})
                  true
                  (conj {:fx/type applied-value/applied-control
@@ -503,7 +503,7 @@
     {:fx/type :menu-button
      :id "projector-add-effect-menu"
      :text "+ Add Effect"
-     :style "-fx-background-color: #505050; -fx-text-fill: white; -fx-font-size: 10;"
+     :style-class ["menu-button" "compact"]
      :items menu-items}))
 
 (defn- calibration-controls
@@ -543,7 +543,7 @@
                                :id "projector-calibration-button"
                                :text (if calibrating? "Hide test pattern" "Show test pattern")
                                :min-width :use-pref-size
-                               :style-class [(if calibrating? "button-danger" "button-primary")]
+                               :style-class ["button" (if calibrating? "danger" "primary")]
                                :disable (and estop? (not calibrating?))
                                :on-action {:event/type :projectors/toggle-calibration
                                            :projector-id projector-id}}
@@ -552,7 +552,7 @@
                                :text "Identify"
                                :min-width :use-pref-size
                                :disable (or estop? (not streaming?) (not enabled?))
-                               :style-class ["button-secondary"]
+                               :style-class ["button"]
                                :tooltip {:fx/type :tooltip :text "Flash this projector's test pattern for 3 seconds"}
                                :on-action {:event/type :projectors/identify
                                            :projector-id projector-id}}]}]
@@ -648,7 +648,7 @@
                               {:fx/type :button
                                :id "projector-remove-button"
                                :text "Remove..."
-                               :style-class ["button-danger"]
+                               :style-class ["button" "danger"]
                                :tooltip {:fx/type :tooltip
                                          :text "Remove this projector and its calibration"}
                                :on-action {:event/type :projectors/request-remove

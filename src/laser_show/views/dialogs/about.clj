@@ -47,14 +47,14 @@
                :children [{:fx/type :button
                            :id "about-documentation"
                            :text "Documentation"
-                           :style-class ["button-secondary"]
+                           :style-class ["button"]
                            :on-action {:event/type :help/documentation}}
                           {:fx/type :button
                            :id "about-close"
                            :text "Close"
                            :default-button true
                            :cancel-button true
-                           :style-class ["button-primary"]
+                           :style-class ["button"]
                            :on-action {:event/type :ui/close-dialog :dialog-id :about}}]}]})
 
 (defn about-dialog

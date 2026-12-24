@@ -201,7 +201,7 @@
                  (conj {:fx/type :button
                         :id (str "safety-remove-blocked-" removable-index)
                         :text "✕"
-                        :style-class ["button-secondary"]
+                        :style-class ["button"]
                         :tooltip {:fx/type :tooltip :text "Remove this blocked area"}
                         :on-action {:event/type :projectors/remove-blocked-area
                                     :projector-id projector-id
@@ -216,7 +216,7 @@
    :min-width :use-pref-size
    :disable never-set?
    :tooltip {:fx/type :tooltip :text (if never-set? "Set this laser's zone first" text)}
-   :style-class ["button-secondary"]
+   :style-class ["menu-button"]
    :items (u/concatv
                 (for [{other :id other-name :name :as o} others
                       :let [audience? (rig/audience? o)]]
@@ -271,7 +271,7 @@
                               :id "safety-keep-whole-range"
                               :text "Keep the whole range"
                               :min-width :use-pref-size
-                              :style-class ["button-secondary"]
+                              :style-class ["button"]
                               :on-action {:event/type :projectors/accept-whole-range :projector-id projector-id}}]})
                (when-not stored
                  {:fx/type :label :id "safety-unreadable"
@@ -326,7 +326,7 @@
                                      :text "+ Add blocked area"
                                      :min-width :use-pref-size
                                      :disable (or full? (nil? stored))
-                                     :style-class ["button-secondary"]
+                                     :style-class ["button"]
                                      :on-action {:event/type :projectors/add-blocked-area
                                                  :projector-id projector-id}}
                                     (when full?
@@ -337,7 +337,7 @@
                                      :text "Reset"
                                      :min-width :use-pref-size
                                      :disable (nil? projector)
-                                     :style-class ["button-secondary"]
+                                     :style-class ["button"]
                                      :tooltip {:fx/type :tooltip :text "The whole range, nothing blocked"}
                                      :on-action {:event/type :projectors/reset-safety
                                                  :projector-id projector-id}}])}
