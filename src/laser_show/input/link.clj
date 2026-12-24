@@ -308,11 +308,7 @@
         :connected? (boolean
                      (when connected?
                        (cond
-                         (not (worker/current? !runtime generation))
-                         (when (and (worker/closed? !runtime) (not (holds-connection?)))
-                           (bc/disconnect)
-                           (log/info "Carabiner connected after Link was released: disconnected")
-                           false)
+                         (not (worker/current? !runtime generation)) false
 
                          (holds-connection?) true
 

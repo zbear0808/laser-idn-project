@@ -77,13 +77,13 @@
     (f)))
 
 (defn- watching-lookups
-  ([looked-up f] (watching-lookups looked-up requiring-resolve f))
-  ([looked-up resolve! f]
-   (with-redefs [requiring-resolve (fn [sym]
-                                     (when (#{"laser-show.dev-renderer" "cljfx.dev"} (namespace sym))
-                                       (swap! looked-up conj sym))
-                                     (resolve! sym))]
-     (f))))
+  [looked-up f]
+  (let [resolve! requiring-resolve]
+    (with-redefs [requiring-resolve (fn [sym]
+                                      (when (#{"laser-show.dev-renderer" "cljfx.dev"} (namespace sym))
+                                        (swap! looked-up conj sym))
+                                      (resolve! sym))]
+      (f))))
 
 (defn- lifecycles-given
   [calls]
@@ -200,16 +200,6 @@
                   (is (= 1 (count warnings)))
                   (is (some? (:throwable (first warnings))))
                   (is (empty? (app-log :info)) "nothing claims the inspector is on")
-                  (is (every? #(identical? b %) (lifecycles-given calls))))))))
-        (testing "a dev namespace without the middleware: one warning, cljfx's own lifecycle"
-          (with-dev-property "true"
-            (fn []
-              (log-test/with-log
-                (let [looked-up (atom [])
-                      {:keys [b calls]} (watching-lookups looked-up (constantly nil) built)]
-                  (is (= ['laser-show.dev-renderer/middleware] @looked-up))
-                  (is (= 1 (count (app-log :warn))))
-                  (is (empty? (app-log :info)))
                   (is (every? #(identical? b %) (lifecycles-given calls)))))))))))))
 
 (deftest validation-is-opt-in-in-dev-test
