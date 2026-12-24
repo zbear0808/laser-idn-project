@@ -45,8 +45,9 @@
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 
 (def bad-values
-  "What a sweep puts in a saved number's place."
-  [##NaN ##Inf "7" nil])
+  "What a sweep puts in a saved number's place: what isn't a finite number, and counts no
+   control allows."
+  [##NaN ##Inf "7" nil 10000000 1000000000])
 
 (defn- timeline [extra]
   (model/normalize-timeline-cue
@@ -118,6 +119,8 @@
                (tg/with-cue [6 7] {:items [(cue-chains/create-preset-instance
                                                                :abstraction {:params {:b1-m-amp 0.25 :b1-blank :falling :b2-x-mode :multiplier
                                                                                       :b2-x-ofs 0.01 :rot-x-speed 30.0 :use-z? true :mirror-x? true}})]})
+               (tg/with-cue [7 5] {:items [(cue-chains/create-preset-instance :star)
+                                           (cue-chains/create-preset-instance :beam-fan)]})
                (tg/with-fx [5 5]
                          {:active? true :items [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000002" :effect-id :set-color
                                                  :enabled? true :params {:red 1.0 :green 0.0 :blue 0.0}

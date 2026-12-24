@@ -14,6 +14,23 @@
 
 (def ^:const TWO-PI (* 2 Math/PI))
 
+(def ^:const max-points
+  "The most points but the leading dark one a shape draws, whatever its counts
+   say: a saved count can be any number. Far more than the controls allow."
+  4096)
+
+(def ^:const max-spikes
+  "The most spikes a star has."
+  12)
+
+(def ^:const max-repeats-per-beam
+  "The most a fan's beam is repeated."
+  10)
+
+(defn- at-most
+  ^long [n ^long limit]
+  (long (Math/min (double n) (double limit))))
+
 (defn- lerp
   ^double [^double a ^double b ^double t]
   (+ a (* (- b a) t)))
@@ -27,7 +44,7 @@
   [{:keys [num-points radius red green blue]}]
   (let [r (colour red) g (colour green) b (colour blue)
         radius' (double radius)
-        num-pts (long num-points)
+        num-pts (at-most num-points max-points)
         num-segments (double (dec num-pts))
         bld (frame/builder (inc num-pts))]
     (.addClamped bld (+ 0.0 radius') 0.0 0.0 0.0 0.0)
@@ -43,7 +60,7 @@
         r (colour red) g (colour green) b (colour blue)
         x1' (double x1) y1' (double y1)
         x2' (double x2) y2' (double y2)
-        num-pts (long num-points)
+        num-pts (at-most num-points max-points)
         num-segments (double (dec num-pts))
         bld (frame/builder (inc num-pts))]
     (.addClamped bld x1' y1' 0.0 0.0 0.0)
@@ -55,7 +72,7 @@
 (defn- corners-frame
   [corners num-points red green blue]
   (let [corners (vec corners)
-        num-pts (long num-points)
+        num-pts (at-most num-points (quot max-points (dec (count corners))))
         num-segments (double (dec num-pts))
         r (colour red) g (colour green) b (colour blue)
         [first-x first-y] (first corners)
@@ -98,7 +115,7 @@
         start-radius' (double start-radius)
         end-radius' (double end-radius)
         turns' (double turns)
-        num-pts (long num-points)
+        num-pts (at-most num-points max-points)
         num-segments (double (dec num-pts))
         bld (frame/builder (inc num-pts))]
     (.addClamped bld (+ 0.0 start-radius') 0.0 0.0 0.0 0.0)
@@ -114,7 +131,7 @@
   [{:keys [num-points spikes outer-radius inner-radius red green blue]}]
   (let [outer-radius' (double outer-radius)
         inner-radius' (double inner-radius)
-        spikes' (long spikes)
+        spikes' (at-most spikes max-spikes)
         half-step (/ Math/PI (double spikes'))
         vertex-count (* 2 spikes')]
     (corners-frame (mapv (fn [i]
@@ -140,7 +157,7 @@
   (let [r (colour red) g (colour green) b (colour blue)
         amplitude' (double amplitude)
         frequency' (double frequency)
-        num-pts (max 2 (long num-points))
+        num-pts (max 2 (at-most num-points max-points))
         divisor (double (dec num-pts))
         bld (frame/builder (inc num-pts))]
     (.addClamped bld -0.5 0.0 0.0 0.0 0.0)
@@ -157,8 +174,8 @@
         x-min -0.99
         x-max 0.99
         y 0.0
-        num-pts (long num-points)
-        visible-count (* 2 (long repeats-per-beam))
+        visible-count (* 2 (max 0 (at-most repeats-per-beam max-repeats-per-beam)))
+        num-pts (at-most num-points (quot max-points (* 2 (+ 2 visible-count))))
         forward-positions (if (= num-pts 1)
                             [0.0]
                             (->> (range num-pts)
@@ -166,7 +183,7 @@
         backward-positions (when (> num-pts 2)
                              (rseq (subvec forward-positions 1 (dec num-pts))))
         all-positions (into forward-positions backward-positions)
-        bld (frame/builder (* (count all-positions) (+ 2 (max 0 visible-count))))]
+        bld (frame/builder (* (count all-positions) (+ 2 visible-count)))]
     (doseq [x all-positions]
       (let [x (double x)]
         (.addClamped bld x y 0.0 0.0 0.0)
