@@ -16,7 +16,7 @@ Published(d) ==
 Slots == {1, 2}
 
 ShowContent == {"c", "b", "o", "n"}
-PatternContent == {"c", "b", "o"}
+PatternContent == {"c", "b", "o", "n"}
 SafetyLayer == {"e"}
 
 Allowed(z) ==
@@ -54,7 +54,7 @@ Calibrate(lit, c) ==
 Lifted(lit, c) ==
     IF LiftsOn(c) THEN Calibrate(lit, c) ELSE {}
 
-HeldToCeiling(hot) == {}
+HeldToCeiling(hot) == hot \cap {"n"}
 
 ChainErrors(errors, c) ==
     IF FailsOn(c) THEN errors \cup {<<"projEffects">>} ELSE
@@ -81,8 +81,10 @@ Status(errors, z, c) ==
 NoSnap == [zone |-> "nil", chain |-> <<"none", "none">>, draw |-> "none"]
 NoFrame0 == [lit |-> {}, hot |-> {}, trail |-> <<>>, snap |-> NoSnap, cause |-> "none", from |-> NoSnap]
 
+Drawn(s) == s.draw \in {"show", "showBad", "pattern", "patternBadBrightness"}
+
 Cause(s) ==
-    /\ s # NoSnap
+    /\ Drawn(s)
     /\ \/ ~Readable(s.zone)
        \/ UnknownOn(s.chain)
        \/ FailsOn(s.chain)
@@ -193,7 +195,7 @@ CauseOf(c) == IF UnknownOn(c) THEN "unknown" ELSE IF FailsOn(c) THEN "chain" ELS
 ShowThroughSafety ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
-    /\ snap.draw = "show"
+    /\ snap.draw = "show" \/ (snap.draw = "showBad" /\ FailsOn(snap.chain))
     /\ Parses(snap.zone)
     /\ Computed(Made(Clip(Calibrate(ShowContent, snap.chain), snap.zone),
                      Clip(Calibrate(ShowContent, snap.chain), snap.zone),
@@ -204,6 +206,7 @@ ShowSafetyThrows ==
     /\ pc = "projector-frame"
     /\ snap # NoSnap
     /\ snap.draw = "showBad"
+    /\ ~FailsOn(snap.chain)
     /\ Parses(snap.zone)
     /\ Computed(Made({}, {}, <<"calibrate", "guard-dark">>, "safety"),
                 ChainErrors(errors, snap.chain) \cup {<<"safety">>})
