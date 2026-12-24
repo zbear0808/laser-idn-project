@@ -1,8 +1,9 @@
 (ns laser-show.backend.test-pattern-ceiling-test
   "What calibration may do to a laser's light: random chains over the test
    pattern, which stays at or under max-brightness and is else sent as the
-   chain drew it, and a show's frames as their chain drew them. CEILING_FUZZ_SEED=<seed> for one seed, CEILING_FUZZ_SEEDS=<n> for 1 to
-   n. A safety test: when it fails, fix the code or stop and report."
+   chain drew it, and a show's frames as their chain drew them.
+   CEILING_FUZZ_SEED=<seed> for one seed, CEILING_FUZZ_SEEDS=<n> for 1 to n. A
+   safety test: when it fails, fix the code or stop and report."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -26,6 +27,8 @@
 (def ^:private ceiling-seeds (walk/seeds "CEILING_FUZZ" [20261223 7 4242]))
 
 (def ^:private ^:const ceiling-trials 60)
+
+(def ^:private ^:const tried-per-seed 8)
 
 (def ^:private raw-colours
   [1e9 ##Inf ##-Inf ##NaN -0.5 -0.0 0.0 1e-7 0.5 (Math/nextUp 0.5) (Math/nextDown 0.5) 0.999 1.0 3.0])
@@ -183,7 +186,7 @@
            (vswap! held inc)
            (when (not= (points/frame-bits drawn) (points/frame-bits (sent (pattern-snapshot zone items brightness))))
              {:problem "other bits than the chain's"})))))
-    (is (< 20 @held) "chains that stay under the ceiling were tried")))
+    (is (< (* tried-per-seed (count ceiling-seeds)) @held) "chains that stay under the ceiling were tried")))
 
 (deftest a-show-is-sent-as-its-chain-drew-it-test
   (let [show (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.1 1.0 0.6 0.3] [0.0 0.5 0.45 1.0 0.9]])
@@ -196,7 +199,7 @@
          (when (not= (points/frame-bits (frame-rules/sanitize-frame (safety/apply-safety zone drawn)))
                      (points/frame-bits (sent (show-snapshot show zone items))))
            {:problem "other bits than the chain's"}))))
-    (is (< 20 @bright) "shows above the pattern's ceiling were tried")))
+    (is (< (* tried-per-seed (count ceiling-seeds)) @bright) "shows above the pattern's ceiling were tried")))
 
 (deftest a-chain-that-gives-no-points-leaves-the-outline-test
   (doseq [effect-id [:test-no-points :test-nil-frame]
@@ -230,7 +233,7 @@
            lit-from-dark {:problem "a dark point lit"}
            (not= (points/frame-bits (mapv held-point (frame/->vectors drawn))) (points/frame-bits out))
            {:problem "not each channel the chain drew, held to the ceiling, where it was"}))))
-    (is (< 20 @lifted) "chains that lift the pattern past the ceiling were tried")))
+    (is (< (* tried-per-seed (count ceiling-seeds)) @lifted) "chains that lift the pattern past the ceiling were tried")))
 
 (defn- brightest
   [f]
