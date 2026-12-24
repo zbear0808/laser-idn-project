@@ -658,16 +658,11 @@
 (def ^:private learn-starts
   #{:input/start-learn :input/midi-start-learn :input/osc-start-learn :vibe/learn-all :input/learn-captured})
 
-(defn new-learn-id
-  "A new learn attempt's id: a random UUID (tests stand in for it)."
-  []
-  (random-uuid))
-
 (defn- with-fresh-learn-id
   [handler]
   (fn [event]
     (handler (cond-> event
-               (contains? learn-starts (:event/type event)) (assoc :fresh-learn-id (new-learn-id))))))
+               (contains? learn-starts (:event/type event)) (assoc :fresh-learn-id (random-uuid))))))
 
 (def inner-pipeline
   "handlers/handle-event under E-STOP's guard (timing/wrap-dark), inside the show lock,
