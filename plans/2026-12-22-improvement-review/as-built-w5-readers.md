@@ -18,7 +18,7 @@ Each fix's red run is in its commit body.
 
 ## What changed for a user
 
-- **MIDI:** the saved list only grows on a Connect and only shrinks on a Disconnect. The cost: an input that was sold or renamed stays saved, so each start says it wasn't found until Disconnect All. Its row isn't shown unless it was pulled out this session.
+- **MIDI:** the saved list only grows on a Connect and only shrinks on a Disconnect. A saved input that is absent has a row that says so and forgets it (Round 2).
 - **rekordbox:** a folder inside itself is listed once; a number past a long's range is missing; a bar of more than 64 beats reads as 4.
 - **Vibes:** a bad tap or lock time reads as 150 ms or 600 ms.
 
@@ -42,3 +42,20 @@ Each fix's red run is in its commit body.
 - Focused unit namespaces for each item, and the UI namespaces `settings`, `shows-tab`, `rekordbox-import`, `midi-clock-settings`, `app-lifecycle` and `addons-settings`: green.
 - `probe-test` with `:dev`, `sweep_walks_test.sh`, kondo on all three runs, the reflection check, `comments-test`, `docs-test`: green.
 - **Not run:** the workflow files on GitHub (they parse as YAML), the full suites, the 200-seed sweeps.
+
+## Round 2 · The review's fixes (`review-wave5-rest.md`, `review-wave5-safety-fail.md`)
+
+| Commit | What |
+|---|---|
+| `f27b9707` | Saved MIDI inputs: exact names, a row that forgets an absent one |
+| `3d21d148` | Nits 3, 4, 5, 7 and 8, and the stubs' indentation outside the safety tests |
+| `76f121a3` | The failing stubs of the three safety tests are checked for their own reason; their indentation |
+
+- **The part-of-a-name match is gone everywhere,** not only at start. Nothing in the app sent a typed or partial name: each Connect sends a listed one. Two tests pinned it, and they changed with it.
+- **The row reads "Not found or in use: tried again at each start",** because the start doesn't say which of the two it was until a Refresh lists the inputs. Once listed, the row offers Connect.
+- **Left:** a saved input that is listed but won't open has only Connect on its row, so Disconnect All is the one way to forget it.
+- **Also fixed:** an input that connected at start had no row until the first Refresh. It has one now.
+- **Safety tests:** every assertion that was there is still there. With all the stubs put back to four arguments, ten tests fail, the six the review found green among them.
+- **Nit 6** (two `start!` calls at once) wasn't asked for and is as it was.
+
+**Checks:** the namespaces touched, `trigger-walk-test`, `show-time-test`, the whole `settings-test` UI namespace, kondo on `src test scripts`, the reflection check, `comments-test`, `docs-test`: green.
