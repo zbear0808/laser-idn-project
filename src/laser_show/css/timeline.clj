@@ -196,7 +196,7 @@
         :-fx-border-color border-raised
         :-fx-min-width 320 :-fx-pref-width 320 :-fx-max-width 320
         :-fx-padding 6
-        :-fx-spacing 6}
+        :-fx-spacing 4}
        ".tl-device-off"
        {:-fx-opacity 0.55}
        ".tl-device:drop-before"

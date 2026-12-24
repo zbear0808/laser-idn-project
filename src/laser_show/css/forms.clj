@@ -50,6 +50,9 @@
         ".text-input.compact"
         {:-fx-font-size 11 :-fx-padding ["2px" "5px"]}
 
+        ".dense .text-input"
+        {:-fx-font-size 11 :-fx-padding ["2px" "5px"]}
+
         ".spinner"
         (merge (framed border-field bg-field)
                {" > .text-field" {:-fx-background-color "transparent"}

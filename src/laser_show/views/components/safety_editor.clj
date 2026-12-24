@@ -172,7 +172,6 @@
    :id id
    :text (fmt value)
    :pref-width 56
-   :style-class ["text-input" "text-field" "compact"]
    :disable disable
    :on-commit (fn [typed]
                 (when-let [v (parse-coord typed)]

@@ -86,6 +86,10 @@
        ".chip.outline.used"
        {:-fx-border-style "segments(3, 3)"}
 
+       ".scroll-pane-panel"
+       {:-fx-background-color bg-panel
+        :-fx-background bg-panel}
+
        ".scroll-pane-dark"
        {:-fx-background-color bg-surface
         :-fx-background bg-surface
