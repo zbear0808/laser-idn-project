@@ -8,7 +8,15 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]
-            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]))
+            [laser-show.views.components.target-control :as target-control]
+            [laser-show.views.components.visual-editors.timeline.header :as header]
+            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
+            [laser-show.views.harness :as harness])
+  (:import [javafx.scene Node]
+           [javafx.scene.control ScrollBar Slider]
+           [javafx.scene.input PickResult ScrollEvent ScrollEvent$HorizontalTextScrollUnits
+            ScrollEvent$VerticalTextScrollUnits]
+           [javafx.scene.layout Region]))
 
 (def ^:private show-id #uuid "6f1c0000-0000-4000-8000-000000000003")
 
@@ -54,6 +62,49 @@
         (is (= "120.0 BPM" (:text (desc/by-id tree "timeline-tempo"))))
         (is (contains? (desc/style-classes tree "timeline-tempo") "tl-readout-approx"))
         (is (= "≈00:00:00:00" (:text (desc/by-id tree "timeline-readout-tc"))))))))
+
+(defn- wheel!
+  [^Node node dx dy zoom?]
+  (.handle (.getOnScroll node)
+           (ScrollEvent. ScrollEvent/SCROLL 10.0 10.0 10.0 10.0 false (boolean zoom?) false false false false
+                         (double dx) (double dy) (double dx) (double dy)
+                         ScrollEvent$HorizontalTextScrollUnits/NONE 0.0 ScrollEvent$VerticalTextScrollUnits/NONE 0.0
+                         0 (PickResult. node 10.0 10.0))))
+
+(deftest a-wheel-tick-runs-only-what-moves-test
+  (let [cue (reduce model/apply-op (model/convert-to-timeline {:items []} {}) (repeat 12 {:op :add-track}))
+        state (assoc-in (desc/starter-state) (shows/show-path show-id) cue)
+        ctx (desc/context state)
+        root (volatile! nil)
+        on-lanes (fn [f] (fn [s] (f (harness/node-by-id @root "timeline-lanes")) s))
+        steps (harness/each-render
+               state harness/lru-512
+               {:fx/type timeline-editor/timeline-editor :show-id show-id :cue cue
+                :timeline-ui (fx/sub-ctx ctx timeline-subs/timeline-ui show-id)
+                :timeline-prefs (fx/sub-ctx ctx timeline-subs/timeline-prefs)}
+               [(on-lanes (fn [^Region lanes] (.resize lanes 600.0 200.0)))
+                (on-lanes #(wheel! % -100.0 0.0 false))
+                (on-lanes #(wheel! % -100.0 0.0 false))
+                (on-lanes #(wheel! % 0.0 -50.0 false))
+                (on-lanes #(wheel! % 0.0 40.0 true))]
+               (fn [step]
+                 (vreset! root (:root step))
+                 {:toolbar (count (harness/ran-of step toolbar/toolbar))
+                  :header (count (harness/ran-of step header/header-column))
+                  :rows (count (harness/ran-of step @#'header/header-rows))
+                  :chips (count (harness/ran-of step target-control/target-chip))
+                  :top (.getTranslateY (.getParent ^Node (harness/node-by-id (:root step) "timeline-track-header-0")))
+                  :left (.getValue ^ScrollBar (harness/node-by-id (:root step) "timeline-hscroll"))
+                  :zoom (.getValue ^Slider (harness/node-by-id (:root step) "timeline-zoom-slider"))}))
+        [_ sized _ along down zoomed] steps
+        bodies #(select-keys % [:toolbar :header :rows :chips])]
+    (is (< (:left sized) (:left along)) "the lanes scroll")
+    (is (= {:toolbar 0 :header 0 :rows 0 :chips 0} (bodies along)) "along: neither the toolbar nor the header")
+    (is (= -50.0 (:top down)))
+    (is (= {:toolbar 0 :header 1 :rows 0 :chips 0} (bodies down)) "down: the header's column moves, no row runs")
+    (is (< (:zoom down) (:zoom zoomed)))
+    (is (= {:toolbar 1 :header 0 :rows 0 :chips 0} (bodies zoomed))
+        "a zoom: the toolbar's slider")))
 
 (deftest toolbar-buttons-send-their-events-test
   (let [cue (model/normalize-timeline-cue {:editor-type :timeline :items []})
