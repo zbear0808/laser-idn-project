@@ -467,7 +467,7 @@
 
 (defn- list-sidebar
   [{:keys [fx/context items labels menus show-enable-toggle?
-           header-label empty-text allow-groups? component-id
+           header-label header-action empty-text allow-groups? component-id
            compact? scrollable?]}]
   (let [ui-state (fx/sub-ctx context subs/list-ui-state component-id)
         selection-count (count (:selected-ids ui-state))
@@ -505,6 +505,7 @@
      (if compact?
        [items-content]
        [{:fx/type :h-box
+         :spacing 8
          :alignment :center-left
          :children (filterv some?
                             [{:fx/type :label
@@ -514,7 +515,8 @@
                              (when (pos? selection-count)
                                {:fx/type :label
                                 :text (str selection-count " selected")
-                                :style-class "chain-selection-count"})])}
+                                :style-class "chain-selection-count"})
+                             header-action])}
         {:fx/type :label
          :text (str (shortcuts/shortcut-text "Click") " multi-select • Drag to reorder • "
                     (shortcuts/shortcut-text :g) " group")
@@ -590,7 +592,7 @@
            get-context-menu get-group-context-menu
            item-id-key item-registry-fn
            on-change-event on-change-params items-path
-           header-label empty-text allow-groups? fallback-label
+           header-label header-action empty-text allow-groups? fallback-label
            compact? scrollable? show-enable-toggle?]
     :or {header-label "LIST"
          empty-text "No items"
@@ -612,7 +614,7 @@
                                     [component-id]))))
           :user-data {::address (u/->map component-id items-path on-change-event on-change-params)}
           :children [(u/->map&
-                      items header-label empty-text allow-groups? component-id
+                      items header-label header-action empty-text allow-groups? component-id
                       compact? scrollable? show-enable-toggle?
                       :fx/type list-sidebar
                       :v-box/vgrow :always

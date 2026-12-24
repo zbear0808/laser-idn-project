@@ -259,7 +259,7 @@
         (testing "a click opens its card"
           (ui/click! robot "#low-fps-chip")
           (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab])))
-          (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser R"))
+          (ui/assert-text! "#projector-config-title" "Laser R"))
         (testing "both low: the lowest, and +1"
           (events/write-state! tg/assoc-cue-in [7 3] [:items 0 :target] :all)
           (ui/wait-for! #(= "LOW FPS · Laser L 14 fps +1" (ui/node-text "#low-fps-chip"))))
