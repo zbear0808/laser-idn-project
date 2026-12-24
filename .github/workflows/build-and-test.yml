@@ -83,6 +83,12 @@ jobs:
       if: ${{ !cancelled() }}
       run: clojure -M:kondo --lint dev --parallel --fail-level warning
 
+    # The skills' scripts, a run of its own too: plorer's helpers are in user.
+    # commit-trailers.yml runs it as well, on the pushes this one ignores.
+    - name: Lint .agents/ (clj-kondo)
+      if: ${{ !cancelled() }}
+      run: clojure -M:kondo --lint .agents/skills --parallel --fail-level warning
+
     # scripts/callgraph.clj's own test, on test-resources/callgraph-fixture.
     - name: callgraph test
       if: ${{ !cancelled() }}

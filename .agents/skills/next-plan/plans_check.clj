@@ -1,6 +1,9 @@
-(require '[clojure.java.io :as io]
-         '[clojure.java.shell :as shell]
-         '[clojure.string :as str])
+(ns plans-check
+  "Prints one row per plan doc under plans/: its status word, age, branches and
+   what it depends on. Run as a script, from the repo's root."
+  (:require [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [clojure.string :as str]))
 
 (def status-words
   "The states of next-plan's step 2 (SKILL.md), which the planning guide's

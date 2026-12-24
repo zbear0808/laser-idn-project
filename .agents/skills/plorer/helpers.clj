@@ -1,14 +1,14 @@
-(require '[clojure.java.io :as io]
-         '[clojure.string :as str]
-         '[cljfx.plorer :as p]
-         '[laser-show.state.core])
-
-(import '[com.sun.javafx.tk TKSceneListener]
-        '[java.lang.reflect Constructor]
-        '[javafx.application Platform]
-        '[javafx.scene Node Scene]
-        '[javafx.scene.control Tooltip]
-        '[javafx.stage PopupWindow Window])
+(ns user
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
+            [cljfx.plorer :as p]
+            [laser-show.state.core])
+  (:import [com.sun.javafx.tk TKSceneListener]
+           [java.lang.reflect Constructor]
+           [javafx.application Platform]
+           [javafx.scene Node Scene]
+           [javafx.scene.control Tooltip]
+           [javafx.stage PopupWindow Window]))
 
 (def shortcut
   "The shortcut modifier key: :meta (Command) on macOS, :control elsewhere."
