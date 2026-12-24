@@ -17,3 +17,58 @@ An IDN laser is sent to one unit's own address. `10.0.0.176/24` is this computer
 - **Refused, typed:** the old host stays (Add Manual adds nothing), and a notice says why.
 - **Refused, at open:** no packet goes out, the laser's status is an error with a sentence, and the open is tried again every `REOPEN_MS`.
 - **Rig files, a show's rig copy, a paste and a scan** keep the host as it came. The open refuses it.
+
+## Commits
+
+| Commit | What |
+|---|---|
+| `fe5a470c` | this contract, and the pin of the hosts that stay allowed |
+| `93501b6c` | the driver's refusal, the status words, the address check's line, the docs |
+| `83a50108` | the refusal where a host is typed |
+
+## How it works
+
+- **`idn/host.clj`** (new, pure) holds the rule. It reads an address and the interfaces as data. A directed broadcast needs an interface that is up and a prefix of 1 to 30, or the interface's own broadcast address.
+- **The driver** looks the host up at `:open`, checks that address and sends to that same address, so nothing can change between the check and the send. A refusal throws `{:reopen? true}`, so the engine reopens once a second.
+- **After an error** the driver looks the host up again. A different address is always checked; the same one once `RECHECK_MS` (1 s) has passed, so an unplugged laser doesn't list the interfaces on every frame.
+- **`SO_BROADCAST` is off** on the stream's socket. This is what covers a network joined after the check and a list that couldn't be read. *Ran* on macOS: with it off, `255.255.255.255` and `10.0.0.255` gave `BindException: Permission denied`, and `127.0.0.1` went out. Linux and Windows are *unverified*: a step is in H1 of `plans/2026-11-25-manual-checks.md`.
+- **The close pair** goes to the address the last frame was sent to. A name that moves from a unit to a broadcast address still closes the unit.
+- **The words** knew "Permission denied" only as a `SocketException`. The JDK reports it as a `BindException`, so the card showed the raw text; both are worded now.
+
+## Considered and ruled out
+
+- **Refusing in `projector-config` or `output-runtime/wanted`:** neither knows the resolved address, so the driver would need the check anyway. One place decides.
+- **Removing or changing the host when a rig file or a paste comes in:** it would edit the user's document, and a broadcast address there may be a unit's on the show's network.
+- **Reading the interfaces while handling the typed edit:** handlers are pure. They use the newest list in app state. A stale list can refuse an address that has since become a unit's; Scan reads a new one.
+- **Any `x.x.x.255`:** on a /16 that is a unit's address. Only this computer's networks are certain.
+- **Another network's broadcast address, through a router:** can't be told from a unit's. Routers drop these by default (RFC 2644). It stays allowed.
+- **`0.0.0.0`:** it reaches this computer only, so it isn't refused.
+- **The address check still asks a refused host** (one Hello scan request and no stream packet, as Scan sends). Its line now says it is a broadcast address.
+- **Turning such a laser on** isn't refused: it goes dark and says why.
+- **LSPS and add-on `:host` fields** aren't checked. D10 is about IDN hosts, and an add-on may broadcast on purpose.
+- **`events/safety_guard.clj`** didn't need a change, and no file of the safety stage is touched. The frames aren't touched either, so there is no contact sheet.
+- **A TLA+ model:** none was made. The check and the send are on one thread and use one address object. The models we have don't cover `idn/driver.clj`. The integrator decides whether AGENTS.md's rule asks for one here.
+
+## Deviations
+
+- **A name that isn't found** now fails `:open`, so it is retried every second instead of on every frame. The status and its words are the same.
+- **`output/driver.clj` isn't changed:** its `:host` coercion serves the other drivers only. IDN's host edits go through the handler.
+- **Files outside the list:** two new ones (`idn/host.clj`, `output/networks.clj`), a test in `output_lifecycle_test.clj`, one in `rig_strip_test.clj`, and the H1 step.
+- **The interface reader exists twice** until `w3-hosts-one-interface-reader.patch` (beside this file) is applied. `output/discovery.clj` has the original, but it requires `output/driver.clj`, which requires the IDN driver, so the driver can't use it. The patch deletes that copy and points its callers at `output/networks.clj`. It touches `events/core.clj` and `output/discovery.clj`, which aren't this lane's.
+
+## Checks
+
+- **Red first:** `idn.driver-test` 16 failures in 5 tests, with only the `resolve-host` seam in; `status.words-test` 6; `projector-handlers-test` 36. `host_test.clj`, the lifecycle test, the UI test, the no-close-pair test and the once-a-second test were written with or after the code and have no red run.
+- **A regression caught on the way:** looking up at `:open` first made a session that never sent a frame send a close pair, which failed two lifecycle tests. `a-session-that-sent-no-frame-sends-no-close-pair-test` holds it now.
+- **Unit, focused:** the 14 namespaces of the drivers, the engine, the lifecycle, the handlers, the words, `docs`, `comments` and `or-defaults`: 312 tests, 2,389 assertions, green. The output runtime walk at its default seeds and `events.core`: 56 tests, green.
+- **UI, headless:** `rig-strip-test` and `setup-dialogs-test`: 44 tests, green.
+- **kondo** on `src test` and the **reflection check**: clean.
+- **Allocation scorecard,** before and after, the same: `projector-frame` 8,554 bytes, `-blocked` 52,450, `-pin` 52,066, `-limit` 51,042, `encode` 130. It doesn't cover the driver's `send-frame!`, which gained one `reset!` of an address it already holds.
+- **The patch,** applied: kondo clean, `output.discovery`, `events.core`, `idn.driver`, `docs` and `comments` (93 tests) and `discovery-drivers-test` green. Then reverted.
+- **Not run:** the full suites, `OUTPUT_WALK_SEEDS=200`, timing.
+
+## Left
+
+- Apply the patch.
+- Add Manual shows the refusal in the main window's status bar, behind its own dialog. A line in the dialog needs `subs/projectors.clj` (`add-manual-form`) and `views/dialogs/add_projector_manual.clj`.
+- The Stream-on notice of a refused host still says "didn't answer … check its cable" (`stream-on-notice`); its card says the real reason.
