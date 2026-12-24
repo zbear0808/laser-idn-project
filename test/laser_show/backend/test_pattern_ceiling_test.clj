@@ -232,12 +232,21 @@
            {:problem "not each channel the chain drew, held to the ceiling, where it was"}))))
     (is (< 20 @lifted) "chains that lift the pattern past the ceiling were tried")))
 
+(defn- brightest
+  [f]
+  (reduce max 0.0 (mapcat #(subvec % 2 5) (frame/->vectors f))))
+
 (deftest a-lifted-pattern-is-held-to-half-power-test
   (doseq [zone ceiling-zones
           brightness [0.3 0.5 1.0]
-          :let [out (sent (pattern-snapshot zone [lifting-curves] brightness))]]
+          :let [calibrating (pattern-snapshot zone [lifting-curves] brightness)
+                identified (update calibrating :engine-inputs assoc :calibrating nil :identify {:p 10000} :wall-ms 7000)]]
     (testing (str "brightness " brightness " in " (pr-str zone))
-      (is (= 0.5 (reduce max 0.0 (mapcat #(subvec % 2 5) (frame/->vectors out))))))))
+      (is (= 0.5 (brightest (sent calibrating))))
+      (is (= 0.5 (brightest (sent identified))) "Identify's flash too")
+      (is (= 0.5 (brightest (frame-rules/sanitize-frame
+                             (me/projector-frame :p calibrating {:point-budget 2000 :max-points 5000 :present-at-ns 99}))))
+          "and each repeat a buffered driver asks for"))))
 
 (deftest a-colour-that-is-no-finite-number-lights-nothing-test
   (doseq [v [##Inf ##-Inf ##NaN]
