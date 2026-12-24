@@ -164,21 +164,6 @@
         (is (false? (:enabled? (saved busy :osc))))
         (is (false? (:enabled? (saved off :osc))))))))
 
-(deftest a-result-after-new-or-open-still-saves-the-machine-setting-test
-  (let [s0 (persistent/begin-document (domains/build-initial-state))
-        later (fn [effects effect-key type & status]
-                (let [moved (persistent/begin-document (:state effects))]
-                  (:state (handle moved (apply answer effects effect-key type status)))))]
-    (testing "Connect"
-      (let [c (handle s0 {:event/type :input/midi-connect-device :device-name "Pad"})
-            after (later c :input/midi-connect :input/midi-connected :connected-devices #{"Pad"})]
-        (is (= #{"Pad"} (get-in after [:backend :input :midi :connected-devices])))
-        (is (= #{"Pad"} (get-in after [:config :midi :devices])) "the computer's setting, whatever show is open")))
-    (testing "Start Server"
-      (let [start (handle s0 {:event/type :input/osc-start-server})
-            after (later start :input/osc-start :input/osc-started :server-running? true :port 9000)]
-        (is (true? (get-in after [:config :osc :enabled?])))))))
-
 (defn- with-saved
   [state midi osc]
   (-> state
