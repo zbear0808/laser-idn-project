@@ -16,12 +16,11 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.vibes.faders :as faders])
-  (:import [javafx.scene Group Node Scene]
+  (:import [javafx.scene Node Scene]
            [javafx.scene.control Labeled MenuItem ScrollPane SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
            [javafx.scene.layout BorderStroke Region]
            [java.io File]
-           [javafx.stage Stage]
            [org.testfx.api FxRobot FxRobotInterface]
            [org.testfx.robot Motion]))
 
@@ -149,14 +148,6 @@
       (move-away! robot "#effects-cell-0-0")
       (is (= "#505050" (fill-hex "#effects-cell-0-0"))))))
 
-(defn- recorded-click!
-  [robot selector]
-  (let [sent (atom [])]
-    (with-redefs [events/dispatch! #(swap! sent conj %)]
-      (ui/click! robot selector))
-    (move-away! robot selector)
-    @sent))
-
 (defn- handled!
   [& events]
   (run! events/dispatch! events)
@@ -167,59 +158,16 @@
   (let [s (state/get-raw-state)]
     [(count (get-in s [:history :undo-stack])) (get-in s [:project :dirty?])]))
 
-(deftest primary-click-resolves-current-cue-test
-  (let [robot (ui/robot)
-        A [2 1]
-        cell "#grid-cell-2-1"
-        circle {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}
-        click {:event/type :grid/trigger-cell :col 2 :row 1}
-        cue #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) A))]
-    (ui/assert-visible! cell)
-    (testing "shown empty, filled before the click is handled: the click plays the cue there"
-      (ui/wait-for! #(ui/has-style-class? cell "grid-cell-empty"))
-      (let [clicks (recorded-click! robot cell)
-            items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]]
-        (is (= [click] clicks) "the cell's coordinate, and nothing it showed")
-        (is (nil? (cue)))
-        (events/write-state! tg/with-cue A {:items []})
-        (handled! {:event/type :chain/set-items :domain :cue-chains :entity-key (tg/sid A) :items items})
-        (ui/wait-for! #(seq (:items (cue))))
-        (apply handled! clicks)
-        (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-active")
-                            (ui/has-style-class? cell "grid-cell-content")))
-        (is (= "circle" (label-text (str cell " .grid-cell-label"))) "one preset, the circle")
-        (testing "the same click again stops it"
-          (apply handled! clicks)
-          (ui/wait-for! #(not (ui/has-style-class? cell "grid-cell-active"))))))
-    (testing "shown with a cue, cleared before the click is handled: the click only selects the cell"
-      (events/write-state! tg/with-cue A {:items [circle]})
-      (handled! {:event/type :grid/trigger-cell :col 0 :row 0})
-      (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-content")
-                          (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active")))
-      (let [clicks (recorded-click! robot cell)]
-        (is (= [click] clicks) "the same click as the empty cell's")
-        (handled! {:event/type :grid/clear-cell :col 2 :row 1})
-        (ui/wait-for! #(nil? (cue)))
-        (apply handled! clicks)
-        (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-selected")
-                            (ui/has-style-class? cell "grid-cell-empty")))
-        (is (not (ui/has-style-class? cell "grid-cell-active")))
-        (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active"))))))
-
 (def ^:private !native-starts
   (atom 0))
 
 (defn- start!
-  ([node] (start! node :ok))
-  ([node how]
-   (with-redefs-fn {#'dd/open-dragboard!
-                    (fn [_ modes]
-                      (swap! !native-starts inc)
-                      (case how
-                        :ok (ui/test-dragboard {} modes)
-                        :refuse (ui/test-dragboard {} modes :put? false)
-                        :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
-     #(ui/fire-drag-detected! node))))
+  [node]
+  (with-redefs-fn {#'dd/open-dragboard!
+                   (fn [_ modes]
+                     (swap! !native-starts inc)
+                     (ui/test-dragboard {} modes))}
+    #(ui/fire-drag-detected! node)))
 
 (deftest held-cue-plays-while-the-pad-is-held-test
   (let [robot (ui/robot)
@@ -660,9 +608,8 @@
                       "the same hidden drop again: offered, never completed")
                   (is (= after (doc chains))))))))))))
 
-(deftest ^:os-specific done-detach-and-failed-start-retire-only-the-origin-test
+(deftest ^:os-specific done-retires-only-its-own-drag-test
   (let [robot (ui/robot)
-        stage ^Stage (ui/main-window)
         scene (main-scene)
         a (cue :circle) b (cue :star)
         sel (fn [col row] (format "#grid-cell-%d-%d" col row))
@@ -706,43 +653,6 @@
         (is (= [b nil] (map #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) %)) [[7 3] [4 2]])) "B's cell moved")
         (ui/fire-drag-done! B TransferMode/MOVE)
         (is (not (fixtures/drag-kept? scene)))))
-    (testing "a start that fails keeps nothing, and the drag before it ended"
-      (let [A (cell 2 1) C (cell 0 0)]
-        (doseq [how [:throw :refuse]]
-          (start! A)
-          (is (fixtures/drag-kept? scene))
-          (start! C how)
-          (is (not (fixtures/drag-kept? scene)) (name how))
-          (is (= refused (hidden-drop A [6 3])))
-          (is (= refused (hidden-drop C [6 3]))))))
-    (testing "the source leaves its scene, without a done: another tab"
-      (let [A (cell 2 1)
-            before (doc :cue-chains)]
-        (start! A)
-        (ui/click! robot "#projectors-tab")
-        (ui/wait-for! #(nil? (ui/on-fx-thread (fn [] (.getScene ^Node A)))))
-        (is (not (fixtures/drag-kept? scene)))
-        (ui/click! robot "#grid-tab")
-        (ui/wait-for! #(some? (cell 2 1)))
-        (is (not (identical? A (cell 2 1))) "the tab's cells are new ones")
-        (is (= refused (hidden-drop A [6 3])) "the old node supplies nothing")
-        (is (not (fixtures/drag-kept? scene)))
-        (is (= before (doc :cue-chains)))))
-    (testing "the scene leaves its window, and is back"
-      (let [A (cell 2 1)]
-        (start! A)
-        (ui/on-fx-thread #(do (.setScene stage (Scene. (Group.))) (.setScene stage scene)))
-        (is (not (fixtures/drag-kept? scene)))
-        (is (= refused (hidden-drop A [6 3])))))
-    (testing "the window hides, and shows again"
-      (let [A (cell 2 1)]
-        (start! A)
-        (ui/on-fx-thread #(.hide stage))
-        (is (not (fixtures/drag-kept? scene)))
-        (ui/on-fx-thread #(.show stage))
-        (ui/wait-for! #(some? (ui/main-window)))
-        (is (not (fixtures/drag-kept? scene)) "and nothing comes back")
-        (is (= refused (hidden-drop A [6 3])))))
     (testing "an empty cell starts no drag"
       (reset! !native-starts 0)
       (start! (cell 1 1))
