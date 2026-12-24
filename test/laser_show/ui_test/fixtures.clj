@@ -240,6 +240,13 @@
   []
   (pipeline/undo-depth (state/get-raw-state)))
 
+(defn select-keyframe!
+  "Selects keyframe idx of effect effect-id, a click on it in the effect chain
+   editor's keyframe timeline, for the effects cell [0 0]."
+  [effect-id idx]
+  (events/dispatch! {:event/type :keyframe/select :domain :effect-chains :entity-key (tg/fid 0 0)
+                     :effect-path [0] :effect-instance-id effect-id :keyframe-idx idx}))
+
 (defn undo-labels
   "The undo stack's step labels, oldest first."
   []

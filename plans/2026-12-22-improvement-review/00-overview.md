@@ -12,7 +12,9 @@ Six read-only reviews ran in parallel, one per area. Four fresh reviewers then t
 - **Four others were real but overstated,** and are now Med: presses waiting on Save (02 #1), a buffered DAC overfilled (04 #1), an OSC fader flashing a cue (05 #1), and the trailer check (06 #1).
 - **The owner answered on 2026-12-23:** "You can work on everything with your recommendations. Except for #13". So every D in § 5 is its ★, D10 to D12 (safety) included. D13 is open: 2.1 keeps its place in Phase 2 until it's answered.
 - **Wave 1 is done** (2026-12-23): 1.1 to 1.8, 1.10 to 1.16, 0.1, 0.2 and 0.3. What was built and what is left of each: `as-built-<lane>.md`; its reviews: `review-wave1-*.md`.
-- **Next is** wave 2: 1.9, 1.17, 0.4, 0.5, 2.3, 2.4, 2.6, 3.4, and D19 to D21 once answered. Then 2.7 (safety stage) alone. Measure a save on a quiet machine for D15.
+- **Wave 2 is done** (2026-12-23): 1.9, 1.17 (cues and shows only: ending a held effect can make more light), 0.4, 0.5, 2.3, 2.4, 2.6's shared-output warning and 3.4. `as-built-w2-<lane>.md`, `review-wave2-*.md`.
+- **D15 measured** (2026-12-23, M-series Mac, 8 cores, load about 5, no other busy JVM, shipped JVM flags, the check and the write together): the default show 131 to 137 ms, median of 25 after a warm-up, 180 to 210 ms for a session's first save; all 8 examples in one show (145 cues) 459 ms, first 508 ms. ★ Leave Save where it is: SHOW LOCK refuses Save, so a locked show never waits on one.
+- **Next is** wave 3, the safety wave: 2.7 (D11, D12) and 2.6's broadcast refusal (D10), each modelled, reviewed and measured as AGENTS.md § Safety Stage says. Beside it: `RECORD_FUZZ_SEED=52` ("a press played in a pass is missing", also on master at `ab1d477f`), and D19 and D21 once answered.
 - **Asked on 2026-12-23, open:** D13; D19, fader 1 has the last word over a cell mixing the Master with other effects and over a show's recorded fader 1 (★ yes; `review-wave1-r3-frames-views.md` S2); D20, a bound key or MIDI button may still switch the Master off (★ yes, as today); D21, SHOW LOCK refuses a learn that takes another cell's control (★ yes).
 - **Tracked:** `events/core.clj` is past 1,000 lines.
 

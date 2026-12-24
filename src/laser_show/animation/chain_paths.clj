@@ -30,6 +30,13 @@
      :domain domain
      :entity-key entity-key}))
 
+(defn ui-key
+  "The key an effect's UI state (:ui-modes, :selected-keyframes) is kept under at
+   :ui-path: its :effect-instance-id, so it follows the effect through a reorder;
+   else its :effect-path."
+  [{:keys [effect-instance-id effect-path]}]
+  (if (some? effect-instance-id) effect-instance-id effect-path))
+
 (defn play-key-of-edit
   "The playback key of the cue or show an edit of domain's chain at entity-key
    is in; nil for an effect cell's or a projector's chain, which run on every

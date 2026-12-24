@@ -2,23 +2,27 @@
   "Trigger inputs resolved and translated into the domain events (vibe roles → :vibe/*,
    the Zone step key → :zone-step/press). A press keeps what it played as its key's
    activation in [:trigger-runtime :activations]; the key's release ends that. A source
-   that can't send releases any more, or whose channel filter or mappings changed,
-   retires its keys' (:trigger/retire); New and Open forget every one."
-  (:require [laser-show.common.util :as u]
+   that can't send releases any more, or whose channel filter or mappings changed, retires its
+   keys' (:trigger/retire), the hold limit ends one (:trigger/expire); New and Open forget all."
+  (:require [laser-show.common.notice :as notice]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.util :as u]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
-            [laser-show.vibes.engine :as engine]))
+            [laser-show.vibes.engine :as engine]
+            [laser-show.vibes.watchdog :as watchdog]))
 
 (defn- momentary-event
-  [{:keys [type target]} input-event]
+  [{:keys [type target run]} input-event]
   (when (vector? target)
     (let [press? (bindings/pressed? input-event)]
       (case type
         :trigger-cue (when (grid/cue-key? target)
-                       {:event/type (if press? :grid/activate-key :grid/release-key)
-                        :key target})
+                       (if press?
+                         {:event/type :grid/activate-key :key target :run run}
+                         {:event/type :grid/release-key :key target}))
         :trigger-effect (when (grid/fx-key? target)
                           {:event/type :effects/toggle-key
                            :key target
@@ -66,8 +70,7 @@
       (when (bindings/pressed? input-event)
         {:event/type :recording/capture :input-time (:timestamp input-event)})
 
-      (and (= :momentary (:behavior action))
-           (#{:trigger-cue :trigger-effect :toggle-show} type))
+      (bindings/while-held? action)
       (momentary-event action input-event)
 
       (bindings/pressed? input-event)
@@ -139,7 +142,9 @@
       {}
 
       :else
-      (let [action (some->> (bindings/configured-action state input-event) (as-held state))]
+      (let [action (some-> (bindings/configured-action state input-event)
+                           (as-> configured (as-held state configured))
+                           (bindings/hold (timing/event-time trigger)))]
         (run-action (cond
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)
@@ -153,31 +158,62 @@
       device (assoc :device device))
     {:type :trigger-release :source source :id id :state :released :timestamp t}))
 
+(defn- release-event
+  [key action t]
+  (let [release (key-release key t)]
+    (some-> (action-event action release)
+            (assoc :source-trigger action :source-input release))))
+
+(defn- cut-off?
+  [{:keys [source device]} key]
+  (and (= source (:source key))
+       (or (nil? device) (= device (:device key)))))
+
 (defn- forget-holds
-  [runtime source]
-  (let [mine? #(= source (:source %))]
+  [runtime event]
+  (let [mine? #(cut-off? event %)]
     (cond-> runtime
       (:activations runtime) (update :activations u/remove-keys mine?)
       (:held-inputs runtime) (update :held-inputs #(into #{} (remove mine?) %)))))
 
 (defn- handle-retire
-  [{:keys [state source time]}]
+  [{:keys [state time] :as event}]
   (let [runtime (:trigger-runtime state)
-        forgotten (forget-holds runtime source)]
+        forgotten (forget-holds runtime event)]
     (if (= runtime forgotten)
       {}
-      (let [retired (filter #(= source (:source (key %))) (:activations runtime))
+      (let [retired (filter #(cut-off? event (key %)) (:activations runtime))
             roles (into #{} (keep (fn [[_ {:keys [type role]}]] (when (= :vibe type) role))) retired)
             releases (keep (fn [[k action]]
                              (when-not (= :vibe (:type action))
-                               (let [release (key-release k time)]
-                                 (some-> (action-event action release)
-                                         (assoc :source-trigger action :source-input release)))))
+                               (release-event k action time)))
                            retired)
             events (cond-> (vec releases)
                      (seq roles) (conj {:event/type :vibe/release-all :only :input :roles roles}))]
         (cond-> {:state (assoc state :trigger-runtime forgotten)}
           (seq events) (assoc :dispatch-n events))))))
+
+(defn- still-plays?
+  [state {:keys [target run]}]
+  (let [intent (get-in state [:playback :active-cues target])]
+    (and (some? intent) (or (nil? run) (= run (:run intent))))))
+
+(defn- expired-text
+  [state {:keys [type target]}]
+  (str (if (= :toggle-show type)
+         (shows/title (shows/cue-at state target))
+         (grid/label state target))
+       " was held for " (Math/round (watchdog/limit-secs state)) " s: switched off"))
+
+(defn- handle-expire
+  [{:keys [state key at] :as event}]
+  (let [held (bindings/activation state key)
+        ended (update-in state [:trigger-runtime :activations] dissoc key)]
+    (cond
+      (not (and (some? at) (= at (:at held)))) {}
+      (still-plays? state held) (assoc (notice/show-notice ended (expired-text state held) :warning)
+                                       :dispatch (release-event key held (timing/current-time-ms event)))
+      :else {:state ended})))
 
 (defn- handle-window-focus
   [{focused? :fx/event :as event}]
@@ -191,5 +227,6 @@
   (case type
     :trigger/input (handle-input event)
     :trigger/retire (handle-retire event)
+    :trigger/expire (handle-expire event)
     :trigger/window-focus (handle-window-focus event)
     {}))

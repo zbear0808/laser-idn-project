@@ -81,6 +81,15 @@
     (vector? x) (u/mapv-same filled x)
     :else x))
 
+(defn selected-index
+  "Which of keyframes an editor shows and edits for idx, the last one picked:
+   idx itself, the last keyframe when it is past the end, the first when none
+   was picked (nil)."
+  [keyframes idx]
+  (if (nil? idx)
+    0
+    (max 0 (min (long idx) (dec (count keyframes))))))
+
 (def driver-places
   "{driver kind}: the place (animation.place/place-fn) each spatial driver reads."
   {:point-index :points :pos-x :x :pos-y :y :radial :radius})

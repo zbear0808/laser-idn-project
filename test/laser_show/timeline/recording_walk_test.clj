@@ -370,6 +370,15 @@
 (def ^:private beat-tolerance
   0.05)
 
+(def ^:private ticks-back 20)
+
+(defn- played-back
+  [{:keys [now tempos]} m]
+  (loop [end (double now) [bpm & earlier] (rseq tempos) beats 0.0]
+    (let [start (if earlier (max (double m) (- end tick)) (double m))
+          beats (+ beats (* (- end start) (/ (double bpm) 60000.0)))]
+      (if (> start (double m)) (recur start earlier beats) beats))))
+
 (defn- ledger-press
   [w before after role latency]
   (let [sess (recording/session before)
@@ -388,7 +397,7 @@
       (let [now (double (:now w))
             m (max (- now (double latency)) (- (+ now tick) 250.0))
             r (/ (ex/bpm before) 60000.0)
-            beat (- (double pos) (* (- now m) r))
+            beat (- (double pos) (played-back w m))
             open (get-in rec [:passes (:current rec)])
             closed (get-in rec [:passes (dec (long (or (:current rec) 0)))])
             before-open (when (and open (= (:id sess) (:session rec))) (- (double (:start-ms open)) m))]
@@ -489,7 +498,8 @@
         delay-ticks (inc (.nextInt rnd 3))
         pending (into (vec pending) (map (fn [r] [(+ now (* delay-ticks tick)) r])) mine)
         [due later] ((juxt filter remove) #(<= (double (first %)) now) pending)
-        w (settle-ledger (assoc w :rt runtime :now now :pending (vec later)))
+        w (settle-ledger (assoc w :rt runtime :now now :pending (vec later)
+                                :tempos (vec (take-last ticks-back (conj (:tempos w) (ex/bpm state))))))
         dark? (true? (get-in state [:vibe-runtime :blackout?]))
         drawn? (and (true? (get-in state [:playback :playing?])) (seq (show-time/active-runs state runtime)))
         w (cond-> w
@@ -626,7 +636,7 @@
 (defn- run-walk
   [seed steps]
   (with-redefs [random-uuid (walk/counting-uuids)]
-    (loop [w {:state (w-world) :rt show-time/initial-runtime :now 0.0 :pending [] :rnd (SplittableRandom. (long seed))}
+    (loop [w {:state (w-world) :rt show-time/initial-runtime :now 0.0 :pending [] :tempos [120.0] :rnd (SplittableRandom. (long seed))}
            [step & more] (seq steps)
            i 0]
       (cond
@@ -644,6 +654,13 @@
                 (recur w more (inc i)))))))
 
 (defn- replay [seed steps] (:failure (run-walk seed steps)))
+
+(deftest a-press-dated-back-past-a-tap-is-on-the-beat-that-was-playing-test
+  (let [press [[:record] [:pause] [:tick 26] [:record] [:tap] [:tick 26] [:tap] [:press :flash :input 300]]]
+    (doseq [[pass steps] {"Stop closes the pass at the press" press
+                          "the pass goes on, and is anchored at the new tempo" (conj press [:tick 3])}]
+      (is (nil? (replay 1 steps))
+          (str pass ": 233 ms back at the 120 BPM that played, not at the 138.5 the second tap has just set")))))
 
 (deftest recording-walk-test
   (let [written (atom 0) automated (atom 0) verified (atom 0) captured (atom 0) same-beat (atom 0) paused (atom 0) opens (atom 0) punched (atom 0)]

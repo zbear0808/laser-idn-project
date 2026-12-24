@@ -5,9 +5,11 @@
    at a time. That its ticks are the clock's is
    routing.rig-shows-test's (the-contact-sheet-plays-a-cue-as-the-show-clock-does-test)."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.safety :as safety]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -15,7 +17,10 @@
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
-            [laser-show.test-support.rig-shows :as rig-shows]))
+            [laser-show.test-support.ilda :as ilda-support]
+            [laser-show.test-support.rig-shows :as rig-shows]
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.shows :as shows]))
 
 (deftest input-values-are-the-callers-test
   (let [state (rig-shows/open-show "item-zones")
@@ -159,3 +164,31 @@
     (is (one? (frames :all)) "an untimed preset: the one frame, beat after beat")
     (is (not (one? (frames :graphics))) "a timed one: drawn again each beat")
     (is (every? #(not (contains? % :preset-frames)) ticks) "the memo stays out of the ticks")))
+
+(deftest a-clip-that-counts-in-seconds-renders-as-the-clock-plays-it-test
+  (try
+    (let [file (ilda-support/load-fixture! "GHOST.ild")
+          id #uuid "00000000-0000-4000-8000-0000000000c1"
+          k (shows/play-key id)
+          clip {:id :g :type :preset :preset-id :ilda :track-id :t :enabled? true :effects []
+                :params {:file file :playback :loop :timing :fps :fps 30.0}
+                :timeline/start 1.0 :timeline/duration 60.0}
+          state (-> (domains/build-initial-state)
+                    (assoc-in [:timing :bpm] 90.0)
+                    (assoc-in [:chains :shows] {id {:editor-type :timeline :tracks [{:id :t :type :track}] :items [clip]}}))
+          at [2.02 5.52 13.02]
+          frames #(get-in % [:cues 0 :zone-frames :all])
+          offline (update-vals (offline-render/cue-ticks state k at {}) frames)
+          played (fn [clip]
+                   (let [playing (update state :playback cue-timing/activate-cue k (random-uuid) {:timeline? true :start-beat 0.0})
+                         step (fn [rt beat] (:runtime (show-time/step rt playing {} (* beat (/ 60000.0 90.0)))))]
+                     (loop [rt (step show-time/initial-runtime 0.0) out {} [b & more] (sort (concat at (map #(* 0.02 %) (range 1 652))))]
+                       (if (nil? b)
+                         out
+                         (let [rt (step rt b)
+                               timing (:cue-timing (first (show-time/active-runs playing rt)))
+                               ctx (cue-timing/get-cue-timing-context timing 90.0)]
+                           (recur rt (assoc out b (ilda/ilda-frame (:params clip) (playback/clip-timing-ctx ctx clip 90.0))) more))))))]
+      (is (= (map #(ilda/frame (:sha file) (long (* 20.0 (- % 1.0)))) at) (vals offline)) "20 frames a beat")
+      (is (= offline (select-keys (played clip) at)) "ticked every fiftieth of a beat or every quarter: the same frames"))
+    (finally (ilda-support/empty-store!))))

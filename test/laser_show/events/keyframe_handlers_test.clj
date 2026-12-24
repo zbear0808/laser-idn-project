@@ -8,9 +8,12 @@
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
+            [laser-show.state.persistent :as persistent]
             [laser-show.events.handlers.keyframe :as keyframe]
             [laser-show.common.util :as u]
             [laser-show.test-support.grid :as tg])
@@ -33,7 +36,6 @@
                         :period 4.0
                         :time-unit :beats
                         :loop-mode :loop
-                        :selected-keyframe 0
                         :keyframes [{:position 0.0 :params {:x 0.5 :y 0.5}}
                                     {:position 0.5 :params {:x 1.5 :y 1.5}}
                                     {:position 1.0 :params {:x 0.5 :y 0.5}}]}})
@@ -48,6 +50,17 @@
 (def sample-config
   "Chain config for effect-chains at [0 0]."
   (chain-paths/chain-config :effect-chains (tg/fid 0 0)))
+
+(def ^:private selections-path
+  [:ui :dialogs :effect-chain-editor :selected-keyframes])
+
+(defn- with-selected
+  [state idx]
+  (assoc-in state (conj selections-path (:id sample-effect-with-keyframes)) idx))
+
+(defn- selected-of
+  [state]
+  (get-in state (conj selections-path (:id sample-effect-with-keyframes))))
 
 (deftest clamp-position-test
   (testing "Clamps position to valid range"
@@ -122,14 +135,15 @@
 (deftest handle-select-keyframe-test
   (testing "Selects a keyframe by index"
     (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-select-keyframe state sample-config [0] 2)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))]
-      (is (= 2 (:selected-keyframe kf-mod)))))
-  
-  (testing "Does not mark dirty (selection is UI state)"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-select-keyframe state sample-config [0] 1)]
-      (is (false? (get-in result [:project :dirty?]))))))
+          result (keyframe/handle-select-keyframe state sample-config [0] 2)]
+      (is (= 2 (selected-of result)))
+      (is (identical? (:chains state) (:chains result)) "the show stays as it was")
+      (is (false? (history/derive-dirty state result)))))
+
+  (testing "An index that is no keyframe's selects nothing new"
+    (let [state (with-selected (make-test-state [sample-effect-with-keyframes]) 1)]
+      (doseq [idx [-1 3 nil 1.0]]
+        (is (identical? state (keyframe/handle-select-keyframe state sample-config [0] idx)) (pr-str idx))))))
 
 (deftest handle-add-keyframe-test
   (testing "Adds keyframe at specified position"
@@ -157,9 +171,8 @@
   
   (testing "Selects newly added keyframe"
     (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-add-keyframe state sample-config [0] 0.25 nil)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))]
-      (is (= 1 (:selected-keyframe kf-mod))))))
+          result (keyframe/handle-add-keyframe state sample-config [0] 0.25 nil)]
+      (is (= 1 (selected-of result))))))
 
 (deftest handle-move-keyframe-test
   (testing "Moves keyframe to new position"
@@ -176,11 +189,10 @@
           positions (mapv :position (:keyframes kf-mod))]
       (is (= [0.5 0.9 1.0] positions))))
   
-  (testing "Updates selected-keyframe to track moved keyframe"
+  (testing "The moved keyframe is the selected one"
     (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-move-keyframe state sample-config [0] 0 0.9)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))]
-      (is (= 1 (:selected-keyframe kf-mod)))))
+          result (keyframe/handle-move-keyframe state sample-config [0] 0 0.9)]
+      (is (= 1 (selected-of result)))))
   
   (testing "Clamps position to valid range"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -212,19 +224,17 @@
           kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))]
       (is (= 1 (count (:keyframes kf-mod))) "Should still have 1 keyframe")))
   
-  (testing "Adjusts selected-keyframe when deleting before selection"
-    (let [state (-> (make-test-state [sample-effect-with-keyframes])
-                    (tg/assoc-fx-in [0 0] [:items 0 :keyframe-modulator :selected-keyframe] 2))
-          result (keyframe/handle-delete-keyframe state sample-config [0] 0)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))]
-      (is (= 1 (:selected-keyframe kf-mod)))))
-  
-  (testing "Adjusts selected-keyframe when deleting at end"
-    (let [state (-> (make-test-state [sample-effect-with-keyframes])
-                    (tg/assoc-fx-in [0 0] [:items 0 :keyframe-modulator :selected-keyframe] 2))
-          result (keyframe/handle-delete-keyframe state sample-config [0] 2)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))]
-      (is (= 1 (:selected-keyframe kf-mod)) "Should select last remaining keyframe")))
+  (testing "The selection after a delete"
+    (doseq [[selected deleted expected why] [[2 0 1 "one before it: the same keyframe, one place down"]
+                                             [0 2 0 "one after it: where it was"]
+                                             [2 2 1 "the last, selected: the new last"]
+                                             [1 1 0 "the middle, selected: the one before"]
+                                             [0 0 0 "the first, selected: the new first"]
+                                             [nil 0 0 "none picked yet: the first"]
+                                             [9 0 1 "a selection past the end: the last"]]]
+      (let [state (with-selected (make-test-state [sample-effect-with-keyframes]) selected)
+            result (keyframe/handle-delete-keyframe state sample-config [0] deleted)]
+        (is (= expected (selected-of result)) why))))
   
   (testing "Returns state unchanged for invalid index"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -253,7 +263,6 @@
    :enabled? true
    :params {:amount 1.0}
    :keyframe-modulator {:enabled? true
-                        :selected-keyframe 1
                         :keyframes [{:position 0.0 :params {:amount 0.3 :look :soft}}
                                     {:position 1.0 :params {:amount 0.9 :look :soft}}]}})
 
@@ -298,7 +307,7 @@
 
 (def ^:private panel-effect
   {:id #uuid "88888888-8888-8888-8888-888888888888" :effect-id :intensity :enabled? true :params {:amount 1.0}
-   :keyframe-modulator {:enabled? true :driver :time :period 4.0 :selected-keyframe 1 :keyframes panel-frames}})
+   :keyframe-modulator {:enabled? true :driver :time :period 4.0 :keyframes panel-frames}})
 
 (def ^:private panel-targets
   [[{:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]}
@@ -375,6 +384,130 @@
                 (is (nil? (:state effects)) "no commit")
                 (is (identical? with-redo after))))))))))
 
+(defn- selected-in
+  [state domain effect-id]
+  (get-in state (conj (:ui-path (chain-paths/chain-config domain nil)) :selected-keyframes effect-id)))
+
+(deftest which-keyframe-is-selected-is-no-part-of-the-show-test
+  (let [effect-id (:id panel-effect)
+        fx-address (assoc (first (first panel-targets)) :effect-instance-id effect-id)
+        cue-address (assoc (first (second panel-targets)) :effect-instance-id effect-id
+                           :owner-id #uuid "99999999-9999-9999-9999-999999999999")
+        run (fn [state event] (second (pipeline state event)))
+        select (fn [state address idx] (run state (merge address {:event/type :keyframe/select :keyframe-idx idx})))
+        undo-depth #(count (get-in % [:history :undo-stack]))
+        clean (panel-state)]
+    (testing "a pick: no change to the show, no undo step, not unsaved, not in the file"
+      (let [picked (select clean fx-address 2)]
+        (is (= 2 (selected-in picked :effect-chains effect-id)))
+        (is (identical? (:chains clean) (:chains picked)))
+        (is (= [0 false] [(undo-depth picked) (get-in picked [:project :dirty?])]))
+        (is (= (persistent/project-files clean) (persistent/project-files picked)))))
+    (testing "two editors, each its own effect's"
+      (let [both (-> clean (select fx-address 2) (select cue-address 1))]
+        (is (= 2 (selected-in both :effect-chains effect-id)))
+        (is (= 1 (selected-in both :cue-chains effect-id)) "though a copy holds the same id")))
+    (testing "Undo and Redo of an added keyframe: each state's own pick"
+      (let [added (run clean (merge fx-address {:event/type :keyframe/add :position 0.75}))
+            undone (run added {:event/type :edit/undo})
+            redone (run undone {:event/type :edit/redo})]
+        (is (= [2 nil 2] (mapv #(get-in % (conj selections-path effect-id)) [added undone redone])))
+        (is (= (:chains clean) (:chains undone)))
+        (is (= (:chains added) (:chains redone)))))
+    (testing "a pasted copy starts at its first keyframe; the original keeps its pick"
+      (let [pasted (-> (select clean fx-address 2)
+                       (run {:event/type :effects/copy-cell :col 0 :row 0})
+                       (run {:event/type :effects/paste-cell :col 1 :row 0}))
+            copy (first (:items (grid/chain-at pasted :effects [1 0])))]
+        (is (= (:keyframe-modulator panel-effect) (:keyframe-modulator copy)))
+        (is (not= effect-id (:id copy)))
+        (is (= {effect-id 2} (get-in pasted selections-path)))))
+    (testing "New and Open start without"
+      (let [picked (select clean fx-address 2)
+            files (persistent/project-files picked)]
+        (doseq [[what after] [["New" (run picked {:event/type :file/new-project})]
+                              ["Open" (persistent/apply-loaded-project picked files "/x.zip")]]]
+          (is (nil? (get-in after selections-path)) what))))
+    (testing "a pick for an effect that is gone changes nothing"
+      (is (identical? clean (select clean (assoc fx-address :effect-instance-id (random-uuid)) 1))))))
+
+(deftest undo-and-redo-select-what-was-selected-test
+  (let [id (:id panel-effect)
+        other-id #uuid "88888888-8888-8888-8888-000000000002"
+        address (assoc (first (first panel-targets)) :effect-instance-id id)
+        other (assoc address :effect-path [1] :effect-instance-id other-id)
+        run (fn [state event] (second (pipeline state event)))
+        press (random-uuid)
+        tagged #(assoc % :history/gesture-id press)
+        select (fn [idx] (assoc address :event/type :keyframe/select :keyframe-idx idx))
+        undo {:event/type :edit/undo}
+        redo {:event/type :edit/redo}
+        start (-> (panel-state)
+                  (tg/with-fx [0 0] {:active? false :items [panel-effect (assoc panel-effect :id other-id)]})
+                  history/mark-clean)
+        picked (fn [state effect-id]
+                 (let [kfs (:keyframes (:keyframe-modulator (first (filter #(= effect-id (:id %))
+                                                                           (:items (grid/chain-at state :effects [0 0]))))))]
+                   (get-in kfs [(kf/selected-index kfs (get-in state (conj selections-path effect-id))) :position])))
+        drag-first [(tagged {:event/type :history/begin-transaction :label "Canvas Edit"})
+                    (tagged (select 0))
+                    (tagged (assoc address :event/type :keyframe/move :keyframe (first panel-frames) :new-position 0.75))
+                    (tagged {:event/type :history/commit-transaction})]
+        delete-first (assoc address :event/type :keyframe/delete :keyframe-idx 0)]
+    (doseq [[what edits edited undone] [["the 0 % one dragged to 75 %" drag-first 0.75 0.0]
+                                        ["the 0 % one dragged, 100 % selected until its press" (into [(select 2)] drag-first) 0.75 0.0]
+                                        ["0 % deleted, 100 % selected" [(select 2) delete-first] 1.0 1.0]
+                                        ["one added at 25 %, 50 % selected"
+                                         [(select 1) (assoc address :event/type :keyframe/add :position 0.25)] 0.25 0.5]]]
+      (testing what
+        (let [states (reductions run (reduce run start edits) [undo redo undo])]
+          (is (= [edited undone edited undone] (mapv #(picked % id) states)))
+          (is (= [1 0 1 0] (mapv #(count (get-in % [:history :undo-stack])) states)))
+          (is (= [true false true false] (mapv #(get-in % [:project :dirty?]) states))))))
+    (testing "an aborted drag selects what was selected at its press"
+      (let [aborted (-> (reduce run start (pop drag-first))
+                        (run (tagged {:event/type :history/abort-transaction})))]
+        (is (= 0.0 (picked aborted id)))))
+    (testing "a pick on another effect after the edit stays"
+      (let [states (reductions run (reduce run start [(select 2) delete-first
+                                                      (assoc other :event/type :keyframe/select :keyframe-idx 1)])
+                               [undo redo])]
+        (is (= [1.0 1.0 1.0] (mapv #(picked % id) states)))
+        (is (= [0.5 0.5 0.5] (mapv #(picked % other-id) states)))))
+    (testing "an undo of something unrelated moves no pick"
+      (doseq [[what edit] [["another effect's keyframe" (assoc other :event/type :keyframe/add :position 0.25)]
+                           ["the effect's own Period" (assoc address :event/type :keyframe/update-setting
+                                                             :setting-key :period :fx/event 8.0)]]]
+        (let [states (reductions run (reduce run start [(select 1) edit (select 2)]) [undo redo])]
+          (is (= 1 (count (get-in (first states) [:history :undo-stack]))) what)
+          (is (= [1.0 1.0 1.0] (mapv #(picked % id) states)) what))))))
+
+(deftest undo-in-a-timeline-selects-what-was-selected-test
+  (let [show #uuid "77777777-7777-7777-7777-000000000001"
+        clip #uuid "77777777-7777-7777-7777-000000000002"
+        track #uuid "77777777-7777-7777-7777-000000000003"
+        run (fn [state event] (second (pipeline state event)))
+        start (-> (panel-state)
+                  (assoc-in [:chains :shows show] {:editor-type :timeline
+                                                   :tracks [{:id track :name "Track" :effects [(assoc panel-effect :id track)]}]
+                                                   :items [{:id clip :type :preset :preset-id :circle :enabled? true :track-id track
+                                                            :timeline/start 0.0 :timeline/duration 4.0 :effects [panel-effect]}]})
+                  history/mark-clean)]
+    (doseq [[domain owner effect-id] [[:timeline-items clip (:id panel-effect)] [:timeline-tracks track track]]]
+      (testing domain
+        (let [address {:domain domain :entity-key [:show show] :owner-id owner :effect-path [0 :effects 0]
+                       :effect-instance-id effect-id}
+              states (reductions run start [(assoc address :event/type :keyframe/select :keyframe-idx 2)
+                                            (assoc address :event/type :keyframe/delete :keyframe-idx 0)
+                                            {:event/type :edit/undo}
+                                            {:event/type :edit/redo}])]
+          (is (= [nil 2 1 2 1] (mapv #(selected-in % domain effect-id) states))))))))
+
+(deftest keyframes-made-again-start-at-the-first-test
+  (let [state (-> (make-test-state [(assoc sample-effect-with-keyframes :keyframe-modulator nil)])
+                  (with-selected 1))]
+    (is (= 0 (selected-of (keyframe/handle-toggle-enabled state sample-config [0] true))))))
+
 (deftest handle-dispatch-test
   (testing "Dispatches :keyframe/toggle-enabled"
     (let [state (make-test-state [sample-effect])
@@ -395,9 +528,8 @@
                  :effect-path [0]
                  :keyframe-idx 2
                  :state state}
-          result (keyframe/handle event)
-          kf-mod (get-in (:state result) (tg/fx-path (:state result) [0 0] :items 0 :keyframe-modulator))]
-      (is (= 2 (:selected-keyframe kf-mod)))))
+          result (keyframe/handle event)]
+      (is (= 2 (selected-of (:state result))))))
   
   (testing "Dispatches :keyframe/add"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -525,7 +657,7 @@
 (deftest update-keyframe-color-param-takes-a-plain-colour-test
   (let [white {:red 1.0 :green 1.0 :blue 1.0}
         effect {:id #uuid "44444444-4444-4444-4444-444444444444" :effect-id :set-color :enabled? true :params white
-                :keyframe-modulator {:enabled? true :selected-keyframe 1
+                :keyframe-modulator {:enabled? true
                                      :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}}
         state (make-test-state [effect])
         event (fn [& {:as more}]
@@ -550,7 +682,7 @@
         p #uuid "cccccccc-0000-0000-0000-0000000000c3"
         white {:red 1.0 :green 1.0 :blue 1.0}
         keyframed (fn [id] {:id id :effect-id :set-color :enabled? true :params white
-                            :keyframe-modulator {:enabled? true :selected-keyframe 1
+                            :keyframe-modulator {:enabled? true
                                                  :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}})
         pick {:event/type :keyframe/update-color-param :domain :effect-chains :entity-key (tg/fid 0 0)
               :effect-instance-id a :effect-path [0] :keyframe-idx 1 :color [0.0 0.5 1.0]}
@@ -574,7 +706,7 @@
 (deftest update-param-rounds-an-int-param-test
   (let [effect {:id #uuid "55555555-0000-0000-0000-0000000000e1" :effect-id :decimate :enabled? true
                 :params {:kpps 25 :fps 30}
-                :keyframe-modulator {:enabled? true :selected-keyframe 1
+                :keyframe-modulator {:enabled? true
                                      :keyframes [{:position 0.0 :params {:kpps 20 :fps 30}}
                                                  {:position 1.0 :params {:kpps 40 :fps 30}}]}}
         edit (fn [v] (keyframe/handle {:event/type :keyframe/update-param :domain :effect-chains :entity-key (tg/fid 0 0)

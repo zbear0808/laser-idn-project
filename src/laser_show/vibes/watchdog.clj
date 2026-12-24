@@ -2,18 +2,24 @@
   "The stuck-key guard: a role held :max-hold-secs or longer is let go of as if released.
    HIT, ACCENT and FLASH are timed by their pulses' age on the show clock, which never times
    a press held across a clock restart and drops tick gaps over 1 s; VIBE and E-STOP by
-   their hold's :at on the wall clock. Pure: the show clock asks due each tick; engine/release asks stuck?
-   before it lets go."
+   their hold's :at on the wall clock. A While-held cue or show is let go of after the same time on the show clock
+   (held-since, due-holds). Pure: the show clock asks each tick; engine/release asks stuck? before it lets go."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.vibes.library :as library]))
 
 (def ^:private default-secs
   (get-in library/empty-library [:settings :max-hold-secs]))
 
+(defn limit-secs
+  "How long a hold may last, in seconds: the show's :max-hold-secs when it is
+   a finite number above 0, else the default."
+  ^double [state]
+  (double (or (cue-timing/positive (-> state :config :vibes :settings :max-hold-secs))
+              default-secs)))
+
 (defn- limit-ms
   ^double [state]
-  (* 1000.0 (double (or (cue-timing/positive (-> state :config :vibes :settings :max-hold-secs))
-                        default-secs))))
+  (* 1000.0 (limit-secs state)))
 
 (defn- expired?
   [now-ms ttl-ms last-seen-ms]
@@ -46,6 +52,35 @@
                            {seen-held? :held? :keys [ms]} (get pulses role)]
                      :when (and (true? held?) seen-held? ms (>= (double ms) limit))]
                  {:event/type :vibe/release :role role :reason :watchdog :pulse id})))))))
+
+(defn held-since
+  "{key {:at :ms}} of the While-held cues and shows held in state: each press (:at,
+   triggers.bindings/hold) with the show clock's ms at the first tick that saw it, kept from
+   since, the last tick's. Allocates nothing while no key is down."
+  [since state now-ms]
+  (let [activations (-> state :trigger-runtime :activations)]
+    (if (zero? (count activations))
+      {}
+      (reduce-kv (fn [m key {:keys [at]}]
+                   (if at
+                     (let [seen (get since key)]
+                       (assoc m key (if (= at (:at seen)) seen {:at at :ms now-ms})))
+                     m))
+                 {}
+                 activations))))
+
+(defn due-holds
+  "nil, or a :trigger/expire report per hold of since (held-since) that is
+   limit-ms old at now-ms."
+  [state since now-ms]
+  (when (seq since)
+    (let [limit (limit-ms state)]
+      (not-empty
+       (into []
+             (keep (fn [[key {:keys [at ms]}]]
+                     (when (expired? now-ms limit ms)
+                       {:event/type :trigger/expire :key key :at at})))
+             since)))))
 
 (defn stuck?
   "Is the hold a watchdog report names still stuck at t: the same press still

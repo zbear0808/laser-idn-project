@@ -144,6 +144,17 @@
         (is (= #{"Pad"} (:devices (saved connected :midi))) "the input's own name, not what was typed")
         (is (= #{} (:devices (saved s :midi))))
         (is (= #{} (:devices (saved missing :midi))) "nothing connected: nothing saved")))
+    (testing "an input waiting to come back stays saved, until it is disconnected"
+      (let [waiting (update-in s0 [:backend :input :midi] assoc :connected-devices #{"Pad"} :pulled-devices #{"APC40"})
+            c (handle waiting {:event/type :input/midi-connect-device :device-name "Keys"})
+            keys-too (:state (handle (:state c) (answer c :input/midi-connect :input/midi-connected
+                                                        :connected-devices #{"Pad" "Keys"} :pulled-devices #{"APC40"})))
+            d (handle keys-too {:event/type :input/midi-disconnect-device :device-name "APC40"})
+            s (:state (handle (:state d) (answer d :input/midi-disconnect :input/midi-disconnected
+                                                 :connected-devices #{"Pad" "Keys"} :pulled-devices #{})))]
+        (is (= #{"Pad" "Keys" "APC40"} (:devices (saved keys-too :midi))))
+        (is (= #{"Pad" "Keys"} (:devices (saved s :midi))))
+        (is (= #{} (get-in s [:backend :input :midi :pulled-devices])))))
     (testing "Start Server saves on when it listens, off when it couldn't; Stop Server saves off"
       (let [start (handle s0 {:event/type :input/osc-start-server})
             on (:state (handle (:state start) (answer start :input/osc-start :input/osc-started :server-running? true :port 9000)))

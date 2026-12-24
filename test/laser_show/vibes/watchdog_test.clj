@@ -174,6 +174,28 @@
               (is (nil? (rt s' :held :hit)))
               (is (false? (get-in s' [:playback :pulses :hit :held?]))))))))))
 
+(deftest a-while-held-cell-is-timed-from-the-tick-that-saw-its-press-test
+  (let [k {:source :osc :id "/push"}
+        toggled {:source :osc :id "/toggle"}
+        held (-> (starter)
+                 (assoc-in [:trigger-runtime :activations]
+                           {k {:type :trigger-cue :target [:cue 1] :behavior :momentary :at 5000}
+                            toggled {:type :trigger-cue :target [:cue 2]}}))
+        seen (watchdog/held-since nil held 100.0)
+        report {:event/type :trigger/expire :key k :at 5000}]
+    (is (= {k {:at 5000 :ms 100.0}} seen) "a toggled cue's key holds nothing")
+    (is (= seen (watchdog/held-since seen held 40000.0)) "the same press keeps its first tick")
+    (is (nil? (watchdog/due-holds held seen 60099.0)))
+    (is (= [report] (watchdog/due-holds held seen 60100.0)) "60 s on the show clock, whatever the press's own stamp")
+    (testing "released and pressed again: a new hold"
+      (let [again (assoc-in held [:trigger-runtime :activations k :at] 9000)]
+        (is (= {k {:at 9000 :ms 50000.0}} (watchdog/held-since seen again 50000.0)))))
+    (is (= {} (watchdog/held-since seen (starter) 50000.0)))
+    (testing "the limit is the vibe keys' setting; a bad one is the default"
+      (is (= [report] (watchdog/due-holds (assoc-in held [:config :vibes :settings :max-hold-secs] 10) seen 10100.0)))
+      (doseq [bad [##NaN "10" 0 nil]]
+        (is (nil? (watchdog/due-holds (assoc-in held [:config :vibes :settings :max-hold-secs] bad) seen 60099.0)) (pr-str bad))))))
+
 (deftest due-allocates-nothing-when-idle-test
   (testing "the clock asks on every tick: while no key is down, the check allocates nothing
             (bytes this thread allocated over 10,000 calls, a count, not a timing)"
@@ -183,9 +205,13 @@
                                                                    (press :hit 1000) (release :hit 1050))]
                           ["presses let go of" (-> (starter) (press :hit 1000) (release :hit 1050) (press :flash 2000) (release :flash 2050))]]]
       (is (nil? (watchdog/due state 1000000 {:hit {:held? false :ms 1.0}})) what)
-      (dotimes [_ 100] (watchdog/due state 1000000 nil))
+      (dotimes [_ 100]
+        (watchdog/due state 1000000 nil)
+        (watchdog/due-holds state (watchdog/held-since {} state 1000.0) 1000.0))
       (alloc/allocated-bytes)
       (let [before (alloc/allocated-bytes)]
-        (dotimes [_ 10000] (watchdog/due state 1000000 nil))
+        (dotimes [_ 10000]
+          (watchdog/due state 1000000 nil)
+          (watchdog/due-holds state (watchdog/held-since {} state 1000.0) 1000.0))
         (let [bytes (- (alloc/allocated-bytes) before)]
           (is (< bytes 4096) (str what ": " bytes " bytes")))))))

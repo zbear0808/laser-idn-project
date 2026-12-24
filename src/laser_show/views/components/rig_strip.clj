@@ -123,7 +123,7 @@
                        :text (check-button-text (count problems))
                        :style-class ["button-secondary"]
                        :tooltip {:fx/type :tooltip
-                                 :text "What to fix before the show: audience lasers, safety zones, test patterns"}
+                                 :text "What to fix before the show: audience lasers, safety zones, shared outputs, test patterns"}
                        :on-action {:event/type :rig/toggle-check}}
                       (text/optional-label count-line {:id "rig-header-count"
                                                   :style-class ["label-secondary"]})
