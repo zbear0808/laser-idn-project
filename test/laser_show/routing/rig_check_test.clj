@@ -122,6 +122,35 @@
               ["Turn Right off" {:event/type :projectors/set-enabled :projector-id :b :enabled? false}]]
              (mapv (juxt :label :event) (:actions (first (rig-check/problems (sbd-check-state {:a left :b right}))))))))))
 
+(deftest a-host-more-than-one-unit-takes-test
+  (let [lan [{:name "en0" :up? true :loopback? false :networks [{:address "10.0.0.176" :prefix 24}]}]
+        rows (fn [laser rig-ui]
+               (->> (rig-check/problems (update (sbd-check-state {:a (sbd-laser "Truss") :b laser}) :rig-ui merge rig-ui))
+                    (filter (comp #{:shared-address} :kind))))
+        texts #(mapv :text (rows %1 %2))
+        scanned {:last-scan {:at-ms 1 :networks lan}}
+        rear #(sbd-laser "Rear" :host %)
+        said (fn [address kind]
+               [(str "Rear sends to " address ", a " kind " address: every unit that takes its packets draws Rear's picture, whatever that unit's own zone says.")])]
+    (testing "an address known without an interface list"
+      (is (= [{:id [:rig :shared-address :b] :kind :shared-address :level :warning :projector-id :b
+               :text (first (said "255.255.255.255" "broadcast"))
+               :go {:event/type :ui/reveal-projector :projector-id :b}
+               :actions [{:label "Turn Rear off" :event {:event/type :projectors/set-enabled :projector-id :b :enabled? false}}]}]
+             (rows (rear "255.255.255.255") {})))
+      (is (= (said "239.0.0.1" "multicast") (texts (rear " 239.0.0.1 ") {}))))
+    (testing "a network's own, once a scan or a check read the interfaces"
+      (is (= [] (texts (rear "10.0.0.255") {})))
+      (is (= (said "10.0.0.255" "broadcast") (texts (rear "10.0.0.255") scanned))))
+    (testing "a name, by what its last check found it to be"
+      (let [found {:reach {:b {:state :silent :at-ms 2 :host "all.example" :address "10.0.0.255" :networks lan}}}]
+        (is (= (said "all.example (10.0.0.255)" "broadcast") (texts (rear "all.example") found)))
+        (is (= [] (texts (rear "rear.example") found)) "the check was of another host")))
+    (testing "no row: one unit's address, an odd host, off, another driver"
+      (doseq [laser [(rear "10.0.0.5") (rear "rear.local") (rear nil) (rear 7) (rear "")
+                     (assoc (rear "10.0.0.255") :enabled? false) (assoc (rear "10.0.0.255") :driver :lsps)]]
+        (is (= [] (texts laser scanned)) (pr-str laser))))))
+
 (deftest problems-are-ordered-test
   (let [rows (rig-check/problems (sbd-check-state {:a (sbd-laser "A" :tags #{:graphics})
                                                    :b (dissoc (sbd-laser "B") :safety)
@@ -144,7 +173,8 @@
                                 :g (sbd-laser "G" :host "10.0.0.5" :service-id 1)
                                 :h (sbd-laser "H" :host "10.0.0.5" :service-id 1)
                                 :i (sbd-laser "I" :host "10.0.0.6" :service-id 0)
-                                :j (sbd-laser "J" :host "10.0.0.6" :service-id 1)}
+                                :j (sbd-laser "J" :host "10.0.0.6" :service-id 1)
+                                :k (sbd-laser "K" :host "239.0.0.1")}
                                :running? true :calibrating :f)]
     (doseq [{:keys [id actions go]} (rig-check/problems state)
             {:keys [label event]} (cons {:label "go" :event go} actions)]

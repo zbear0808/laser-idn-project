@@ -55,18 +55,18 @@
 
 (defn card-status-text
   "{:text :tooltip :tone} of a card's status, :tone :fault, :attention or nil: an
-   error in words (status.words/laser-error), the stream's line (with \" · no answer\"
-   when its address check went unanswered), the check's line, \"Not found in the last scan\", or nil."
+   error in words (status.words/laser-error), the stream's line (with
+   words/unanswered-note when its address check went unanswered), the check's line, \"Not found in the last scan\", or nil."
   [{:keys [state warning busy? detail] :as status} {:keys [found? reach] :as card}]
   (let [text (output-status-text status)
         line (words/reach-line reach)
-        unanswered? (and (= :streaming state) (#{:silent :failed} (:state reach)))]
+        unanswered (when (= :streaming state) (words/unanswered-note reach))]
     (if-let [error (words/laser-error status card)]
       {:text (:short error) :tooltip (error-tooltip error) :tone (if busy? :attention :fault)}
       (cond
-        text {:text (cond-> text unanswered? (str " · no answer"))
+        text {:text (cond-> text unanswered (str " · " unanswered))
               :tooltip (cond-> (or detail text) line (str "\n" (:tooltip line)))
-              :tone (when (or warning unanswered?) :attention)}
+              :tone (when (or warning unanswered) :attention)}
         line line
         (not found?) {:text "Not found in the last scan" :tooltip "Not found in the last scan" :tone :attention}))))
 
@@ -123,7 +123,7 @@
                        :text (check-button-text (count problems))
                        :style-class ["button-secondary"]
                        :tooltip {:fx/type :tooltip
-                                 :text "What to fix before the show: audience lasers, safety zones, shared outputs, test patterns"}
+                                 :text "What to fix before the show: audience lasers, safety zones, shared outputs, broadcast addresses, test patterns"}
                        :on-action {:event/type :rig/toggle-check}}
                       (text/optional-label count-line {:id "rig-header-count"
                                                   :style-class ["label-secondary"]})
