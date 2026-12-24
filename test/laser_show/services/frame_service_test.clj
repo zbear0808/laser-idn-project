@@ -970,11 +970,24 @@
                       [1 1] (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})})]
         (is (= [:hue-shift :set-color :intensity] (order (frame-service/get-active-global-effects s))))
         (is (= [:hue-shift :set-color :intensity] (order (:global-effects (frame-service/show-grid s)))))))
-    (testing "a cell with more than a Master keeps its place"
-      (is (= [:intensity :scale :set-color]
-             (order (frame-service/get-active-global-effects
-                     (state {[0 3] (update master :items conj {:id :s :effect-id :scale :enabled? true :params {:x-scale 2.0}})
-                             [1 3] (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})}))))))))
+    (testing "a Master in a cell with other effects, in a group too, still runs last, and they keep their place"
+      (let [the-master (first (:items master))
+            white (first (:items (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})))
+            hue (fx :hue-shift {:degrees 60.0})]
+        (doseq [[what cells] [["before a colour in its cell" {[0 3] {:active? true :items [the-master white]}}]
+                              ["after a colour in its cell" {[0 3] {:active? true :items [white the-master]}}]
+                              ["in a group" {[0 3] {:active? true :items [{:id :g :type :group :items [the-master]} white]}}]
+                              ["a colour in a later cell" {[0 3] {:active? true :items [the-master (first (:items hue))]}
+                                                           [1 3] {:active? true :items [white]}}]]]
+          (is (close? 0.25 (brightest cells 0.25)) what))
+        (let [s (state {[0 3] {:active? true :items [the-master (first (:items hue))]}
+                        [1 3] {:active? true :items [white]}})]
+          (is (= [:hue-shift :set-color :intensity] (order (frame-service/get-active-global-effects s))))
+          (is (= [:hue-shift :set-color :intensity] (order (:global-effects (frame-service/show-grid s))))))
+        (testing "one that is off dims nothing"
+          (doseq [off [(assoc the-master :enabled? false)
+                       {:id :g :type :group :enabled? false :items [the-master]}]]
+            (is (close? 1.0 (brightest {[0 3] {:active? true :items [off white]}} 0.25)))))))))
 
 (deftest show-grid-leaves-out-the-fx-sets-point-effects-but-a-master-test
   (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}
