@@ -1,5 +1,7 @@
 # As built: hosts lane, wave 3 (D10, 04 #5, M3 step 2)
 
+> Taken back by wave 4 (`as-built-w4-hosts.md`): a broadcast or multicast host is sent to, with a warning. The refusal, the typed check and `SO_BROADCAST` off below are gone.
+
 ## The contract
 
 An IDN laser is sent to one unit's own address. `10.0.0.176/24` is this computer's network in the examples.

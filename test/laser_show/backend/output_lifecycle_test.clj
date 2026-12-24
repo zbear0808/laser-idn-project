@@ -336,9 +336,8 @@
         (is (dac/wait-for! #(nil? (status)) 3000)
             "once the registry is empty the status says stopped")))))
 
-(deftest a-broadcast-host-in-the-rig-is-dark-and-says-why-test
-  (testing "a rig that came with one, as a file or a paste brings it: that laser sends nothing and says why, the
-            other streams, and a host of its own puts it right"
+(deftest a-broadcast-host-in-the-rig-streams-test
+  (testing "a rig that came with one, as a file or a paste brings it, streams to it"
     (init-with-projectors! {:a (projector 1 true) :b (assoc (projector 2 true) :host "255.255.255.255")})
     (let [streamed-to (atom #{})
           send! hello/send-packet-to
@@ -349,15 +348,10 @@
                                            (when (.isLoopbackAddress address)
                                              (send! socket packet address port)))]
         (dispatch! {:event/type :idn/start-multi-streaming})
-        (is (dac/wait-for! #(and (= :streaming (:state (status :a))) (= :error (:state (status :b)))) 3000)
+        (is (dac/wait-for! #(= [:streaming :streaming] (map (comp :state status) [:a :b])) 3000)
             (pr-str (output-runtime/status)))
-        (is (= {:state :error :error "Won't send to 255.255.255.255: a broadcast address"} (status :b)))
-        (is (= #{1} (set (map :channel-id (dac/frames *dac*)))))
-        (dispatch! {:event/type :projectors/update-settings :projector-id :b :updates {:host "127.0.0.1"}})
-        (is (dac/wait-for! #(= :streaming (:state (status :b))) 3000) (pr-str (status :b)))
         (is (stop-streaming!))
-        (is (= #{"127.0.0.1"} @streamed-to)
-            "Stream on's address check asks it as a scan does, and no more")))))
+        (is (= #{"127.0.0.1" "255.255.255.255"} @streamed-to))))))
 
 (deftest status-is-published-only-when-it-changes-test
   (testing "publish-status! sends :output/status only when the status differs from what app state holds"

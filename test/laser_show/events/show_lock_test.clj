@@ -16,7 +16,8 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
-            [laser-show.test-support.vibe-starter :as vibe-starter]))
+            [laser-show.test-support.vibe-starter :as vibe-starter]
+            [laser-show.timeline.shows :as shows]))
 
 (defn- starter
   []
@@ -137,6 +138,75 @@
       (let [learning (handle (lock s0) {:event/type :input/start-learn :target-action a1 :document-id document-id})]
         (is (contains? learning :input/sync-learn))
         (is (nil? (get-in learning [:state :ui :show-lock-notice])))))))
+
+(deftest locked-learn-takes-no-other-controls-test
+  (let [show-id #uuid "00000000-0000-0000-0000-0000000001d2"
+        note (fn [n] {:source :midi :channel 0 :note n})
+        a1 {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow}
+        b1-cue {:type :trigger-cue :target b1}
+        show {:type :toggle-show :target (shows/play-key show-id)}
+        hit {:type :vibe :role :hit}
+        s0 (-> (starter)
+               (persistent/begin-document)
+               (assoc-in [:chains :shows show-id] {:name "Strobe" :editor-type :timeline :tracks [] :items []})
+               (assoc-in [:config :input] {:trigger-map {(note 60) a1 (note 61) show (note 62) hit}
+                                           :macro-map {[:midi 0 7] :slider-1}})
+               (history/mark-clean))
+        doc (get-in s0 [:project :document-id])
+        controls #(get-in % [:config :input])
+        captured (fn [s input]
+                   {:event/type :input/learn-captured :document-id doc :input-event input
+                    :learn-id (get-in s [:ui :input-learn :active :learn-id])})
+        press (fn [n] {:type :note-on :source :midi :channel 0 :note n :velocity 1.0})
+        move (fn [n] {:type :control-change :source :midi :channel 0 :control n :value 0.5 :store-key [:midi 0 n]})
+        learning (fn [s target capture]
+                   (run s {:event/type :input/start-learn :target-action target :capture capture :document-id doc}))]
+    (testing "a control that belongs to something else: refused by name, and the learn is over"
+      (doseq [[target capture input owner] [[b1-cue :press (press 60) "cue A1"]
+                                            [b1-cue :press (press 61) "show Strobe"]
+                                            [b1-cue :press (press 62) "HIT"]
+                                            [hit :press (press 60) "cue A1"]
+                                            [{:type :macro :slot :slider-2} :continuous (move 7) "fader 1"]]]
+        (testing (str owner ", for " (pr-str target))
+          (let [waiting (learning s0 target capture)
+                event (captured waiting input)
+                effects (handle (lock waiting) event)
+                s (:state effects)
+                text (str "Learn refused, that control belongs to " owner)]
+            (is (not= (controls s0) (controls (run waiting event))) "unlocked, it takes it")
+            (is (= (controls s0) (controls s)))
+            (is (= {:text text :event :input/learn-captured} (get-in s [:ui :show-lock-notice])))
+            (is (= (show-lock/notice-text :input/learn-captured text) (get-in s [:ui :notice :text])))
+            (is (nil? (get-in s [:ui :input-learn :active])))
+            (is (= {:retire (:learn-id event) :arm nil} (:input/sync-learn effects)) "its listener goes")
+            (is (= (:history s0) (:history s)) "no undo step")
+            (is (false? (get-in s [:project :dirty?])))))))
+    (testing "an unused control, or the one it has, is learned as it is unlocked"
+      (doseq [[target capture input] [[b1-cue :press (press 70)]
+                                      [a1 :press (press 60)]
+                                      [hit :press (press 70)]
+                                      [{:type :macro :slot :slider-2} :continuous (move 8)]
+                                      [{:type :macro :slot :slider-1} :continuous (move 8)]]]
+        (testing (pr-str target)
+          (let [waiting (learning s0 target capture)
+                event (captured waiting input)
+                s (run (lock waiting) event)]
+            (is (= (controls (run waiting event)) (controls s)))
+            (is (nil? (get-in s [:ui :show-lock-notice])))
+            (is (nil? (get-in s [:ui :input-learn :active])))))))
+    (testing "Learn all stops at the control it can't take, and keeps what it learned"
+      (let [waiting (lock (run s0 {:event/type :vibe/learn-all :document-id doc}))
+            learned (run waiting (captured waiting (press 70)))
+            s (run learned (captured learned (press 60)))]
+        (is (= hit (dissoc (get-in s [:config :input :trigger-map (note 70)]) :behavior)))
+        (is (= a1 (get-in s [:config :input :trigger-map (note 60)])))
+        (is (nil? (get-in s [:ui :input-learn :active])))
+        (is (some? (get-in s [:ui :show-lock-notice])))))
+    (testing "a capture of a learn that is over says nothing"
+      (let [waiting (learning s0 b1-cue :press)
+            event (captured waiting (press 60))
+            over (lock (run waiting {:event/type :input/cancel-learn :learn-id (:learn-id event) :document-id doc}))]
+        (is (= over (run over event)))))))
 
 (deftest locked-never-shows-the-test-pattern-but-hides-it-test
   (let [s0 (-> (starter) (assoc-in [:backend :streaming :running?] true) (history/mark-clean))

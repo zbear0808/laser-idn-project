@@ -13,6 +13,7 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.backend.multi-engine :as me]
             [laser-show.events.core :as events]
             [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.store :as store]
@@ -506,6 +507,44 @@
       (is (= {:slider-1 0.8 :slider-2 nil} (select-keys (merge {:slider-2 nil} (:faders with)) [:slider-1 :slider-2])))
       (is (near? 0.5 (get-in with [:automation :slider-1])) "the meters' show value")
       (is (nil? (get-in none [:automation :slider-1])) "a2 still plays there, on slot 2"))))
+
+(deftest fader-1-has-the-last-word-over-live-colours-test
+  (store/clear-continuous-values!)
+  (let [white (static-cell :set-color {:red 1.0 :green 1.0 :blue 1.0})
+        bright (static-cell :intensity {:amount 3.0})
+        master (get live-master [0 3])
+        mixed (update master :items into (:items white))
+        run (fn [show beat chains & opts] (apply run-faders show beat 1 {:slider-1 0.8} :chains chains opts))
+        no-curve (without (curves-only) :a1 :a3)]
+    (doseq [[what want show beat chains opts]
+            [["a colour cell after the Master" 0.4 (curves-only) 5.0 {[0 3] master [1 3] white} nil]
+             ["further down the curve" 0.16 (curves-only) 7.0 {[0 3] master [1 3] white} nil]
+             ["a brightening cell after the Master" 0.4 (curves-only) 5.0 {[0 3] master [1 3] bright} nil]
+             ["the Master and the colour in one cell" 0.4 (curves-only) 5.0 {[0 3] mixed} nil]
+             ["under the show's own look" 0.16 (fixture) 7.0 {[0 3] master [1 3] white} nil]
+             ["no curve: the live fader alone" 0.8 no-curve 5.0 {[0 3] mixed} nil]
+             ["the curve handed back: the live fader alone" 0.8 (curves-only) 5.0 {[0 3] mixed} [:overridden #{:slider-1}]]
+             ["the Master off: the curve alone" 0.5 (curves-only) 5.0 {[0 3] (assoc master :active? false) [1 3] white} nil]
+             ["no effect cell: the curve alone" 0.5 (curves-only) 5.0 {} nil]]]
+      (is (near? want (max-channel (frames (apply run show beat chains opts) k1)))
+          (str what ": the curve and the live fader, each once")))
+    (is (near? 0.8 (max-channel (frames (run (curves-only) 5.0 {[0 3] mixed}) (tg/ck 0 0))))
+        "the grid cue beside it: the live fader alone")
+    (testing "the preview shows what is sent"
+      (init! {s1 (curves-only)} {})
+      (state/swap-state! #(-> (merge % (select-keys (rig-shows/rig-state) [:projectors :virtual-projectors :rig]))
+                              (tg/set-fxs {[0 3] mixed})))
+      (faders! {:slider-1 0.8})
+      (play! s1 5.0)
+      (let [s (quiet #(ticks! 0 2))
+            preview (deref (:preview s))
+            brightest (fn [frame] (max-channel {:all frame}))
+            drawn (into {} (keep (fn [[pid d]] (when-let [{:keys [frame]} @d] [pid (brightest frame)]))) (:projector-frames preview))]
+        (is (near? 0.4 (brightest (:points preview))))
+        (is (< 1 (count drawn)))
+        (doseq [[pid shown] drawn]
+          (is (near? 0.4 shown) (str pid))
+          (is (near? shown (brightest (me/projector-frame pid s))) (str pid)))))))
 
 (defn- morph-size
   []

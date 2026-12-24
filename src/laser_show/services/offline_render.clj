@@ -164,19 +164,29 @@
         step (/ 1000.0 (* (double fps) ms))]
     (mapv #(* step (double %)) (range n))))
 
+(defn- lit?
+  [frame]
+  (boolean (some #(not (frame/blanked-at? frame %)) (range (frame/n frame)))))
+
 (defn ilda-export!
-  "Write the .ild file of laser projector playing the cue at key for its
-   first beats, piece by piece through write!, at ilda/default-fps, keeping
-   one frame at a time; reports nothing. Throws ex-info with a sentence."
+  "Write the .ild file of laser projector playing the cue at key for its first beats, piece by
+   piece through write!, at ilda/default-fps; reports nothing. Returns why its calibration left no
+   frame lit (multi-engine/calibration-failure), else nil. Throws ex-info with a sentence."
   [state {k :key :keys [projector beats] :as opts} inputs write!]
   (let [frame-at (frame-beats state k beats ilda/default-fps)
         n (count frame-at)
         encoding (select-keys opts [:format :name])
-        i (volatile! 0)]
+        i (volatile! 0)
+        lit (volatile! false)
+        why-dark (volatile! nil)]
     (write! (ilda/file-start encoding n))
     (output-errors/without-reports
      (play! state k frame-at inputs
             (fn [_ tick]
-              (write! (ilda/frame-section encoding n @i (sent-frame projector tick)))
-              (vswap! i (fn [n] (inc (long n)))))))
-    (write! (ilda/file-end encoding n))))
+              (let [frame (sent-frame projector tick)]
+                (write! (ilda/frame-section encoding n @i frame))
+                (vswap! i (fn [n] (inc (long n))))
+                (when-not (or @lit (vreset! lit (lit? frame)) @why-dark)
+                  (vreset! why-dark (me/calibration-failure projector tick)))))))
+    (write! (ilda/file-end encoding n))
+    (when-not @lit @why-dark)))

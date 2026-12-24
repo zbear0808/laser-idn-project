@@ -134,7 +134,11 @@
                   ;; 2,005,965 -> 1,999,053
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (1,999,053 -> 743,211: its effects and generators box less)
-                  :tick-show 170054
+                  ;; Raised by fader 1's last word (2026-12-23, macOS arm64): the
+                  ;; dimmer runs after the effects grid, so with no live
+                  ;; effect to share a pass with it copies its 1,000 points'
+                  ;; colours itself (171,071 -> 194,868)
+                  :tick-show 194868
                   ;; The plain show with no session and a 2,000-entry
                   ;; always-on log: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it
