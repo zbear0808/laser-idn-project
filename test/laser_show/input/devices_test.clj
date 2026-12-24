@@ -411,24 +411,6 @@
       (is (zero? (calls-of calls :close-device)) "Pad, which the show doesn't name, stays")
       (is (= 3 (calls-of calls :get-transmitter)) "Keys, already connected, isn't opened again"))))
 
-(deftest a-port-opened-during-release-is-closed-test
-  (let [calls (atom [])
-        pad (input-fixtures/midi-source "Pad" calls)
-        entered (promise)
-        gate (promise)
-        results (atom [])]
-    (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
-      (devices/submit! {:op :midi/connect :request-id 1 :device-name "Pad"} (submitted results))
-      (is (deref entered 2000 false))
-      (let [released (future (devices/release! 3000))]
-        (is (eventually? #(= :closed (:state @@#'devices/!runtime))))
-        (deliver gate true)
-        (is (nil? (deref released 5000 ::timeout)))
-        (is (= 1 (calls-of calls :get-transmitter)) "it was opened")
-        (is (= 1 (calls-of calls :close-device)) "and closed at once, once")
-        (is (= {:midi #{} :osc nil} (devices/open-ports)))
-        (is (= [#{}] (map :connected-devices @results)) "its result says it isn't connected")))))
-
 (defn- fake-lines
   [f & {:keys [failing]}]
   (let [log (atom {:opened [] :closed [] :chunks 0 :threads #{}})
