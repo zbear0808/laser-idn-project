@@ -12,6 +12,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.subs :as subs]
             [laser-show.test-support.grid :as tg]
+            [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.list :as list-view]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
@@ -139,6 +140,25 @@
               :rows #{(:id p2)} :cards #{(:id p2)} :headers #{}}
              (dissoc sel :bodies))
           "the preset's effects list is new"))))
+
+(deftest a-parameter-editor-runs-for-its-effects-editor-state-alone-test
+  (let [ran-for (fn [step] (count (harness/ran-of step param-editor/effect-parameter-editor)))
+        [a b] (repeatedly 2 random-uuid)
+        steps (fn [state desc dialog-id list-id]
+                (harness/each-render (harness/selected state list-id #{a}) harness/lru-512 desc
+                                     [#(assoc-in % [:ui :dialogs dialog-id :editing-name?] true)
+                                      #(-> %
+                                           (assoc-in [:ui :dialogs dialog-id :active-bank-tab] :color)
+                                           (assoc-in [:ui :dialogs dialog-id :active-effect-tab] :color))
+                                      #(assoc-in % [:ui :dialogs dialog-id :ui-modes a] :numeric)]
+                                     ran-for))]
+    (testing "the name's edit and the bank's tab: no; its Numeric mode: once"
+      (is (= [1 0 0 1]
+             (steps (effects-editor-state [(fx-item a :scale "A")]) effects-editor :effect-chain-editor [:effect-chain 0 0])))
+      (is (= [1 0 0 1]
+             (steps (-> (cue-editor-state [(assoc (preset :circle "P") :id b :effects [(fx-item a :scale "A")])])
+                        (harness/selected [:cue-chain 0 0] #{b}))
+                    cue-editor :cue-chain-editor [:item-effects 0 0]))))))
 
 (deftest a-reorder-runs-no-target-menu-test
   (let [[p1 p2 p3] [(preset :circle "P1") (preset :square "P2") (preset :triangle "P3")]

@@ -42,7 +42,7 @@
   (let [effect (stored-effect state)]
     (param-editor/effect-parameter-editor {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                                            :effect effect :effect-def (effects/get-effect (:effect-id effect))
-                                           :dialog-data (get-in state [:ui :dialogs :effect-chain-editor]) :size :full})))
+                                           :effect-ui (get-in state [:ui :dialogs :effect-chain-editor]) :size :full})))
 
 (def ^:private expanded
   #{effect-param-ui/custom-param-renderer renderers/scale-visual-editor renderers/rotate-visual-editor

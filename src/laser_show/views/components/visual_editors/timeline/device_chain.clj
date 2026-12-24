@@ -81,7 +81,7 @@
         enabled? (:enabled? effect true)
         domain (if (= :clip (:kind target)) :timeline-items :timeline-tracks)
         ui-key (if (= :clip (:kind target)) :items :tracks)
-        dialog-data (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui ui-key])
+        effect-ui (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui ui-key])
         ev #(op-event show-id target (assoc % :effect-instance-id (:id effect)))]
     {:fx/type :v-box
      :style-class (cond-> ["tl-device"] (not enabled?) (conj "tl-device-off"))
@@ -125,7 +125,7 @@
          :effect-path [idx]
          :effect effect
          :effect-def effect-def
-         :dialog-data dialog-data}
+         :effect-ui effect-ui}
         {:fx/type :label
          :style-class "tl-field-label"
          :wrap-text true
