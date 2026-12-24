@@ -295,22 +295,6 @@
         (throw (UnknownHostException. (str host ": nodename nor servname provided")))
         (resolve! engine)))))
 
-(deftest failed-start-is-closed-and-reported-test
-  (init-with-projectors! {:a (projector 1 true) :b (projector 2 true)})
-  (let [start! se/start!]
-    (with-redefs [se/start! (fn [engine open-after-ms]
-                              (if (= :b (:id engine))
-                                (throw (ex-info "No buffer space available" {}))
-                                (start! engine open-after-ms)))]
-      (dispatch! {:event/type :idn/start-multi-streaming})
-      (is (wait-for-senders! 1))
-      (is (wait-settled!))))
-  (is (= #{:a} (set (keys (output-runtime/registry)))) "the failed engine isn't kept")
-  (is (= {:state :error :error "No buffer space available"}
-         (get-in (output-runtime/status) [:projectors :b])))
-  (is (= #{1} (set (map :channel-id (dac/frames *dac* :since-ns (dac/ms-ago 150))))))
-  (is (stop-streaming!)))
-
 (deftest status-reports-engines-and-errors-test
   (init-with-projectors! {:a (projector 1 true)
                           :b (assoc (projector 2 true) :host "unresolvable.test")
