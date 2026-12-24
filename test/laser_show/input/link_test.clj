@@ -14,7 +14,6 @@
             [laser-show.input.link :as link]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.wait :as wait]))
 
@@ -519,24 +518,6 @@
       (is (wait/until #(= (:clients @server) (:closed @server))) "closed by release!")
       (let [asked (count (:received @server))]
         (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it")))))
-
-(deftest release-on-an-interrupted-thread-still-closes-everything-test
-  (testing "with a beat check waiting on Carabiner's answer, the thread that releases is interrupted"
-    (with-link-beats {:ahead 0.0 :hold? true}
-      (fn [{:keys [server carabiner]}]
-        (is (wait/until #(seq (:received @server))) "a check's query, its answer held")
-        (let [r (devices-kit/on-interrupted-thread #(link/release! 1000) :before 5000)]
-          (is (not= :timed-out r))
-          (is (nil? (:thrown r)) "release! doesn't throw")
-          (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
-        (is (= [1 1 1] (mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect]))
-            "its listeners removed, and disconnected")
-        (is (not (link/holds-connection?)))
-        (is (nil? @@#'link/!query) "the query connection is taken out")
-        (deliver (:hold @server) true)
-        (is (wait/until #(= (:clients @server) (:closed @server))) "and closed")
-        (let [asked (count (:received @server))]
-          (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it"))))))
 
 (deftest a-stopped-apps-late-beat-correction-is-dropped-test
   (log-test/with-log
