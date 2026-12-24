@@ -13,6 +13,8 @@ Six reviewer agents, one perspective each, read the code at 801b24f4. Fresh revi
 | 05 | Test debt | `05-test-debt.md` | 1 | confirmed, but overstated: `busy-open-says-in-use-test` partly covers it |
 | 06 | Docs and tooling | `06-docs-tooling.md` | 0 | – |
 
+**Deleted once finished (2026-12-24):** `brief-phase01.md`, `brief-phase2.md`. Read one with `git show 3feab830:plans/2026-12-13-tech-debt-review/<file>`.
+
 ## Cross-cutting themes
 
 1. **Bad-number checks written by hand** (02, 03): `vibes/rotation.clj:19`, `animation/fit_guard.clj:19` and `animation/effects.clj:197` check finiteness themselves. Fix: use `cue-timing/finite`/`finite-in`. The copies in `safety.clj` and `frame_rules.clj` need the owner's yes.

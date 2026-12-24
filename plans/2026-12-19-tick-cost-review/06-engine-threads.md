@@ -44,7 +44,7 @@ macOS itimer also samples blocked threads. That is why their stacks are dropped,
 ## 3. Findings
 
 ### F0. The live baseline predates the routing fix. **High** (for planning), Read
-- **Where:** `plans/2026-12-18-stress-200/brief-review.md:24` (live run at `103a8044`) against `00-overview.md` (only the stage probe was re-measured after `673433cb`).
+- **Where:** `plans/2026-12-18-stress-200/brief-review.md@3feab830:24` (live run at `103a8044`) against `00-overview.md` (only the stage probe was re-measured after `673433cb`).
 - **Cost:** in the old live profile, the provider is 26.2% of engine on-CPU samples. Taking engines as 3.3 cores, that is 0.86 cores = 14.4 ms a tick, against the probe's 6.7 ms then (2.1×). Today's frames stage is 0.61 ms, so at the same 2.1× the provider is about 0.08 cores. That projects live engines at about 3.3 − 0.86 + 0.08 ≈ **2.5 cores** (unverified).
 - **Fix:** re-run `live-200-lasers-test` at `48f07a97` before ranking engine work. Record GC cycle counts and which GC ran, because the 3.3-core run and the profile may not have used the same collector.
 
