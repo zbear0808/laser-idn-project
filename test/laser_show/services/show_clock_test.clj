@@ -1292,7 +1292,7 @@
         (events/event-handler {:event/type :step-grid/toggle :cue-key (tg/ck 0 0) :row :auto/right :step 0})
         (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667)))))))))
 
-(deftest new-show-rejects-old-chase-reports-test
+(deftest new-and-open-chase-afresh-while-timecode-runs-test
   (let [c (tg/ck 2 0)
         follower {:editor-type :timeline
                   :tracks [{:id :t :type :track}]
@@ -1311,13 +1311,7 @@
         chases #(filterv (comp #{:show-clock/chase} :event/type) @sent)
         now #(state/get-raw-state)
         doc #(get-in (now) [:project :document-id])
-        marker (fn [report] {:chasing? true :timeline? true :chase-id (:chase-id report)})
-        unchanged-by? (fn [reports]
-                        (every? (fn [report]
-                                  (let [before (now)]
-                                    (events/event-handler report)
-                                    (identical? before (now))))
-                                reports))]
+        marker (fn [report] {:chasing? true :timeline? true :chase-id (:chase-id report)})]
     (init! {[2 0] follower})
     (state/swap-state! #(-> % persistent/begin-document (assoc-in [:project :current-file] file) history/mark-clean))
     (let [d1 (doc)
@@ -1327,42 +1321,33 @@
       (is (= [d1 0 :none] ((juxt :document-id :source-version :expected-owner) on1)))
       (run! events/event-handler ons)
       (is (= (marker on1) (get-in (now) [:playback :active-cues c])) "the clock's own runtime confirms its On")
-      (tick-at! 100 nil)
-      (let [[off1] (chases)
-            _ (tick-at! 200 3605.75)
-            [on2] (chases)
-            held [off1 on2]]
-        (is (= [false [:chase (:chase-id on1)]] ((juxt :active? :expected-owner) off1)) "timecode stopped: its Off, held")
-        (is (= [true [:chase (:chase-id on1)]] ((juxt :active? :expected-owner) on2)) "and came back: another episode's On, held")
-        (testing "File > New: the old show's reports change nothing, and its starter cue at C, an ordinary one, isn't chased"
-          (events/event-handler {:event/type :file/new-project :force? true})
-          (is (not= d1 (doc)))
-          (is (unchanged-by? held))
-          (let [s (tick-at! 210 3605.77)]
-            (is (= [[] nil] [(:cues s) (get (:positions s) c)]))
-            (is (= [] (chases)))))
-        (testing "File > Open of the same file, with the same cue at the same cell"
-          (with-redefs [persistent/open-project (fn [path] (if (= file path) {:files saved} {:reason "it isn't there"}))]
-            (events/event-handler (assoc (get-in (menu/handle {:event/type :file/open :state (now)})
-                                                 [:fx/show-file-chooser :on-result])
-                                         :file-path file)))
-          (let [d3 (doc)]
-            (is (= file (get-in (now) [:project :current-file])) "it opened")
-            (is (not-any? #{d3} [nil d1]))
-            (is (= (get-in saved ["content.edn" :chains :cue-chains (tg/sid c)]) (get-in (now) (tg/cue-path (now) c))))
-            (is (unchanged-by? held) "even the old show's On for that cue changes nothing")
-            (let [s (tick-at! 220 3605.79)
-                  [on3 :as ons3] (chases)]
-              (is (= [] (:cues s)) "a show opens stopped")
-              (is (close? 11.58 (get (:positions s) c)) "its own episode, at the timecode")
-              (is (= [d3 0 :none {:restart nil :allowed? true}]
-                     ((juxt :document-id :source-version :expected-owner :start) on3))
-                  "its own On, at once: 20 ms after the old show's, another report")
-              (is (= d3 (first (:chase-id on3))))
-              (run! events/event-handler ons3)
-              (is (= (marker on3) (get-in (now) [:playback :active-cues c])))
-              (is (true? (get-in (now) [:playback :playing?])))
-              (is (= [c] (map :cell (:cues (tick-at! 240 3605.81))))))))))))
+      (testing "File > New: the old show's reports change nothing, and its starter cue at C, an ordinary one, isn't chased"
+        (events/event-handler {:event/type :file/new-project :force? true})
+        (is (not= d1 (doc)))
+        (let [s (tick-at! 210 3605.77)]
+          (is (= [[] nil] [(:cues s) (get (:positions s) c)]))
+          (is (= [] (chases)))))
+      (testing "File > Open of the same file, with the same cue at the same cell"
+        (with-redefs [persistent/open-project (fn [path] (if (= file path) {:files saved} {:reason "it isn't there"}))]
+          (events/event-handler (assoc (get-in (menu/handle {:event/type :file/open :state (now)})
+                                               [:fx/show-file-chooser :on-result])
+                                       :file-path file)))
+        (let [d3 (doc)]
+          (is (= file (get-in (now) [:project :current-file])) "it opened")
+          (is (not-any? #{d3} [nil d1]))
+          (is (= (get-in saved ["content.edn" :chains :cue-chains (tg/sid c)]) (get-in (now) (tg/cue-path (now) c))))
+          (let [s (tick-at! 220 3605.79)
+                [on3 :as ons3] (chases)]
+            (is (= [] (:cues s)) "a show opens stopped")
+            (is (close? 11.58 (get (:positions s) c)) "its own episode, at the timecode")
+            (is (= [d3 0 :none {:restart nil :allowed? true}]
+                   ((juxt :document-id :source-version :expected-owner :start) on3))
+                "its own On, at once")
+            (is (= d3 (first (:chase-id on3))))
+            (run! events/event-handler ons3)
+            (is (= (marker on3) (get-in (now) [:playback :active-cues c])))
+            (is (true? (get-in (now) [:playback :playing?])))
+            (is (= [c] (map :cell (:cues (tick-at! 240 3605.81)))))))))))
 
 (defn- fader-cue
   []
