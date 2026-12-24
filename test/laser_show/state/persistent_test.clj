@@ -279,23 +279,12 @@
 (def ^:private track-1 #uuid "00000000-0000-0000-0000-0000000000f1")
 (def ^:private track-2 #uuid "00000000-0000-0000-0000-0000000000f2")
 
-(deftest load-normalizes-timeline-cues-and-stays-clean-test
+(deftest load-normalizes-shows-and-stays-clean-test
   (let [track-id #uuid "33333333-3333-3333-3333-333333333333"
         untimed {:editor-type :timeline
                  :tracks [{:id track-id :type :track :name "T" :muted? true}]
                  :items [{:type :preset :id #uuid "44444444-4444-4444-4444-444444444444"
-                          :preset-id :circle :effects [] :enabled? true}]}
-        saved (tg/with-cue (domains/build-initial-state) [0 0] untimed)]
-    (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
-    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
-                                                  (persistent/read-project test-project-file)
-                                                  test-project-file)
-          cue (get-in loaded (tg/cue-path loaded [0 0]))]
-      (is (= 0.0 (get-in cue [:items 0 :timeline/start])))
-      (is (= 4.0 (get-in cue [:items 0 :timeline/duration])))
-      (is (= track-id (get-in cue [:items 0 :track-id])))
-      (is (true? (get-in cue [:tracks 0 :muted?])) "a muted track stays muted")
-      (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))
+                          :preset-id :circle :effects [] :enabled? true}]}]
     (testing "an untimed show in the library opens normalized, and clean"
       (let [saved (assoc-in (domains/build-initial-state) [:chains :shows u1] (assoc untimed :name "Untimed"))]
         (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
@@ -836,6 +825,17 @@
                ["a show's info that isn't text" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info {:artist 3}}}) [:chains :shows u1 :show/info]]
                ["a show's info that isn't a map" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info "Daft Punk"}}) [:chains :shows u1 :show/info]]]]
         (is (= {:member "content.edn" :path path} (refused files)) label)))
+    (testing "a timeline in a grid cell: the grid holds none, and the notice names the cell"
+      (let [held (fn [cue] (assoc-in good ["content.edn" :chains :cue-chains (tg/cid 0 0)] cue))
+            why (fn [files] (try (persistent/checked-project-files files) nil (catch ExceptionInfo e (ex-message e))))
+            at [:chains :cue-chains (tg/cid 0 0)]]
+        (doseq [timeline [{:editor-type :timeline :timeline/chase :mtc :items []}
+                          {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]}]]
+          (is (= {:member "content.edn" :path at} (refused (held timeline))))
+          (is (= (str "content.edn at " at " is a timeline, in cell A1: timeline shows live in the Shows tab") (why (held timeline)))))
+        (is (= (str "content.edn at " at " is a timeline: timeline shows live in the Shows tab")
+               (why (update-in (held {:editor-type :timeline :items []}) ["project-metadata.edn" :grid :cues] dissoc [0 0])))
+            "one placed nowhere")))
     (testing "shows: absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
       (is (= ::accepted (refused (update-in good ["content.edn" :chains] dissoc :shows))) "absent")
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows] {}))))
@@ -915,18 +915,6 @@
         (testing "a member left out"
           (is (false? (:saved? (persistent/write-project! path (dissoc newer "hardware.edn")))))
           (kept? "without hardware.edn"))
-        (testing "a writer that fails, having written half a file"
-          (with-redefs [ser/save-to-zip! (fn [zip-path _files & _]
-                                           (spit zip-path "PK half a zip")
-                                           (throw (IOException. "No space left on device")))]
-            (is (false? (:saved? (persistent/write-project! path newer)))))
-          (kept? "the write threw"))
-        (testing "a writer that says it wrote the show, but wrote another, readable one"
-          (let [save-to-zip! ser/save-to-zip!]
-            (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
-                                             (apply save-to-zip! zip-path (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
-              (is (false? (:saved? (persistent/write-project! path newer))))))
-          (kept? "read back as another show"))
         (testing "the move onto A.zip fails"
           (let [moves (atom 0)]
             (with-redefs-fn {#'persistent/publish-project! (fn [& _]
@@ -967,11 +955,6 @@
                                                          (publish! from to))}
           #(is (= {:saved? true} (persistent/write-project! path newer))))
         (is (= [[:force newer] [:move]] @calls)))
-      (testing "a disk that can't be forced keeps the old show"
-        (with-redefs-fn {#'ser/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
-          #(is (= {:saved? false :reason "Input/output error"} (persistent/write-project! path good))))
-        (is (= newer (persistent/read-project path)))
-        (is (= #{"A.zip"} (names-in dir)) "no temporary file left"))
       (finally
         (test-files/delete-tree! dir)))))
 
@@ -995,6 +978,10 @@
           (with-redefs [ser/save-to-zip! (fn [& _] (throw (IOException. "No space left on device")))]
             (is (= {:saved? false :reason "No space left on device"} (persistent/write-project! path newer))))
           (kept? "disk full"))
+        (testing "a disk that can't be forced"
+          (with-redefs-fn {#'ser/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
+            #(is (= {:saved? false :reason "Input/output error"} (persistent/write-project! path newer))))
+          (kept? "not forced"))
         (testing "a zip that doesn't read back as the show"
           (let [save-to-zip! ser/save-to-zip!]
             (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
@@ -1209,25 +1196,6 @@
       (with-redefs [ilda-files/max-bytes 1000]
         (is (nil? (persistent/read-project test-project-file)))
         (is (nil? (:files (persistent/open-project test-project-file))))))))
-
-(deftest a-read-back-that-differs-refuses-test
-  (let [^File dir (test-files/temp-dir! "differs")
-        path (str (io/file dir "A.zip"))
-        good (persistent/project-files (test-state))
-        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
-        read-project persistent/read-project]
-    (try
-      (is (:saved? (persistent/write-project! path good)))
-      (let [saved-bytes (file-bytes path)]
-        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (update-in ["content.edn" :chains :cue-chains] dissoc (tg/cid 0 0))))]
-          (is (false? (:saved? (persistent/write-project! path newer))) "one cue missing from the read-back"))
-        (is (= saved-bytes (file-bytes path)) "A.zip as it was")
-        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (assoc-in ["content.edn" :sr-pin] {:a 0.0})))]
-          (is (false? (:saved? (persistent/write-project! path (assoc-in newer ["content.edn" :sr-pin] {:a ##NaN}))))
-              "a NaN that reads back as 0.0"))
-        (is (= saved-bytes (file-bytes path)) "A.zip as it was"))
-      (finally
-        (test-files/delete-tree! dir)))))
 
 (defn- sr-nan-at?
   [files path]

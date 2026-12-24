@@ -57,7 +57,7 @@ Other lines (`Bounds:`, `Time:`, `Left out:`) are for the reader; the runner ign
 - **0**: every invariant holds, as recorded.
 - **1**: at least one breaks, and every result is as recorded: the known findings only.
 - **3**: a result differs from its Recorded cell (a hold that breaks, a break that holds, another step count or trace id), or an invariant has no row or no Recorded cell, or a row has no result. This is what the integrator reads.
-- **2**: a tool error: a parse error, a TLC crash or a non-zero exit without TLC's completion banner or a whole trace, a cut-short or malformed trace, a break that isn't an unchecked configured invariant, a sync commit git doesn't know or a git that fails, a jar whose sha256 is wrong, any I/O failure.
+- **2**: a tool error: a parse error, a TLC crash or a non-zero exit without TLC's completion banner, a break that isn't an unchecked configured invariant, a sync commit git doesn't know or a git that fails, a jar whose sha256 is wrong, any I/O failure.
 
 If pstack's `statechart` skill is installed (in Claude Code, the pstack plugin), it can draw a passing model as a chart: give it the jar `clj -M:tlc --jar` prints as `TLA2TOOLS`. Name it only that way: its commands and paths change between releases, so copy none of them into the verify skill.
 

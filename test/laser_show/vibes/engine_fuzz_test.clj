@@ -13,7 +13,6 @@
             [laser-show.state.history :as history]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
-            [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.rotation :as rotation]
@@ -31,8 +30,7 @@
    [1 1] shape
    [2 1] (assoc shape :target :crowd)
    [5 1] (assoc shape :target nil)
-   [3 1] {:editor-type :timeline :timeline/chase :mtc :timeline/tempo-bpm 120.0
-          :items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]}
+   [3 1] {:items []}
    [4 1] {:editor-type :timeline :target :center
           :items [{:type :preset :preset-id :square :timeline/start 0.0 :timeline/duration 4.0}]}})
 
@@ -262,7 +260,6 @@
   [state vibe cell]
   (let [cue (grid-layout/chain state cell)]
     (boolean (and (seq (:items cue))
-                  (not (playback/chases-mtc? cue))
                   (or (:allow-audience? vibe)
                       (not (#{:crowd :all} (or (get-in cue [:target]) :all))))))))
 

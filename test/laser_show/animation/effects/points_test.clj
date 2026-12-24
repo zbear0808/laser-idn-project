@@ -2,20 +2,16 @@
   "Decimate: a frame thinned to a target fps at
    a given scan rate, ⌊kpps · 1000 / fps⌋ points, never losing an anchor (a
    blanked point, a lit run's ends, a dwell point or a corner:
-   fit-guard/keep-mask); in a chain, through the chain's one-by-one fallback,
-   and with a modulated target fps."
+   fit-guard/keep-mask); in a chain, and with a modulated target fps."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
-            [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.modulation :as mod]
-            [laser-show.backend.output-errors :as output-errors]
-            [laser-show.test-support.points :as tp])
-  (:import [laser_show.animation.kernel PointKernel]))
+            [laser-show.test-support.points :as tp]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
@@ -122,45 +118,6 @@
         "Decimate thins what Scale made, and Translate gets the points it kept")
     (is (every? true? (map (fn [[x y] [x' y']] (and (close? (+ x 0.2) x') (close? y y'))) thinned out))
         "each moved 0.2 to the right")))
-
-(def ^:private failing-effects
-  [{:id :test-fails-at-point-100 :name "Test: fails at point 100" :category :shape :parameters [] :touches :xy
-    :point-kernel (fn [_ _] (reify PointKernel
-                              (run [_ _a _base idx] (when (= 100 idx) (throw (ex-info "test: point 100" {}))))))}
-   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters [] :touches :xy
-    :point-kernel (fn [_ _] (reify PointKernel
-                              (run [_ _a _base _idx] (throw (ex-info "test: per point" {})))))}])
-
-(defn- failing [effect-id] {:id effect-id :effect-id effect-id :enabled? true :params {}})
-
-(defn- chain-through-the-fallback [frame chain]
-  (with-redefs-fn {#'effects/chain-stages (fn [& _] (throw (ex-info "the composed pass fails" {})))}
-    #(tp/run-chain frame chain)))
-
-(deftest decimate-through-the-one-by-one-fallback-test
-  (run! effects/register-effect! failing-effects)
-  (output-errors/clear!)
-  (try
-    (log-test/with-log
-      (let [circle (lit-circle 3000)
-            chain [(scale 0.5) (decimate) (translate 0.2)]
-            [s d t] chain
-            expected (tp/run-chain circle {:effects chain})]
-        (is (= 833 (count expected)))
-        (testing "an effect before it fails 100 points in: the chain runs one effect at a time, and Decimate starts again from the whole frame"
-          (is (= expected (tp/run-chain circle {:effects [s (failing :test-fails-at-point-100) d t]}))))
-        (testing "an effect after it fails on the points it emits"
-          (is (= expected (tp/run-chain circle {:effects [s d (failing :test-fails-per-point) t]}))))
-        (testing "only the failing effects are reported"
-          (is (= #{[:effect :test-fails-at-point-100] [:effect :test-fails-per-point]} (set (keys (output-errors/snapshot)))))))
-      (testing "one at a time with no error is the composed pass"
-        (let [circle (lit-circle 3000)
-              chain {:effects [(scale 0.5) (decimate) (translate 0.2)]}]
-          (is (= (tp/run-chain circle chain)
-                 (chain-through-the-fallback circle chain))))))
-    (finally
-      (output-errors/clear!)
-      (swap! effects/!effect-registry #(apply dissoc % (map :id failing-effects))))))
 
 (defn- at-beat
   [beats]

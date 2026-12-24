@@ -113,25 +113,17 @@
   [state event]
   (= (:document-id event) (document-id state)))
 
-(defn stale-paste?
-  "Is event a clipboard read's paste back (:clipboard/system) for a show
-   New or Open has replaced since? It then does nothing ({}), before the show
-   lock or with-clipboard look at it."
-  [state event]
-  (and (contains? event :clipboard/system)
-       (not (same-document? state event))))
-
 (defn with-clipboard
-  "A paste's one look at the clipboard: (f state clip), nil when the target
-   takes nothing. An empty slot asks the OS clipboard first ({:clipboard/read
-   {:then event}}); a read finding nothing says \"Nothing to paste here\"."
+  "A paste's one look at the clipboard: (f state clip), nil when the target takes nothing. An empty slot asks
+   the OS clipboard first ({:clipboard/read {:then event}}); a read finding nothing says \"Nothing to paste
+   here\", and one back after New or Open replaced its show does nothing ({})."
   [{:keys [state] :as event} f]
   (let [read? (contains? event :clipboard/system)]
     (cond
       (and (nil? (get-in state [:ui :clipboard])) (not read?))
       {:clipboard/read {:then (for-document (parked event) state)}}
 
-      (stale-paste? state event)
+      (and read? (not (same-document? state event)))
       {}
 
       :else

@@ -60,33 +60,6 @@
       (is (some? engine) "Engine should be created with valid host")
       (is (= "192.168.1.100" (get-in engine [:driver-config :host])) "Engine should have correct host"))))
 
-(deftest create-engine-with-nil-host-test
-  (testing "Returns nil when projector has nil host"
-    (let [projector {:name "Test Projector"
-                     :host nil
-                     :port 7255
-                     :enabled? true}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (nil? engine) "Engine should not be created with nil host"))))
-
-(deftest create-engine-with-blank-host-test
-  (testing "Returns nil when projector has blank host"
-    (let [projector {:name "Test Projector"
-                     :host ""
-                     :port 7255
-                     :enabled? true}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (nil? engine) "Engine should not be created with blank host"))))
-
-(deftest create-engine-with-whitespace-host-test
-  (testing "Returns nil when projector has whitespace-only host"
-    (let [projector {:name "Test Projector"
-                     :host "   "
-                     :port 7255
-                     :enabled? true}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (nil? engine) "Engine should not be created with whitespace-only host"))))
-
 (defn- me-engines-for
   [projectors]
   (into {}
@@ -109,7 +82,11 @@
                                :host ""
                                :port 7255
                                :enabled? true}
-                      :proj-4 {:name "Disabled Projector"
+                      :proj-4 {:name "Invalid Projector (whitespace host)"
+                               :host "   "
+                               :port 7255
+                               :enabled? true}
+                      :proj-5 {:name "Disabled Projector"
                                :host "192.168.1.101"
                                :port 7255
                                :enabled? false}}
@@ -118,9 +95,11 @@
       (is (contains? engines :proj-1) "Should include valid projector")
       (is (not (contains? engines :proj-2)) "Should skip projector with nil host")
       (is (not (contains? engines :proj-3)) "Should skip projector with blank host")
-      (is (not (contains? engines :proj-4)) "Should skip disabled projector")
+      (is (not (contains? engines :proj-4)) "Should skip projector with whitespace-only host")
+      (is (not (contains? engines :proj-5)) "Should skip disabled projector")
       (is (nil? (me/create-engine-for-projector :proj-2 (:proj-2 projectors))))
-      (is (nil? (me/create-engine-for-projector :proj-3 (:proj-3 projectors)))))))
+      (is (nil? (me/create-engine-for-projector :proj-3 (:proj-3 projectors))))
+      (is (nil? (me/create-engine-for-projector :proj-4 (:proj-4 projectors)))))))
 
 (deftest engine-uses-service-id-as-channel-id-test
   (testing "Engine uses service-id as channel-id to prevent channel collision"

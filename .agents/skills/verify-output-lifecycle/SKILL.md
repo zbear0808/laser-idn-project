@@ -18,7 +18,7 @@ About 4 minutes on an Apple-silicon Mac (OutputEngine 11,220,518 states and a re
 - **0**: every invariant holds, as recorded.
 - **1**: at least one breaks, and every result is as recorded: only the known findings. **Today it is 1.**
 - **3**: a result differs from its Recorded cell (a break that now holds, a hold that breaks, another step count or trace id), or an invariant has no row or no Recorded cell. This is the one to read.
-- **2**: a tool error (a parse error, a TLC crash, a cut-off trace, an unknown sync commit, a bad jar). 2 wins over 3, and 3 over 1.
+- **2**: a tool error (a parse error, a TLC crash, an unknown sync commit, a bad jar). 2 wins over 3, and 3 over 1.
 
 Each break today is a finding in the code that the owner accepted on 2026-12-23 (each row says why): these rare stop, close and quit orderings aren't worth the code to him, since he expects a DAC to go dark by itself when packets stop (his reason, not checked here for each device). Don't plan them again. A break that isn't in the table, or a Recorded cell that moves, is new: replay it (below) and plan its fix as a tier-2 plan, its replay the red-first test, changing the row's Recorded cell in the fix's commit.
 
@@ -99,7 +99,7 @@ Most actions are one atom operation, one guard read or one driver call in the co
 | `SubmitStop` | `laser-show.backend.output-runtime/submit-stop!` queues `:stop` under `lock`, unless closed | P3 |
 | `SyncSeesOpen` | `laser-show.backend.output-runtime/sync!`'s `(when-not (closed?) …)` is true: on to `laser-show.backend.output-runtime/start-engine!` | P3 |
 | `SyncSeesClosed` | `laser-show.backend.output-runtime/sync!`'s `(when-not (closed?) …)` is false: nothing starts | P3 |
-| `RegisterAndStart` | `laser-show.backend.output-runtime/start-engine!`'s `laser-show.backend.output-runtime/register-and-start!`: under `lock`, unless the runtime is closed, the entry joins `!registry` and `laser-show.backend.streaming-engine/start!` sets `:running?` true and starts the streaming thread (it calls no driver, C-7); a `start!` that throws drops the entry under the same lock, and `:running?` stays false | P3 |
+| `RegisterAndStart` | `laser-show.backend.output-runtime/start-engine!`'s `laser-show.backend.output-runtime/register-and-start!`: under `lock`, unless the runtime is closed, the entry joins `!registry` and `laser-show.backend.streaming-engine/start!` sets `:running?` true and starts the streaming thread (it calls no driver, C-7) | P3 |
 | `RunNext` | `laser-show.backend.output-runtime/run-next!` takes the next queued command off `!queue` | P3 |
 | `EngineOpens` | the engine's streaming thread opens its session while `:running?` is true (`laser-show.backend.streaming-engine/open-session!`) | P3 |
 | `EngineEnds` | the engine's streaming thread sees `:running?` false and ends | P3 |
@@ -135,7 +135,7 @@ The Recorded cell is what the runner compares with. A Recorded break is a known 
 | `NothingRunsAfterDrain` | P3a | holds | From the moment `drain!` returns, no engine's `:running?` is true | FV7, fixed: holds with `drain!`'s waits running out wherever the lifecycle thread is, a stall included, as `register-and-start!` registers and starts under `lock`, so `drain!`'s close either comes first or finds the engine running. With `register!`, `start!` and the closed recheck as three steps, it breaks in 10 steps, trace 5f5efd1a (FV7's path: the lifecycle thread between `register!` and `start!` through both waits). A projector streams after Quit, and nothing can stop it |
 | `NoSessionOpenAfterDrain` | P3b | BREAKS in 14 steps, trace 9c0b1b4b | From the moment `drain!` returns, every session opened is closed or being closed | FV13, accepted by the owner (2026-12-23): a Stop under way on the lifecycle thread when Quit comes outlasts `drain!`'s waits (`timeout-ms` + `CLOSE_MS`); `drain!`'s own `stop-all!` loses the CAS, so it closes nothing, and returns with the session open. No stall is needed, only a send stuck to the join's deadline or slow closes. The owner expects a DAC to go dark by itself once packets stop, so a Stop left unfinished at exit is fine by him: no fix is planned |
 
-Sync: `4a935304` (move it only after confirming the models describe the code at the new commit, in a commit of its own)
+Sync: `5ab77649` (move it only after confirming the models describe the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/streaming_engine.clj` (`streaming-loop` and `pull-loop`), `src/laser_show/backend/output_runtime.clj`,
   `docs/OUTPUT_DRIVERS.md` §1.4 and §1.6a and §1.7

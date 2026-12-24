@@ -198,7 +198,7 @@
           last-seq (:seq (peek log))
           restart-id (restart-id-of state)]
       (cond
-        (or (nil? cap) (and last-seq (< (long last-seq) (long (:stamped-to cap)))))
+        (nil? cap)
         (capture-stamp-new {:stamps (sorted-map) :stamped-to 0 :restart-id restart-id}
                            log rt state wall-ms now-ms true nil)
 

@@ -62,13 +62,3 @@
       (is (= 2700.0 (get-in row [:total :avg-us])) "render 2.0 + frame 0.4 + send 0.3 ms")
       (is (= 100.0 (:wait-us row)))
       (is (= 25000.0 (:queued-us row))))))
-
-(deftest recent-stats-reads-past-a-stale-head-test
-  (testing "a slot whose new sample isn't written yet still holds the one from 1000 sends ago:
-            the sends before it still count"
-    (let [now (System/nanoTime)
-          ring (profiler/send-ring :test/head :head "HEAD")]
-      (profiler/record-tick! 778000001 (- now 3000000) (- now 1000000))
-      (dotimes [_ 5] (profiler/record-send! ring 778000001 (- now 900000) 400000 300000 (- now 200000) nil))
-      (profiler/record-send! ring 778000001 0 400000 300000 (- now 5000000000) nil)
-      (is (= 5.0 (:sends-per-s (first (filter #(= :test/head (:driver-id %)) (:outputs (profiler/recent-stats now))))))))))

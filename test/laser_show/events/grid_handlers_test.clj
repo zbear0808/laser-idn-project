@@ -338,12 +338,6 @@
                                :state (assoc-in saved-show [:project :current-file] nil)})]
       (is (nil? (:cell-file/write result)))
       (is (re-find #"Save the show first" (get-in result [:state :ui :notice :text])))))
-  (testing "a timeline cue isn't saved as a cue file: it couldn't load back"
-    (let [timeline (tg/with-cue saved-show [2 2]
-                             {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
-          result (grid/handle {:event/type :grid/save-cue-to-project :col 2 :row 2 :state timeline})]
-      (is (nil? (:cell-file/write result)))
-      (is (re-find #"Shows tab" (get-in result [:state :ui :notice :text])))))
   (testing "an empty cell saves nothing"
     (is (nil? (:cell-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 5 :row 2 :state saved-show})))))
   (testing "into a folder named by the event"

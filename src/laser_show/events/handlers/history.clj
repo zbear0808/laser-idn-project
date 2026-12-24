@@ -23,7 +23,7 @@
   (let [document (:document-state snapshot)]
     (-> state
         (history/restore-snapshot snapshot)
-        (refs/restore-fx (history/effect-cell-sources state document)
+        (refs/restore-fx (history/kept-effect-cells state document)
                          (history/replaced-effect-cells state document)
                          (:effect-owners snapshot))
         (h/prune-projector-ui))))
