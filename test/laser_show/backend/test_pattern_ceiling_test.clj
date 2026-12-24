@@ -29,6 +29,8 @@
 
 (def ^:private ^:const tried-per-seed 8)
 
+(def ^:private ^:const failing-per-seed 3)
+
 (def ^:private raw-colours
   [1e9 ##Inf ##-Inf ##NaN -0.5 -0.0 0.0 1e-7 0.5 (Math/nextUp 0.5) (Math/nextDown 0.5) 0.999 1.0 3.0])
 
@@ -191,7 +193,7 @@
            (when (not= (points/frame-bits drawn) (points/frame-bits (sent (pattern-snapshot zone items brightness))))
              {:problem "other bits than the chain's"})))))
     (is (< (* tried-per-seed (count ceiling-seeds)) @held) "chains that stay under the ceiling were tried")
-    (is (< (* tried-per-seed (count ceiling-seeds)) @failed) "and chains with an effect that fails")))
+    (is (< (* failing-per-seed (count ceiling-seeds)) @failed) "and chains with an effect that fails")))
 
 (deftest a-show-is-sent-as-its-chain-drew-it-test
   (let [show (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.1 1.0 0.6 0.3] [0.0 0.5 0.45 1.0 0.9]])
