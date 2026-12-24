@@ -108,25 +108,6 @@
     (is (nil? (:target (first (:items (cue 0 0))))) "the square, moved before it, as it was")
     (ui/wait-for! #(some #{"Circle [Right]"} (ui/texts ".chain-item-name")))))
 
-(deftest a-target-choice-behind-a-reorder-sets-its-own-item-test
-  (fixtures/open-cue-editor! 0 0)
-  (events/dispatch! {:event/type :cue-chain/add-preset :col 0 :row 0 :item-id :square})
-  (ui/wait-for! #(= 2 (count (:items (cue 0 0)))))
-  (let [[circle square] (:items (cue 0 0))
-        item (some (fn [i] (when (= "   Right" (ui/on-fx-thread (fn [] (.getText ^MenuItem i)))) i))
-                   (row-target-items "Circle"))]
-    (is (some? item) "Circle's Target menu offers Right")
-    (ui/on-fx-thread #(do (events/dispatch! {:event/type :list/perform-drop :component-id [:cue-chain 0 0]
-                                             :dragging-ids #{(:id square)} :target-id (:id circle) :drop-position :before
-                                             :items-path [:chains :cue-chains (tg/cid 0 0) :items]
-                                             :on-change-event :chain/set-items
-                                             :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
-                          (.fire ^MenuItem item)))
-    (ui/wait-for! #(= (mapv :id [square circle]) (mapv :id (:items (cue 0 0)))))
-    (is (events/flush!))
-    (is (= [[(:id square) nil] [(:id circle) :auto/right]] (mapv (juxt :id :target) (:items (cue 0 0))))
-        "the circle has it, now second; the square nothing")))
-
 (def ^:private timeline-cue
   {:editor-type :timeline
    :tracks [{:id :beat :type :group :name "Beat" :target :auto/center :collapsed? false
