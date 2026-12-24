@@ -17,6 +17,9 @@
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def roles
   "The roles a track records, in Records ▸'s order: the five keys, the look
    (:fx) and the two faders (:fader-1, :fader-2)."
@@ -48,7 +51,7 @@
       (= :count-in (:state rec))
       (some? count-in-at))))
 
-(def max-age-ms
+(def ^:const max-age-ms
   "How long, in ms, an entry may be dated back: a closed pass waits this
    long for entries stamped into it before it is reported."
   250.0)
@@ -57,12 +60,12 @@
   "The keys a press records: HIT, ACCENT and FLASH."
   [:hit :accent :flash])
 
-(def ^:private tempo-tolerance 0.05)
+(def ^:private ^:const tempo-tolerance 0.05)
 
-(def ^:private chase-jump-beats
+(def ^:private ^:const chase-jump-beats
   0.05)
 
-(def ^:private anchor-tolerance 1e-6)
+(def ^:private ^:const anchor-tolerance 1e-6)
 
 (defn session
   "The recording session of state, or nil."
@@ -253,7 +256,7 @@
       (let [bpm (ex/bpm state)
             playing? (true? (get-in state [:playback :playing?]))
             punch (when (and (:punch? settings) (not chased?)) brace)
-            cursor (if (and loop-on? (or (< raw-cursor (first brace)) (>= raw-cursor (second brace))))
+            cursor (if (and loop-on? (or (< raw-cursor (double (first brace))) (>= raw-cursor (double (second brace)))))
                      (first brace)
                      raw-cursor)
             g (press-beats clock input-time bpm)
@@ -463,21 +466,21 @@
 
       (< (double pos) (double (:pos last)))
       (let [lp (model/loop-of show)]
-        (if (and lp (>= (double (:pos last)) (first lp)) (< (double (:pos last)) (second lp)))
+        (if (and lp (>= (double (:pos last)) (double (first lp))) (< (double (:pos last)) (double (second lp))))
           (let [[s e] lp
-                m (+ (double (:ms last)) (/ (- e (double (:pos last))) r))]
+                m (+ (double (:ms last)) (/ (- (double e) (double (:pos last))) (double r)))]
             {:kind :wrap :close [e m :wrap] :open {:start s :start-ms m :at-loop-start? true}})
           {:kind :jump :close [(:pos last) now :jump] :open (jump-open sess show pos r now)}))
 
       (and (:chased? sess)
            (> (Math/abs (- (double pos) (anchor-beat open now))) chase-jump-beats)
-           (> (Math/abs (- (double pos) (+ (double (:pos last)) (* (- now (double (:ms last))) r)))) chase-jump-beats))
+           (> (Math/abs (- (double pos) (+ (double (:pos last)) (* (- (double now) (double (:ms last))) (double r))))) chase-jump-beats))
       {:kind :chase-jump :close [(:pos last) (:ms last) :jump] :open {:start pos :start-ms now}}
 
       (and (:punch sess) (nil? (model/loop-of show)) (>= (double pos) (double (second (:punch sess)))))
       (let [e (double (second (:punch sess)))
-            m (+ (double (:ms last now)) (/ (- e (double (:pos last pos))) r))]
-        {:kind :punch-out :close [e (min now m) :punch-out]})
+            m (+ (double (:ms last now)) (/ (- e (double (:pos last pos))) (double r)))]
+        {:kind :punch-out :close [e (min (double now) m) :punch-out]})
 
       :else nil)))
 
@@ -489,18 +492,18 @@
         open (cond
                (:punch sess) (punch-open sess show pos r now true)
 
-               (and first? (number? punch-in) (> (- pos (double punch-in)) (* r 100.0)))
+               (and first? (number? punch-in) (> (- pos (double punch-in)) (* (double r) 100.0)))
                {:start pos :start-ms now}
 
                (and first? (number? punch-in))
                (when (>= (+ pos 1e-9) (double punch-in))
                  (let [lp (model/loop-of show)]
-                   {:start punch-in :start-ms (- now (/ (- pos (double punch-in)) r))
+                   {:start punch-in :start-ms (- (double now) (/ (- pos (double punch-in)) (double r)))
                     :at-loop-start? (boolean (and lp (== (double punch-in) (double (first lp)))))}))
 
                (and first? (not (:chased? sess)))
                (let [m (entry-ms (-> sess :start :t) (wall-offset wall-ms now) now)]
-                 {:start (max 0.0 (- pos (* (- now m) r))) :start-ms m})
+                 {:start (max 0.0 (- pos (* (- (double now) m) (double r)))) :start-ms m})
 
                :else {:start pos :start-ms now})]
     (when open {:kind :open :open open})))
@@ -688,7 +691,7 @@
    count-in ends: the beat it is in, counted down to the bar line G."
   [left]
   (let [beats (max 1 (long (Math/ceil (double left))))]
-    (str "-" (quot (dec beats) cue-timing/beats-per-bar) "." (inc (mod (dec beats) cue-timing/beats-per-bar)))))
+    (str "-" (quot (dec beats) cue-timing/beats-per-bar) "." (inc (long (mod (dec beats) cue-timing/beats-per-bar))))))
 
 (defn- live-state
   [rec sess obs]
