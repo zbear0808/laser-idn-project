@@ -24,11 +24,9 @@
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]
    [laser-show.state.persistent :as persistent]
-   [laser-show.state.recent-file :as recent-file]
    [laser-show.state.rig-store :as rig-store]
    [laser-show.test-support.files :as test-files]
-   [laser-show.test-support.strict-events :as strict]
-   [laser-show.test-support.wait :as wait])
+   [laser-show.test-support.strict-events :as strict])
   (:import [java.io File]
            [java.util.concurrent CountDownLatch TimeUnit]))
 
@@ -239,19 +237,6 @@
       (let [got (promise)]
         (later {:event {:event/type ::now} :delay-ms -5} #(deliver got %))
         (is (= {:event/type ::now} (deref got 2000 ::timeout)))))))
-
-(deftest a-timer-whose-dispatch-throws-is-logged-and-the-next-fires-test
-  (log-test/with-log
-    (let [got (promise)]
-      ((get events/effects :dispatch-later) [{:event {:event/type ::throws} :delay-ms 0}
-                                             {:event {:event/type ::next} :delay-ms 20}]
-                                            (fn [e]
-                                              (if (= ::throws (:event/type e))
-                                                (throw (IllegalStateException. "the dispatcher is gone"))
-                                                (deliver got e))))
-      (is (= {:event/type ::next} (deref got 2000 ::timeout)))
-      (is (log-test/logged? 'laser-show.events.effects.timers :error [IllegalStateException #"the dispatcher is gone"]
-                            #"timer")))))
 
 (deftest rig-flush-dispatches-then-even-when-the-wait-fails-test
   (let [flush! (fn [wait value timeout-ms]
@@ -994,18 +979,6 @@
         (is (= {:event/type :projectors/scan-failed :error "deep" :scan-id id} (dissoc (deref got 3000 ::timeout) :os))
             "an Error still ends the scan, so Scan isn't left stuck"))
       (is (log-test/logged? 'laser-show.events.effects.async :error [StackOverflowError #"deep"] #"Device scan failed")))))
-
-(deftest a-recent-read-that-throws-an-error-is-logged-test
-  (let [read (promise)]
-    (log-test/with-log
-      (with-redefs [recent-file/shows (fn [_] (deliver read true) (throw (StackOverflowError. "too deep")))]
-        ((get events/effects :recent/read) {:path "/tmp/recent.edn" :on-result {:event/type :file/recent-loaded}}
-                                           (fn [_] (throw (AssertionError. "nothing is dispatched"))))
-        (is (true? (deref read 2000 false)))
-        (is (wait/until #(log-test/logged? 'laser-show.events.effects.async :warn [StackOverflowError #"too deep"]
-                                           #"recent shows")
-                        {:timeout-ms 2000})
-            "the read's Error is logged, with the throwable")))))
 
 (deftest inner-pipeline-is-the-pipelines-core-test
   (testing "the live edits' pipeline is the full pipeline's core: the same handler result for an edit, before

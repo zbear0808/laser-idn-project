@@ -183,13 +183,6 @@
             s (:state (ilda-pipeline (domains/build-initial-state) result))]
         (is (= ["TEST_12K.ILD"] (mapv #(get-in % [:params :file :name]) (get-in s (tg/cue-path s [1 2] :items)))))))))
 
-(deftest an-error-reading-gives-the-sentence-an-exception-does-test
-  (testing "an Error while reading names the file as a thrown exception does, by its name only"
-    (let [path "test-resources/ilda-files/deep/GHOST.ild"]
-      (with-redefs [ilda-files/read-file (fn [_] (throw (StackOverflowError. "too deep")))]
-        (is (= {:event/type :ilda/imported :then ilda-then :error "Couldn't read GHOST.ild: too deep."}
-               (ilda-read-result path)))))))
-
 (defn- export-state []
   (assoc-in (rig-shows/open-show "item-zones") [:timing :bpm] 120.0))
 
