@@ -85,7 +85,7 @@
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]
-  {:state (request state :restart)})
+  {:state (request state :restart {:new-beat? true})})
 
 (defn- follow-link-tempo [state bpm]
   (if (link/should-follow-bpm? state bpm)

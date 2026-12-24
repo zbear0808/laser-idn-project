@@ -956,7 +956,7 @@
             _ (play! 5180 200000)]
         (is (> (Math/abs joined) 0.05) "off the clock's own first tick")
         (is (< (Math/abs (- (error 199980) joined)) 0.03))
-        (state/swap-state! assoc-in [:playback :requests :restart] {:id :again})
+        (events/event-handler {:event/type :transport/retrigger})
         (play! 200000 200050)
         (let [again (error 200000)]
           (play! 200050 400000)
@@ -973,6 +973,43 @@
           (send! :start 0)
           (play! 0 30000)
           (is (= [0.0 0.0] ((juxt :phase-offset :phase-offset-target) (:global @show-time/!runtime))) what))))))
+
+(deftest a-cue-started-while-a-midi-start-is-gliding-lands-on-the-beat-test
+  (doseq [after-ms [500 1000 2000 4000]]
+    (init! {[0 0] (cue :circle)})
+    (follow! true)
+    (let [{:keys [send! play!]} (clock-player 120.0)
+          start-ms 10250
+          cue-ms (+ start-ms after-ms)
+          end-ms (+ cue-ms 40000)
+          one-tick -0.1]
+      (play! 0 start-ms)
+      (send! :start start-ms)
+      (play! start-ms cue-ms)
+      (trigger! 0 0)
+      (play! cue-ms end-ms)
+      (is (< 0.4 (Math/abs (phase-error (show-time/global-beats) (- end-ms 50) 120.0))) "the Start was off the app's beat")
+      (let [apart (- (run-beats (tg/ck 0 0)) (show-time/global-beats) one-tick)]
+        (is (< (Math/abs (- apart (Math/rint apart))) 0.01) (str after-ms " ms after the Start: " apart))))))
+
+(deftest only-retrigger-moves-a-joined-clocks-beat-test
+  (doseq [[what event moved?] [["Stop" {:event/type :transport/stop} false]
+                               ["BLACKOUT" {:event/type :vibe/press :role :blackout} false]
+                               ["E-STOP" {:event/type :vibe/estop-on} false]
+                               ["Retrigger" {:event/type :transport/retrigger} true]]]
+    (testing what
+      (init! {})
+      (follow! true)
+      (let [{:keys [play!]} (clock-player 120.0)
+            error #(Math/abs (phase-error (show-time/global-beats) % 120.0))]
+        (play! 0 10180)
+        (is (< (error 10150) 0.01) "joined on the beat")
+        (events/event-handler event)
+        (play! 10180 10230)
+        (is (< (show-time/global-beats) 0.5) "its press restarts the global clock")
+        (is (> (error 10180) 0.2) "off the beat")
+        (play! 10230 40000)
+        (is (= moved? (> (error 39980) 0.03)) (str "30 s later: " (error 39980)))))))
 
 (deftest one-state-and-input-read-per-tick-test
   (testing "a tick reads app state and the input store once, whatever the number of

@@ -292,6 +292,38 @@
         (is (close? 0.5 (:phase-offset-target (run-of started (tg/ck 0 0)))) "it begins half a beat off")
         (is (close? apart (Math/rint apart)) (str "whole beats apart: " apart))))))
 
+(deftest a-cue-started-in-a-glide-aims-where-it-settles-test
+  (init! {[0 0] circle})
+  (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
+  (let [k (tg/ck 0 0)
+        at (fn [phase target] (assoc show-time/initial-runtime
+                                     :global {:accumulated-beats 8.0 :accumulated-ms 4000.0 :last-frame-time 1000.0
+                                              :phase-offset phase :phase-offset-target target :effective-beats (+ 8.0 phase)}))
+        apart (fn [rt]
+                (let [end (reduce run-at rt (range 1100.0 40000.0 100.0))
+                      phase (fn [{:keys [accumulated-beats phase-offset]}] (+ accumulated-beats phase-offset))
+                      d (- (phase (:global end)) (phase (run-of end k)))]
+                  (- d (Math/rint d))))
+        restart! #(state/swap-state! update-in [:playback :active-cues k] cue-timing/request-restart %)]
+    (testing "started half way through the global clock's glide"
+      (is (close? 0.0 (apart (run-at (at 0.1 0.4) 1000.0)))))
+    (testing "started just after Link's shift, or in the tick that applies it"
+      (is (close? 0.0 (apart (run-at (show-time/shift-beats (at 0.0 0.0) -0.45) 1000.0))))
+      (state/swap-state! assoc-in [:playback :requests :shift] {:id :s :offset 0.3})
+      (is (close? 0.0 (apart (run-at (at 0.0 0.0) 1000.0))))
+      (state/swap-state! update-in [:playback :requests] dissoc :shift))
+    (testing "restarted alone in a glide"
+      (let [playing (run-at (at 0.1 0.4) 1000.0)]
+        (restart! :again)
+        (is (close? 0.0 (apart (run-at playing 1000.0))))))
+    (testing "with no glide, its start and its restart aim at the beat it is at, bit for bit"
+      (doseq [phase [0.0 0.1 -0.3 (/ 1.0 3)]]
+        (let [started (run-at (at phase phase) 1000.0)
+              aim (mod (+ 8.0 phase) 1.0)]
+          (is (= aim (:phase-offset-target (run-of started k))))
+          (restart! [:alone phase])
+          (is (= aim (:phase-offset-target (run-of (run-at started 1000.0) k)))))))))
+
 (deftest nil-request-ids-never-apply-test
   (init! {[0 0] circle})
   (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
