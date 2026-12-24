@@ -32,7 +32,7 @@
   [{:keys [fx/context]}]
   (let [{:keys [title lasers projector beats] fmt :format} (fx/sub-ctx context subs/dialog-data :ilda-export)
         projectors (fx/sub-val context :projectors)
-        laser-name #(if (some? %) (rig/display-name (get projectors %) %) "")]
+        laser-name #(rig/display-name (get projectors %) %)]
     {:fx/type :v-box
      :id "ilda-export-dialog"
      :spacing 12
@@ -49,19 +49,19 @@
        :text (str "The file holds the frames this laser is sent, after its calibration and safety zone, at "
                   (long ilda/default-fps) " frames a second. Whatever plays it later sees only these points.")}
       (row "Laser"
-           (text/cells {:fx/type :combo-box
+           (text/combo {:fx/type :combo-box
                         :id "ilda-export-laser"
                         :items lasers
                         :value projector
                         :on-value-changed {:event/type :ilda/export-set :field :projector :value :fx/event}}
-                       (fn [id] {:text (laser-name id)})))
+                       laser-name))
       (row "Format"
-           (text/cells {:fx/type :combo-box
+           (text/combo {:fx/type :combo-box
                         :id "ilda-export-format"
                         :items ilda/export-formats
                         :value fmt
                         :on-value-changed {:event/type :ilda/export-set :field :format :value :fx/event}}
-                       (fn [f] {:text (get format-names f "")})))
+                       format-names))
       (row "Beats"
            {:fx/type commit-field/commit-field
             :id "ilda-export-beats"

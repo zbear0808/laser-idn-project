@@ -149,11 +149,11 @@
                :address [on-change-event param-key]
                :value value
                :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
-               :desc (view-text/cells {:fx/type :combo-box
+               :desc (view-text/combo {:fx/type :combo-box
                                        :id (or id (str "param-" (name param-key) "-choice"))
                                        :items (vec (or choices []))
                                        :pref-width (if labels 180 150)}
-                                      (fn [item] {:text (text item)}))})))
+                                      text)})))
 
 (defn- param-checkbox
   [{:keys [param-key param-spec current-value on-change-event]}]

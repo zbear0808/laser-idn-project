@@ -105,7 +105,7 @@
         (is (= [:loop :once :hold :bounce] (vec (.getItems combo))))
         (ui/on-fx-thread #(.setValue combo :hold))
         (is (ui/wait-for! #(= :hold (:playback (:params (first (items)))))))
-        (is (ui/wait-for! #(= "Once, then hold" (.getText (.getButtonCell combo)))))))
+        (is (ui/wait-for! #(= "Once, then hold" (ui/combo-text "#param-playback-choice"))))))
     (testing "the bank has the show's file now, and it adds another clip of it"
       (ui/wait-for! #(some? (ui/bank-button "GHOST.ild")))
       (ui/on-fx-thread #(.fire (ui/bank-button "GHOST.ild")))

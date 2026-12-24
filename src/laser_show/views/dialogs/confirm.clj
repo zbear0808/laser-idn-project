@@ -25,14 +25,14 @@
      :children [{:fx/type :label
                  :text (or label "")
                  :style-class ["label-secondary"]}
-                (text/cells {:fx/type :combo-box
+                (text/combo {:fx/type :combo-box
                              :id "confirm-choice"
                              :items values
                              :value (if (contains? text-of choice-value) choice-value (first values))
                              :on-value-changed {:event/type :ui/update-dialog-data
                                                 :dialog-id :confirm
                                                 :updates {:choice-value :fx/event}}}
-                            (fn [value] {:text (get text-of value "")}))]}))
+                            text-of)]}))
 
 (defn buttons
   "The question's [Cancel OK] button descs: Cancel first (the first focus, and

@@ -16,10 +16,10 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.shortcuts :as shortcuts]
+            [laser-show.views.components.text :as text]
             [laser-show.views.components.tuck-bar :as tuck-bar]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
-  (:import [javafx.scene.layout HBox]
-           [javafx.util StringConverter]))
+  (:import [javafx.scene.layout HBox]))
 
 (defn bar-beat-sub
   "beats as the readout writes them: bar.beat.sixteenth, each from 1."
@@ -39,11 +39,6 @@
     (mapv (fn [[label secs]] [label (tc/seconds->beats secs bpm)])
           [["1 frame" (/ 1.0 (double fps))] ["1/4 s" 0.25] ["1 s" 1.0] ["5 s" 5.0]])
     bar-snap-options))
-
-(def ^:private snap-item-name
-  (proxy [StringConverter] []
-    (toString [[label]] (str label))
-    (fromString [_] nil)))
 
 (defn- snap-item
   [options value]
@@ -380,14 +375,14 @@
                :children [(toggle {:id "timeline-snap-toggle" :icon :magnet :tooltip "Snap to grid"
                                    :selected (:enabled? snap)
                                    :on-action snap-toggle})
-                          {:fx/type :combo-box
-                           :id "timeline-snap-value"
-                           :style-class ["combo-box" "tl-snap-combo"]
-                           :focus-traversable false
-                           :items options
-                           :value (snap-item options (:value snap))
-                           :converter snap-item-name
-                           :on-value-changed {:event/type :timeline/set-snap}}]
+                          (text/combo {:fx/type :combo-box
+                                       :id "timeline-snap-value"
+                                       :style-class ["combo-box" "tl-snap-combo"]
+                                       :focus-traversable false
+                                       :items options
+                                       :value (snap-item options (:value snap))
+                                       :on-value-changed {:event/type :timeline/set-snap}}
+                                      first)]
                :items [{:fx/type :menu
                         :id "timeline-overflow-snap"
                         :text "Snap"

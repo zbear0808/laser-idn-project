@@ -33,8 +33,6 @@
           :style (str "-fx-text-fill: " (css/text-primary) ";")
           :tooltip {:fx/type :tooltip :text tooltip}}})
 
-(defn- input-cell [item] {:text (str (:name item))})
-
 (defn- input-row
   [{:keys [fx/context clock-input]}]
   (let [names (fx/sub-ctx context input-subs/midi-input-names)
@@ -50,11 +48,11 @@
                  :address [:config :midi :clock-input]
                  :value (item clock-input)
                  :on-change (fn [picked] {:event/type :timing/midi-clock-input :device (:device picked)})
-                 :desc (text/cells {:fx/type :combo-box
+                 :desc (text/combo {:fx/type :combo-box
                                     :id "midi-clock-input"
                                     :pref-width 220
                                     :items (mapv item (distinct (cons nil (cond-> names (some? clock-input) (conj clock-input)))))}
-                                   input-cell)}]}))
+                                   :name)}]}))
 
 (defn midi-clock-settings-section
   "The MIDI Clock section of the Settings tab."
