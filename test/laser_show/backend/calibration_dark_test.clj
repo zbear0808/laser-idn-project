@@ -83,6 +83,10 @@
 (def ^:private failing-chains
   {"a chain that can't be read"
    [{:type :group :items 5}]
+   "items that aren't a list"
+   5
+   "a chain whose last effect gives no Frame"
+   [{:id #uuid "00000000-0000-0000-0000-0000000000d2" :effect-id :test-gives-no-frame :enabled? true :params {}}]
    "a readable chain whose last step throws outside every effect"
    [{:id #uuid "00000000-0000-0000-0000-0000000000d2" :effect-id :test-gives-no-frame :enabled? true :params {}}
     {:id #uuid "00000000-0000-0000-0000-0000000000d3" :effect-id :scale :enabled? true :clamp-after? false
@@ -128,6 +132,39 @@
     (is (= [] (me/projector-frame :p snap)))
     (is (pos? (lit-count (me/projector-frame :q snap))))
     (is (= :streaming (:state (card-status :q))))))
+
+(deftest a-chain-that-fails-on-some-frames-draws-on-the-others-test
+  (let [failing? (atom false)]
+    (effects/register-effect! (assoc not-a-frame-effect :frame-op
+                                     (fn [_ _ _ _] (fn [f] (if @failing? [[0.0 0.0 1.0 1.0 1.0]] f)))))
+    (try
+      (doseq [pattern? [false true]]
+        (testing (if pattern? "the test pattern" "a show")
+          (state/swap-state! #(-> %
+                                  (assoc-in [:projectors :p] {})
+                                  (assoc-in [:projector-ui :calibrating-projector-id] (when pattern? :p))
+                                  (assoc-in [:chains :projector-effects :p :items]
+                                            (failing-chains "a chain whose last effect gives no Frame"))))
+          (doseq [fails? [true false true false true]]
+            (reset! failing? fails?)
+            (let [out (me/projector-frame :p (dark-snapshot :playing? true))]
+              (is (= fails? (zero? (lit-count out))) "the same chain, dark only while it fails")
+              (is (= (if fails? :error :streaming) (:state (card-status :p))))))
+          (testing "then nothing drawn: no error left"
+            (state/swap-state! assoc-in [:projector-ui :calibrating-projector-id] nil)
+            (is (nil? (me/projector-frame :p (dark-snapshot))))
+            (is (= :streaming (:state (card-status :p)))))))
+      (finally
+        (swap! effects/!effect-registry dissoc :test-gives-no-frame)))))
+
+(deftest an-error-reading-one-calibration-leaves-the-other-status-readable-test
+  (let [state {:projectors {:p {} :q {}} :chains {:projector-effects {:p {:items [unknown-item]}}}}
+        unknown-calibration @#'me/unknown-calibration]
+    (with-redefs-fn {#'me/unknown-calibration (fn [items] (if (seq items) (throw (StackOverflowError.)) (unknown-calibration items)))}
+      (fn []
+        (is (= {[:projector-effects :p] {:message "Its calibration can't be read: java.lang.StackOverflowError"}}
+               (output-runtime/status-errors state {} :p)))
+        (is (= {} (output-runtime/status-errors state {} :q)))))))
 
 (deftest a-throw-while-reporting-goes-dark-test
   (state/swap-state! assoc-in [:projectors :p] {})
