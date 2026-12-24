@@ -1,6 +1,6 @@
 (ns laser-show.views.components.parameter-controls
   "The parameter controls of effects and presets, each sending an event template merged
-   with its :param-key: :float and :int sliders with a text field, :bool, :choice,
+   with its :param-key: :float and :int sliders with a text field, :boolean, :choice,
    :ref-table (a Reroute's), :ilda-file and :text. A colour is three float
    params, :red :green :blue, edited as one by param-color-picker."
   (:require [laser-show.views.components.text :as view-text]
@@ -365,11 +365,11 @@
                 :param-spec param-spec
                 :current-value (:current-value props)
                 :label-width (:label-width props)}
-    (:bool :boolean) {:fx/type param-checkbox
-                      :param-key (:param-key props)
-                      :param-spec param-spec
-                      :current-value (:current-value props)
-                      :on-change-event (:on-change-event props)}
+    :boolean {:fx/type param-checkbox
+               :param-key (:param-key props)
+               :param-spec param-spec
+               :current-value (:current-value props)
+               :on-change-event (:on-change-event props)}
     {:fx/type param-slider
      :param-key (:param-key props)
      :param-spec param-spec
