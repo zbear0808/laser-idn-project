@@ -243,8 +243,8 @@
 
 (defn flush!
   "Writes the pending rig now and waits up to timeout-ms for every rig
-   submitted before: true when done, false when late (logged) or interrupted
-   (flag kept). Not from rig-writer itself."
+   submitted before: true when done, false when late (logged). Not from
+   rig-writer itself."
   [timeout-ms]
   (if-not (realized? !writer)
     true
@@ -257,9 +257,6 @@
         true
         (catch TimeoutException _
           (log/warn "The rig file was not written within" timeout-ms "ms")
-          false)
-        (catch InterruptedException _
-          (.interrupt (Thread/currentThread))
           false)))))
 
 (defonce ^:private shutdown-hook
