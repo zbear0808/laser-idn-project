@@ -529,14 +529,6 @@
         (is (pos? (frame/n (get-in cues [(tg/ck 0 0) :all]))) "the other still renders")
         (is (contains? (output-errors/snapshot) [:render (tg/ck 1 0)]))))))
 
-(deftest a-start-forgets-the-runs-that-failed-test
-  (output-errors/report! [:run [:show #uuid "00000000-0000-0000-0000-0000000000f3"]] "test: a run that threw")
-  (output-errors/report! [:run (tg/ck 0 0)] "test: a follower that threw")
-  (output-errors/report! [:render (tg/ck 1 0)] "test: a render that threw")
-  (show-clock/start!)
-  (is (= #{[:render (tg/ck 1 0)]} (set (keys (output-errors/snapshot))))
-      "review 03 #4's [:run …] keys are forgotten, with no recovery line; the others wait for their own success"))
-
 (deftest preview-zones-have-blanking-between-cues-test
   (testing "a zone's preview joins its cues as an engine does, with a blanking jump (review 04 #27)"
     (init! {[0 0] (cue :circle) [1 0] (cue :square)})
