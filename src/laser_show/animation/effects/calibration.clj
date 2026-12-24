@@ -40,9 +40,9 @@
       luts)))
 
 (defn- rgb-curves-kernel
-  [time-ms bpm params ctx]
+  [_time-ms _bpm params ctx]
   (let [{r-points :r-curve-points g-points :g-curve-points b-points :b-curve-points}
-        (effects/resolve-params-global params time-ms bpm ctx)]
+        (effects/resolve-params-global params ctx)]
     (when-not (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
       (let [[r-lut g-lut b-lut] (channel-luts [r-points g-points b-points])]
         (effects/kernel [a base _] {:rgb [r g b] :lit-only? true}
@@ -69,9 +69,9 @@
        (effects/kernel [~a ~base ~idx] {:xy [~x ~y]}
          (k/set-xy! ~a ~base ~(if swap-axes? y' x') ~(if swap-axes? x' y') ~c)))))
 
-(defn- axis-transform-kernel [time-ms bpm params ctx]
+(defn- axis-transform-kernel [_time-ms _bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        resolved (effects/resolve-params-global params time-ms bpm ctx)]
+        resolved (effects/resolve-params-global params ctx)]
     (case (+ (if (:mirror-x? resolved) 4 0) (if (:mirror-y? resolved) 2 0) (if (:swap-axes? resolved) 1 0))
       0 (effects/xy-at-rest clamp?)
       1 (axis-kernel false false true clamp?)
@@ -102,9 +102,9 @@
   0.15)
 
 (defn- lens-op
-  [time-ms bpm params ctx]
+  [_time-ms _bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        k (cue-timing/finite-in (:amount (effects/resolve-params-global params time-ms bpm ctx)) (- lens-limit) lens-limit 0.0)]
+        k (cue-timing/finite-in (:amount (effects/resolve-params-global params ctx)) (- lens-limit) lens-limit 0.0)]
     (if (zero? k)
       (effects/xy-at-rest clamp?)
       (warped clamp? (fn [io ^long _] (warp/lens! k io))))))
@@ -129,9 +129,9 @@
    :shear-x "Shear X" :shear-y "Shear Y"})
 
 (defn- scanner-geometry-op
-  [time-ms bpm params ctx]
+  [_time-ms _bpm params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        resolved (effects/resolve-params-global params time-ms bpm ctx)
+        resolved (effects/resolve-params-global params ctx)
         terms (double-array (map #(cue-timing/finite-in (get resolved %) (- term-limit) term-limit 0.0) warp/scanner-terms))]
     (if (every? zero? terms)
       (effects/xy-at-rest clamp?)
