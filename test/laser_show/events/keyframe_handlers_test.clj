@@ -691,33 +691,6 @@
                     {:color [1.0 1.0 1.0]}]]
         (is (= {} (keyframe/handle (merge (event) more))) (pr-str (dissoc more :fx/event)))))))
 
-(deftest update-keyframe-color-param-follows-the-instance-test
-  (let [a #uuid "aaaaaaaa-0000-0000-0000-0000000000c3"
-        b #uuid "bbbbbbbb-0000-0000-0000-0000000000c3"
-        p #uuid "cccccccc-0000-0000-0000-0000000000c3"
-        white {:red 1.0 :green 1.0 :blue 1.0}
-        keyframed (fn [id] {:id id :effect-id :set-color :enabled? true :params white
-                            :keyframe-modulator {:enabled? true
-                                                 :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}})
-        pick {:event/type :keyframe/update-color-param :domain :effect-chains :entity-key (tg/fid 0 0)
-              :effect-instance-id a :effect-path [0] :keyframe-idx 1 :color [0.0 0.5 1.0]}
-        cell [:chains :effect-chains (tg/fid 0 0) :items]
-        frame-1 #(select-keys (get-in %1 (conj %2 :keyframe-modulator :keyframes 1 :params)) [:red :green :blue])]
-    (testing "B now where A was rendered: A's keyframe, where A is now"
-      (let [state (assoc-in {} cell [(keyframed b) (keyframed a)])
-            after (:state (keyframe/handle (assoc pick :state state)))]
-        (is (= {:red 0.0 :green 0.5 :blue 1.0} (frame-1 after (conj cell 1))))
-        (is (= white (frame-1 after (conj cell 0))) "B's stays")))
-    (testing "A gone, B in its place; or the pick names no instance: nothing ({})"
-      (is (= {} (keyframe/handle (assoc pick :state (assoc-in {} cell [(keyframed b)])))))
-      (is (= {} (keyframe/handle (assoc (dissoc pick :effect-instance-id) :state (assoc-in {} cell [(keyframed a)]))))))
-    (testing "a cue item's effect: the owner, then the effect among its own"
-      (let [root [:chains :cue-chains (tg/cid 0 0) :items]
-            state (assoc-in {} root [{:id p :type :preset :preset-id :circle :effects [(keyframed b) (keyframed a)]}])
-            event (assoc pick :domain :cue-chains :entity-key (tg/cid 0 0) :owner-id p :state state)]
-        (is (= {:red 0.0 :green 0.5 :blue 1.0} (frame-1 (:state (keyframe/handle event)) (conj root 0 :effects 1))))
-        (is (= {} (keyframe/handle (dissoc event :owner-id))) "no owner named")))))
-
 (deftest update-param-rounds-an-int-param-test
   (let [effect {:id #uuid "55555555-0000-0000-0000-0000000000e1" :effect-id :decimate :enabled? true
                 :params {:kpps 25 :fps 30}

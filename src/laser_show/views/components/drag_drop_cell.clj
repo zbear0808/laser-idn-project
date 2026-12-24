@@ -3,12 +3,11 @@
    The payload travels under an app-private DataFormat per drag type, so nothing dragged
    in from another app is read. Where a platform hides the content until the drop,
    read-payload reads the drag its scene started (FX thread only), kept until the
-   source's drag-done."
+   source's drag-done or the scene's next drag."
   (:require [clojure.edn :as edn]
             [clojure.tools.logging :as log]
             [laser-show.events.core :as events])
-  (:import [javafx.beans.value ChangeListener]
-           [javafx.scene Node Scene]
+  (:import [javafx.scene Node Scene]
            [javafx.scene.input Clipboard TransferMode ClipboardContent DataFormat Dragboard MouseEvent DragEvent]
            [javafx.stage Window]))
 
@@ -92,43 +91,8 @@
     (.get (.getProperties scene) ::active-drag)))
 
 (defn- retire-drag!
-  [^Scene scene entry]
-  (when entry
-    (let [props (.getProperties scene)]
-      (when (identical? entry (.get props ::active-drag))
-        (.remove props ::active-drag)))
-    ((:detach! entry))))
-
-(defn- publish-drag!
-  [^Node source ^Scene scene drag-type encoded]
-  (let [^Window window (.getWindow scene)
-        !entry (volatile! nil)
-        retire! #(retire-drag! scene @!entry)
-        left-scene (reify ChangeListener
-                     (changed [_ _ _ now] (when-not (identical? now scene) (retire!))))
-        left-window (reify ChangeListener
-                      (changed [_ _ _ _] (retire!)))
-        hidden (reify ChangeListener
-                 (changed [_ _ _ showing?] (when-not showing? (retire!))))
-        detached? (volatile! false)
-        detach! (fn []
-                  (when-not @detached?
-                    (vreset! detached? true)
-                    (.removeListener (.sceneProperty source) ^ChangeListener left-scene)
-                    (.removeListener (.windowProperty scene) ^ChangeListener left-window)
-                    (when window
-                      (.removeListener (.showingProperty window) ^ChangeListener hidden))))
-        entry {:source source :drag-type drag-type :encoded encoded :detach! detach!}]
-    (vreset! !entry entry)
-    (try
-      (.addListener (.sceneProperty source) ^ChangeListener left-scene)
-      (.addListener (.windowProperty scene) ^ChangeListener left-window)
-      (when window
-        (.addListener (.showingProperty window) ^ChangeListener hidden))
-      (.put (.getProperties scene) ::active-drag entry)
-      (catch Exception e
-        (retire-drag! scene entry)
-        (throw e)))))
+  [^Scene scene]
+  (.remove (.getProperties scene) ::active-drag))
 
 (defn- open-dragboard!
   ^Dragboard [^Node source modes]
@@ -140,7 +104,7 @@
    it with end-drag! on drag-done."
   ^Dragboard [^Node source drag-type payload modes]
   (when-let [scene (.getScene source)]
-    (retire-drag! scene (active-drag scene))
+    (retire-drag! scene)
     (let [encoded (encode-drag-payload drag-type payload)
           db (try
                (let [db (open-dragboard! source modes)]
@@ -150,7 +114,7 @@
                  (log/warn e "Could not start a drag of" drag-type)
                  nil))]
       (when db
-        (publish-drag! source scene drag-type encoded)
+        (.put (.getProperties scene) ::active-drag {:source source :drag-type drag-type :encoded encoded})
         db))))
 
 (defn end-drag!
@@ -159,9 +123,8 @@
    handler. Ends only a drag of that node."
   [^Node source]
   (when-let [scene (some-> source .getScene)]
-    (let [entry (active-drag scene)]
-      (when (identical? source (:source entry))
-        (retire-drag! scene entry)))))
+    (when (identical? source (:source (active-drag scene)))
+      (retire-drag! scene))))
 
 (defn has-payload?
   "Does the dragboard carry a drag of this type? (Content not parsed.)"

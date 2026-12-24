@@ -104,9 +104,6 @@
                                (and (not (.isDirectory e))
                                     (or (nil? filenames) (contains? filenames (.getName e)))))
                              (enumeration-seq (.entries zip)))]
-        (when-let [twice (some (fn [[entry-name n]] (when (> n 1) entry-name))
-                               (frequencies (map #(.getName ^ZipEntry %) entries)))]
-          (throw (ex-info (str twice " is in the zip more than once") {:entry twice})))
         (into {}
               (map (fn [^ZipEntry e]
                      (let [entry-name (.getName e)]

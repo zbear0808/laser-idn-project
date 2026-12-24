@@ -32,7 +32,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
 3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order, and the follow-ups (`:dispatch`, then `:dispatch-n`) last: a follow-up's `:recovery/write` or `:rig/write` is newer than the event's own, and one that ends the app (Save, then Exit) leaves nothing undone. The atom's watch re-renders on the FX thread.
 
-**Inline and later effects.** An effect that continues the event (`:dispatch`, `:dispatch-n`, `:show-clock/read`, a save's `:project/mark-clean`, a load's `:on-loaded`) runs its follow-up in the same turn (`run-inline`). The effects marked *event thread* below do their work there, synchronously. Every other effect does only its side effect on its own thread and sends its reply back through the dispatch fn it was given, which queues it behind the current event:
+**Inline and later effects.** An effect that continues the event (`:dispatch`, `:dispatch-n`, `:show-clock/read`, a save's `:project/mark-clean`, a load's `:on-loaded`) runs its follow-up in the same turn (`event-handler`). The effects marked *event thread* below do their work there, synchronously. Every other effect does only its side effect on its own thread and sends its reply back through the dispatch fn it was given, which queues it behind the current event:
 
 | Effect | Runs on | Payload | Reply |
 |---|---|---|---|

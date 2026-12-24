@@ -238,13 +238,17 @@
     (is (= :test/broken (:id (first statuses))))
     (is (= :test/sample (::driver/addon (driver/lookup :test/sample-stream))))))
 
-(deftest broken-namespace-fails-the-same-after-a-restart-test
+(deftest a-fixed-version-loads-beside-the-broken-one-test
   (let [dir (temp-dir!)
-        broken (jar/build! dir "broken")
+        broken (jar/build! dir "broken" :file-name "addon-1.0.jar" :replace {":test/broken" ":test/sample"})
+        fixed (jar/build! dir "sample" :file-name "addon-1.1.jar" :ns-root (:ns-root broken)
+                          :replace {"\"1.0.0\"" "\"1.1.0\""})
         reason (str "Could not load " (jar/fixture-ns broken "sample.driver") ": This add-on is broken on purpose")]
-    (is (= [[:failed reason]] (mapv (juxt :state :error) (load! dir))))
-    (addons/unload-all!)
-    (is (= [[:failed reason]] (mapv (juxt :state :error) (load! dir))) "the same reason the second time")))
+    (is (= [{:id :test/sample :source (path broken) :state :failed :error reason}
+            {:id :test/sample :source (path fixed) :state :loaded}]
+           (mapv #(select-keys % [:id :source :state :error]) (load! dir)))
+        "the same namespaces in both jars")
+    (is (= :test/sample (::driver/addon (driver/lookup :test/sample-stream))))))
 
 (deftest bundled-clojure-is-refused-test
   (let [dir (temp-dir!)

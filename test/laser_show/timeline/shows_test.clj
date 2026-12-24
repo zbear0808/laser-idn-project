@@ -83,17 +83,11 @@
                                        (vec l)))))))))
 
 (deftest playable-shows-test
-  (is (= {} (shows/playable-shows {})) "no shows, no grid")
+  (is (= {} (shows/playable-shows {})) "no shows")
   (is (= {[:show u1] follower} (shows/playable-shows {:chains {:shows {u1 follower}}})))
   (is (= {[:show u1] follower} (shows/playable-shows {:chains {:shows {u1 follower u2 not-following}}})))
   (is (= {} (shows/playable-shows {:chains {:shows {u1 {:editor-type :cue-chain :timeline/chase :mtc}}}}))
       "not a timeline"))
-
-(deftest playable-shows-s1-includes-grid-followers-test
-  (is (= {(tg/ck 2 0) follower [:show u1] follower}
-         (shows/playable-shows (tg/placed {:chains {:cue-chains {[2 0] follower [0 0] {:items []}}
-                                                    :shows {u1 follower}}})))
-      "until S2 moves them, grid followers chase too"))
 
 (defn- timed
   [bpm len tc-start & {:as more}]

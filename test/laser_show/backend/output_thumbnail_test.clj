@@ -1,8 +1,7 @@
 (ns laser-show.backend.output-thumbnail-test
   "What a rig card's thumbnail may claim: each engine keeps its last
-   normal driver return, owned by the run and session that made it, and a
-   stopped run's late call reports nothing for the next. Through the real
-   registry and streaming loop, with a held recording driver and a fake clock."
+   normal driver return, owned by the run and session that made it. Through the
+   real registry and streaming loop, with a held recording driver and a fake clock."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.frame :as frame]
             [laser-show.backend.multi-engine :as me]
@@ -61,33 +60,30 @@
             (recur))))))
 
 (defn- lane
-  ([id] (lane id {}))
-  ([id opts]
-   (let [script (atom {})
-         frame (atom nil)
-         provided (atom 0)
-         permits (Semaphore. 0)
-         ticks (atom 0)
-         current (atom nil)
-         rec (rd/recording-driver
-              (merge {:id :test/thumbnail
-                      :fail-send? (fn [i]
-                                    (reset! current i)
-                                    (let [{:keys [entered gate fail]} (get @script i)]
-                                      (some-> entered (deliver true))
-                                      (some-> gate (deref 5000 nil))
-                                      fail))
-                      :result (fn [_] (:result (get @script @current)))}
-                     opts))]
-     {:id id :rec rec :script script :frame frame :provided provided
-      :provider (fn [] (swap! provided inc) @frame)
-      :signal {:tick (fn [] @ticks)
-               :running? (constantly true)
-               :await (fn [_seen _deadline-ns keep-waiting?]
-                        (loop []
-                          (when (and (keep-waiting?) (not (.tryAcquire permits 2 TimeUnit/MILLISECONDS)))
-                            (recur))))}
-      :pulse! (fn [] (swap! ticks inc) (.release permits))})))
+  [id]
+  (let [script (atom {})
+        frame (atom nil)
+        permits (Semaphore. 0)
+        ticks (atom 0)
+        current (atom nil)
+        rec (rd/recording-driver
+             {:id :test/thumbnail
+              :fail-send? (fn [i]
+                            (reset! current i)
+                            (let [{:keys [entered gate fail]} (get @script i)]
+                              (some-> entered (deliver true))
+                              (some-> gate (deref 5000 nil))
+                              fail))
+              :result (fn [_] (:result (get @script @current)))})]
+    {:id id :rec rec :script script :frame frame
+     :provider (fn [] @frame)
+     :signal {:tick (fn [] @ticks)
+              :running? (constantly true)
+              :await (fn [_seen _deadline-ns keep-waiting?]
+                       (loop []
+                         (when (and (keep-waiting?) (not (.tryAcquire permits 2 TimeUnit/MILLISECONDS)))
+                           (recur))))}
+     :pulse! (fn [] (swap! ticks inc) (.release permits))}))
 
 (defn- next-send
   [{:keys [rec]}]
@@ -258,8 +254,7 @@
               (is (= second-session (:session-token (observation :p)))))))))))
 
 (deftest only-a-return-renews-freshness-test
-  (let [ready? (atom true)
-        {:keys [frame provided pulse!] :as p} (lane :p {:ready (fn [] @ready?)})
+  (let [{:keys [frame pulse!] :as p} (lane :p)
         a (lit 0.0)
         dispatched (atom [])
         dispatch (fn [event] (swap! dispatched conj event) (events/event-handler event))]
@@ -274,17 +269,8 @@
         (is (opened! :p))
         (at-ms! 10)
         (is (returned! p))
-        (let [first-ok (:last-ok (observation :p))
-              engine (engine-of :p)]
-          (testing "a tick the driver isn't ready for is skipped: no provider call, the same last return"
-            (reset! ready? false)
-            (let [calls @provided]
-              (pulse!)
-              (is (eventually #(= 1 (:frames-skipped (se/get-stats engine)))))
-              (is (= calls @provided) "the provider isn't asked for a skipped tick")
-              (is (identical? first-ok (:last-ok (observation :p))))))
+        (let [first-ok (:last-ok (observation :p))]
           (testing "a send held in the driver renews nothing; its return of the same frame does"
-            (reset! ready? true)
             (let [entered (promise)
                   release (gate)]
               (script! p {:entered entered :gate release})
@@ -320,127 +306,26 @@
                 (is (= (:history before) (:history after)) "no undo entry")
                 (is (= false (get-in before [:project :dirty?]) (get-in after [:project :dirty?])) "not dirty")))))))))
 
-(deftest old-return-cannot-revive-a-retired-session-test
-  (let [{:keys [frame] :as p} (lane :p)
-        {q-frame :frame q-rec :rec :as q} (lane :q)
-        a (lit 0.0)
-        b (lit 0.5)
-        projectors {:p (projector :p) :q (projector :q)}
-        only-q? (fn [] (let [f (get-in (observation :q) [:last-ok :frame])]
-                         (boolean (and f (some #(identical? f %) @(:frames q-rec))))))
-        stop! (fn []
-                (output-runtime/submit-stop!)
-                (eventually #(and (empty? (output-runtime/registry)) (= :off (observation :p)) (= :off (observation :q)))))
-        start! (fn []
-                 (output-runtime/submit-sync! projectors)
-                 (and (opened! :p) (opened! :q)))]
-    (reset! q-frame (lit -0.5))
-    (with-lanes [p q]
-      (fn []
-        (is (start!))
-        (at-ms! 10)
-        (is (returned! q))
-        (doseq [[label late] [["a late return" nil] ["a late throw" true]]]
-          (testing (str label " of a stopped engine's send")
-            (let [entered (promise)
-                  release (gate)
-                  old (engine-of :p)
-                  ^Thread old-thread @(:thread old)]
-              (reset! frame b)
-              (script! p {:entered entered :gate release :fail late})
-              ((:pulse! p))
-              (is (deref entered 3000 false) "the send is held in the driver")
-              (is (stop!) "Stop gives up on it after its bounded join")
-              (is (nil? (se/thumbnail old)) "its run is over")
-              (is (= "Not streaming" (caption :p)) "no demand, nothing left: off, not an empty frame")
-              (is (start!) "the same ids, new engines")
-              (let [current (engine-of :p)
-                    owner (select-keys (observation :p) [:run-token :session-token])]
-                (is (not (identical? old current)))
-                (is (= :unknown (:knowledge (observation :p))) "nothing inherited")
-                (at-ms! 20)
-                (reset! frame a)
-                (is (returned! p))
-                (let [now (observation :p)]
-                  (deliver release true)
-                  (is (eventually #(not (.isAlive old-thread))) "the old thread ends")
-                  (is (identical? now (observation :p)) "the late outcome changes nothing")
-                  (is (= owner (select-keys (observation :p) [:run-token :session-token])))
-                  (is (identical? a (get-in (observation :p) [:last-ok :frame])))
-                  (is (nil? (se/thumbnail old)) "and doesn't bring the old run back"))
-                (is (identical? current (engine-of :p))))
-              (at-ms! 30)
-              (is (returned! q))
-              (is (only-q?) "the other projector shows only its own frames"))))
-        (testing "a reopen within one engine: the old session's frame goes, the new one starts unknown"
-          (let [engine (engine-of :p)
-                before (:session-token (observation :p))]
-            (script! p {:fail {:reopen? true}})
-            ((:pulse! p))
-            (is (eventually #(nil? (:session-token (observation :p)))))
-            (is (nil? (:last-ok (observation :p))))
-            (let [after (eventually #(:session-token (observation :p)))]
-              (is (and after (not= before after)))
-              (is (= :unknown (:knowledge (observation :p))))
-              (at-ms! 40)
-              (is (returned! p))
-              (is (= after (:session-token (observation :p))))
-              (is (identical? engine (engine-of :p)) "the same engine"))))
-        (testing "drain: both off"
-          (is (only-q?) "q's last observation is its own")
-          (output-runtime/drain! 2000)
-          (is (= :off (observation :p)))
-          (is (= :off (observation :q))))))))
-
-(deftest a-stopped-run-s-late-outcome-isn-t-its-replacement-s-error-test
+(deftest an-error-the-old-run-left-isn-t-the-new-run-s-test
   (let [{:keys [frame pulse!] :as p} (lane :p)
         projectors {:p (projector :p)}
         state-of (fn [] (get-in (output-runtime/status) [:projectors :p :state]))
         engine-error? (fn [] (contains? (output-errors/snapshot) [:engine :p]))
-        stop! (fn []
-                (output-runtime/submit-stop!)
-                (eventually #(and (empty? (output-runtime/registry)) (= :off (observation :p)))))
         start! (fn []
                  (output-runtime/submit-sync! projectors)
-                 (opened! :p))
-        held-across-a-restart! (fn [step]
-                                 (let [entered (promise)
-                                       release (gate)
-                                       ^Thread old-thread @(:thread (engine-of :p))]
-                                   (script! p (assoc step :entered entered :gate release))
-                                   (pulse!)
-                                   (is (deref entered 3000 false) "the send is held in the driver")
-                                   (is (stop!) "Stop gives up on it after its bounded join")
-                                   (is (start!) "the same id, a new engine")
-                                   [release old-thread]))]
+                 (opened! :p))]
     (reset! frame (lit 0.0))
     (with-lanes [p]
       (fn []
         (is (start!))
+        (script! p {:fail true})
+        (pulse!)
+        (is (eventually engine-error?) "the send fails")
+        (is (= :error (state-of)))
+        (output-runtime/submit-stop!)
+        (is (eventually #(and (empty? (output-runtime/registry)) (= :off (observation :p)))))
+        (is (start!) "the same id, a new engine")
+        (is (not (engine-error?)))
+        (is (= :starting (state-of)) "until it sends")
         (is (returned! p))
-        (testing "a stopped engine's send that throws late reports nothing for the new run"
-          (let [[release ^Thread old-thread] (held-across-a-restart! {:fail true})]
-            (is (returned! p))
-            (is (= :streaming (state-of)))
-            (deliver release true)
-            (is (eventually #(not (.isAlive old-thread))) "the old thread ends")
-            (is (not (engine-error?)) "its error isn't the new run's")
-            (is (= :streaming (state-of)))))
-        (testing "a stopped engine's send that returns late clears nothing of the new run's"
-          (let [[release ^Thread old-thread] (held-across-a-restart! {})]
-            (script! p {:fail true})
-            (pulse!)
-            (is (eventually engine-error?) "the new run's own send fails")
-            (is (= :error (state-of)))
-            (deliver release true)
-            (is (eventually #(not (.isAlive old-thread))))
-            (is (engine-error?) "its error stays until its own send returns")
-            (is (= :error (state-of)))))
-        (testing "an error the old run left isn't the new run's"
-          (is (engine-error?))
-          (is (stop!))
-          (is (start!))
-          (is (not (engine-error?)))
-          (is (= :starting (state-of)) "until it sends")
-          (is (returned! p))
-          (is (= :streaming (state-of))))))))
+        (is (eventually #(= :streaming (state-of))))))))

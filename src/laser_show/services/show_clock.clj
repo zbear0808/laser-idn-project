@@ -377,20 +377,12 @@
   []
   (some? @!loop))
 
-(defn- forget-run-errors!
-  []
-  (doseq [k (keys (output-errors/snapshot))
-          :when (and (vector? k) (= :run (first k)))]
-    (output-errors/forget! k)))
-
 (defn start!
-  "Start the clock thread with show time reset and the runs' output errors
-   forgotten; nothing if it runs. It doesn't wait for a tick the last stop!
-   left running."
+  "Start the clock thread with show time reset; nothing if it runs. It
+   doesn't wait for a tick the last stop! left running."
   []
   (locking lock
     (when-not @!loop
-      (forget-run-errors!)
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
             thread (worker/daemon-thread "show-clock" #(run-clock running?))]

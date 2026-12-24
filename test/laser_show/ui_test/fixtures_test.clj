@@ -87,55 +87,33 @@
         (remove-ns 'laser-show.ui-test.fixtures-test.f-nested)))))
 
 (deftest a-mount-that-throws-is-an-error-of-its-test-test
-  (let [nested (doto (create-ns 'laser-show.ui-test.fixtures-test.f-mounts)
-                 (alter-meta! assoc ::test/each-fixtures [fixtures/with-app]))
-        ran (atom [])
-        fails (f-nested-test! nested 'f-its-mount-throws #(swap! ran conj :first))
-        mounts (f-nested-test! nested 'f-mounts-after-it
-                               #(do (swap! ran conj :second)
-                                    (ui/wait-for! (fn [] (some? (ui/main-window))))))
-        start-test! app/start-test!
-        calls (atom 0)]
-    (try
-      (let [reports (with-redefs [app/start-test! (fn [& args]
-                                                    (if (= 1 (swap! calls inc))
-                                                      (throw (ex-info "f-thrown by the mount" {}))
-                                                      (apply start-test! args)))]
-                      (f-run-nested [fails mounts]))]
-        (is (= [['f-its-mount-throws :error "f-thrown by the mount"]]
-               (mapv (fn [{:keys [var type actual]}]
-                       [(:name (meta var)) type (some-> actual f-root-message)])
-                     reports))
-            "the error of the test it was mounting for")
-        (is (= [:second] @ran) "which didn't run; the next one did, on a mount of its own"))
-      (finally
-        (remove-ns 'laser-show.ui-test.fixtures-test.f-mounts)))))
-
-(deftest a-later-fixture-that-throws-after-a-failed-mount-is-reported-too-test
-  (let [nested (create-ns 'laser-show.ui-test.fixtures-test.f-later)
-        needs-the-app (fn [f]
+  (let [needs-the-app (fn [f]
                         (if (app/test-mode?)
                           (f)
-                          (throw (ex-info "f-thrown by a later fixture, with no app" {}))))
-        _ (alter-meta! nested assoc ::test/each-fixtures [fixtures/with-app needs-the-app])
+                          (throw (ex-info "f-thrown by a later fixture" {}))))
+        nested (doto (create-ns 'laser-show.ui-test.fixtures-test.f-mounts)
+                 (alter-meta! assoc ::test/each-fixtures [fixtures/with-app needs-the-app]))
         ran (atom [])
-        fails (f-nested-test! nested 'f-its-mount-throws-too #(swap! ran conj :first))
-        mounts (f-nested-test! nested 'f-mounts-after-that
-                               #(do (swap! ran conj :second)
+        fails (f-nested-test! nested 'f-its-mount-throws #(swap! ran conj :first))
+        fails-twice (f-nested-test! nested 'f-a-later-fixture-throws-too #(swap! ran conj :second))
+        mounts (f-nested-test! nested 'f-mounts-after-them
+                               #(do (swap! ran conj :third)
                                     (ui/wait-for! (fn [] (some? (ui/main-window))))))
         start-test! app/start-test!
         calls (atom 0)]
     (try
       (let [reports (with-redefs [app/start-test! (fn [& args]
-                                                    (if (= 1 (swap! calls inc))
-                                                      (do (app/stop!)
-                                                          (throw (ex-info "f-thrown by the mount, again" {})))
+                                                    (if (<= (swap! calls inc) 2)
+                                                      (throw (ex-info "f-thrown by the mount" {}))
                                                       (apply start-test! args)))]
-                      (f-run-nested [fails mounts]))]
-        (is (= [[:error "Its app didn't mount, so the test didn't run" "f-thrown by the mount, again"]
-                [:error "A fixture after with-app threw, with no app mounted" "f-thrown by a later fixture, with no app"]]
+                      (f-run-nested [fails fails-twice mounts]))
+            unmounted [:error "Its app didn't mount, so the test didn't run" "f-thrown by the mount"]]
+        (is (= [unmounted
+                unmounted
+                [:error "A fixture after with-app threw, with no app mounted" "f-thrown by a later fixture"]]
                (mapv (juxt :type :message #(some-> % :actual f-root-message)) reports))
-            "the mount's error, and the later fixture's, neither one dropped")
-        (is (= [:second] @ran) "the test didn't run; the next one did, on a mount of its own"))
+            "each mount's error, and with no app left the later fixture's too")
+        (is (= 'f-its-mount-throws (:name (meta (:var (first reports))))) "the error of the test it was mounting for")
+        (is (= [:third] @ran) "which didn't run; the next one that mounts did"))
       (finally
-        (remove-ns 'laser-show.ui-test.fixtures-test.f-later)))))
+        (remove-ns 'laser-show.ui-test.fixtures-test.f-mounts)))))
