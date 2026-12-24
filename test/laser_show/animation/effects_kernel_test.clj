@@ -136,15 +136,15 @@
 (deftest a-throw-on-a-frame-reruns-one-by-one-from-the-input-test
   (let [in (frame/from-vectors [[0.1 0.2 ##Inf ##Inf 0.5] [0.3 -0.4 0.5 0.4 0.3]])
         before (points/frame-bits in)
-        chain {:effects [(kernel-fx :hue-shift {:degrees 30.0}) (kernel-fx :intensity {:amount 0.5}) (kernel-fx :translate {:x 0.1 :y 0.0})]}]
+        chain {:effects [(kernel-fx :hue-shift {:degrees ##NaN}) (kernel-fx :intensity {:amount 0.5}) (kernel-fx :translate {:x 0.1 :y 0.0})]}]
     (output-errors/clear!)
     (log-test/with-log
       (let [out (effects/apply-effect-chain in chain)]
         (is (frame/frame? out))
         (is (= (points/frame-bits [[0.2 0.2 1.0 1.0 0.25] [0.4 -0.4 0.25 0.2 0.15]]) (points/frame-bits out))
-            "hue-shift throws on ##Inf and is skipped; the others run, as the vector run drew it")
+            "hue-shift throws on a hue that is ##NaN and is skipped; the others run, as the vector run drew it")
         (is (= [0.2 0.25] [(frame/x out 0) (frame/b out 0)]))))
-    (is (= #{[:effect :hue-shift-k]} (set (keys (output-errors/snapshot)))))
+    (is (= #{[:effect :hue-shift-k] [:effect-params :hue-shift-k]} (set (keys (output-errors/snapshot)))))
     (is (= before (points/frame-bits in)) "its input as it was, though the fused run wrote a copy first")
     (output-errors/clear!)))
 

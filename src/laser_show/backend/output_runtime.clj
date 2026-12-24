@@ -4,8 +4,7 @@
    closes it under, and leaves after its close pair is sent. The output-lifecycle thread runs
    queued syncs and stops one at a time (a newer sync replaces a queued one, a stop drops it);
    output-status publishes :output/status. drain! closes it until open!; before either, a submit opens it."
-  (:require [clojure.string :as str]
-            [clojure.tools.logging :as log]
+  (:require [clojure.tools.logging :as log]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -226,15 +225,10 @@
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
        (and running? (= :ended thread)) {:state :error :error "The streaming thread ended"}
        (zero? (long frames-sent)) {:state :starting}
-       :else (let [skipped (:message (get errors [:calibration id]))
-                   warnings (cond-> []
-                              skipped (conj skipped)
-                              (= :warning driver-level)
-                              (conj (or driver-message "The output driver reports a warning")))]
-               (cond-> {:state :streaming :fps (/ (Math/round (* 10.0 (double draw-fps))) 10.0)}
-                 scan-limited? (assoc :scan-limited? true)
-                 (seq warnings) (assoc :warning (str/join "; " warnings))
-                 fit (assoc :low? (boolean (:low? fit)) :load (load-of fit)))))
+       :else (cond-> {:state :streaming :fps (/ (Math/round (* 10.0 (double draw-fps))) 10.0)}
+               scan-limited? (assoc :scan-limited? true)
+               (= :warning driver-level) (assoc :warning (or driver-message "The output driver reports a warning"))
+               fit (assoc :low? (boolean (:low? fit)) :load (load-of fit))))
       driver-info (assoc :driver-info driver-info))))
 
 (defn- thread-state
@@ -264,7 +258,7 @@
    that key, so the laser reads as an error whether or not a frame is drawn."
   [state errors id]
   (merge (me/config-errors (get-in state [:projectors id :safety])
-                           (get-in state [:chains :projector-effects id :items])
+                           (get-in state [:chains :projector-effects id])
                            id)
          errors))
 
