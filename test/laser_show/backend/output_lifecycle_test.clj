@@ -909,8 +909,8 @@
 
 (deftest busy-open-says-in-use-test
   (with-redefs [se/REOPEN_MS 200]
-    (let [free? (atom false)
-          rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] (when-not @free? {:busy? true :holder "ShowCtl on 10.0.0.3"}))})
+    (let [failure (atom {:busy? true :holder "ShowCtl on 10.0.0.3"})
+          rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] @failure)})
           status #(get-in (output-runtime/status) [:projectors :busy])]
       (with-driver rec
         (fn []
@@ -919,7 +919,10 @@
           (is (dac/wait-for! #(= {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true} (status)) 2000)
               (pr-str (status)))
           (is (dac/wait-for! #(<= 2 (count (calls-of :open rec))) 2000) "it is still tried every REOPEN_MS")
-          (reset! free? true)
+          (reset! failure {})
+          (is (dac/wait-for! #(and (= :error (:state (status))) (not (contains? (status) :busy?))) 3000)
+              "another error after it isn't in use")
+          (reset! failure nil)
           (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "and streams once it is free")
           (is (not (contains? (status) :busy?)))
           (is (stop-streaming!)))))))
