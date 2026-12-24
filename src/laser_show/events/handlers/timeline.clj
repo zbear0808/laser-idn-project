@@ -486,7 +486,7 @@
        :history/description "Add Clip"})))
 
 (def ^:private clip-param-types
-  #{:float :int :choice :bool :boolean :text})
+  #{:float :int :choice :boolean :text})
 
 (defn- clip-param-value
   [spec {:keys [text] :as event}]

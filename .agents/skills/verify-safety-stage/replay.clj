@@ -141,7 +141,7 @@
 (defn -main []
   (effects/register-effect!
    {:id :replay-not-a-frame :name "Not a frame" :category :calibration :parameters []
-    :frame-op (fn [_ _ _ _] (fn [_] [[0.0 0.0 1.0 1.0 1.0]]))})
+    :frame-op (fn [_ _] (fn [_] [[0.0 0.0 1.0 1.0 1.0]]))})
   (fs1)
   (fs2)
   (fs3)
