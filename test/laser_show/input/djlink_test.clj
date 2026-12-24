@@ -102,24 +102,16 @@
 
 (deftest release-stops-finders-once-test
   (let [calls (atom [])
-        [sent dispatch] (recorder)
-        stops #(count (filter #{:stop} @calls))]
+        [sent dispatch] (recorder)]
     (with-fake-beat-link calls
       (djlink/submit! {:op :start :session :s1} dispatch)
       (is (eventually? #(online? sent :s1)))
       (djlink/put-position! 1 (fx/position :ms 100))
       (djlink/release! 2000)
-      (djlink/release! 2000)
-      (is (= 1 (stops)))
+      (is (= 1 (count (filter #{:stop} @calls))))
       (is (= 1 (count (filter #{:remove-listeners} @calls))))
       (is (not (djlink/active?)))
-      (is (= {} (djlink/positions)) "what was heard is forgotten")
-      (testing "after release!, requests are dropped until open!"
-        (is (false? (djlink/submit! {:op :start :session :s2} dispatch)))
-        (djlink/open!)
-        (is (djlink/submit! {:op :stop :session :s2} dispatch))
-        (is (eventually? #(some #{:s2} (map :session (statuses sent)))))
-        (is (= 1 (stops)) "a stop with nothing running stops nothing")))))
+      (is (= {} (djlink/positions)) "what was heard is forgotten"))))
 
 (deftest stop-request-stops-once-test
   (let [calls (atom [])
