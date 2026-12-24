@@ -81,7 +81,7 @@
                                    :id "step-grid-close"
                                    :text "Close"
                                    :min-width :use-pref-size
-                                   :style-class "button-primary"
+                                   :style-class ["button"]
                                    :on-action close}]))}]}))
 
 (defn- close-request

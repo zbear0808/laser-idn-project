@@ -182,17 +182,4 @@
        {:-fx-text-fill text-secondary
         :-fx-font-weight "bold"}
        ".step-playhead"
-       {:-fx-background-color "transparent"}
-       ".button.step-grid-button"
-       {:-fx-background-color bg-interactive
-        :-fx-text-fill text-primary
-        :-fx-padding [3 9 3 9]
-        :-fx-font-size 11
-        :-fx-background-radius 4
-        :-fx-cursor "hand"}
-       ".button.step-grid-button:hover"
-       {:-fx-background-color (colors/with-alpha blue 0.35)}
-       ".button.step-grid-button.step-grid-button-selected"
-       {:-fx-background-color (colors/with-alpha blue 0.6)}
-       ".button.step-grid-button:disabled"
-       {:-fx-opacity 0.45}})))
+       {:-fx-background-color "transparent"}})))

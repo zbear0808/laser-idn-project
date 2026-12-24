@@ -97,7 +97,7 @@
           :id (str "mod-knob-" (id-part knob-event))
           :text "∿"
           :focus-traversable false
-          :style-class [(if on? "modulator-toggle-active" "modulator-toggle")]
+          :style-class ["toggle-button" "compact"]
           :tooltip {:fx/type :tooltip
                     :text (cond on? "Stop following"
                                 (contains? categories :wave) "Follow a MIDI CC, OSC, Fader or a wave"
@@ -171,7 +171,7 @@
                 :text (number-list-text current-value)
                 :prompt-text "200 215 320"
                 :pref-width 140
-                :style-class ["text-field" "param-text-field"]
+                :style-class ["text-input" "text-field" "compact"]
                 :style "-fx-font-size: 10; -fx-padding: 2 4;"
                 :on-commit (fn [typed] (assoc event :text typed))})))
 
@@ -191,7 +191,7 @@
                  :id (param-id on-change-event key)
                  :text (str value)
                  :pref-width 100
-                 :style-class ["text-field" "param-text-field"]
+                 :style-class ["text-input" "text-field" "compact"]
                  :style "-fx-font-size: 10;"
                  :on-commit (fn [typed] (assoc event :text typed))}]}))
 
@@ -268,11 +268,7 @@
                      :children [{:fx/type :button
                                  :id (str "retrigger-" (name (:param-key on-retrigger-event)))
                                  :text (:button restarts)
-                                 :style-class ["retrigger-button"]
-                                 :style (str "-fx-font-size: 10; -fx-padding: 2 8; "
-                                             "-fx-background-color: #505050; "
-                                             "-fx-text-fill: #E0E0E0; "
-                                             "-fx-cursor: hand;")
+                                 :style-class ["button" "compact"]
                                  :on-action on-retrigger-event}
                                 {:fx/type :label
                                  :text (:label restarts)
@@ -355,9 +351,7 @@
      :style-class ["visual-editor-modulator-header"]
      :children (filterv some?
                         [(modulate-toggle {:text (if is-modulated? "∿ Modulating" "∿ Modulate")
-                                           :style-class [(if is-modulated?
-                                                           "visual-editor-modulator-active"
-                                                           "visual-editor-modulator-toggle")]}
+                                           :style-class ["toggle-button" "compact"]}
                                           modulator-event-base param-key is-modulated? toggle-event)
 
                          (when is-modulated?
@@ -419,9 +413,7 @@
                                       :style "-fx-text-fill: #B0B0B0; -fx-font-size: 11;"}
 
                                      (modulate-toggle {:text "∿"
-                                                       :style-class [(if is-modulated?
-                                                                       "modulator-toggle-active"
-                                                                       "modulator-toggle")]
+                                                       :style-class ["toggle-button" "compact"]
                                                        :tooltip {:fx/type :tooltip
                                                                  :text (if is-modulated? "Stop modulating" "Modulate")}}
                                                       modulator-event-base param-key is-modulated? toggle-event)

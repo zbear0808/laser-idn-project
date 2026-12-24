@@ -4,9 +4,8 @@
    focus grey while focused; a slider is a thin track with a ring thumb, or a triangle
    under the track with the slider-triangle class."
   (:require [cljfx.css :as css]
+            [laser-show.css.controls :as controls]
             [laser-show.css.theme :as theme]))
-
-(def ^:private chevron "\"M 0 0 L 3.5 3.5 L 7 0 L 7.8 0.8 L 3.5 5.1 L -0.8 0.8 Z\"")
 
 (def ^:private triangle "\"M 0 9 L 5 0 L 10 9 Z\"")
 
@@ -31,9 +30,11 @@
                   text-primary text-secondary text-muted accent-danger]} theme/semantic-colors
           field (merge (framed border-field bg-field)
                        {:-fx-text-fill text-primary
+                        :-fx-padding ["4px" "7px"]
+                        :-fx-cursor "text"
                         :-fx-highlight-fill border-field-hover
                         :-fx-highlight-text-fill text-primary})
-          fields [".text-input" ".text-field" ".text-field-dark" ".text-field-dark-sm"]
+          fields [".text-input"]
           suffixed (fn [suffix] (mapv #(str % suffix) fields))
           shadow (str "dropshadow(gaussian, " popup-shadow ", 8, 0, 0, 2)")]
       (merge
@@ -45,12 +46,8 @@
          :-fx-border-radius 2
          :-fx-border-width 1}
 
-        ".text-field-dark-sm"
-        (merge field {:-fx-font-size 11 :-fx-padding ["2px" "4px"]})
-
-        ".param-text-field"
-        {":hover"
-         {:-fx-cursor "text"}}
+        ".text-input.compact"
+        {:-fx-font-size 11 :-fx-padding ["2px" "5px"]}
 
         ".spinner"
         (merge (framed border-field bg-field)
@@ -70,7 +67,7 @@
                {" > .list-cell" {:-fx-text-fill text-primary
                                  :-fx-background-color "transparent"}
                 " > .arrow-button" {:-fx-background-color "transparent"}
-                " > .arrow-button > .arrow" {:-fx-shape chevron
+                " > .arrow-button > .arrow" {:-fx-shape controls/chevron
                                              :-fx-background-color text-secondary
                                              :-fx-padding ["2.5px" "4px"]}
                 ":hover" (framed border-field-hover bg-field)

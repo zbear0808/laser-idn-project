@@ -42,7 +42,7 @@
                :h-box/hgrow :always}
               {:fx/type :button
                :text "✕"
-               :style-class ["button-close"]
+               :style-class ["button" "quiet"]
                :style "-fx-font-size: 10; -fx-padding: 2 6;"
                :tooltip {:fx/type :tooltip :text "Remove this mapping"}
                :on-action {:event/type :input/osc-remove-address-mapping
@@ -83,7 +83,7 @@
                               {:fx/type :button
                                :id "osc-server-button"
                                :text (if server-running? "Stop Server" "Start Server")
-                               :style-class [(if server-running? "button-warning" "button-primary")]
+                               :style-class ["button" (if server-running? "warning" "primary")]
                                :tooltip {:fx/type :tooltip
                                          :text (if server-running?
                                                  "Stop listening for OSC messages"
@@ -131,7 +131,7 @@
                                            "-fx-font-size: 10;")}
                               {:fx/type :button
                                :text "Load Defaults"
-                               :style-class ["button-secondary"]
+                               :style-class ["button"]
                                :style "-fx-font-size: 10;"
                                :on-action {:event/type :input/osc-load-default-mappings}}]}
                   

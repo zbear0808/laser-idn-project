@@ -158,6 +158,6 @@
                :text "+ Group"
                :grid-pane/column 0
                :grid-pane/row (inc (count (:rows matrix)))
-               :style-class ["button-secondary"]
+               :style-class ["button"]
                :tooltip {:fx/type :tooltip :text "A group of your own: tick the lasers in it"}
                :on-action {:event/type :zone-groups/add}}))))

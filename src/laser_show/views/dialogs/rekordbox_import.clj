@@ -41,14 +41,14 @@
                :children [{:fx/type :button
                            :id "rekordbox-import-choose-usb"
                            :text "Choose USB…"
-                           :style-class ["button-secondary"]
+                           :style-class ["button"]
                            :min-width :use-pref-size
                            :disable (boolean reading?)
                            :on-action {:event/type :rekordbox-import/choose-usb}}
                           {:fx/type :button
                            :id "rekordbox-import-choose-xml"
                            :text "Choose XML…"
-                           :style-class ["button-secondary"]
+                           :style-class ["button"]
                            :min-width :use-pref-size
                            :disable (boolean reading?)
                            :on-action {:event/type :rekordbox-import/choose-xml}}
@@ -241,7 +241,7 @@
                           (tip {:fx/type :button
                                 :id "rekordbox-copy-offsets"
                                 :text "Copy offset list"
-                                :style-class ["button-secondary"]
+                                :style-class ["button"]
                                 :disable (not offsets?)
                                 :on-action {:event/type :rekordbox-import/copy-offset-list}}
                                "Each track's TC start and title, to type into your timecode program.")]))}]}))
@@ -257,14 +257,14 @@
                  :id "rekordbox-import-cancel"
                  :text "Cancel"
                  :cancel-button true
-                 :style-class ["button-secondary"]
+                 :style-class ["button"]
                  :on-action {:event/type :rekordbox-import/close}}
                 {:fx/type :button
                  :id "rekordbox-import-apply"
                  :text "Apply"
                  :default-button true
                  :disable (not can-apply?)
-                 :style-class ["button-primary"]
+                 :style-class ["button" "primary"]
                  :on-action {:event/type :rekordbox-import/apply}}]}))
 
 (defn- content [_]

@@ -27,7 +27,7 @@
 
 (defn- card-button [{:keys [id icon tooltip disable on-action]}]
   (cond-> {:fx/type :button
-           :style-class ["button" "tl-icon-button"]
+           :style-class ["button" "quiet"]
            :focus-traversable false
            :graphic {:fx/type fa/icon :name icon :size 10}
            :tooltip {:fx/type :tooltip :text tooltip}

@@ -41,9 +41,9 @@
        ".tl-toolbar-tucking .toggle-button" control-height
        ".tl-toolbar-tucking .menu-button" control-height
        ".tl-toolbar-tucking .combo-box" control-height
-       ".tl-toolbar-tucking .menu-button.tl-icon-button > .label"
+       ".tl-toolbar-tucking .menu-button.quiet > .label"
        {:-fx-padding 0}
-       ".tl-toolbar-tucking .menu-button.tl-icon-button > .arrow-button"
+       ".tl-toolbar-tucking .menu-button.quiet > .arrow-button"
        {:-fx-padding [0 0 0 4]}
        ".tl-toolbar-tucking .menu-button.tl-overflow-button > .arrow-button"
        {:-fx-padding 0}
@@ -86,28 +86,6 @@
        ".tl-tempo"
        {:-fx-min-width 76
         :-fx-font-size 12}
-       ".tl-segment"
-       {:-fx-padding [3 8 3 8]
-        :-fx-font-size 11}
-       ".tl-icon-button"
-       {:-fx-background-color "transparent"
-        :-fx-background-radius 4
-        :-fx-padding [4 7 4 7]
-        :-fx-text-fill text-secondary
-        :-fx-cursor "hand"
-        ":hover" {:-fx-background-color "#262626"}
-        ":disabled" {:-fx-opacity 0.35}}
-       ".tl-toggle"
-       {:-fx-background-color "transparent"
-        :-fx-background-radius 4
-        :-fx-padding [4 7 4 7]
-        :-fx-text-fill text-muted
-        :-fx-cursor "hand"
-        ":hover" {:-fx-background-color "#262626"}
-        ":selected" {:-fx-background-color (str blue "33")
-                     :-fx-text-fill blue}}
-       ".tl-toggle .label"
-       {:-fx-text-fill "inherit"}
        ".tl-snap-combo"
        {:-fx-pref-width 78
         :-fx-font-size 11}

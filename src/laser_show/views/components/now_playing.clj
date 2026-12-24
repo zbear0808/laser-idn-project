@@ -102,7 +102,7 @@
                      :or {visible true}}]
   {:fx/type :button
    :id id
-   :style-class ["button" "tl-icon-button"]
+   :style-class ["button" "quiet"]
    :focus-traversable false
    :graphic {:fx/type fa/icon :name icon :size 12}
    :tooltip {:fx/type :tooltip :text tooltip}

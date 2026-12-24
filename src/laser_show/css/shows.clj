@@ -89,12 +89,6 @@
        {:-fx-padding [0 4 0 4]
         :-fx-font-size 12}
 
-       ".tl-segment.shows-sync-segment"
-       {:-fx-padding [2 5 2 5]
-        :-fx-font-size 11}
-       ".tl-icon-button.shows-nudge"
-       {:-fx-padding [3 6 3 6]
-        :-fx-font-size 11}
        ".shows-anchor"
        {:-fx-font-family "monospace"
         :-fx-text-fill text-primary

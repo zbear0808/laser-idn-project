@@ -184,7 +184,7 @@
    :desc {:fx/type :text-field
           :id id
           :text text
-          :style-class ["text-field" "tl-header-name-input"]
+          :style-class ["text-input" "text-field" "tl-header-name-input"]
           :user-data {:text text :commit! commit! :close! #(swap-state assoc :renaming-id nil)}
           :on-action (fn [^javafx.event.ActionEvent e]
                        (rename-commit! (.getSource e)))
@@ -320,7 +320,7 @@
   (let [on? (boolean (:automation-arm? (fx/sub-ctx context timeline-subs/recording-settings)))]
     {:fx/type :toggle-button
      :id "timeline-automation-arm"
-     :style-class ["toggle-button" "tl-toggle" "tl-automation-arm"]
+     :style-class ["toggle-button" "quiet" "tl-automation-arm"]
      :focus-traversable false
      :min-width :use-pref-size
      :selected on?
@@ -558,14 +558,14 @@
                   (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]
                     (re-enable-button
                      {:id "timeline-re-enable-automation" :lit? overridden?
-                      :style-class ["button" "tl-icon-button"] :size 11
+                      :style-class ["button" "quiet"] :size 11
                       :tooltip (if overridden?
                                  "Re-Enable Automation: play every curve you overrode by hand again"
                                  "Re-Enable Automation: nothing is overridden")
                       :on-action (op-event show-id {:op :re-enable-all-automation})}))
                   {:fx/type :button
                    :id "timeline-header-add-track"
-                   :style-class ["button" "tl-icon-button"]
+                   :style-class ["button" "quiet"]
                    :focus-traversable false
                    :tooltip {:fx/type :tooltip :text "Add track"}
                    :graphic {:fx/type fa/icon :name :plus :size 11}

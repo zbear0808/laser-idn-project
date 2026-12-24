@@ -195,7 +195,7 @@
    {:fx/type :label :text (str (count clip-ids) " clips selected") :style-class "tl-inspector-name"}
    {:fx/type :button
     :text "Delete"
-    :style-class "button-secondary"
+    :style-class ["button"]
     :on-action {:event/type :timeline/delete-selection :show-id show-id}}])
 
 (defn- track-section [{:keys [show-id explain]} track]
@@ -352,7 +352,7 @@
                             :id "timeline-length-auto"
                             :text "Auto"
                             :disable (nil? explicit)
-                            :style-class ["button" "tl-icon-button"]
+                            :style-class ["button" "quiet"]
                             :tooltip {:fx/type :tooltip :text "End at the last clip"}
                             :on-action (op-event show-id {:op :set-length :beats nil})})
                  (cell 1 0 (field-label "Tempo"))
@@ -363,7 +363,7 @@
                               :style-class "tl-field-value"}))
                  (cell 1 2 {:fx/type :button
                             :text (if locked "Follow" "Lock")
-                            :style-class ["button" "tl-icon-button"]
+                            :style-class ["button" "quiet"]
                             :on-action (op-event show-id {:op :set-tempo :bpm (when-not locked global-bpm)})})
                  (cell 2 0 (field-label "Starts at"))
                  (cell 2 1 {:fx/type commit-field/commit-field

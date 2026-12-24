@@ -46,34 +46,6 @@
         :-fx-font-style "italic"
         :-fx-font-size 11}
 
-       ".chain-toolbar-btn"
-       {:-fx-background-color bg-interactive
-        :-fx-text-fill text-primary
-        :-fx-font-size 9
-        :-fx-padding ["2px" "6px"]
-        
-        ":hover"
-        {:-fx-background-color bg-hover}
-        
-        ":disabled"
-        {:-fx-opacity 0.4
-         :-fx-text-fill text-muted
-         :-fx-background-color bg-primary}}
-       
-       ".chain-toolbar-btn-danger"
-       {:-fx-background-color "#803030"
-        :-fx-text-fill text-primary
-        :-fx-font-size 9
-        :-fx-padding ["2px" "6px"]
-        
-        ":hover"
-        {:-fx-background-color "#A54040"}
-        
-        ":disabled"
-        {:-fx-opacity 0.4
-         :-fx-text-fill text-muted
-         :-fx-background-color "#503030"}}
-
        ".group-header"
        {:-fx-spacing 6
         :-fx-alignment "CENTER_LEFT"

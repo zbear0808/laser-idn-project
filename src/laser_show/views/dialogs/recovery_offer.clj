@@ -55,13 +55,13 @@
          :id "recovery-offer-decline"
          :text "Don't restore"
          :cancel-button true
-         :style-class ["button-secondary"]
+         :style-class ["button"]
          :on-action {:event/type :recovery/decline}}
         {:fx/type :button
          :id "recovery-offer-restore"
          :text "Restore"
          :default-button true
-         :style-class ["button-primary"]
+         :style-class ["button" "primary"]
          :on-action {:event/type :recovery/restore}}]}]}))
 
 (defn recovery-offer-dialog

@@ -223,7 +223,7 @@
         reset-button (when reset-event
                        {:fx/type :button
                         :text (if (:short-labels? dims) "Reset" "Reset to Defaults")
-                        :style-class ["visual-editor-reset-btn"]
+                        :style-class ["button" "compact"]
                         :on-action reset-event})]
 
     (editor-box
@@ -279,7 +279,7 @@
                {:fx/type :button
                 :id (str "clip-mode-" (name k))
                 :text text
-                :style-class [(if (= k mode) "chip-selected" "chip")]
+                :style-class (cond-> ["button" "quiet" "compact"] (= k mode) (conj "on"))
                 :on-action (assoc on-change-event :param-key :mode :value k)})
         chips (if (:short-labels? dims)
                 [(chip :inside "Inside") (chip :outside "Outside")]
@@ -362,7 +362,7 @@
                    {:fx/type :button
                     :id "grid-warp-reset"
                     :text "Reset"
-                    :style-class ["visual-editor-reset-btn"]
+                    :style-class ["button" "compact"]
                     :on-action reset-event}]}])
      :id "grid-warp-editor")))
 

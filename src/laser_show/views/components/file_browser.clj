@@ -130,6 +130,7 @@
   {:fx/type :button
    :id id
    :graphic {:fx/type fa/icon :name icon :size 11}
+   :style-class ["button" "quiet"]
    :focus-traversable false
    :tooltip {:fx/type :tooltip :text tooltip}
    :on-action event})

@@ -286,11 +286,11 @@
                                  :items (ref-items menu-rows rows (fn [ref] {:event/type :step-grid/add-row :cue-key cue-key :ref ref}))}
                                 (if (:next-row grid)
                                   {:fx/type :split-menu-button
-                                   :style-class ["split-menu-button" "step-grid-add-row"]
+                                   :style-class ["split-menu-button"]
                                    :tooltip {:fx/type :tooltip :text "Adds a row for Left, Right, then each laser; its menu, any group or laser"}
                                    :on-action {:event/type :step-grid/add-row :cue-key cue-key}}
                                   {:fx/type :menu-button
-                                   :style-class ["menu-button" "step-grid-add-row"]
+                                   :style-class ["menu-button"]
                                    :tooltip {:fx/type :tooltip :text "Left, Right and each laser are rows: pick any other group or laser"}}))))}))
 
 (defn- step-numbers
@@ -329,7 +329,7 @@
            :text text
            :focus-traversable false
            :min-width :use-pref-size
-           :style-class (cond-> ["button" "step-grid-button"] selected? (conj "step-grid-button-selected"))
+           :style-class (cond-> ["button" "compact"] selected? (conj "on"))
            :tooltip {:fx/type :tooltip :text tooltip}
            :on-action on-action}
     (some? disable) (assoc :disable disable)))

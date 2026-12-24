@@ -78,7 +78,7 @@
                                  :id "rig-file-retry"
                                  :text "Retry"
                                  :min-width :use-pref-size
-                                 :style-class ["button-secondary"]
+                                 :style-class ["button"]
                                  :on-action {:event/type :rig/retry-write}})
                    (pos? warnings) (conj {:fx/type :region :h-box/hgrow :always}
                                          {:fx/type :hyperlink

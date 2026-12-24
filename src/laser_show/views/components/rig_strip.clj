@@ -110,18 +110,18 @@
                        :id "projectors-scan-button"
                        :text (if scanning? "Scanning..." "Scan")
                        :disable scanning?
-                       :style-class ["button-primary"]
+                       :style-class ["button" "primary"]
                        :on-action {:event/type :projectors/scan-network}}
                       {:fx/type :button
                        :id "projectors-add-manual-button"
                        :text "Add Manual..."
-                       :style-class ["button-secondary"]
+                       :style-class ["button"]
                        :on-action {:event/type :ui/open-dialog
                                    :dialog-id :add-projector-manual}}
                       {:fx/type :button
                        :id "rig-check-button"
                        :text (check-button-text (count problems))
-                       :style-class ["button-secondary"]
+                       :style-class ["button"]
                        :tooltip {:fx/type :tooltip
                                  :text "What to fix before the show: audience lasers, safety zones, shared outputs, broadcast addresses, test patterns"}
                        :on-action {:event/type :rig/toggle-check}}
@@ -156,7 +156,7 @@
                                      :id (str "rig-check-fix-" key-text "-" i)
                                      :text label
                                      :min-width :use-pref-size
-                                     :style-class ["button-secondary"]
+                                     :style-class ["button"]
                                      :on-action event}))
                      actions)}))
 
@@ -187,7 +187,7 @@
                                {:fx/type :button
                                 :id "rig-check-close"
                                 :text "Close"
-                                :style-class ["button-secondary"]
+                                :style-class ["button"]
                                 :on-action {:event/type :rig/toggle-check}}]}]
                   (if (seq problems)
                     (mapv (fn [row] {:fx/type check-row :fx/key (:id row) :row row}) problems)
@@ -526,7 +526,7 @@
    :text text
    :disable disable
    :tooltip {:fx/type :tooltip :text tooltip}
-   :style-class ["button-secondary"]
+   :style-class ["button"]
    :grid-pane/column column
    :grid-pane/row 0
    :grid-pane/valignment :center

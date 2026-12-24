@@ -44,13 +44,13 @@
               :id "confirm-cancel"
               :text "Cancel"
               :cancel-button true
-              :style-class ["button-secondary"]
+              :style-class ["button"]
               :on-action (scoped {:event/type :ui/close-dialog :dialog-id :confirm} review-id)}
        safety? (assoc :default-button true))
      (cond-> {:fx/type :button
               :id "confirm-ok"
               :text (or confirm-label "OK")
-              :style-class [(if danger? "button-danger" "button-primary")]
+              :style-class ["button" (if danger? "danger" "primary")]
               :on-action (scoped {:event/type :ui/confirm} review-id)}
        (not safety?) (assoc :default-button true))]))
 

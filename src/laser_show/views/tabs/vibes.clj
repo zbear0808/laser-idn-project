@@ -66,7 +66,7 @@
      :children [{:fx/type :label :style-class "vibe-section-title" :text "VIBES"}
                 {:fx/type :split-menu-button
                  :id "vibe-add"
-                 :style-class ["split-menu-button" "vibe-add"]
+                 :style-class ["split-menu-button" "primary"]
                  :text "New vibe"
                  :on-action {:event/type :vibe/add}
                  :items [{:fx/type :menu-item
@@ -116,7 +116,7 @@
   [vibe menu-id roles]
   {:fx/type :menu-button
    :id menu-id
-   :style-class ["menu-button" "vibe-option"]
+   :style-class ["menu-button" "compact"]
    :focus-traversable false
    :text "Tap reactions"
    :items (into []
@@ -214,7 +214,7 @@
      :children (mapv (fn [tab]
                        {:fx/type :button
                         :id (str "vibe-tab-" (name tab))
-                        :style-class (cond-> ["vibe-slot"] (= tab (slot-tab slot)) (conj "vibe-slot-active"))
+                        :style-class (cond-> ["tab-btn"] (= tab (slot-tab slot)) (conj "tab-btn-active"))
                         :focus-traversable false
                         :text (tab-text vibe tab #(some->> % (fx/sub-ctx context subs/key-slot) (apply u/cell-label)))
                         :on-action {:event/type :vibe/set-slot :slot (tab-slot vibe tab slot)}})
@@ -226,7 +226,7 @@
         button (fn [s text]
                  {:fx/type :button
                   :id (str "vibe-slot-" (name s))
-                  :style-class (cond-> ["vibe-option"] (= s slot) (conj "vibe-option-active"))
+                  :style-class (cond-> ["button" "compact"] (= s slot) (conj "on"))
                   :focus-traversable false
                   :text text
                   :on-action {:event/type :vibe/set-slot :slot s}})]
@@ -259,7 +259,7 @@
    :children [{:fx/type :label :style-class "label-secondary" :text "Plays"}
               {:fx/type :menu-button
                :id "vibe-length"
-               :style-class ["menu-button" "vibe-option"]
+               :style-class ["menu-button" "compact"]
                :focus-traversable false
                :text (length-text pool)
                :items (mapv (fn [[mode beats part]]
