@@ -77,12 +77,17 @@
              {}
              (fx/sub-val context ex/active-cues)))
 
+(defn- timecode-followers
+  [context]
+  (into {} (filter (comp shows/chases-mtc? val)) (fx/sub-val context get-in [:chains :shows])))
+
 (defn show-timecode-problem
   "Why show-id can't follow timecode (timeline.shows/timecode-problem:
    :no-bpm, :bad-start, :empty or :overlap), for the TC ⚠; nil when it can or
    there is no such show."
   [context show-id]
-  (shows/timecode-problem (fx/sub-val context get-in [:chains :shows]) show-id))
+  (when-let [show (fx/sub-ctx context subs/show-cue show-id)]
+    (shows/timecode-problem (assoc (fx/sub-ctx context timecode-followers) show-id show) show-id)))
 
 (defn- driving-deck
   [state]

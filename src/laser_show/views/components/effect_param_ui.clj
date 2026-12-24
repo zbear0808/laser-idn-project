@@ -6,7 +6,6 @@
   (:require [laser-show.animation.modulator-registry :as reg]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
-            [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.visual-editors.sizing :as sizing]
             [laser-show.views.components.reroute-editor :as reroute-editor]
@@ -20,7 +19,7 @@
   "An effect's parameters with its custom renderer (:ui-hints :renderer) and the mode
    toggle; numeric while a modulator is active, except for the single-parameter editors.
    :spatial-event-keys name the effect in every visual editor's event."
-  [{:keys [effect-def current-params ui-mode params-map dialog-data
+  [{:keys [effect-def current-params ui-mode params-map
            spatial-event-template spatial-event-keys
            on-change-event on-text-event on-mode-change-event modulator-event-base
            enable-modulators? on-color-change-event size]}]
@@ -56,7 +55,7 @@
       {:fx/type custom-renderers/rgb-curves-visual-editor
        :current-params current-params
        :event-template (assoc address :event/type :chain/update-curve-point)
-       :dialog-data dialog-data
+       :active-channel (:active-curve-channel ui-mode :r)
        :size size}
 
       :else
@@ -143,14 +142,12 @@
                       :hue-shift-strip (merge canvas modulatable
                                               {:fx/type custom-renderers/hue-shift-strip-visual-editor
                                                :event-template on-change-event
-                                               :color-fn hue-shift-canvas/hsv-hue->rgb
                                                :gradient-key :hsv
                                                :param-spec (get params-map :degrees)})
 
                       :oklab-hue-shift-strip (merge canvas modulatable
                                                     {:fx/type custom-renderers/hue-shift-strip-visual-editor
                                                      :event-template on-change-event
-                                                     :color-fn hue-shift-canvas/oklab-hue->rgb
                                                      :gradient-key :oklab
                                                      :param-spec (get params-map :degrees)})
 

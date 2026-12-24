@@ -43,7 +43,7 @@
    :scope :item})
 
 (defn- item-effect-parameter-editor
-  [{:keys [fx/context cue-key item-path item selected-effect-ids dialog-data]}]
+  [{:keys [fx/context cue-key item-path item selected-effect-ids]}]
   (let [item-effects (:effects item [])
         [effect-path selected-effect] (chains/sole-selected item-effects selected-effect-ids)
         effect-def (when selected-effect
@@ -57,7 +57,7 @@
        :owner-id (:id item)
        :effect selected-effect
        :effect-def effect-def
-       :dialog-data dialog-data}
+       :effect-ui (fx/sub-ctx context subs/effect-editor-ui :cue-chain-editor)}
       {:fx/type :v-box
        :spacing 8
        :style-class "dialog-section"
@@ -190,7 +190,7 @@
 (defn- cue-chain-editor-content
   [{:keys [fx/context]}]
   (let [dialog-data (editor-cue context)
-        {:keys [col row active-preset-tab active-effect-tab item-effects-ui] cue-key :key} dialog-data
+        {:keys [col row active-preset-tab active-effect-tab] cue-key :key} dialog-data
         cue-id (grid/key-id cue-key)
 
         cue-list-state (fx/sub-ctx context subs/list-ui-state [:cue-chain col row])
@@ -205,8 +205,6 @@
         first-selected-id (:id selected-item)
         has-item? (boolean selected-item)
         item-effects (:effects selected-item [])
-
-        effect-dialog-data (merge dialog-data item-effects-ui {:item-effects-ui item-effects-ui})
 
         label-ctx {:names (fx/sub-ctx context routing-subs/names-ctx)
                    :explain (fx/sub-ctx context routing-subs/target-explain cue-key)}
@@ -302,8 +300,7 @@
                                                     :cue-key cue-key
                                                     :item-path first-selected-path
                                                     :item selected-item
-                                                    :selected-effect-ids selected-effect-ids
-                                                    :dialog-data effect-dialog-data})])}]}
+                                                    :selected-effect-ids selected-effect-ids})])}]}
 
                 {:fx/type load-warning/cue-load-warning
                  :cue-key cue-key}

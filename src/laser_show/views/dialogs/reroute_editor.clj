@@ -12,8 +12,7 @@
 
 (defn- content
   [{:keys [fx/context]}]
-  (let [dialog-data (fx/sub-ctx context subs/dialog-data :reroute-editor)
-        cue-key (:cue-key dialog-data)
+  (let [{:keys [cue-key]} (fx/sub-ctx context subs/dialog-data :reroute-editor)
         {:keys [effect-path] reroute :effect} (fx/sub-ctx context routing-subs/cue-reroute cue-key)
         close {:event/type :ui/close-dialog :dialog-id :reroute-editor}]
     {:fx/type :v-box
@@ -30,7 +29,7 @@
          :effect-path effect-path
          :effect reroute
          :effect-def (fx/sub-ctx context subs/effect-descriptor (:effect-id reroute))
-         :dialog-data dialog-data
+         :effect-ui (fx/sub-ctx context subs/effect-editor-ui :reroute-editor)
          :size :full}
         {:fx/type :v-box
          :v-box/vgrow :always
