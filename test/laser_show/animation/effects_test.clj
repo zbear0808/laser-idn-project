@@ -197,14 +197,14 @@
 (def ^:private test-effects
   [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters [] :touches :xy
     :point-kernel (fn [_ _] (reify PointKernel
-                                  (run [_ a base _]
-                                    (k/set-xy! a base (+ (aget a base) 0.25) (aget a (inc base)) true))))}
+                              (run [_ a base _]
+                                (k/set-xy! a base (+ (aget a base) 0.25) (aget a (inc base)) true))))}
    {:id :test-halve-red :name "Test: halve red" :category :color :parameters [] :touches :rgb
     :point-kernel (fn [_ _] (reify PointKernel
-                                  (run [_ a base _] (aset a (+ base 2) (* 0.5 (aget a (+ base 2)))))))}
+                              (run [_ a base _] (aset a (+ base 2) (* 0.5 (aget a (+ base 2)))))))}
    {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters [] :touches :xy
     :point-kernel (fn [_ _] (reify PointKernel
-                                  (run [_ _a _base _idx] (throw (AssertionError. "test: per point")))))}
+                              (run [_ _a _base _idx] (throw (AssertionError. "test: per point")))))}
    {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters [] :touches :xy
     :point-kernel (fn [_ _] (throw (ex-info "test: bad params" {})))}])
 

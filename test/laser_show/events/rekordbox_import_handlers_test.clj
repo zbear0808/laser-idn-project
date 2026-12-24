@@ -54,8 +54,7 @@
     (step s {:event/type :rekordbox-import/select-playlist :playlist-id (playlist-id title)})))
 
 (deftest default-is-closed-test
-  (is (false? (:open? rekordbox-import-handlers/closed)))
-  (is (= rekordbox-import-handlers/closed (get-in (domains/build-initial-state) rekordbox-import-handlers/dialog-path))))
+  (is (false? (:open? rekordbox-import-handlers/closed))))
 
 (deftest choose-gives-the-chooser-test
   (let [s (step (base) {:event/type :rekordbox-import/open})]

@@ -144,6 +144,30 @@
       (is (events/flush!))
       (is (= #{} (:connected-devices (midi-status)))))))
 
+(deftest a-saved-input-that-is-absent-is-forgotten-by-a-click-test
+  (let [midi-status #(get-in (state/get-raw-state) [:backend :input :midi])
+        saved #(get-in (state/get-raw-state) [:config :midi :devices])
+        note "Not found or in use: tried again at each start"]
+    (with-redefs [midi/list-devices (constantly [(input-fixtures/midi-source "Keys")])]
+      (events/write-state! assoc-in [:config :midi :devices] #{"Keys" "Pad"})
+      (events/dispatch! {:event/type :input/sync})
+      (ui/wait-for! #(= #{"Keys"} (:connected-devices (midi-status))))
+      (open-settings!)
+      (ui/wait-for! #(contains? (texts) note))
+      (ui/scroll-into-view! "#midi-input-button-Pad")
+      (ui/click! (ui/robot) "#midi-input-button-Pad")
+      (ui/wait-for! #(= #{"Keys"} (saved)))
+      (ui/wait-for! #(not (contains? (texts) note)))
+      (is (= #{"Keys"} (:connected-devices (midi-status))) "the one that is there stays connected"))
+    (testing "Disconnect All, with nothing connected"
+      (events/write-state! #(-> % (assoc-in [:config :midi :devices] #{"Pad"})
+                                (assoc-in [:backend :input :midi :connected-devices] #{})))
+      (ui/assert-enabled! "#midi-disconnect-all-button")
+      (ui/scroll-into-view! "#midi-disconnect-all-button")
+      (ui/click! (ui/robot) "#midi-disconnect-all-button")
+      (ui/wait-for! #(= #{} (saved)))
+      (ui/wait-for! #(not (ui/enabled? "#midi-disconnect-all-button"))))))
+
 (deftest refresh-and-connect-go-through-the-device-worker-test
   (let [pad (input-fixtures/midi-source "Pad")
         midi-status #(get-in (state/get-raw-state) [:backend :input :midi])]

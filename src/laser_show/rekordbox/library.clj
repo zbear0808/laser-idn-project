@@ -14,7 +14,7 @@
   "x, a number read from a file, as a long without its fraction; nil past a
    long's range or for NaN."
   [x]
-  (when (<= (double Long/MIN_VALUE) (double x) (double Long/MAX_VALUE))
+  (when (<= Long/MIN_VALUE x Long/MAX_VALUE)
     (long x)))
 
 (defn first-downbeat-ms

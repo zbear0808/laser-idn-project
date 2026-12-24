@@ -113,9 +113,8 @@
           (is (= 1 (calls-of calls :get-transmitter)))
           (input-fixtures/send-midi! pad (note-on 60))
           (is (= [60] @notes) "one note, one delivery")
-          (testing "connecting it by its name, or part of it, is the same input"
+          (testing "connecting it by its name is the same input"
             (dispatch {:event/type :input/midi-connect-device :device-name "Pad"})
-            (dispatch {:event/type :input/midi-connect-device :device-name "pa"})
             (is (input-fixtures/handled? dispatch 2000))
             (is (answered?))
             (input-fixtures/send-midi! pad (note-on 61))
@@ -123,6 +122,28 @@
             (is (= 1 (calls-of calls :get-transmitter)))
             (is (= #{"Pad"} (input-state :midi :connected-devices)))
             (is (= {:midi #{"Pad"} :osc nil} (devices/open-ports)))))))))
+
+(deftest a-saved-input-opens-by-its-own-name-only-test
+  (with-app
+    (fn [dispatch]
+      (let [saved #(get-in (state/get-raw-state) [:config :midi :devices])
+            connected #(input-state :midi :connected-devices)
+            handled! (fn [event]
+                       (dispatch event)
+                       (is (input-fixtures/handled? dispatch 2000))
+                       (is (answered?)))]
+        (with-redefs [midi/list-devices (constantly [(input-fixtures/midi-source "Pad Pro")])]
+          (events/write-state! assoc-in [:config :midi :devices] #{"Pad"})
+          (handled! {:event/type :input/sync})
+          (is (= #{} (connected)) "Pad Pro isn't Pad")
+          (is (= "Saved MIDI input Pad not found. To forget it, click Disconnect on its row in Settings → MIDI Configuration"
+                 (get-in (state/get-raw-state) [:ui :notice :text])))
+          (handled! {:event/type :input/midi-connect-device :device-name "Pad Pro"})
+          (is (= #{"Pad" "Pad Pro"} (saved)))
+          (handled! {:event/type :input/midi-disconnect-device :device-name "Pad Pro"})
+          (is (= #{"Pad"} (saved)))
+          (handled! {:event/type :input/sync})
+          (is (= #{} (connected)) "the next start leaves it disconnected"))))))
 
 (deftest disconnect-closes-the-port-test
   (with-app
@@ -429,7 +450,7 @@
       (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :pulled-devices #{} :save? true :document-id doc}
               {:event/type :input/midi-connected :request-id 2 :connected-devices #{"Pad" "Keys"} :pulled-devices #{}}
               {:event/type :input/midi-connected :request-id 3 :connected-devices #{"Pad" "Keys" "APC40"} :pulled-devices #{}
-               :error "MIDI input Gone not found"}]
+               :error "Saved MIDI input Gone not found. To forget it, click Disconnect on its row in Settings → MIDI Configuration"}]
              @results)
           "a request's :save? and :document-id come back with its result")
       (is (zero? (calls-of calls :close-device)) "Pad, which the show doesn't name, stays")
