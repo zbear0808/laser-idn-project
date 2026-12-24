@@ -1,8 +1,8 @@
 (ns laser-show.input.mapper
   "The input mapper, off cljfx's queue for latency: a continuous event (MIDI
    CC, OSC float) goes to input.store (CC 120 and 123 also release every vibe
-   role and MIDI's held triggers); a discrete one looks up [:config :input
-   :trigger-map] and runs its action, unless it is a :learn-only? press."
+   role and MIDI's held triggers); a discrete one is dispatched as
+   :trigger/input, whose handler finds its action, unless it is a :learn-only? press."
   (:require [clojure.tools.logging :as log]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
@@ -47,9 +47,7 @@
       (when-not (and (or (input-events/note-on? event) (input-events/trigger? event))
                      (:learn-only? event))
         (if-let [dispatch @*dispatch-fn]
-          (dispatch {:event/type :trigger/input
-                     :input-event event
-                     :time (:timestamp event)})
+          (dispatch {:event/type :trigger/input :input-event event})
           (log/warn "No application dispatch function configured for input trigger"
                     event))))))
 
