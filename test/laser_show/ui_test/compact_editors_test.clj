@@ -147,6 +147,13 @@
   (and (near? (/ 0.25 (* 0.4 full-scale-reach)) (:x-scale params))
        (near? 1.0 (:y-scale params))))
 
+(def ^:private compact-warp-unit
+  (/ (- 52.0 10.0) 1.1))
+
+(defn- compact-warp-at
+  [x y]
+  [(/ (+ 58.0 (* x compact-warp-unit)) 116.0) (/ (- 52.0 (* y compact-warp-unit)) 116.0)])
+
 (deftest compact-editors-keep-their-main-gesture-test
   (let [[show-id track-id] (open-show-with-track!)
         cases [[:set-hue [0.5 0.2] [0.75 0.2] #(near? 270.0 (:hue %))]
@@ -154,7 +161,8 @@
                [:rotation [0.5 0.5] [0.5 0.25] #(near? 90.0 (:angle %))]
                [:translate [0.5 0.5] [0.75 0.5] #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]
                [:scale [full-scale-r-handle 0.5] [0.75 0.5] full-scale-at-three-quarters?]
-               [:bend [0.5 0.5] [0.5 0.25] #(and (near? 0.65 (:amount %)) (near? 0.0 (:squareness %)))]
+               [:warp (compact-warp-at (/ 1.0 3.0) (/ -1.0 3.0)) (compact-warp-at 0.75 0.0)
+                #(and (near? 0.75 (:x-2-1 %)) (near? 0.0 (:y-2-1 %)) (near? (/ 1.0 3.0) (:x-2-2 %)))]
                [:clip [0.75 0.25] [0.625 0.375] #(and (near? 0.5 (:x-max %)) (near? 0.5 (:y-max %)) (near? -1.0 (:x-min %)))]]]
     (doseq [[id from to ok?] cases
             :let [e (effects/get-effect id)]]
