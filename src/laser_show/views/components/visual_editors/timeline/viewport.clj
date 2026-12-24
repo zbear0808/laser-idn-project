@@ -10,13 +10,13 @@
   [state {:keys [content-beats content-height]} f args]
   (update state :view #(layout/clamp-view (apply f % args) content-beats content-height)))
 
-(defn zoom-view!
-  "The view becomes (f view & args), kept inside the content."
+(defn- zoom-view!
   [{:keys [swap-state] :as viewport} f & args]
   (swap-state moved viewport f args))
 
 (defn scroll-view!
-  "zoom-view!, and the editor stops following the playhead."
+  "The view becomes (f view & args), kept inside the content, and the editor stops
+   following the playhead."
   [{:keys [swap-state] :as viewport} f & args]
   (swap-state #(assoc (moved % viewport f args) :follow? false)))
 
