@@ -24,7 +24,7 @@
    [:reveal :along] "splits the window by stroke only once Start or End narrows it"})
 
 (def ^:private expected-effect-ids
-  #{:scale :translate :rotation :corner-pin :bend :reveal :clip
+  #{:scale :translate :rotation :corner-pin :bend :warp :reveal :clip
     :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform :lens :scanner-geometry :grid-warp

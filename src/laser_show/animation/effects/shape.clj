@@ -234,6 +234,64 @@
   :touches :xy
   :point-kernel bend-kernel})
 
+(def ^:private ^:const handle-limit
+  2.0)
+
+(def ^:private identity-handles
+  (warp/handle-array warp/handle-identity))
+
+(defn- held-handles
+  ^doubles [resolvers]
+  (let [h (double-array (count resolvers))]
+    (dotimes [k (alength h)]
+      (aset h k (cue-timing/finite-in (.-v ^ConstantNumber (nth resolvers k)) (- handle-limit) handle-limit
+                                      (aget ^doubles identity-handles k))))
+    h))
+
+(defn- handle-resolvers
+  [params time-ms bpm ctx]
+  (mapv (fn [k] (effects/make-param-resolver k params time-ms bpm ctx)) warp/handle-keys))
+
+(defn- per-point-warp
+  [frame params time-ms bpm ctx clamp?]
+  (let [^Frame dense (warp/subdivide-moving frame warp/max-step (fn [io ^long _] io) false)
+        resolvers (object-array (handle-resolvers params time-ms bpm (assoc ctx :point-count (.-n dense))))
+        h (double-array (alength resolvers))]
+    (kr/run-kernel dense
+                   (warp/point-kernel (fn [^doubles io ^long idx]
+                                        (let [x (aget io 0) y (aget io 1)]
+                                          (dotimes [k (alength h)]
+                                            (aset h k (effects/at (aget resolvers k) x y idx))))
+                                        (warp/handles! h io))
+                                      clamp?)
+                   :xy)))
+
+(defn- warp-op
+  [time-ms bpm params ctx]
+  (let [clamp? (effects/clamp-after? ctx)
+        resolvers (handle-resolvers params time-ms bpm ctx)]
+    (if (every? #(instance? ConstantNumber %) resolvers)
+      (let [h (held-handles resolvers)]
+        (if (java.util.Arrays/equals h ^doubles identity-handles)
+          (effects/xy-at-rest clamp?)
+          (effects/on-points #(warp/subdivide-moving % warp/max-step (fn [io ^long _] (warp/handles! h io)) clamp?))))
+      (effects/on-points #(per-point-warp % params time-ms bpm ctx clamp?)))))
+
+(effects/register-effect!
+ {:id :warp
+  :reads-time? false
+  :transforms-xy? true
+  :name "Warp"
+  :category :shape
+  :parameters (vec (for [j (range warp/handle-size) i (range warp/handle-size) axis [:x :y]
+                         :let [k (warp/handle-key axis i j)]]
+                     {:key k
+                      :label (str "Column " (inc (long i)) ", Row " (inc (long j)) " " ({:x "X" :y "Y"} axis))
+                      :type :float :default (warp/handle-identity k) :min (- handle-limit) :max handle-limit}))
+  :ui-hints {:renderer :warp-2d}
+  :touches :xy
+  :frame-op warp-op})
+
 (def ^:private reveal-params
   [{:key :start :label "Start" :type :float :default 0.0 :min 0.0 :max 1.0}
    {:key :end :label "End" :type :float :default 1.0 :min 0.0 :max 1.0}
