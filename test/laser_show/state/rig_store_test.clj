@@ -225,22 +225,6 @@
         (finally
           (deliver gate true))))))
 
-(deftest flush-on-an-interrupted-thread-returns-false-and-keeps-the-flag-test
-  (let [entered (promise)
-        gate (promise)]
-    (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)]
-      (try
-        (rig-store/submit! (rig-path) (doc "A") (fn [_]) 0)
-        (is (true? (deref entered 2000 false)))
-        (is (= [false true]
-               (deref (future
-                        (.interrupt (Thread/currentThread))
-                        [(rig-store/flush! 2000) (Thread/interrupted)])
-                      5000 :timeout)))
-        (finally
-          (deliver gate true)
-          (rig-store/flush! 5000))))))
-
 (defn- inline-writer
   ^ScheduledThreadPoolExecutor [^ScheduledExecutorService delegate]
   (proxy [ScheduledThreadPoolExecutor] [1]

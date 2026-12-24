@@ -925,19 +925,15 @@
 
 (defn flush!
   "Waits until every event queued before the call is handled: true, or false
-   after timeout-ms (2000), at once on the event or FX thread, or when
-   interrupted (flag kept). Synchronous without an app."
+   after timeout-ms (2000), or at once on the event or FX thread. Synchronous
+   without an app."
   ([] (flush! 2000))
   ([timeout-ms]
    (if (or (on-event-thread?) (Platform/isFxApplicationThread))
      false
      (let [p (promise)]
        (dispatch! {:event/type :dev/flush :promise p})
-       (try
-         (deref p timeout-ms false)
-         (catch InterruptedException _
-           (.interrupt (Thread/currentThread))
-           false))))))
+       (deref p timeout-ms false)))))
 
 (defn write-state!
   "(apply state/swap-state! f args) as the next event, then flush!: tests'
@@ -946,7 +942,6 @@
   [f & args]
   (dispatch! {:event/type :dev/write-state :f f :args args})
   (when-not (flush!)
-    (throw (ex-info "events/write-state!: the write was queued, but not handled within 2000 ms (or this thread was interrupted, or is the event or FX thread)"
-                    {:thread (.getName (Thread/currentThread))
-                     :interrupted? (.isInterrupted (Thread/currentThread))})))
+    (throw (ex-info "events/write-state!: the write was queued, but not handled within 2000 ms (or this thread is the event or FX thread)"
+                    {:thread (.getName (Thread/currentThread))})))
   nil)
