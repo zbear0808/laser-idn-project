@@ -14,7 +14,8 @@
             [laser-show.test-support.points :as points]
             [laser-show.animation.kernel-run :as kr]
             [laser-show.backend.output-errors :as output-errors])
-  (:import [laser_show.animation.frame Frame]
+  (:import [clojure.lang Compiler$CompilerException]
+           [laser_show.animation.frame Frame]
            [laser_show.animation.kernel PointKernel]))
 
 (defn- kernel-fx [effect-id params]
@@ -186,3 +187,10 @@
         (is (identical? in (effects/apply-effect-chain in {:effects [(kernel-fx :test-rgb-writes-x {}) (kernel-fx :intensity {:amount 1.0})]}))
             "in a run of kernels too"))
       (finally (swap! effects/!effect-registry dissoc :test-rgb-writes-x :test-xy-writes-r)))))
+
+(deftest with-params-takes-params-and-ctx-only-test
+  (is (some? (macroexpand-1 `(effects/with-params [params# ctx#] [amount#] amount#))))
+  (is (instance? AssertionError
+                 (ex-cause (is (thrown? Compiler$CompilerException
+                                        (macroexpand-1 `(effects/with-params [time-ms# bpm# params# ctx#] [amount#] amount#))))))
+      "the shape factories had before would take the time for its params"))
