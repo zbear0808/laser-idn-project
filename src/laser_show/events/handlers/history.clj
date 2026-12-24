@@ -227,6 +227,7 @@
    :cue-chain/update-preset-param "Edit Preset"
    :cue-chain/update-preset-param-from-text "Edit Preset"
    :cue-chain/update-preset-color "Change Preset Color"
+   :cue-chain/apply-look "Apply Look"
    :cue-chain/set-trigger-mode "Change Trigger Mode"
    :input/clear-cell-triggers "Clear Control"
    :input/remove-trigger "Remove Control"

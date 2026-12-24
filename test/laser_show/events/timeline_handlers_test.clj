@@ -1162,6 +1162,20 @@
             id (:id (ilda-clip-of s))]
         (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))))))))
 
+(deftest apply-clip-look-test
+  (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :abstract}))
+        id (:id (ilda-clip-of s))
+        s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))
+        look (fn [s look-id clip-id] (run s {:event/type :timeline/apply-clip-look :clip-id clip-id :look-id look-id}))
+        r (look s :star id)]
+    (is (= (assoc (presets/look-params :abstract :star) :red 1.0 :green 0.0 :blue 0.0)
+           (:params (ilda-clip-of (:state r))))
+        "the look's params, and the clip's colour")
+    (is (= "Apply Look" (:history/description r)))
+    (testing "nothing for a look or a clip there isn't"
+      (is (identical? s (:state (look s :nope id))))
+      (is (identical? s (:state (look s :star (random-uuid))))))))
+
 (deftest update-clip-text-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :text}))
         clip (ilda-clip-of s)

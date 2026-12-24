@@ -37,7 +37,7 @@
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
 (def ^:private starter-names
-  {(tg/ck 0 0) "circle" (tg/ck 1 0) "square" (tg/ck 2 0) "triangle" (tg/ck 3 0) "star"})
+  {(tg/ck 0 0) "Circle" (tg/ck 1 0) "Square" (tg/ck 2 0) "Triangle" (tg/ck 3 0) "Star"})
 
 (defn- rt [& ks] (get-in (state/get-raw-state) (into [:vibe-runtime] ks)))
 (defn- intent [cell] (get-in (state/get-raw-state) [:playback :active-cues (tg/k cell)]))
