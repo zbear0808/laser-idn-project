@@ -20,7 +20,7 @@ About 20 s on an Apple-silicon Mac: 1,473,880 distinct states (the runner's coun
 - **0**: every invariant holds, as recorded.
 - **1**: at least one breaks, and every result is as recorded: only the known findings. Today it is 0: FS1 to FS9 are fixed.
 - **3**: a result differs from its Recorded cell, or an invariant has no row. This is the one to read.
-- **2**: a tool error (a parse error, a TLC crash, a cut-off trace, an unknown sync commit, a bad jar).
+- **2**: a tool error (a parse error, a TLC crash, an unknown sync commit, a bad jar).
 
 ## Does my change touch the model?
 
