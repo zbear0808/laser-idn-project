@@ -259,7 +259,7 @@ On macOS and on Windows, with a controller connected in **Settings → MIDI Conf
 2. Set the offset to +40 ms, then −40 ms, against a flash cue at a known frame: the flash moves earlier, then later, by about a frame.
 3. Pull the cable mid-show: the show carries on for the freewheel time, then goes dark; the readout says Stopped and the meter No signal; nothing hangs, and plugging back in and pressing Refresh, then picking the input again, locks again.
 4. On macOS, the first open asks for the microphone. Refuse it: the meter reads No signal and nothing hangs. Allow it in System Settings and reopen: it locks.
-5. Note the lag between the generator's frame and the laser's (the decoder stamps each frame by its sample, but the interface's own buffer is *unverified*); set the offset to cancel it.
+5. Note the lag between the generator's frame and the laser's (the decoder stamps each frame by its sample, less the audio Java still has queued; the interface's own buffer is *unverified*), over several minutes and with the machine busy: the lag stays the same, and the show never jumps back a frame; set the offset to cancel it.
 
 Art-Net timecode from a console joins this check once the app listens for Art-Net (P3).
 
