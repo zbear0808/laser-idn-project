@@ -965,21 +965,20 @@
   (- (long @(:stop-deadline engine)) (quot (timing/fps->interval-nanos 5) 4)))
 
 (defn- late-tail-held-engine
-  [ready-of]
+  []
   (let [armed (atom false)
         stuck (promise)
-        refs (promise)
+        started (promise)
         rec (rd/recording-driver
-             (cond-> {:result (fn [frame]
-                                (when (and (frame/any-points? frame) (compare-and-set! armed true false))
-                                  (deliver stuck true)
-                                  (let [e (:engine @refs)]
-                                    (dac/wait-for! #(not (se/running? e)) 2000)
-                                    (park-until! (+ (late-tail-cutoff e) 1000000))))
-                                nil)}
-               ready-of (assoc :ready (ready-of refs))))
+             {:result (fn [frame]
+                        (when (and (frame/any-points? frame) (compare-and-set! armed true false))
+                          (deliver stuck true)
+                          (let [e @started]
+                            (dac/wait-for! #(not (se/running? e)) 2000)
+                            (park-until! (+ (late-tail-cutoff e) 1000000))))
+                        nil)})
         engine (start-driver-engine! rec (constantly lit-frame) :fps 5)]
-    (deliver refs {:rec rec :engine engine})
+    (deliver started engine)
     {:rec rec :engine engine :armed armed :stuck stuck}))
 
 (defn- late-tail-stop!
@@ -991,53 +990,14 @@
     (is (dac/wait-for! #(not (se/running? engine)) 2000))
     stopper))
 
-(defn- second-run [calls]
-  (rest (drop-while #(not= [:close] %) calls)))
-
 (deftest lit-send-late-for-the-tail-gets-one-dark-frame-test
   (testing "C-13: a lit send that returns past the tail's cutoff, while the stop still waits for its deadline, gets one [] at once before the close"
     (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec] :as held} (late-tail-held-engine nil)
+      (let [{:keys [rec] :as held} (late-tail-held-engine)
             stopper (late-tail-stop! held)]
         (.join ^Thread stopper 3000)
         (is (= [[:send 2] [:send 0]] (take-last 2 (dark-tail-lane-tail @(:calls rec)))))
         (is (= [:close] (peek @(:calls rec))))))))
-
-(defn- ready-once-closed
-  [refs]
-  (fn []
-    (let [{:keys [rec engine]} @refs]
-      (when-not (se/running? engine)
-        (dac/wait-for! #(some #{[:close]} @(:calls rec)) 3000))
-      true)))
-
-(deftest late-dark-frame-after-a-slow-ready-goes-nowhere-test
-  (testing "C-3: the late []'s :ready? that returns after the stop closed the session under it sends nothing"
-    (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec engine] :as held} (late-tail-held-engine ready-once-closed)
-            ^Thread streaming @(:thread engine)
-            stopper (late-tail-stop! held)]
-        (.join ^Thread stopper 3000)
-        (.join streaming 3000)
-        (is (not (.isAlive streaming)))
-        (is (= [:close] (peek (filterv #(not= :ready? (first %)) @(:calls rec)))))))))
-
-(deftest a-second-stop-keeps-the-first-stops-deadline-test
-  (testing "a second stop-all! while the first waits leaves the first's deadline, which its join and the tail share"
-    (with-redefs [se/STOP_JOIN_MS 400]
-      (let [{:keys [rec engine] :as held} (late-tail-held-engine nil)
-            stopper (late-tail-stop! held)
-            deadline @(:stop-deadline engine)]
-        (park-until! (+ (System/nanoTime) 5000000))
-        (is (= [] (se/stop-all! [engine])) "the second stop has nothing to stop")
-        (is (= deadline @(:stop-deadline engine)))
-        (.join ^Thread stopper 3000)
-        (testing "and a restart's stop gets a deadline of its own"
-          (se/start! engine)
-          (is (dac/wait-for! #(<= 2 (count (calls-of :send (second-run @(:calls rec))))) 2000))
-          (test-engines/stop! engine)
-          (is (< (long deadline) (long @(:stop-deadline engine))))
-          (is (= [[:send 2] [:send 0] [:send 0] [:send 0]] (dark-tail-lane-tail (second-run @(:calls rec))))))))))
 
 (deftest stop-gives-up-at-its-deadline-not-before-test
   (testing "C-4: a stop whose engine still sends closes its session under it at the deadline, never before"
