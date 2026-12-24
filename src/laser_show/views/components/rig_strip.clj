@@ -56,17 +56,17 @@
 (defn card-status-text
   "{:text :tooltip :tone} of a card's status, :tone :fault, :attention or nil: an
    error in words (status.words/laser-error), the stream's line (with
-   words/unanswered-note when its address check went unanswered), the check's line, \"Not found in the last scan\", or nil."
-  [{:keys [state warning busy? detail] :as status} {:keys [found? reach] :as card}]
+   words/host-note), its host's (words/host-line), \"Not found in the last scan\", or nil."
+  [{:keys [state warning busy? detail] :as status} {:keys [found? reach shared-host] :as card}]
   (let [text (output-status-text status)
-        line (words/reach-line reach)
-        unanswered (when (= :streaming state) (words/unanswered-note reach))]
+        line (words/host-line reach shared-host)
+        note (when (= :streaming state) (words/host-note reach shared-host))]
     (if-let [error (words/laser-error status card)]
       {:text (:short error) :tooltip (error-tooltip error) :tone (if busy? :attention :fault)}
       (cond
-        text {:text (cond-> text unanswered (str " · " unanswered))
+        text {:text (cond-> text note (str " · " note))
               :tooltip (cond-> (or detail text) line (str "\n" (:tooltip line)))
-              :tone (when (or warning unanswered) :attention)}
+              :tone (when (or warning note) :attention)}
         line line
         (not found?) {:text "Not found in the last scan" :tooltip "Not found in the last scan" :tone :attention}))))
 

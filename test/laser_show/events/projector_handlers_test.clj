@@ -489,6 +489,40 @@
                         [:project :dirty?]))
         "a scan never makes a saved show unsaved")))
 
+(deftest scan-leaves-a-broadcast-host-test
+  (let [id :projector-10-0-0-5-1
+        pipeline #(:state (events/handle-event-pipeline (assoc %2 :state %1)))
+        typed (fn [state host] (pipeline state {:event/type :projectors/update-settings :projector-id id :updates {:host host}}))
+        scan-of (fn [state networks & devices]
+                  (pipeline state {:event/type :projectors/scan-complete :devices (vec devices) :networks networks}))
+        host #(get-in % [:projectors id :host])
+        lan [wired-network]
+        home (scanned "10.0.0.5" unit-l 1)
+        away (scanned "10.0.0.57" unit-l 1)]
+    (testing "a host the operator set to a broadcast address stays, and nothing says the laser moved"
+      (doseq [address ["10.0.0.255" "255.255.255.255" "239.0.0.1"]
+              :let [after (scan-of (typed placed-rig address) lan home)]]
+        (is (= (assoc (get-in placed-rig [:projectors id]) :host address) (get-in after [:projectors id])))
+        (is (= (set (keys (:projectors placed-rig))) (set (keys (:projectors after)))) "no second card")
+        (is (nil? (get-in after [:ui :notice])))
+        (is (= 0 (get-in after [:rig-ui :last-scan :moved])))))
+    (testing "a scan that couldn't read the interfaces goes by the list read before it"
+      (is (= "10.0.0.255" (host (scan-of (typed (scan-of placed-rig lan home) "10.0.0.255") [] home)))))
+    (testing "a name its address check found to be one"
+      (let [checked (assoc-in (typed placed-rig "all.example") [:rig-ui :reach id]
+                              {:state :silent :host "all.example" :address "10.0.0.255"})]
+        (is (= "all.example" (host (scan-of checked lan home))))))
+    (testing "any other host that isn't the unit's moves, one of a network this computer isn't on too"
+      (is (= ["10.0.0.5" "10.0.0.5"] (map #(host (scan-of (typed placed-rig %) lan home)) ["10.0.0.9" "192.168.7.255"]))))
+    (testing "the unit has a new address: Undo of the typed host goes there, and Redo back to the broadcast"
+      (let [undone (pipeline (scan-of (typed placed-rig "10.0.0.255") lan away) {:event/type :edit/undo})]
+        (is (= "10.0.0.57" (host undone)))
+        (is (= "10.0.0.255" (host (pipeline undone {:event/type :edit/redo})))))
+      (let [undone (pipeline (typed placed-rig "10.0.0.255") {:event/type :edit/undo})
+            moved (scan-of undone lan away)]
+        (is (= "10.0.0.57" (host moved)))
+        (is (= "10.0.0.255" (host (pipeline moved {:event/type :edit/redo}))))))))
+
 (deftest scan-gives-a-new-unit-a-free-id-test
   (let [moved-away (assoc-in placed-rig [:projectors :projector-10-0-0-5-1 :host] "10.0.0.57")
         state (:state (scan moved-away (scanned "10.0.0.5" "99 88 77 66" 1)))

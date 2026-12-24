@@ -46,4 +46,19 @@
 ## Left
 
 - H1's step, on each OS.
-- After a scan, a shared host still counts as "wasn't found" in the header's sentence, as before wave 3.
+
+## Second round: the review (`review-wave4-r2-hosts-structure.md`, S1 to S3 and the README)
+
+This replaces what "How it works" says of `reach-shared`, `unanswered-note` and Check rig's own reader.
+
+- **S1, one reader:** `idn-host/shared-host` takes the laser's host now, its last check and the newest interface list. A check of another host counts for nothing (`check-of`). The card, Check rig, Stream on's notice and the scan all use it. The cards also drop such a check whole, so a stale "No answer from ..." or "Answers" goes after an undo too.
+- **The card needs no check to warn:** an undo back to a broadcast host shows the warning at once, and so does one loaded from a file, once the address is known to be shared. A running check still shows "Checking ...", and a unit that answers wins.
+- **S3:** the sentence is `idn-host/shared-text`, used by the card, Add Manual and Check rig.
+- **S2, the scan:** a laser on a shared host keeps its host and port, with no "moved" notice and no second card. `:last-scan :moved` leaves it out. The scan's own interface list decides, or the last one read when the scan's is empty. A name counts when its check found it shared.
+- **Undo and Redo after a scan:** a scan also writes a unit's new address into the undo history. That is kept, but decided per history step (`found-in-scan`): Undo of a typed broadcast host goes to the unit's new address, and Redo goes back to the broadcast. So `match-discovered` still lists the unit's address under `:moves`, and the handler leaves the hosts that stay. The reviewer's fix would have dropped the move, and Undo would have gone to the old address.
+- **"Wasn't found":** a scan can't find a shared host by its address, and before this fix the move hid that. Such a laser is no longer called missing on its card or in the header. This closes the item that was under Left.
+- **README:** First light, step 2, says such an address works and what the warning means.
+
+**Red first:** 17 failures in 2 new tests, `scan-leaves-a-broadcast-host-test` (13) and `a-card-warns-of-the-host-it-has-now-test` (4). `host-line-test`, `host-note-test` and `shared-host-test` came with the new fns and have no red run; they replace `check-of-a-shared-address-test` and `unanswered-note-test`.
+
+**Green:** 12 focused unit namespaces, and `rig-strip-test`, `setup-dialogs-test` and `discovery-drivers-test` headless; kondo and the reflection check are clean.

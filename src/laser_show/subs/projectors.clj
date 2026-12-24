@@ -301,9 +301,13 @@
         devices))
 
 (defn projector-reach
-  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach])."
+  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach]),
+   without one of a host it no longer has."
   [context]
-  (select-keys (fx/sub-val context get-in [:rig-ui :reach]) (keys (fx/sub-val context :projectors))))
+  (let [projectors (fx/sub-val context :projectors)]
+    (into {}
+          (filter (fn [[id reach]] (idn-host/check-of (get-in projectors [id :host]) reach)))
+          (fx/sub-val context get-in [:rig-ui :reach]))))
 
 (defn- card-zone
   [p]
@@ -315,7 +319,7 @@
       :else :set)))
 
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :service-id
+  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :shared-host :service-id
    :driver :driver-installed? :host-label :address-lines :enabled? :excluded? :tags :identity :selected?
    :found? :multi-output? :device-key :identifiable? :limit :blocked-areas :audience? :zone :blocked}."
   [context]
@@ -327,21 +331,24 @@
         found (when (fx/sub-val context get-in [:rig-ui :scanned?])
                 (found-outputs (fx/sub-ctx context discovered-devices)))
         devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))
-        reaches (fx/sub-ctx context projector-reach)]
+        reaches (fx/sub-ctx context projector-reach)
+        interfaces (fx/sub-val context ex/known-interfaces)]
     (mapv (fn [id]
             (let [{:keys [host port service-id tags] :as p} (get projectors id)
                   zone (safety/readable (:safety p))
                   driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
-                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))
-                  reach (get reaches id)]
+                  reach (get reaches id)
+                  shared-host (when idn (idn-host/shared-host host reach interfaces))
+                  looked-for? (if idn (nil? shared-host) (and output (get-in descriptors [driver-id :discover?])))]
               {:id id
                :position (position id)
                :name (rig/display-name (get projectors id) id)
                :host host
                :port (when idn port)
                :reach reach
+               :shared-host shared-host
                :service-id service-id
                :driver driver-id
                :driver-installed? (or idn (contains? descriptors driver-id))

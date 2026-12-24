@@ -393,7 +393,9 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | Add Manual, under the host | the warning, for an address as written; Add stays on |
 | Check rig | a row for each such laser that is on; a name counts once its address check has looked it up |
 
-A directed broadcast is known from the newest interface list a scan or an address check read. The broadcast address of a network this computer isn't on can't be told from a unit's. Another driver's `:host` field gets no warning.
+A directed broadcast is known from the newest interface list a scan or an address check read. The broadcast address of a network this computer isn't on can't be told from a unit's. Another driver's `:host` field gets no warning. A check counts only for the host it asked: after an undo or an edit the card goes by the host the laser has now.
+
+A scan that finds the unit of a laser with such a host leaves the host and port as they are (`keeps-host?` in `events/handlers/projector.clj`), and the laser is never called missing.
 
 The driver looks the host up at `:open` and after a failed send. Its socket has `SO_BROADCAST` on. macOS doesn't fragment a packet to a broadcast address, so one larger than the network's MTU (about 1,470 bytes of data on Ethernet, near 200 points at 8-bit colour) fails there, and the card says "Frame too big". It does fragment one to a multicast or a unit's own address. A multicast packet stays on the local network (Java's default TTL, 1).
 
