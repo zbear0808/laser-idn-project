@@ -47,19 +47,12 @@
   [{:keys [cancel-id arm]} dispatch]
   (when (some? cancel-id)
     (let [[old _] (swap-vals! !gesture-alarm #(if (= cancel-id (:gesture-id %)) nil %))]
-      (when (and (= cancel-id (:gesture-id old)) (:cancel old))
+      (when (= cancel-id (:gesture-id old))
         ((:cancel old)))))
   (when-let [{:keys [gesture-id delay-ms]} arm]
-    (let [token (Object.)
-          wake (fn []
-                 (let [[old _] (swap-vals! !gesture-alarm #(if (identical? token (:token %)) nil %))]
-                   (when (identical? token (:token old))
-                     (dispatch {:event/type :history/gesture-timeout :history/gesture-id gesture-id}))))
-          [old _] (swap-vals! !gesture-alarm (constantly {:gesture-id gesture-id :token token}))
-          _ (when-let [cancel (:cancel old)] (cancel))
-          cancel (schedule! delay-ms wake)
-          kept (swap! !gesture-alarm #(if (identical? token (:token %)) (assoc % :cancel cancel) %))]
-      (when-not (identical? token (:token kept))
+    (let [wake #(dispatch {:event/type :history/gesture-timeout :history/gesture-id gesture-id})
+          [old _] (reset-vals! !gesture-alarm {:gesture-id gesture-id :cancel (schedule! delay-ms wake)})]
+      (when-let [cancel (:cancel old)]
         (cancel)))))
 
 (defn dispose-gesture-alarm!
