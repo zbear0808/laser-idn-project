@@ -98,9 +98,18 @@
              :connected-devices (set connected-devices)
              :pulled-devices (set pulled-devices)))
 
+(defn- input-names
+  [devices]
+  (when (and (coll? devices) (every? string? devices))
+    (set devices)))
+
+(defn- saved-inputs
+  [state]
+  (or (input-names (get-in state [:config :midi :devices])) #{}))
+
 (defn- with-saved-inputs
   [state {:keys [connected-devices pulled-devices] :as event}]
-  (with-saved state :midi :devices (into (set connected-devices) pulled-devices) event))
+  (with-saved state :midi :devices (-> (saved-inputs state) (into connected-devices) (into pulled-devices)) event))
 
 (defn- handle-midi-connected
   [{:keys [state error] :as event}]
@@ -115,13 +124,13 @@
 (defn- handle-midi-disconnect-device
   [{:keys [state device-name]}]
   (let [[state id] (request state :midi :connections)]
-    {:state state
+    {:state (assoc-in state [:config :midi :devices] (disj (saved-inputs state) device-name))
      :input/midi-disconnect (saving {:request-id id :device-name device-name})}))
 
 (defn- handle-midi-disconnect-all
   [{:keys [state]}]
   (let [[state id] (request state :midi :connections)]
-    {:state state
+    {:state (assoc-in state [:config :midi :devices] #{})
      :input/midi-disconnect (saving {:request-id id :all? true})}))
 
 (defn- handle-midi-disconnected
@@ -240,11 +249,12 @@
 
 (defn- saved-midi
   [{:keys [enabled? devices channel-filter]}]
-  (cond-> {}
-    (boolean? enabled?) (assoc :enabled? enabled?)
-    (and (coll? devices) (every? string? devices)) (assoc :devices (set devices))
-    (or (nil? channel-filter) (and (coll? channel-filter) (every? channel? channel-filter)))
-    (assoc :channel-filter (some-> channel-filter set))))
+  (let [inputs (input-names devices)]
+    (cond-> {}
+      (boolean? enabled?) (assoc :enabled? enabled?)
+      inputs (assoc :devices inputs)
+      (or (nil? channel-filter) (and (coll? channel-filter) (every? channel? channel-filter)))
+      (assoc :channel-filter (some-> channel-filter set)))))
 
 (defn- saved-osc
   [{:keys [enabled? port address-mappings]}]
