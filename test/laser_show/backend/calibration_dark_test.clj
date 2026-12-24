@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
+            [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.frame :as frame]
@@ -14,6 +15,7 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
+            [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -451,3 +453,62 @@
           "an error, though the effect worked when it was run again alone"))
     (finally
       (swap! effects/!effect-registry dissoc :test-throws-once))))
+
+(def ^:private working-effects
+  [[:rgb-curves {:r-curve-points [[0.0 0.0] [0.5 0.6] [1.0 1.0]]}]
+   [:axis-transform {:mirror-x? true}]
+   [:lens {:amount 0.1}]
+   [:scanner-geometry {:pincushion-y 0.1 :bow-x 0.1 :linearity-y 0.05}]
+   [:grid-warp {:mesh {:cols 2 :rows 2 :points [[-0.9 -1.0] [1.0 -0.8] [-1.0 1.0] [0.8 0.9]]}}]
+   [:corner-pin {:tl-x -0.9 :tl-y 0.8}]
+   [:hue-shift {:degrees 30.0}]
+   [:hue-shift {:degrees {:type :pos-x :min -90.0 :max 90.0 :active? true}}]
+   [:saturation {:amount 0.5}]
+   [:set-hue {:hue 20.0}]
+   [:set-hue {:hue {:type :radial :min 0.0 :max 360.0 :active? true}}]
+   [:oklab-hue-shift {:degrees 30.0}]
+   [:oklab-hue-shift {:degrees {:type :pos-y :min -90.0 :max 90.0 :active? true}}]])
+
+(def ^:private bad-points
+  (let [good [0.2 0.3 1.0 0.5 0.2]]
+    (for [v [##NaN ##Inf ##-Inf 1e19 -1e19 1e300 Double/MAX_VALUE]
+          at [[0] [1] [0 1] [2] [3] [4] [2 3] [3 4] [2 3 4]]]
+      (reduce #(assoc %1 %2 v) good at))))
+
+(defn- wire-of
+  [points items]
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {:safety {:limit [-0.9 -0.9 0.9 0.9]}})
+                          (assoc-in [:chains :projector-effects] {:p {:items items}})))
+  (frame-rules/sanitize-frame
+   (me/projector-frame :p (assoc (dark-snapshot :playing? true)
+                                 :composed {:p (delay {:frame (frame/from-vectors points)
+                                                       :fit {:points-in 7 :points 7 :scan-rate 30000}})}))))
+
+(defn- lit-points
+  [f]
+  (into #{} (remove (fn [[_ _ r g b]] (every? #(< (double %) 1e-6) [r g b]))) (frame/->vectors f)))
+
+(deftest a-bad-point-in-a-cue-leaves-a-healthy-laser-lit-test
+  (let [before [[-0.5 0.1 0.0 0.0 0.0] [-0.4 0.1 1.0 0.6 0.3]]
+        after [[0.3 0.4 0.0 0.0 0.0] [0.6 0.4 0.4 1.0 0.9]]]
+    (doseq [[effect-id params] working-effects
+            :let [items [(fx-item 4 effect-id params)]
+                  good (lit-points (wire-of (into before after) items))]
+            bad bad-points]
+      (testing (str effect-id " " (pr-str params) ", a point " (pr-str bad))
+        (let [lit (lit-points (wire-of (into (conj before bad) after) items))]
+          (is (seq good))
+          (is (every? lit good) "every good point lights where the calibration puts it")
+          (when-not (every? #(Double/isFinite %) (if (= :rgb-curves effect-id) (subvec bad 0 2) bad))
+            (is (= good lit) "and the one that isn't finite doesn't"))
+          (is (= {} (output-errors/snapshot))))))))
+
+(deftest a-colour-that-is-no-number-never-lights-later-in-the-chain-test
+  (doseq [[effect-id params] working-effects
+          :when (contains? #{:hue-shift :saturation :set-hue :oklab-hue-shift} effect-id)
+          later [[:intensity {:amount 0.5}] [:color-filter {:r-mult 0.5}] [:set-color {:red 1.0 :green 1.0 :blue 1.0}] [:set-hue {:hue 90.0}]]
+          bad bad-points
+          :when (not (every? #(Double/isFinite %) (subvec bad 2)))]
+    (is (= #{} (lit-points (wire-of [[0.2 0.3 0.0 0.0 0.0] bad] [(fx-item 4 effect-id params) (fx-item 5 (first later) (second later))])))
+        (pr-str effect-id params later bad))))

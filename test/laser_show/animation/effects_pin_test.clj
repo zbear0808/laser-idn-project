@@ -1,7 +1,7 @@
 (ns laser-show.animation.effects-pin-test
   "Every point effect, modulator and preset draws as recorded in
-   effects_pin.edn, to 1/65536 (effects-as-recorded-test); infinite colours
-   fail as they did; util/mod-double is core mod, bit for bit."
+   effects_pin.edn, to 1/65536 (effects-as-recorded-test); a colour
+   that isn't finite costs only its point; util/mod-double is core mod, bit for bit."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -156,13 +156,18 @@
     (doseq [[group v] golden]
       (is (= v (get now group)) (str (pr-str group) " draws otherwise than recorded")))))
 
-(deftest infinite-colours-fail-as-they-did-test
-  (let [frame [[0.1 0.2 ##Inf ##Inf 0.5] [0.1 0.2 0.5 0.4 0.3]]]
-    (doseq [id [:hue-shift :saturation :set-hue]]
-      (testing id
-        (let [[out failures] (p2-apply {:id (java.util.UUID. 9 6) :effect-id id :enabled? true :params {}} frame nil)]
-          (is (= 1 failures))
-          (is (= frame out)))))))
+(deftest a-colour-that-is-no-number-costs-only-its-point-test
+  (let [good [0.1 0.2 0.5 0.4 0.3]
+        drawn (fn [id frame] (p2-apply {:id (java.util.UUID. 9 6) :effect-id id :enabled? true :params {}} frame nil))]
+    (doseq [id [:hue-shift :saturation :set-hue :oklab-hue-shift]
+            bad [[##Inf ##Inf 0.5] [##NaN 0.5 0.5] [0.5 ##-Inf 0.2]]]
+      (testing (str id " " bad)
+        (let [[[[x y & rgb] after] failures] (drawn id [(into [0.1 0.2] bad) good])
+              [[alone]] (drawn id [good])]
+          (is (= 0 failures))
+          (is (= [0.1 0.2] [x y]))
+          (is (every? #(Double/isNaN %) rgb) "no later effect can light it")
+          (is (= alone after) "the next point is drawn"))))))
 
 (deftest a-number-resolver-gives-the-number-test
   (doseq [v [5 0.25 1/2 -0.0 ##NaN]]
