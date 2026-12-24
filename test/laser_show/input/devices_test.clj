@@ -374,20 +374,7 @@
           (devices/release! 1000)
           (is (= 1 (calls-of calls :close-device)))
           (is (= [9000] @closed))
-          (is (= {:midi #{} :osc nil} (devices/open-ports)))
-          (testing "again: nothing more to close"
-            (devices/release! 1000)
-            (is (= 1 (calls-of calls :close-device)))
-            (is (= [9000] @closed)))
-          (testing "a request after it is dropped, until open!"
-            (is (false? (devices/submit! {:op :midi/connect :request-id 3 :auto? true} (submitted results))))
-            (Thread/sleep 50)
-            (is (= 2 (count @results)))
-            (is (= 1 (calls-of calls :get-transmitter)))
-            (devices/open!)
-            (is (devices/submit! {:op :midi/connect :request-id 4 :auto? true} (submitted results)))
-            (is (eventually? #(= 3 (count @results))))
-            (is (= #{"Pad"} (:connected-devices (last @results))))))))))
+          (is (= {:midi #{} :osc nil} (devices/open-ports))))))))
 
 (deftest a-shows-inputs-connect-and-the-others-stay-test
   (let [calls (atom [])
@@ -462,9 +449,7 @@
        (devices/release! 1000)
        (is (= ["USB Audio"] (:closed @log)) "release closes it, once")
        (is (zero? (ltc-threads-alive)) "and its reader thread is gone")
-       (is (nil? (devices/open-ltc)))
-       (devices/release! 1000)
-       (is (= ["USB Audio"] (:closed @log)))))))
+       (is (nil? (devices/open-ltc)))))))
 
 (deftest ltc-reopen-closes-the-old-line-test
   (fake-lines

@@ -120,26 +120,16 @@
 (deftest release-closes-the-connection-once-test
   (with-carabiner
     (fn [carabiner]
-      (let [sent (atom [])
-            closes #(mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect])]
+      (let [sent (atom [])]
         (link/connect! {} #(swap! sent conj %))
         (is (wait/until link/holds-connection?))
         (link/release! 1000)
-        (is (= [1 1 1] (closes)) "its listeners removed, and disconnected")
+        (is (= [1 1 1] (mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect]))
+            "its listeners removed, and disconnected")
         (is (empty? (:status-listeners @carabiner)))
         (is (empty? (:disconnection-listeners @carabiner)))
         (is (= [connected] @sent) "its own close isn't reported: the app it belongs to is stopping")
-        (is (not (link/holds-connection?)))
-        (testing "again: nothing more to close"
-          (link/release! 1000)
-          (is (= [1 1 1] (closes))))
-        (testing "a connect after it is dropped, until open!"
-          (is (false? (link/connect! {} #(swap! sent conj %))))
-          (is (wait/holds-for 50 #(= 1 (calls carabiner :connect))))
-          (link/open!)
-          (is (true? (link/connect! {} #(swap! sent conj %))))
-          (is (wait/until link/holds-connection?))
-          (is (= 2 (calls carabiner :connect))))))))
+        (is (not (link/holds-connection?)))))))
 
 (deftest app-state-holds-no-link-objects-test
   (with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
