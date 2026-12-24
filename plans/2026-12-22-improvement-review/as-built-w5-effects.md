@@ -63,3 +63,16 @@ Two baselines lowered: `chain-spread` and `tick-show-takes`. The final run was g
 - **readers**, `.agents/skills/verify-safety-stage/replay.clj:19`: `(fn [_ _ _ _]` becomes `(fn [_ _]`. As it is, that stub fails for its arity, not for what it returns.
 - **readers**, `events/handlers/timeline.clj:489`: `:bool` can leave `clip-param-types`.
 - **views**, `views/components/parameter_controls.clj:3` and `:368`: `:bool` becomes `:boolean`, and `(:bool :boolean)` becomes `:boolean`.
+
+## Timing (the integrator, 2026-12-24)
+
+`projector-frame`, one call, shipped JVM flags, M-series Mac, 8 cores, no other busy JVM: median of 40 × 1,500 calls after 15,000 warm-up calls, two runs each, master at `b3c5d4954` against wave 5 merged with it. No case is measurably slower.
+
+| Case | Before, µs | After, µs |
+|---|---|---|
+| Show, 1,000 points, no calibration | 2.4, 2.4 | 2.5, 2.5 |
+| Show, Corner Pin | 13.3, 13.2 | 13.0, 13.2 |
+| Show, groups two deep with a Corner Pin and a curve | 20.9, 21.2 | 21.1, 20.9 |
+| Show, blocked area and Corner Pin | 66.2, 65.9 | 67.1, 69.5 |
+| Pattern, Corner Pin | 16.9, 13.8 | 15.9, 16.0 |
+| Pattern, a curve that lifts it | 17.0, 14.9 | 17.1, 17.1 |
