@@ -66,7 +66,9 @@
                   ;; frame-ops, 2026-12-21, macOS arm64): reveal 445,906 ->
                   ;; 53,234, clip 335,498 -> 44,250
                   :reveal 53106
-                  :chain-spread 141626
+                  ;; Lowered when a spreading wave boxed nothing at a point
+                  ;; (2026-12-24, macOS arm64): 141,570 -> 45,570, 48 B a point a wave
+                  :chain-spread 45570
                   :chain-knob 44498
                   ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
