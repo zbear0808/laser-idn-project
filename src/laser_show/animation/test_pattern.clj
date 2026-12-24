@@ -1,11 +1,14 @@
 (ns laser-show.animation.test-pattern
   "The test pattern a projector shows while calibrated or identified. Pure.
-   A content layer (grid and circle) goes through its calibration effects; a
-   safety layer (the limit's outline, dashes outside each blocked area) is
-   drawn in output space after them. Both then go through the safety stage."
+   A content layer (grid and circle) goes through its calibration effects and
+   is held to max-brightness again (hold-to-ceiling); a safety layer (the
+   limit's outline, dashes outside each blocked area) is drawn in output space
+   after them. Both then go through the safety stage."
   (:require [laser-show.animation.frame :as frame]
-            [laser-show.animation.safety :as safety])
-  (:import [laser_show.animation.frame Builder]))
+            [laser-show.animation.safety :as safety]
+            [laser-show.animation.types :as t])
+  (:import [java.util Arrays]
+           [laser_show.animation.frame Builder]))
 
 (set! *warn-on-reflection* true)
 
@@ -21,7 +24,8 @@
   0.05)
 
 (def ^:const max-brightness
-  "The brightest the test pattern can be set to: half power."
+  "The brightest the test pattern can be set to, and the brightest its grid
+   is after calibration (hold-to-ceiling): half power."
   0.5)
 
 (defn clamp-brightness
@@ -55,6 +59,37 @@
       (let [a (* 2.0 Math/PI (/ (double i) n))]
         (.add b (* r (Math/cos a)) (* r (Math/sin a)) c c c)))
     (.build b)))
+
+(defn- above-ceiling-at?
+  [^doubles a ^long i]
+  (let [v (aget a i)]
+    (and (>= (rem i 5) t/R) (> v max-brightness) (Double/isFinite v))))
+
+(defn- first-above
+  ^long [^doubles a ^long len]
+  (loop [i 0]
+    (cond
+      (>= i len) -1
+      (above-ceiling-at? a i) i
+      :else (recur (inc i)))))
+
+(defn hold-to-ceiling
+  "The calibrated content layer f with each finite colour channel above
+   max-brightness lowered to it, f itself with none. A channel that isn't
+   finite stays: the sanitizer drops its point, which 0.5 would light."
+  [f]
+  (let [n (frame/n f)
+        len (* 5 n)
+        a (frame/array f)
+        from (first-above a len)]
+    (if (neg? from)
+      f
+      (let [held (Arrays/copyOf a (int len))]
+        (loop [i from]
+          (when (< i len)
+            (when (above-ceiling-at? a i) (aset held i max-brightness))
+            (recur (inc i))))
+        (frame/of-doubles held n)))))
 
 (defn- outline!
   [^Builder b [x0 y0 x1 y1] steps c dashes?]

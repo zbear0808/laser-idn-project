@@ -122,7 +122,7 @@ In a geometric effect’s **Advanced** section, **Clamp after this transform** i
 
 **Scan** finds the IDN projectors on your network (and the devices of any installed output driver); **Add Manual...** adds one by its address. Each output is a card, off until you tick **On** (a laser whose safety zone was never drawn asks first, and keeps the whole range if you turn it on); lasers that Set up rig or Import bring in come in off too. Drag the cards (or use ◀ ▶) into the order the lasers stand in, left to right. The automatic groups (Left, Right, Center, Odd, Even) follow that order, and **Middle laser** decides what happens to the one in the middle of an odd rig.
 
-Select a card to configure it: its name, address and scan rate, the **Graphics** and **Scans the audience** boxes (each the same switch as its group's row under the cards: ticking one puts the laser in Graphics or Crowd Scanning), **Exclude from All**, the **Fit guard** (draw fewer points, then dim, when the frame won't fit the scan rate at the minimum fps), **Show test pattern** and **Identify** (with Stream on), calibration effects, and its **Safety Zone**.
+Select a card to configure it: its name, address and scan rate, the **Graphics** and **Scans the audience** boxes (each the same switch as its group's row under the cards: ticking one puts the laser in Graphics or Crowd Scanning), **Exclude from All**, the **Fit guard** (draw fewer points, then dim, when the frame won't fit the scan rate at the minimum fps), **Show test pattern** and **Identify** (with Stream on; never above half power, whatever the calibration), calibration effects, and its **Safety Zone**.
 
 ![The Projectors tab: three lasers, with a safety zone and one blocked area on Stage Left](docs/images/projectors.png)
 
