@@ -68,13 +68,9 @@
 
 (defn- update-problem-cell
   [state f]
-  (if-let [cell (get-in state [:vibe-runtime :problem :cell])]
-    (let [cell' (f cell)]
-      (cond
-        (= cell cell') state
-        (nil? cell') (assoc-in state [:vibe-runtime :problem] nil)
-        :else (assoc-in state [:vibe-runtime :problem :cell] cell')))
-    state))
+  (let [cell (get-in state [:vibe-runtime :problem :cell])]
+    (cond-> state
+      (and cell (nil? (f cell))) (assoc-in [:vibe-runtime :problem] nil))))
 
 (defn remove-fx
   "state after the effect cell key cell was cleared: no FX set or flash names
@@ -146,14 +142,15 @@
    its keys), and a replaced cell goes back to its owner in owners."
   ([state kept] (restore-fx state kept #{} nil))
   ([state kept replaced owners]
-   (let [state (-> state
+   (let [there #(when (contains? kept %) %)
+         state (-> state
                    (update-runtime (fn [rt]
                                      (-> rt
                                          (update-some [:fx-on] only kept)
                                          (update-some [:voices :flash :fx] only kept)
                                          (update-some [:voices :flash :fx-on] only kept))))
-                   (update-problem-cell #(when (contains? kept %) %))
-                   (update-held :trigger-effect #(when (contains? kept %) %)))]
+                   (update-problem-cell there)
+                   (update-held :trigger-effect there))]
      (reduce #(give-back %1 %2 owners) state (sort replaced)))))
 
 (defn remove-trigger-targets
