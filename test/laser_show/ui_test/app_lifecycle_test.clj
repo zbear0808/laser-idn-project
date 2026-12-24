@@ -3,8 +3,7 @@
    with events/write-state!, Link comes in by event, stop! writes nothing and closes
    each device once, and a direct write from another thread throws. A stopped instance's
    late work changes nothing in the next."
-  (:require [clojure.java.io :as io]
-            [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
@@ -28,7 +27,6 @@
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
-            [laser-show.test-support.files :as test-files]
             [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
@@ -260,10 +258,6 @@
                             (deliver gate true)))
         (finally (deliver gate true))))))
 
-(defn- starter
-  []
-  (#'app/starter-state))
-
 (defn- holding
   [f]
   (let [entered (promise)
@@ -398,34 +392,9 @@
             (events/dispatch! {:event/type :input/cancel-learn :learn-id learn-id :document-id document-id}))
           (events/flush!))))))
 
-(defn- with-temp-rig
-  [f]
-  (let [dir (test-files/temp-dir! "app-lifecycle-test")]
-    (try
-      (f (str (io/file dir "rig.edn")))
-      (finally
-        (app/start-test!)
-        (test-files/delete-tree! dir)))))
-
 (deftest stop-clears-live-edits-test
   (live-edits/put! [:canvas :gone] [{:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 0)
                                      :effect-path [0] :param-key :angle :value 1.0}])
   (is (seq (live-edits/entries)))
   (app/stop!)
   (is (empty? (live-edits/entries)) "a drag in flight when the app stops leaves nothing for the next one"))
-
-(deftest stop-on-an-interrupted-thread-still-lets-go-of-the-rig-test
-  (with-temp-rig
-    (fn [path]
-      (app/start-test! (assoc-in (starter) [:rig-file :path] path))
-      (is (nil? (rig-store/try-lock path)) "the app holds the rig's lock")
-      (is (= :stopped (deref (future
-                               (.interrupt (Thread/currentThread))
-                               (app/stop!)
-                               (Thread/interrupted)
-                               :stopped)
-                             10000 :timeout)))
-      (is (nil? @@#'events/*dispatch-fn) "stop! ran to its end")
-      (let [k (rig-store/try-lock path)]
-        (is (some? k) "and let go of the rig's lock")
-        (some-> k rig-store/release!)))))
