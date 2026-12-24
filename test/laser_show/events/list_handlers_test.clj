@@ -416,6 +416,33 @@
     (is (= mine (get-in result [:state :ui :clipboard])) "the copy made meanwhile wins")
     (is (= [:circle :star :square] (pasted-presets result)))))
 
+(deftest a-late-paste-for-a-cell-that-is-gone-writes-nothing-test
+  (doseq [[domain grid-id place component-id clear clip]
+          [[:cue-chains (tg/cid 0 0) tg/with-cue [:cue-chain 0 0] :grid/clear-cell triangle-clip]
+           [:effect-chains (tg/fid 0 0) tg/with-fx [:effect-chain 0 0] :effects/clear-cell
+            {:type :item-effects :copied-at 5 :effects [{:effect-id :scale :enabled? true :params {}}]}]]]
+    (testing domain
+      (let [run (fn [state event]
+                  (let [{:keys [state dispatch] :as effects} (events/handle-event-pipeline (assoc event :state state))]
+                    (cond-> effects
+                      dispatch (merge (events/handle-event-pipeline (assoc dispatch :state state))))))
+            there (place (domains/build-initial-state) [0 0] {:items []})
+            asked (run there {:event/type :list/paste-items :component-id component-id
+                              :items-path [:chains domain grid-id :items]
+                              :on-change-event :chain/set-items
+                              :on-change-params {:domain domain :entity-key grid-id}})
+            back (assoc (get-in asked [:clipboard/read :then]) :clipboard/system clip)
+            gone (:state (run there {:event/type clear :col 0 :row 0}))]
+        (is (= 1 (count (get-in (:state (run there back)) [:chains domain grid-id :items]))) "there and empty, it takes the paste")
+        (is (= (:chains gone) (:chains (:state (run gone back)))) "cleared meanwhile, no chain is made for it"))))
+  (testing "a laser with no calibration yet gets its first chain"
+    (let [state (assoc-in (domains/build-initial-state) [:projectors :p1] {:name "P1"})
+          items [{:id id-a :effect-id :rgb-curves :enabled? true :params {}}]
+          made (:state (events/handle-event-pipeline {:event/type :chain/set-items :domain :projector-effects :entity-key :p1
+                                                      :items items :state state}))]
+      (is (nil? (get-in state [:chains :projector-effects :p1])))
+      (is (= {:items items} (get-in made [:chains :projector-effects :p1]))))))
+
 (deftest paste-of-a-clip-this-list-does-not-take-does-nothing-test
   (let [state (cue-state {:type :item-effects :copied-at 1 :effects [{:effect-id :scale :params {}}]})]
     (is (= {:state state} (list-handlers/handle (paste-event state))) "no read, no notice, no paste")))
