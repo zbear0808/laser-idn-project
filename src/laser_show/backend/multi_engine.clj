@@ -123,16 +123,22 @@
   (try
     (effects/apply-effect-chain frame {:effects items} timing-ctx)
     (catch Throwable e
-      (output-errors/report! [:projector-effects projector-id] e)
+      (output-errors/report! [:projector-effects projector-id]
+                             (ex-info (str "Its calibration failed, so it stays dark: " (output-errors/message e))
+                                      {} e))
       chain-failed)))
+
+(defn- calibrate
+  [frame projector-id items timing-ctx]
+  (let [out (if (seq items) (run-chain frame projector-id items timing-ctx) frame)]
+    (when-not (identical? chain-failed out)
+      (report-skips! projector-id items))
+    out))
 
 (defn- apply-projector-effects
   [frame projector-id items timing-ctx]
-  (let [out (if (seq items) (run-chain frame projector-id items timing-ctx) frame)]
-    (if (identical? chain-failed out)
-      frame
-      (do (report-skips! projector-id items)
-          out))))
+  (let [out (calibrate frame projector-id items timing-ctx)]
+    (if (identical? chain-failed out) [] out)))
 
 (defn- chain-of
   [inputs projector-id]
@@ -180,9 +186,9 @@
     (guard-safety inputs projector-id snapshot request
                   (fn [zone]
                     (let [items (chain-of inputs projector-id)
-                          content (apply-projector-effects (test-pattern/content-layer brightness) projector-id
-                                                           items (:projector-ctx snapshot))]
-                      (if (seq (unknown-calibration items))
+                          content (calibrate (test-pattern/content-layer brightness) projector-id
+                                             items (:projector-ctx snapshot))]
+                      (if (or (identical? chain-failed content) (seq (unknown-calibration items)))
                         []
                         (frames/concatenate-frames
                          [(test-pattern/hold-to-ceiling content) (test-pattern/safety-layer zone brightness)])))))))
@@ -202,10 +208,11 @@
    (show-time/latest) or one offline-render/cue-ticks made: nil when the
    tick's :engine-inputs don't have the laser; dark ([]) under E-STOP
    with a test pattern, or between Identify's flashes; its test pattern
-   while it calibrates or is identified (dark when its calibration has an
-   effect no registered effect has); else, while the tick plays, its
+   while it calibrates or is identified; else, while the tick plays, its
    composed frame through its calibration and then its safety zone
    (guard-safety: [] when that fails), or nil when it composes nothing.
+   Either is dark when its calibration has an effect no registered effect
+   has, or throws as a whole.
    What its engine sends, before its driver's sanitizer. No snapshot, a
    tick without the laser, a show not playing, or E-STOP over the test
    pattern clears what the laser's last drawn frame reported
