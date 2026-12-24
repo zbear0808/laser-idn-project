@@ -5,7 +5,6 @@
              :enabled? true}
             {:type :group :id uuid :name \"…\" :items [...] :effects [] :enabled? true}]}"
   (:require
-   [clojure.string :as str]
    [laser-show.animation.chains :as chains]
    [laser-show.animation.presets :as presets]))
 
@@ -67,7 +66,7 @@
   [{:keys [name first-preset-id first-label preset-count timeline?]}]
   (let [first-text (if (some? first-label)
                      first-label
-                     (some-> first-preset-id clojure.core/name (str/replace "-" " ")))]
+                     (some-> first-preset-id presets/preset-name))]
     (cond
       (seq name) name
       (nil? first-preset-id) (if timeline? "Timeline" "")

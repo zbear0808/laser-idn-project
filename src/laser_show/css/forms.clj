@@ -49,7 +49,8 @@
         (merge field {:-fx-font-size 11 :-fx-padding ["2px" "4px"]})
 
         ".param-text-field"
-        {":hover"
+        {:-fx-min-width 40
+         ":hover"
          {:-fx-cursor "text"}}
 
         ".spinner"

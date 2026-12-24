@@ -217,8 +217,9 @@
 (deftest cell-label-says-an-ilda-file-test
   (is (= "GHOST.ild" (cue-chains/label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 1})))
   (is (= "GHOST.ild +1" (cue-chains/label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 2})))
-  (is (= "ilda" (cue-chains/label {:first-preset-id :ilda :preset-count 1})))
-  (is (= "spiral wave" (cue-chains/label {:first-preset-id :spiral-wave :preset-count 1}))))
+  (is (= "ILDA file" (cue-chains/label {:first-preset-id :ilda :preset-count 1})))
+  (is (= "Layered Waves" (cue-chains/label {:first-preset-id :abstraction :preset-count 1})))
+  (is (= "spiral wave" (cue-chains/label {:first-preset-id :spiral-wave :preset-count 1})) "a preset this build doesn't have: its id"))
 
 (deftest cell-label-says-a-texts-words-test
   (is (= "“DROP”" (cue-chains/label {:first-preset-id :text :first-label "“DROP”" :preset-count 1})))

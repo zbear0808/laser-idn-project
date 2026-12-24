@@ -187,7 +187,7 @@
         (apply handled! clicks)
         (ui/wait-for! #(and (ui/has-style-class? cell "grid-cell-active")
                             (ui/has-style-class? cell "grid-cell-content")))
-        (is (= "circle" (label-text (str cell " .grid-cell-label"))) "one preset, the circle")
+        (is (= "Circle" (label-text (str cell " .grid-cell-label"))) "one preset, the circle")
         (testing "the same click again stops it"
           (apply handled! clicks)
           (ui/wait-for! #(not (ui/has-style-class? cell "grid-cell-active"))))))
@@ -853,13 +853,13 @@
       (events/write-state! assoc-in [:project :current-file] (str (File. dir "Club.zip")))
       (ui/wait-for! #(false? (save-to-project-disabled?)))
       (fire-menu-item! "#grid-cell-0-0" "Save to Project Folder")
-      (ui/wait-for! #(.isFile (File. dir "circle.edn")))
+      (ui/wait-for! #(.isFile (File. dir "Circle.edn")))
       (ui/wait-for! #(= (str "Saved circle as circle.edn in " (.getName dir) ".")
                         (get-in (state/get-raw-state) [:ui :notice :text])))
       (testing "the file loads back onto another cell"
-        (events/dispatch! {:event/type :grid/drop-file :kind :cue :path (str (File. dir "circle.edn")) :col 4 :row 3})
+        (events/dispatch! {:event/type :grid/drop-file :kind :cue :path (str (File. dir "Circle.edn")) :col 4 :row 3})
         (ui/wait-for! #(ui/has-style-class? "#grid-cell-4-3" "grid-cell-content"))
-        (is (= "circle" (label-text "#grid-cell-4-3 .grid-cell-label")))
+        (is (= "Circle" (label-text "#grid-cell-4-3 .grid-cell-label")))
         (ui/wait-for! #(= 5 (row-count)))))))
 
 (defn- one-at-a-time-lit? [cell] (ui/has-style-class? cell "grid-cell-active"))

@@ -1,8 +1,10 @@
 (ns laser-show.animation.presets
   "The shape presets: each a name, category, parameter specs and a
    :generator of params, or a :timed-generator of params and the item's
-   timing context; :clip-beats is a new timeline clip's length."
-  (:require [laser-show.animation.abstraction :as abstraction]
+   timing context; :clip-beats is a new timeline clip's length. :sections,
+   :idle-keys (params to hide) and :looks shape its editor."
+  (:require [clojure.string :as str]
+            [laser-show.animation.abstraction :as abstraction]
             [laser-show.animation.fonts :as fonts]
             [laser-show.animation.generators :as gen]
             [laser-show.animation.ilda :as ilda]
@@ -144,18 +146,24 @@
 
 (def preset-abstract
   {:id :abstract
-   :name "Abstract"
+   :name "Loops"
    :category :abstract
    :parameters (into (color-params "Color" [1.0 1.0 1.0])
                      gen/abstract-parameters)
+   :sections gen/abstract-sections
+   :idle-keys gen/abstract-idle-keys
+   :looks gen/abstract-looks
    :timed-generator gen/abstract-frame})
 
 (def preset-abstraction
   {:id :abstraction
-   :name "Abstraction"
+   :name "Layered Waves"
    :category :abstract
    :parameters (into (color-params "Color" [1.0 1.0 1.0])
                      abstraction/parameters)
+   :sections abstraction/sections
+   :idle-keys abstraction/idle-keys
+   :looks abstraction/looks
    :timed-generator abstraction/abstraction-frame})
 
 (def all-presets
@@ -184,6 +192,15 @@
   "Get the default parameters for a preset as a map."
   [preset-id]
   (default-params-by-id preset-id))
+
+(def ^:private colour-keys [:red :green :blue])
+
+(defn look-params
+  "Every param of preset-id's look look-id but its colour, which an item keeps
+   when it takes the look; nil for a preset or a look there isn't."
+  [preset-id look-id]
+  (when-let [look (u/seek #(= look-id (:id %)) (:looks (presets-by-id preset-id)))]
+    (merge (apply dissoc (get-default-params preset-id) colour-keys) (:params look))))
 
 (defn- run-generator [preset params timing-ctx]
   (if-let [timed (:timed-generator preset)]
@@ -220,6 +237,13 @@
     (cond
       (some? file) (str (:name file))
       (and (= :preset (:type item)) (= :text (:preset-id item))) (str "“" (text/shown-text (get-in item [:params :text]) (get-in item [:params :font])) "”"))))
+
+(defn preset-name
+  "preset-id's name, or its id's words for a preset this build doesn't have."
+  [preset-id]
+  (if-let [preset (presets-by-id preset-id)]
+    (:name preset)
+    (str/replace (name preset-id) "-" " ")))
 
 (defn item-name
   "The name a preset item shows: its item-label, else its preset's name;

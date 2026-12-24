@@ -53,8 +53,8 @@
 (deftest cue-without-a-name-is-named-after-its-cell-test
   (in-temp
    (fn [^File dir]
-     (is (= "circle" (:name (cell-file/write! :cue (str dir) {:items [circle]}))))
-     (is (= #{"circle.edn"} (names dir)))
+     (is (= "Circle" (:name (cell-file/write! :cue (str dir) {:items [circle]}))))
+     (is (= #{"Circle.edn"} (names dir)))
      (is (= "/" (:name (cell-file/write! :cue (str dir) {:name "/" :items [circle]}))) "a name with no file name in it")
      (is (contains? (names dir) "Cue.edn")))))
 
