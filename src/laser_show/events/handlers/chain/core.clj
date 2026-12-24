@@ -34,6 +34,11 @@
       :else
       (update-in result (into [:state] path) #(automation/override-edited (get-in state path) % effect-instance-id)))))
 
+(defn- cell-gone?
+  [state {:keys [domain metadata-path]}]
+  (and (contains? #{:cue-chains :effect-chains} domain)
+       (nil? (get-in state metadata-path))))
+
 (defn- handle-chain-event
   [{:keys [event/type domain entity-key state] :as event}] 
   (log/trace "chain/handle ENTER - type:" type "domain:" domain "entity-key:" entity-key)
@@ -43,8 +48,9 @@
       (do
         (log/trace "chain/set-items - items count:" (count (:items event))
                    "items-path:" (:items-path config))
-        {:state (-> state
-                    (assoc-in (:items-path config) (:items event)))})
+        (if (cell-gone? state config)
+          {}
+          {:state (assoc-in state (:items-path config) (:items event))}))
       
       :chain/set-ui-mode
       {:state (params/handle-set-ui-mode state config (chain-paths/ui-key event) (:mode event))}
@@ -95,7 +101,8 @@
 
 (defn handle
   "Handles a :chain/* event on the chain its :domain and :entity-key name,
-   while their owner is there (for-owner); in a show, an automated param it
-   changes is overridden (with-automation-override)."
+   while their owner is there (for-owner). :chain/set-items makes a laser's
+   first chain, but none for a cue or effect cell that is gone. In a show, an
+   automated param it changes is overridden (with-automation-override)."
   [event]
   (with-automation-override event (chain-helpers/for-owner handle-chain-event event)))
