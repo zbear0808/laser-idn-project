@@ -219,29 +219,25 @@
 
 (defn- write-pending!
   []
-  (when-let [{:keys [path doc on-result then]} (first (swap-vals! !pending (constantly nil)))]
+  (when-let [{:keys [path doc on-result]} (first (swap-vals! !pending (constantly nil)))]
     (let [result (write! path doc)]
       (when on-result
-        (try (on-result (cond-> result (some? then) (assoc :then then)))
+        (try (on-result result)
              (catch Throwable t
                (log/error t "The rig writer's result could not be reported")))))))
 
 (defn submit!
   "Keeps doc as the rig to write to path, replacing one not written, and
    writes it delay-ms after the last submit on rig-writer; on-result gets {:at}
-   or {:error} (with then as :then), a superseded rig's never."
+   or {:error}, a superseded rig's never."
   ([path doc on-result] (submit! path doc on-result write-delay-ms))
-  ([path doc on-result delay-ms] (submit! path doc on-result delay-ms nil))
-  ([path doc on-result delay-ms then]
+  ([path doc on-result delay-ms]
    (let [^ScheduledExecutorService writer @!writer]
      (locking !pending
        (when-let [^ScheduledFuture task (:task @!pending)]
          (.cancel task false))
        (let [n (swap! !submitted inc)]
-         (swap! !pending (fn [superseded]
-                           (let [then (if (some? then) then (:then superseded))]
-                             (cond-> {:path path :doc doc :on-result on-result :n n}
-                               (some? then) (assoc :then then)))))
+         (reset! !pending {:path path :doc doc :on-result on-result :n n})
          (let [task (.schedule writer ^Runnable write-pending! (long delay-ms) TimeUnit/MILLISECONDS)]
            (swap! !pending #(cond-> % (= n (:n %)) (assoc :task task)))))))))
 
