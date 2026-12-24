@@ -145,9 +145,9 @@
     (or (nil? chosen) (= chosen device-name))))
 
 (defn create-midi-handler
-  "A handler calling dispatch-fn with each converted event, :device device-name; MTC goes
-   to input.mtc, Clock and transport to input.midi-clock, past the channel filter. get-state-fn
-   gives :enabled? :channel-filter :connected-devices :mtc-input :clock-input :mmc-device-id."
+  "A handler calling dispatch-fn with each converted event, :device device-name; MTC goes to
+   input.mtc, Clock, transport and Song Position to input.midi-clock, past the channel filter.
+   get-state-fn gives :enabled? :channel-filter :connected-devices :mtc-input :clock-input :mmc-device-id."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]
@@ -161,6 +161,10 @@
           (system-real-time (:status msg))
           (when (chosen-input? midi-state :clock-input device-name)
             (midi-clock/on-message! (:status msg)))
+
+          (= :song-position-pointer (:status msg))
+          (when (chosen-input? midi-state :clock-input device-name)
+            (midi-clock/on-song-position! (:data1 msg) (:data2 msg)))
 
           :else
           (let [channel-filter (:channel-filter midi-state)
