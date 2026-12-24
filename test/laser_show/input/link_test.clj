@@ -15,6 +15,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.devices-kit :as devices-kit]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.wait :as wait]))
 
 (deftest test-bpm-changed
@@ -436,7 +437,7 @@
                                   sent (atom [])]
                               (try
                                 (link/connect! {} (fn [event] (swap! sent conj event) (app event)))
-                                (f {:server server :carabiner carabiner :sent sent})
+                                (f {:server server :carabiner carabiner :sent sent :app app})
                                 (finally
                                   (some-> (:hold @server) (deliver true))
                                   (events/retire!))))))))))))
@@ -459,6 +460,33 @@
         (is (every? #(str/starts-with? % "phase-at-time ") (:received @server))
             "nothing but queries asked of Carabiner: nothing that changes the session")
         (is (zero? (calls carabiner :beat-at-time)) "nor beat-carabiner's beat-at-time")))))
+
+(deftest a-link-correction-keeps-a-new-cues-glide-test
+  (testing "a cue half a beat off, gliding to the beat, when Link's correction comes: both end on Link's beat"
+    (with-link-beats {:ahead 0.0}
+      (fn [{:keys [server app]}]
+        (let [in-step (:phase-at @server)
+              off (fn [a b] (let [d (- (double a) (double b))] (Math/abs (- d (Math/rint d)))))
+              settles-at (fn [{:keys [accumulated-beats phase-offset-target]}] (+ accumulated-beats phase-offset-target))
+              half-a-beat-off (fn [{:keys [global] :as runtime}]
+                                (update-in runtime [:runs :r] assoc
+                                           :accumulated-beats (- (settles-at global) 0.5)
+                                           :phase-offset 0.0
+                                           :phase-offset-target 0.5
+                                           :last-frame-time (:last-frame-time global)))]
+          (app {:event/type :dev/write-state
+                :f #(-> %
+                        (tg/set-cues {[0 0] {:items [{:type :preset :preset-id :circle :enabled? true}]}})
+                        (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run :r}))
+                :args []})
+          (is (wait/until #(get-in @show-time/!runtime [:runs :r])))
+          (swap! show-time/!runtime half-a-beat-off)
+          (swap! server assoc :phase-at #(+ (in-step %) 0.7))
+          (is (wait/until #(let [{:keys [global runs]} @show-time/!runtime
+                                 link-beats (+ 0.7 (* 0.002 (:last-frame-time global)))]
+                             (and (< (off (settles-at global) link-beats) 0.03)
+                                  (< (off (settles-at (:r runs)) link-beats) 0.03))))
+              "the global clock and the cue"))))))
 
 (deftest the-latency-compensation-runs-the-beats-ahead-test
   (with-link-beats {:ahead 0.0 :link {:latency-ms 100}}

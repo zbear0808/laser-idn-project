@@ -115,6 +115,14 @@
   (let [[effect & more] (reactions/effects-in chain)]
     (boolean (and effect (empty? more) (master-effect? effect)))))
 
+(defn masters-last
+  "effects, a flat chain (chains/flatten-chain), its Masters after the rest,
+   so no effect undoes fader 1's dim; each part in its own order."
+  [effects]
+  (if-let [masters (seq (filterv master-effect? effects))]
+    (into (filterv (complement master-effect?) effects) masters)
+    effects))
+
 (defn add-master
   "state with a Master in the first empty effect cell (reactions/
    first-empty-effect-cell). Unchanged while there is one (master-at), so

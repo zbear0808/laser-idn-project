@@ -488,6 +488,15 @@
             (is (false? (get-in s2 [:playback :playing?])))))
         (testing "Stop stops"
           (is (false? (get-in (clock-status s {:state :running :bpm 120.0 :command [2 :stop]}) [:playback :playing?]))))))
+    (testing "Start aligns nothing while the show clock keeps a followed clock's beat, but until the clock has a tempo it does"
+      (let [aligned? (fn [more clock]
+                       (some? (get-in (clock-status (more (assoc-in stopped [:config :midi :clock-follow?] true))
+                                                    (merge {:state :running :command [1 :start]} clock))
+                                      [:playback :requests :align])))]
+        (is (false? (aligned? identity {:bpm 120.0})))
+        (is (true? (aligned? identity {:bpm nil})))
+        (is (true? (aligned? #(assoc-in % [:backend :link] {:link-enabled? true :sync-enabled? true}) {:bpm 120.0}))
+            "Link sync on: MIDI Clock isn't followed")))
     (testing "Continue plays without aligning"
       (let [s (clock-status stopped {:state :running :command [1 :continue]})]
         (is (true? (get-in s [:playback :playing?])))

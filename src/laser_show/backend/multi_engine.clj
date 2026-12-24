@@ -20,6 +20,7 @@
             [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
+            [laser-show.common.text :as phrases]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
@@ -67,86 +68,121 @@
        (str/join ", " (distinct (map (comp pr-str :effect-id) unknown)))
        ", so it stays dark"))
 
-(defn- calibration-error
+(defn- chain-of-maps?
   [items]
+  (and (sequential? items)
+       (reduce (fn [_ item]
+                 (if (and (map? item)
+                          (or (not (chains/group? item))
+                              (not (chains/item-enabled? item))
+                              (chain-of-maps? (:items item))))
+                   true
+                   (reduced false)))
+               true items)))
+
+(defn- chain-of
+  [calibration]
+  (when (some? calibration)
+    (let [items (when (map? calibration) (:items calibration))]
+      (if (chain-of-maps? items)
+        items
+        (throw (ex-info (str "what is saved isn't a list of effects. Remove the laser and add it again,"
+                             " then draw its safety zone again: that goes too")
+                        {}))))))
+
+(defn- calibration-error
+  [calibration]
   (try
-    (when-let [unknown (seq (unknown-calibration items))]
+    (when-let [unknown (seq (unknown-calibration (chain-of calibration)))]
       (unknown-calibration-message unknown))
     (catch Throwable e
       (str "Its calibration can't be read: " (output-errors/message e)))))
 
 (defn config-errors
-  "What laser id's settings say keeps it dark, drawn or not, keyed as in
-   output-errors' snapshot: [:safety id] for a zone normalize can't read,
-   [:projector-effects id] for a chain with an unknown effect or unreadable. Pure."
-  [zone items id]
+  "What laser id's settings say keeps it dark, keyed as in output-errors' snapshot: [:safety id]
+   for a zone normalize can't read, [:projector-effects id] for a saved calibration that isn't
+   {:items [effect or group …]} (nil is none) or has an effect no registered one has. Pure."
+  [zone calibration id]
   (let [zone-error (try (safety/normalize zone) nil
                         (catch Exception e (ex-message e)))
-        chain-error (calibration-error items)]
+        chain-error (calibration-error calibration)]
     (cond-> {}
       zone-error (assoc [:safety id] {:message zone-error})
       chain-error (assoc [:projector-effects id] {:message chain-error}))))
 
 (defn- effect-name
-  [effect-id]
-  (:name (effects/get-effect effect-id) (name effect-id)))
+  [{:keys [effect-id] :as item}]
+  (or (phrases/own-name item) (:name (effects/get-effect effect-id)) (name effect-id)))
 
-(defn- report-chain!
-  [projector-id chain errors]
-  (let [unknown (unknown-in chain)
-        skipped (filterv #(and (some? (effects/get-effect (:effect-id %)))
-                               (contains? errors (effects/effect-error-key %)))
-                         chain)]
-    (if (seq unknown)
-      (output-errors/report! [:projector-effects projector-id] (unknown-calibration-message unknown))
-      (output-errors/ok! [:projector-effects projector-id]))
-    (if (seq skipped)
-      (output-errors/report! [:calibration projector-id]
-                             (str (str/join ", " (map (comp effect-name :effect-id) skipped))
-                                  " skipped"))
-      (output-errors/ok! [:calibration projector-id]))))
+(deftype ^:private ChainFailed [why unknown?])
 
-(defn- report-skips!
-  [projector-id projector-effects]
-  (let [errors (output-errors/failures)]
-    (when (seq errors)
-      (let [chain (chains/flatten-chain projector-effects)]
-        (if (empty? chain)
-          (do (output-errors/ok! [:projector-effects projector-id])
-              (output-errors/ok! [:calibration projector-id]))
-          (report-chain! projector-id chain errors))))))
+(defn- chain-failed?
+  [out]
+  (instance? ChainFailed out))
 
-(def ^:private chain-failed
-  (Object.))
+(defn- chain-threw
+  [e]
+  (ChainFailed. (ex-info (str "Its calibration failed, so it stays dark: " (output-errors/message e)) {} e)
+                false))
+
+(defn- chain-failed
+  [{:keys [instances failed error]}]
+  (let [unknown (unknown-in instances)]
+    (cond
+      (seq unknown) (ChainFailed. (unknown-calibration-message unknown) true)
+      (seq failed) (ChainFailed. (str "Its calibration failed at "
+                                      (str/join ", " (distinct (map effect-name failed)))
+                                      ", so it stays dark")
+                                 false)
+      :else (chain-threw error))))
 
 (defn- run-chain
-  [frame projector-id items timing-ctx]
+  [frame calibration timing-ctx]
   (try
-    (if (seq items)
-      (doto (effects/apply-effect-chain frame {:effects items} timing-ctx)
-        frame/n)
-      frame)
+    (let [items (chain-of calibration)]
+      (if (seq items)
+        (let [{:keys [out clean?] :as run} (effects/chain-run frame {:effects items} timing-ctx)]
+          (if clean?
+            (doto out frame/n)
+            (chain-failed run)))
+        frame))
     (catch Throwable e
-      (output-errors/report! [:projector-effects projector-id]
-                             (ex-info (str "Its calibration failed, so it stays dark: " (output-errors/message e))
-                                      {} e))
-      chain-failed)))
+      (chain-threw e))))
+
+(defn- report-chain-failed!
+  [projector-id ^ChainFailed failed]
+  (when (or (not (.-unknown? failed)) (seq (output-errors/failures)))
+    (output-errors/report! [:projector-effects projector-id] (.-why failed))))
 
 (defn- calibrate
-  [frame projector-id items timing-ctx]
-  (let [out (run-chain frame projector-id items timing-ctx)]
-    (when-not (identical? chain-failed out)
-      (report-skips! projector-id items))
+  [frame projector-id calibration timing-ctx]
+  (let [out (run-chain frame calibration timing-ctx)]
+    (if (chain-failed? out)
+      (report-chain-failed! projector-id out)
+      (output-errors/ok! [:projector-effects projector-id]))
     out))
 
 (defn- apply-projector-effects
-  [frame projector-id items timing-ctx]
-  (let [out (calibrate frame projector-id items timing-ctx)]
-    (if (identical? chain-failed out) [] out)))
+  [frame projector-id calibration timing-ctx]
+  (let [out (calibrate frame projector-id calibration timing-ctx)]
+    (if (chain-failed? out) [] out)))
 
-(defn- chain-of
+(defn- calibration-of
   [inputs projector-id]
-  (get-in inputs [:projector-effects projector-id :items]))
+  (get-in inputs [:projector-effects projector-id]))
+
+(defn- composed-frame
+  [snapshot projector-id]
+  (some-> (get (:composed snapshot) projector-id) deref))
+
+(defn calibration-failure
+  "Why laser projector-id's calibration darkens the frame snapshot composed for it, as its card
+   says it; nil when it doesn't, or nothing is composed there. Runs the calibration again."
+  [projector-id snapshot]
+  (when-some [frame (:frame (composed-frame snapshot projector-id))]
+    (let [out (run-chain frame (calibration-of (:engine-inputs snapshot) projector-id) (:projector-ctx snapshot))]
+      (when (chain-failed? out)
+        (output-errors/message (.-why ^ChainFailed out))))))
 
 (defn- stalled
   [snapshot now-ns now-wall-ms]
@@ -189,10 +225,9 @@
   (let [brightness (:brightness inputs)]
     (guard-safety inputs projector-id snapshot request
                   (fn [zone]
-                    (let [items (chain-of inputs projector-id)
-                          content (calibrate (test-pattern/content-layer brightness) projector-id
-                                             items (:projector-ctx snapshot))]
-                      (if (or (identical? chain-failed content) (seq (unknown-calibration items)))
+                    (let [content (calibrate (test-pattern/content-layer brightness) projector-id
+                                             (calibration-of inputs projector-id) (:projector-ctx snapshot))]
+                      (if (chain-failed? content)
                         []
                         (frames/concatenate-frames
                          [(test-pattern/hold-to-ceiling content) (test-pattern/safety-layer zone brightness)])))))))
@@ -203,8 +238,7 @@
   [projector-id frame]
   (when (output-errors/failing?)
     (output-errors/ok! [:safety projector-id])
-    (output-errors/ok! [:projector-effects projector-id])
-    (output-errors/ok! [:calibration projector-id]))
+    (output-errors/ok! [:projector-effects projector-id]))
   frame)
 
 (defn projector-frame
@@ -215,12 +249,12 @@
    while it calibrates or is identified; else, while the tick plays, its
    composed frame through its calibration and then its safety zone
    (guard-safety: [] when that fails), or nil when it composes nothing.
-   Either is dark when its calibration has an effect no registered effect
-   has, or throws as a whole.
+   Either is dark when an effect of its calibration that is on fails or isn't
+   registered, or the calibration throws or can't be read.
    What its engine sends, before its driver's sanitizer. No snapshot, a
    tick without the laser, a show not playing, or E-STOP over the test
    pattern clears what the laser's last drawn frame reported
-   ([:safety :projector-effects :calibration] of id). Identify's dark flash
+   ([:safety :projector-effects] of id). Identify's dark flash
    and a playing tick that composes nothing for the laser keep it: the
    next flash, or the next tick that reaches the laser, reports it again.
    A buffered driver's request {:point-budget :present-at-ns :max-points}
@@ -245,8 +279,8 @@
   [inputs projector-id snapshot request]
   (let [routing (:routing snapshot)
         {guarded :frame record :fit :keys [regions no-room?]}
-        (if-some [composed (:composed snapshot)]
-          (some-> (get composed projector-id) deref)
+        (if (some? (:composed snapshot))
+          (composed-frame snapshot projector-id)
           (frame-service/laser-frame (:cues snapshot) routing projector-id))
         log-count (swap! routing-log-counter inc)]
     (when (and (dev-config/idn-stream-logging?)
@@ -259,9 +293,9 @@
     (when guarded
       (let [decimate-budget (get-in routing [:outputs projector-id :decimate-budget])
             calibrated (volatile! nil)
-            items (chain-of inputs projector-id)
+            calibration (calibration-of inputs projector-id)
             out (guard-safety inputs projector-id snapshot request
-                              (fn [_] (vreset! calibrated (apply-projector-effects guarded projector-id items
+                              (fn [_] (vreset! calibrated (apply-projector-effects guarded projector-id calibration
                                                                                    (:projector-ctx snapshot)))))
             record (cond-> record
                      @calibrated (fit-guard/recount (count @calibrated))

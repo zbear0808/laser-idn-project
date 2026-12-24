@@ -1,12 +1,13 @@
 (ns laser-show.events.show-lock
   "The show lock, Perform's session switch ([:ui :show-lock?]): while on, events that would move or
    remove what the show is built from (cells, controls, vibes, the rig, targets, a show's timing, undo,
-   the file) or show the test pattern are refused with a notice; what a performer plays, learning a
-   control and hiding the pattern never are. A safety zone edit goes through unless it makes a zone
-   larger. Inside it only timing/wrap-dark."
+   the file) or show the test pattern are refused with a notice; what a performer plays, learning an
+   unused control and hiding the pattern never are. A learn that would take another's control is
+   refused; a safety zone edit is only when it makes a zone larger. Inside it only timing/wrap-dark."
   (:require [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
+            [laser-show.events.handlers.input :as input-handlers]
             [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
@@ -113,6 +114,11 @@
   [state]
   (true? (get-in state [:ui :show-lock?])))
 
+(defn- refuse
+  [state type refused]
+  (update (notice/show-notice state (notice-text type refused) :warning)
+          :state assoc-in [:ui :show-lock-notice] {:text refused :event type}))
+
 (defn- widens-a-zone?
   [handler {:keys [state] :as event}]
   (let [after (:state (handler event))]
@@ -134,6 +140,14 @@
           after (:state (handler event))]
       (and (some? after) (not= (controls after) (controls state))))))
 
+(defn- control-owner
+  [handler {:keys [state] :as event}]
+  (some->> (:state (handler event)) (input-handlers/taken-from state)))
+
+(defn- refuse-learn
+  [{:keys [event/type] :as event} owner]
+  (refuse (:state (input-handlers/cancel event)) type (str "Learn refused, that control belongs to " owner)))
+
 (def ^:private test-pattern-refused "Show Test Pattern refused")
 
 (defn- reviewed-widening
@@ -146,11 +160,6 @@
 (defn- answered
   [state event]
   (or (:closed (guard/review-answer state event)) state))
-
-(defn- refuse
-  [state type refused]
-  (update (notice/show-notice state (notice-text type refused) :warning)
-          :state assoc-in [:ui :show-lock-notice] {:text refused :event type}))
 
 (defn wrap-show-lock
   "The innermost wrapper: while the lock is on, a blocked event's or a
@@ -166,6 +175,9 @@
       (show-timing-edit? event) (refuse state type show-timing-refused)
       (shows-test-pattern? handler event) (refuse state type test-pattern-refused)
       (changes-a-control? handler event) (refuse state type (refused-text type))
+      (= :input/learn-captured type) (if-let [owner (control-owner handler event)]
+                                       (refuse-learn event owner)
+                                       (handler event))
       (contains? reviewed-edits type) (if-let [from (reviewed-widening event)]
                                         (refuse from type larger-zone-refused)
                                         (handler event))
