@@ -528,7 +528,7 @@
       (is (= [[:vibe-1 "Shapes · Energy size listens to HIT, ACCENT or FLASH, none of which has a key yet"]]
              (warns (-> s0 (unbind :hit :accent :flash) (react :vibe-1 :energy-size))))))
     (testing "a cue of its pools whose effect follows a role"
-      (is (= [[:vibe-1 "Shapes · square listens to ACCENT, which has no key yet"]]
+      (is (= [[:vibe-1 "Shapes · Square listens to ACCENT, which has no key yet"]]
              (warns (-> (unbind s0 :accent)
                         (tg/assoc-cue-in [1 0] [:items 0 :effects] [{:effect-id :rotation :enabled? true
                                     :params {:angle {:type :step :source :accent :min 0.0 :max 90.0}}}]))))))
