@@ -343,7 +343,7 @@
               open? (live-edits/live-entry? src)]
           (cond
             (and (seq live) open?) (when-not seen-open? (update-pump! canvas assoc :seen-open? true))
-            (and (seq live) seen-open? (not entry?) (gesture-open? gesture-id)) (end-press! canvas :abort)
+            (and (seq live) (not entry?) (gesture-open? gesture-id)) (end-press! canvas :abort)
             (and (seq live) seen-open?) (end-press! canvas :sealed)
             (and (empty? live) entry? (not open?)) (live-edits/release! src))
           (when (and moved? gesture-id (>= (- (long now) (long kept-open-at)) (long keep-open-ns)))

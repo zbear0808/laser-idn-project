@@ -16,6 +16,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.input.djlink :as djlink]
+            [laser-show.input.link :as link]
             [laser-show.input.ltc :as ltc]
             [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
@@ -190,6 +191,42 @@
       (output-errors/report! [:vibe-step] e)
       [runtime []])))
 
+(defn- on-clock-beat
+  [runtime {:keys [downbeat? beats]} {:keys [settled] :as app} kept grid now-ms]
+  (let [beats (double beats)
+        kept-offset (cond
+                      downbeat? 0.0
+                      kept (:offset kept)
+                      :else (- (double settled) beats))
+        correction (link/beat-correction (+ beats (double kept-offset)) app)]
+    (cond-> (assoc runtime :midi-beat {:grid grid :offset kept-offset :checked-ms now-ms})
+      correction (show-time/shift-beats correction))))
+
+(defn- followed-beat
+  [{was :midi-beat :as runtime} state decoder now-ns now-ms]
+  (let [grid (:grid decoder)
+        kept (when (= grid (:grid was)) was)
+        checked-ms (:checked-ms kept)]
+    (if (and checked-ms (< (- (double now-ms) (double checked-ms)) (double link/alignment-interval-ms)))
+      runtime
+      (let [beat (midi-clock/beat decoder now-ns)
+            app (show-time/global-beats-at runtime (ex/bpm state) now-ns)]
+        (if (and beat app)
+          (on-clock-beat runtime beat app kept grid now-ms)
+          (dissoc runtime :midi-beat))))))
+
+(defn- midi-beat-step
+  [runtime state decoder now-ns now-ms]
+  (if-not (midi-clock/followed? state)
+    (dissoc runtime :midi-beat)
+    (try
+      (let [result (followed-beat runtime state decoder now-ns now-ms)]
+        (output-errors/ok! [:midi-beat])
+        result)
+      (catch Throwable e
+        (output-errors/report! [:midi-beat] e)
+        runtime))))
+
 (defn- live-state
   [state wall-ms]
   (let [{live :state :keys [failed applied]} (live-edits/tick-state state wall-ms)]
@@ -200,9 +237,9 @@
     live))
 
 (defn tick!
-  "One tick at now-ns: step show time, route, render, publish, release [:vibe-runtime :latch-gen] unless
-   E-STOP is on, then dispatch the step's reports, vibe mode's and the status. now-ms is ms
-   since the first tick after a reset; wall-ms the tick's one wall clock."
+  "One tick at now-ns: step show time (on a followed MIDI Clock's beat), route, render, publish, release
+   [:vibe-runtime :latch-gen] unless E-STOP is on, then dispatch the step's reports, vibe mode's and the
+   status. now-ms is ms since the first tick after a reset; wall-ms the tick's one wall clock."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
    (let [started (System/nanoTime)
@@ -228,7 +265,8 @@
          beats (show-time/global-beats runtime)
          [routing-cache routing] (routing-step (:routing-cache runtime) state)
          zone-ctx (zone-remap/routing-ctx routing)
-         runtime (assoc runtime :routing-cache routing-cache)
+         clock (midi-clock/decoder)
+         runtime (midi-beat-step (assoc runtime :routing-cache routing-cache) state clock now-ns now-ms)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
          {:keys [cues preset-frames chain-frames] :as rendered} (render live input-values (:global runtime)
@@ -259,7 +297,7 @@
          _ (profiler/record-tick! (:tick snapshot) started (:at-ns snapshot))
          [runtime stats-due?] (stats-step runtime now-ms)
          [runtime status] (status-step runtime state snapshot timecode
-                                       (midi-clock/position (midi-clock/decoder) now-ns) now-ms stats-due?)
+                                       (midi-clock/position clock now-ns) now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
      (when-some [gen (get-in state [:vibe-runtime :latch-gen])]
        (when-not (ex/estop? state)

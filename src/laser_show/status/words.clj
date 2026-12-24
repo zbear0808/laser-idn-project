@@ -2,7 +2,8 @@
   "Sentences for what went wrong, from plain data: a laser's error on its card
    (laser-error) and a scan's result (scan-summary). Each keeps the raw text
    for the tooltip. Pure."
-  (:require [clojure.string :as str])
+  (:require [clojure.string :as str]
+            [laser-show.idn.host :as idn-host])
   (:import [java.time Instant ZoneId]
            [java.time.format DateTimeFormatter]))
 
@@ -33,9 +34,27 @@
       (and (is? "SocketException") (says? "network is unreachable"))
       {:short "Can't reach it" :text (named card-name (str "no network on this computer reaches " host))
        :fix "Check the cable or Wi-Fi."}
-      (and (is? "SocketException") (says? "permission denied"))
+      (and (or (is? "SocketException") (is? "BindException")) (says? "permission denied"))
       {:short "Not allowed" :text (named card-name (str "this computer won't send to " host))
-       :fix (if port (str "A firewall may block UDP port " port ".") "A firewall may block it.")})))
+       :fix (str "A firewall may block " (if port (str "UDP port " port) "it") ".")}
+      (and (is? "SocketException") (says? "message too long"))
+      {:short "Frame too big" :text (named card-name (str "a frame is too big to send to " host " in one packet"))
+       :fix "Draw fewer points. A broadcast address takes smaller packets than the laser's own."})))
+
+(defn shared-host-text
+  "The warning about a host more than one unit takes, idn.host/typed-shared's
+   {:kind :address}."
+  [{:keys [kind address]}]
+  (str address " is " (idn-host/shared-text kind "this laser")))
+
+(defn stream-on-text
+  "The notice of the lasers that gave no answer at Stream on, [{:laser :host}]."
+  [silent]
+  (if (= 1 (count silent))
+    (let [{:keys [laser host]} (first silent)]
+      (str laser " (" host ") didn't answer at Stream on. It may not get the show: check its cable, or a firewall."))
+    (str (count silent) " lasers didn't answer at Stream on: " (str/join ", " (map :laser silent))
+         ". They may not get the show: check their cables, or a firewall.")))
 
 (defn laser-error
   "{:short :text :fix :raw} for a projector's :error status on card {:name :host
@@ -71,7 +90,7 @@
   (.format ^DateTimeFormatter clock-format (.atZone (Instant/ofEpochMilli (long at-ms)) (ZoneId/systemDefault))))
 
 (defn network-names
-  "The names of interfaces (output.discovery/interfaces' maps) a scan can reach:
+  "The names of interfaces (output.networks/interfaces' maps) a scan can reach:
    up, not loopback, with an IPv4 broadcast address."
   [interfaces]
   (into [] (comp (filter :up?) (remove :loopback?) (filter (comp seq :broadcasts)) (map :name)) interfaces))
@@ -136,18 +155,6 @@
                    (when (pos? missing)
                      (str " " missing (if (= 1 missing) " laser in the rig wasn't found." " lasers in the rig weren't found."))))))))
 
-(defn- ipv4-bits
-  [ip]
-  (when-let [octets (some->> (re-matches #"(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})" (str ip)) rest (map parse-long))]
-    (when (every? #(<= 0 % 255) octets)
-      (reduce (fn [acc o] (+ (* acc 256) o)) 0 octets))))
-
-(defn- same-network?
-  [ip-bits {:keys [address prefix]}]
-  (when-let [own (ipv4-bits address)]
-    (let [shift (- 32 (long prefix))]
-      (= (bit-shift-right (long ip-bits) shift) (bit-shift-right (long own) shift)))))
-
 (defn- lan-networks
   [interfaces]
   (for [{:keys [up? loopback? networks] iface :name} interfaces
@@ -156,13 +163,13 @@
     (assoc n :interface iface)))
 
 (defn on-networks?
-  "Is IPv4 address ip on one of interfaces' networks (output.discovery/interfaces'
+  "Is IPv4 address ip on one of interfaces' networks (output.networks/interfaces'
    :networks, up and not loopback)? nil when ip isn't IPv4 or no network is known."
   [ip interfaces]
-  (let [bits (ipv4-bits ip)
+  (let [bits (idn-host/ipv4-bits ip)
         lans (lan-networks interfaces)]
     (when (and bits (seq lans))
-      (boolean (some #(same-network? bits %) lans)))))
+      (boolean (some #(idn-host/on-network? bits %) lans)))))
 
 (defn- off-networks-text
   [host interfaces]
@@ -223,3 +230,23 @@
              :tone :attention}
     :failed {:text (str "Couldn't check " host) :tooltip (failed-check-text reach) :tone :attention}
     nil))
+
+(defn host-line
+  "What a card says of its laser's host: reach-line of its check, or that the
+   host is a broadcast address (shared, idn.host/shared-host's) unless a unit answered."
+  [reach {:keys [kind address] :as shared}]
+  (if (and shared (not (#{:checking :answering} (:state reach))))
+    {:text (str address " is a " (name kind) " address")
+     :tooltip (cond-> (shared-host-text shared)
+                (= :failed (:state reach)) (str " Couldn't check it: " (failed-check-text reach)))
+     :tone :attention}
+    (reach-line reach)))
+
+(defn host-note
+  "What the stream's line adds: \"broadcast address\" for a shared host, unless a
+   unit answered, \"no answer\" after a check that got none; else nil."
+  [{:keys [state]} {:keys [kind] :as shared}]
+  (cond
+    (= :answering state) nil
+    shared (str (name kind) " address")
+    (#{:silent :failed} state) "no answer"))

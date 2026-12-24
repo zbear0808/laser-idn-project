@@ -68,6 +68,186 @@ done
 change test/laser_show/backend/dark_latch_test.clj "The kill latch"
 last "dark_latch_test.clj isn't one" 0 0
 
+ENGINE=src/laser_show/backend/multi_engine.clj
+PATTERN=src/laser_show/animation/test_pattern.clj
+EFFECTS=src/laser_show/animation/effects.clj
+RUNTIME=src/laser_show/backend/output_runtime.clj
+ENGINE_TEST=test/laser_show/backend/multi_engine_test.clj
+mkdir -p "$(dirname "$ENGINE")" "$(dirname "$PATTERN")" "$(dirname "$ENGINE_TEST")"
+cat > $ENGINE <<'CLJ'
+(ns laser-show.backend.multi-engine)
+
+(def ^:private routing-log-counter
+  (atom 0))
+
+(defn- chain-of-maps?
+  [items]
+  (reduce (fn [_ item]
+            (if (map? item)
+              true
+              (reduced false)))
+          true items))
+
+(defn- calibration-error
+  [saved]
+  (try
+    (unknown-message saved)
+    (catch Throwable e
+      (message e))))
+
+(defn config-errors
+  [zone saved id]
+  (cond-> {}
+    (zone-error zone) (assoc [:zone id] 1)
+    (wrong saved) (assoc [:saved id] 1)))
+
+(defn- calibration-of
+  [inputs id]
+  (get-in inputs [:saved id]))
+
+(defn- undrawn
+  [id frame]
+  (forget id)
+  frame)
+
+(defn- run-chain
+  [frame items]
+  (try
+    (apply-chain frame items)
+    (catch Throwable e
+      (report! e)
+      chain-failed)))
+
+(defn- calibrate
+  [frame items]
+  (let [out (run-chain frame items)]
+    out))
+
+(defn- apply-projector-effects
+  [frame items]
+  (let [out (calibrate frame items)]
+    (if (identical? chain-failed out)
+      []
+      out)))
+
+(defn- test-pattern-frame
+  [content zone]
+  (join
+   [(test-pattern/hold-to-ceiling content)
+    (outline zone)]))
+
+(defn- create-projector-frame-provider
+  [id]
+  (constantly id))
+CLJ
+cat > $PATTERN <<'CLJ'
+(ns laser-show.animation.test-pattern)
+
+(defn- above-ceiling-at?
+  [a i]
+  (let [v (aget a i)]
+    (> v 0.5)))
+
+(defn hold-to-ceiling
+  [f]
+  (let [held (copy f)]
+    (lower! held)
+    held))
+
+(defn- outline!
+  [b]
+  (add b))
+CLJ
+cat > $EFFECTS <<'CLJ'
+(ns laser-show.animation.effects)
+
+(defn make-effect-stage
+  [effect]
+  (if-let [stage (build effect)]
+    stage
+    (complain effect)))
+
+(defn- run-pairs
+  [frame pairs facts]
+  (reduce (fn [frame pair]
+            (try
+              (step frame pair)
+              (catch Throwable _
+                (note-failed! facts pair)
+                frame)))
+          frame pairs))
+
+(defn chain-run
+  [frame chain]
+  (let [facts (object-array 2)
+        out (run-pairs frame chain facts)]
+    {:out out
+     :clean? (aget facts 0)}))
+
+(defn on-points
+  [op]
+  (fn [frame] (op frame)))
+CLJ
+cat > $RUNTIME <<'CLJ'
+(ns laser-show.backend.output-runtime)
+
+(defn- load-of
+  [fit]
+  (select-keys fit [:points]))
+
+(defn status-errors
+  [state errors id]
+  (merge
+   (settings-errors state id)
+   errors))
+CLJ
+cat > $ENGINE_TEST <<'CLJ'
+(ns laser-show.backend.multi-engine-test)
+
+(deftest a-failing-calibration-effect-darkens-the-laser-test
+  (let [out (draw)]
+    (is (= [] out))))
+
+(deftest unknown-calibration-effect-darkens-the-laser-test
+  (let [out (draw-unknown)]
+    (is (= [] out))))
+
+(deftest calibration-edit-waits-for-the-next-tick-test
+  (let [out (draw-again)]
+    (is (some? out))))
+CLJ
+git add -A; git commit -qm "The engine and the test pattern"
+rewrite() { # file, sed script, what, warnings
+  sed "$2" "$1" > "$SB/edited"
+  if cmp -s "$1" "$SB/edited"; then echo "FAIL $3: the edit changed nothing"; FAILS=$((FAILS+1)); return; fi
+  cp "$SB/edited" "$1" && git commit -qam "$3"
+  last "$3" 0 "$4"
+  git reset -q --hard HEAD^
+}
+rewrite $ENGINE 's/(test-pattern\/hold-to-ceiling content)/content/' "the hold taken out of the test pattern" 1
+rewrite $ENGINE 's/^      \[\]$/      frame/' "a failed chain sent uncalibrated" 1
+rewrite $ENGINE 's/^      chain-failed)))/      frame)))/' "a throw that gives the uncalibrated frame" 1
+rewrite $ENGINE 's/(outline zone)/nil/' "another line of the test pattern's frame" 1
+rewrite $PATTERN '/(lower! held)/d' "the hold lowering nothing" 1
+rewrite $PATTERN 's/(> v 0.5)/(> v 0.9)/' "the hold's ceiling raised" 1
+rewrite $ENGINE 's/(atom 0)/(atom 1)/' "a counter in the engine isn't the stage" 0
+rewrite $ENGINE 's/(constantly id)/(fn [] id)/' "nor is the frame provider" 0
+rewrite $PATTERN 's/(add b)/(add! b)/' "nor the outline's drawing" 0
+rewrite $ENGINE 's/(get-in inputs \[:saved id\])/(items inputs id)/' "a saved calibration read as none" 1
+rewrite $ENGINE 's/(reduced false)/false/' "only the last item's shape counting" 1
+rewrite $ENGINE 's/^      (message e))))/      nil)))/' "a calibration that can't be read without its error" 1
+rewrite $ENGINE '/(wrong saved)/s/(wrong saved).*/)/' "the settings' error lost" 1
+rewrite $ENGINE '/(forget id)/d' "an undrawn frame keeping its error" 1
+rewrite $RUNTIME '/(settings-errors state id)/d' "the status without the settings' errors" 1
+rewrite $RUNTIME 's/\[:points\]/[:points :fps]/' "the load on the card isn't the stage" 0
+rewrite $EFFECTS 's/:clean? (aget facts 0)/:clean? true/' "a chain that is always clean" 1
+rewrite $EFFECTS '/(note-failed! facts pair)/d' "a failing effect not noted" 1
+rewrite $EFFECTS 's/^    (complain effect)))/    nil))/' "an unknown effect read as off" 1
+rewrite $EFFECTS 's/(op frame)/(op! frame)/' "another fn of the effects isn't the stage" 0
+rewrite $ENGINE_TEST '/a-failing/,/^$/s/(= \[\] out)/(some? out)/' "a failing calibration's test weakened" 1
+rewrite $ENGINE_TEST '/^(deftest unknown/,/^$/s/(= \[\] out)/(some? out)/' "an unknown calibration's test weakened" 1
+rewrite $ENGINE_TEST 's/(draw-again)/(draw-later)/' "another calibration test isn't one" 0
+
 lane() { # name: a branch with an oracle and a safety change, neither with a trailer
   git switch -q -c "$1" && change $ORACLE "Oracle on $1" && change $STAGE "Stage on $1" && git switch -q master
 }

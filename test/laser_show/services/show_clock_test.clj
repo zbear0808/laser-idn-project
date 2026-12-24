@@ -896,6 +896,121 @@
             (is (= [0 120.0] [@sent (bpm)]) what)
             (state/swap-state! (constantly before))))))))
 
+(def ^:private song-ms->ns 1000000)
+
+(defn- clock-player
+  [bpm]
+  (let [!player (atom {:d midi-clock/initial-decoder :sent 0})
+        tick-ms (/ 60000.0 bpm 24)
+        event-handler events/event-handler]
+    {:send! (fn [message ms] (swap! !player update :d midi-clock/step message (long (* ms song-ms->ns))))
+     :play! (fn [from-ms to-ms]
+              (with-redefs [midi-clock/decoder #(:d @!player)
+                            timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})
+                            events/dispatch! event-handler]
+                (doseq [ms (range from-ms to-ms 50)]
+                  (swap! !player (fn [{:keys [d sent]}]
+                                   (loop [d d n sent]
+                                     (if (<= (* n tick-ms) ms)
+                                       (recur (midi-clock/step d :timing-clock (long (* n tick-ms song-ms->ns))) (inc n))
+                                       {:d d :sent n}))))
+                  (show-clock/tick! (* ms song-ms->ns)))))}))
+
+(defn- phase-error
+  [beats ms bpm]
+  (let [d (- (double beats) (* ms (/ bpm 60000.0)))]
+    (- d (Math/rint d))))
+
+(defn- run-beats
+  [cell]
+  (let [run (some #(when (= cell (:cell %)) %) (vals (:runs @show-time/!runtime)))]
+    (+ (:accumulated-beats run) (:phase-offset run))))
+
+(defn- follow! [on?] (state/swap-state! assoc-in [:config :midi :clock-follow?] on?))
+
+(deftest a-followed-midi-clock-keeps-the-beat-test
+  (let [bpm 127.95
+        one-tick (- (* 50 (/ 128.0 60000.0)))
+        error (fn [ms] (phase-error (show-time/global-beats) ms bpm))]
+    (testing "after a Start, ten minutes at a tempo the BPM can't show: every beat on the song's, and a cue started later moves with it"
+      (init! {[0 0] (cue :circle)})
+      (follow! true)
+      (let [{:keys [send! play!]} (clock-player bpm)]
+        (send! :start 0)
+        (play! 0 20000)
+        (doseq [from (range 20000 600000 10000)]
+          (when (= 300000 from) (trigger! 0 0))
+          (play! from (+ from 10000))
+          (is (< (Math/abs (error (+ from 9950))) 0.03) (str (+ from 9950) " ms"))
+          (when (< 300000 from)
+            (is (< (Math/abs (- (phase-error (run-beats (tg/ck 0 0)) (+ from 9950) bpm) (error (+ from 9950)) one-tick)) 0.001)
+                (str "the cue, " (+ from 9950) " ms"))))
+        (is (= 128.0 (get-in (state/get-raw-state) [:timing :bpm])) "within 0.1 of it")))
+    (testing "with no Start, the beat the app had is the one it keeps, and Retrigger gives it another"
+      (init! {})
+      (let [{:keys [play!]} (clock-player bpm)
+            _ (play! 0 5130)
+            _ (follow! true)
+            _ (play! 5130 5180)
+            joined (error 5130)
+            _ (play! 5180 200000)]
+        (is (> (Math/abs joined) 0.05) "off the clock's own first tick")
+        (is (< (Math/abs (- (error 199980) joined)) 0.03))
+        (events/event-handler {:event/type :transport/retrigger})
+        (play! 200000 200050)
+        (let [again (error 200000)]
+          (play! 200050 400000)
+          (is (> (Math/abs (- again joined)) 0.05))
+          (is (< (Math/abs (- (error 399950) again)) 0.03)))))
+    (testing "not followed, nothing moves the beat"
+      (doseq [[what change] [["the switch off" identity]
+                             ["Link sync on" #(-> %
+                                                  (assoc-in [:config :midi :clock-follow?] true)
+                                                  (update-in [:backend :link] assoc :link-enabled? true :sync-enabled? true))]]]
+        (init! {})
+        (state/swap-state! change)
+        (let [{:keys [send! play!]} (clock-player 100.0)]
+          (send! :start 0)
+          (play! 0 30000)
+          (is (= [0.0 0.0] ((juxt :phase-offset :phase-offset-target) (:global @show-time/!runtime))) what))))))
+
+(deftest a-cue-started-while-a-midi-start-is-gliding-lands-on-the-beat-test
+  (doseq [after-ms [500 1000 2000 4000]]
+    (init! {[0 0] (cue :circle)})
+    (follow! true)
+    (let [{:keys [send! play!]} (clock-player 120.0)
+          start-ms 10250
+          cue-ms (+ start-ms after-ms)
+          end-ms (+ cue-ms 40000)
+          one-tick -0.1]
+      (play! 0 start-ms)
+      (send! :start start-ms)
+      (play! start-ms cue-ms)
+      (trigger! 0 0)
+      (play! cue-ms end-ms)
+      (is (< 0.4 (Math/abs (phase-error (show-time/global-beats) (- end-ms 50) 120.0))) "the Start was off the app's beat")
+      (let [apart (- (run-beats (tg/ck 0 0)) (show-time/global-beats) one-tick)]
+        (is (< (Math/abs (- apart (Math/rint apart))) 0.01) (str after-ms " ms after the Start: " apart))))))
+
+(deftest only-retrigger-moves-a-joined-clocks-beat-test
+  (doseq [[what event moved?] [["Stop" {:event/type :transport/stop} false]
+                               ["BLACKOUT" {:event/type :vibe/press :role :blackout} false]
+                               ["E-STOP" {:event/type :vibe/estop-on} false]
+                               ["Retrigger" {:event/type :transport/retrigger} true]]]
+    (testing what
+      (init! {})
+      (follow! true)
+      (let [{:keys [play!]} (clock-player 120.0)
+            error #(Math/abs (phase-error (show-time/global-beats) % 120.0))]
+        (play! 0 10180)
+        (is (< (error 10150) 0.01) "joined on the beat")
+        (events/event-handler event)
+        (play! 10180 10230)
+        (is (< (show-time/global-beats) 0.5) "its press restarts the global clock")
+        (is (> (error 10180) 0.2) "off the beat")
+        (play! 10230 40000)
+        (is (= moved? (> (error 39980) 0.03)) (str "30 s later: " (error 39980)))))))
+
 (deftest one-state-and-input-read-per-tick-test
   (testing "a tick reads app state and the input store once, whatever the number of
             cues, zones and global effects"

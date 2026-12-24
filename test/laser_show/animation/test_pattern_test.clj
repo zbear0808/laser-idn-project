@@ -16,6 +16,24 @@
     (is (every? #(= [0.2 0.2 0.2] (subvec % 2 5)) (lit layer)) "white at the brightness")
     (is (every? (fn [[x y]] (and (<= -0.9 x 0.9) (<= -0.9 y 0.9))) points) "a grid across -0.9..0.9")))
 
+(deftest hold-to-ceiling-lowers-only-what-is-above-test
+  (testing "nothing above: the same frame"
+    (doseq [f [(test-pattern/content-layer test-pattern/max-brightness)
+               (frame/from-vectors [[0.9 -0.9 ##Inf ##NaN 0.5] [2.0 ##Inf -1.0 -0.0 0.0]])
+               []
+               nil]]
+      (is (identical? f (test-pattern/hold-to-ceiling f)))))
+  (testing "each finite channel above comes down to it, the input unwritten"
+    (let [points [[0.9 0.8 0.999 0.6 0.4] [0.7 1.5 0.0 0.0 0.0] [-1.0 0.6 ##Inf 1e9 ##NaN] [0.0 0.0 0.5 (Math/nextUp 0.5) -3.0]]
+          f (frame/from-vectors points)]
+      (is (= (frame/from-vectors [[0.9 0.8 0.5 0.5 0.4] [0.7 1.5 0.0 0.0 0.0] [-1.0 0.6 ##Inf 0.5 ##NaN] [0.0 0.0 0.5 0.5 -3.0]])
+             (test-pattern/hold-to-ceiling f)))
+      (is (= (frame/from-vectors points) f))
+      (testing "of a frame that shares a longer array, its own points alone"
+        (is (= (frame/from-vectors [[0.9 0.8 0.5 0.5 0.4]]) (test-pattern/hold-to-ceiling (frame/take f 1)))))))
+  (testing "anything but a frame throws, so the pattern goes dark"
+    (is (thrown? IllegalArgumentException (test-pattern/hold-to-ceiling [[0.0 0.0 1.0 1.0 1.0]])))))
+
 (deftest safety-layer-outlines-stay-visible-test
   (let [s {:limit [-0.8 -0.7 0.8 0.9] :blocked [[-0.2 -0.6 0.2 -0.2] [0.4 0.4 0.6 0.6]]}
         layer (test-pattern/safety-layer s 0.3)

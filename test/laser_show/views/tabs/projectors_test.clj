@@ -67,6 +67,16 @@
          (rig-strip/card-status-text nil (assoc nova :found? false))))
   (is (nil? (rig-strip/card-status-text nil nova))))
 
+(deftest card-status-names-a-broadcast-address-while-it-streams-test
+  (let [all {:name "All" :host "255.255.255.255" :port 7255 :service-id 1 :found? true :driver-installed? true
+             :shared-host {:kind :broadcast :address "255.255.255.255"}
+             :reach {:state :silent :host "255.255.255.255" :address "255.255.255.255" :at-ms 0}}
+        warning "255.255.255.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."]
+    (is (= {:text "255.255.255.255 is a broadcast address" :tooltip warning :tone :attention}
+           (rig-strip/card-status-text nil all)))
+    (is (= {:text "Streaming · 60.0 fps · broadcast address" :tooltip (str "Streaming · 60.0 fps\n" warning) :tone :attention}
+           (rig-strip/card-status-text {:state :streaming :fps 60.0} all)))))
+
 (deftest card-status-shows-the-address-check-test
   (let [truss {:name "Truss" :host "10.0.0.5" :port 7255 :service-id 1 :found? true :driver-installed? true}
         silent {:state :silent :host "10.0.0.5" :address "10.0.0.5" :at-ms 0}

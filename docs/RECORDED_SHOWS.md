@@ -91,7 +91,7 @@ The op `{:op :add-take :track-id t :take {...}}` writes a pass onto one track (l
                             :quiet {:fx? true :slots #{:slider-1} :bed? true :blackout? true}}})
 ```
 
-1. A track that isn't a leaf, or a span under 1/16 beat: the show comes back as it was.
+1. A track that isn't a leaf, or a span under 1/16 beat: the show comes back as it was. A pass that short still keeps what was pressed in it: `laser-show.timeline.recording-takes/write-pass` gives each track with a press or a vibe change in it a span of 1/16 beat from the pass's start, and the other tracks nothing.
 2. The pass's items get `:track-id t` and `:take-id k`, lose `:take/source`, keep their ids, and are cut to `[s e)` (`laser-show.timeline.takes/clip-to`): a clip keeps the part inside, its content in place; a mark stays when its start is inside; a piece under 1/16 beat goes.
 3. `:overdub`: the take also gets copies (fresh ids, no source) of what you heard, the main lane's items in the span that `:quiet` didn't silence. `:quiet` is the pass's quiet layers (FX items while `:fx?`, the curves of `:slots`, bed clips while `:bed?`, BLACKOUTs while `:blackout?`); its `:tracks` is ignored here. The quiet ones go as in a replace.
 4. A new take `k` goes at the bottom, named by `:name` or the next "Take n" (`laser-show.timeline.takes/next-take-name`), spanning `[[s e]]`, with the pass's `:recorded`. A take `k` already on the track gains the span and the items instead, and keeps its name and `:recorded` (`laser-show.timeline.takes/reusable-take` finds one with nothing after the pass's start).

@@ -5,9 +5,12 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.safety :as safety]
+            [laser-show.idn.host :as idn-host]
             [laser-show.output.driver :as driver]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.rig-check :as rig-check]
+            [laser-show.state.extractors :as ex]
+            [laser-show.status.words :as words]
             [laser-show.subs :as subs]))
 
 (defn streaming-status
@@ -153,13 +156,15 @@
 
 (defn add-manual-form
   "The Add Projector form as typed: {:driver :descriptor :fields :inputs
-   :config :errors :can-add? :default-name}, :errors driver/coerce-config's,
-   :can-add? a host for IDN, no field error for another driver."
+   :config :errors :host-warning :can-add? :default-name}, :errors driver/coerce-config's,
+   :host-warning about an IDN host more than one unit takes; Add needs a host and no error."
   [context]
   (let [{:keys [driver-config host] :as data} (fx/sub-ctx context subs/dialog-data :add-projector-manual)
         id (rig/driver-id data)]
     (if (= :idn id)
-      {:driver :idn :can-add? (not (str/blank? (str host)))}
+      (let [shared (idn-host/typed-shared host (fx/sub-val context ex/known-interfaces))]
+        (cond-> {:driver :idn :can-add? (not (str/blank? (str host)))}
+          shared (assoc :host-warning (words/shared-host-text shared))))
       (let [descriptor (fx/sub-ctx context driver-descriptor id)
             fields (:fields descriptor [])
             inputs (or driver-config {})
@@ -296,9 +301,13 @@
         devices))
 
 (defn projector-reach
-  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach])."
+  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach]),
+   without one of a host it no longer has."
   [context]
-  (select-keys (fx/sub-val context get-in [:rig-ui :reach]) (keys (fx/sub-val context :projectors))))
+  (let [projectors (fx/sub-val context :projectors)]
+    (into {}
+          (filter (fn [[id reach]] (idn-host/check-of (get-in projectors [id :host]) reach)))
+          (fx/sub-val context get-in [:rig-ui :reach]))))
 
 (defn- card-zone
   [p]
@@ -310,7 +319,7 @@
       :else :set)))
 
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :service-id
+  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :shared-host :service-id
    :driver :driver-installed? :host-label :address-lines :enabled? :excluded? :tags :identity :selected?
    :found? :multi-output? :device-key :identifiable? :limit :blocked-areas :audience? :zone :blocked}."
   [context]
@@ -322,21 +331,24 @@
         found (when (fx/sub-val context get-in [:rig-ui :scanned?])
                 (found-outputs (fx/sub-ctx context discovered-devices)))
         devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))
-        reaches (fx/sub-ctx context projector-reach)]
+        reaches (fx/sub-ctx context projector-reach)
+        interfaces (fx/sub-val context ex/known-interfaces)]
     (mapv (fn [id]
             (let [{:keys [host port service-id tags] :as p} (get projectors id)
                   zone (safety/readable (:safety p))
                   driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
-                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))
-                  reach (get reaches id)]
+                  reach (get reaches id)
+                  shared-host (when idn (idn-host/shared-host host reach interfaces))
+                  looked-for? (if idn (nil? shared-host) (and output (get-in descriptors [driver-id :discover?])))]
               {:id id
                :position (position id)
                :name (rig/display-name (get projectors id) id)
                :host host
                :port (when idn port)
                :reach reach
+               :shared-host shared-host
                :service-id service-id
                :driver driver-id
                :driver-installed? (or idn (contains? descriptors driver-id))
@@ -363,7 +375,9 @@
   {:projectors (fx/sub-val context :projectors)
    :rig (fx/sub-val context :rig)
    :projector-ui {:calibrating-projector-id (fx/sub-val context get-in [:projector-ui :calibrating-projector-id])}
-   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])}
+   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])
+            :last-scan (fx/sub-val context get-in [:rig-ui :last-scan])
+            :reach (fx/sub-val context get-in [:rig-ui :reach])}
    :backend {:streaming {:running? (fx/sub-val context get-in [:backend :streaming :running?])}}})
 
 (defn rig-problems

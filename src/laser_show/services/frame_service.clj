@@ -50,32 +50,21 @@
       []
       (into [] (keep (fn [k] (let [chain (grid/chain state k)] (when (:active? chain) [k chain])))) ks))))
 
-(defn- masters-last
-  [chains]
-  (if (< (count chains) 2)
-    chains
-    (into (filterv (complement faders/master-only?) chains)
-          (filter faders/master-only?)
-          chains)))
-
 (defn- global-effects
   [lit except]
   (when (seq lit)
     (let [active-effects (effects/point-effects
                           (into []
-                                (mapcat :items)
-                                (masters-last
-                                 (into []
-                                       (comp (remove (fn [[k]] (contains? except k)))
-                                             (map second))
-                                       lit))))]
+                                (comp (remove (fn [[k]] (contains? except k)))
+                                      (mapcat (fn [[_ chain]] (chains/flatten-chain (:items chain)))))
+                                lit))]
       (when (seq active-effects)
-        {:effects active-effects}))))
+        {:effects (faders/masters-last active-effects)}))))
 
 (defn get-active-global-effects
-  "The effects grid's active point effects (no Reroutes) as one chain, or nil:
-   in reading order (row, then column), but faders/master-only? cells last;
-   without the cell keys in the set except."
+  "The effects grid's active point effects (no Reroutes) as one flat chain, or
+   nil: in reading order (row, then column), but the Masters last
+   (faders/masters-last); without the cell keys in the set except."
   ([state] (get-active-global-effects state nil))
   ([state except]
    (global-effects (lit-cells state) except)))
@@ -403,13 +392,12 @@
 (defn- dimmer
   [v]
   (when (< (double v) 1.0)
-    {:offset 0.0 :cells [:dimmer]
-     :effects [(effects/made-each-tick {:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}})]}))
+    (effects/made-each-tick {:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}})))
 
 (defn cue-render
-  "One playing cue's render in a tick, {:ctx :render-ctx}: its timing
-   context with the tick's inputs and presses, the render context with its :cell
-   and column's target, and a replaying show's own presses, look and automation."
+  "One playing cue's render in a tick, {:ctx :render-ctx}: its timing context, and
+   the render context with its :cell and column's target. A replaying show has its own
+   presses, look and curves; fader 1's dims after the grid's effects, Master included."
   [{:keys [cell cue-chain cue-timing replay params]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
@@ -437,12 +425,7 @@
                 curves (when (seq (:slots index))
                          (not-empty (reduce dissoc (replay/automation-at index window) overridden)))
                 dim (some-> (:slider-1 curves) dimmer)
-                chains (when grid (replay/look-at index window (:live-cells grid)))
-                look (cond
-                       (nil? dim) chains
-                       (seq chains) (update chains (dec (count chains)) update :effects
-                                            #(conj (vec %) (first (:effects dim))))
-                       :else [dim])
+                look (when grid (replay/look-at index window (:live-cells grid)))
                 rc (if (identical? joined (:pulses render-ctx))
                      rc
                      (assoc rc :global-ctx (assoc (:global-ctx rc) :pulses joined)))]
@@ -450,6 +433,7 @@
                             curves (assoc :input-values (show-input-values (:input-values render-ctx) curves)))
                      :render-ctx (cond-> rc
                                    grid (assoc :global-effects (:global-effects grid))
+                                   dim (update-in [:global-effects :effects] (fnil conj []) dim)
                                    look (assoc :show-look look))}
               curves (assoc :automation curves)))))
       {:ctx ctx :render-ctx rc})))

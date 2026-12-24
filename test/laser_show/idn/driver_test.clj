@@ -12,8 +12,10 @@
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config])
-  (:import [java.util Random]))
+  (:import [java.net DatagramSocket InetAddress NoRouteToHostException UnknownHostException]
+           [java.util Random]))
 
 (def ^:private lit
   (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))
@@ -117,6 +119,85 @@
       (is (= [0 1 2 3 4] (config-frames sent)))
       (is (= [:config :config :config :config] (mapv :rule found)))
       (is (every? #(str/includes? (:detail %) "300000") found)))))
+
+(deftest loopback-hosts-and-names-are-sent-to-test
+  (testing "an address or a name of one unit gets its frame and its close pair"
+    (doseq [host ["127.0.0.1" "localhost"]]
+      (let [fake (dac/start!)
+            {:keys [open send-frame! close!]} idn-driver/driver]
+        (try
+          (let [session (open {:host host :port (:port fake) :channel-id 0 :service-id 0
+                               :output-config output-config/standard-config}
+                              {:id :driver-test :scan-rate 25000 :fps 60})]
+            (try
+              (send-frame! session lit nil)
+              (finally
+                (close! session))))
+          (is (dac/wait-for! #(= 3 (count @(:received fake))) 2000) host)
+          (is (= [0x40 0x40 0x44] (mapv :cmd (dac/messages fake))) host)
+          (finally
+            (dac/stop! fake)))))))
+
+(defn- open-to
+  [host]
+  ((:open idn-driver/driver) {:host host :port 7255 :channel-id 0 :service-id 0 :output-config output-config/standard-config}
+                             {:id :driver-test :scan-rate 25000 :fps 60}))
+
+(defn- thrown-by
+  [f]
+  (try (f) nil (catch Exception e e)))
+
+(defn- sending-nothing
+  [names f]
+  (let [sent (atom [])]
+    (with-redefs-fn {#'idn-driver/resolve-host (fn [host] (InetAddress/getByName (get @names host host)))
+                     #'hello/send-packet-to (fn [^DatagramSocket socket _ ^InetAddress address _]
+                                              (swap! sent conj [(.getHostAddress address) (.getBroadcast socket)]))}
+      #(f sent))))
+
+(deftest a-host-more-than-one-unit-takes-is-sent-to-test
+  (let [{:keys [send-frame! close!]} idn-driver/driver]
+    (doseq [[host address] [["255.255.255.255" "255.255.255.255"] ["192.0.2.255" "192.0.2.255"] ["192.0.2.0" "192.0.2.0"]
+                            ["239.255.0.1" "239.255.0.1"] ["ff02::1" "ff02:0:0:0:0:0:0:1"] ["all.example" "192.0.2.255"]]]
+      (sending-nothing
+       (atom {"all.example" "192.0.2.255"})
+       (fn [sent]
+         (let [session (open-to host)]
+           (send-frame! session lit nil)
+           (close! session)
+           (is (= (repeat 3 [address true]) @sent)
+               (str host ": a frame and its close pair, on a socket the OS lets broadcast"))))))))
+
+(deftest a-session-that-sent-no-frame-sends-no-close-pair-test
+  (sending-nothing
+   (atom {})
+   (fn [sent]
+     ((:close! idn-driver/driver) (open-to "192.0.2.7"))
+     (is (= [] @sent)))))
+
+(deftest a-host-is-looked-up-again-after-an-error-test
+  (let [{:keys [send-frame! on-error close!]} idn-driver/driver
+        sent-to (fn [f]
+                  (let [names (atom {"truss.example" "192.0.2.7"})]
+                    (sending-nothing names (fn [sent]
+                                             (let [session (open-to "truss.example")]
+                                               (send-frame! session lit nil)
+                                               (swap! names assoc "truss.example" "192.0.2.9")
+                                               (f session)
+                                               (close! session)
+                                               (mapv first @sent))))))
+        failed #(on-error % (NoRouteToHostException. "No route to host"))]
+    (is (= ["192.0.2.7" "192.0.2.7" "192.0.2.7" "192.0.2.7"] (sent-to #(send-frame! % lit nil))) "no error: no look-up")
+    (is (= ["192.0.2.7" "192.0.2.9" "192.0.2.9" "192.0.2.9"] (sent-to #(do (failed %) (send-frame! % lit nil)))))
+    (is (= ["192.0.2.7" "192.0.2.7" "192.0.2.7"] (sent-to failed)) "the close pair goes where the last frame went")))
+
+(deftest a-name-that-is-not-found-leaves-no-socket-test
+  (let [socket (atom nil)
+        create hello/create-udp-socket]
+    (with-redefs-fn {#'hello/create-udp-socket (fn ^DatagramSocket [] (reset! socket (create)))
+                     #'idn-driver/resolve-host (fn [host] (throw (UnknownHostException. host)))}
+      #(is (instance? UnknownHostException (thrown-by (fn [] (open-to "truss.example"))))))
+    (is (true? (some-> ^DatagramSocket @socket .isClosed)))))
 
 (deftest sequence-wraps-at-16-bits-test
   (testing "a session whose counter stands at 65534 numbers two frames and the close pair 65535, 0, 1 and 2"

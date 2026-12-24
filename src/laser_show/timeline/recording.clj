@@ -351,8 +351,8 @@
 
 (defn stamp
   "{:beat :pass} of an entry at wall time t in rec, o the wall clock less the
-   clock's now-ms; beat nil outside every pass. No entry goes before one
-   logged ahead of it (:pass-floor)."
+   clock's now-ms; beat nil outside every pass, always under a closed one's end.
+   No entry goes before one logged ahead of it (:pass-floor)."
   [rec t o now-ms]
   (let [m (entry-ms t o now-ms)
         floor (long (:pass-floor rec 0))
@@ -362,7 +362,7 @@
                         (:passes rec))]
     (cond
       (seq closing) (let [[n p] (first closing)]
-                      {:beat (min (double (:end p)) (max (double (:start p)) (anchor-beat p m))) :pass n})
+                      {:beat (max (double (:start p)) (min (Math/nextDown (double (:end p))) (anchor-beat p m))) :pass n})
       (and open (>= m (double (:start-ms open)))) {:beat (max (double (:start open)) (anchor-beat open m)) :pass (:current rec)}
       (and open (or (>= floor (long (:current rec)))
                     (some (fn [[a b]] (and (<= (double a) m) (< m (double b)))) (:closed-ms rec))))

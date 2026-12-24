@@ -6,6 +6,7 @@
    shows whole."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
+            [laser-show.idn.hello :as hello]
             [laser-show.state.core :as state]
             [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -96,6 +97,48 @@
       (ui/wait-for! #(ui/window-showing? "Add Projector"))
       (ui/assert-text! "#add-projector-host-field" "")
       (ui/assert-disabled! "#add-projector-confirm-button"))))
+
+(deftest add-projector-warns-of-a-broadcast-host-test
+  (let [robot (ui/robot)
+        lasers #(count (:projectors (state/get-raw-state)))
+        before (lasers)
+        said "255.255.255.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
+        type-host! #(ui/fill! robot "#add-projector-host-field" %)
+        open! (fn []
+                (ui/click! robot "#projectors-add-manual-button")
+                (ui/wait-for! #(ui/window-showing? "Add Projector")))]
+    (ui/click! robot "#projectors-tab")
+    (open!)
+    (ui/fill! robot "#add-projector-name-field" "Stage left")
+    (type-host! "255.255.255.255")
+    (testing "under the host, whole, with Add on and the form as typed"
+      (ui/assert-text! "#add-projector-host-warning" said)
+      (ui/assert-enabled! "#add-projector-confirm-button")
+      (ui/assert-text! "#add-projector-host-field" "255.255.255.255")
+      (ui/assert-text! "#add-projector-name-field" "Stage left")
+      (ui/wait-for! #(ui/on-fx-thread
+                      (fn []
+                        (let [^Labeled label (ui/query "#add-projector-host-warning")
+                              ^Node button (ui/query "#add-projector-confirm-button")
+                              bottom (.getMaxY (.localToScene button (.getBoundsInLocal button)))]
+                          (and (>= (.getHeight label) (.prefHeight label (.getWidth label)))
+                               (<= bottom (.getHeight (.getScene button)))))))))
+    (testing "an edit of the host clears it"
+      (type-host! "10.0.0.9")
+      (ui/wait-for! #(nil? (ui/query "#add-projector-host-warning")))
+      (ui/assert-enabled! "#add-projector-confirm-button"))
+    (testing "Add adds it, and the dialog starts without the warning again"
+      (type-host! "255.255.255.255")
+      (ui/wait-for! #(some? (ui/query "#add-projector-host-warning")))
+      (with-redefs [hello/check-unit (fn [host _ _] {:state :silent :address host})]
+        (ui/click! robot "#add-projector-confirm-button")
+        (ui/wait-for! #(= (inc before) (lasers)))
+        (ui/wait-for! #(= [:silent] (map :state (vals (get-in (state/get-raw-state) [:rig-ui :reach]))))))
+      (is (some #{"255.255.255.255"} (map :host (vals (:projectors (state/get-raw-state))))))
+      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
+      (open!)
+      (ui/assert-text! "#add-projector-host-field" "")
+      (is (nil? (ui/query "#add-projector-host-warning"))))))
 
 (deftest add-twice-before-a-render-adds-the-host-typed-last-once-test
   (let [robot (ui/robot)
