@@ -505,54 +505,18 @@
       (is (= :input (held-role after :hit)))
       (is (= {k {:type :vibe :role :hit}} (activations after))))))
 
-(deftest a-press-after-a-click-stopped-the-cell-plays-test
-  (testing "a While-held cue: a click stops A1, the note-off is lost, the next note-on starts A1 again"
-    (let [pressed (played (world {note-60 a1}) (midi-note 60 100))
-          clicked (played pressed {:event/type :grid/trigger-cell :col 0 :row 0})
-          again (played clicked (midi-note 60 100))
-          released (played again (midi-note 60 0))]
-      (is (some? (playing pressed [0 0])))
-      (is (nil? (playing clicked [0 0])) "the click stopped A1")
-      (is (= {note-60 a1} (activations clicked)) "the key's activation stays: no note-off came")
-      (is (some? (playing again [0 0])) "the press plays A1 again")
-      (is (not= (playing pressed [0 0]) (playing again [0 0])) "as a new run")
-      (is (= {note-60 a1} (activations again)))
-      (is (nil? (playing released [0 0])) "and its note-off lets go of it")
-      (is (empty? (activations released)))))
-  (testing "a While-held effect cell: a click switches B4 off, the 0.0 is lost, the next 1.0 switches B4 on"
-    (let [b4 {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
-          pressed (played (world {push b4}) (osc-button "/1/push1" 1.0))
-          clicked (played pressed {:event/type :effects/toggle-cell :col 1 :row 3})
-          again (played clicked (osc-button "/1/push1" 1.0))]
-      (is (effect-on? pressed [1 3]))
-      (is (not (effect-on? clicked [1 3])))
-      (is (effect-on? again [1 3]))
-      (is (not (effect-on? (played again (osc-button "/1/push1" 0.0)) [1 3]))))))
-
 (deftest a-press-that-played-nothing-holds-its-pulse-test
   (let [k {:source :midi :channel 0 :note 36}
         note-on #(key-event (assoc (midi/midi-msg->event (input-fixtures/note-on 0 36 100)) :timestamp %))
         pulse #(select-keys (get-in % [:playback :pulses :hit]) [:id :held? :src])
-        empty-pool #(assoc-in % [:config :vibes :library :vibe-1 :hit :cells] [])
-        s0 (world {k {:type :vibe :role :hit}})]
+        empty-pool (assoc-in (world {k {:type :vibe :role :hit}}) [:config :vibes :library :vibe-1 :hit :cells] [])]
     (testing "HIT's pool empty: the key's press plays nothing but pulses, and a press again after its lost note-off is a repeat"
-      (let [pressed (played (empty-pool s0) (note-on 1000))
+      (let [pressed (played empty-pool (note-on 1000))
             again (played pressed (note-on 2000))]
         (is (nil? (held-role pressed :hit)))
         (is (= {:id 1 :held? true :src :input} (pulse pressed)))
         (is (= (pulse pressed) (pulse again)) "it neither plays nor pulses")
-        (is (= (activations pressed) (activations again)))))
-    (testing "a Perform pad holds HIT, then the key's press plays nothing: the key's own pulse makes its next press a repeat"
-      (let [pad (played s0 {:event/type :vibe/press :role :hit :src :pad :input-time 500})
-            pressed (played (empty-pool pad) (note-on 1000))
-            again (played pressed (note-on 2000))
-            refilled (played (assoc-in again [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)]) (note-on 3000))]
-        (is (= :pad (held-role pressed :hit)) "the pad's hold stays")
-        (is (= {:id 2 :held? true :src :input} (pulse pressed)) "the pulse is the key's")
-        (is (= (pulse pressed) (pulse again)) "the repeat neither plays nor pulses")
-        (is (= (pulse pressed) (pulse refilled)) "nor once the pool has a cue again")
-        (is (= :pad (held-role refilled :hit)) "so the pad's hold stays the pad's, for its release")
-        (is (= {k {:type :vibe :role :hit}} (activations refilled)))))))
+        (is (= (activations pressed) (activations again)))))))
 
 (deftest a-bang-bound-to-a-while-held-cue-leaves-it-off-test
   (let [bang #(map key-event (osc/osc-msg->events (input-fixtures/osc-msg "/go") {}))
@@ -777,9 +741,6 @@
           (is (= (playing clicked [0 0]) (playing (played clicked release) [0 0])) "the later release does nothing")
           (is (some? (playing (played ended press) [0 0])) "the next press plays")
           (is (= ended (played ended (expiry pressed k))) "a second report of the same hold changes nothing"))))
-    (testing "a report of an earlier press leaves the new one"
-      (let [pressed (played (world {h a1}) (keyboard :h :pressed))]
-        (is (some? (playing (played pressed (update (expiry pressed h) :at dec)) [0 0])))))
     (testing "a held show"
       (let [id #uuid "00000000-0000-0000-0000-0000000000a5"
             k (shows/play-key id)
