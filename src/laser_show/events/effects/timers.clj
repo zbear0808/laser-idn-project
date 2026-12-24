@@ -31,15 +31,10 @@
 
 (defn effect-dispatch-later
   "The :dispatch-later effect: {:event e :delay-ms ms}, or a vector of them,
-   each dispatched once ms from now on the timer thread. A :delay-ms that isn't
-   a number throws here, before any timer is set."
+   each dispatched once ms from now on the timer thread."
   [value dispatch]
-  (let [entries (if (map? value) [value] value)]
-    (doseq [{:keys [delay-ms] :as entry} entries]
-      (when-not (number? delay-ms)
-        (throw (ex-info ":dispatch-later needs a number :delay-ms" {:entry entry}))))
-    (doseq [{:keys [event delay-ms]} entries]
-      (schedule! delay-ms #(dispatch event)))))
+  (doseq [{:keys [event delay-ms]} (if (map? value) [value] value)]
+    (schedule! delay-ms #(dispatch event))))
 
 (defonce ^{:private true}
   !gesture-alarm

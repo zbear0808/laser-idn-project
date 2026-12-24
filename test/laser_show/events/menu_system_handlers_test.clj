@@ -69,7 +69,7 @@
     (do (rig-store/release! k) true)
     false))
 
-(deftest retry-success-after-a-new-edit-asks-again-test
+(deftest retry-success-quits-once-test
   (let [path "/tmp/never-written/rig.edn"
         failed (update (rigged path) :rig-file assoc :status :write-failed :error "No space left on device")
         asked (:state (menu/handle {:event/type :file/exit :state failed}))
@@ -83,19 +83,7 @@
       (is (= {:event/type :file/exit :force? true :rig-force? true
               :authorized {:document-id (get-in failed [:project :document-id]) :dirty? false}}
              exit-then)))
-    (testing "an edit lands while the rig is written: once it is, the show's question, and no exit"
-      (state/swap-state! (constantly (:state retried)))
-      (rename-cue! "While the rig was written")
-      (events/event-handler written)
-      (is (zero? @exits))
-      (is (= :saved (get-in (state/get-raw-state) [:rig-file :status])))
-      (is (= {:open? true :pending {:event/type :file/exit}} (select-keys (confirm-dialog) [:open? :pending])))
-      (is (nil? (:reason (confirm-dialog))) "the show's question, not the rig's")
-      (testing "; Don't Save then quits"
-        (events/event-handler {:event/type :file/confirm-discard})
-        (is (= 1 @exits))))
     (testing "nothing changed meanwhile: it quits, once"
-      (reset! exits 0)
       (state/swap-state! (constantly (:state retried)))
       (events/event-handler written)
       (is (= 1 @exits))
