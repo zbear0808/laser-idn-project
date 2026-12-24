@@ -244,6 +244,13 @@
           state))
       state)))
 
+(defn- handle-reset-params
+  [state config effect-path keyframe-idx defaults-map]
+  (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
+    (update-keyframe-modulator state config effect-path
+                               update-in [:keyframes keyframe-idx :params] merge defaults-map)
+    state))
+
 (defn handle-set-interpolation
   "Sets a keyframe's interpolation to the next one (:linear :exp-decay
    :exp-grow :ease-in-out :step); unchanged for an invalid index."
@@ -323,6 +330,9 @@
                                             (:y event)
                                             (:param-map event))}
                                             
+      :keyframe/reset-params
+      {:state (handle-reset-params state config effect-path (:keyframe-idx event) (:defaults-map event))}
+
       :keyframe/set-interpolation
       (if-let [mode (interpolation-mode event)]
         (keyframe-edit state
@@ -353,7 +363,8 @@
         {}))))
 
 (def ^:private value-edits
-  #{:keyframe/update-param :keyframe/update-spatial-params :keyframe/update-color-param})
+  #{:keyframe/update-param :keyframe/update-spatial-params :keyframe/update-color-param
+    :keyframe/reset-params})
 
 (defn handle
   "Handles a :keyframe/* event while its owner is there (for-owner); in a

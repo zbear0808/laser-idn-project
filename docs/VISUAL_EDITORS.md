@@ -241,6 +241,3 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 `:gesture {:label :source-id :on-value-changed}`: the undo label; the control,
 down to the effect it edits (the same label on another effect is another
 control); and the value event's template, the value as `:fx/event`.
-
-**`laser-show.views.components.gesture/dispatch-as-one!`** sends a click's
-several edits as one press, one undo step (Warp's Reset on a keyframe).

@@ -459,8 +459,7 @@
 
 (defn warp-visual-editor
   "Warp's editor: its 4 × 4 handles to drag (the spatial-params :event-template), each
-   where the effect plays it (finite-in-spec), and Reset (:on-reset, an event or a
-   button's action fn)."
+   where the effect plays it (finite-in-spec), and Reset (the :on-reset event)."
   [{:keys [current-params param-specs event-template on-reset fx-key size]}]
   {:pre [(some? event-template) (some? on-reset)]}
   (let [dims (sizing/dims size)
