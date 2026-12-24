@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
+            [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
@@ -57,15 +58,13 @@
   [f]
   (count (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) (frame/->vectors f))))
 
-(deftest emptying-the-chain-clears-its-errors-test
+(deftest emptying-the-chain-clears-its-error-test
   (let [apply-projector-effects #'me/apply-projector-effects]
-    (is (= [] (apply-projector-effects dark-frame :proj-a [unknown-item] {:time-ms 0 :bpm 120.0})))
+    (is (= [] (apply-projector-effects dark-frame :proj-a {:items [unknown-item]} {:time-ms 0 :bpm 120.0})))
     (is (= unknown-message (error-message :projector-effects :proj-a)))
-    (output-errors/report! [:calibration :proj-a] "Corner pin skipped")
-    (testing "the unknown effect deleted, the chain empty: drawn, and neither error stays"
-      (is (= dark-frame (apply-projector-effects dark-frame :proj-a [] {:time-ms 0 :bpm 120.0})))
-      (is (nil? (error-message :projector-effects :proj-a)))
-      (is (nil? (error-message :calibration :proj-a))))))
+    (testing "the unknown effect deleted, the chain empty: drawn, and the error doesn't stay"
+      (is (= dark-frame (apply-projector-effects dark-frame :proj-a {:items []} {:time-ms 0 :bpm 120.0})))
+      (is (nil? (error-message :projector-effects :proj-a))))))
 
 (deftest an-unknown-calibration-effect-darkens-the-test-pattern-test
   (state/swap-state! #(-> %
@@ -169,7 +168,7 @@
 
 (deftest a-throw-while-reporting-goes-dark-test
   (state/swap-state! assoc-in [:projectors :p] {})
-  (with-redefs-fn {#'me/report-skips! (fn [_ _] (throw (ex-info "report failed" {})))}
+  (with-redefs-fn {#'output-errors/ok! (fn [[kind]] (when (= :projector-effects kind) (throw (ex-info "report failed" {}))))}
     (fn []
       (testing "the show"
         (is (= [] (me/projector-frame :p (dark-snapshot :playing? true))))
@@ -180,37 +179,37 @@
         (is (= [] (me/projector-frame :p (dark-snapshot))))
         (is (= "report failed" (error-message :safety :p)))))))
 
-(deftest a-skipped-effect-without-a-name-is-named-by-its-id-test
+(deftest a-failing-effect-without-a-name-is-named-by-its-id-test
   (effects/register-effect! {:id :test-nameless-fails :name "x" :category :calibration :parameters [] :touches :xy
                              :point-kernel (fn [_ _ _ _] (reify PointKernel
                                                            (run [_ _a _base _idx] (throw (ex-info "fails" {})))))})
   (swap! effects/!effect-registry update :test-nameless-fails dissoc :name)
   (try
     (#'me/apply-projector-effects dark-frame :proj-a
-                                  [{:id (random-uuid) :effect-id :test-nameless-fails :enabled? true :params {}}]
+                                  {:items [{:id (random-uuid) :effect-id :test-nameless-fails :enabled? true :params {}}]}
                                   {:time-ms 0 :bpm 120.0})
-    (is (= "test-nameless-fails skipped" (error-message :calibration :proj-a)))
+    (is (= "Its calibration failed at test-nameless-fails, so it stays dark" (error-message :projector-effects :proj-a)))
     (finally
       (swap! effects/!effect-registry dissoc :test-nameless-fails))))
 
 (deftest config-errors-test
   (testing "nothing that keeps it dark"
     (is (= {} (me/config-errors nil nil :p)))
-    (is (= {} (me/config-errors {:limit [-0.5 -0.5 0.5 0.5]} [] :p))))
+    (is (= {} (me/config-errors {:limit [-0.5 -0.5 0.5 0.5]} {:items []} :p))))
   (testing "a zone that can't be read"
     (is (= [[:safety :p]] (keys (me/config-errors {:limit [-0.5 -0.5 0.5 0.5] :blocks []} nil :p))))
     (is (string? (get-in (me/config-errors {:limit [0.5 0.5 0.5 0.5]} nil :p) [[:safety :p] :message]))))
   (testing "an enabled unknown calibration effect"
     (is (= {[:projector-effects :p] {:message unknown-message}}
-           (me/config-errors nil [unknown-item] :p))))
+           (me/config-errors nil {:items [unknown-item]} :p))))
   (testing "a disabled one, alone or in a disabled group, plays nothing and keeps nothing dark"
-    (is (= {} (me/config-errors nil [(assoc unknown-item :enabled? false)] :p)))
-    (is (= {} (me/config-errors nil [{:type :group :enabled? false :items [unknown-item]}] :p))))
+    (is (= {} (me/config-errors nil {:items [(assoc unknown-item :enabled? false)]} :p)))
+    (is (= {} (me/config-errors nil {:items [{:type :group :enabled? false :items [unknown-item]}]} :p))))
   (testing "both"
     (is (= #{[:safety :p] [:projector-effects :p]}
-           (set (keys (me/config-errors {:blocked :all} [unknown-item] :p))))))
+           (set (keys (me/config-errors {:blocked :all} {:items [unknown-item]} :p))))))
   (testing "a chain that can't be read is that laser's error, not a throw"
-    (let [errors (me/config-errors nil [{:type :group :items 5}] :p)]
+    (let [errors (me/config-errors nil {:items [{:type :group :items 5}]} :p)]
       (is (= [[:projector-effects :p]] (keys errors)))
       (is (str/starts-with? (get-in errors [[:projector-effects :p] :message]) "Its calibration can't be read: "))))
   (testing "and the status still reads every laser"
@@ -248,11 +247,9 @@
     (state/swap-state! assoc-in [:chains :projector-effects :p :items] [unknown-item])
     (is (= [] (me/projector-frame :p (dark-snapshot :playing? true))))
     (is (= unknown-message (error-message :projector-effects :p)))
-    (output-errors/report! [:calibration :p] "Corner pin skipped")
     (state/swap-state! assoc-in [:chains :projector-effects :p :items] [])
     (is (nil? (me/projector-frame :p (dark-snapshot))))
-    (is (nil? (error-message :projector-effects :p)))
-    (is (nil? (error-message :calibration :p))))
+    (is (nil? (error-message :projector-effects :p))))
   (testing "a playing show that composes nothing for the laser keeps it, its cause may still be live"
     (output-errors/report! [:safety :p] "old")
     (is (nil? (me/projector-frame :p (assoc (dark-snapshot :playing? true) :composed {:p (delay nil)}))))
@@ -372,3 +369,85 @@
       (is (= drawn (points/frame-bits (draw-saved! saved pattern?))))
       (is (= {} (output-errors/snapshot)))
       (is (= :streaming (:state (card-status :p)))))))
+
+(def ^:private pin-of-text (fx-item 3 :corner-pin {:tl-x "-0.9"}))
+
+(deftest a-calibration-effect-that-fails-darkens-the-laser-test
+  (with-failing-effects
+    (fn []
+      (doseq [pattern? [false true]
+              [label items names]
+              [["a Corner Pin whose corner is text" [pin-of-text] "Corner Pin"]
+               ["it, before one that works" [pin-of-text mirror-item] "Corner Pin"]
+               ["it, after one that works" [mirror-item pin-of-text] "Corner Pin"]
+               ["it, in a group" [{:type :group :enabled? true :items [mirror-item pin-of-text]}] "Corner Pin"]
+               ["a dimmer whose amount is text" [(fx-item 2 :intensity {:amount "0.2"})] "Intensity"]
+               ["an add-on's that can't be made" [(fx-item 2 :test-fails-to-build {})] "Test: fails to build"]
+               ["an add-on's that makes no stage" [(fx-item 2 :test-makes-no-stage {})] "Test: makes no stage"]
+               ["an add-on's that throws at a point" [(fx-item 2 :test-fails-at-a-point {})] "Test: fails at a point"]
+               ["two" [(fx-item 2 :test-fails-at-a-point {}) mirror-item pin-of-text] "Test: fails at a point, Corner Pin"]]
+              :let [message (str "Its calibration failed at " names ", so it stays dark")]]
+        (testing (str label (if pattern? ", the test pattern" ", a show"))
+          (output-errors/clear!)
+          (is (= [] (draw-saved! {:p {:items items}} pattern?)) "nothing of it lights, the pattern's outline neither")
+          (is (= message (error-message :projector-effects :p)))
+          (is (nil? (error-message :safety :p)) "the calibration's error, not the zone's")
+          (is (= {:state :error :error message} (card-status :p)))
+          (testing "and once it's off it draws, with nothing wrong"
+            (is (pos? (lit-count (draw-saved! {:p {:items (mapv #(assoc % :enabled? false) items)}} pattern?))))
+            (is (= :streaming (:state (card-status :p))))))))))
+
+(deftest an-effect-that-fails-leaves-the-other-lasers-alone-test
+  (let [draw-q (fn [saved]
+                 (state/swap-state! #(-> % (assoc :projectors {:p {} :q {}}) (assoc-in [:chains :projector-effects] saved)))
+                 (let [snap (dark-snapshot :playing? true)]
+                   [(me/projector-frame :p snap) (points/frame-bits (me/projector-frame :q snap))]))
+        [_ drawn] (draw-q {:q {:items [mirror-item]}})]
+    (doseq [saved [{:items [pin-of-text]} 5]]
+      (is (= [[] drawn] (draw-q {:p saved :q {:items [mirror-item]}})))
+      (is (= [:error :streaming] (map (comp :state card-status) [:p :q]))))))
+
+(deftest a-failure-is-dark-with-the-reports-off-test
+  (output-errors/without-reports
+    (is (= [] (draw-saved! {:p {:items [pin-of-text]}} false)) "an .ild export's thread, which reports nothing")
+    (is (= [] (draw-saved! {:p 5} false))))
+  (is (= {} (output-errors/snapshot))))
+
+(deftest a-saved-calibration-of-the-wrong-shape-darkens-the-laser-test
+  (doseq [saved [5 false "x" [mirror-item] {:itmes [mirror-item]} {} {:items nil} {:items {}} {:items ""} {:items 5} {:items #{mirror-item}}
+                 {:items [mirror-item 5]} {:items [nil]}
+                 {:items [{:type :group :enabled? true :itmes [mirror-item]}]}
+                 {:items [{:type :group :items [{:type :group :items {}}]}]}]]
+    (testing (pr-str saved)
+      (testing "idle: an error already"
+        (output-errors/clear!)
+        (state/swap-state! #(-> % (assoc-in [:projectors :p] {}) (assoc-in [:chains :projector-effects] {:p saved})))
+        (is (= {:state :error :error "Its calibration can't be read: what is saved isn't a list of effects"} (card-status :p))))
+      (doseq [pattern? [false true]
+              :let [message "Its calibration failed, so it stays dark: what is saved isn't a list of effects"]]
+        (testing (if pattern? "the test pattern" "a show")
+          (output-errors/clear!)
+          (is (= [] (draw-saved! {:p saved} pattern?)))
+          (is (= message (error-message :projector-effects :p)))
+          (is (nil? (error-message :safety :p)))
+          (is (= {:state :error :error message} (card-status :p)))
+          (is (pos? (lit-count (draw-saved! {:p {:items []}} pattern?))) "and drawn once it's mended")
+          (is (= :streaming (:state (card-status :p)))))))))
+
+(deftest an-effect-that-throws-once-a-frame-is-dark-and-an-error-test
+  (effects/register-effect! {:id :test-throws-once :name "Test: throws once" :category :calibration :parameters [] :touches :xy
+                             :point-kernel (fn [_ _ _ _]
+                                             (let [thrown? (volatile! false)]
+                                               (reify PointKernel
+                                                 (run [_ _a _base _idx]
+                                                   (when-not @thrown?
+                                                     (vreset! thrown? true)
+                                                     (throw (ex-info "test: once" {})))))))})
+  (try
+    (doseq [pattern? [false true]]
+      (output-errors/clear!)
+      (is (= [] (draw-saved! {:p {:items [(fx-item 2 :test-throws-once {})]}} pattern?)))
+      (is (= {:state :error :error "Its calibration failed, so it stays dark"} (card-status :p))
+          "an error, though the effect worked when it was run again alone"))
+    (finally
+      (swap! effects/!effect-registry dissoc :test-throws-once))))
