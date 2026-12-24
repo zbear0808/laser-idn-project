@@ -9,8 +9,8 @@
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.application Platform]
            [javafx.css PseudoClass]
-           [javafx.scene Node]
-           [javafx.scene.control Button CheckBox ColorPicker ComboBox ContextMenu Control Labeled Menu MenuButton MenuItem ScrollPane Slider
+           [javafx.scene Node Parent]
+           [javafx.scene.control Button CheckBox ColorPicker ComboBox ContextMenu Control Labeled ListCell Menu MenuButton MenuItem ScrollPane Slider
             TextInputControl ToggleButton]
            [javafx.scene SnapshotParameters]
            [javafx.scene.image PixelFormat]
@@ -706,6 +706,20 @@
     (.write robot-instance text)
     (sync-fx!)
     robot-instance))
+
+(defn combo-cell
+  "The cell in which the first ComboBox matching selector shows its value; nil when none
+   shows."
+  ^Labeled [selector]
+  (when-let [^Node combo (first-node selector)]
+    (run-on-fx-thread! #(some (fn [^Node child] (when (instance? ListCell child) child))
+                              (.getChildrenUnmodifiable ^Parent combo)))))
+
+(defn combo-text
+  "The text the first ComboBox matching selector shows for its value."
+  [selector]
+  (when-let [cell (combo-cell selector)]
+    (run-on-fx-thread! #(.getText cell))))
 
 (defn select!
   "Select a ComboBox item by its displayed value."

@@ -43,11 +43,6 @@
   (let [^ComboBox combo (ui/first-node selector)]
     (ui/on-fx-thread #(vec (.getItems combo)))))
 
-(defn- shown
-  [selector]
-  (let [^ComboBox combo (ui/first-node selector)]
-    (ui/on-fx-thread #(some-> combo .getButtonCell .getText))))
-
 (defn- choose!
   [selector value]
   (let [^ComboBox combo (ui/first-node selector)]
@@ -73,7 +68,7 @@
         "Undo returns the editor to keyframes")
     (events/dispatch! {:event/type :edit/redo})
     (is (ui/wait-for! #(and (not (ui/selected? enable-keyframes)) (ui/selected? ".modulator-toggle-active")
-                            (= "△ Triangle" (shown "#modulator-type-amount")) (= config (amount))))
+                            (= "△ Triangle" (ui/combo-text "#modulator-type-amount")) (= config (amount))))
         "Redo restores the stored modulator and its controls")))
 
 (deftest new-keyframes-show-normalize-as-they-play-test
@@ -115,26 +110,26 @@
     (choose! "#modulator-type-amount" (first (filter #(= :envelope (:id %)) types))))
   (ui/wait-for! #(= :envelope (:type (amount))))
   (is (= :hit (:source (amount))) "an Envelope follows HIT until told otherwise")
-  (ui/wait-for! #(= "HIT" (shown "#modulator-amount-source")))
-  (ui/wait-for! #(= "⋀ Envelope" (shown "#modulator-type-amount"))))
+  (ui/wait-for! #(= "HIT" (ui/combo-text "#modulator-amount-source")))
+  (ui/wait-for! #(= "⋀ Envelope" (ui/combo-text "#modulator-type-amount"))))
 
 (deftest source-choice-shows-its-labels-test
   (open-amount-editor! {:type :envelope :active? true :source :hit :min 1.0 :max 1.25
                         :attack 0.0 :release 0.5 :curve :exp :hold? false})
-  (ui/wait-for! #(= "HIT" (shown "#modulator-amount-source")))
+  (ui/wait-for! #(= "HIT" (ui/combo-text "#modulator-amount-source")))
   (is (= [:hit :accent :flash :vibe :any :cue :zone-step] (items "#modulator-amount-source"))
       "the Zone step key is one more source")
   (choose! "#modulator-amount-source" :vibe)
   (ui/wait-for! #(= :vibe (:source (amount))))
-  (ui/wait-for! #(= "Vibe change" (shown "#modulator-amount-source")))
+  (ui/wait-for! #(= "Vibe change" (ui/combo-text "#modulator-amount-source")))
   (choose! "#modulator-amount-source" :any)
-  (ui/wait-for! #(= "HIT, ACCENT or FLASH" (shown "#modulator-amount-source")))
+  (ui/wait-for! #(= "HIT, ACCENT or FLASH" (ui/combo-text "#modulator-amount-source")))
   (testing "a wave's Restart on, in the same words"
     (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
-    (ui/wait-for! #(= "Its cue's start" (shown "#modulator-amount-restart-on")))
+    (ui/wait-for! #(= "Its cue's start" (ui/combo-text "#modulator-amount-restart-on")))
     (choose! "#modulator-amount-restart-on" :cue)
     (ui/wait-for! #(= :cue (:restart-on (amount))))
-    (ui/wait-for! #(= "Any cue start" (shown "#modulator-amount-restart-on")))))
+    (ui/wait-for! #(= "Any cue start" (ui/combo-text "#modulator-amount-restart-on")))))
 
 (deftest step-palette-field-test
   (let [robot (ui/robot)]
@@ -367,17 +362,17 @@
                                                            {:position 0.5 :params {:amount 0.5} :interpolation :linear}
                                                            {:position 1.0 :params {:amount 0.9} :interpolation :exp-decay}]}})
         (fixtures/select-keyframe! (:id (cell-effect)) 1)
-        (is (ui/wait-for! #(and (= "Selected: Keyframe 2 @ 50%" (selection-text)) (= "Linear" (shown interp)))))
+        (is (ui/wait-for! #(and (= "Selected: Keyframe 2 @ 50%" (selection-text)) (= "Linear" (ui/combo-text interp)))))
         (choose! interp :exp-grow)
-        (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (shown interp))))
+        (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (ui/combo-text interp))))
             "only the selected keyframe's mode")
         (is (= [0.2 0.5 0.9] (mapv (comp :amount :params) (frames))) "its values stay")
         (is (= 1 (fixtures/undo-depth)))
         (testing "Undo once, then Redo"
           (events/dispatch! {:event/type :edit/undo})
-          (is (ui/wait-for! #(and (= [:linear :linear :exp-decay] (modes)) (= "Linear" (shown interp)))))
+          (is (ui/wait-for! #(and (= [:linear :linear :exp-decay] (modes)) (= "Linear" (ui/combo-text interp)))))
           (events/dispatch! {:event/type :edit/redo})
-          (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (shown interp))))))
+          (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (ui/combo-text interp))))))
         (events/flush!)
         (is (= [{:event/type :keyframe/set-interpolation :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                  :keyframe-idx 1}]
@@ -386,7 +381,7 @@
         (is (= :exp-grow (:interpolation (first @edits))))
         (testing "Ease In-Out is offered"
           (choose! interp :ease-in-out)
-          (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (shown interp))))))))))
+          (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (ui/combo-text interp))))))))))
 
 (def ^:private kf-canvas ".keyframe-panel-timeline Canvas")
 
@@ -557,10 +552,10 @@
                                                                            :keyframes [{:position 0.0 :params {:amount 0.0}}
                                                                                        {:position 1.0 :params {:amount 1.0}}]}}]})
     (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(= "Its cue's start" (shown "#keyframe-restart-on")))
+    (ui/wait-for! #(= "Its cue's start" (ui/combo-text "#keyframe-restart-on")))
     (choose! "#keyframe-restart-on" :accent)
     (ui/wait-for! #(= :accent (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :restart-on))))
-    (ui/wait-for! #(= "ACCENT" (shown "#keyframe-restart-on")))))
+    (ui/wait-for! #(= "ACCENT" (ui/combo-text "#keyframe-restart-on")))))
 
 (deftest fader-type-follows-a-slot-test
   (testing "the Fader: on any parameter, it follows fader 1 until told otherwise"
@@ -568,31 +563,35 @@
     (choose! "#modulator-type-amount" (first (filter #(= :macro (:id %)) (items "#modulator-type-amount"))))
     (ui/wait-for! #(= :macro (:type (amount))))
     (is (= {:slot :slider-1 :default 0.0 :min 0.0 :max 1.0} (select-keys (amount) [:slot :default :min :max])))
-    (ui/wait-for! #(= "Fader" (shown "#modulator-type-amount")))
-    (ui/wait-for! #(= "1: Intensity" (shown "#modulator-amount-slot")))
+    (ui/wait-for! #(= "Fader" (ui/combo-text "#modulator-type-amount")))
+    (ui/wait-for! #(= "1: Intensity" (ui/combo-text "#modulator-amount-slot")))
     (is (= [:slider-1 :slider-2] (items "#modulator-amount-slot")))
     (choose! "#modulator-amount-slot" :slider-2)
     (ui/wait-for! #(= :slider-2 (:slot (amount))))
-    (ui/wait-for! #(= "2: Morph" (shown "#modulator-amount-slot")))))
+    (ui/wait-for! #(= "2: Morph" (ui/combo-text "#modulator-amount-slot")))))
 
 (deftest modulator-controls-follow-the-published-types-test
   (let [triangle (reg/get-modulator :triangle)
         period-max #(let [^Slider s (ui/first-node "#modulator-amount-period")] (ui/on-fx-thread (fn [] (.getMax s))))]
     (open-amount-editor! {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8})
-    (is (= "△ Triangle" (shown "#modulator-type-amount")))
+    (is (= "△ Triangle" (ui/combo-text "#modulator-type-amount")))
     (is (== 16.0 (period-max)))
+    (let [cell (ui/combo-cell "#modulator-type-amount")]
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 141.0})
+      (ui/wait-for! #(str/includes? (.getText ^TextField (ui/first-node "#bpm-input")) "141"))
+      (is (identical? cell (ui/combo-cell "#modulator-type-amount")) "a state change keeps its cell"))
     (try
       (reg/register-modulator! (assoc triangle
                                       :name "Ramp"
                                       :params (mapv #(cond-> % (= :period (:key %)) (assoc :max 32.0)) (:params triangle))))
       (events/dispatch! (registries/published-event))
-      (is (ui/wait-for! #(= "△ Ramp" (shown "#modulator-type-amount"))) "the dropdown shows the type as published")
+      (is (ui/wait-for! #(= "△ Ramp" (ui/combo-text "#modulator-type-amount"))) "the dropdown shows the type as published")
       (is (some #(= "Ramp" (:name %)) (items "#modulator-type-amount")) "among its choices")
       (is (ui/wait-for! #(== 32.0 (period-max))) "and its fields as published")
       (finally
         (reg/register-modulator! triangle)
         (events/dispatch! (registries/published-event))))
-    (is (ui/wait-for! #(and (= "△ Triangle" (shown "#modulator-type-amount")) (== 16.0 (period-max))))
+    (is (ui/wait-for! #(and (= "△ Triangle" (ui/combo-text "#modulator-type-amount")) (== 16.0 (period-max))))
         "put back, and published: as before")))
 
 (defn- mount-desc!
@@ -892,7 +891,7 @@
     (ui/fill! robot "#modulator-amount-spread-field" "1")
     (ui/submit! robot "#modulator-amount-spread-field"))
   (is (ui/wait-for! #(== 1.0 (:spread (amount)))) "typed into the field, stored on the modulator")
-  (is (ui/wait-for! #(= "Points" (shown "#modulator-amount-across"))) "Across shows once it spreads, on Points")
+  (is (ui/wait-for! #(= "Points" (ui/combo-text "#modulator-amount-across"))) "Across shows once it spreads, on Points")
   (choose! "#modulator-amount-across" :angle)
   (is (ui/wait-for! #(= :angle (:across (amount)))))
   (testing "a Random has neither"
@@ -909,11 +908,11 @@
                                                       :keyframes [{:position 0.0 :params {:amount 0.0}}
                                                                   {:position 1.0 :params {:amount 1.0}}]}}]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-  (is (ui/wait-for! #(= "Still" (shown "#keyframe-moves"))) "a saved animation without Moves shows Still")
+  (is (ui/wait-for! #(= "Still" (ui/combo-text "#keyframe-moves"))) "a saved animation without Moves shows Still")
   (is (nil? (ui/first-node "#keyframe-period")) "and no Period while it stays still")
   (choose! "#keyframe-moves" :forward)
   (is (ui/wait-for! #(= :forward (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :moves)))))
-  (is (ui/wait-for! #(and (= "Forward" (shown "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))))
+  (is (ui/wait-for! #(and (= "Forward" (ui/combo-text "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))))
       "moving, its Period and Unit show"))
 
 (deftest repeats-and-scroll-show-for-a-spatial-driver-test
@@ -945,9 +944,9 @@
   (ui/click! (ui/robot) "#mod-knob-amount-max")
   (is (ui/wait-for! #(= {:type :midi :min 0.0 :max 3.0} (select-keys (:max (amount)) [:type :min :max])))
       "Max follows a MIDI CC over Amount's range, 0 to 3")
-  (is (ui/wait-for! #(= "🎹 MIDI CC" (shown "#modulator-type-amount-max"))))
+  (is (ui/wait-for! #(= "🎹 MIDI CC" (ui/combo-text "#modulator-type-amount-max"))))
   (is (every? #(#{:external :wave} (:category %)) (items "#modulator-type-amount-max")) "a knob, a MIDI CC, OSC or Fader, or a time wave")
-  (is (= "∿ Sine" (shown "#modulator-type-amount")) "the wave stays a Sine")
+  (is (= "∿ Sine" (ui/combo-text "#modulator-type-amount")) "the wave stays a Sine")
   (let [robot (ui/robot)]
     (ui/fill! robot "#modulator-amount-max-cc-field" "21")
     (ui/submit! robot "#modulator-amount-max-cc-field"))
@@ -965,7 +964,7 @@
   (choose! "#modulator-type-amount-max" (first (filter #(= :triangle (:id %)) (items "#modulator-type-amount-max"))))
   (is (ui/wait-for! #(= {:type :triangle :min 0.0 :max 3.0} (select-keys (:max (amount)) [:type :min :max])))
       "Max follows a Triangle over the knob's range")
-  (is (ui/wait-for! #(= "△ Triangle" (shown "#modulator-type-amount-max"))))
+  (is (ui/wait-for! #(= "△ Triangle" (ui/combo-text "#modulator-type-amount-max"))))
   (is (ui/wait-for! #(some? (ui/first-node "#modulator-amount-max-period"))) "with its own Period")
   (is (ui/wait-for! #(nil? (ui/first-node "#modulator-amount-max-spread"))) "and no Spread: a setting's wave doesn't spread")
   (is (ui/wait-for! #(= 1 (count (ui/query-all "#mod-knob-amount-phase"))))
@@ -980,7 +979,7 @@
   (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0
                         :spread {:type :midi :active? true :channel 1 :cc 5 :min -8.0 :max 8.0}})
   (is (ui/wait-for! #(some? (ui/first-node "#modulator-type-amount-spread"))) "Spread follows its knob")
-  (is (ui/wait-for! #(= "Points" (shown "#modulator-amount-across"))) "and Across shows, to choose where it spreads"))
+  (is (ui/wait-for! #(= "Points" (ui/combo-text "#modulator-amount-across"))) "and Across shows, to choose where it spreads"))
 
 (defn- retrigger-button []
   (let [^Button b (ui/first-node "#retrigger-amount")]

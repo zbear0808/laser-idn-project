@@ -63,10 +63,10 @@
      :children
      [(row "Grid"
            (setting :value :grid grid
-                    (text/cells {:fx/type :combo-box
+                    (text/combo {:fx/type :combo-box
                                  :id "quantize-grid"
                                  :items grid-items}
-                                (fn [g] {:text (if (some? g) (text g) "")}))))
+                                text)))
       (row "Quantize"
            {:fx/type :h-box
             :spacing 12

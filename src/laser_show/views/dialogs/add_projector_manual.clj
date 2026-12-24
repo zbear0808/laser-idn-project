@@ -18,7 +18,7 @@
   [types driver]
   (let [names (u/map-into :id :name types)
         text #(get names % (str %))]
-    (text/cells {:fx/type :combo-box
+    (text/combo {:fx/type :combo-box
                  :id "add-projector-driver-combo"
                  :fx/key :type
                  :grid-pane/row 0
@@ -27,7 +27,7 @@
                  :value driver
                  :pref-width 280
                  :on-value-changed {:event/type :projectors/set-manual-driver :driver :fx/event}}
-                (fn [id] {:text (if id (text id) "")}))))
+                text)))
 
 (defn- idn-cells
   [row host-value host-warning port-value]

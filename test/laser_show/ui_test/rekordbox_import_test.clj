@@ -77,9 +77,11 @@
       (ui/wait-for! #(= "02:00:00:06" (ui/node-text "#rekordbox-row-1-sync")))
       (ui/assert-no-node! "#rekordbox-sync-gap"))
     (testing "a row set to Skip"
+      (is (= "New show" (ui/combo-text "#rekordbox-row-1-show")))
       (ui/select! robot "#rekordbox-row-1-show" "Skip")
       (ui/wait-for! #(= :skip (get-in (dialog) [:rows 1 :choice])))
-      (ui/wait-for! #(= "0 matched · 2 new · 1 skipped" (ui/node-text "#rekordbox-import-summary"))))
+      (ui/wait-for! #(= "0 matched · 2 new · 1 skipped" (ui/node-text "#rekordbox-import-summary")))
+      (is (ui/wait-for! #(= "Skip" (ui/combo-text "#rekordbox-row-1-show")))))
     (ui/click! robot "#rekordbox-import-apply")
     (ui/wait-for! #(not (:open? (dialog))))
     (ui/wait-for! #(= :shows (get-in (st) [:ui :active-tab])))

@@ -37,11 +37,11 @@
                                      :address [:rig :middle]
                                      :value middle
                                      :on-change (fn [m] {:event/type :rig/set-middle :middle m})
-                                     :desc (text/cells {:fx/type :combo-box
+                                     :desc (text/combo {:fx/type :combo-box
                                                         :id "rig-middle-choice"
                                                         :items [:split :both :left :right :none]
                                                         :disable (not middle-on?)}
-                                                       (fn [m] {:text (get middle-texts m "")}))}]
+                                                       middle-texts)}]
                             (not middle-on?) (conj {:fx/type :label
                                                     :id "rig-middle-hint"
                                                     :text "Used with 3, 5, 7… lasers"
