@@ -87,7 +87,7 @@ The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop
 
 ### Effects
 
-Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. A cell with only the Master in it runs last and dims what the other cells do. A click never switches a Master off; the Active box in its editor does. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
+Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. The Master runs last and dims what every effect cell does, its own cell's other effects included. A click never switches a Master off; the Active box in its editor does. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
 
 ![The Effects tab: Hue drift, Wobble and Master on](docs/images/effects.png)
 
@@ -198,7 +198,7 @@ Play the vibe pads or your controller while a show plays, and record what you pl
 - **Takes and comping:** show a track's take lanes, drag a range on a take and press Enter to comp it into the main lane, or try the next and previous take with Ctrl/Cmd+↓ and Ctrl/Cmd+↑. Ctrl/Cmd+E splits a clip at the cursor. Nothing on the main lane is lost: what no take holds goes into a "Kept" take.
 - **Quantize:** Ctrl/Cmd+U quantizes the selection and Ctrl/Cmd+Shift+U opens its settings (grid, triplets, start and end, amount). **Record Quantization**, in the toolbar's Quantize menu, quantizes each pass as it's written.
 - **Capture:** keeps what you just played on the armed tracks as a take, even if you never pressed Record. It keeps the pads, not the look or the faders.
-- **Replay:** a recorded show plays back its presses, its look, its BLACKOUTs and its fader moves. Its look wins until a VIBE or FLASH press, a vibe pad or a vibe select hands it back to you; **Back to show** on the Perform tab returns it. Fader 1's curve only dims the show, and the live Master still applies after it.
+- **Replay:** a recorded show plays back its presses, its look, its BLACKOUTs and its fader moves. Its look wins until a VIBE or FLASH press, a vibe pad or a vibe select hands it back to you; **Back to show** on the Perform tab returns it. Fader 1's curve only dims the show, on top of the live Master, and no live effect cell undoes it.
 
 What a recorded show saves is in [`docs/RECORDED_SHOWS.md`](docs/RECORDED_SHOWS.md).
 
