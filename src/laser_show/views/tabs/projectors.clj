@@ -441,7 +441,7 @@
                    {:fx/type custom-renderers/rgb-curves-visual-editor
                     :current-params params
                     :event-template (assoc address :event/type :chain/update-curve-point)
-                    :active-channel (get-in ui-state [:ui-modes (chain-paths/ui-key address) :active-curve-channel] :r)}
+                    :ui-mode (get-in ui-state [:ui-modes (chain-paths/ui-key address)])}
                   
                   (= :corner-pin-2d renderer-type)
                   {:fx/type custom-renderers/corner-pin-visual-editor
