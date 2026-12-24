@@ -146,7 +146,23 @@
           (System/arraycopy data from buf offset n)
           (swap! !read + n)
           (int n)))
-      (available [_] (int (- (alength data) (long @!read)))))))
+      (available [_] (int (- (alength data) (long @!read))))
+      (getBufferSize [_] (alength data)))))
+
+(deftest a-lines-impossible-queue-is-kept-within-its-buffer-test
+  (doseq [[available queued-ms] [[-5000 0.0] [-1 0.0] [1000000 (/ 2048 48.0)] [Integer/MAX_VALUE (/ 2048 48.0)]]]
+    (testing (str available " bytes queued")
+      (let [running? (atom true)
+            line (reify TargetDataLine
+                   (^int read [_ ^bytes _ ^int _ ^int length] length)
+                   (available [_] (int available))
+                   (getBufferSize [_] 4096))
+            before (System/nanoTime)
+            !end (promise)]
+        (ltc/read-loop! {:line line :channels 1 :sample-rate 48000}
+                        (fn [_ _ end-ns] (deliver !end end-ns) (reset! running? false))
+                        running?)
+        (is (<= (- before 1) (+ (long @!end) (long (* 1e6 (double queued-ms)))) (+ (System/nanoTime) 1)))))))
 
 (deftest queued-audio-is-not-stamped-as-new-test
   (doseq [[channels sample-rate] [[1 48000] [2 44100]]]
