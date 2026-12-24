@@ -1147,6 +1147,51 @@
           (show-clock/tick! 1400000000))
         (is (empty? (vibe-reports)))))))
 
+(deftest a-while-held-cue-switches-off-at-the-limit-test
+  (init! {[0 0] (cue :circle)})
+  (state/swap-state! (fn [s] (-> s
+                                 (assoc-in [:config :vibes :settings :max-hold-secs] 1)
+                                 (assoc-in [:config :input :trigger-map]
+                                           {{:source :osc :id "/push"} {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}}))))
+  (show-time/reset-runtime!)
+  (let [press #(events/event-handler {:event/type :trigger/input :input-event (input-events/trigger :osc "/push" %)})
+        playing? #(contains? (get-in (state/get-raw-state) [:playback :active-cues]) (tg/ck 0 0))]
+    (show-clock/tick! 0)
+    (press :pressed)
+    (show-clock/tick! 500000000)
+    (show-clock/tick! 1400000000)
+    (is (playing?) "900 ms after the first tick that saw it")
+    (show-clock/tick! 1500000000)
+    (is (not (playing?)) "1 s after it: off, with no release")
+    (is (= {:text "A1 was held for 1 s: switched off" :level :warning}
+           (dissoc (get-in (state/get-raw-state) [:ui :notice]) :id)))
+    (press :released)
+    (is (not (playing?)))
+    (press :pressed)
+    (is (playing?) "the next press plays")
+    (press :released)
+    (is (not (playing?)))))
+
+(deftest a-while-held-effect-outlives-the-limit-test
+  (testing "ending a held Master or a dimming effect would make more light with nobody touching anything"
+    (doseq [[what cell] [["the Master" (faders/master-cell)]
+                         ["an Intensity" {:items [{:type :effect :effect-id :intensity :id (random-uuid) :enabled? true :params {:amount 0.2}}]}]]]
+      (testing what
+        (init! {[0 0] (cue :circle)})
+        (state/swap-state! (fn [s] (-> s
+                                       (tg/with-fx [0 3] (assoc cell :active? false))
+                                       (assoc-in [:config :vibes :settings :max-hold-secs] 1)
+                                       (assoc-in [:config :input :trigger-map]
+                                                 {{:source :osc :id "/dim"} {:type :trigger-effect :target (tg/fk 0 3) :behavior :momentary}}))))
+        (show-time/reset-runtime!)
+        (let [press #(events/event-handler {:event/type :trigger/input :input-event (input-events/trigger :osc "/dim" %)})
+              on? #(true? (:active? (tg/fx-at (state/get-raw-state) [0 3])))]
+          (press :pressed)
+          (doseq [s (range 5)] (show-clock/tick! (* s 1000000000)))
+          (is (on?) "4 s on, past the 1 s limit")
+          (press :released)
+          (is (not (on?)) "its release still ends it"))))))
+
 (defn- ticks-to!
   [from-ns b]
   (let [to-ns (long (* b 500000000))]

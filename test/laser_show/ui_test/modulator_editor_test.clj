@@ -20,8 +20,9 @@
             [laser-show.views.components.parameter-controls :as param-controls])
   (:import [javafx.event Event]
            [javafx.scene Scene]
+           [javafx.scene.canvas Canvas]
            [javafx.scene.control Button CheckBox ComboBox Label Slider Spinner TextField ToggleButton]
-           [javafx.scene.input KeyCode KeyEvent MouseEvent]
+           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]
            [javafx.stage Stage]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -220,7 +221,7 @@
            ["an inactive modulator's value" {:amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0 :period 1.0}} {}
             #(:value (amount))]
            ["a keyframe's value" {:amount 1.0}
-            {:keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop :selected-keyframe 0
+            {:keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
                                   :keyframes [{:position 0.0 :params {:amount 0.3}} {:position 1.0 :params {:amount 0.9}}]}}
             #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :keyframes 0 :params :amount))]]]
     (testing why
@@ -236,10 +237,11 @@
         frames (fn [] (mapv (comp :amount :params) (get-in (effect) [:keyframe-modulator :keyframes])))]
     (open-effect-editor! {:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
                           :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats
-                                               :loop-mode :loop :selected-keyframe 1
+                                               :loop-mode :loop
                                                :keyframes [{:position 0.0 :params {:amount 0.3}}
                                                            {:position 1.0 :params {:amount 0.9}}]}})
-    (is (= "0.90" (field-text)) "the selected keyframe's Amount")
+    (fixtures/select-keyframe! (:id (effect)) 1)
+    (is (ui/wait-for! #(= "0.90" (field-text))) "the selected keyframe's Amount")
     (enter! robot "0.42")
     (is (ui/wait-for! #(and (= [0.3 0.42] (frames)) (= "0.42" (field-text))))
         "Enter stores the number in the selected keyframe")
@@ -306,7 +308,6 @@
           [{:what "a :float: Intensity's Amount"
             :effect {:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
                      :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
-                                          :selected-keyframe 0
                                           :keyframes [{:position 0.0 :params {:amount 0.2} :interpolation :linear}
                                                       {:position 0.5 :params {:amount 0.5} :interpolation :linear}
                                                       {:position 1.0 :params {:amount 0.9} :interpolation :linear}]}}
@@ -314,7 +315,6 @@
            {:what "an :int: Decimate's scan rate steps to 26, never 25.1"
             :effect {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}
                      :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
-                                          :selected-keyframe 0
                                           :keyframes [{:position 0.0 :params {:kpps 20 :fps 30} :interpolation :linear}
                                                       {:position 0.5 :params {:kpps 25 :fps 30} :interpolation :linear}
                                                       {:position 1.0 :params {:kpps 40 :fps 30} :interpolation :linear}]}}
@@ -362,11 +362,12 @@
       (let [interp (in-actions "#keyframe-interp")
             modes #(mapv :interpolation (frames))]
         (open-keyframed! {:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
-                          :keyframe-modulator {:enabled? true :driver :pos-x :edge-behavior :clamp :selected-keyframe 1
+                          :keyframe-modulator {:enabled? true :driver :pos-x :edge-behavior :clamp
                                                :keyframes [{:position 0.0 :params {:amount 0.2} :interpolation :linear}
                                                            {:position 0.5 :params {:amount 0.5} :interpolation :linear}
                                                            {:position 1.0 :params {:amount 0.9} :interpolation :exp-decay}]}})
-        (is (ui/wait-for! #(= "Linear" (shown interp))))
+        (fixtures/select-keyframe! (:id (cell-effect)) 1)
+        (is (ui/wait-for! #(and (= "Selected: Keyframe 2 @ 50%" (selection-text)) (= "Linear" (shown interp)))))
         (choose! interp :exp-grow)
         (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (shown interp))))
             "only the selected keyframe's mode")
@@ -386,6 +387,122 @@
         (testing "Ease In-Out is offered"
           (choose! interp :ease-in-out)
           (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (shown interp))))))))))
+
+(def ^:private kf-canvas ".keyframe-panel-timeline Canvas")
+
+(defn- fire-on-timeline!
+  [event-type button position]
+  (let [^Canvas canvas (ui/first-node kf-canvas)]
+    (ui/on-fx-thread
+     #(let [x (+ 30.0 (* position (- (.getWidth canvas) 60.0)))
+            scene (.localToScene canvas x 34.0)
+            screen (.localToScreen canvas x 34.0)
+            down? (not= event-type MouseEvent/MOUSE_RELEASED)]
+        (Event/fireEvent canvas (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
+                                             button 1 false false false false
+                                             (and down? (= button MouseButton/PRIMARY)) false
+                                             (and down? (= button MouseButton/SECONDARY))
+                                             false false false nil))))))
+
+(defn- click-timeline!
+  [button position]
+  (fire-on-timeline! MouseEvent/MOUSE_PRESSED button position)
+  (fire-on-timeline! MouseEvent/MOUSE_RELEASED button position))
+
+(defn- shows-keyframe?
+  [n percent value]
+  (ui/wait-for! #(and (= (str "Selected: Keyframe " n " @ " percent "%") (selection-text)) (= value (field-text)))))
+
+(defn- three-keyframes
+  [id [a b c]]
+  {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}
+   :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
+                        :keyframes [{:position 0.0 :params {:amount a} :interpolation :linear}
+                                    {:position 0.5 :params {:amount b} :interpolation :linear}
+                                    {:position 1.0 :params {:amount c} :interpolation :linear}]}})
+
+(deftest keyframe-timeline-selects-adds-and-deletes-test
+  (let [positions #(mapv :position (frames))]
+    (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
+    (is (shows-keyframe? 1 0 "0.20") "the first, before any click")
+    (testing "a click selects, and the show stays saved"
+      (click-timeline! MouseButton/PRIMARY 1.0)
+      (is (shows-keyframe? 3 100 "0.90"))
+      (events/flush!)
+      (is (= [0 false] [(fixtures/undo-depth) (dirty?)])))
+    (testing "the selected keyframe deleted: the new last"
+      (click-timeline! MouseButton/SECONDARY 1.0)
+      (is (shows-keyframe? 2 50 "0.50"))
+      (is (= [0.0 0.5] (positions))))
+    (testing "Undo brings it back, selected; Redo takes both away"
+      (events/dispatch! {:event/type :edit/undo})
+      (is (shows-keyframe? 3 100 "0.90"))
+      (is (= [0.0 0.5 1.0] (positions)))
+      (events/dispatch! {:event/type :edit/redo})
+      (is (shows-keyframe? 2 50 "0.50"))
+      (events/dispatch! {:event/type :edit/undo})
+      (is (shows-keyframe? 3 100 "0.90")))
+    (testing "a click on empty space adds a keyframe and selects it; its Undo selects the one before it was added"
+      (click-timeline! MouseButton/PRIMARY 0.75)
+      (is (ui/wait-for! #(= "Selected: Keyframe 3 @ 75%" (selection-text))))
+      (click-timeline! MouseButton/PRIMARY 1.0)
+      (is (shows-keyframe? 4 100 "0.90"))
+      (events/dispatch! {:event/type :edit/undo})
+      (is (ui/wait-for! #(= [0.0 0.5 1.0] (positions))))
+      (is (shows-keyframe? 3 100 "0.90")))
+    (testing "what is edited is what is shown"
+      (enter! (ui/robot) "0.7")
+      (is (ui/wait-for! #(= [0.2 0.5 0.7] (mapv (comp :amount :params) (frames))))))))
+
+(deftest a-dragged-keyframe-is-the-selected-one-test
+  (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
+  (click-timeline! MouseButton/PRIMARY 1.0)
+  (is (shows-keyframe? 3 100 "0.90"))
+  (fire-on-timeline! MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY 0.0)
+  (fire-on-timeline! MouseEvent/MOUSE_DRAGGED MouseButton/PRIMARY 0.75)
+  (fire-on-timeline! MouseEvent/MOUSE_RELEASED MouseButton/PRIMARY 0.75)
+  (is (shows-keyframe? 2 75 "0.20") "past the one at 50%, it is the second now")
+  (is (= [0.5 0.2 0.9] (mapv (comp :amount :params) (frames))))
+  (testing "Undo: the dragged one still, back at 0%, so what is typed next is its own"
+    (events/dispatch! {:event/type :edit/undo})
+    (is (shows-keyframe? 1 0 "0.20"))
+    (enter! (ui/robot) "0.7")
+    (is (ui/wait-for! #(= [0.7 0.5 0.9] (mapv (comp :amount :params) (frames)))))))
+
+(deftest each-effect-and-each-editor-keeps-its-own-selected-keyframe-test
+  (let [[a b c p] (repeatedly random-uuid)
+        show-effect! (fn [id] (events/dispatch! {:event/type :list/select-item :component-id [:effect-chain 0 0]
+                                                 :item-id id :mode :single}))
+        close! (fn [dialog]
+                 (events/dispatch! {:event/type :ui/close-dialog :dialog-id dialog})
+                 (ui/wait-for! #(nil? (ui/first-node kf-actions))))]
+    (events/write-state! #(-> %
+                              (tg/with-fx [0 0] {:active? false :items [(three-keyframes a [0.1 0.2 0.3]) (three-keyframes b [0.4 0.5 0.6])]})
+                              (tg/with-cue [0 0] {:items [{:id p :type :preset :preset-id :circle :enabled? true
+                                                           :effects [(three-keyframes c [0.7 0.8 0.9])]}]})
+                              (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
+    (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (ui/first-node kf-actions)))
+    (testing "two effects of one chain"
+      (click-timeline! MouseButton/PRIMARY 1.0)
+      (is (shows-keyframe? 3 100 "0.30"))
+      (show-effect! b)
+      (is (shows-keyframe? 1 0 "0.40"))
+      (click-timeline! MouseButton/PRIMARY 0.5)
+      (is (shows-keyframe? 2 50 "0.50"))
+      (show-effect! a)
+      (is (shows-keyframe? 3 100 "0.30")))
+    (testing "a cue's effect, in the Cue Chain Editor"
+      (close! :effect-chain-editor)
+      (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+      (ui/click! (ui/robot) "#list-editor-item-effects-0-0 .chain-item")
+      (is (shows-keyframe? 1 0 "0.70"))
+      (click-timeline! MouseButton/PRIMARY 0.5)
+      (is (shows-keyframe? 2 50 "0.80")))
+    (testing "closed and opened again, the first editor shows what it did"
+      (close! :cue-chain-editor)
+      (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+      (is (shows-keyframe? 3 100 "0.30")))))
 
 (defn- context-opts
   []
@@ -436,7 +553,7 @@
       (events/write-state! tg/with-fx [0 0] {:active? false
                                              :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
                                                       :keyframe-modulator {:enabled? true :driver :time :period 2.0 :time-unit :beats
-                                                                           :loop-mode :once :selected-keyframe 0
+                                                                           :loop-mode :once
                                                                            :keyframes [{:position 0.0 :params {:amount 0.0}}
                                                                                        {:position 1.0 :params {:amount 1.0}}]}}]})
     (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
@@ -789,7 +906,6 @@
                         :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
                                  :keyframe-modulator {:enabled? true :driver :point-index :period 2.0 :time-unit :beats
                                                       :loop-mode :loop :edge-behavior :clamp :normalize? true
-                                                      :selected-keyframe 0
                                                       :keyframes [{:position 0.0 :params {:amount 0.0}}
                                                                   {:position 1.0 :params {:amount 1.0}}]}}]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
@@ -806,7 +922,7 @@
                         :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
                                  :keyframe-modulator {:enabled? true :driver :point-index :period 2.0 :time-unit :beats
                                                       :loop-mode :loop :edge-behavior :clamp :normalize? true
-                                                      :repeats 1.0 :scroll 0.0 :selected-keyframe 0
+                                                      :repeats 1.0 :scroll 0.0
                                                       :keyframes [{:position 0.0 :params {:amount 0.0}}
                                                                   {:position 1.0 :params {:amount 1.0}}]}}]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})

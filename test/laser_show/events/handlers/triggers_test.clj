@@ -118,7 +118,7 @@
     (is (contains? (get-in playing [:playback :active-cues]) (tg/ck 0 0)))
     (is (bindings/bound? playing (input-events/trigger :keyboard :j :released)))
     (is (= [:grid/release-key cue] [(get-in release [:dispatch :event/type])
-                                     (get-in release [:dispatch :source-trigger])]))
+                                     (dissoc (get-in release [:dispatch :source-trigger]) :at :run)]))
     (is (not (contains? (get-in stopped [:playback :active-cues]) (tg/ck 0 0))))
     (is (no-trigger-holds? stopped))))
 
@@ -133,7 +133,7 @@
         a-up (keyboard-edge changed :a :released)
         b-up (keyboard-edge (:state a-up) :b :released)]
     (is (= {:event/type :effects/toggle-key :key (tg/fk 2 1) :fx/event false :source-trigger effect}
-           (dissoc (:dispatch a-up) :source-input)) "release the effect, not the new role")
+           (update (dissoc (:dispatch a-up) :source-input) :source-trigger dissoc :at)) "release the effect, not the new role")
     (is (= {:event/type :vibe/release :role :hit :input-time 1400 :source-trigger vibe}
            (dissoc (:dispatch b-up) :source-input)) "release the role even though it is no longer mapped")
     (is (no-trigger-holds? (:state b-up)))
@@ -446,7 +446,8 @@
 (defn- playing [s cell] (get-in s [:playback :active-cues (tg/k cell)]))
 (defn- effect-on? [s cell] (true? (:active? (tg/fx-at s cell))))
 (defn- held-role [s role] (get-in s [:vibe-runtime :held role :src]))
-(defn- activations [s] (get-in s [:trigger-runtime :activations]))
+(defn- activations [s] (update-vals (get-in s [:trigger-runtime :activations]) #(dissoc % :at :run)))
+(defn- expiry [s k] {:event/type :trigger/expire :key k :at (get-in s [:trigger-runtime :activations k :at])})
 
 (deftest midi-release-after-its-binding-is-cleared-ends-what-it-played-test
   (let [pressed (played (world {note-60 a1}) (midi-note 60 100))
@@ -845,6 +846,69 @@
             released (played s0 (midi-note 60 100) (midi-note 60 0))]
         (is (some? (playing released [0 0])))))))
 
+(deftest a-while-held-cell-held-too-long-switches-off-test
+  (let [pad-key {:source :gamepad :id [0 :a]}
+        h {:source :keyboard :id :h}]
+    (doseq [[what k press release] [["a key" h (keyboard :h :pressed) (keyboard :h :released)]
+                                    ["a MIDI note" note-60 (midi-note 60 100) (midi-note 60 0)]
+                                    ["an OSC button" push (osc-button "/1/push1" 1.0) (osc-button "/1/push1" 0.0)]
+                                    ["a gamepad button" pad-key (pad-button :a true) (pad-button :a false)]]]
+      (testing what
+        (let [pressed (played (world {k a1}) press)
+              ended (played pressed (expiry pressed k))
+              clicked (played ended {:event/type :grid/activate-key :key (tg/ck 0 0)})]
+          (is (some? (playing pressed [0 0])))
+          (is (nil? (playing ended [0 0])) "the limit switches A1 off")
+          (is (empty? (activations ended)))
+          (is (= (playing clicked [0 0]) (playing (played clicked release) [0 0])) "the later release does nothing")
+          (is (some? (playing (played ended press) [0 0])) "the next press plays")
+          (is (= ended (played ended (expiry pressed k))) "a second report of the same hold changes nothing"))))
+    (testing "a report of an earlier press leaves the new one"
+      (let [pressed (played (world {h a1}) (keyboard :h :pressed))]
+        (is (some? (playing (played pressed (update (expiry pressed h) :at dec)) [0 0])))))
+    (testing "a held show"
+      (let [id #uuid "00000000-0000-0000-0000-0000000000a5"
+            k (shows/play-key id)
+            pressed (played (assoc-in (world {push {:type :toggle-show :target k :behavior :momentary}})
+                                      [:chains :shows id] {:name "Encore" :editor-type :timeline :tracks [] :items []})
+                            (osc-button "/1/push1" 1.0))
+            ended (played pressed (expiry pressed push))]
+        (is (contains? (get-in pressed [:playback :active-cues]) k))
+        (is (not (contains? (get-in ended [:playback :active-cues]) k)))
+        (is (= "Encore was held for 60 s: switched off" (get-in ended [:ui :notice :text])))))
+    (testing "the release was lost, and a click stopped A1 and started it again: that run plays on"
+      (let [pressed (played (world {h a1}) (keyboard :h :pressed))
+            again (played pressed {:event/type :grid/trigger-cell :col 0 :row 0} {:event/type :grid/trigger-cell :col 0 :row 0})
+            ended (played again (expiry pressed h))]
+        (is (some? (playing again [0 0])))
+        (is (= (playing again [0 0]) (playing ended [0 0])))
+        (is (nil? (get-in ended [:ui :notice])) "nothing went off, so nothing is said")
+        (is (empty? (activations ended)) "the old hold is over")))))
+
+(deftest a-pulled-midi-input-lets-go-of-its-own-holds-test
+  (let [pad {:source :midi :device "Pad" :channel 0 :note 60}
+        apc {:source :midi :device "APC40" :channel 0 :note 61}
+        note (fn [{:keys [device note]} velocity] (assoc-in (midi-note note velocity) [:input-event :device] device))
+        held (played (assoc-in (world {pad a1 apc b1}) [:backend :input :midi :connected-devices] #{"Pad" "APC40"})
+                     (note pad 100) (note apc 100))
+        gone (played (assoc-in held [:config :midi :devices] #{"Pad" "APC40"})
+                     {:event/type :input/midi-plugged :gone ["Pad"] :connected-devices #{"APC40"} :pulled-devices #{"Pad"}
+                      :available-devices ["APC40"]})]
+    (is (every? #(some? (playing held %)) [[0 0] [1 0]]))
+    (is (nil? (playing gone [0 0])) "Pad's A1 stops")
+    (is (some? (playing gone [1 0])) "APC40's B1 is still held")
+    (is (= #{apc} (set (keys (activations gone)))))
+    (is (= {:connected-devices #{"APC40"} :pulled-devices #{"Pad"} :available-devices ["APC40"]}
+           (select-keys (get-in gone [:backend :input :midi]) [:connected-devices :pulled-devices :available-devices])))
+    (is (= #{"Pad" "APC40"} (get-in gone [:config :midi :devices])) "still saved, for the next start")
+    (is (= {:text "MIDI input Pad is gone: what it held was let go of" :level :warning}
+           (dissoc (get-in gone [:ui :notice]) :id)))
+    (testing "back again: connected, and nothing let go of"
+      (let [back (played gone {:event/type :input/midi-plugged :gone [] :connected-devices #{"Pad" "APC40"}
+                               :available-devices ["APC40" "Pad"]})]
+        (is (= #{"Pad" "APC40"} (get-in back [:backend :input :midi :connected-devices])))
+        (is (some? (playing back [1 0])))))))
+
 (defn- pad-event
   [type]
   {:event/type :grid/pointer :col 0 :row 0
@@ -862,6 +926,11 @@
     (is (some? (playing blurred [1 0])) "the key's hold isn't the pad's: the keyboard lets go of its own")
     (is (= #{{:source :keyboard :id :h}} (set (keys (activations blurred)))))
     (is (some? (playing later [0 0])) "the release, if it still comes, ends nothing")
+    (testing "held too long: A1 stops, and the release then ends nothing"
+      (let [ended (played pressed (expiry pressed {:source :pad :id [0 0]}))]
+        (is (nil? (playing ended [0 0])))
+        (is (some? (playing ended [1 0])))
+        (is (= ended (played ended (pad-event MouseEvent/MOUSE_RELEASED))))))
     (testing "MIDI gone: the pad still holds"
       (let [latest (random-uuid)
             gone (played (assoc-in pressed [:backend :input :midi :requests :connections] latest)

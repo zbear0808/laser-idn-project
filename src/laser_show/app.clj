@@ -41,6 +41,7 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.input.gamepad :as gamepad]
+            [laser-show.input.midi :as midi]
             [laser-show.input.router :as router]
             [laser-show.dev-config :as dev-config])
   (:import [java.io PrintWriter StringWriter]
@@ -206,6 +207,30 @@
     (cond-> state
       offer (assoc-in [:ui :dialogs :recovery-offer] (assoc offer :open? true)))))
 
+(def first-midi-list-ms
+  "How long start! waits for the first MIDI listing (macOS) before it goes on
+   without it."
+  2000)
+
+(defn- list-midi-first!
+  []
+  (let [listed (promise)]
+    (if (= :macos (:os (app-dirs/platform)))
+      (async/submit! (fn [_]) {:task :first-midi-list
+                               :on :fx
+                               :work midi/list-device-names
+                               :done (fn [_] (deliver listed true) nil)
+                               :failed (fn [_] (deliver listed true) nil)
+                               :level :warn
+                               :message "The first listing of the MIDI inputs failed"})
+      (deliver listed true))
+    listed))
+
+(defn- await-midi-list!
+  [listed]
+  (when-not (deref listed first-midi-list-ms false)
+    (log/warn "The MIDI inputs weren't listed within" first-midi-list-ms "ms; starting without waiting for them")))
+
 (defn- after-rig-loaded!
   [{:keys [notice recovered?]}]
   (when notice
@@ -214,9 +239,9 @@
     (events/dispatch! {:event/type :rig/retry-write})))
 
 (defn start!
-  "Starts the app: this machine's rig, the show last opened (else the default)
-   and its recovery copy's offer, add-ons before the output runtime, the UI with
-   the laser-safety notice open, a scan and :input/sync. Ends test mode first."
+  "Starts the app, ending test mode: this machine's rig, the show last opened (else the default) and its
+   recovery copy's offer, add-ons before the output runtime, the UI with the laser-safety notice, a scan and
+   :input/sync. macOS tells Java of a MIDI change on the first listing's run loop: the FX thread lists first."
   []
   (reset! *test-mode false)
   (dark-latch/release! (dark-latch/generation))
@@ -227,7 +252,8 @@
     (Platform/setImplicitExit false)
     (log/info "Dev mode: Window close will not exit JVM"))
 
-  (let [rig (load-rig (starter-state) (persistent/default-rig-file))
+  (let [midi-listed (list-midi-first!)
+        rig (load-rig (starter-state) (persistent/default-rig-file))
         settings (load-settings (:state rig) (settings-file/default-path))
         {:keys [reopened? notice] show :state} (startup-show (:state settings) (recent-file/default-path))
         rig (assoc rig
@@ -254,7 +280,8 @@
 
     (dispatch-drivers-loaded! loaded-addons)
     (dispatch-registries-published!)
-    (events/dispatch! {:event/type :help/laser-safety}))
+    (events/dispatch! {:event/type :help/laser-safety})
+    (await-midi-list! midi-listed))
 
   (show-clock/start!)
 

@@ -760,4 +760,4 @@
                                   :groups groups :disabled disabled :excluded excluded)
                 g (:groups-of (rigs/routing-on s))]
             (doseq [p (conj (keys (:projectors s)) :unknown)]
-              (is (= (rig/refs-for s p) (get g p))))))))))
+              (is (= (rig/refs-for s p) (get g p)) (str "ROUTING_FUZZ_SEED=" seed " " p)))))))))

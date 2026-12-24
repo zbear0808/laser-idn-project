@@ -27,6 +27,7 @@
   [effect]
   (-> (domains/build-initial-state)
       (tg/with-fx [0 0] {:active? true :items [(assoc effect :id fx-id :enabled? true)]})
+      (assoc-in [:ui :dialogs :effect-chain-editor :selected-keyframes] {fx-id 1})
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
       (history/mark-clean)))
 
@@ -41,7 +42,7 @@
   (let [effect (stored-effect state)]
     (param-editor/effect-parameter-editor {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
                                            :effect effect :effect-def (effects/get-effect (:effect-id effect))
-                                           :dialog-data {} :size :full})))
+                                           :dialog-data (get-in state [:ui :dialogs :effect-chain-editor]) :size :full})))
 
 (def ^:private expanded
   #{effect-param-ui/custom-param-renderer renderers/scale-visual-editor renderers/rotate-visual-editor
@@ -85,7 +86,7 @@
     (run-event state (:dispatch dragged))))
 
 (def ^:private keyframed
-  {:enabled? true :period 4.0 :time-unit :beats :loop-mode :loop :selected-keyframe 1
+  {:enabled? true :period 4.0 :time-unit :beats :loop-mode :loop
    :keyframes [{:position 0.0 :interpolation :linear :params {:x-scale 1.0 :y-scale 1.0}}
                {:position 1.0 :interpolation :linear :params {:x-scale 2.0 :y-scale 0.5}}]})
 

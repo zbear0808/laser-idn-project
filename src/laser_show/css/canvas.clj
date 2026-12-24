@@ -117,7 +117,6 @@
   (def ve-handle-drag (web (:canvas-handle-drag c)))
   (def ve-handle-drag-glow (web-a (:canvas-handle-drag c) 0.3))
   (def kf-bg (web (:bg-primary c)))
-  (def kf-playhead (web (:keyframe-playhead c)))
   (def kf-selected (web (:keyframe-selected c)))
   (def kf-marker (web (:keyframe-marker c)))
   (def kf-bar (web (:keyframe-bar c)))

@@ -246,7 +246,7 @@
      :disable (not enabled?))))
 
 (defn- timeline-row
-  [{:keys [keyframes selected-idx current-phase
+  [{:keys [keyframes selected-idx
            on-select on-add on-move on-delete dims]}]
   {:fx/type :v-box
    :style-class "keyframe-panel-timeline"
@@ -258,7 +258,6 @@
                :height (second (:keyframe-timeline dims))
                :keyframes keyframes
                :selected-idx selected-idx
-               :current-phase current-phase
                :on-select on-select
                :on-add on-add
                :on-move on-move
@@ -317,15 +316,14 @@
      :disable (not enabled?))))
 
 (defn keyframe-modulator-panel
-  "The keyframe panel of :keyframe-modulator (nil before it is made); its events name
-   the effect by :effect-keys, so they find it where it is when handled. :size :compact
-   drops the header, wraps the rows."
-  [{:keys [effect-def keyframe-modulator effect-keys param-key current-phase size]}]
+  "The keyframe panel of :keyframe-modulator (nil before it is made); Value and Interp
+   edit keyframe :selected-idx. Its events name the effect by :effect-keys, so they find
+   it where it is when handled. :size :compact drops the header, wraps the rows."
+  [{:keys [effect-def keyframe-modulator selected-idx effect-keys param-key size]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)
         spatial? (spatial-driver? driver)
         enabled? (:enabled? keyframe-modulator false)
-        selected-idx (:selected-keyframe keyframe-modulator 0)
         keyframes (:keyframes keyframe-modulator [])
         
         period (:period keyframe-modulator)
@@ -399,7 +397,6 @@
                                  :dims dims
                                  :keyframes keyframes
                                  :selected-idx selected-idx
-                                 :current-phase (when-not spatial? current-phase)
                                  :enabled? enabled?
                                  :on-select (assoc base-event
                                                    :event/type :keyframe/select)

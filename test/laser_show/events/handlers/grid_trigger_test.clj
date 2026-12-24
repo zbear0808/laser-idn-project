@@ -306,7 +306,7 @@
 
 (def ^:private up (mouse MouseEvent/MOUSE_RELEASED))
 
-(defn- activations [state] (get-in state [:trigger-runtime :activations]))
+(defn- activations [state] (update-vals (get-in state [:trigger-runtime :activations]) #(dissoc % :at :run)))
 
 (def ^:private pad-hold {{:source :pad :id A} {:type :trigger-cue :target K :behavior :momentary}})
 

@@ -20,6 +20,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
 | P2 | [H17 · LTC from a real source](#h17--ltc-from-a-real-source-p2) | A USB audio interface, an LTC generator (ShowKontrol, Reaper, a timecode WAV), a projector; macOS for the permission step | ☐ |
 | P2 | [H18 · MIDI Clock and MMC from a DAW](#h18--midi-clock-and-mmc-from-a-daw-p2) | Ableton Live or Logic sending MIDI Clock and MMC, on macOS and Windows | ☐ |
+| P2 | [H31 · A MIDI cable pulled mid-press](#h31--a-midi-cable-pulled-mid-press-p2) | A USB MIDI pad controller, better two, on macOS and Windows | ☐ |
 | P2 | [H30 · Performance recording on a controller and lasers](#h30--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
@@ -48,6 +49,7 @@ H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the sa
    - Quit the app, and separately kill the JVM, while streaming: the projector goes dark within 1 s (Hello §7.2).
    - Two shapes in one frame: the jump between them stays dark, with no line along it. Each jump gets 2 blank points (`concatenate-frames` in `animation/frames.clj`).
    - Record the DAC model and firmware here.
+   - **Scan** (`plans/2026-12-22-improvement-review/as-built-w2-discovery.md`): with the DAC on Ethernet and the laptop also on Wi-Fi, Scan lists each DAC once, with all its outputs, in about 3 s. A DAC of several outputs doesn't come back as one "default output" card (its service map arrived).
 2. **Hidden window** (no DAC needed; `plans/2026-11-16-output-runtime/05-phase5-frame-timing.md@17e72eab` §8, "Hidden-window check, before a show"): stream for a minute with the app hidden and watch each projector's fps on its status line. On Windows, minimize the app, then cover it with a full-screen app; on macOS, put a full-screen app in front. The fps stays as it was with the app in front. Every pacing number so far is from macOS with the app in front, and two things may lower it:
    - on Windows, `LockSupport/parkNanos` rounds to whole milliseconds and depends on the process's timer resolution. JavaFX raises that to 1 ms, but Windows 11 may not honour it for a hidden window;
    - on macOS, App Nap throttles the timers of background apps.
@@ -198,6 +200,21 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 7. **A show the CDJs drive** (H9's setup): arm a track on a show that follows a deck and press Record before the deck plays. The Perform tab reads ● REC while it waits, the pass starts with the deck, its presses land on the deck's beats, and Punch doesn't apply.
 
 **If not:** `views/components/visual_editors/timeline/recording.clj` (the overlay, the ●), `timeline/recording.clj` (stamps, passes, Capture), `events/handlers/recording.clj`, `timeline/replay.clj` and `cue-render` in `services/frame_service.clj` (replay), `animation/show_time.clj` (the recording and replay steps).
+
+## H31 · A MIDI cable pulled mid-press (P2)
+
+**Why:** while a MIDI input is connected, the device worker lists the inputs every 3 s and lets go of what a missing one held (`plans/2026-12-22-improvement-review/as-built-w2-inputs.md`, 1.17). The tests pull a fake input. On macOS a probe removed a virtual CoreMIDI source from the real start path and put it back: noticed after 4 s, connected again after 3 s, because the first listing is on the FX thread. Still *unverified*: a real USB cable on macOS, anything on Windows (whether Java's list, `MidiSystem`, drops a pulled input there while the app runs), and whether listing every 3 s disturbs MIDI that is playing.
+
+On macOS and on Windows, with a controller connected in **Settings → MIDI Configuration** and one of its pads learned to a cue as **While held (momentary)**:
+
+1. Hold the pad, and pull the USB cable while holding it. Within about 6 s the cue switches off, the status bar says "MIDI input … is gone", and its row says "Unplugged: connects when it is back".
+2. Plug it in again. Within about 6 s it is connected, and the pad plays the cue.
+3. With a second controller holding another While-held cue during step 1: that cue stays on.
+4. Hold a pad for over 60 s with the cable in: the cue switches off at 60 s and the status bar says so, letting go does nothing, and the next press plays it.
+5. Play fast notes and send MIDI Clock for a minute: no note is late or lost, and the BPM is steady.
+6. Known limits, to note rather than fix: pull and replug within 3 s, and see whether the pad still plays; with two controllers of the same name, pull the connected one (its name stays listed, so nothing is let go of before 60 s).
+
+**If not:** in step 1, a cue that goes off only at 60 s means the OS or Java keeps the pulled input listed: the 60 s limit is then the only guard on that OS. Note which, and look at `check-plugs!` in `input/devices.clj`. In step 5, raise `plug-check-ms` there.
 
 ## H14 · ILDA test patterns on a projector (P2)
 

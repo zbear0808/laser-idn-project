@@ -47,7 +47,7 @@
                     (assoc-in (:items-path config) (:items event)))})
       
       :chain/set-ui-mode
-      {:state (params/handle-set-ui-mode state config (params/ui-mode-key event) (:mode event))}
+      {:state (params/handle-set-ui-mode state config (chain-paths/ui-key event) (:mode event))}
       
       :chain/add-curve-point
       {:state (params/handle-add-curve-point state config event)}

@@ -1,9 +1,12 @@
 (ns laser-show.routing.rig-check
-  "Check rig: what to look at before a show, one row per laser and problem,
-   with a fix on each. Pure: problems reads the
+  "Check rig: what to look at before a show, one row per laser and problem
+   (one per output that lasers share), with a fix on each. Pure: problems reads the
    projectors, the rig order, the test pattern, which lasers were looked at
    this session and whether Stream is on."
-  (:require [laser-show.animation.safety :as safety]
+  (:require [clojure.string :as str]
+            [laser-show.animation.safety :as safety]
+            [laser-show.common.util :as u]
+            [laser-show.idn.stream :as stream]
             [laser-show.routing.rig :as rig]))
 
 (set! *warn-on-reflection* true)
@@ -11,7 +14,8 @@
 
 (def kinds
   "The kinds of row, in the order a laser's rows come."
-  [:audience-in-all :zone-unreadable :zone-never-set :audience-whole-range :test-pattern
+  [:audience-in-all :zone-unreadable :zone-never-set :audience-whole-range :shared-output
+   :shared-default-output :test-pattern
    :audience-not-looked-at :audience-split :graphics-split])
 
 (defn- reveal [id]
@@ -85,10 +89,76 @@
              :actions [{:label "Put it in"
                         :event {:event/type :projectors/toggle-zone-group :projector-id id :zone-group-id :graphics}}]}))))
 
+(defn- address-text [host port]
+  (cond
+    (= stream/IDN_PORT port) host
+    (and (str/includes? host ":") (not (str/starts-with? host "["))) (str "[" host "]:" port)
+    :else (str host ":" port)))
+
+(defn- idn-output
+  [id {:keys [host port service-id] :as p}]
+  (when (and (rig/enabled? p) (rig/idn? p) (rig/idn-host? host))
+    (let [host (str/trim host)
+          port (or port stream/IDN_PORT)]
+      {:id id
+       :laser (rig/display-name p id)
+       :unit [(str/lower-case host) port]
+       :address (address-text host port)
+       :service (rig/output-number service-id)})))
+
+(defn- shared-row
+  [kind text outputs]
+  {:kind kind :level :warning
+   :text (str text ": each one's safety zone limits only its own picture.")
+   :actions (mapv (fn [{:keys [id laser]}]
+                    {:label (str "Turn " laser " off")
+                     :event {:event/type :projectors/set-enabled :projector-id id :enabled? false}})
+                  outputs)})
+
+(defn- lasers-text [outputs]
+  (u/and-list (map :laser outputs)))
+
+(defn- shared-output-row
+  [[{:keys [address service]} :as outputs]]
+  (shared-row :shared-output
+              (str (lasers-text outputs) (if (= 2 (count outputs)) " both drive " " all drive ")
+                   address (if (= 0 service) "'s default output" (str " output " service)))
+              outputs))
+
+(defn- shared-default-row
+  [defaults numbered]
+  (shared-row :shared-default-output
+              (str (lasers-text defaults) (if (= 1 (count defaults)) " drives " " drive ")
+                   (:address (first defaults)) "'s default output, which may be the one "
+                   (lasers-text numbered) (if (= 1 (count numbered)) " drives" " drive"))
+              (into defaults numbered)))
+
+(defn- told-apart
+  [outputs order]
+  (let [named (frequencies (map :laser outputs))
+        place (zipmap order (iterate inc 1))]
+    (map (fn [{:keys [id laser] :as output}]
+           (cond-> output
+             (< 1 (long (named laser))) (assoc :laser (str laser " (no. " (place id) " from the left)"))))
+         outputs)))
+
+(defn- shared-output-rows
+  [order projectors]
+  (let [outputs (told-apart (keep #(idn-output % (get projectors %)) order) order)
+        row-of (fn [row [{:keys [id]}]] [id row])]
+    (concat
+     (for [[_ shared] (group-by (juxt :unit :service) outputs)
+           :when (< 1 (count shared))]
+       (row-of (shared-output-row shared) shared))
+     (for [[_ of-unit] (group-by :unit outputs)
+           :let [{defaults true numbered false} (group-by #(= 0 (:service %)) of-unit)]
+           :when (and defaults numbered)]
+       (row-of (shared-default-row defaults numbered) defaults)))))
+
 (defn problems
-  "The rig's rows, warnings first, then in rig order, each {:id [:rig kind
-   projector-id] :kind :level (:warning or :info) :projector-id :text :go
-   :actions [{:label :event}]}. state: :projectors, :rig and the session keys."
+  "The rig's rows, warnings first, then in rig order (a shared output's on its first
+   laser), each {:id [:rig kind projector-id] :kind :level (:warning or :info) :projector-id
+   :text :go :actions [{:label :event}]}. state: :projectors, :rig and the session keys."
   [state]
   (let [projectors (:projectors state)
         order (rig/effective-order (get-in state [:rig :order]) projectors)
@@ -97,10 +167,9 @@
         session {:running? (boolean (get-in state [:backend :streaming :running?]))
                  :calibrating (get-in state [:projector-ui :calibrating-projector-id])
                  :looked-at (set (get-in state [:rig-ui :looked-at]))}]
-    (->> order
-         (mapcat (fn [id]
-                   (map #(assoc % :id [:rig (:kind %) id] :projector-id id :go (reveal id))
-                        (laser-rows session id (get projectors id)))))
+    (->> (concat (for [id order, row (laser-rows session id (get projectors id))] [id row])
+                 (shared-output-rows order projectors))
+         (map (fn [[id row]] (assoc row :id [:rig (:kind row) id] :projector-id id :go (reveal id))))
          (sort-by (fn [{:keys [level projector-id kind]}]
                     [(if (= :warning level) 0 1) (place projector-id) (kind-place kind)]))
          vec)))

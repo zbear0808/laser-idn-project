@@ -1,7 +1,9 @@
 (ns laser-show.input.status
   "MIDI's and OSC's status in app state as plain data ([:backend :input
    :midi], [:backend :input :osc]); pure, so views and subs read it without
-   the device code. Also the one reader of the saved LTC line.")
+   the device code. Also the one reader of the saved LTC line and of Link's
+   latency."
+  (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (defn midi-path
   "Where MIDI's status is in app state, or one of its keys."
@@ -44,6 +46,18 @@
 (def timecode-freewheel-range
   "[:config :timecode :freewheel-ms]: its range and default, in ms."
   {:lo 500 :hi 5000 :default 500})
+
+(def link-latency-range
+  "[:config :link :latency-ms]: its range and default, in ms (+ runs the
+   aligned beats ahead of Link)."
+  {:lo -500 :hi 500 :default 0})
+
+(defn link-latency
+  "Link's latency in whole ms from x, saved or typed: clamped to
+   link-latency-range, its default when x isn't a finite number."
+  [x]
+  (let [{:keys [lo hi default]} link-latency-range]
+    (int (cue-timing/finite-in x lo hi default))))
 
 (defn input-choice?
   "Is x a saved choice of one input, a name, or nil for any?"
