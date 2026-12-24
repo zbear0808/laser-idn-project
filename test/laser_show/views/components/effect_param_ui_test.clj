@@ -217,8 +217,8 @@
     (testing "the Outside chip sets only :mode, and shows it chosen"
       (let [after (run-event s (:on-action (clip-chip s "clip-mode-outside")))]
         (is (= {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0 :mode :outside} (:params (stored-effect after))))
-        (is (= ["chip-selected"] (:style-class (clip-chip after "clip-mode-outside"))))
-        (is (= ["chip"] (:style-class (clip-chip after "clip-mode-inside")))))))
+        (is (= ["button" "quiet" "compact" "on"] (:style-class (clip-chip after "clip-mode-outside"))))
+        (is (= ["button" "quiet" "compact"] (:style-class (clip-chip after "clip-mode-inside")))))))
   (testing "a bound past its range shows where the effect plays it, at its end"
     (is (= [{:id :min :x -2.0 :y -1.0} {:id :max :x 2.0 :y 1.0}]
            (mapv #(select-keys % [:id :x :y])

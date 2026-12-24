@@ -91,7 +91,7 @@
     (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :h}]
                          {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow})
     (ui/assert-text! "#trigger-clear-all" "Clear All Controls")
-    (ui/assert-text! "#trigger-mapped-list .button-danger" "Remove")
+    (ui/assert-text! "#trigger-mapped-list .danger" "Remove")
     (is (not-any? #(re-find #"(?i)\btriggers?\b|\binputs?\b" %) (remove #{"A press does what the cue's trigger mode says."} (editor-texts)))
         "every text names a control, the cue's trigger mode aside")))
 
@@ -137,7 +137,7 @@
       (events/write-state! update-in [:config :input :trigger-map] assoc
                            {:source :osc :id :r} {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow}
                            {:source :keyboard :id :e} {:type :trigger-cue :target (tg/ck 0 0) :behavior :follow})
-      (ui/wait-for! #(= 3 (count (ui/query-all "#trigger-mapped-list .button-danger"))))
+      (ui/wait-for! #(= 3 (count (ui/query-all "#trigger-mapped-list .danger"))))
       (ui/assert-count! "#trigger-mapped-list .label-secondary" 1)
       (is (wait-fits?) (str "with three bindings: " (height-wanted-and-had)))
       (ui/on-fx-thread #(.setStyle dialog "-fx-font-size: 16px"))
@@ -176,7 +176,7 @@
                       (get-in (state/get-raw-state)
                               [:config :input :trigger-map
                                {:source :keyboard :id :space} :behavior])))
-    (let [remove-button (first (ui/query-all "#trigger-mapped-list .button-danger"))]
+    (let [remove-button (first (ui/query-all "#trigger-mapped-list .danger"))]
       (ui/click-node! robot remove-button))
     (ui/wait-for! #(nil? (get-in (state/get-raw-state)
                                  [:config :input :trigger-map

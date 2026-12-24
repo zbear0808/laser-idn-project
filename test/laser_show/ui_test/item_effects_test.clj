@@ -116,7 +116,7 @@
 
 (deftest several-selected-effects-show-no-editor-test
   (let [{:keys [a b]} (open-on-circle!)
-        placeholder? #(boolean (some #{"Select an effect from the chain"} (ui/texts ".dialog-placeholder-text")))
+        placeholder? #(boolean (some #{"Select an effect from the chain"} (ui/texts ".hint")))
         select! (fn [id mode] (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id id :mode mode}))]
     (is (not (placeholder?)))
     (select! b :ctrl)

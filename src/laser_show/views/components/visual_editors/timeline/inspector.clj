@@ -27,8 +27,8 @@
 (defn- apply-op! [show-id op]
   (events/dispatch! (op-event show-id op)))
 
-(defn- title [text] {:fx/type :label :id "timeline-inspector-title" :text text :style-class "tl-inspector-title"})
-(defn- field-label [text] {:fx/type :label :text text :style-class "tl-field-label"})
+(defn- title [text] {:fx/type :label :id "timeline-inspector-title" :text text :style-class "section-title"})
+(defn- field-label [text] {:fx/type :label :text text :style-class "field-label"})
 
 (def ^:private field-classes
   ["text-input" "text-field"])
@@ -195,7 +195,7 @@
    {:fx/type :label :text (str (count clip-ids) " clips selected") :style-class "tl-inspector-name"}
    {:fx/type :button
     :text "Delete"
-    :style-class "button-secondary"
+    :style-class ["button"]
     :on-action {:event/type :timeline/delete-selection :show-id show-id}}])
 
 (defn- track-section [{:keys [show-id explain]} track]
@@ -222,7 +222,7 @@
               :hgap 6 :vgap 6
               :children (mapv (fn [hex]
                                 {:fx/type :button
-                                 :style-class (cond-> ["tl-swatch"] (= hex (:color track)) (conj "tl-swatch-selected"))
+                                 :style-class (cond-> ["button" "tl-swatch"] (= hex (:color track)) (conj "tl-swatch-selected"))
                                  :style (str "-fx-background-color: " hex ";")
                                  :on-action (op-event show-id {:op :set-track-color :track-id (:id track) :color hex})})
                               model/track-palette)}]))))
@@ -235,7 +235,7 @@
         mismatch? (and incoming (not (== (double incoming) (double fps))))]
     {:fx/type :label
      :id "timeline-mtc-rate-warning"
-     :style-class "tl-warning"
+     :style-class "label-warning"
      :wrap-text true
      :visible (boolean mismatch?)
      :managed (boolean mismatch?)
@@ -262,7 +262,7 @@
   (let [problem (fx/sub-ctx context show-subs/show-cdj-problem show-id)]
     {:fx/type :label
      :id "timeline-cdj-problem"
-     :style-class "tl-warning"
+     :style-class "label-warning"
      :wrap-text true
      :visible (some? problem)
      :managed (some? problem)
@@ -283,12 +283,12 @@
                  :text (str "Beat 0 at " (show-sync/anchor-text anchor-ms))}
                 {:fx/type :label
                  :id "timeline-alignment-track"
-                 :style-class (if track "shows-track" "tl-field-label")
+                 :style-class (if track "shows-track" "field-label")
                  :wrap-text true
                  :text (if track (show-sync/track-text track) "No track")}
                 {:fx/type :label
                  :id "timeline-alignment-hint"
-                 :style-class "tl-field-label"
+                 :style-class "field-label"
                  :wrap-text true
                  :visible (nil? track)
                  :managed (nil? track)
@@ -296,7 +296,7 @@
                 (show-sync/nudge-buttons {:id-prefix "timeline-nudge" :show-id show-id :bpm bpm})
                 {:fx/type :label
                  :id "timeline-nudge-beat-hint"
-                 :style-class "tl-field-label"
+                 :style-class "field-label"
                  :wrap-text true
                  :visible (nil? bpm)
                  :managed (nil? bpm)
@@ -318,7 +318,7 @@
                      (shows/title (fx/sub-val context get-in [:chains :shows w])))]
     {:fx/type :label
      :id "timeline-tc-problem"
-     :style-class "tl-warning"
+     :style-class "label-warning"
      :wrap-text true
      :visible (some? problem)
      :managed (some? problem)
@@ -352,7 +352,7 @@
                             :id "timeline-length-auto"
                             :text "Auto"
                             :disable (nil? explicit)
-                            :style-class ["button" "tl-icon-button"]
+                            :style-class ["button" "quiet"]
                             :tooltip {:fx/type :tooltip :text "End at the last clip"}
                             :on-action (op-event show-id {:op :set-length :beats nil})})
                  (cell 1 0 (field-label "Tempo"))
@@ -363,7 +363,7 @@
                               :style-class "tl-field-value"}))
                  (cell 1 2 {:fx/type :button
                             :text (if locked "Follow" "Lock")
-                            :style-class ["button" "tl-icon-button"]
+                            :style-class ["button" "quiet"]
                             :on-action (op-event show-id {:op :set-tempo :bpm (when-not locked global-bpm)})})
                  (cell 2 0 (field-label "Starts at"))
                  (cell 2 1 {:fx/type commit-field/commit-field
@@ -403,7 +403,7 @@
       :text (str "Without a loop the timeline stops at its end. Lock the tempo for pre-recorded shows "
                  "so beats map to fixed times. Click or drag the ruler to move the cursor; Space plays from it.")
       :wrap-text true
-      :style-class "tl-field-label"}]))
+      :style-class "field-label"}]))
 
 (defn inspector
   "Props: :show-id :cue (the show) :tracks :explain (how the show's levels
@@ -411,12 +411,12 @@
   [{:keys [target] :as props}]
   {:fx/type :scroll-pane
    :id "timeline-inspector"
+   :style-class ["scroll-pane" "scroll-pane-panel"]
    :fit-to-width true
    :hbar-policy :never
-   :style "-fx-background: #161616; -fx-background-color: #161616;"
    :min-width 300 :pref-width 300 :max-width 300
    :content {:fx/type :v-box
-             :style-class "tl-inspector"
+             :style-class ["tl-inspector"]
              :children (case (:kind target)
                          :clip (into (clip-section props (:entity target))
                                      (clip-params-section (:show-id props) (:entity target)))

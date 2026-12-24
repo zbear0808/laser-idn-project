@@ -76,33 +76,27 @@
                                       [(when (:titles? dims)
                                          {:fx/type :label
                                           :text "Edit Mode:"
-                                          :style-class ["label-hint"]
-                                          :style "-fx-font-size: 10; -fx-font-style: normal;"})
+                                          :style-class ["hint"]})
                                        (let [disable-visual? (and has-modulators? (not single-param-visual-editor?))]
                                          (cond-> {:fx/type :button
                                                   :text "Visual"
                                                   :graphic {:fx/type fa/icon :name :eye :size 9}
                                                   :disable disable-visual?
-                                                  :style-class [(cond
-                                                                  disable-visual? "chip"
-                                                                  (= actual-mode :visual) "chip-selected"
-                                                                  :else "chip")]
-                                                  :style (str "-fx-font-size: 9; -fx-padding: 3 10;"
-                                                              (when disable-visual? " -fx-cursor: not-allowed;"))}
+                                                  :style-class (cond-> ["button" "quiet" "compact"]
+                                                                 (and (= actual-mode :visual) (not disable-visual?)) (conj "on"))}
                                            (and (not disable-visual?) on-mode-change-event)
                                            (assoc :on-action (assoc on-mode-change-event :mode :visual))))
                                        (cond-> {:fx/type :button
                                                 :text "Numeric"
                                                 :graphic {:fx/type fa/icon :name :sliders :size 9}
-                                                :style-class [(if (= actual-mode :numeric) "chip-selected" "chip")]
-                                                :style "-fx-font-size: 9; -fx-padding: 3 10;"}
+                                                :style-class (cond-> ["button" "quiet" "compact"]
+                                                               (= actual-mode :numeric) (conj "on"))}
                                          on-mode-change-event
                                          (assoc :on-action (assoc on-mode-change-event :mode :numeric)))
                                        (when (and has-modulators? (not single-param-visual-editor?))
                                          {:fx/type :label
                                           :text "(modulators active)"
-                                          :style-class ["label-hint"]
-                                          :style "-fx-font-size: 9;"})])}
+                                          :style-class ["hint"]})])}
 
                   (if (= actual-mode :visual)
                     (case renderer-type

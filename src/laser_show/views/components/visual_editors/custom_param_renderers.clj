@@ -154,7 +154,7 @@
                    :style-class ["text-monospace"]}]]
     (editor-box
      dims (:translate-box-class dims)
-     (into [(hint-line dims hint "label-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -219,12 +219,12 @@
         reset-button (when reset-event
                        {:fx/type :button
                         :text (if (:short-labels? dims) "Reset" "Reset to Defaults")
-                        :style-class ["visual-editor-reset-btn"]
+                        :style-class ["button" "compact"]
                         :on-action reset-event})]
 
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint-text "visual-editor-hint")]
+     (into [(hint-line dims hint-text "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint-text
@@ -275,14 +275,14 @@
                {:fx/type :button
                 :id (str "clip-mode-" (name k))
                 :text text
-                :style-class [(if (= k mode) "chip-selected" "chip")]
+                :style-class (cond-> ["button" "quiet" "compact"] (= k mode) (conj "on"))
                 :on-action (assoc on-change-event :param-key :mode :value k)})
         chips (if (:short-labels? dims)
                 [(chip :inside "Inside") (chip :outside "Outside")]
                 [(chip :inside "Keep inside") (chip :outside "Keep outside")])]
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -339,7 +339,7 @@
     (assoc
      (editor-box
       dims (:box-class dims)
-      [(hint-line dims hint "visual-editor-hint")
+      [(hint-line dims hint "hint")
        (with-hint dims hint
          {:fx/type spatial-canvas/spatial-canvas
           :fx/key fx-key
@@ -358,7 +358,7 @@
                    {:fx/type :button
                     :id "grid-warp-reset"
                     :text "Reset"
-                    :style-class ["visual-editor-reset-btn"]
+                    :style-class ["button" "compact"]
                     :on-action reset-event}]}])
      :id "grid-warp-editor")))
 
@@ -393,7 +393,7 @@
        [header
         params
         (when-not modulated?
-          (hint-line dims hint "visual-editor-hint"))
+          (hint-line dims hint "hint"))
         canvas
         (readout-row dims [readout])]))))
 
@@ -436,7 +436,7 @@
 
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -470,7 +470,7 @@
         hint "Drag a handle to warp • Right-click a handle to put it back"]
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -530,7 +530,7 @@
          :on-add-point add-event
          :on-update-point update-event
          :on-remove-point remove-event})
-      (hint-line dims hint "visual-editor-hint")])))
+      (hint-line dims hint "hint")])))
 
 (defn rgb-curves-visual-editor
   "RGB curves' editor with R/G/B tabs; :dialog-data holds the effect's active channel
@@ -583,7 +583,7 @@
      [header
       params
       (when-not modulated?
-        (hint-line dims hint "visual-editor-hint"))
+        (hint-line dims hint "hint"))
       (with-hint dims hint
         {:fx/type hue-canvas/hue-canvas
          :fx/key fx-key
@@ -613,7 +613,7 @@
      dims (:box-class dims)
      [header
       (when-not modulated?
-        (hint-line dims hint "visual-editor-hint"))
+        (hint-line dims hint "hint"))
       (with-hint dims hint
         {:fx/type hue-shift-canvas/hue-shift-canvas
          :fx/key fx-key
@@ -677,6 +677,6 @@
                                                      :style-class ["text-monospace" "text-small"]}]}])}]
     (editor-box
      dims (:box-class dims)
-     [(hint-line dims hint "visual-editor-hint")
+     [(hint-line dims hint "hint")
       swatch-row
       (when-not (:readouts-beside? dims) picker)])))

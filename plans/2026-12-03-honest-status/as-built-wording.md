@@ -1,6 +1,6 @@
 # Status you can trust: as built, P0 (the words first)
 
-Branch `first-light/all`, worktree `../laser-idn-worktrees/first-light-all`, base master `a59fc769`. Not merged: the integrator lands it (`plans/2026-12-13-alpha-readiness-review/brief-wave2.md`). First-light Q1 ★ asked for this phase.
+Branch `first-light/all`, worktree `../laser-idn-worktrees/first-light-all`, base master `a59fc769`. Not merged: the integrator lands it (`plans/2026-12-13-alpha-readiness-review/brief-wave2.md@3feab830`). First-light Q1 ★ asked for this phase.
 
 ## Commits
 

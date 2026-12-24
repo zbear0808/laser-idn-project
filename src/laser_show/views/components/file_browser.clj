@@ -101,7 +101,7 @@
              :children [{:fx/type :label
                          :min-width 12
                          :text (glyph row)
-                         :style (str "-fx-text-fill: " (css/text-muted) ";")}
+                         :style-class ["label" "text-muted"]}
                         {:fx/type :label
                          :style-class ["browser-name"]
                          :text name
@@ -130,6 +130,7 @@
   {:fx/type :button
    :id id
    :graphic {:fx/type fa/icon :name icon :size 11}
+   :style-class ["button" "quiet"]
    :focus-traversable false
    :tooltip {:fx/type :tooltip :text tooltip}
    :on-action event})
@@ -138,7 +139,7 @@
   {:fx/type :label
    :text text
    :padding {:left 6 :top 8 :bottom 2}
-   :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 10; -fx-font-weight: bold;")})
+   :style-class ["label" "section-title"]})
 
 (defn- rows-of [rows]
   (mapv (fn [row] {:fx/type row-view :fx/key [(:path row) (:cell row) (:name row) (:depth row)] :row row}) rows))
@@ -179,7 +180,7 @@
                              :text "Browser"
                              :h-box/hgrow :always
                              :max-width Double/MAX_VALUE
-                             :style (str "-fx-text-fill: " (css/text-primary) "; -fx-font-weight: bold;")}
+                             :style-class ["label" "label-bold"]}
                             (header-button "browser-refresh" :rotate-right "List the open folders again" {:event/type :browser/refresh})
                             (header-button "browser-pin" :plus "Pin a folder to Places" {:event/type :browser/pin})]}
                 {:fx/type :scroll-pane
@@ -196,7 +197,7 @@
                                                   :wrap-text true
                                                   :padding {:left 6 :right 6}
                                                   :text "Pin a folder with + to reach its cues and effects from any show."
-                                                  :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")}))
+                                                  :style-class ["label" "hint"]}))
                                          (into (mapcat (fn [{:keys [i path rows]}]
                                                          (let [[root & more] (rows-of rows)]
                                                            (cons {:fx/type :label
