@@ -14,7 +14,7 @@
 3. For each **cut both**, name the src lines that go, and check who else uses them.
 4. Write the report early and add to it as you go.
 
-**Report**, at `plans/2026-12-23-rare-failure-review/<your file>.md`:
+**Report**, at `plans/2026-12-23-rare-failure-review/@a00c551b<your file>.md`:
 1. Summary: how many tests you opened, and tests, lines and seconds by verdict.
 2. Findings that change something (cut both, cut test, fold, shrink), the most lines saved first. Group the tests of one mechanism. Each: test var, file:line, lines, seconds; conditions with classes; harm; origin (commit, and seen or found by reading); what else covers it; verdict; src lines removed; your confidence (high, medium, low) and what would refute it.
 3. Keeps scoring 5 or more, and any other close call: one line each with the reason.

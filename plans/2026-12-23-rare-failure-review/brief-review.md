@@ -10,4 +10,4 @@ The branch deletes tests and the src that existed only for them. So the question
 4. **Safety:** nothing in the safety stage or its tests changed; no path lets light out that didn't before.
 5. Leftovers: helpers, requires, fixtures, names in docs and skills.
 
-Reading first; a mutation only in a scratch copy of your own under `/tmp`, one named namespace at a time, and only while no gate suite runs (ask nothing, just prefer reading). Never `pkill`. Findings as blocker / should-fix / nit with file:line and a fix. Report: `plans/2026-12-23-rare-failure-review/<your file>.md`. Don't commit. Verdict line: LAND, LAND AFTER FIXES or DON'T LAND.
+Reading first; a mutation only in a scratch copy of your own under `/tmp`, one named namespace at a time, and only while no gate suite runs (ask nothing, just prefer reading). Never `pkill`. Findings as blocker / should-fix / nit with file:line and a fix. Report: `plans/2026-12-23-rare-failure-review/@a00c551b<your file>.md`. Don't commit. Verdict line: LAND, LAND AFTER FIXES or DON'T LAND.
