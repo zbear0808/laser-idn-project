@@ -220,6 +220,13 @@
     (is (= 1 (pipeline/undo-depth s)))
     (is (= 1.0 (size-of (pipeline/run-event s {:event/type :edit/undo}))))))
 
+(deftest a-handlers-history-keys-win-over-its-events-test
+  (let [widen (fn [s width t] (pipeline/run-event s {:event/type :rig/set-split-width :split-width width :time t
+                                                     :history/coalesce-key [:press t]}))
+        s (-> (test-state) (widen 0.6 1000) (widen 0.7 1200) (widen 0.8 1400))]
+    (is (= 0.8 (get-in s [:rig :split-width])))
+    (is (= 1 (pipeline/undo-depth s)) "the handler's key, the same each time, not the events'")))
+
 (deftest undo-emits-engine-refresh-when-projectors-change-test
   (let [streaming (assoc-in (test-state) [:backend :streaming :running?] true)
         s1 (-> (pipeline/run-event streaming {:event/type :projectors/add-manual :name "P" :host "10.0.0.9" :port 7255})

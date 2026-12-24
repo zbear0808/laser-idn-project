@@ -208,7 +208,8 @@
       (with-redefs [timbre/merge-config! stop-here
                     persistent/default-rig-file stop-here]
         (is (thrown-with-msg? clojure.lang.ExceptionInfo #"start! stops here" (app/start!)))))
-    (is (false? (app/test-mode?)) "while the test-mode app is still mounted")))
+    (is (false? (app/test-mode?)))
+    (is (empty? (ui/query-all "#main-layout")) "it stopped the app that was mounted")))
 
 (defn- started-for-midi
   [os list-midi f]
@@ -260,6 +261,16 @@
         (is (events/flush!))
         (ui/sync-fx!)
         (is (zero? @listed))))))
+
+(deftest a-second-start-stops-the-first-app-test
+  (started-for-midi :linux (fn [])
+                    (fn [_]
+                      (let [first-app (current-handler)]
+                        (app/start!)
+                        (ui/sync-fx!)
+                        (is (not (identical? first-app (current-handler))))
+                        (is (= 1 (count (ui/query-all "#main-layout"))) "one window, the second app's")
+                        (ui/wait-for! pad-connected?)))))
 
 (deftest a-midi-system-that-hangs-or-throws-does-not-stop-the-start-test
   (testing "throws"
