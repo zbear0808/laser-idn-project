@@ -2,7 +2,8 @@
   "Sentences for what went wrong, from plain data: a laser's error on its card
    (laser-error) and a scan's result (scan-summary). Each keeps the raw text
    for the tooltip. Pure."
-  (:require [clojure.string :as str])
+  (:require [clojure.string :as str]
+            [laser-show.idn.host :as idn-host])
   (:import [java.time Instant ZoneId]
            [java.time.format DateTimeFormatter]))
 
@@ -33,9 +34,23 @@
       (and (is? "SocketException") (says? "network is unreachable"))
       {:short "Can't reach it" :text (named card-name (str "no network on this computer reaches " host))
        :fix "Check the cable or Wi-Fi."}
-      (and (is? "SocketException") (says? "permission denied"))
+      (and (or (is? "SocketException") (is? "BindException")) (says? "permission denied"))
       {:short "Not allowed" :text (named card-name (str "this computer won't send to " host))
-       :fix (if port (str "A firewall may block UDP port " port ".") "A firewall may block it.")})))
+       :fix (str "A firewall may block " (if port (str "UDP port " port) "it") ", or it is a network's broadcast address.")})))
+
+(defn- refused-address
+  [raw card-name]
+  (when-let [[_ host kind] (re-matches #"Won't send to (.+): a (broadcast|multicast) address" raw)]
+    {:short (str (str/capitalize kind) " address")
+     :text (named card-name (str host " is a " kind " address, which more than one laser can take, so it is dark"))
+     :fix "Set the laser's own address on its card."}))
+
+(defn refused-host-text
+  "The sentence for a typed host that isn't one laser's, idn.host/typed-refusal's
+   {:kind :address}."
+  [{:keys [kind address]}]
+  (str address " is a " (name kind) " address: more than one laser can take what is sent there. "
+       "Enter the laser's own address."))
 
 (defn laser-error
   "{:short :text :fix :raw} for a projector's :error status on card {:name :host
@@ -56,7 +71,8 @@
                              :fix "Put its add-on in the Add-ons folder."}
                   (= "The streaming thread ended" raw) {:short "Output stopped" :text (str card-name "'s output stopped unexpectedly")
                                                         :fix "Turn it off and on."}
-                  :else (or (some-> (class-and-message raw) (network-error card))
+                  :else (or (refused-address raw card-name)
+                            (some-> (class-and-message raw) (network-error card))
                             {:short raw
                              :text (if (str/starts-with? raw (str card-name ":")) raw (named card-name raw))
                              :fix nil}))]
@@ -71,7 +87,7 @@
   (.format ^DateTimeFormatter clock-format (.atZone (Instant/ofEpochMilli (long at-ms)) (ZoneId/systemDefault))))
 
 (defn network-names
-  "The names of interfaces (output.discovery/interfaces' maps) a scan can reach:
+  "The names of interfaces (output.networks/interfaces' maps) a scan can reach:
    up, not loopback, with an IPv4 broadcast address."
   [interfaces]
   (into [] (comp (filter :up?) (remove :loopback?) (filter (comp seq :broadcasts)) (map :name)) interfaces))
@@ -156,7 +172,7 @@
     (assoc n :interface iface)))
 
 (defn on-networks?
-  "Is IPv4 address ip on one of interfaces' networks (output.discovery/interfaces'
+  "Is IPv4 address ip on one of interfaces' networks (output.networks/interfaces'
    :networks, up and not loopback)? nil when ip isn't IPv4 or no network is known."
   [ip interfaces]
   (let [bits (ipv4-bits ip)
@@ -193,6 +209,13 @@
   [status]
   (first (filter #(true? (get status (first %))) unit-problems)))
 
+(defn- refused-line
+  [{:keys [host address networks]}]
+  (when-let [{:keys [kind] :as refused} (idn-host/typed-refusal (or address host) networks)]
+    {:text (str (:address refused) " is a " (name kind) " address")
+     :tooltip (refused-host-text refused)
+     :tone :attention}))
+
 (defn reach-line
   "{:text :tooltip :tone} of an address check ([:rig-ui :reach id], hello/check-unit's
    result), :tone :attention when it needs a look, else nil; nil before any check.
@@ -215,11 +238,13 @@
                                         (when (= :streaming (:occupied status))
                                           ". Every connection it takes is in use, by this app's stream or by another controller"))
                           :tone nil}))
-    :silent {:text (str "No answer from " host)
-             :tooltip (if (false? (on-networks? address networks))
-                        (off-networks-text address networks)
-                        (str "Nothing answered within 1 s. Check the laser's power, cable and address. "
-                             "A firewall can block answers even when the laser receives."))
-             :tone :attention}
-    :failed {:text (str "Couldn't check " host) :tooltip (failed-check-text reach) :tone :attention}
+    :silent (or (refused-line reach)
+                {:text (str "No answer from " host)
+                 :tooltip (if (false? (on-networks? address networks))
+                            (off-networks-text address networks)
+                            (str "Nothing answered within 1 s. Check the laser's power, cable and address. "
+                                 "A firewall can block answers even when the laser receives."))
+                 :tone :attention})
+    :failed (or (refused-line reach)
+                {:text (str "Couldn't check " host) :tooltip (failed-check-text reach) :tone :attention})
     nil))
