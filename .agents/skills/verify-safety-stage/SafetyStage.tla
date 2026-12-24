@@ -47,13 +47,14 @@ Key(s, k) == <<"effect", s, Id(k)>>
 
 Calibrate(lit, c) ==
     IF Items(c) = {} THEN lit
-    ELSE IF UnknownOn(c) THEN {}
-    ELSE IF FailsOn(c) THEN lit
+    ELSE IF UnknownOn(c) \/ FailsOn(c) THEN {}
     ELSE IF KnownOn(c) /\ "c" \in lit THEN (lit \ {"c"}) \cup {"o"}
     ELSE lit
 
 Lifted(lit, c) ==
     IF LiftsOn(c) THEN Calibrate(lit, c) ELSE {}
+
+HeldToCeiling(hot) == {}
 
 ChainErrors(errors, c) ==
     IF FailsOn(c) THEN errors \cup {<<"projEffects">>} ELSE
@@ -187,7 +188,7 @@ PatternThrows ==
     /\ Parses(snap.zone)
     /\ Computed(Made({}, {}, <<"guard-dark">>, "brightness"), errors \cup {<<"safety">>})
 
-CauseOf(c) == IF UnknownOn(c) THEN "unknown" ELSE "none"
+CauseOf(c) == IF UnknownOn(c) THEN "unknown" ELSE IF FailsOn(c) THEN "chain" ELSE "none"
 
 ShowThroughSafety ==
     /\ pc = "projector-frame"
@@ -212,21 +213,11 @@ PatternThroughSafety ==
     /\ snap # NoSnap
     /\ snap.draw = "pattern"
     /\ Parses(snap.zone)
-    /\ ~UnreadableOn(snap.chain)
-    /\ Computed(Made(IF UnknownOn(snap.chain) THEN {}
+    /\ Computed(Made(IF UnknownOn(snap.chain) \/ FailsOn(snap.chain) THEN {}
                      ELSE Clip(Calibrate(PatternContent, snap.chain) \cup SafetyLayer, snap.zone),
-                     Clip(Lifted(PatternContent, snap.chain), snap.zone),
-                     <<"calibrate", "safety-layer", "fill", "safety">>, CauseOf(snap.chain)),
+                     Clip(HeldToCeiling(Lifted(PatternContent, snap.chain)), snap.zone),
+                     <<"calibrate", "hold", "safety-layer", "fill", "safety">>, CauseOf(snap.chain)),
                 ChainErrors(errors, snap.chain) \ {<<"safety">>})
-
-PatternChainUnreadable ==
-    /\ pc = "projector-frame"
-    /\ snap # NoSnap
-    /\ snap.draw = "pattern"
-    /\ Parses(snap.zone)
-    /\ UnreadableOn(snap.chain)
-    /\ Computed(Made({}, {}, <<"calibrate", "guard-dark">>, "chain"),
-                ChainErrors(errors, snap.chain) \cup {<<"safety">>})
 
 SendSanitized ==
     /\ pc = "send"
@@ -243,7 +234,7 @@ Next ==
     \/ EditZone \/ EditChain \/ EditDraw \/ Tick
     \/ ReadLatest
     \/ NoFrame \/ ComposedNothing \/ PatternDark \/ ZoneUnreadable \/ PatternThrows
-    \/ ShowThroughSafety \/ ShowSafetyThrows \/ PatternThroughSafety \/ PatternChainUnreadable
+    \/ ShowThroughSafety \/ ShowSafetyThrows \/ PatternThroughSafety
     \/ SendSanitized
 
 Spec == Init /\ [][Next]_vars
