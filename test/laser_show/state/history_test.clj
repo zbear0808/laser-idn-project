@@ -378,7 +378,7 @@
     (testing "a cell's on or off alone is no undoable change"
       (is (false? (history/undoable-changed? (doc base) (doc (tg/assoc-fx-in base [1 0] [:active?] true))))))))
 
-(deftest effect-cell-sources-are-where-restore-takes-on-off-test
+(deftest kept-effect-cells-are-where-restore-takes-on-off-test
   (let [x {:id #uuid "55555555-5555-5555-5555-5555555555a1" :effect-id :scale}
         y {:id #uuid "55555555-5555-5555-5555-5555555555b1" :effect-id :hue-shift}
         z {:id #uuid "55555555-5555-5555-5555-5555555555c1" :effect-id :rotation}
@@ -392,7 +392,7 @@
                     (tg/without-fx [1 0])
                     (tg/assoc-fx-in [2 0] [:items] [y z])
                     (tg/assoc-fx-in [2 0] [:active?] true))]
-    (is (= {(tg/fk 0 0) (tg/fk 0 0) (tg/fk 2 0) (tg/fk 2 0)} (history/effect-cell-sources current snapshot-doc))
+    (is (= #{(tg/fk 0 0) (tg/fk 2 0)} (history/kept-effect-cells current snapshot-doc))
         "moved or edited: from itself, wherever it is; cleared: none")
     (is (= {(tg/fid 0 0) true (tg/fid 1 0) false (tg/fid 2 0) true}
            (update-vals (get-in (history/restore-document current snapshot-doc) [:chains :effect-chains]) :active?))
@@ -405,7 +405,7 @@
         moved (grid/move before :effects [0 0] [1 0])
         undone (history/restore-document moved (doc before))
         on-at (fn [state slot] (get-in state (tg/fx-path state slot :active?)))]
-    (is (= {(tg/fk 0 0) (tg/fk 0 0)} (history/effect-cell-sources moved (doc before)))
+    (is (= #{(tg/fk 0 0)} (history/kept-effect-cells moved (doc before)))
         "the moved cell from itself; the replaced one from none")
     (is (= #{(tg/fk 1 0)} (history/replaced-effect-cells moved (doc before))))
     (is (= [true false] [(on-at undone [0 0]) (on-at undone [1 0])])
@@ -414,7 +414,7 @@
       (is (true? (on-at (history/restore-document (grid/move was-on :effects [0 0] [1 0]) (doc was-on)) [1 0]))
           "on, when it was"))
     (testing "Redo: the moved cell from itself, nothing replaced"
-      (is (= {(tg/fk 0 0) (tg/fk 0 0)} (history/effect-cell-sources undone (doc moved))))
+      (is (= #{(tg/fk 0 0)} (history/kept-effect-cells undone (doc moved))))
       (is (= #{} (history/replaced-effect-cells undone (doc moved)))))
     (testing "a cell cleared and its slot left empty isn't replaced: it comes back off"
       (is (= #{} (history/replaced-effect-cells (tg/without-fx before [1 0]) (doc before)))))
@@ -422,7 +422,7 @@
       (let [z {:id #uuid "55555555-5555-5555-5555-5555555555c2" :effect-id :rotation}
             edited (-> before (tg/assoc-fx-in [1 0] [:items] [y z]) (tg/assoc-fx-in [1 0] [:active?] true))]
         (is (= #{} (history/replaced-effect-cells edited (doc before))))
-        (is (= (tg/fk 1 0) (get (history/effect-cell-sources edited (doc before)) (tg/fk 1 0))))))))
+        (is (= (tg/fk 1 0) (get (history/kept-effect-cells edited (doc before)) (tg/fk 1 0))))))))
 
 (deftest snapshot-keeps-who-owns-the-effect-cells-test
   (let [owned (assoc sample-state
