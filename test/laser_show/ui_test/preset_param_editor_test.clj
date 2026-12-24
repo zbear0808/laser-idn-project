@@ -3,6 +3,7 @@
    a reorder or delete queued ahead can't move an edit: a typed value, a slider and a
    colour land on their own preset, or on nothing."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.presets :as presets]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -172,9 +173,9 @@
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node "#abstract-tab")))
     (ui/click! robot "#abstract-tab")
-    (ui/wait-for! #(some? (ui/bank-button "Abstract")))
-    (ui/on-fx-thread #(.fire (ui/bank-button "Abstract")))
-    (testing "the Abstract tab adds an Abstract item with its defaults"
+    (ui/wait-for! #(some? (ui/bank-button "Loops")))
+    (ui/on-fx-thread #(.fire (ui/bank-button "Loops")))
+    (testing "the Abstract tab adds a Loops item with its defaults"
       (is (ui/wait-for! #(= [:abstract] (mapv :preset-id (items)))))
       (is (= 0.0625 (:phase-speed (params-of (:id (first (items))))))))
     (testing "a typed phase speed is stored as a number"
@@ -190,9 +191,9 @@
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node "#abstract-tab")))
     (ui/click! robot "#abstract-tab")
-    (ui/wait-for! #(some? (ui/bank-button "Abstraction")))
-    (ui/on-fx-thread #(.fire (ui/bank-button "Abstraction")))
-    (testing "the Abstract tab adds an Abstraction item that draws cue 45"
+    (ui/wait-for! #(some? (ui/bank-button "Layered Waves")))
+    (ui/on-fx-thread #(.fire (ui/bank-button "Layered Waves")))
+    (testing "the Abstract tab adds a Layered Waves item that draws cue 45"
       (is (ui/wait-for! #(= [:abstraction] (mapv :preset-id (items)))))
       (is (= 0.731 (:b1-x-amp (params-of (:id (first (items))))))))
     (testing "its long list scrolls in the editor, which keeps its opening height"
@@ -213,6 +214,27 @@
         (ui/wait-for! #(some? (ui/first-node "#param-b2-x-mode-choice")))
         (ui/on-fx-thread #(.setValue ^ComboBox (ui/query "#param-b2-x-mode-choice") :multiplier))
         (is (ui/wait-for! #(= :multiplier (:b2-x-mode (params-of id)))))))))
+
+(deftest look-click-is-one-undo-step-test
+  (let [id (random-uuid)
+        red {:red 1.0 :green 0.0 :blue 0.0}]
+    (events/write-state! #(-> %
+                              (tg/with-cue [0 0] {:items [{:type :preset :id id :preset-id :abstract :enabled? true :effects []
+                                                           :params (merge (presets/get-default-params :abstract) red)}]})
+                              (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{id} :last-selected-id id})))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (ui/first-node "#look-star")))
+    (is (nil? (ui/query "#param-x2-freq-field")) "the second loop is off: its rows are hidden")
+    (let [before (fixtures/undo-depth)]
+      (ui/click! (ui/robot) "#look-star")
+      (testing "a click on Star sets its params and keeps the colour"
+        (is (ui/wait-for! #(= (merge (presets/look-params :abstract :star) red) (params-of id))))
+        (is (ui/wait-for! #(= (inc before) (fixtures/undo-depth)))))
+      (testing "the second loop's rows show, and its section says it's in use"
+        (is (ui/wait-for! #(some? (ui/first-node "#param-x2-freq-field"))))
+        (is (ui/wait-for! #(= "Second loop · in use" (.getText ^Labeled (ui/query "#param-section-second"))))))
+      (testing "the picture is drawn without the cue playing"
+        (is (some? (ui/first-node "#figure-view")))))))
 
 (deftest text-edited-in-simplex-keeps-what-it-cant-draw-test
   (let [robot (ui/robot)

@@ -336,9 +336,9 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 
 **Why:** the Abstract preset (`animation/generators.clj` `abstract-frame`, `plans/2026-12-15-abstract-preset/@bd98dd76`) draws Lissajous, rose and harmonograph figures with no corner dwell, and its phases drift every tick. Loopback can't show whether a real scanner draws a dense rose cleanly, or whether the drift looks smooth.
 
-1. At 30 kpps, play the default Abstract, then a figure eight (X 1, Y 2), a 3-petal rose (X 4, Y 4, X2 −2, Y2 −2, Mix 0.5) and a harmonograph (Decay 0.7), each at 256 and then 512 points.
+1. At 30 kpps, play the default Loops (the Abstract preset's name in the app), then its looks Figure eight and Clover, and one with Spiral in 0.7, each at 256 and then 512 points.
 2. Each draws cleanly, without tails at its tight turns, and the laser's card stays at or above its minimum frame rate.
-3. The drift (Phase speed 0.0625) moves smoothly at the show's tempo, with no visible step at a loop.
+3. The drift (Twist speed 0.0625) moves smoothly at the show's tempo, with no visible step at a loop.
 
 **If not:** check the preview first. A clean preview and a messy laser points at scanner tuning (`plans/2026-12-15-scanner-tuning/`, whose P4 adds check H25); a step in the drift points at `abstract-frame`'s phase.
 

@@ -41,7 +41,7 @@
 
 (deftest status-text-is-13-px-test
   (testing "the performer reads the status bar from a step back"
-    (let [[label value] (:children (status-bar/status-item {:label "Playing" :value "A1 circle"}))]
+    (let [[label value] (:children (status-bar/status-item {:label "Playing" :value "A1 Circle"}))]
       (is (= 13 (font-size (:style label))))
       (is (= 13 (font-size (:style value)))))
     (let [notice (status-bar/notice-status
@@ -88,15 +88,15 @@
 
 (deftest playing-list-test
   (is (nil? (status-bar/playing-list [])) "nothing plays: no item")
-  (is (= "A1 circle" (status-bar/playing-list [(cue 0 0 :circle 1)])))
+  (is (= "A1 Circle" (status-bar/playing-list [(cue 0 0 :circle 1)])))
   (testing "each cue by its cell and the name on its cell: a custom name, or the first preset and \"+n\""
-    (is (= "A1 Intro · B3 star +2"
+    (is (= "A1 Intro · B3 Star +2"
            (status-bar/playing-list [(assoc (cue 0 0 :circle 1) :name "Intro") (cue 2 1 :star 3)]))))
   (testing "two by name, then how many more"
-    (is (= "A1 circle · A2 square · +2"
+    (is (= "A1 Circle · A2 Square · +2"
            (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1)
                                      (cue 2 0 :triangle 1) (cue 3 0 :star 1)])))
-    (is (= "A1 circle · A2 square · +1"
+    (is (= "A1 Circle · A2 Square · +1"
            (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1) (cue 2 0 :triangle 1)])))))
 
 (deftest output-health-text-test
@@ -179,7 +179,7 @@
   (is (= "♪ One More Time" (status-bar/playing-list [] [{:title "One More Time"}])) "shows alone")
   (is (nil? (status-bar/playing-list [] [])))
   (testing "cues and shows count together towards the two named, then \"+n\""
-    (is (= "A1 circle · A2 square · +1"
+    (is (= "A1 Circle · A2 Square · +1"
            (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1)] [{:title "Strobe"}])))
     (is (= "A1 circle · ♪ Strobe · +1"
            (status-bar/playing-list [(cue 0 0 :circle 1)] [{:title "Strobe"} {:title "Untitled"}])))))

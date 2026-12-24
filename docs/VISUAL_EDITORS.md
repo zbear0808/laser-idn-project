@@ -174,6 +174,9 @@ stops when the node goes:
   `(redraw! node snapshot user-data pulse-ns prev)`, `prev` the snapshot
   before `snapshot`, for a widget that draws a position at the pulse
   (`position-at`, the timeline's playhead), which skips what it already drew.
+- `laser-show.views.components.figure-view/figure` samples this way (33 ms): a preset's
+  picture beside its params, on its own time at the show's tempo, so it moves while
+  the cue doesn't play and in test mode, with no show clock.
 - A `redraw!` that throws is logged once per node, and the timer goes on.
 
 Put what the drawing needs from props in the desc's `:user-data`, and pass

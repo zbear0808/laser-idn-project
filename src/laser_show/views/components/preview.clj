@@ -152,7 +152,9 @@
     (.strokeRect gc (* (+ (double x0) 1.0) 0.5 w) (* (- 1.0 (double y1)) 0.5 h)
                  (* (- (double x1) (double x0)) 0.5 w) (* (- (double y1) (double y0)) 0.5 h))))
 
-(defn- draw-thumbnail!
+(defn draw-thumbnail!
+  "Draw points' lit lines on black, over the safety outline limit and the blocked
+   areas ([x0 y0 x1 y1] each; nil for none)."
   [^Canvas canvas points limit blocked]
   (let [gc (.getGraphicsContext2D canvas)
         w (.getWidth canvas)

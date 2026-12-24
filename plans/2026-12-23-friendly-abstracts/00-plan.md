@@ -1,10 +1,10 @@
 # Friendly abstracts: start from a picture, edit in plain words
 
-**Status:** Proposed (2026-12-23)   **Last verified against:** 47bf79e4
+**Status:** In progress (P1 and P2 built, 2026-12-24)   **Last verified against:** 47bf79e4
 **Depends on:** none   **Supersedes:** none   **Related findings:** `2026-12-22-improvement-review` 03 #8
 
 ## Start here
-Tier 1: no saved format, preset id, param key or generator changes, so saved cues, the BEYOND converter and every golden stay as they are. Next is the owner's answers (below), then P1. The wording and the looks are in [01-words.md](01-words.md). Paths are under `src/laser_show/` unless they start with `test/`.
+Tier 1: no saved format, preset id, param key or generator changes, so saved cues, the BEYOND converter and every golden stay as they are. **Answered (owner, 2026-12-23):** "Yes continue the work and implement": all ★. P1 and P2 are built (As built, below). Next is the owner trying them, then P3 (Q2 ★). The wording and the looks are in [01-words.md](01-words.md). Paths are under `src/laser_show/` unless they start with `test/`.
 
 ## Current behaviour and root cause
 - Two presets with near-identical names, **Abstract** and **Abstraction**, sit side by side in one tab (`animation/presets.clj:145-159`). Both editors draw every param as one flat list (`views/components/parameter_controls.clj:381-400`, used by `views/components/preset_param_editor.clj:27` and `views/components/visual_editors/timeline/inspector.clj:165`).
@@ -63,3 +63,13 @@ The params are written where they are today: the item's `:params`, saved and und
 - **Q2, variations.** (a) ★ Build P3 after you've tried P2: it's the quickest way to explore Layered Waves without knowing the sliders, at the cost of one more strip. (b) Leave it out. Blocks P3 only.
 - **Q3, hidden rows.** (a) ★ Hide rows that do nothing: the shortest list. (b) Grey them out: you see all that exists, but the list stays 97 rows. Blocks P1.
 - Reply all ★, or name the ids you'd change.
+
+## As built (P1 and P2)
+[Loops](built-loops.png) and [Layered Waves](built-layered-waves.png) in the cue editor. Where it differs from the design:
+- **The figure and looks stay put; only the sliders scroll,** so you see what a slider does. The sections of Loops all start open, since it has few rows.
+- **Pinch rows are hidden while their layer moves nothing,** beyond the table in [01-words.md](01-words.md). Gaps comes first under Pinch, so choosing it shows the rows below it.
+- **Pictures use `preview/draw-thumbnail!`,** made public, instead of `draw-lines!`: it is the one drawing on black.
+- **Cells and file names say a preset's name** ("Circle", not "circle"), so a cue saved to a file with no name of its own is `Circle.edn`.
+- **In every param list, the slider now gives way before its number box,** which the 300 px timeline inspector used to squeeze to one digit.
+- **Cost:** the heaviest figure (1,000 points, seven copies) took 2.4 to 6.6 ms a picture on the FX thread, 30 times a second, on a busy machine (8 cores, load 86). It is only drawn while its editor is open. Not a quiet-machine number.
+- `effects_pin.edn` and `frame_packed_golden.edn` are unchanged, and the looks are drawn by the same generators as the two sheets here.

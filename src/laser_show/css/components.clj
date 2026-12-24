@@ -20,6 +20,28 @@
         " > .content" {:-fx-background-color bg-surface :-fx-border-color border-default}
         " .check-box" {:-fx-text-fill text-primary}}
 
+       ".param-section"
+       {" > .title" {:-fx-background-color bg-interactive}
+        " > .title > .text" {:-fx-fill text-primary}
+        " > .content" {:-fx-background-color bg-surface :-fx-border-color border-default :-fx-padding 2}
+        " .check-box" {:-fx-text-fill text-primary}}
+
+       ".param-heading"
+       {:-fx-text-fill accent-info
+        :-fx-font-weight "bold"
+        :-fx-padding ["6px" 0 0 0]}
+
+       ".look-btn"
+       {:-fx-background-color bg-interactive
+        :-fx-text-fill text-primary
+        :-fx-font-size 10
+        :-fx-padding 4
+        :-fx-cursor "hand"
+        :-fx-background-radius 4
+
+        ":hover"
+        {:-fx-background-color bg-hover}}
+
        ".chip"
        {:-fx-text-fill "white"
         :-fx-padding ["2px" "6px"]

@@ -517,6 +517,13 @@
                                           (params/color-value event))]
                        {:red r :green g :blue b}))))
 
+(defn- handle-apply-clip-look
+  [{:keys [show-id clip-id look-id state]}]
+  (let [look (presets/look-params (:preset-id (show-clip state show-id clip-id)) look-id)
+        result (set-clip-params state show-id clip-id look)]
+    (cond-> result
+      (:history/description result) (assoc :history/description "Apply Look"))))
+
 (defn- handle-add-effect-to-timeline-item
   [{:keys [show-id item-id target-item-id target-track-id index select-target? state]}]
   (if-let [params (when (and (or target-item-id target-track-id)
@@ -789,6 +796,7 @@
    :timeline/add-preset-to-track handle-add-preset-to-track
    :timeline/update-clip-param handle-update-clip-param
    :timeline/update-clip-color handle-update-clip-color
+   :timeline/apply-clip-look handle-apply-clip-look
    :timeline/add-effect-to-item handle-add-effect-to-timeline-item
 
    :timeline/edit-envelope handle-edit-envelope
