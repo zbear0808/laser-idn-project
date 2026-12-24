@@ -446,8 +446,8 @@
   (let [target (learn-target show-id)
         item (fn [text event] {:fx/type :menu-item :text text :on-action (assoc event :from-row show-id)})]
     {:fx/type :context-menu
-     :items (-> [(item "Play" {:event/type :shows/play})
-                 (item "Open in Editor" {:event/type :shows/open-editor})
+     :items (-> [(item "Open in Editor" {:event/type :shows/open-editor})
+                 (item "Play" {:event/type :shows/play})
                  {:fx/type :separator-menu-item}
                  (item "Sync: Off" {:event/type :shows/set-sync :sync nil})
                  (item "Sync: Timecode" {:event/type :shows/set-sync :sync :mtc})
