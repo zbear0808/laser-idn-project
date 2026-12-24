@@ -14,6 +14,8 @@
           {:keys [bg-base blue orange red green]} theme/base-colors
           header-button {:-fx-background-color bg-interactive
                          :-fx-background-radius 4
+                         :-fx-border-color "transparent"
+                         :-fx-border-width 2
                          :-fx-text-fill text-primary
                          :-fx-font-size 16
                          :-fx-font-weight "bold"
@@ -138,7 +140,7 @@
         :-fx-border-color border-default
         :-fx-border-radius 4
         :-fx-border-width 2
-        :-fx-padding 4
+        :-fx-padding "6 1"
         :-fx-cursor "hand"}
 
        ".vibe-pad.vibe-pad-held"
@@ -160,7 +162,7 @@
 
        ".vibe-pad-role"
        {:-fx-text-fill text-primary
-        :-fx-font-size 20
+        :-fx-font-size 22
         :-fx-font-weight "bold"}
 
        ".vibe-pad-now"

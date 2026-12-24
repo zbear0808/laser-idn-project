@@ -10,20 +10,13 @@
             [laser-show.css.core :as css]
             [laser-show.subs.projectors :as projector-subs]))
 
-(defn- state-color [state]
-  (case state
-    :loaded (css/green)
-    :skipped (css/accent-warning)
-    :pending (css/text-secondary)
-    (css/red)))
-
-(defn- state-class
+(defn- state-look
   [state]
   (case state
-    :loaded "text-success"
-    :skipped "text-warning"
-    :pending "text-secondary"
-    "text-danger"))
+    :loaded {:colour (css/green) :class "text-success"}
+    :skipped {:colour (css/accent-warning) :class "text-warning"}
+    :pending {:colour (css/text-secondary) :class "text-secondary"}
+    {:colour (css/red) :class "text-danger"}))
 
 (defn- row-label
   [id text style-class]
@@ -42,7 +35,7 @@
    :padding {:left 8 :right 8 :top 6 :bottom 6}
    :children [{:fx/type :circle
                :radius 4
-               :fill (state-color state)
+               :fill (:colour (state-look state))
                :translate-y 5}
               {:fx/type :v-box
                :spacing 2
@@ -57,7 +50,7 @@
                                                (row-label (str id "-file") file
                                                           "hint")]}
                                    (row-label (str id "-state") state-text
-                                              (state-class state))
+                                              (:class (state-look state)))
                                    (when drivers
                                      (row-label (str id "-drivers") (str "Drivers: " drivers)
                                                 "label-secondary"))])}]})

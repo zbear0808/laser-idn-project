@@ -122,8 +122,7 @@
                                :style-class ["label" "hint"]}
                               {:fx/type :button
                                :text "Load Defaults"
-                               :style-class ["button"]
-                               :style "-fx-font-size: 10;"
+                               :style-class ["button" "compact"]
                                :on-action {:event/type :input/osc-load-default-mappings}}]}
                   
                   {:fx/type :scroll-pane

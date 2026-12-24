@@ -1,5 +1,5 @@
 (ns laser-show.css.visual-editors
-  "Visual parameter editor styles: containers, hints and coordinate labels."
+  "Visual parameter editor styles: containers and coordinate labels."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

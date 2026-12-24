@@ -32,13 +32,12 @@
   "The text field beside a numeric slider: on Enter or focus loss it dispatches event
    with the typed :text, which the handler parses and clamps; text that sets nothing is
    put back."
-  [{:keys [id text event pref-width style]}]
+  [{:keys [id text event pref-width]}]
   {:fx/type commit-field/commit-field
    :id id
    :text text
    :pref-width pref-width
    :style-class ["text-input" "text-field" "compact"]
-   :style style
    :on-commit (fn [typed] (assoc event :text typed))})
 
 (defn slider-source-id

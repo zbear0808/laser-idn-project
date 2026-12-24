@@ -154,7 +154,6 @@ Canvas code uses `laser-show.css.canvas` instead of calling `Color/web` while it
 |----------|---------|
 | `(css/bg-primary)` | Root/window background (darkest) |
 | `(css/bg-surface)` | Panel backgrounds |
-| `(css/bg-elevated)` | Elevated surfaces (cards, dialogs) |
 | `(css/text-primary)` | Primary text |
 | `(css/text-secondary)` | Secondary text |
 | `(css/text-muted)` | Muted/hint text |
@@ -163,7 +162,6 @@ Canvas code uses `laser-show.css.canvas` instead of calling `Color/web` while it
 | `(css/accent-warning)` | Warning (orange) |
 | `(css/selection-bg)` | Selected item background |
 | `(css/green)`, `(css/blue)`, `(css/orange)`, `(css/red)` | The base accent colors |
-| `(css/border)` | The base border and hover-state color |
 
 For a color with no accessor, read it from the theme's maps, e.g. `(:accent-danger theme/semantic-colors)` or `(:depth-0 theme/category-colors)`, or add an accessor next to the others.
 

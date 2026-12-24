@@ -277,7 +277,7 @@
                (when-not stored
                  {:fx/type :label :id "safety-unreadable"
                   :text "This safety zone can't be read, so the projector stays dark. Reset it to draw a new one."
-                  :wrap-text true :style-class ["label" "label-error"]})
+                  :wrap-text true :style-class ["label" "text-danger"]})
                {:fx/type ci/interactive-canvas
                 :id "safety-canvas"
                 :width canvas-size

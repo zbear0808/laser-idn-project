@@ -19,6 +19,13 @@
     (let [{:keys [bg-base interactive text-muted blue orange red]} theme/base-colors
           {:keys [text-primary text-secondary bg-panel bg-raised border-panel border-raised]} theme/semantic-colors
           {:keys [on-bg]} theme/computed-colors
+          lit (fn [colour] {:-fx-background-color colour
+                            :-fx-border-color colour
+                            :-fx-text-fill bg-base})
+          mute-on (lit orange)
+          arm-on (lit red)
+          automation-on {:-fx-background-color (str red "33")
+                         :-fx-text-fill red}
           control-height {:-fx-min-height toolbar-control-height
                           :-fx-pref-height toolbar-control-height
                           :-fx-max-height toolbar-control-height}]
@@ -146,30 +153,26 @@
         :-fx-border-radius 3
         :-fx-background-radius 3
         :-fx-text-fill text-muted
-        :-fx-cursor "hand"
-        ":selected" {:-fx-background-color orange
-                     :-fx-border-color orange
-                     :-fx-text-fill bg-base}}
+        :-fx-cursor "hand"}
 
-       ".tl-re-enable-lit"
-       {:-fx-background-color orange
-        :-fx-border-color orange
-        :-fx-text-fill bg-base}
-       ".tl-re-enable-lit .label"
+       ".toggle-button.tl-mute:selected" mute-on
+       ".toggle-button.tl-mute:selected:hover" mute-on
+       ".toggle-button.tl-mute.tl-arm:selected" arm-on
+       ".toggle-button.tl-mute.tl-arm:selected:hover" arm-on
+       ".button.tl-re-enable-lit" mute-on
+       ".button.tl-re-enable-lit:hover" mute-on
+       ".button.quiet.tl-re-enable-lit" mute-on
+       ".button.quiet.tl-re-enable-lit:hover" mute-on
+       ".button.tl-re-enable-lit .label"
        {:-fx-text-fill bg-base}
+       ".toggle-button.quiet.tl-automation-arm:selected" automation-on
+       ".toggle-button.quiet.tl-automation-arm:selected:hover" automation-on
 
-       ".tl-arm"
-       {":selected" {:-fx-background-color red
-                     :-fx-border-color red
-                     :-fx-text-fill bg-base}}
        ".tl-record"
        {:-fx-text-fill text-muted
         :-fx-font-size 14}
        ".tl-record.tl-record-on"
        {:-fx-text-fill red}
-       ".tl-automation-arm:selected"
-       {:-fx-background-color (str red "33")
-        :-fx-text-fill red}
        ".tl-record.tl-record-on:count-in"
        {:-fx-text-fill orange}
        ".tl-record.tl-record-on:count-in:blink"

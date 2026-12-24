@@ -1,11 +1,19 @@
 (ns ^:os-specific laser-show.ui-test.controls-look-test
   "Controls keep one height and their whole text: a field beside a dropdown, and the
-   toolbar's buttons in the narrowest window the grid is laid out for."
+   toolbar's buttons in a narrow window. Which rule wins: a lit control keeps its own
+   colour under the pointer."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.css.core :as css]
+            [laser-show.css.theme :as theme]
             [laser-show.events.core :as events]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.layout Region]))
+  (:import [java.util List]
+           [javafx.css PseudoClass]
+           [javafx.scene Scene]
+           [javafx.scene.control Button ButtonBase MenuButton ToggleButton]
+           [javafx.scene.layout Region StackPane]
+           [javafx.scene.paint Color]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -30,3 +38,39 @@
                                                                                (.getChildrenUnmodifiable ^javafx.scene.Parent (ui/first-node selector)))))))))
             selector)
         (is (<= (nth (ui/scene-bounds (ui/first-node selector)) 2) width) selector)))))
+
+(defn- look-of
+  [make classes states]
+  (ui/on-fx-thread
+   #(let [^ButtonBase node (make)
+          root (StackPane.)
+          scene (Scene. root)]
+      (.addAll (.getStylesheets scene) ^List (css/all-stylesheet-urls))
+      (.addAll (.getStyleClass node) ^List classes)
+      (.add (.getChildren root) node)
+      (doseq [state states]
+        (.pseudoClassStateChanged node (PseudoClass/getPseudoClass state) true))
+      (.applyCss root)
+      [(some-> node .getBackground .getFills last .getFill) (.getTextFill node)])))
+
+(deftest a-lit-control-keeps-its-colour-under-the-pointer-test
+  (let [{:keys [orange red bg-base blue]} theme/base-colors
+        toggle #(ToggleButton.)
+        button #(Button.)
+        chip #(MenuButton.)
+        web #(Color/web %)]
+    (doseq [[make classes lit fill text]
+            [[toggle ["tl-mute"] "selected" orange bg-base]
+             [toggle ["tl-mute" "tl-arm"] "selected" red bg-base]
+             [toggle ["quiet" "tl-automation-arm"] "selected" (str red "33") red]
+             [toggle ["quiet"] "selected" (:on-bg theme/computed-colors) blue]
+             [toggle ["compact"] "selected" (:on-bg theme/computed-colors) blue]
+             [button ["quiet" "tl-re-enable-lit"] nil orange bg-base]
+             [button ["tl-mute" "tl-re-enable-lit"] nil orange bg-base]
+             [button ["primary"] nil (:primary-bg theme/computed-colors) (:text-primary theme/semantic-colors)]
+             [button ["danger"] nil (:danger-bg theme/computed-colors) (:text-primary theme/semantic-colors)]]]
+      (is (= [(web fill) (web text)] (look-of make classes (remove nil? [lit]))) (pr-str classes))
+      (when-not (#{["primary"] ["danger"]} classes)
+        (is (= [(web fill) (web text)] (look-of make classes (remove nil? [lit "hover"]))) (str (pr-str classes) " hovered"))))
+    (is (= (web blue) (second (look-of chip ["target-chip"] ["hover"]))))
+    (is (= (web (str blue "66")) (first (look-of chip ["target-chip"] ["hover"]))) "a target keeps its tint")))

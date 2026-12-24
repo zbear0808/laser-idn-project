@@ -47,10 +47,6 @@
   "Panel background color."
   [] (:bg-surface theme/semantic-colors))
 
-(defn bg-elevated
-  "Elevated surfaces (cards, dialogs)."
-  [] (:bg-elevated theme/semantic-colors))
-
 (defn text-primary
   "Primary text color for main content."
   [] (:text-primary theme/semantic-colors))
@@ -86,10 +82,6 @@
 (defn blue
   "Selection/active state color."
   [] (:blue theme/base-colors))
-
-(defn border
-  "Border and hover state color."
-  [] (:border theme/base-colors))
 
 (defn orange
   "Warning accent color."

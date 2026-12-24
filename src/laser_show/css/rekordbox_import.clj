@@ -1,6 +1,6 @@
 (ns laser-show.css.rekordbox-import
   "Styles for File → Import from rekordbox… (views/dialogs/rekordbox_import.clj):
-   the playlist list, the rows and their status chips, the sync section."
+   its panes, the rows and the sync section."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 
