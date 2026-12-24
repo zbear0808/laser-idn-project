@@ -142,20 +142,12 @@
                 :doc "currently active tab (views/root.clj main-tabs): :grid :vibes :perform :shows :effects :projectors :zones :settings"}
    :notice {:default nil
             :doc "the notice at the left of the status bar, {:id uuid :text :level (:error :warning :info)}, or nil; set by failure handlers (common.notice/show-notice), cleared by :ui/clear-notice after 6 s or on a click"}
-   :drag {:default {:active? false
-                    :source-type nil
-                    :source-id nil
-                    :source-key nil
-                    :data nil}
-          :doc "current drag operation state"}
    :dialogs {:default {:cue-chain-editor {:open? false
                                           :cue nil
                                           :col nil
                                           :row nil
                                           :active-preset-tab :geometric
-                                          :active-effect-tab :shape
-                                          :selected-effect-id nil
-                                          :item-effects-ui {}}
+                                          :active-effect-tab :shape}
                        :effect-chain-editor {:open? false
                                              :col nil
                                              :row nil
@@ -195,9 +187,6 @@
                  :doc "whether the main window is in full screen"}
    :window-size {:default nil
                  :doc "The main window's size now, {:width :height}, as it last changed outside full screen (views/root.clj, :ui/window-resized); nil until it does. Save writes it as the show's [:config :window] size (persistent/project-files), and a resize doesn't make the show unsaved. Session only"}
-   :preview {:default {:frame nil
-                       :last-render-time 0}
-             :doc "preview panel state"}
    :timeline-editor {:default {}
                      :doc "timeline editor view state per show: show-id -> {:selection #{clip-id} :cursor-beat}; for the session, reset on New and Open"}
    :timeline-prefs {:default editor-defaults/default-prefs
@@ -216,14 +205,7 @@
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
    :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0}
-             :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}
-   :components {:default {:main-frame nil
-                          :preview-panel nil
-                          :grid-panel nil
-                          :effects-panel nil
-                          :status-bar nil
-                          :toolbar nil}
-                :doc "references to UI components for programmatic access"}})
+             :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}})
 
 (defstate list-ui
   "The hierarchical lists' UI state, {component-id {:selected-ids
