@@ -95,7 +95,7 @@ F4 is a model result and *unverified* on the real driver. P1a's first test decid
 | Existing thing (file:line) | How it's reused |
 |---|---|
 | `pull-step` (`backend/streaming_engine.clj:514`) | moved unchanged, with its table test, and called by the new decision |
-| `:await` of the frame signal (`animation/show_time.clj:719`, `await-tick` at `:701`) | the wait after an empty frame, used as `streaming-loop` does (`backend/streaming_engine.clj:475`). `create-driver-engine` (`:117`) already gives it to every engine, and `wake-waiting!` (`:803`) already ends it on Stop |
+| `:await` of the frame signal (`animation/show_time.clj:747`, `await-tick` at `:727`) | the wait after an empty frame, used as `streaming-loop` does (`backend/streaming_engine.clj:475`). `create-driver-engine` (`:117`) already gives it to every engine, and `wake-waiting!` (`:803`) already ends it on Stop |
 | `backend.dark-latch/generation` (`backend/dark_latch.clj`) | how the loop learns of a BLACKOUT, E-STOP or Stop press: one volatile read a pass. `engaged?` would miss a press released between two passes |
 | `send-provided!`'s `prepare` (`backend/streaming_engine.clj:390`) | where a frame is sent, made empty or dropped. The sanitize call and its order aren't touched |
 | `recording-driver`'s `:fifo` (`test/laser_show/output/recording_driver.clj`) | gains what `[]` does to the queue |
