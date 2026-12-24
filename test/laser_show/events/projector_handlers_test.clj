@@ -308,6 +308,15 @@
                                  (keys expected)))
         why)))
 
+(deftest hosts-of-one-unit-are-stored-as-typed-test
+  (doseq [host ["10.0.0.5" "127.0.0.1" "localhost" "truss.local" "::1" "fe80::1" "192.168.7.255"]]
+    (let [edited (projector-handlers/handle {:event/type :projectors/update-settings :projector-id test-projector-id
+                                             :updates {:host host} :state state-with-projector})
+          added (projector-handlers/handle {:event/type :projectors/add-manual :name "Manual" :host host :state sample-state})]
+      (is (= host (get-in edited [:state :projectors test-projector-id :host])))
+      (is (= [host] (map :host (vals (get-in added [:state :projectors])))))
+      (is (= [nil nil] (map #(get-in % [:state :ui :notice]) [edited added])) host))))
+
 (deftest handle-projectors-update-settings-validates-port-test
   (doseq [[port expected] [[7300 7300] [1 1] [65535 65535]
                            [0 7255] [65536 7255] [-1 7255] [nil 7255] ["7300" 7255] [72.5 7255]]]

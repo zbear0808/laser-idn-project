@@ -118,6 +118,24 @@
       (is (= [:config :config :config :config] (mapv :rule found)))
       (is (every? #(str/includes? (:detail %) "300000") found)))))
 
+(deftest loopback-hosts-and-names-are-sent-to-test
+  (testing "an address or a name of one unit gets its frame and its close pair"
+    (doseq [host ["127.0.0.1" "localhost"]]
+      (let [fake (dac/start!)
+            {:keys [open send-frame! close!]} idn-driver/driver]
+        (try
+          (let [session (open {:host host :port (:port fake) :channel-id 0 :service-id 0
+                               :output-config output-config/standard-config}
+                              {:id :driver-test :scan-rate 25000 :fps 60})]
+            (try
+              (send-frame! session lit nil)
+              (finally
+                (close! session))))
+          (is (dac/wait-for! #(= 3 (count @(:received fake))) 2000) host)
+          (is (= [0x40 0x40 0x44] (mapv :cmd (dac/messages fake))) host)
+          (finally
+            (dac/stop! fake)))))))
+
 (deftest sequence-wraps-at-16-bits-test
   (testing "a session whose counter stands at 65534 numbers two frames and the close pair 65535, 0, 1 and 2"
     (let [fake (dac/start!)
