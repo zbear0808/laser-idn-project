@@ -1,6 +1,6 @@
 (ns laser-show.status.words
   "Sentences for what went wrong, from plain data: a laser's error on its card
-   (laser-error) and a scan's result (scan-summary). Each keeps the raw text
+   (laser-error) and a scan's result (scan-summary, empty-rig). Each keeps the raw text
    for the tooltip. Pure."
   (:require [clojure.string :as str]
             [laser-show.idn.host :as idn-host])
@@ -116,14 +116,33 @@
     :macos "If macOS asked about the local network, allow it in System Settings → Privacy & Security → Local Network."
     "A firewall can block UDP port 7255."))
 
-(defn- empty-scan-text
-  [{:keys [timeout-ms networks os]}]
-  (let [names (network-names networks)]
-    (str "no laser answered within " (quot (long timeout-ms) 1000) " s. Is it on, with IDN output on? "
-         (if (seq names)
-           (str "Is it on a network this computer is on (" (str/join ", " names) ")? ")
-           "This computer isn't on a network. ")
-         (firewall-text os) " Or add it by its address: Add Manual...")))
+(defn empty-rig
+  "What the Projectors tab says while the rig has no laser, after last-scan
+   ([:rig-ui :last-scan], nil before any): {:title :lines}, each line one thing to do."
+  [{:keys [at-ms failed? error found timeout-ms networks os] :as last-scan}]
+  (let [by-hand "Or add it by its address with Add Manual..."]
+    (cond
+      (or (nil? last-scan) (and (not failed?) (pos? found)))
+      {:title "No lasers yet"
+       :lines ["Scan finds the lasers on this computer's networks."
+               "Or add one by its address with Add Manual..."]}
+
+      failed?
+      {:title (str "The scan at " (clock-text at-ms) " failed")
+       :lines (cond
+                (and (= :macos os) (no-route? error nil)) [macos-local-network by-hand]
+                (str/blank? error) [by-hand]
+                :else [(str error) by-hand])}
+
+      :else
+      (let [names (network-names networks)]
+        {:title (str "No laser answered the scan at " (clock-text at-ms))
+         :lines [(str "Is the laser on, with its IDN output on? It has " (quot (long timeout-ms) 1000) " s to answer.")
+                 (if (seq names)
+                   (str "Is it on a network this computer is on (" (str/join ", " names) ")?")
+                   "This computer isn't on a network: check its cable or Wi-Fi.")
+                 (firewall-text os)
+                 by-hand]}))))
 
 (defn- answers-directly-text
   [cards]
@@ -132,8 +151,8 @@
          "a firewall is probably dropping the scan's answers.")))
 
 (defn scan-summary
-  "What the last scan found, in words, for the Projectors header: last-scan is
-   [:rig-ui :last-scan] ({:at-ms :failed? :error :found :new :timeout-ms :networks
+  "What the last scan found, in words, for the Projectors header of a rig with
+   lasers (empty-rig says it for one without): last-scan is [:rig-ui :last-scan] ({:at-ms :failed? :error :found :new :timeout-ms :networks
    :os}), cards subs/rig-cards' maps (their :reach too). nil before any scan."
   [{:keys [at-ms failed? error found new os] :as last-scan} cards]
   (when last-scan
@@ -143,7 +162,6 @@
       (cond
         (and failed? (= :macos os) (no-route? error nil)) (str at " failed: " macos-local-network)
         failed? (str at " failed" (when-not (str/blank? error) (str ": " error)) ".")
-        (and (zero? found) (empty? cards)) (str at ": " (empty-scan-text last-scan))
         (zero? found) (str at " found no laser: "
                            (if (= 1 (count cards)) "the one in the rig didn't answer." (str "none of the " (count cards) " in the rig answered."))
                            " " (or direct (firewall-text os)))
