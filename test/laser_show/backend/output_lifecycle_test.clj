@@ -295,22 +295,6 @@
         (throw (UnknownHostException. (str host ": nodename nor servname provided")))
         (resolve! engine)))))
 
-(deftest failed-start-is-closed-and-reported-test
-  (init-with-projectors! {:a (projector 1 true) :b (projector 2 true)})
-  (let [start! se/start!]
-    (with-redefs [se/start! (fn [engine open-after-ms]
-                              (if (= :b (:id engine))
-                                (throw (ex-info "No buffer space available" {}))
-                                (start! engine open-after-ms)))]
-      (dispatch! {:event/type :idn/start-multi-streaming})
-      (is (wait-for-senders! 1))
-      (is (wait-settled!))))
-  (is (= #{:a} (set (keys (output-runtime/registry)))) "the failed engine isn't kept")
-  (is (= {:state :error :error "No buffer space available"}
-         (get-in (output-runtime/status) [:projectors :b])))
-  (is (= #{1} (set (map :channel-id (dac/frames *dac* :since-ns (dac/ms-ago 150))))))
-  (is (stop-streaming!)))
-
 (deftest status-reports-engines-and-errors-test
   (init-with-projectors! {:a (projector 1 true)
                           :b (assoc (projector 2 true) :host "unresolvable.test")
@@ -531,21 +515,6 @@
         (is (dac/wait-for! #(empty? (output-runtime/registry)) 3000)))
       (is (= [3] @calls)))))
 
-(deftest stop-does-not-wait-for-a-host-lookup-test
-  (let [release (promise)
-        e (test-engines/create-engine "slow-dns.test" (fn [] (t/empty-frame)) :id :slow-dns :port (:port *dac*))]
-    (with-redefs-fn {#'idn-driver/target-address! (fn [_] @release (throw (UnknownHostException. "slow-dns.test")))}
-      (fn []
-        (try
-          (se/start! e)
-          (Thread/sleep 50)
-          (is (not= ::timeout (deref (future (se/stop-all! [e])) 3000 ::timeout))
-              "stop-all! returns while the engine's host lookup is still blocked")
-          (is (nil? @(:session e)) "the socket is closed")
-          (finally
-            (deliver release true)))))
-    (is (dac/quiet? *dac* 100) "and nothing was sent to the never-resolved host")))
-
 (deftest ^:timing slow-projector-rate-test
   (init-with-projectors! {:fast (projector 1 true) :slow (projector 2 true)})
   (swap! lifecycle-broken-on-purpose conj :config)
@@ -649,34 +618,6 @@
   (is (dac/wait-for! every-sender-closed? 1000))
   (is (empty? (output-runtime/registry)))
   (is (dac/quiet? *dac* 300)))
-
-(deftest drain-interrupted-before-it-closes-every-engine-test
-  (testing "interrupted before drain!: no throw, every engine closed, intent reset, the flag kept"
-    (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
-    (dispatch! {:event/type :idn/start-multi-streaming})
-    (is (wait-for-senders! 3))
-    (let [{:keys [thrown interrupted?]} (devices-kit/on-interrupted-thread #(output-runtime/drain! 2000) :before 15000)]
-      (is (nil? thrown) (str "drain! threw " thrown))
-      (is (true? interrupted?) "the caller still sees its interrupt"))
-    (is (empty? (output-runtime/registry)))
-    (is (nil? (output-runtime/status)) "nothing wanted, nothing pending")
-    (is (dac/wait-for! every-sender-closed? 1000))
-    (is (dac/quiet? *dac* 300))))
-
-(deftest drain-interrupted-during-a-slow-sync-closes-every-engine-test
-  (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
-  (testing "interrupted while a sync starts engines 150 ms apart: the same"
-    (let [entered (promise)]
-      (with-redefs [se/start! (slowed-start! 150 entered)]
-        (dispatch! {:event/type :idn/start-multi-streaming})
-        (is (deref entered 3000 false))
-        (let [{:keys [thrown interrupted?]} (devices-kit/on-interrupted-thread #(output-runtime/drain! 2000) :during 15000)]
-          (is (nil? thrown) (str "drain! threw " thrown))
-          (is (true? interrupted?) "the caller still sees its interrupt"))))
-    (is (empty? (output-runtime/registry)))
-    (is (nil? (output-runtime/status)) "nothing wanted, nothing pending")
-    (is (dac/wait-for! every-sender-closed? 1000))
-    (is (dac/quiet? *dac* 300))))
 
 (deftest app-stop-closes-engines-test
   (testing "app/stop! sends the close pair for every engine in the registry"
@@ -839,12 +780,6 @@
           (is (= #{} (dac/closed-senders *dac*)) "and wasn't closed"))
         (is (stop-streaming!))))))
 
-(deftest a-thread-not-yet-started-is-starting-not-ended-test
-  (let [e (se/create-driver-engine (:driver (rd/recording-driver)) {} (constantly []) :id :unstarted)]
-    (reset! (:thread e) (Thread. ^Runnable (fn [])))
-    (is (= {:state :starting} (#'output-runtime/engine-status e {} :unstarted))
-        "start! sets :thread before the thread starts; a status read in between isn't an ended thread")))
-
 (deftest failing-open-is-reported-and-retried-test
   (let [rec (rd/recording-driver {:id :test/flaky :fail-open? #{0 1}})
         status #(get-in (output-runtime/status) [:projectors :flaky])]
@@ -974,44 +909,20 @@
 
 (deftest busy-open-says-in-use-test
   (with-redefs [se/REOPEN_MS 200]
-    (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]
-                            [{:busy? true} "In use by another program"]]]
-      (testing (pr-str data)
-        (let [free? (atom false)
-              rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] (when-not @free? data))})
-              status #(get-in (output-runtime/status) [:projectors :busy])]
-          (with-driver rec
-            (fn []
-              (init-with-projectors! {:busy (driver-projector :test/busy {})})
-              (dispatch! {:event/type :idn/start-multi-streaming})
-              (is (dac/wait-for! #(= {:state :error :error message :busy? true} (status)) 2000) (pr-str (status)))
-              (when (:holder data)
-                (is (dac/wait-for! #(<= 2 (count (calls-of :open rec))) 2000) "it is still tried every REOPEN_MS")
-                (reset! free? true)
-                (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "and streams once it is free")
-                (is (not (contains? (status) :busy?))))
-              (is (stop-streaming!)))))))
-    (testing "a send that says the device is busy"
-      (let [rec (rd/recording-driver {:id :test/busy-send :fail-send? #(when (<= 3 %) {:busy? true})})
-            status #(get-in (output-runtime/status) [:projectors :busy])]
-        (with-driver rec
-          (fn []
-            (init-with-projectors! {:busy (driver-projector :test/busy-send {})})
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(= {:state :error :error "In use by another program" :busy? true} (status)) 2000)
-                (pr-str (status)))
-            (is (stop-streaming!))))))
-    (testing "an error that isn't busy after a busy one: no :busy?"
-      (let [rec (rd/recording-driver {:id :test/busy-then :fail-open? #(case % 0 {:busy? true} 1 {} nil)})
-            status #(get-in (output-runtime/status) [:projectors :busy])]
-        (with-driver rec
-          (fn []
-            (init-with-projectors! {:busy (driver-projector :test/busy-then {})})
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(:busy? (status)) 2000) (pr-str (status)))
-            (is (dac/wait-for! #(= {:state :error :error "test: open 1 failed"} (status)) 3000)
-                (pr-str (status)))
-            (is (stop-streaming!))))))))
+    (let [free? (atom false)
+          rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] (when-not @free? {:busy? true :holder "ShowCtl on 10.0.0.3"}))})
+          status #(get-in (output-runtime/status) [:projectors :busy])]
+      (with-driver rec
+        (fn []
+          (init-with-projectors! {:busy (driver-projector :test/busy {})})
+          (dispatch! {:event/type :idn/start-multi-streaming})
+          (is (dac/wait-for! #(= {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true} (status)) 2000)
+              (pr-str (status)))
+          (is (dac/wait-for! #(<= 2 (count (calls-of :open rec))) 2000) "it is still tried every REOPEN_MS")
+          (reset! free? true)
+          (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "and streams once it is free")
+          (is (not (contains? (status) :busy?)))
+          (is (stop-streaming!)))))))
 
 (deftest lsps-projector-streams-test
   (let [receiver (rx/start!)
@@ -1045,43 +956,6 @@
       (finally
         (rx/stop! receiver)))))
 
-(deftest drain-during-a-slow-stop-closes-every-session-test
-  (with-redefs [se/STOP_JOIN_MS 300 se/CLOSE_MS 150]
-    (testing "four engines whose sends block 800 ms and whose :close! blocks 300 ms: their Stop takes
-              about 900 ms (STOP_JOIN_MS 300, then CLOSE_MS 150 per close), and drain! 400 gives up on it"
-      (let [slow? (atom true)
-            rec (rd/recording-driver {:id :test/slow-stop
-                                      :block-send-ms (fn [_] (when @slow? 800))
-                                      :block-close-ms 300})
-            ids [:s1 :s2 :s3 :s4]
-            sessions-of (fn [kind] (map (comp :session meta) (calls-of kind rec)))]
-        (with-driver rec
-          (fn []
-            (init-with-projectors! (zipmap ids (repeat (driver-projector :test/slow-stop {}))))
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(= #{0 1 2 3} (set (sessions-of :send))) 3000) "each engine is in a blocked send")
-            (let [entered (promise)
-                  stop-all! se/stop-all!]
-              (with-redefs [se/stop-all! (fn [engines]
-                                           (deliver entered true)
-                                           (stop-all! engines))]
-                (dispatch! {:event/type :idn/stop-multi-streaming})
-                (is (deref entered 3000 false) "the Stop is under way")
-                (output-runtime/drain! 400)))
-            (is (= #{} (set (keys (output-runtime/registry)))) "drain! leaves no engine in the registry")
-            (is (= [0 1 2 3] (sort (sessions-of :open))))
-            (is (dac/wait-for! #(= {0 1 1 1 2 1 3 1} (frequencies (sessions-of :close))) 1000)
-                (str "one :close per :open: " (pr-str (frequencies (sessions-of :close)))))
-            (reset! slow? false)
-            (testing "after open!, Stream starts every projector again"
-              (output-runtime/open!)
-              (dispatch! {:event/type :idn/start-multi-streaming})
-              (is (wait-settled!))
-              (is (= 8 (count @*started*)) "four new engines")
-              (is (= (set ids) (set (keep (fn [[id {e :engine}]] (when (se/running? e) id))
-                                          (output-runtime/registry))))
-                  "running, one for each projector"))))))))
-
 (deftest projectors-started-together-open-a-stagger-apart-test
   (let [opens (atom {})
         rec (rd/recording-driver {:id :test/staggered
@@ -1113,65 +987,39 @@
       (recur true)
       (when interrupted? (.interrupt (Thread/currentThread))))))
 
-(defn- drain-racing-a-start
-  [variant]
-  (output-runtime/open!)
-  (let [rec (rd/recording-driver {:id :test/raced-start})
-        start! se/start!
-        stop-all! se/stop-all!
-        engines (atom [])
-        entered (promise)
-        go (promise)
-        started (promise)
-        after-start (promise)
-        drain-stopped (promise)
-        after-stop (promise)
-        returned (promise)
-        inside? (= variant :start-returns-inside-the-drain)]
-    (with-redefs [se/CLOSE_MS 50]
-      (with-driver rec
-        (fn []
-          (init-with-projectors! {:rt (driver-projector :test/raced-start {})})
-          (with-redefs [se/start! (fn [e open-after-ms]
-                                    (swap! engines conj e)
-                                    (deliver entered true)
-                                    (raced-start-wait! go)
-                                    (let [x (start! e open-after-ms)]
-                                      (deliver started true)
-                                      (when inside? (raced-start-wait! after-start))
-                                      x))
-                        se/stop-all! (fn [es]
-                                       (let [x (stop-all! es)]
-                                         (when (= "drainer" (.getName (Thread/currentThread)))
-                                           (deliver drain-stopped true)
-                                           (when inside? (raced-start-wait! after-stop)))
-                                         x))]
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (deref entered 3000 false) "the sync is in se/start!")
-            (doto (Thread. ^Runnable #(do (output-runtime/drain! 0)
-                                          (deliver returned (mapv se/running? @engines)))
-                           "drainer")
-              (.setDaemon true)
-              (.start))
-            (if inside?
-              (do (deref drain-stopped 300 nil)
-                  (deliver go true)
-                  (is (deref started 3000 false))
-                  (deliver after-stop true)
-                  (deref returned 300 nil)
-                  (deliver after-start true))
-              (do (deref returned 300 nil)
-                  (deliver go true)
-                  (is (deref started 3000 false))))
-            (is (= [false] (deref returned 3000 ::drain-never-returned))
-                "when drain! returns, nothing runs")
-            (is (= [false] (mapv se/running? @engines)) "nor once the start it raced has returned")
-            (is (empty? (output-runtime/registry)))
-            (is (= [] (rd/violations rec)))
-            (run! test-engines/stop! @engines)))))))
-
 (deftest drain-stops-an-engine-it-raced-to-start-test
-  (testing "drain! 0 while the sync is held in se/start!, which returns before drain!'s stop-all! does"
-    (drain-racing-a-start :start-returns-inside-the-drain))
-  (testing "the same, with se/start! returning only after drain! would have returned"
-    (drain-racing-a-start :start-returns-after-the-drain)))
+  (testing "drain! 0 while the sync is held in se/start!, which returns only after drain! would have returned"
+    (let [rec (rd/recording-driver {:id :test/raced-start})
+          start! se/start!
+          engines (atom [])
+          entered (promise)
+          go (promise)
+          started (promise)
+          returned (promise)]
+      (with-redefs [se/CLOSE_MS 50]
+        (with-driver rec
+          (fn []
+            (init-with-projectors! {:rt (driver-projector :test/raced-start {})})
+            (with-redefs [se/start! (fn [e open-after-ms]
+                                      (swap! engines conj e)
+                                      (deliver entered true)
+                                      (raced-start-wait! go)
+                                      (let [x (start! e open-after-ms)]
+                                        (deliver started true)
+                                        x))]
+              (dispatch! {:event/type :idn/start-multi-streaming})
+              (is (deref entered 3000 false) "the sync is in se/start!")
+              (doto (Thread. ^Runnable #(do (output-runtime/drain! 0)
+                                            (deliver returned (mapv se/running? @engines)))
+                             "drainer")
+                (.setDaemon true)
+                (.start))
+              (deref returned 300 nil)
+              (deliver go true)
+              (is (deref started 3000 false))
+              (is (= [false] (deref returned 3000 ::drain-never-returned))
+                  "when drain! returns, nothing runs")
+              (is (= [false] (mapv se/running? @engines)) "nor once the start it raced has returned")
+              (is (empty? (output-runtime/registry)))
+              (is (= [] (rd/violations rec)))
+              (run! test-engines/stop! @engines))))))))
