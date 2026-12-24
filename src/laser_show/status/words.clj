@@ -52,6 +52,31 @@
   (str address " is a " (name kind) " address: more than one laser can take what is sent there. "
        "Enter the laser's own address."))
 
+(defn- dark-text
+  [refused]
+  (if (= 1 (count refused))
+    (let [{:keys [laser] {:keys [kind address]} :refused} (first refused)]
+      (str laser " is dark: " address " is a " (name kind) " address, not one laser's. Set its own address on its card."))
+    (str (count refused) " lasers are dark: " (str/join ", " (map :laser refused))
+         ". Their hosts are broadcast or multicast addresses. Set each one's own address on its card.")))
+
+(defn- unanswered-text
+  [silent]
+  (if (= 1 (count silent))
+    (let [{:keys [laser host]} (first silent)]
+      (str laser " (" host ") didn't answer at Stream on. It may not get the show: check its cable, or a firewall."))
+    (str (count silent) " lasers didn't answer at Stream on: " (str/join ", " (map :laser silent))
+         ". They may not get the show: check their cables, or a firewall.")))
+
+(defn stream-on-text
+  "The notice of the lasers that gave no answer at Stream on, [{:laser :host
+   :refused}] (:refused idn.host/reach-refusal's): the refused ones are dark."
+  [lasers]
+  (let [{refused true silent false} (group-by (comp some? :refused) lasers)]
+    (str/join " " (cond-> []
+                    refused (conj (dark-text refused))
+                    silent (conj (unanswered-text silent))))))
+
 (defn laser-error
   "{:short :text :fix :raw} for a projector's :error status on card {:name :host
    :port}: :short for the card, :text the sentence, :fix what to do (or nil),
@@ -210,8 +235,8 @@
   (first (filter #(true? (get status (first %))) unit-problems)))
 
 (defn- refused-line
-  [{:keys [host address networks]}]
-  (when-let [{:keys [kind] :as refused} (idn-host/typed-refusal (or address host) networks)]
+  [reach]
+  (when-let [{:keys [kind] :as refused} (idn-host/reach-refusal reach)]
     {:text (str (:address refused) " is a " (name kind) " address")
      :tooltip (refused-host-text refused)
      :tone :attention}))

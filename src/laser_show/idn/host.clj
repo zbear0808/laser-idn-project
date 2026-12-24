@@ -61,6 +61,12 @@
     (when-let [kind (refusal address interfaces)]
       {:kind kind :address (.getHostAddress address)})))
 
+(defn reach-refusal
+  "typed-refusal of what an address check ([:rig-ui :reach id]) asked, by the
+   interfaces it read."
+  [{:keys [host address networks]}]
+  (typed-refusal (or address host) networks))
+
 (defn refusal-message
   "What a laser's status says of host, looked up as address and refused as kind:
    \"Won't send to truss.local (10.0.0.255): a broadcast address\"."
