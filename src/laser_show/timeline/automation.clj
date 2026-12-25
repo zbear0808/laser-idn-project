@@ -251,7 +251,7 @@
   "{:op :origin :points :lit} of what an edit of automation lane lane in show
    cue edits: its op, the show beat of own beat 0, its points and the show
    beats it spans; nil when the lane or its effect is gone."
-  [cue lane _item-id]
+  [cue lane]
   (cond
     (envelope-lane-key lane)
     (let [[c e k] (envelope-lane-key lane)]
@@ -282,7 +282,7 @@
   [cue lane start end]
   (let [own (fn [{:keys [origin] :as t} a b]
               (assoc t :span [(- (double a) (double origin)) (- (double b) (double origin))]))]
-    (if-let [t (lane-target cue lane nil)]
+    (if-let [t (lane-target cue lane)]
       [(own t start end)]
       [])))
 

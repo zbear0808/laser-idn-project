@@ -36,8 +36,8 @@
            :anchor (max 0.0 (layout/x->beat view (:x pointer))))))
 
 (defn- lane-target
-  [cue row hit]
-  (automation/lane-target cue (layout/lane-id row) (:item-id hit)))
+  [cue row]
+  (automation/lane-target cue (layout/lane-id row)))
 
 (defn- snapped
   [view beat no-snap?]
@@ -70,7 +70,7 @@
 
 (defn- draw-start
   [base hit cue row {:keys [y shortcut?]} view]
-  (let [{:keys [op origin] :as target} (lane-target cue row hit)
+  (let [{:keys [op origin] :as target} (lane-target cue row)
         i (:point hit)
         b0 (- (layout/x->beat view (:x (:origin base))) origin)
         common (assoc (lane-common base row target view)
@@ -82,7 +82,7 @@
 
 (defn- point-press
   [base hit cue row view]
-  (let [{:keys [op origin points] :as target} (lane-target cue row hit)
+  (let [{:keys [op origin points] :as target} (lane-target cue row)
         i (long (:point hit))
         [b v] (nth points i)
         beat (+ (double origin) (double b))
@@ -98,7 +98,7 @@
 
 (defn- add-press
   [base hit cue row beat v view]
-  (let [{:keys [op origin points] :as target} (lane-target cue row hit)]
+  (let [{:keys [op origin points] :as target} (lane-target cue row)]
     (assoc (lane-common base row target view)
            :kind :add-point :point [(double beat) (double v)] :value (double v)
            :others (show-beats origin points)
@@ -115,7 +115,7 @@
 
 (defn- segment-press
   [base hit cue row {:keys [x alt? click-count]} view]
-  (let [{:keys [origin points] :as target} (lane-target cue row hit)
+  (let [{:keys [origin points] :as target} (lane-target cue row)
         i (long (:segment hit))
         n (count points)
         beat (layout/x->beat view x)
@@ -169,7 +169,7 @@
       (and alt? (some? (:segment hit))) (segment-press base hit cue row pointer view)
       on-line?
       (when-not double?
-        (let [{:keys [origin points]} (lane-target cue row hit)
+        (let [{:keys [origin points]} (lane-target cue row)
               b (snapped view beat (:shortcut? pointer))
               v (if (seq points) (curves/value-at points (- b (double origin))) (:static row))]
           (add-press base hit cue row b v view)))
