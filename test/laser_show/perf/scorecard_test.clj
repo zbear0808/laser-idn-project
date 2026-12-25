@@ -181,19 +181,13 @@
   []
   (let [show (plain-show)
         [t0 t1 t2] (map :id (:tracks show))
-        scale {:id (java.util.UUID. 6 1) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}
-        curve-track (java.util.UUID. 6 2)
+        scale {:id (java.util.UUID. 6 1) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
+               :automation {:x-scale (mapv (fn [i] [(double i) (+ 0.6 (* 0.05 (Math/sin (double i))))]) (range 51))}}
         envelope {:angle [[0.0 0.25] [0.5 0.75] [1.0 0.25]]}]
     (-> show
-        (update :tracks (fn [ts] (-> (assoc-in ts [2 :effects] [scale])
-                                     (conj {:id curve-track :type :track :name "Scale · X Scale" :collapsed? false
-                                            :curve-of {:effect (:id scale) :key :x-scale}}))))
+        (update :tracks (fn [ts] (assoc-in ts [2 :effects] [scale])))
         (update :items (fn [items]
-                         (conj (mapv #(cond-> % (#{t0 t1} (:track-id %)) (assoc-in [:effects 0 :automation] envelope)) items)
-                               {:id (java.util.UUID. 6 3) :type :automation :name "Scale · X Scale"
-                                :param {:effect (:id scale) :key :x-scale} :track-id curve-track
-                                :points (mapv (fn [i] [(double i) (+ 0.6 (* 0.05 (Math/sin (double i))))]) (range 51))
-                                :timeline/start 0.0 :timeline/duration 50.0})))
+                         (mapv #(cond-> % (#{t0 t1} (:track-id %)) (assoc-in [:effects 0 :automation] envelope)) items)))
         (assoc-in [:tracks 2 :id] t2))))
 
 (defn- tick-show

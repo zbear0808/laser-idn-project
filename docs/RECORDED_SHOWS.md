@@ -57,14 +57,8 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
  :track-id t-look :take-id k6 :timeline/start 4.0 :timeline/duration 28.0
  :recorded {:vibe :vibe-1 :by :set :session rec-1 :pass 1}}
 
-;; an automation item: one fader in one pass, [own beat, value] ascending from 0
-{:id a1 :type :automation :name "Intensity" :slot :slider-1 :points [[0.0 1.0] [3.5 0.42] [12.0 1.0]]
- :track-id t-faders :take-id k7 :timeline/start 0.0 :timeline/duration 16.0
- :recorded {:session rec-1 :pass 1}}
-
-;; a parameter curve: a track or folder effect's parameter, drawn by hand (C-4)
-{:id a3 :type :automation :name "Set Hue · Hue" :param {:effect e7 :key :hue} :points [[0.0 0.0] [32.0 1.0]]
- :track-id t2 :timeline/start 0.0 :timeline/duration 32.0}
+;; Master fader automation: one continuous envelope per slot in show beats
+:master {:automation {:slider-1 [[0.0 1.0] [3.5 0.42] [12.0 1.0]]}}
 
 ;; a recorded BLACKOUT: the dark, from its press to the next start
 {:id b1 :type :blackout :track-id t-hit :take-id k1 :timeline/start 14.0 :timeline/duration 1.5
@@ -77,7 +71,7 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 - **`:take/source`** is on main-lane items only: the take and the lane item a copy came from. Its source item may be gone. A copy is *highlighted* in its source's lane while their origins are equal (within 1e-9), and *backed* while it still is its source cut to its own window; only a backed copy may be replaced without being kept.
 - **No light of their own:** `:press`, `:fx`, `:automation` and `:blackout`. Where a show draws (its zone reach, the audience rule) counts none of them; an `:fx` item's reach counts through its effect cell's own refs (`:fx/cell`). `:fx` and `:automation` items change the light of the show they are in; a `:blackout` only takes it away, from its own show. A `:press` is a *mark*: an instant that is never cut. `:fx`, `:automation` and `:blackout` items are spans, cut like clips.
 - **A copy keeps everything** it carries: `:target`, `:role`, `:recorded`, `:effects` (with their `:automation`, C-4), `:fx/cell`, `:fx/beat-offset`, `:slot`, `:param` and `:points`, and its timing exactly unless it is cut.
-- An `:automation` item has a `:slot` (a fader curve) or a `:param` (a parameter curve, C-4), never both. A fader curve can also be drawn by hand: the track menu's Add Intensity Curve or Add Morph Curve puts one, from beat 0 over the show, on a curve track of its own, `{:curve-of {:slot :slider-1}}`, just under the track, one per fader. It starts flat (`timeline.automation/fader-start`): Intensity at 1.0, where the fader rests, so adding it changes nothing you see; Morph at 0.0. It plays as a recorded one does: only inside its span, handing back to the live fader outside it.
+- Fader automation (Intensity `:slider-1`, Morph `:slider-2`) lives on the show's `:master` map (`:master {:automation {slot [[show-beat v] …]}}`), edited point by point on the Master lane when Automation Mode is on. Recorded fader passes replace their span in `:master :automation`.
 - **Length:** a show without `:timeline/length` ends at the last end of any item, main lane or lane, or of any take's span.
 
 ## C-3. How a pass reaches a track, and what edits keep
@@ -107,7 +101,7 @@ The op `{:op :add-take :track-id t :take {...}}` writes a pass onto one track (l
 
 ## C-4. Parameter automation
 
-A show can move an effect's number parameter along a curve of its own beats. A **clip effect**'s curve is an *envelope* on the effect instance; a **track or folder effect**'s is a `:param` curve item on a *curve track* of its own. `laser-show.timeline.automation` holds the rules below; `test-resources/recorded-shows/recorded-show.edn` holds one of each.
+A show can move an effect's parameter along a curve of its own beats. Every effect's curve (clip, track, or folder) is an inline `:automation` envelope on the effect instance itself: a **clip effect's** in clip own beats, a **track or folder effect's** in show beats. `laser-show.timeline.automation` holds the rules below; `test-resources/recorded-shows/recorded-show.edn` holds one of each.
 
 ```edn
 ;; C-4.1 a clip effect's envelope: own beats of its clip, values 0..1 of the declared range
@@ -115,11 +109,10 @@ A show can move an effect's number parameter along a curve of its own beats. A *
  :effects [{:id e1 :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
             :automation {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]]}}]}
 
-;; C-4.2 a track effect, its curve track (just under t1) and its curve
-{:id t1 :type :track :name "Track 1" :effects [{:id e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
-{:id t2 :type :track :name "Set Hue · Hue" :curve-of {:effect e7 :key :hue}}
-{:id a3 :type :automation :name "Set Hue · Hue" :param {:effect e7 :key :hue}
- :points [[0.0 0.0] [32.0 1.0]] :track-id t2 :timeline/start 0.0 :timeline/duration 32.0}
+;; C-4.2 a track or folder effect's inline envelope (show beats)
+{:id t1 :type :track :name "Track 1"
+ :effects [{:id e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}
+            :automation {:hue [[0.0 0.0] [32.0 1.0]]}}]}
 ```
 
 **C-4.1 Points.** A point is `[beat v]` or `[beat v shape]`: `beat` an own beat, `v` from 0 to 1, mapped onto the parameter's declared `[:min :max]` (`:x-scale`'s −5..5: 0.5 is 0.0, 0.6 is 1.0, 0.7 is 2.0), rounded to a whole number for an `:int` parameter. `shape` names the segment to the next point, a key of `laser-show.animation.interpolation/interpolation-fns`; every segment is read as linear.

@@ -16,7 +16,7 @@
   [{:keys [cue playing play-key]} snapshot cursor-beat e k spec]
   (let [b (get (:positions snapshot) play-key)
         beat (model/window-beat (if (some? b) b cursor-beat) cue)
-        v (automation/param-value-at playing e k beat)]
+        v (automation/param-value-at playing (:tracks cue) e k beat)]
     (if (some? v) (str "● " (automation/value-text v spec)) "●")))
 
 (defn- redraw!

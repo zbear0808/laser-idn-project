@@ -70,12 +70,7 @@
           (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity))) (assoc :kind (:type entity))
           owner-id (assoc :owner (found :track tracks owner-id))))
       (> (count selection) 1) {:kind :clips :ids selection}
-      selected-track-id (let [{:keys [entity] :as t} (found :track tracks selected-track-id)]
-                          (if-let [{e :effect} (:curve-of entity)]
-                            (if-let [owner-id (:track-id (get (model/track-effect-owners tracks) e))]
-                              (found :track tracks owner-id)
-                              {:kind :timeline})
-                            t))
+      selected-track-id (found :track tracks selected-track-id)
       :else {:kind :timeline})))
 
 (defn- clip-name [clip]

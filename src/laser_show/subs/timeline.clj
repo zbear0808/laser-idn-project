@@ -97,7 +97,8 @@
   "#{[effect-id key]} show show-id automates (timeline.automation/
    automated-keys): the dots of the device cards' Automate menus."
   [context show-id]
-  (automation/automated-keys (fx/sub-val context get-in [:chains :shows show-id :items])))
+  (automation/automated-keys (fx/sub-val context get-in [:chains :shows show-id :items])
+                             (fx/sub-val context get-in [:chains :shows show-id :tracks])))
 
 (defn overridden-params
   "#{[effect-id key]} show show-id has overridden by hand (C-4.3,

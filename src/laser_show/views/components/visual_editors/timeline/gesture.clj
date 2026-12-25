@@ -180,7 +180,7 @@
 (defn- clip-lane-ref
   [row]
   (case (:kind row)
-    :track (when-not (:curve row) {:track (:id row)})
+    :track {:track (:id row)}
     :take {:track (:track-id row) :take (:take-id row)}
     nil))
 
@@ -210,15 +210,12 @@
       (= :envelope (:type hit))
       nil
 
-      (and (= :lane (:type hit)) (:curve row))
-      (time-select-start base hit row view (not (or shift? shortcut?)))
-
       (and (= :lane (:type hit)) (= :take row-kind))
       (if (or alt? (:range view))
         (range-start base hit pointer view)
         (clip-time-select-start base hit row pointer view))
 
-      (and alt? (#{:lane} (:type hit)) (= :track row-kind) (not (:curve row)))
+      (and alt? (#{:lane} (:type hit)) (= :track row-kind))
       (range-start base hit pointer view)
 
       :else
@@ -228,8 +225,7 @@
               item clip
               id (:id item)
               selected? (contains? selection id)
-              body? (and (= :center edge) (= :body part)
-                         (not (:curve row)) (not= :folder row-kind))]
+              body? (and (= :center edge) (= :body part) (not= :folder row-kind))]
           (if body?
             (merge base
                    (clip-time-select-start base hit row pointer view)
@@ -410,12 +406,9 @@
         (case (:kind g)
           (:move :copy-move)
           (let [[row-idx row] (row-at view (:y pointer))
-                from (nth (:rows view) (:origin-row g) nil)
                 land (when (and (= 1 (count (:clip-ids g)))
                                 (some? row-idx)
-                                (not= row-idx (:origin-row g))
-                                (not (:curve row))
-                                (not (:curve from)))
+                                (not= row-idx (:origin-row g)))
                        (case (:kind row)
                          :track {:to-track (:id row)}
                          :take {:to-track (:track-id row) :to-take (:take-id row)}

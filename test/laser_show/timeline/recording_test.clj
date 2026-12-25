@@ -415,16 +415,18 @@
           (is (= 3 (count (filter #(and (= :fx (:type %)) (= t-vibe (:track-id %)) (:take/source %)) (:items cue))))
               "the main lane's copies"))))))
 
-(deftest pass-takes-make-automation-items-test
-  (testing "a pass's fader samples become :automation items, one per fader that moved, written on its track"
+(deftest pass-takes-make-master-curves-test
+  (testing "a pass's fader samples become Master envelope curves, one per fader that moved"
     (let [sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace :routes {:fader-1 #{t-vibe} :fader-2 #{t-vibe}}
                 :open {} :open-press {} :dark? false :next-pass 1}
           report {:event/type :recording/pass-ended :session rec-1 :show-id s1 :pass 1 :span [8.0 16.0] :ended :wrap
                   :stamps {} :offsets {} :beat-offset 0.0
                   :samples {:slider-1 [[8.0 1.0] [9.0 0.5] [16.0 0.5]] :slider-2 [[8.0 0.3] [16.0 0.3]]}}
-          {:keys [by-role]} (recording-takes/pass-takes sess [] report)
-          [a] (:fader-1 by-role)]
-      (is (nil? (:fader-2 by-role)) "fader 2 never moved: no item")
+          {:keys [by-role master-curves]} (recording-takes/pass-takes sess [] report)
+          [a] master-curves]
+      (is (nil? (:fader-1 by-role)) "faders go to Master, not a track lane")
+      (is (nil? (:fader-2 by-role)) "fader 2 never moved: no curve")
+      (is (= 1 (count master-curves)))
       (is (= {:type :automation :slot :slider-1 :timeline/start 8.0 :timeline/duration 8.0 :recorded {:session rec-1 :pass 1}
               :points [[0.0 1.0] [1.0 0.5] [8.0 0.5]]}
              (select-keys a [:type :slot :timeline/start :timeline/duration :recorded :points])))
@@ -433,8 +435,9 @@
                   (assoc-in [:recording :session] sess)
                   (assoc-in [:recording :log] []))
             cue (get-in (:state (recording-takes/write-pass w report)) [:chains :shows s1])]
-        (is (= 1 (count (filter #(and (= :automation (:type %)) (= t-vibe (:track-id %)) (:take/source %)) (:items cue))))
-            "the main lane's copy")))))
+        (is (= [[8.0 1.0] [9.0 0.5] [16.0 0.5]] (get-in cue [:master :automation :slider-1]))
+            "written onto Master automation in show beats")
+        (is (nil? (get-in cue [:master :automation :slider-2])))))))
 
 (deftest record-quantization-keeps-groups-test
   (let [{:keys [world report]} (section-7-2)
@@ -882,8 +885,10 @@
 (defn- c-press [w g]
   (assoc-in w [:state :history :transaction] (when g {:gesture-id g})))
 
-(defn- hue-curves [w]
-  (filter #(= {:effect e-hue :key :hue} (:param %)) (get-in w [:state :chains :shows s1 :items])))
+(defn- hue-pts [w]
+  (some #(when (= t-intro (:id %))
+           (some (fn [fx] (when (= e-hue (:id fx)) (get-in fx [:automation :hue]))) (:effects %)))
+        (tree-seq #(= :group (:type %)) :items {:type :group :items (get-in w [:state :chains :shows s1 :tracks])})))
 
 (defn- touched-world
   [armed]
@@ -893,14 +898,10 @@
 
 (deftest write-pass-writes-param-curves-test
   (let [w (touched-world #{})
-        [curve :as curves] (hue-curves w)
-        show (get-in w [:state :chains :shows s1])
-        track (some #(when (= (:track-id curve) (:id %)) %) (:tracks show))]
-    (is (= 1 (count curves)) "a curve for the touched Hue")
-    (is (uuid? (:id curve)))
-    (is (= {:effect e-hue :key :hue} (:curve-of track)) "on a curve track of its own")
-    (is (= [0.0 0.0] (first (:points curve))) "from the value before the touch")
-    (let [[[b0 v0] [b1 v1] :as pts] (rest (:points curve))]
+        pts (hue-pts w)
+        show (get-in w [:state :chains :shows s1])]
+    (is (seq pts) "inline envelope points for the touched Hue")
+    (let [[[b0 v0] [b1 v1] :as pts] pts]
       (is (< 8.9 b0 9.1) "the touch began half a second in, at beat 9")
       (is (= b0 b1) "a jump there")
       (is (= [0.0 0.25] [v0 v1]))
@@ -921,24 +922,22 @@
       (is (not-any? :take-id (:items show)) "no take is laid")
       (is (= ["Record Automation"] (:labels w))))))
 
-(deftest faders-still-record-by-their-roles-test
+(deftest faders-record-to-master-automation-test
   (let [world (-> (arm-world #{t-vibe})
                   (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:fader-2}))
         w (-> (c-world world) (assoc :faders {:slider-2 0.2}) (c-record 8.0) (c-for 500)
               (c-press g-press) (c-hue 90.0) (assoc :faders {:slider-2 0.8}) (c-for 250) (c-press nil) (c-for 250)
               c-stop (c-for 400))
         show (get-in w [:state :chains :shows s1])]
-    (is (= 1 (count (hue-curves w))) "the touch's curve")
-    (is (some #(and (= t-vibe (:track-id %)) (:take-id %) (= :slider-2 (:slot %))) (:items show))
-        "and fader 2's take on its armed track, by its role")
-    (is (= ["Record Take 1"] (:labels w)) "one step")))
+    (is (seq (hue-pts w)) "the touch's inline track envelope")
+    (is (seq (get-in show [:master :automation :slider-2])) "and fader 2's Master automation")
+    (is (= ["Record Automation"] (:labels w)) "one step")))
 
 (deftest loop-passes-write-their-touches-test
   (let [w (-> (c-world (assoc-in (arm-world #{}) [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0}))
               (c-record 20.0) (c-for 1500)
               (c-press g-press) (c-hue 90.0) (c-for 1500) (c-press nil) (c-for 500) c-stop (c-for 400))
-        [curve] (hue-curves w)
-        pts (:points curve)
+        pts (hue-pts w)
         at (fn [b] (some #(when (< (Math/abs (- b (first %))) 0.05) %) pts))]
     (is (spans-close? [[1 [20.0 24.0] :wrap false] [2 [16.0 19.0] :stop false]] (passes w)) (pr-str (passes w)))
     (is (= ["Record Automation" "Record Automation"] (:labels w)) "each pass its own step")

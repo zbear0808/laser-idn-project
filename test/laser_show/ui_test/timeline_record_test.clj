@@ -160,15 +160,11 @@
          (events/dispatch! {:event/type :recording/toggle :show-id show-id})
          (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))))
       (finally (store/clear-continuous-values!)))
-    (testing "the pass wrote fader 1's curve: an :automation item of slot :slider-1 in the track's take, its copy on the main lane"
-      (let [items (get-in (tr-state) (conj (shows/show-path show-id) :items))
-            curves (filter #(and (= track-id (:track-id %)) (= :automation (:type %))) items)
-            [lane] (filter :take-id curves)]
-        (is (= [:slider-1] (mapv :slot (filter :take-id curves))))
-        (is (= 1 (count (filter :take/source curves))))
-        (is (= "Take 1" (:name (some #(when (= (:take-id lane) (:id %)) %) (:takes (tr-track show-id track-name))))))
-        (is (some #(< 0.85 (double (second %)) 0.95) (:points lane)) "the fader's peak, 0.9, which thinning keeps")
-        (is (some #(< 0.05 (double (second %)) 0.15) (:points lane)) "and its trough, 0.1")))))
+    (testing "the pass wrote fader 1's curve onto Master automation"
+      (let [pts (get-in (tr-state) (conj (shows/show-path show-id) :master :automation :slider-1))]
+        (is (seq pts))
+        (is (some #(< 0.85 (double (second %)) 0.95) pts) "the fader's peak, 0.9, which thinning keeps")
+        (is (some #(< 0.05 (double (second %)) 0.15) pts) "and its trough, 0.1")))))
 
 (defn- tr-pseudo?
   [selector pseudo]
@@ -432,18 +428,19 @@
       (tr-tick! show-id 3.5 (rec {:slider-1 [[0.5 0.4]]}))
       (ui/wait-for! #(nil? (curve))))))
 
-(deftest ^:os-specific a-written-fader-looks-as-it-was-drawn-test
+(deftest ^:os-specific a-written-fader-writes-master-automation-test
   (let [show-id (tr-open!)
         _ (tr-add-tracks! show-id)
         _ (events/write-state! assoc-in (conj (shows/show-path show-id) :timeline/length) 32.0)
-        hit (tr-fader-track! show-id)
+        _ (tr-fader-track! show-id)
         sid (tr-session! show-id {:mode :overdub :stop {:t 0 :why :stop}})
         report {:event/type :recording/pass-ended :session sid :show-id show-id :pass 1 :span [0.5 2.0]
                 :loop? false :ended :stop :last? true :stamps {} :offsets {} :beat-offset 0.0
-                :samples {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]]}}
-        pixels (tr-drawn-then-written show-id sid report 1)
-        item (tr-written-rect (:lanes pixels) hit :automation)]
-    (tr-same-once-written pixels {:drawn (tr-label-rect item) :loose [item]} "HIT's fader 1 curve and its folder's summary bar")))
+                :samples {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]]}}]
+    (events/dispatch! report)
+    (ui/wait-for! #(seq (get-in (tr-state) (conj (shows/show-path show-id) :master :automation :slider-1))))
+    (let [pts (get-in (tr-state) (conj (shows/show-path show-id) :master :automation :slider-1))]
+      (is (= [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]] pts)))))
 
 (defn- tr-saved-states
   [^javafx.scene.canvas.Canvas canvas]
@@ -595,23 +592,23 @@
   (model/normalize-timeline-cue
    {:name "Automation" :editor-type :timeline :timeline/length 16.0
     :tracks [{:id tr-t1 :type :track :name "Track 1"
-              :effects [{:id tr-e8 :effect-id :saturation :enabled? true :params {:amount 1.0}}]}
-             {:id :curves :type :track :name "Saturation · Amount" :curve-of {:effect tr-e8 :key :amount}}
+              :effects [{:id tr-e8 :effect-id :saturation :enabled? true :params {:amount 1.0}
+                         :automation {:amount [[0.0 0.25] [16.0 0.75]]}}]}
              {:id :t2 :type :track :name "Track 2"}]
     :items [{:id :c1 :type :preset :preset-id :circle :track-id tr-t1 :enabled? true :params {}
              :timeline/start 0.0 :timeline/duration 16.0 :effects []}
             {:id :c2 :type :preset :preset-id :circle :track-id :t2 :enabled? true :params {}
              :timeline/start 4.0 :timeline/duration 4.0
              :effects [{:id tr-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0 :uniform? false}
-                        :automation {:x-scale [[0.0 0.55]]}}]}
-            {:id :a3 :type :automation :name "Saturation · Amount" :param {:effect tr-e8 :key :amount}
-             :points [[0.0 0.25] [16.0 0.75]] :track-id :curves :timeline/start 0.0 :timeline/duration 16.0}]}))
+                        :automation {:x-scale [[0.0 0.55]]}}]}]}))
 
-(defn- tr-a3 []
-  (some #(when (= :a3 (:id %)) %) (get-in (tr-state) (conj (shows/show-path tr-auto-show-id) :items))))
+(defn- tr-amount-pts []
+  (get-in (tr-state) (conj (shows/show-path tr-auto-show-id) :tracks 0 :effects 0 :automation :amount)))
 
 (deftest overlay-draws-a-touch-as-it-records-test
   (let [_ (show-editor/open-show! tr-auto-show-id tr-auto-show)
+        _ (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id tr-auto-show-id})
+        _ (ui/wait-for! #(true? (get-in (tr-state) [:ui :timeline-editor tr-auto-show-id :automation-mode?])))
         sid (tr-session! tr-auto-show-id {})
         rec (fn [runs] {:session sid :key (shows/play-key tr-auto-show-id) :current 1 :state :recording :stamped-to 0
                         :passes {1 {:start 0.5 :start-ms 0.0 :stamps {} :offsets {} :samples {}}}
@@ -622,7 +619,7 @@
     (tr-tick! tr-auto-show-id 2.0 (rec (amount [[1.0 0.25] [1.5 0.5]])))
     (ui/wait-for! #(seq (runs)))
     (let [[{:keys [lane param n]}] (runs)]
-      (is (= [:curves [tr-e8 :amount]] [lane param]) "on its parameter's curve track")
+      (is (= [[:track-envelope tr-t1 tr-e8 :amount] [tr-e8 :amount]] [lane param]) "on its inline track envelope lane")
       (is (= 2 n)))
     (tr-tick! tr-auto-show-id 2.5 (rec (amount [[1.0 0.25] [1.5 0.5] [2.0 0.9]])))
     (ui/wait-for! #(= 3 (:n (first (runs)))))
@@ -664,8 +661,8 @@
         (Thread/sleep 250)
         (ui/click! robot "#timeline-record")
         (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))))
-    (let [pts (:points (tr-a3))]
-      (is (some #(= 0.9 (second %)) pts) "the slider's 1.8 of 0..2, written on a3")
+    (let [pts (tr-amount-pts)]
+      (is (some #(= 0.9 (second %)) pts) "the slider's 1.8 of 0..2, written inline on track 1")
       (is (= [0.0 0.25] (first pts)) "nothing before the touch changed")
       (is (= [16.0 0.75] (peek pts)) "nor after it"))
     (is (nil? (get-in (tr-state) (conj (shows/show-path tr-auto-show-id) :tracks 0 :effects 0 :automation-off)))

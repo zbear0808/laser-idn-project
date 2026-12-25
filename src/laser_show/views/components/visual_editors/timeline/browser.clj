@@ -9,7 +9,6 @@
             [laser-show.events.core :as events]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.editor-defaults :as editor-defaults]
-            [laser-show.timeline.model :as model]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.figure-view :as figure-view]
             [laser-show.views.components.shortcuts :as shortcuts]
@@ -29,7 +28,7 @@
 (defn- add-event
   [show-id insert-track-id target {:keys [kind id params]}]
   (let [{target-kind :kind entity :entity} target
-        effect-target? (and (#{:clip :track} target-kind) (not (model/curve-track? entity)))]
+        effect-target? (#{:clip :track} target-kind)]
     (case kind
       :preset (when insert-track-id
                 (cond-> {:event/type :timeline/add-preset-to-track
@@ -129,8 +128,8 @@
         w (editor-defaults/clamp-browser-width width)
         items (fx/sub-ctx context timeline-subs/browser-items cat q)
         selected-id (when selected (item-dom-id selected))
-        {:keys [kind entity]} target
-        effect-target? (and (#{:clip :track} kind) (not (model/curve-track? entity)))]
+        {:keys [kind]} target
+        effect-target? (#{:clip :track} kind)]
     {:fx/type :h-box
      :id "timeline-browser"
      :style-class "tl-browser"

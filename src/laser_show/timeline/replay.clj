@@ -12,6 +12,7 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
+            [laser-show.timeline.tracks :as tracks]
             [laser-show.vibes.faders :as faders]))
 
 (set! *warn-on-reflection* true)
@@ -118,23 +119,24 @@
     (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)]) pts)))
 
 (defn- automation-index
-  [playing]
-  (let [entries (keep-indexed
-                 (fn [i item]
-                   (when (and (automation/fader-curve? item) (seq (:points item)))
-                     (let [pts (sort-by first (filter curves/finite-point? (:points item)))]
-                       (when (seq pts)
-                         {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
-                          :offset (max 0.0 (takes/clip-offset item))
-                          :xs (double-array (map first pts))
-                          :vs (double-array (map #(clamp01 (second %)) pts))}))))
-                 playing)]
-    (update-vals (group-by :slot entries) #(vec (sort-by (juxt :start :order) %)))))
+  [cue]
+  (reduce-kv (fn [acc slot raw-pts]
+               (if (contains? automation/fader-slots slot)
+                 (let [pts (sort-by first (filter curves/finite-point? raw-pts))]
+                   (if (seq pts)
+                     (assoc acc slot [{:slot slot :start 0.0 :end Double/POSITIVE_INFINITY
+                                       :order 0 :offset 0.0
+                                       :xs (double-array (map first pts))
+                                       :vs (double-array (map #(clamp01 (second %)) pts))}])
+                     acc))
+                 acc))
+             {}
+             (get-in cue [:master :automation])))
 
 (defn index
-  "The replay index of cue from its playing items, {:presses :looks
-   :blackouts :automation :slots :look? :bed?}, or nil when it replays
-   nothing."
+  "The replay index of cue from its playing items and Master automation,
+   {:presses :looks :blackouts :automation :slots :look? :bed?}, or nil when
+   it replays nothing."
   [cue playing]
   (let [lp (model/loop-of cue)
         by-role (group-by :role (filter pulses? playing))
@@ -153,7 +155,7 @@
         bed? (boolean (some #(and (= :bed (get-in % [:recorded :voice]))
                                   (not (contains? takes/no-light-types (:type %))))
                             playing))
-        automation (automation-index playing)]
+        automation (automation-index cue)]
     (when (or (seq presses) (seq looks) (seq blackouts) bed? (seq automation))
       {:presses presses
        :looks looks
@@ -327,30 +329,26 @@
                (:automation index))))
 
 (defn param-index
-  "{[effect-id key] [curve …]} of cue's playing :param curves and track/folder
-   effects' inline :automation envelopes (show beats, origin 0.0), in show
-   order (C-4.4); nil for none."
-  [cue playing]
-  (let [owners (model/track-effect-owners (:tracks cue))]
+  "{[effect-id key] [curve …]} of unmuted track/folder effects' inline
+   :automation envelopes (show beats, origin 0.0); nil for none."
+  [cue _playing]
+  (let [tracks (:tracks cue)
+        owners (tracks/track-effect-owners tracks)]
     (when (seq owners)
-      (let [item-curves (filter (fn [item]
-                                  (and (automation/param-curve? item) (seq (:points item))
-                                       (some? (model/curve-param-spec owners (:param item)))))
-                                playing)
-            grouped (update-vals (group-by #(vector (get-in % [:param :effect]) (get-in % [:param :key])) item-curves) vec)
-            with-inline (reduce-kv (fn [acc e {:keys [effect effect-id]}]
-                                     (if-let [env (:automation effect)]
-                                       (let [specs (effects/automatable-specs effect-id)]
-                                         (reduce-kv (fn [a k pts]
-                                                      (if (and (seq pts) (contains? specs k) (empty? (get a [e k])))
-                                                        (assoc a [e k] [{:timeline/start 0.0 :points pts}])
-                                                        a))
-                                                    acc
-                                                    env))
-                                       acc))
-                                   grouped
-                                   owners)]
-        (not-empty with-inline)))))
+      (let [muted (tracks/muted-track-ids tracks)]
+        (not-empty
+         (reduce-kv (fn [acc e {:keys [track-id effect effect-id]}]
+                      (if-let [env (when-not (contains? muted track-id) (:automation effect))]
+                        (let [specs (effects/automatable-specs effect-id)]
+                          (reduce-kv (fn [a k pts]
+                                       (if (and (seq pts) (contains? specs k))
+                                         (assoc a [e k] [{:timeline/start 0.0 :points pts}])
+                                         a))
+                                     acc
+                                     env))
+                        acc))
+                    {}
+                    owners))))))
 
 (defn param-values-at
   "{effect-id {key v}}, v 0..1, of a param index at the show's window beat:

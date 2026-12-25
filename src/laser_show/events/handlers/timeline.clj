@@ -90,21 +90,42 @@
               state
               (view-assoc state show-id :shown-lanes (assoc lanes track-id (conj cur entry))))}))
 
+(defn- handle-show-master-lane
+  [{:keys [state show-id slot]}]
+  (if-not (contains? automation/fader-slots slot)
+    {:state state}
+    (let [lanes (or (view-get state show-id :shown-lanes) {})
+          cur (vec (get lanes :master []))
+          lanes' (if (some #(= slot %) cur) lanes (assoc lanes :master (conj cur slot)))]
+      {:state (-> state
+                  (view-assoc show-id :automation-mode? true)
+                  (view-assoc show-id :shown-lanes lanes'))})))
+
+(declare prune-auto-selection op-effects effective-regions)
+
+(defn- handle-hide-master-lane
+  [{:keys [state show-id slot]}]
+  (let [lanes (or (view-get state show-id :shown-lanes) {})
+        cur (u/removev #(= slot %) (get lanes :master []))
+        s1 (view-assoc state show-id :shown-lanes
+                       (if (empty? cur) (dissoc lanes :master) (assoc lanes :master cur)))]
+    {:state (prune-auto-selection s1 show-id (get-in s1 (shows/show-path show-id)))}))
+
 (defn- handle-hide-lane
   [{:keys [state show-id track-id effect-id param-key]}]
   (let [lanes (or (view-get state show-id :shown-lanes) {})
         entry [effect-id param-key]
-        cur (u/removev #(= entry %) (get lanes track-id []))]
-    {:state (view-assoc state show-id :shown-lanes
-                        (if (empty? cur) (dissoc lanes track-id) (assoc lanes track-id cur)))}))
+        cur (u/removev #(= entry %) (get lanes track-id []))
+        s1 (view-assoc state show-id :shown-lanes
+                       (if (empty? cur) (dissoc lanes track-id) (assoc lanes track-id cur)))]
+    {:state (prune-auto-selection s1 show-id (get-in s1 (shows/show-path show-id)))}))
 
 (defn- handle-toggle-fold-lanes
   [{:keys [state show-id track-id]}]
-  (let [folded (or (view-get state show-id :folded-lanes) #{})]
-    {:state (view-assoc state show-id :folded-lanes
-                        (if (contains? folded track-id) (disj folded track-id) (conj folded track-id)))}))
-
-(declare op-effects effective-regions)
+  (let [folded (or (view-get state show-id :folded-lanes) #{})
+        s1 (view-assoc state show-id :folded-lanes
+                       (if (contains? folded track-id) (disj folded track-id) (conj folded track-id)))]
+    {:state (prune-auto-selection s1 show-id (get-in s1 (shows/show-path show-id)))}))
 
 (defn- handle-re-enable-all
   [{:keys [state show-id]}]
@@ -321,7 +342,7 @@
                         (contains? (model/leaf-track-ids tracks) (:track-id sel-range))))
         audition' (when (seq audition) (into {} (filter (fn [[t k]] (lane-ok? t k))) audition))
         soloed (view-get state show-id :soloed)
-        valid-tracks (when (seq soloed) (set (map :id (remove model/curve-track? (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))))
+        valid-tracks (when (seq soloed) (set (map :id (tree-seq model/track-group? #(:items % []) {:type :group :items tracks}))))
         soloed' (when (seq soloed) (into #{} (filter valid-tracks) soloed))
         edit (view-get state show-id :automation-edit)]
     (cond-> state
@@ -449,23 +470,17 @@
 (defn- handle-automate-track-param
   [{:keys [show-id track-id effect-instance-id param-key state]}]
   (let [cue (shows/show-at state show-id)
-        param {:effect effect-instance-id :key param-key}
-        curves (filterv #(= param (:param %)) (:items cue))
-        spec (model/curve-param-spec (model/track-effect-owners (:tracks cue)) param)
-        fx (when spec (item-tree/find-by-id (:effects (model/find-track (:tracks cue) track-id)) effect-instance-id))]
-    (cond
-      (seq curves)
-      {:state (set-selection state show-id #{(:id (automation/governing curves (view-get state show-id :cursor-beat)))})}
-
-      fx
-      (let [clip-id (random-uuid)
-            effects (op-effects state show-id {:op :add-param-curve :owner-id track-id :effect-instance-id effect-instance-id
-                                               :param-key param-key :value (automation/static-value fx param-key spec)
-                                               :track-id (random-uuid) :clip-id clip-id})]
-        (cond-> effects
-          (:history/description effects) (update :state set-selection show-id #{clip-id})))
-
-      :else {:state state})))
+        found (automation/track-envelope-of cue track-id effect-instance-id param-key)]
+    (if-not found
+      {:state state}
+      (let [lanes (or (view-get state show-id :shown-lanes) {})
+            cur (vec (get lanes track-id []))
+            entry [effect-instance-id param-key]
+            lanes' (if (some #(= entry %) cur) lanes (assoc lanes track-id (conj cur entry)))
+            state' (-> state
+                       (view-assoc show-id :automation-mode? true)
+                       (view-assoc show-id :shown-lanes lanes'))]
+        {:state state'}))))
 
 (defn- selected-track-id
   [state show-id]
@@ -1433,6 +1448,8 @@
    :timeline/toggle-automation-mode handle-toggle-automation-mode
    :timeline/show-lane handle-show-lane
    :timeline/hide-lane handle-hide-lane
+   :timeline/show-master-lane handle-show-master-lane
+   :timeline/hide-master-lane handle-hide-master-lane
    :timeline/toggle-fold-lanes handle-toggle-fold-lanes
    :timeline/re-enable-all handle-re-enable-all
    :timeline/insert-silence handle-insert-silence

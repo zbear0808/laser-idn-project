@@ -12,8 +12,7 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.replay :as replay]
-            [laser-show.timeline.shows :as shows]
-            [laser-show.timeline.takes :as takes]))
+            [laser-show.timeline.shows :as shows]))
 
 (defn- top-level-effects
   [fxs]
@@ -194,12 +193,6 @@
   [cue e]
   (u/seek #(some (fn [fx] (= e (:id fx))) (top-level-effects (:effects %))) (:items cue)))
 
-(defn- curve-track
-  [cue e k]
-  (let [param {:effect e :key k}]
-    (when (some #(and (= param (:param %)) (seq (:points %))) (:items cue))
-      (:id (model/curve-track-of cue param)))))
-
 (defn- cut-to
   [pts lo hi]
   (let [lo (double lo)
@@ -232,38 +225,6 @@
         (keep (fn [{:keys [op origin span]}] (run-edit op origin span pts window)))
         (automation/lane-targets cue lane (nth (first pts) 0) (nth (peek pts) 0))))
 
-(defn- curve-claims
-  [cue lane s e]
-  (let [items (vec (sort-by takes/start-of (filter #(and (= lane (:track-id %)) (nil? (:take-id %)) (seq (:points %)))
-                                                   (:items cue))))
-        n (count items)
-        s (double s)
-        e (double e)]
-    (into []
-          (keep-indexed
-           (fn [i it]
-             (let [lo (if (zero? i) Double/NEGATIVE_INFINITY (takes/start-of it))
-                   hi (if (< (inc i) n) (takes/start-of (items (inc i))) Double/POSITIVE_INFINITY)
-                   a (max s lo)
-                   b (min e hi)]
-               (when (if (== s e) (and (<= lo s) (< s hi)) (< a b))
-                 {:item it :span [a b]}))))
-          items)))
-
-(defn- curve-run-ops
-  [cue lane pts]
-  (reduce (fn [[extends edits] {:keys [item span]}]
-            (let [[a b] span
-                  start (takes/start-of item)
-                  origin (if (< a start) a (takes/origin item))
-                  op {:op :set-automation-points :clip-id (:id item)}
-                  edit (run-edit op origin [(- a origin) (- b origin)] pts [0.0 Double/POSITIVE_INFINITY])]
-              [(cond-> extends
-                 (or (< a start) (> b (takes/end-of item))) (conj {:op :extend-curve :clip-id (:id item) :start a :end b}))
-               (cond-> edits edit (conj edit))]))
-          [[] []]
-          (curve-claims cue lane (nth (first pts) 0) (nth (peek pts) 0))))
-
 (defn- drawn
   [op own [w0 w1] from-u]
   (let [lo (max (double (nth (first own) 0)) (double w0))
@@ -274,15 +235,14 @@
         (assoc op :edit :draw :points (cond->> cut start? (into [[lo from-u]])))))))
 
 (defn pass-writes
-  "The model ops that write a pass's runs into show cue, thinned: each
-   replaces its parameter's points over its span, a new curve added first;
-   [] for nothing to write."
-  [cue runs mint]
+  "The model ops that write a pass's runs into show cue inline on each
+   clip, track, or folder effect, thinned; [] for nothing to write."
+  [cue runs _mint]
   (let [owners (model/track-effect-owners (:tracks cue))
         unbounded [0.0 Double/POSITIVE_INFINITY]
-        [adds edits]
+        edits
         (reduce-kv
-         (fn [[adds edits] [e k] rs]
+         (fn [edits [e k] rs]
            (let [clip (clip-of cue e)
                  {fx :effect env-spec :spec} (when clip (automation/envelope-of cue (:id clip) e k))
                  owner (get owners e)
@@ -290,7 +250,7 @@
                  rs (keep (fn [r] (when (seq (:points r)) (assoc r :points (replay/thin (:points r) replay/thin-epsilon)))) rs)
                  from-u (fn [r] (curves/unscaled (:from r) spec))]
              (cond
-               (or (nil? spec) (empty? rs)) [adds edits]
+               (or (nil? spec) (empty? rs)) edits
 
                clip
                (let [lane (automation/envelope-lane (:id clip) e k)
@@ -300,23 +260,16 @@
                                    (let [{:keys [op origin]} (automation/lane-target cue lane nil)]
                                      (into [] (keep identity) [(drawn op (own-points (:points r) origin) window (from-u r))]))
                                    (run-edits cue lane (:points r) window))]
-                 [adds (-> edits (into first-edits) (into (mapcat #(run-edits cue lane (:points %) window)) more))])
+                 (-> edits (into first-edits) (into (mapcat #(run-edits cue lane (:points %) window)) more)))
 
                :else
-               (if-let [lane (curve-track cue e k)]
-                 (let [[extends curve-edits] (reduce (fn [[xs es] r] (let [[x ed] (curve-run-ops cue lane (:points r))] [(into xs x) (into es ed)]))
-                                                     [[] []] rs)]
-                   [(into adds extends) (into edits curve-edits)])
-                 (let [[r & more] rs
-                       clip-id (mint)
-                       op {:op :set-automation-points :clip-id clip-id}]
-                   [(conj adds {:op :add-param-curve :owner-id (:track-id owner) :effect-instance-id e :param-key k
-                                :value (:from r) :track-id (mint) :clip-id clip-id})
-                    (-> edits
-                        (into (keep identity) [(drawn op (:points r) unbounded (from-u r))])
-                        (into (keep (fn [{:keys [points]}]
-                                      (run-edit op 0.0 [(nth (first points) 0) (nth (peek points) 0)] points unbounded)))
-                              more))])))))
-         [[] []]
+               (let [lane (automation/track-envelope-lane (:track-id owner) e k)
+                     [r & more] rs
+                     first-edits (if (empty? (get-in (:effect owner) [:automation k]))
+                                   (let [op {:op :set-track-envelope :track-id (:track-id owner) :effect-instance-id e :param-key k}]
+                                     (into [] (keep identity) [(drawn op (:points r) unbounded (from-u r))]))
+                                   (run-edits cue lane (:points r) unbounded))]
+                 (-> edits (into first-edits) (into (mapcat #(run-edits cue lane (:points %) unbounded)) more))))))
+         []
          runs)]
-    (cond-> adds (seq edits) (conj {:op :edit-automation :edits edits}))))
+    (if (seq edits) [{:op :edit-automation :edits edits}] [])))

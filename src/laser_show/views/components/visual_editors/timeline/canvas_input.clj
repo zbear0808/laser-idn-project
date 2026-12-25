@@ -200,8 +200,7 @@
    unchanged while the pointer stays on it."
   [mx my value _]
   (let [h (hit value mx my)
-        drawing? (and (:draw-mode? value)
-                      (if (= :envelope (:type h)) (:lit? h) (some? (:curve (:row h)))))
+        drawing? (and (:draw-mode? value) (= :envelope (:type h)) (:lit? h))
         hover (when-not (:draw-mode? value) (named-point value h (layout/x->beat (:view value) mx)))]
     (cond-> {:hover-id (when (= :clip (:type h)) (get-in h [:clip :id]))
              :cursor (cond

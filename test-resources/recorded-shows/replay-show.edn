@@ -18,6 +18,8 @@
 {:name "F" :editor-type :timeline
  :timeline/length 20.0
  :loop {:enabled? false :start 0.0 :duration 4.0}
+ :master {:automation {:slider-1 [[0.0 1.0] [4.0 0.5] [6.0 0.2] [8.0 0.2] [8.0 0.5] [12.0 1.0]]
+                       :slider-2 [[6.0 0.5] [8.0 1.0]]}}
  :tracks [{:id :t-hit :type :track :name "HIT" :record {:input #{:hit}}}
           {:id :t-muted :type :track :name "Muted" :muted? true}
           {:id :t-flash :type :track :name "FLASH" :record {:input #{:flash}}}
@@ -80,17 +82,5 @@
           :effects [{:id :f4-e :effect-id :hue-shift :enabled? true :params {:degrees -90.0}}]
           :track-id :t-look :timeline/start 10.0 :timeline/duration 2.0
           :recorded {:vibe :v-2 :by :set :session :rec-1 :pass 3}}
-         {:id :a1 :type :automation :name "Intensity" :slot :slider-1
-          :points [[0.0 1.0] [4.0 0.5] [8.0 0.5] [12.0 1.0]]
-          :track-id :t-faders :timeline/start 0.0 :timeline/duration 16.0
-          :recorded {:session :rec-1 :pass 2}}
-         {:id :a2 :type :automation :name "Morph" :slot :slider-2
-          :points [[0.0 0.0] [4.0 1.0]]
-          :track-id :t-faders :timeline/start 4.0 :timeline/duration 8.0 :timeline/offset 2.0
-          :recorded {:session :rec-1 :pass 2}}
-         {:id :a3 :type :automation :name "Intensity" :slot :slider-1
-          :points [[0.0 0.2]]
-          :track-id :t-faders :timeline/start 6.0 :timeline/duration 2.0
-          :recorded {:session :rec-1 :pass 3}}
          {:id :b1 :type :blackout :track-id :t-dark :timeline/start 5.0 :timeline/duration 1.0
           :recorded {:session :rec-1 :pass 2}}]}

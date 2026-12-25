@@ -114,14 +114,12 @@
   (let [cue (model/normalize-timeline-cue
              {:editor-type :timeline
               :tracks [{:id :f :type :group :effects [{:id :e8 :effect-id :scale :enabled? true :params {}}]
-                        :items [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {}}]}]}
-                       {:id :t2 :type :track :curve-of {:effect :e7 :key :hue}}
-                       {:id :t3 :type :track :curve-of {:effect :e8 :key :x-scale}}]
-              :items [{:id :a3 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.5]] :track-id :t2
+                        :items [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {}}]}]}]
+              :items [{:id :a3 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.5]] :track-id :t1
                        :timeline/start 0.0 :timeline/duration 8.0}
-                      {:id :a4 :type :automation :param {:effect :e8 :key :x-scale} :points [[0.0 0.5]] :track-id :t3
+                      {:id :a4 :type :automation :param {:effect :e8 :key :x-scale} :points [[0.0 0.5]] :track-id :f
                        :timeline/start 0.0 :timeline/duration 8.0}
-                      {:id :a5 :type :automation :slot :slider-1 :points [[0.0 0.5]] :track-id :t3
+                      {:id :a5 :type :automation :slot :slider-1 :points [[0.0 0.5]] :track-id :t1
                        :timeline/start 8.0 :timeline/duration 8.0}]})]
     (is (= {:kind :track :entity-id :t1 :path [0 :items 0]}
            (let [{:keys [kind entity path]} (:owner (inspector/selection-target cue #{:a3} nil))]
@@ -131,14 +129,3 @@
         "a folder effect's: its folder's")
     (is (= :automation (:kind (inspector/selection-target cue #{:a3} nil))))
     (is (nil? (:owner (inspector/selection-target cue #{:a5} nil))) "a fader curve has none")))
-
-(deftest a-selected-curve-track-is-its-owners-target-test
-  (let [cue (model/normalize-timeline-cue
-             {:editor-type :timeline
-              :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {}}]}
-                       {:id :t2 :type :track :curve-of {:effect :e7 :key :hue}}
-                       {:id :t5 :type :track :curve-of {:effect :gone :key :hue}}]
-              :items []})]
-    (is (= [:track :t1] ((juxt :kind (comp :id :entity)) (inspector/selection-target cue #{} :t2)))
-        "its owner's effects, never its own")
-    (is (= {:kind :timeline} (inspector/selection-target cue #{} :t5)) "an orphan's: nothing")))
