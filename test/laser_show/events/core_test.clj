@@ -28,7 +28,7 @@
    [laser-show.test-support.files :as test-files]
    [laser-show.test-support.strict-events :as strict])
   (:import [java.io File]
-           [java.util.concurrent CountDownLatch TimeUnit]))
+           [java.util.concurrent CountDownLatch ExecutorService TimeUnit]))
 
 (use-fixtures :each (fn [f]
                       (state/init-state! (domains/build-initial-state))
@@ -287,7 +287,7 @@
 (defn- on-event-thread
   [f]
   (try
-    (.get (.submit events/event-executor ^Callable f) 5 TimeUnit/SECONDS)
+    (.get (.submit ^ExecutorService events/event-executor ^Callable f) 5 TimeUnit/SECONDS)
     (catch java.util.concurrent.TimeoutException _ ::timeout)))
 
 (deftest flush-test

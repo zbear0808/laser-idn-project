@@ -36,7 +36,6 @@
               "-Djavafx.suppressPreviewWarning=true"
               "--enable-native-access=ALL-UNNAMED"
               "-XX:+UseZGC"
-              "-XX:+UseCompactObjectHeaders"
               ;; JIT optimization - compile hot methods earlier for faster warm-up
               "-XX:CompileThresholdScaling=0.1"]
    :main-opts ["-m" "laser-show.app"]}

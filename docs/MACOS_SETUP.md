@@ -27,56 +27,58 @@ If not installed, install Homebrew via:
 
 ---
 
-## 2. JDK 25 Installation
+## 2. JDK 27 Installation
 
-This project requires **JDK 25** because it uses JavaFX early-access build `28-ea+11` (see `deps.edn` and `.github/workflows/build-and-test.yml`). Earlier Java versions (JDK 17, 21, etc.) will fail to load the JavaFX 28-ea modules.
+Use **JDK 27**, as CI and the installers do (`.github/workflows/build-and-test.yml`). JavaFX `28-ea+11` (`deps.edn`) needs JDK 25 or newer, so JDK 17 or 21 fails to load it.
+
+**On an Intel Mac, use JDK 25**: Temurin has no Intel Mac build of JDK 27, and the Intel installer bundles 25. In the commands below, write `openjdk@25` for `openjdk`, `temurin@25` for `temurin`, and 25 for 27. The app runs the same, without JDK 27's speed-ups. The allocation scorecard's counts are from JDK 27, so on 25 that test skips itself.
 
 You have two main installation options on macOS:
 
-### Option A: Homebrew OpenJDK 25 (Recommended — No Sudo Required)
+### Option A: Homebrew OpenJDK (Recommended — No Sudo Required)
 
-Homebrew distributes OpenJDK 25 as a formula bottle into `/opt/homebrew` (on Apple Silicon) or `/usr/local` (on Intel) without requiring administrator/root privileges:
+Homebrew distributes OpenJDK as a formula bottle into `/opt/homebrew` (on Apple Silicon) or `/usr/local` (on Intel) without requiring administrator/root privileges:
 
 ```bash
-brew install openjdk@25
+brew install openjdk
 ```
 
-Because `openjdk@25` is keg-only, add it to your `PATH` and set `JAVA_HOME`:
+Because `openjdk` is keg-only, add it to your `PATH` and set `JAVA_HOME`:
 
 ```bash
 # Add to ~/.zshrc (or ~/.bash_profile if using bash)
-echo 'export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"' >> ~/.zshrc
-echo 'export JAVA_HOME="/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home"' >> ~/.zshrc
+echo 'export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"' >> ~/.zshrc
+echo 'export JAVA_HOME="/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home"' >> ~/.zshrc
 ```
 
 *(Note for Intel Macs: replace `/opt/homebrew` with `/usr/local`).*
 
 Apply to your active terminal session:
 ```bash
-export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"
-export JAVA_HOME="/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home"
+export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"
+export JAVA_HOME="/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home"
 ```
 
 Optional (if you want the macOS system wrapper `/usr/libexec/java_home` to discover it globally):
 ```bash
-sudo ln -sfn /opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk /Library/Java/JavaVirtualMachines/openjdk-25.jdk
+sudo ln -sfn /opt/homebrew/opt/openjdk/libexec/openjdk.jdk /Library/Java/JavaVirtualMachines/openjdk.jdk
 ```
 
 ---
 
-### Option B: Eclipse Temurin 25 (Adoptium Cask)
+### Option B: Eclipse Temurin (Adoptium Cask)
 
 If you prefer the official Adoptium / Eclipse Temurin build used in the GitHub Actions CI workflow:
 
 ```bash
-brew install --cask temurin@25
+brew install --cask temurin
 ```
 
 *Note: Since this installs an official macOS installer package (`.pkg`) to `/Library/Java/JavaVirtualMachines/`, macOS will prompt for your administrator password.*
 
 Configure your shell profile:
 ```bash
-echo 'export JAVA_HOME=$(/usr/libexec/java_home -v 25)' >> ~/.zshrc
+echo 'export JAVA_HOME=$(/usr/libexec/java_home -v 27)' >> ~/.zshrc
 echo 'export PATH="$JAVA_HOME/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
 ```
@@ -92,15 +94,15 @@ If you manage multiple SDK versions with [SDKMAN!](https://sdkman.io):
 curl -s "https://get.sdkman.io" | bash
 source "$HOME/.sdkman/bin/sdkman-init.sh"
 
-# Install JDK 25
-sdk install java 25temurin
+# Install JDK 27 (sdk list java shows the newest build)
+sdk install java 27.0.1.1+4-tem
 ```
 
 ---
 
 ### Verify Java Installation
 
-Check that your active Java runtime is version 25:
+Check that your active Java runtime is version 27:
 
 ```bash
 java -version
@@ -108,7 +110,7 @@ java -version
 
 Expected output:
 ```text
-openjdk version "25..." ...
+openjdk version "27..." ...
 OpenJDK Runtime Environment ...
 OpenJDK 64-Bit Server VM ...
 ```
@@ -133,7 +135,7 @@ brew install clojure/tools/clojure
 ```
 
 > **Why `clojure/tools/clojure` instead of `brew install clojure`?**  
-> The default `homebrew-core` `clojure` formula declares a hard dependency on Homebrew's default OpenJDK (which may pull down Java 27+). Using `clojure/tools/clojure` installs the official CLI tools without overriding your configured JDK 25 runtime.
+> The default `homebrew-core` `clojure` formula declares a hard dependency on Homebrew's default OpenJDK (which moves to each new Java release). Using `clojure/tools/clojure` installs the official CLI tools without overriding your configured JDK.
 
 ### Verify Clojure Installation
 
@@ -263,12 +265,12 @@ source ~/.zshrc
 ```
 
 ### "Unsupported class file major version" / JavaFX initialization failure
-This error indicates an incompatible JDK is being invoked instead of JDK 25. Check:
+This error indicates an incompatible JDK is being invoked: the app needs JDK 25 or newer. Check:
 ```bash
 which java
 java -version
 ```
-Make sure `JAVA_HOME` points to JDK 25, and that JDK 25 appears first in your `PATH`.
+Make sure `JAVA_HOME` points to JDK 27 (25 on an Intel Mac), and that it appears first in your `PATH`.
 
 ### MIDI Devices on macOS
 macOS natively supports CoreMIDI via the Java Sound API (`javax.sound.midi`). Unlike Linux, you do not need `alsa-utils` or additional drivers. If MIDI devices do not appear, ensure:
