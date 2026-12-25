@@ -4,6 +4,7 @@
    in view-local state (fx/ext-state), changed on the FX thread, never through app
    events. Gestures preview locally and commit one :timeline/apply-op on release."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
@@ -30,7 +31,7 @@
             [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
             [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input DragEvent MouseEvent]
+           [javafx.scene.input DragEvent KeyCode MouseEvent]
            [javafx.scene.layout Region]
            [javafx.scene.text TextAlignment]))
 
@@ -286,9 +287,10 @@
         width (.getWidth canvas)
         height (.getHeight canvas)
         value (assoc value :hover-id (:hover-id drag-info))
-        ticks (layout/ruler-ticks (:view value) (:ruler-opts value))]
+        ticks (layout/ruler-ticks (:view value) (:ruler-opts value))
+        grid-ticks (layout/grid-ticks (:view value) (:snap value) (:ruler-opts value))]
     (draw-lanes! gc value width height)
-    (draw-grid! gc ticks width height)
+    (draw-grid! gc grid-ticks width height)
     (draw-clips! gc value width height)
     (draw-drop-preview! gc value (:drop-preview drag-info) width height)
     (draw-past-end! gc value width height)
@@ -431,6 +433,61 @@
                   {:fx/type device-chain/device-chain :h-box/hgrow :always
                    :show-id show-id :target target}]}]}))
 
+(defn- selection-span-of
+  [value]
+  (let [ts (:time-selection value)
+        sel (:selection value)]
+    (cond
+      (and ts (< (double (:from ts)) (double (:to ts)))) [(:from ts) (:to ts)]
+      (seq sel) (let [clips (filterv #(contains? sel (:id %)) (get-in value [:cue :items] []))]
+                  (when (seq clips)
+                    [(reduce min (map #(double (model/clip-start %)) clips))
+                     (reduce max (map #(double (model/clip-end %)) clips))]))
+      :else nil)))
+
+(defn- make-on-key
+  [viewport]
+  (fn [^KeyCode key-code shift? value {:keys [modifiers] :as info}]
+    (let [shortcut? (:shortcut? modifiers)
+          alt? (:alt? modifiers)
+          bare? (not (or shortcut? shift? alt?))]
+      (cond
+        (and bare? (or (= key-code KeyCode/EQUALS) (= key-code KeyCode/PLUS) (= key-code KeyCode/ADD)))
+        (do (viewport/zoom-by! viewport 1.25) {:consumed? true})
+
+        (and bare? (or (= key-code KeyCode/MINUS) (= key-code KeyCode/SUBTRACT)))
+        (do (viewport/zoom-by! viewport (/ 1.0 1.25)) {:consumed? true})
+
+        (and bare? (= key-code KeyCode/Z))
+        (do (when-let [[s e] (selection-span-of value)]
+              (viewport/zoom-to-span! viewport s e))
+            {:consumed? true})
+
+        (and bare? (= key-code KeyCode/X))
+        (do (viewport/zoom-back! viewport) {:consumed? true})
+
+        (and bare? (= key-code KeyCode/H))
+        (do (viewport/fit-height! viewport) {:consumed? true})
+
+        (and bare? (= key-code KeyCode/W))
+        (do (viewport/fit! viewport) {:consumed? true})
+
+        (and alt? shift? (not shortcut?) (= key-code KeyCode/F))
+        (do (viewport/toggle-follow! viewport) {:consumed? true})
+
+        (and shortcut? shift? (= key-code KeyCode/SPACE))
+        (if-let [beat (show-time/cue-beats @show-time/!runtime (shows/play-key (:show-id value)))]
+          {:dispatch {:event/type :timeline/set-cursor-beat :show-id (:show-id value) :beat beat}
+           :consumed? true}
+          {:consumed? true})
+
+        :else
+        (let [res (input/on-key key-code shift? value info)]
+          (when (contains? #{:timeline/play-from-cursor :timeline/continue-play :timeline/play}
+                           (get-in res [:dispatch :event/type]))
+            (viewport/resume-follow! viewport))
+          res)))))
+
 (defn- editor-body
   [{:keys [fx/context state swap-state show-id cue timeline-ui timeline-prefs title]}]
   (let [{:keys [selection cursor-beat]} timeline-ui
@@ -446,7 +503,10 @@
                     :tc-start (tc/tc-start cue)
                     :fps (tc/cue-fps cue)}
         automation-edit (:automation-edit timeline-ui)
-        rows (layout/with-envelope-row (layout/rows tracks (:items cue)) cue automation-edit)
+        rows (layout/with-envelope-row
+               (layout/rows tracks (:items cue) (assoc layout/metrics :track-heights (:track-heights timeline-ui)))
+               cue automation-edit)
+        soloed (:soloed timeline-ui)
         content-beats (layout/content-beats cue)
         content-height (layout/content-height rows)
         view (layout/clamp-view (:view state) content-beats content-height)
@@ -483,7 +543,8 @@
          :selected-track-id selected-track-id
          :explain explain
          :renaming-id (:renaming-id state) :swap-state swap-state
-         :audition audition}
+         :audition audition
+         :soloed soloed}
         {:fx/type fx/ext-on-instance-lifecycle
          :h-box/hgrow :always
          :on-created (fn [^Region pane]
@@ -519,7 +580,7 @@
                      :selection selection
                      :selected-track-id selected-track-id
                      :insert-track-id insert-track-id
-                     :muted-track-ids (model/muted-track-ids tracks)
+                     :muted-track-ids (model/effective-muted-track-ids tracks soloed)
                      :cursor-beat cursor-beat
                      :ruler-opts ruler-opts
                      :snap snap
@@ -536,8 +597,9 @@
              :on-release input/on-release
              :on-hover input/on-hover
              :on-context-menu input/on-context-menu
-             :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :digit0 :numpad0}
-             :on-key input/on-key
+             :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :digit0 :numpad0
+                             :s :u :c :z :x :h :w :home :equals :plus :add :minus :subtract}
+             :on-key (make-on-key viewport)
              :on-drag-over on-drop-over
              :on-drag-exited on-drop-exit
              :on-drag-dropped on-drop}}

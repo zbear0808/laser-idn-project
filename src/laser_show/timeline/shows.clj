@@ -80,6 +80,15 @@
       (when (and open? (some? show-id) (= show-id (key-show-id k)))
         (not-empty (get-in state [:ui :timeline-editor show-id :audition]))))))
 
+(defn solo-at
+  "The editor's soloed track ids for playback key cue-key, or nil when none."
+  [state cue-key]
+  (when (play-key? cue-key)
+    (let [show-id (second cue-key)]
+      (when (and (= show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id]))
+                 (get-in state [:ui :dialogs :timeline-cue-editor :open?]))
+        (not-empty (get-in state [:ui :timeline-editor show-id :soloed]))))))
+
 (defn- key-rank ^long [slots k]
   (cond (and (grid/cue-key? k) (contains? @slots (nth k 1))) 0
         (grid/cue-key? k) 1

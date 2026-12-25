@@ -610,10 +610,130 @@
                             (assoc audition track-id take-id)))})
     {:state state}))
 
+(def ^:private straight-grids [4.0 2.0 1.0 0.5 0.25 0.125 0.0625])
+
+(defn- handle-set-grid
+  [{:keys [action state]}]
+  (let [{:keys [enabled? value triplet? adaptive?] :as current} (snap-opts state)
+        cur-val (double (or value 0.25))
+        next-snap (case action
+                    :narrow (assoc current :value (max (if triplet? (/ 0.0625 1.5) 0.0625) (/ cur-val 2.0)))
+                    :widen (assoc current :value (min (if triplet? (/ 4.0 1.5) 4.0) (* cur-val 2.0)))
+                    :toggle-triplet (if triplet?
+                                      (assoc current :triplet? false :value (* cur-val 1.5))
+                                      (assoc current :triplet? true :value (/ cur-val 1.5)))
+                    :toggle-snap (assoc current :enabled? (not enabled?))
+                    :toggle-adaptive (assoc current :adaptive? (not adaptive?))
+                    (let [closest (first (sort-by #(Math/abs (- (double %) cur-val)) straight-grids))]
+                      (assoc current :value closest)))]
+    {:state (if (= next-snap current) state (prefs-assoc state [:snap] next-snap))}))
+
 (defn- handle-toggle-loop
   [{:keys [show-id state]}]
   (let [enabled? (boolean (get-in state (conj (shows/show-path show-id) :loop :enabled?)))]
     (op-effects state show-id {:op :set-loop :enabled? (not enabled?)})))
+
+(defn- handle-loop-selection
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)
+        ts (view-get state show-id :time-selection)
+        sel (view-get state show-id :selection)
+        span (cond
+               (and ts (< (double (:from ts)) (double (:to ts)))) [(:from ts) (:to ts)]
+               (seq sel) (let [clips (filterv #(contains? sel (:id %)) (:items cue []))]
+                           (when-let [cs (region/selection-for-clips clips)]
+                             [(:from cs) (:to cs)]))
+               :else nil)
+        lp (:loop cue)]
+    (if span
+      (let [[s e] span
+            dur (- (double e) (double s))
+            same? (and (:enabled? lp)
+                       (< (Math/abs (- (double (:start lp 0.0)) (double s))) 1e-6)
+                       (< (Math/abs (- (double (:duration lp 0.0)) dur)) 1e-6))]
+        (if same?
+          (op-effects state show-id {:op :set-loop :enabled? false})
+          (op-effects state show-id {:op :set-loop :enabled? true :start s :duration dur})))
+      (handle-toggle-loop {:show-id show-id :state state}))))
+
+(defn- handle-select-loop
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)]
+    (if-let [[s e] (model/loop-brace cue)]
+      (let [lanes (mapv (fn [t] {:track t}) (region/lane-order (:tracks cue [])))]
+        {:state (cond-> (view-assoc state show-id :time-selection {:from s :to e :lanes lanes})
+                  true (set-selection show-id #{}))})
+      {:state state})))
+
+(defn- handle-nudge-loop
+  [{:keys [show-id direction resize? state]}]
+  (let [cue (shows/show-at state show-id)
+        snap (snap-opts state)
+        grid (double (if (:enabled? snap) (or (:value snap) 0.25) 0.25))
+        step (if (= :left direction) (- grid) grid)]
+    (if-let [[s e] (model/loop-brace cue)]
+      (if resize?
+        (op-effects state show-id {:op :trim-loop-end :to (max (+ (double s) takes/min-clip-length) (+ (double e) step)) :snap? false})
+        (op-effects state show-id {:op :move-loop :delta step :snap? false}))
+      {:state state})))
+
+(defn- handle-toggle-solo
+  [{:keys [show-id track-id state]}]
+  (let [tid (or track-id (selected-track-id state show-id))
+        soloed (or (view-get state show-id :soloed) #{})]
+    (if (and tid (model/find-track (:tracks (shows/show-at state show-id) []) tid))
+      {:state (view-assoc state show-id :soloed
+                          (if (contains? soloed tid) (disj soloed tid) (conj soloed tid)))}
+      {:state state})))
+
+(defn- handle-toggle-fold-track
+  [{:keys [show-id track-id state]}]
+  (let [tid (or track-id (selected-track-id state show-id))
+        cue (shows/show-at state show-id)
+        track (when tid (model/find-track (:tracks cue []) tid))]
+    (if (and track (model/track-group? track))
+      (op-effects state show-id {:op :set-collapsed :track-id tid :collapsed? (not (true? (:collapsed? track)))})
+      {:state state})))
+
+(defn- handle-group-selected-tracks
+  [{:keys [show-id state]}]
+  (let [ids (get-in state [:list-ui (tracks-list-id show-id) :selected-ids])]
+    (if (seq ids)
+      (let [fid (random-uuid)
+            res (op-effects state show-id {:op :group-tracks :track-ids ids :folder-id fid})]
+        (cond-> res
+          (:history/description res) (update :state select-track-in-sidebar show-id fid)))
+      {:state state})))
+
+(defn- handle-ungroup-selected-track
+  [{:keys [show-id state]}]
+  (let [tid (selected-track-id state show-id)
+        cue (shows/show-at state show-id)
+        track (when tid (model/find-track (:tracks cue []) tid))]
+    (if (and track (model/track-group? track))
+      (op-effects state show-id {:op :ungroup-track :track-id tid})
+      {:state state})))
+
+(defn- handle-set-track-height
+  [{:keys [show-id track-id height delta state]}]
+  (let [tid (or track-id (selected-track-id state show-id))]
+    (if tid
+      (let [heights (or (view-get state show-id :track-heights) {})
+            cur (double (get heights tid (:track-h layout/metrics)))
+            h (layout/clamp-track-height (if (number? height) height (+ cur (double (or delta 0.0)))))]
+        {:state (view-assoc state show-id :track-heights (assoc heights tid h))})
+      {:state state})))
+
+(defn- handle-toggle-arm-track
+  [{:keys [show-id track-id state]}]
+  (let [tid (or track-id (selected-track-id state show-id))
+        cue (shows/show-at state show-id)
+        track (when tid (model/find-track (:tracks cue []) tid))]
+    (if (and track (model/leaf-track? track) (seq (get-in track [:record :input])))
+      (let [armed (get-in state [:recording :armed show-id] #{})
+            on? (not (contains? armed tid))]
+        {:state (update-in state [:recording :armed show-id] (fnil (if on? conj disj) #{}) tid)})
+      {:state state})))
 
 (defn- handle-nudge-selection
   [{:keys [show-id delta-beats direction extend? state]}]
@@ -826,16 +946,30 @@
             (update-in state [:playback :active-cues (shows/play-key show-id) :paused?] not)
             state)})
 
-(defn- handle-toggle-play
+(defn- handle-stop
+  [{:keys [show-id state]}]
+  {:state (update state :playback cue-timing/deactivate-cue (shows/play-key show-id))})
+
+(defn- handle-play-from-cursor
+  [{:keys [show-id state] :as event}]
+  (let [timing (active-timing state show-id)]
+    (if (and timing (not (:paused? timing)))
+      (handle-stop event)
+      (handle-play (assoc event :from (or (view-get state show-id :cursor-beat) 0.0))))))
+
+(defn- handle-continue-play
   [{:keys [show-id state] :as event}]
   (let [timing (active-timing state show-id)]
     (if (and timing (not (:paused? timing)))
       (handle-pause event)
       (handle-play (dissoc event :from)))))
 
-(defn- handle-stop
-  [{:keys [show-id state]}]
-  {:state (update state :playback cue-timing/deactivate-cue (shows/play-key show-id))})
+(defn- handle-toggle-play
+  [{:keys [show-id state] :as event}]
+  (let [timing (active-timing state show-id)]
+    (if (and timing (not (:paused? timing)))
+      (handle-pause event)
+      (handle-play (dissoc event :from)))))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
@@ -1007,6 +1141,15 @@
    :timeline/nudge-selection handle-nudge-selection
 
    :timeline/toggle-loop handle-toggle-loop
+   :timeline/loop-selection handle-loop-selection
+   :timeline/select-loop handle-select-loop
+   :timeline/nudge-loop handle-nudge-loop
+   :timeline/toggle-solo handle-toggle-solo
+   :timeline/toggle-fold-track handle-toggle-fold-track
+   :timeline/group-selected-tracks handle-group-selected-tracks
+   :timeline/ungroup-selected-track handle-ungroup-selected-track
+   :timeline/set-track-height handle-set-track-height
+   :timeline/toggle-arm-track handle-toggle-arm-track
 
    :timeline/apply-op handle-apply-op
    :timeline/set-effect-enabled handle-set-effect-enabled
@@ -1021,6 +1164,8 @@
    :timeline/apply-quantize-settings handle-apply-quantize-settings
 
    :timeline/play (partial unless-chasing handle-play)
+   :timeline/play-from-cursor (partial unless-chasing handle-play-from-cursor)
+   :timeline/continue-play (partial unless-chasing handle-continue-play)
    :timeline/toggle-play (partial unless-chasing handle-toggle-play)
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
@@ -1065,6 +1210,7 @@
     (handle-show-event handler event)
     (case type
       :timeline/set-snap (handle-set-snap event)
+      :timeline/set-grid (handle-set-grid event)
       :timeline/toggle-inspector (handle-toggle-inspector event)
       :timeline/set-detail-height (handle-set-detail-height event)
       :timeline/set-ruler-mode (handle-set-ruler-mode event)

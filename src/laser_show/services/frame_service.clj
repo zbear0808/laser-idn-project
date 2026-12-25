@@ -476,7 +476,7 @@
      (render-frames cue-chain timing-ctx render-ctx))))
 
 (defn- render-frames
-  [cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition pass show-look
+  [cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition soloed pass show-look
                                 preset-memo chain-memo cell]}]
    (ze/log-once :frame-service-generate
                 (format "[zone-debug] generate-frames-by-zone: target=%s effective-beats=%.2f item-count=%d"
@@ -488,7 +488,7 @@
          timing-ctx (assoc timing-ctx :defer-final-xy! defer-final!)
          bpm (:bpm timing-ctx)
          tracks (:tracks cue-chain)
-         items (let [playing (model/playing-items cue-chain {:audition audition :pass pass})]
+         items (let [playing (model/playing-items cue-chain {:audition audition :soloed soloed :pass pass})]
                  (if (reduce #(if (no-light? %2) (reduced true) false) false playing)
                    (u/removev no-light? playing)
                    playing))

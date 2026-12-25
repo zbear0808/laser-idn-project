@@ -98,12 +98,22 @@
               (off-label (automation/lane-label (if folder? :folder :track) effect-name (:label spec)) off?)
               "Track · (effect removed)")}))
 
+(def track-height-bounds
+  "[min max] height of a resized track row, px."
+  [28.0 240.0])
+
+(defn clamp-track-height
+  "h kept inside track-height-bounds."
+  ^double [h]
+  (let [[lo hi] track-height-bounds]
+    (cue-timing/finite-in h (double lo) (double hi) (double (:track-h metrics)))))
+
 (defn rows
   "The display rows of the tracks tree, top to bottom: [{:id :kind (:track,
    :folder, :take) :index :depth :y :h :color :muted? :target :clips
    :summary-clips} …], take rows under shown takes, curve tracks' with :curve."
   ([tracks clips] (rows tracks clips metrics))
-  ([tracks clips {:keys [track-h folder-h row-gap automation-h] :as mx}]
+  ([tracks clips {:keys [track-h folder-h row-gap automation-h track-heights] :as mx}]
    (let [{lane-items true main-items false} (group-by #(some? (:take-id %)) clips)
          by-track (group-by :track-id main-items)
          by-lane (group-by (juxt :track-id :take-id) lane-items)
@@ -123,7 +133,8 @@
        (if-let [[track depth parent-target] (first todo)]
          (let [folder? (model/track-group? track)
                curve (when-not folder? (:curve-of track))
-               h (cond folder? folder-h curve automation-h :else track-h)
+               custom-h (when-let [ch (get track-heights (:id track))] (clamp-track-height ch))
+               h (cond folder? folder-h curve automation-h custom-h custom-h :else track-h)
                own (targets/normalize-target (:target track))
                target (or own parent-target)
                row {:id (:id track)
@@ -304,6 +315,43 @@
          :zoom (clamp (/ (double (max 1 (:width view))) (double content-beats))
                       (:min zoom-bounds) (:max zoom-bounds))
          :scroll-beat 0.0))
+
+(defn zoom-to-span
+  "Zoom and scroll so [from to] fills the lane width."
+  [view from to]
+  (let [s (max 0.0 (double from))
+        e (max (+ s 0.25) (double to))
+        span (- e s)
+        z (clamp (/ (double (max 1 (:width view))) span) (:min zoom-bounds) (:max zoom-bounds))]
+    (assoc view :zoom z :scroll-beat s)))
+
+(declare ruler-ticks)
+
+(defn grid-ticks
+  "Vertical grid lines matching snap-opts {:value :adaptive?} when fixed
+   grid is active, or falling back to zoom-based ruler-ticks when adaptive."
+  [view {:keys [value adaptive?] :as snap-opts} ruler-opts]
+  (if (and (not adaptive?) (number? value) (pos? (double value)))
+    (let [step (double value)
+          zoom (double (:zoom view))
+          step (loop [s step]
+                 (if (or (>= (* s zoom) 8.0) (>= s 16.0))
+                   s
+                   (recur (* s 2.0))))
+          [b0 b1] (visible-beat-range view)
+          first-i (long (Math/floor (/ b0 step)))
+          last-i (long (Math/ceil (/ b1 step)))]
+      (into []
+            (keep (fn [i]
+                    (let [beat (* i step)
+                          bar? (< (Math/abs (- beat (* (Math/rint (/ beat 4.0)) 4.0))) 1e-9)
+                          whole? (< (Math/abs (- beat (Math/rint beat))) 1e-9)]
+                      (when (>= beat 0.0)
+                        {:beat beat
+                         :x (beat->x view beat)
+                         :kind (cond bar? :bar whole? :beat :else :sub)}))))
+            (range first-i (inc last-i))))
+    (ruler-ticks view ruler-opts)))
 
 (def detail-height-bounds
   "[min max] height of the editor's bottom detail panel, px."
