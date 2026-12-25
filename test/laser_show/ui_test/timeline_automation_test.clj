@@ -1,10 +1,10 @@
 (ns ^:os-specific laser-show.ui-test.timeline-automation-test
-  "Automation in the timeline editor: a clip effect's envelope row and a track effect's
-   curve track, opened from Automate, points added, dragged and removed, time selections
-   moved and deleted, and B's draw mode (one undo step a stroke). Every test clicks and
-   drags on the lane canvas."
+  "Automation in the timeline editor: a clip effect's envelope row and the lanes of
+   tracks, folders and the Master, shown and hidden, points added, dragged and removed,
+   time selections moved, copied and deleted, the lane menu, the time commands, and B's
+   draw mode (one undo step a stroke). Most tests click and drag on the lane canvas."
   (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is use-fixtures]]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.timeline.layout :as layout]
@@ -13,7 +13,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.input KeyCode]
+  (:import [javafx.scene.input KeyCode MouseButton]
            [javafx.stage Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -77,6 +77,17 @@
                   v))
 
 (defn- click-canvas! [robot x y] (ui/drag-by! robot "#timeline-canvas" x y 0 0))
+
+(defn- select-lane-time!
+  [robot y from to]
+  (ui/drag-by! robot "#timeline-canvas" (canvas-x from) y (- (canvas-x to) (canvas-x from)) 0 {:steps 4})
+  (ui/wait-for! #(= [from to] ((juxt :start :end) (view-state :auto-selection)))))
+
+(defn- fire-lane-menu-item!
+  [beat y id]
+  (show-editor/fire-at-canvas! (canvas-x beat) y MouseButton/SECONDARY false [:press :menu :release])
+  (ui/wait-for! #(some? (ui/showing-context-menu "timeline-automation-menu")))
+  (is (some? (ui/fire-menu-item! (ui/showing-context-menu "timeline-automation-menu") {:id id})) id))
 
 (deftest clip-envelope-lane-opens-under-its-clip-test
   (let [robot (ui/robot)]
@@ -311,7 +322,142 @@
     (wide-automation-editor!)
     (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
     (ui/wait-for! #(true? (view-state :automation-mode?)))
-    (events/dispatch! {:event/type :timeline/simplify-automation :show-id show-id
-                       :lane [:track-envelope t1 e7 :hue]})
+    (fire-lane-menu-item! 4.0 (row-value-y :curve 0.9) "timeline-auto-simplify")
     (ui/wait-for! #(< (count (get-in (show) [:tracks 0 :effects 0 :automation :hue])) 10))
     (is (= 2 (count (get-in (show) [:tracks 0 :effects 0 :automation :hue]))))))
+
+(def ^:private folder #uuid "00000000-0000-4000-8000-00000000a5ff")
+(def ^:private e9 #uuid "00000000-0000-4000-8000-00000000a5e9")
+
+(def ^:private folder-show
+  (model/normalize-timeline-cue
+   (assoc automation-show
+          :tracks [{:id folder :type :group :name "Folder" :collapsed? false
+                    :effects [{:id e9 :effect-id :set-hue :enabled? true :params {:hue 0.0}
+                               :automation {:hue [[0.0 0.2] [12.0 0.8]]}}]
+                    :items (:tracks automation-show)}])))
+
+(def ^:private folder-lane-id (str "#timeline-lane-kind-envelope-0-" e9 "-hue"))
+
+(def ^:private folder-hide-id (str "#timeline-track-lane-hide-0-" e9 "-hue"))
+
+(defn- folder-hue-pts [] (get-in (show) [:tracks 0 :effects 0 :automation :hue]))
+
+(deftest folder-effect-lane-test
+  (let [robot (ui/robot)]
+    (show-editor/open-show! show-id folder-show)
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
+    (ui/wait-for! #(some? (ui/query folder-lane-id)))
+    (ui/assert-text! folder-lane-id "Folder · Set Hue · Hue")
+    (ui/screenshot! ".dialog-content" "test-results/timeline/folder-lane.png")
+    (click-canvas! robot (canvas-x 6.0) (row-value-y :curve 0.5))
+    (ui/wait-for! #(= 3 (count (folder-hue-pts))))
+    (is (= [6.0 0.5] (mapv #(/ (Math/round (* 100.0 (double %))) 100.0) (second (folder-hue-pts)))) "a point on its line")
+    (ui/click! robot folder-hide-id)
+    (ui/wait-for! #(nil? (ui/query folder-lane-id)))
+    (is (= 3 (count (folder-hue-pts))) "hidden, its points kept")
+    (ui/assert-visible! "#timeline-track-auto-dot-0")
+    (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id folder})
+    (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-hue"})))
+    (ui/wait-for! #(some? (ui/query folder-lane-id)))))
+
+(deftest grouped-effect-lane-test
+  (let [robot (ui/robot)
+        lane-id (str "#timeline-lane-kind-envelope-0-" e7 "-hue")
+        group #uuid "00000000-0000-4000-8000-00000000a5aa"
+        pts #(get-in (show) [:tracks 0 :effects 0 :items 0 :automation :hue])]
+    (show-editor/open-show! show-id
+                            (model/normalize-timeline-cue
+                             (update-in automation-show [:tracks 0 :effects]
+                                        (fn [fxs] [{:id group :type :group :enabled? true :items fxs}]))))
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
+    (ui/wait-for! #(some? (ui/query "#timeline-track-add-lane-0")))
+    (is (some? (ui/fire-menu-item! "#timeline-track-add-lane-0" {:text "Set Hue · Hue"})) "the + menu lists it")
+    (ui/wait-for! #(some? (ui/query lane-id)))
+    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.0))
+    (ui/wait-for! #(= [[8.0 0.0]] (pts)))
+    (ui/assert-visible! "#timeline-track-auto-dot-0")))
+
+(def ^:private master-id "#timeline-lane-kind-envelope-master-slider-1")
+
+(defn- master-pts [] (get-in (show) [:master :automation :slider-1]))
+
+(defn- open-master-show!
+  [pts]
+  (show-editor/open-show! show-id (model/normalize-timeline-cue (assoc automation-show :master {:automation {:slider-1 pts}})))
+  (wide-automation-editor!)
+  (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
+  (ui/wait-for! #(some? (ui/query master-id))))
+
+(deftest master-lane-points-and-undo-test
+  (let [robot (ui/robot)
+        pts [[0.0 0.5] [16.0 0.5]]]
+    (open-master-show! pts)
+    (ui/screenshot! ".dialog-content" "test-results/timeline/master-lane.png")
+    (let [before (fixtures/undo-depth)
+          up (- (row-value-y :master 1.0) (row-value-y :master 0.5))]
+      (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :master 0.5) (canvas-x 2.0) up {:steps 6})
+      (ui/wait-for! #(close-points? [[0.0 0.5] [10.0 1.0] [16.0 0.5]] (master-pts)))
+      (is (= (inc before) (fixtures/undo-depth)) "added and dragged in one step")
+      (click-canvas! robot (canvas-x 10.0) (row-value-y :master 1.0))
+      (ui/wait-for! #(= pts (master-pts)))
+      (events/dispatch! {:event/type :edit/undo})
+      (ui/wait-for! #(= 3 (count (master-pts))))
+      (events/dispatch! {:event/type :edit/undo})
+      (ui/wait-for! #(= pts (master-pts))))))
+
+(deftest master-lane-selection-copies-pastes-and-deletes-test
+  (let [robot (ui/robot)
+        key! (fn [& codes] (apply ui/press! robot codes))]
+    (open-master-show! [[0.0 0.5] [2.0 0.5] [3.0 0.9] [4.0 0.5] [16.0 0.5]])
+    (select-lane-time! robot (row-value-y :master 0.1) 2.0 4.0)
+    (key! (ui/shortcut-key-code) KeyCode/C)
+    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :clipboard])))
+    (select-lane-time! robot (row-value-y :master 0.1) 8.0 9.0)
+    (key! (ui/shortcut-key-code) KeyCode/V)
+    (ui/wait-for! #(close-points? [[0.0 0.5] [2.0 0.5] [3.0 0.9] [4.0 0.5] [8.0 0.5] [9.0 0.9] [10.0 0.5] [16.0 0.5]] (master-pts)))
+    (select-lane-time! robot (row-value-y :master 0.1) 2.0 4.0)
+    (key! KeyCode/DELETE)
+    (ui/wait-for! #(not-any? (fn [[b]] (= 3.0 b)) (master-pts)))
+    (is (some (fn [[b v]] (and (= 9.0 b) (= 0.9 v))) (master-pts)) "outside the selection: kept")
+    (is (some? (first (:items (show)))) "and the clip")))
+
+(deftest master-lane-hides-and-shows-with-its-points-test
+  (let [robot (ui/robot)
+        pts [[0.0 0.5] [16.0 0.8]]]
+    (open-master-show! pts)
+    (ui/click! robot "#timeline-master-lane-hide-slider-1")
+    (ui/wait-for! #(nil? (ui/query master-id)))
+    (is (= pts (master-pts)))
+    (is (some? (ui/fire-menu-item! "#timeline-track-header-0" {:id "timeline-track-show-master-slider-1"})))
+    (ui/wait-for! #(some? (ui/query master-id)))))
+
+(deftest master-lane-simplifies-from-its-menu-test
+  (open-master-show! (mapv (fn [i] [(double i) (if (even? i) 0.5 0.505)]) (range 10)))
+  (let [before (fixtures/undo-depth)]
+    (fire-lane-menu-item! 4.0 (row-value-y :master 0.9) "timeline-auto-simplify")
+    (ui/wait-for! #(= 2 (count (master-pts))))
+    (is (= [0.0 9.0] (mapv first (master-pts))))
+    (is (= (inc before) (fixtures/undo-depth)))))
+
+(deftest time-commands-move-the-master-lane-test
+  (let [robot (ui/robot)
+        pts [[8.0 0.2] [12.0 0.9]]
+        beats #(mapv first (filter (fn [[_ v]] (contains? #{0.2 0.9} v)) (master-pts)))]
+    (open-master-show! pts)
+    (events/dispatch! {:event/type :timeline/select-time :show-id show-id :from 0.0 :to 4.0 :lanes [{:track t1}]})
+    (ui/wait-for! #(some? (view-state :time-selection)))
+    (ui/focus! robot "#timeline-canvas")
+    (testing "Delete Time"
+      (ui/press! robot (ui/shortcut-key-code) KeyCode/SHIFT KeyCode/BACK_SPACE)
+      (ui/wait-for! #(= 4.0 (:timeline/start (first (:items (show))))))
+      (is (= [4.0 8.0] (beats)) "with the clip")
+      (events/dispatch! {:event/type :edit/undo})
+      (ui/wait-for! #(= pts (master-pts))))
+    (testing "Insert Silence"
+      (ui/press! robot (ui/shortcut-key-code) KeyCode/I)
+      (ui/wait-for! #(= 12.0 (:timeline/start (first (:items (show))))))
+      (is (= [12.0 16.0] (beats))))))
