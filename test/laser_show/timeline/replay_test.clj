@@ -12,6 +12,7 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.animation.pulses :as pulses]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.walk :as walk]
@@ -346,7 +347,7 @@
                             [[[0 0.5] [1 0.505] [2 0.5]] [[0 0.5] [1 0.505] [2 0.5]]]
                             [[[0 0.0] [0.0333 0.55] [0.0667 1.0]] [[0 0.0] [0.0333 0.55] [0.0667 1.0]]]
                             [[[0 0.3]] [[0 0.3]]]]]
-    (is (= points (replay/thin samples 0.004)) (pr-str samples))))
+    (is (= points (curves/thin samples 0.004)) (pr-str samples))))
 
 (defn- fader-moves
   [seed]
@@ -374,11 +375,11 @@
   (testing "the first and the last kept, every sample within ε in value of the thinned curve (REPLAY_FUZZ_SEED)"
     (doseq [seed fuzz-seeds]
       (let [samples (fader-moves seed)
-            points (replay/thin samples 0.004)
+            points (curves/thin samples 0.004)
             miss (worst-miss samples points)]
         (when-not (and (= (first samples) (first points)) (= (peek samples) (peek points)) (<= miss (+ 0.004 1e-9)))
           (let [{shrunk :steps} (walk/shrink samples #(when (seq %)
-                                                       (let [p (replay/thin % 0.004)]
+                                                       (let [p (curves/thin % 0.004)]
                                                          (when (> (worst-miss % p) (+ 0.004 1e-9)) %))))]
             (println (str "THIN FUZZ FAILURE, seed " seed " (REPLAY_FUZZ_SEED=" seed "): miss " miss " " (pr-str shrunk)))))
         (is (= (first samples) (first points)) (str "seed " seed))
@@ -388,7 +389,7 @@
     (testing "past thin's chunk (1,024 samples) too: a 40-second sweep at 60 a second"
       (let [samples (mapv (fn [i] [(* i (/ 1.0 30.0)) (+ 0.5 (* 0.4 (Math/sin (* 0.013 i))) (* 0.003 (Math/sin (* 1.7 i))))])
                           (range 4800))
-            points (replay/thin samples 0.004)]
+            points (curves/thin samples 0.004)]
         (is (= (first samples) (first points)))
         (is (= (peek samples) (peek points)))
         (is (<= (worst-miss samples points) (+ 0.004 1e-9)))))))

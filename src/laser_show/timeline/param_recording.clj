@@ -11,7 +11,6 @@
             [laser-show.state.history :as history]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]))
 
 (defn- top-level-effects
@@ -247,7 +246,7 @@
                  {fx :effect env-spec :spec} (when clip (automation/envelope-of cue (:id clip) e k))
                  owner (get owners e)
                  spec (if clip env-spec (model/curve-param-spec owners {:effect e :key k}))
-                 rs (keep (fn [r] (when (seq (:points r)) (assoc r :points (replay/thin (:points r) replay/thin-epsilon)))) rs)
+                 rs (keep (fn [r] (when (seq (:points r)) (assoc r :points (curves/thin (:points r) curves/thin-epsilon)))) rs)
                  from-u (fn [r] (curves/unscaled (:from r) spec))]
              (cond
                (or (nil? spec) (empty? rs)) edits

@@ -137,3 +137,54 @@
                   (= :boolean type) [key (assoc spec :step? true)]
                   (and (= :choice type) (seq choices)) [key (assoc spec :step? true)])))
         (:parameters effect-def)))
+
+(def ^:private ^:const thin-chunk
+  1024)
+
+(defn- thin-run
+  [pts epsilon]
+  (let [pts (vec pts)
+        n (count pts)
+        eps (double epsilon)]
+    (if (<= n 2)
+      pts
+      (let [keep? (boolean-array n)]
+        (aset keep? 0 true)
+        (aset keep? (dec n) true)
+        (loop [stack (list [0 (dec n)])]
+          (when-let [[i j] (first stack)]
+            (let [i (long i) j (long j)
+                  [xi vi] (nth pts i) [xj vj] (nth pts j)
+                  xi (double xi) vi (double vi) dx (- (double xj) xi) dv (- (double vj) vi)
+                  [far d] (loop [k (inc i) far -1 d 0.0]
+                            (if (< k j)
+                              (let [[xk vk] (nth pts k)
+                                    line (if (pos? dx) (+ vi (* dv (/ (- (double xk) xi) dx))) vi)
+                                    dk (Math/abs (- (double vk) line))]
+                                (if (> dk d) (recur (inc k) k dk) (recur (inc k) far d)))
+                              [far d]))
+                  far (long far)]
+              (if (and (>= far 0) (> (double d) eps))
+                (do (aset keep? far true)
+                    (recur (conj (rest stack) [i far] [far j])))
+                (recur (rest stack))))))
+        (into [] (keep-indexed (fn [i p] (when (aget keep? (long i)) p))) pts)))))
+
+(defn thin
+  "samples ([beat value], ascending) thinned to the points a line needs within
+   epsilon (Ramer–Douglas–Peucker on value, in chunks with their ends kept)."
+  [samples epsilon]
+  (let [pts (vec samples)
+        n (count pts)]
+    (if (<= n thin-chunk)
+      (thin-run pts epsilon)
+      (loop [i 0 out []]
+        (let [j (min (dec n) (+ i (dec thin-chunk)))
+              part (thin-run (subvec pts i (inc j)) epsilon)
+              out (into out (if (seq out) (rest part) part))]
+          (if (>= j (dec n)) out (recur j out)))))))
+
+(def thin-epsilon
+  "How far, in value (0 to 1), a thinned point may sit off the line
+   between the points thin keeps: a recorded fader's, and a drawn curve's."
+  0.004)
