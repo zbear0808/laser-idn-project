@@ -62,6 +62,17 @@
   (ui/assert-text! "#djlink-status" "Off")
   (ui/assert-text! "#djlink-no-decks" "No decks on the network."))
 
+(deftest deck-table-shows-the-playing-tempo
+  (open-settings!)
+  (add-decks!)
+  (ui/assert-text! "#djlink-deck-1-bpm" "128.0")
+  (ui/assert-text! "#djlink-deck-2-bpm" "—")
+  (ui/assert-text! "#djlink-deck-4-bpm" "—")
+  (sim/set-pitch! 1 1.06)
+  (ui/assert-text! "#djlink-deck-1-bpm" "135.7")
+  (sim/set-pitch! 1 0.92)
+  (ui/assert-text! "#djlink-deck-1-bpm" "117.8"))
+
 (def ^:private opener #uuid "00000000-0000-4000-8000-000000000001")
 
 (deftest deck-table-shows-matched-show
