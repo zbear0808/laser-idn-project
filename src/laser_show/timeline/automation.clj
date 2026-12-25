@@ -42,7 +42,9 @@
   [pts]
   (or (empty? pts) (apply <= (map #(double (nth % 0)) pts))))
 
-(defn- normal-points
+(defn normal-points
+  "pts in normal form (normal-envelope's rules for one key), [] when it isn't
+   a list of points; pts itself when nothing changes."
   [pts]
   (if-not (sequential? pts)
     []
@@ -363,12 +365,6 @@
     (let [[lo hi] span]
       [(max (double lo) (double w0)) (min (double hi) (double w1))])))
 
-(defn- value-from-left
-  ^double [pts ^double beat]
-  (if-let [p (u/seek #(== beat (beat-of %)) pts)]
-    (double (nth p 1))
-    (curves/value-at pts beat)))
-
 (defn- at-beat?
   [pts ^double beat]
   (boolean (u/seek #(== beat (beat-of %)) pts)))
@@ -392,7 +388,7 @@
           (and (not edges?) (empty? block)) pts
           (and edges? (empty? pts)) pts
           edges? (let [v-lo (curves/value-at pts lo)
-                       v-hi (value-from-left pts hi)]
+                       v-hi (curves/value-before pts hi)]
                    (rebuilt pts
                             (cond-> before (not (at-beat? pts lo)) (conj [lo v-lo]))
                             (mapv shift (concat [[lo v-lo]] block [[hi v-hi]]))

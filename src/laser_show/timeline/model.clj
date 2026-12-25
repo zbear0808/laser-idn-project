@@ -13,6 +13,7 @@
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.envelope-ranges :as envelope-ranges]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]
@@ -664,7 +665,7 @@
             land (fn [item]
                    (let [item (assoc item :track-id to-track)]
                      (if lane (assoc item :take-id lane) (dissoc item :take-id))))
-            auto-moves (when-not (zero? applied)
+            stretches (when-not (zero? applied)
                          (into []
                                (keep (fn [item]
                                        (let [tid (:track-id item)
@@ -687,12 +688,8 @@
                                              items)
                                  incoming (filterv #(contains? ids (:id %)) moved)]
                              (region/overwrite-for-items moved incoming))))]
-        (if (seq auto-moves)
-          (reduce (fn [c [tid s e]]
-                    (update c :tracks region/map-track-automation #{tid}
-                            #(region/shift-track-pts % s e applied)))
-                  cue'
-                  auto-moves)
+        (if (seq stretches)
+          (envelope-ranges/move cue' (update-vals (group-by first stretches) #(mapv (fn [[_ s e]] [s e]) %)) applied)
           cue')))))
 
 (defn- quantize-item
@@ -1075,7 +1072,9 @@
     :rename-clip (rename-clip cue o)
     :insert-silence (region/insert-silence cue (:at o) (:duration o))
     :delete-time (region/delete-time cue (:from o) (:to o))
-    :paste-time (region/paste-time cue (:clip o) (:at o))
+    :paste-time (if (region/valid-clipboard-region? (:clip o))
+                  (region/paste-time cue (:clip o) (:at o))
+                  cue)
     :duplicate-time (region/duplicate-time cue (:from o) (:to o))
     :consolidate (region/consolidate cue (:regions o))
     :quantize (quantize-clips cue o)

@@ -1,11 +1,12 @@
 (ns laser-show.timeline.region
   "Time-selection region operations on a timeline cue: slice, clear, copy,
    paste, duplicate, move, lane overwrite, time commands and consolidate.
-   A region is {:track track-id :from s :to e} (with optional :take take-id). Pure."
+   A region is {:track track-id :from s :to e} (with optional :take take-id);
+   one on a main lane carries its track's envelopes. Pure."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
+            [laser-show.timeline.envelope-ranges :as envelope-ranges]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.tracks :as tracks]))
 
@@ -15,8 +16,7 @@
 (def ^:private ^:const beat-eps 1e-9)
 
 (defn lane-order
-  "Top-to-bottom ids of every leaf track that holds clips (not folders or
-   curve tracks)."
+  "Top-to-bottom ids of every leaf track that holds clips (not folders)."
   [tracks]
   (tracks/lane-order tracks))
 
@@ -162,9 +162,14 @@
                          items)]
         (if (= items items') cue (assoc cue :items items'))))))
 
-(defn clear
-  "cue with every item inside the non-empty regions removed (edge items
-   trimmed or split at the region boundaries)."
+(defn- envelope-spans
+  [regions]
+  (reduce (fn [acc {:keys [track take from to]}]
+            (cond-> acc (nil? take) (update track (fnil conj []) [(double from) (double to)])))
+          {}
+          regions))
+
+(defn- clear-items
   [cue regions]
   (let [rs (filterv non-empty-region? regions)]
     (if (empty? rs)
@@ -173,6 +178,14 @@
             items' (cut-lanes items (group-by region-lane-key rs) (constantly false)
                               cut-span-out (fn [{:keys [from to]}] [from to]))]
         (if (= items items') cue (assoc cue :items items'))))))
+
+(defn clear
+  "cue with every item inside the non-empty regions removed (edge items
+   trimmed or split at the region boundaries), and the envelopes under the
+   main-lane ones a straight line."
+  [cue regions]
+  (-> (clear-items cue regions)
+      (envelope-ranges/clear (envelope-spans (filterv non-empty-region? regions)))))
 
 (defn items-in-regions
   "Top-level items of cue overlapping any region (point match when from == to)."
@@ -243,14 +256,16 @@
                    (fn [it] [(takes/start-of it) (takes/end-of it)]))))))
 
 (defn copy
-  "A region clipboard map {:length l :rows [{:row n :track t :take k :items [...]}]}
-   with item times relative to the selection's start; nil when regions are empty."
+  "A region clipboard map {:length l :rows [{:row n :track t :take k :items [...]}]
+   :envelopes (envelope-ranges/copy)}, times relative to the selection's start;
+   a main lane with only envelopes has a row too. nil with nothing to copy."
   [cue regions]
   (let [rs (filterv non-empty-region? regions)]
     (when-let [[s e] (region-span rs)]
       (let [s (double s)
             e (double e)
             sliced (slice cue rs)
+            envelopes (envelope-ranges/copy cue (envelope-spans rs) s)
             order (lane-order (:tracks cue []))
             idx-of (into {} (map-indexed (fn [i id] [id i]) order))
             lanes (sort-by (fn [{:keys [track take]}] [(get idx-of track Long/MAX_VALUE) (str take)])
@@ -266,7 +281,7 @@
                                                                                    lrs)))
                                                                (map #(shift-item (chains/deep-copy-item %) (- s))))
                                                          (:items sliced []))]
-                                     (when (seq row-items)
+                                     (when (or (seq row-items) (and (nil? take) (contains? envelopes track)))
                                        (cond-> {:row-idx (long (get idx-of track 0))
                                                 :track track
                                                 :items row-items}
@@ -278,8 +293,9 @@
                                 (assoc :row (- (long (:row-idx %)) base-idx))
                                 (dissoc :row-idx))
                            raw-rows)]
-            {:length (- e s)
-             :rows rows}))))))
+            (cond-> {:length (- e s)
+                     :rows rows}
+              (seq envelopes) (assoc :envelopes envelopes))))))))
 
 (defn- destination-track [order anchor-track ^long row-offset]
   (when-let [start-idx (u/index-where #(= anchor-track %) order)]
@@ -290,8 +306,9 @@
 (defn paste-result
   "{:cue :pasted-ids :lanes :from :to} after pasting region clip at beat at
    starting on track-id (or the clip's own row tracks when track-id is nil),
-   overwriting covered light clips on each destination lane."
-  [cue {:keys [length rows]} at track-id]
+   overwriting covered light clips on each destination lane; a main lane that
+   lands on its own track lays its envelopes too."
+  [cue {:keys [length rows envelopes]} at track-id]
   (let [at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
         len (max 0.0 (double (or (cue-timing/finite length) 0.0)))
         order (lane-order (:tracks cue []))
@@ -299,9 +316,15 @@
         anchor (if (contains? valid-tracks track-id) track-id (first order))]
     (if (or (empty? rows) (nil? anchor))
       {:cue cue :pasted-ids #{} :lanes [] :from at :to (+ at len)}
-      (let [placed (for [{:keys [row take items]} rows
-                         :let [dest (destination-track order anchor (long row))]
-                         :when (some? dest)
+      (let [landed (into []
+                         (keep (fn [r] (when-let [dest (destination-track order anchor (long (:row r)))]
+                                         (assoc r :dest dest))))
+                         rows)
+            home (into []
+                       (comp (filter #(and (nil? (:take %)) (= (:track %) (:dest %)) (contains? envelopes (:track %))))
+                             (map :track))
+                       landed)
+            placed (for [{:keys [dest take items]} landed
                          item items]
                      (-> (chains/deep-copy-item item)
                          (shift-item at)
@@ -309,9 +332,10 @@
                          (cond-> (some? take) (assoc :take-id take)
                                  (nil? take) (dissoc :take-id))))
             placed (vec placed)
-            lanes (into [] (distinct) (map lane-key placed))
+            lanes (into [] (distinct) (concat (map lane-key placed) (map (fn [t] {:track t :take nil}) home)))
             cleared (overwrite-for-items (:items cue []) placed)
-            cue' (assoc cue :items (into cleared placed))]
+            cue' (-> (assoc cue :items (into cleared placed))
+                     (envelope-ranges/paste envelopes home at))]
         {:cue cue'
          :pasted-ids (into #{} (map :id) placed)
          :lanes lanes
@@ -320,7 +344,7 @@
 
 (defn paste
   "cue after pasting region clip at beat at starting on track-id, overwriting
-   covered light clips on each destination lane."
+   covered light clips on each destination lane (paste-result)."
   [cue clip at track-id]
   (:cue (paste-result cue clip at track-id)))
 
@@ -341,114 +365,6 @@
   "cue with regions duplicated immediately after their span."
   [cue regions]
   (:cue (duplicate-result cue regions)))
-
-(defn- point-at [b v p]
-  (if (and (sequential? p) (>= (count p) 3))
-    [b v (nth p 2)]
-    [b v]))
-
-(defn shift-track-pts
-  "pts with points in [from, to) moved by delta beats onto [from+delta, to+delta),
-   preserving values just outside both ranges."
-  [pts ^double from ^double to ^double delta]
-  (if (or (empty? pts) (zero? delta) (>= from to))
-    pts
-    (let [dst-from (max 0.0 (+ from delta))
-          dst-to (max dst-from (+ to delta))
-          inside-src? (fn [^double b] (and (<= from b) (< b to)))
-          inside-dst? (fn [^double b] (and (<= dst-from b) (< b dst-to)))
-          v-from (curves/value-at pts from)
-          v-to (curves/value-at pts to)
-          v-dst-from (curves/value-at pts dst-from)
-          v-dst-to (curves/value-at pts dst-to)
-          first-b (double (nth (first pts) 0))
-          last-b (double (nth (peek pts) 0))
-          kept (into []
-                     (remove (fn [p]
-                               (let [b (double (nth p 0))]
-                                 (or (inside-src? b) (inside-dst? b)))))
-                     pts)
-          moved (into []
-                      (comp (filter #(inside-src? (double (nth % 0))))
-                            (map (fn [p]
-                                   (point-at (max 0.0 (+ (double (nth p 0)) delta))
-                                             (nth p 1)
-                                             p))))
-                      pts)
-          anchors (cond-> []
-                    (< first-b from) (conj [from v-from])
-                    (and (> last-b to) (not (inside-dst? to))) (conj [to v-to])
-                    (and (< first-b dst-from) (not (inside-src? dst-from))) (conj [dst-from v-dst-from])
-                    (and (> last-b dst-to) (not (inside-src? dst-to))) (conj [dst-to v-dst-to]))
-          merged (into (into kept moved) anchors)]
-      (vec (sort-by #(double (nth % 0)) merged)))))
-
-(defn- clear-track-pts
-  [pts ^double from ^double to]
-  (if (or (empty? pts) (>= from to))
-    pts
-    (let [v-from (curves/value-at pts from)
-          v-to (curves/value-at pts to)
-          first-b (double (nth (first pts) 0))
-          last-b (double (nth (peek pts) 0))
-          kept (filterv (fn [p]
-                          (let [b (double (nth p 0))]
-                            (or (< b from) (>= b to))))
-                        pts)
-          anchors (cond-> []
-                    (< first-b from) (conj [from v-from])
-                    (> last-b to) (conj [to v-to]))]
-      (vec (sort-by #(double (nth % 0)) (into kept anchors))))))
-
-(defn- shift-all-track-pts-from
-  [pts ^double at ^double delta]
-  (vec (sort-by #(double (nth % 0))
-                (keep (fn [p]
-                        (let [b (double (nth p 0))]
-                          (if (>= b at)
-                            (let [nb (+ b delta)]
-                              (when (>= nb at)
-                                (point-at nb (nth p 1) p)))
-                            p)))
-                      pts))))
-
-(defn- update-fx-automation
-  [fx f]
-  (if (seq (:automation fx))
-    (let [env' (reduce-kv (fn [acc k pts]
-                            (let [p' (f pts)]
-                              (if (empty? p')
-                                (dissoc acc k)
-                                (assoc acc k p'))))
-                          (:automation fx)
-                          (:automation fx))]
-      (if (seq env')
-        (assoc fx :automation env')
-        (dissoc fx :automation)))
-    fx))
-
-(defn map-track-automation
-  "tracks with f applied to every inline :automation envelope on target-ids
-   (or every track and folder when target-ids is nil)."
-  [tracks target-ids f]
-  (let [all? (nil? target-ids)
-        targets (when-not all? (set target-ids))]
-    (letfn [(walk-fxs [fxs]
-              (mapv (fn [fx]
-                      (if (chains/group? fx)
-                        (update fx :items walk-fxs)
-                        (update-fx-automation fx f)))
-                    fxs))
-            (walk [level]
-              (mapv (fn [t]
-                      (let [t (if (and (or all? (contains? targets (:id t))) (seq (:effects t)))
-                                (update t :effects walk-fxs)
-                                t)]
-                        (if (tracks/track-group? t)
-                          (update t :items walk)
-                          t)))
-                    level))]
-      (walk tracks))))
 
 (defn- shift-loop
   [lp ^double at ^double delta]
@@ -479,8 +395,8 @@
 
 (defn move-result
   "{:cue :moved-ids :selection} moving regions' contents by delta beats (and
-   optionally onto to-track / to-take), overwriting covered light clips and
-   carrying track automation for each lane that stays on its own track."
+   optionally onto to-track / to-take), overwriting covered light clips; a
+   main lane that stays on its own track takes its envelopes along."
   [cue regions delta to-track to-take]
   (let [rs (filterv non-empty-region? regions)]
     (if-let [[s _e] (region-span rs)]
@@ -489,29 +405,20 @@
             clip (copy cue rs)]
         (if-not clip
           {:cue cue :moved-ids #{} :selection nil}
-          (let [cleared (clear cue rs)
-                src-track (:track (first (:rows clip)))
+          (let [src-track (:track (first (:rows clip)))
                 dest-track (or to-track src-track)
                 single-lane? (= 1 (count (:rows clip)))
-                clip' (if (and single-lane? (some? to-track))
-                        (update clip :rows (fn [rws]
-                                             (mapv #(cond-> (assoc % :row 0)
-                                                      (some? to-take) (assoc :take to-take)
-                                                      (nil? to-take) (dissoc :take))
-                                                   rws)))
-                        clip)
-                {:keys [cue pasted-ids lanes from to]} (paste-result cleared clip' (+ s d) dest-track)
-                moved-tracks (when (and (not (zero? d)) (= src-track dest-track) (nil? to-take))
-                               (into [] (comp (filter #(nil? (:take %))) (map :track)) (:rows clip)))
-                cue (if (seq moved-tracks)
-                      (reduce (fn [c tid]
-                                (if-let [r (u/seek #(and (= tid (:track %)) (nil? (:take %))) rs)]
-                                  (update c :tracks map-track-automation #{tid}
-                                          #(shift-track-pts % (double (:from r)) (double (:to r)) d))
-                                  c))
-                              cue
-                              moved-tracks)
-                      cue)]
+                carry? (and (not (zero? d)) (= src-track dest-track) (nil? to-take))
+                cleared (if carry? (clear cue rs) (clear-items cue rs))
+                clip' (cond-> clip
+                        (not carry?) (dissoc :envelopes)
+                        (and single-lane? (some? to-track))
+                        (update :rows (fn [rws]
+                                        (mapv #(cond-> (assoc % :row 0)
+                                                 (some? to-take) (assoc :take to-take)
+                                                 (nil? to-take) (dissoc :take))
+                                              rws))))
+                {:keys [cue pasted-ids lanes from to]} (paste-result cleared clip' (+ s d) dest-track)]
             {:cue cue
              :moved-ids pasted-ids
              :selection {:from from :to to :lanes lanes}})))
@@ -528,7 +435,8 @@
 
 (defn insert-silence
   "cue with duration beats of silence inserted at beat at across every clip
-   track, folder/track inline automation, :loop and :timeline/length."
+   track, folder and track envelopes, Master automation, :loop and
+   :timeline/length."
   [cue at duration]
   (let [at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
         dur (max 0.0 (double (or (cue-timing/finite duration) 0.0)))]
@@ -541,16 +449,15 @@
                                     (>= (takes/start-of item) (- at beat-eps)))
                              (shift-item item dur)
                              item))
-                         (:items sliced []))
-            tracks' (map-track-automation (:tracks sliced []) nil
-                                          #(shift-all-track-pts-from % at dur))]
-        (cond-> (assoc sliced :items items' :tracks tracks')
+                         (:items sliced []))]
+        (cond-> (envelope-ranges/insert-time (assoc sliced :items items') at dur)
           (cue-timing/finite (:timeline/length cue)) (update :timeline/length #(+ (double %) dur))
           (map? (:loop cue)) (update :loop shift-loop at dur))))))
 
 (defn delete-time
-  "cue with [from to) deleted across every clip track, folder/track inline
-   automation, :loop and :timeline/length, pulling everything after to left."
+  "cue with [from to) deleted across every clip track, folder and track
+   envelopes, Master automation, :loop and :timeline/length, pulling
+   everything after to left."
   [cue from to]
   (let [s (max 0.0 (double (or (cue-timing/finite from) 0.0)))
         e (max s (double (or (cue-timing/finite to) s)))
@@ -558,44 +465,54 @@
     (if (zero? dur)
       cue
       (let [rs (all-regions cue s e)
-            cleared (clear cue rs)
+            cleared (clear-items cue rs)
             items' (mapv (fn [item]
                            (if (and (cue-timing/finite (:timeline/start item))
                                     (>= (takes/start-of item) (- e beat-eps)))
                              (shift-item item (- dur))
                              item))
-                         (:items cleared []))
-            tracks' (map-track-automation (:tracks cleared []) nil
-                                          #(-> %
-                                               (clear-track-pts s e)
-                                               (shift-all-track-pts-from s (- dur))))]
-        (cond-> (assoc cleared :items items' :tracks tracks')
+                         (:items cleared []))]
+        (cond-> (envelope-ranges/delete-time (assoc cleared :items items') s e)
           (cue-timing/finite (:timeline/length cue)) (update :timeline/length #(max 0.0 (- (double %) dur)))
           (map? (:loop cue)) (update :loop delete-loop s e))))))
 
 (defn copy-time
-  "Region copy across every clip track over [from to)."
+  "Region copy across every clip track over [from to), with the folders'
+   envelopes too and :master, the Master automation there
+   (envelope-ranges/copy-master); nil when the show has none of them there."
   [cue from to]
-  (copy cue (all-regions cue from to)))
+  (let [s (double from)
+        e (double to)
+        tracks (:tracks cue [])
+        clip (copy cue (all-regions cue s e))
+        envelopes (envelope-ranges/copy cue (into {} (map (fn [t] [(:id t) [[s e]]])) (tracks/every-track tracks)) s)
+        master (envelope-ranges/copy-master cue s e)]
+    (when (and (< s e) (or clip (seq envelopes) (seq master)))
+      (cond-> (or clip {:length (- e s) :rows [{:row 0 :track (first (lane-order tracks)) :items []}]})
+        (seq envelopes) (assoc :envelopes envelopes)
+        (seq master) (assoc :master master)))))
 
 (defn paste-time
-  "cue with region clip pasted at beat at after inserting its length of silence."
-  [cue clip at]
-  (let [len (max 0.0 (double (or (cue-timing/finite (:length clip)) 0.0)))
-        at (max 0.0 (double (or (cue-timing/finite at) 0.0)))]
-    (cond
-      (seq (:rows clip))
-      (let [anchor (first (lane-order (:tracks cue [])))]
-        (-> cue
-            (insert-silence at len)
-            (paste clip at anchor)))
-
-      (pos? len) (insert-silence cue at len)
-      :else cue)))
+  "cue with region clip pasted back on its own tracks at beat at after
+   inserting its length of silence, folder envelopes and Master automation
+   included."
+  [cue {:keys [length rows envelopes master] :as clip} at]
+  (let [len (max 0.0 (double (or (cue-timing/finite length) 0.0)))
+        at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
+        order (lane-order (:tracks cue []))
+        anchor (or (some (set order) (take 1 (map :track rows))) (first order))
+        folders (remove (into #{} (map :track) rows) (keys envelopes))]
+    (if (pos? len)
+      (-> cue
+          (insert-silence at len)
+          (paste clip at anchor)
+          (envelope-ranges/paste envelopes folders at)
+          (envelope-ranges/paste-master master at))
+      cue)))
 
 (defn duplicate-time
   "cue with [from to) duplicated across every clip track, inserting space
-   (inserts silence when the span holds no clips)."
+   (inserts silence when the span holds nothing)."
   [cue from to]
   (let [s (max 0.0 (double (or (cue-timing/finite from) 0.0)))
         e (max s (double (or (cue-timing/finite to) s)))]
@@ -650,4 +567,5 @@
                   (and (map? row)
                        (integer? (:row row))
                        (u/maps-or-nil? (:items row))))
-                (:rows r)))))
+                (:rows r))
+        (envelope-ranges/valid-copy? (:envelopes r) (:master r)))))
