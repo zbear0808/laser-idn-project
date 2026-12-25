@@ -261,7 +261,7 @@
     (ui/press! robot KeyCode/SPACE)
     (ui/wait-for! #(and (some? (timing)) (not (:paused? (timing)))))
     (ui/press! robot KeyCode/SPACE)
-    (ui/wait-for! #(true? (:paused? (timing))))
+    (ui/wait-for! #(nil? (timing)))
     (testing "but Space typed into the show's name is a space, and doesn't play"
       (let [stage (ui/stage-titled "Timeline Editor")
             label (in-stage stage ".dialog-name-label")]
@@ -273,7 +273,7 @@
           (ui/press! robot KeyCode/SPACE)
           (ui/wait-for! #(str/includes? (ui/on-fx-thread (fn [] (.getText field))) " "))
           (events/flush!)
-          (is (true? (:paused? (timing))) "still paused")
+          (is (nil? (timing)) "still stopped")
           (ui/press! robot KeyCode/ESCAPE)
           (ui/wait-for! #(nil? (in-stage stage ".dialog-name-field"))))))))
 

@@ -197,8 +197,9 @@
     (show-editor/new-show-from-cue! 1 0)
     (ui/wait-for! #(some? (ui/query "#timeline-track-target-0")))
     (events/write-state! assoc-in [:ui :timeline-prefs :add-panel :open?] true)
-    (ui/wait-for! #(seq (ui/query-all "#timeline-browser-effects #shape-tab")))
-    (is (empty? (ui/query-all "#zone-tab")))))
+    (ui/wait-for! #(seq (ui/query-all "#timeline-browser-cat-effects")))
+    (is (empty? (ui/query-all "#timeline-browser-cat-zone")))
+    (is (not-any? #{"Reroute"} (ui/texts ".tl-browser-item")))))
 
 (defn- cue-table [] (get-in (cue-reroute) [:params :table]))
 

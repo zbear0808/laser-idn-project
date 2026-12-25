@@ -55,7 +55,7 @@
 (defn track-effects?
   "Does any track or folder carry effects?"
   [tracks]
-  (some? (some #(or (seq (:effects %)) (track-effects? (:items %))) tracks)))
+  (tracks/track-effects? tracks))
 
 (declare track-group?)
 
@@ -63,22 +63,7 @@
   "{effect-instance-id {:track-id :folder? :effect-id :effect}} of every
    effect on tracks, disabled or in groups: what a :param curve can drive."
   [tracks]
-  (letfn [(effects-of [acc owner fxs]
-            (reduce (fn [acc fx]
-                      (cond
-                        (chains/group? fx) (effects-of acc owner (:items fx))
-                        (some? (:id fx)) (assoc acc (:id fx) (assoc owner :effect-id (:effect-id fx) :effect fx))
-                        :else acc))
-                    acc
-                    fxs))
-          (walk [acc level]
-            (reduce (fn [acc t]
-                      (let [folder? (track-group? t)
-                            acc (effects-of acc {:track-id (:id t) :folder? folder?} (:effects t))]
-                        (if folder? (walk acc (:items t [])) acc)))
-                    acc
-                    level))]
-    (walk {} tracks)))
+  (tracks/track-effect-owners tracks))
 
 (defn curve-param-spec
   "The automatable spec of param, a :param curve's {:effect :key}, where owners
@@ -109,24 +94,17 @@
    track, by traversing the tracks tree recursively (depth-first). Returns
    the track or nil."
   [tracks]
-  (some (fn [track]
-          (cond
-            (track-group? track) (first-leaf-track (:items track []))
-            (curve-track? track) nil
-            :else track))
-        tracks))
+  (tracks/first-leaf-track tracks))
 
 (defn- every-track
   [tracks]
-  (rest (tree-seq (fn [t] (and (map? t) (track-group? t))) #(:items % []) {:type :group :items tracks})))
+  (tracks/every-track tracks))
 
 (defn clip-track-ids
   "Set of ids of the tracks a clip, a take or a recording pass can go on:
    the leaf tracks that aren't curve tracks (curve-track?)."
   [tracks]
-  (into #{}
-        (comp (filter #(and (leaf-track? %) (not (curve-track? %)))) (map :id))
-        (every-track tracks)))
+  (tracks/clip-track-ids tracks))
 
 (defn insert-track
   "The leaf track new content goes to for candidate-id: itself when a leaf,
@@ -166,9 +144,7 @@
   (tracks/effective-muted-track-ids tracks soloed))
 
 (defn- descendant-ids [track]
-  (into #{}
-        (comp (drop 1) (map :id))
-        (tree-seq track-group? #(:items % []) track)))
+  (tracks/descendant-ids track))
 
 (def default-clip-length 4.0)
 

@@ -6,7 +6,7 @@
 
 (def ^:private toolbar-control-height 26)
 
-(def ^:private toolbar-gap 6)
+(def ^:private toolbar-gap 4)
 
 (def ^:private toolbar-title-max-width 240)
 
