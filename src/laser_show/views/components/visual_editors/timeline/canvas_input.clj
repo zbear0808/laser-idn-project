@@ -283,6 +283,9 @@
      (shape-item :timeline-auto-shape-ramp-down "Insert Ramp Down" :ramp-down)
      (shape-item :timeline-auto-shape-adsr "Insert ADSR" :adsr)
      :separator
+     {:id :timeline-auto-simplify
+      :text "Simplify Automation"
+      :event {:event/type :timeline/simplify-automation :show-id show-id :lane lane}}
      {:id :timeline-auto-clear
       :text "Clear Automation"
       :event {:event/type :timeline/clear-automation :show-id show-id :lane lane}}]))
