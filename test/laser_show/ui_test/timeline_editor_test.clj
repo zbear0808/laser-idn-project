@@ -643,7 +643,6 @@
     (let [canvas (ui/query "#timeline-canvas")
           square (bank-content :preset :square :geometric)
           track (first-leaf-id)
-          before (count (items))
           undo-before (fixtures/undo-depth)]
       (testing "hovering shows a ghost where the clip will go"
         (is (:accepted? (ui/fire-drop! canvas square 413 first-track-y :drop? false :exit? false)))

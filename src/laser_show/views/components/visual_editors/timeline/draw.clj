@@ -66,8 +66,13 @@
         light-clip? (and (not (:curve r)) (not (contains? takes/no-own-light-types (:type clip))))
         offset (takes/clip-offset clip)
         hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
-    (.setFill gc body)
-    (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)
+    (if light-clip?
+      (do (.setFill gc title-fill)
+          (.fillRect gc (+ x hollow-w) y (- w hollow-w) title-h)
+          (.setFill gc body)
+          (.fillRect gc (+ x hollow-w) (+ y title-h) (- w hollow-w) (max 0.0 (- h title-h))))
+      (do (.setFill gc body)
+          (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)))
     (when (pos? hollow-w)
       (.setStroke gc top)
       (.setLineWidth gc 1.0)
@@ -82,11 +87,9 @@
       (.fillRect gc x0 y (- x1 x0) h)
       (.setFill gc cc/tl-comp-highlight)
       (.fillRect gc x0 (- (+ y h) 2) (- x1 x0) 2))
-    (if light-clip?
-      (do (.setFill gc title-fill)
-          (.fillRect gc (+ x hollow-w) y (- w hollow-w) title-h))
-      (do (.setFill gc top)
-          (.fillRect gc x y w 2)))
+    (when-not light-clip?
+      (.setFill gc top)
+      (.fillRect gc x y w 2))
     (when (= :automation (:type clip))
       (let [pts (layout/automation-points view r clip)]
         (when (seq pts)
