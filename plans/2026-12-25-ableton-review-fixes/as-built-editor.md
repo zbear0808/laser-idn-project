@@ -26,7 +26,7 @@ Also: the "+" and fold buttons are centred in their row, and the dot is no longe
 - `a-lane-with-points-hides-until-it-is-shown-again-test`: every hide left the lane in view.
 - `overlay-draws-a-fader-on-its-master-lane-test`: timed out waiting for a run on the lane.
 - `copy-and-paste-act-on-the-automation-selection-test`: got `copy-region` and `paste-region`.
-- `folder-effect-lane-test`, `master-lane-hides-and-shows-with-its-points-test` and `grouped-effect-lane-test` were written after the code, and run red against the base's `src/laser_show` files.
+- `folder-effect-lane-test`, `master-lane-hides-and-shows-with-its-points-test` and `grouped-effect-lane-test` were written after the code, and run red with `src/laser_show` from the model lane's branch, which has the base's editor files.
 - `one-time-selection-at-a-time-test` was written after its code and never run red.
 
 ## Red until the merge
