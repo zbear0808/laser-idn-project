@@ -1,6 +1,6 @@
 # Cue groups: cues sorted by the effects that suit them, straight onto Perform
 
-**Status:** Proposed (2026-12-19)   **Last verified against:** 48f07a97
+**Status:** In progress (P1 184b19698, P2 b80dd3ea1, on `kept-plans/cue-groups`, not merged)   **Last verified against:** 87db7cc6f
 **Depends on:** none   **Supersedes:** none   **Related findings:** none
 
 Tier 2: a new saved key on a cue (`:group`, an override) and on a vibe (`:group`), and the default show's vibes change. No wire, driver, add-on or safety-stage change; audience gating is untouched (group vibes' pools still go through `playable-cells`). Contract: [`01-contract.md`](01-contract.md). Paths are under `src/laser_show/` unless they start with `test/`, `resources/` or `dev/`. NEW marks anything that doesn't exist yet.
@@ -17,7 +17,7 @@ Phases, each useful alone:
 - **P1** Groups: `vibes.groups` (NEW, pure) works out each cue's traits and group and each effect cell's kind; the cell menu's **Group ▸** overrides it; the cell tooltip names it.
 - **P2** Group vibes: a vibe with `:group`, filled live; **Make Vibes From Groups** in the Vibes tab; the default show's vibes become group vibes.
 
-Next is the owner's answers to §11 (reply all ★, or name the ids you'd change). Read first: `vibes/library.clj`, `vibes/engine.clj:131-184`, `resources/default-show/project-metadata.edn` (`:vibes`).
+P1 and P2 are built with every ★ of §11, taken as defaults: the owner said to build it and didn't answer Q1 to Q7 one by one. What differs from the text below is in [`as-built-cue-groups.md`](as-built-cue-groups.md); the `file:line` citations below are of 48f07a97. Next is the integrator's merge and gate.
 
 ## 1. Current behaviour
 
@@ -87,10 +87,10 @@ No new effect.
 
 Traits, from the cue's presets and effects (groups walked):
 - shape: `:round` (every preset a circle), `:angular` (square, triangle, star, spiral), `:line` (horizontal-line, beam-fan, wave), `:graphic` (any ilda, text, abstract, abstraction), `:mixed`.
-- `:symmetric`: round, and no translate anywhere (concentric rings: turning them shows nothing).
+- `:symmetric`: round, and nothing in it that a turn would show: no translate, warp or uneven scale, and no colour or brightness that varies along the ring.
 - colour: `:white` (every preset's colour ≥ 0.9 in r, g and b, and no set-color, hue or filter effect), else `:coloured`.
-- motion: `:moving` (a translate, rotation, scale or bend with a modulated param or keyframes), else `:still`.
-- `:full`: a preset whose static extent (radius, size or half-length × static scale) is over 0.85: moving it pushes it off the edge.
+- motion: `:moving` (a translate, rotation, scale, warp or corner pin with a modulated param or keyframes), else `:still`.
+- `:full`: a preset whose static extent (its farthest point from the centre × static scale) is over 0.85: moving it pushes it off the edge.
 
 Group, first match: graphic → **Graphics**; white and still → **Blank**; round → **Rings**; line → **Lines**; else → **Shapes**.
 
@@ -104,7 +104,7 @@ Group, first match: graphic → **Graphics**; white and still → **Blank**; rou
 | Growing Line `[3 3]` | line white moving | Lines |
 | Colour Bars `[5 3]` | line coloured still | Lines |
 
-Probe (a throwaway script reading `content.edn`, at 48f07a97): Blank = row A (Box, Diamond, Triangle, Hexagon, Cone, Bullseye, X, Diagonal), Shapes = row B, Rings = row C, Lines = row D, all 32.
+Probe (a throwaway script reading `content.edn`, at 48f07a97, and again at 87db7cc6f with the same result): Blank = row A (Box, Diamond, Triangle, Hexagon, Cone, Bullseye, X, Diagonal), Shapes = row B, Rings = row C, Lines = row D, all 32.
 
 ### 7.2 Effect kinds and the fit table
 
@@ -113,17 +113,18 @@ Probe (a throwaway script reading `content.edn`, at 48f07a97): Blank = row A (Bo
 | `:solid` | set-color, static | Red … White (row A) |
 | `:chase` | set-color with keyframes | RGB Cycle, RGB, Red White, Red Green |
 | `:hue` | hue-shift, oklab-hue-shift | Hue Scroll |
-| `:move` | translate or rotation, moving | L / R, Up / down, Rock, Circle, Bounce, Beat Bounce |
+| `:move` | translate, moving | L / R, Up / down, Circle, Bounce, Beat Bounce |
+| `:turn` | rotation, moving | Rock, Beat Bounce |
 | `:zoom` | scale, moving | Throb, Zoom |
 | `:intensity` | intensity with keyframes or a modulator | Pulse, Flash, Strobe, Zoom |
-| none | a fader-driven param (Master), a zone effect (Reroute), calibration | never picked |
+| none | a fader-driven param (Master), a zone effect (Reroute), calibration, any effect not in this table | the whole cell is never picked |
 
 | Kind \ cue trait | white | coloured | symmetric | moving | full |
 |---|---|---|---|---|---|
 | solid, chase | good | **spoils** (paints over its colours) | | | |
 | hue | no-op (white stays white) | good | | | |
-| move (rotation) | | | no-op | spoils (fights its own motion) | |
-| move (translate) | | | | spoils | **spoils** (off the edge) |
+| turn | | | no-op | spoils (fights its own motion) | |
+| move | | | | spoils | **spoils** (off the edge) |
 | zoom | good | good | good | good | good |
 | intensity | good | good | good | good | good |
 

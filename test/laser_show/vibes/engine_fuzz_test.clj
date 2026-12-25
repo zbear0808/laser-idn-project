@@ -44,7 +44,8 @@
             :hit {:cells [(tg/ck 2 1) (tg/ck 5 0) (tg/ck 5 1)] :select :shuffle :mode :gate :beats 1.0}
             :accent {:cells [(tg/ck 1 1)] :select :sequence :mode :sustain :beats 1.0}
             :flash {:cue (tg/ck 2 1) :fx [(tg/fk 2 3)] :solo? true}
-            :bed (tg/ck 0 1) :fx [(tg/fk 2 3) (tg/fk 0 3)]}})
+            :bed (tg/ck 0 1) :fx [(tg/fk 2 3) (tg/fk 0 3)]}
+   :vibe-5 (library/new-group-vibe :vibe-5 5 :blank)})
 
 (defn- world-state []
   (-> (vibe-starter/state)
@@ -63,8 +64,8 @@
                   :flash {:cue nil :fx [(tg/fk 1 3) (tg/fk 0 3)] :solo? false}
                   :fx [(tg/fk 1 3)] :bed (tg/ck 1 1)})
       (update-in [:config :vibes :library] merge extra-vibes)
-      (assoc-in [:config :vibes :order] [:vibe-1 :vibe-2 :vibe-3 :vibe-4])
-      (assoc-in [:config :vibes :next-id] 5)
+      (assoc-in [:config :vibes :order] [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5])
+      (assoc-in [:config :vibes :next-id] 6)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
       (assoc-in [:config :vibes :settings :rotation] {:mode :auto :seconds 3 :pause-beats 2.0})
       (assoc-in [:config :vibes :settings :max-hold-secs] 10)
@@ -156,7 +157,7 @@
             blackout? (get-in state [:vibe-runtime :blackout?])
             role #(one-of rng [:hit :hit :accent :flash :vibe])
             cell #(one-of rng cue-cells)
-            vibe #(one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4])
+            vibe #(one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5])
             voice-keys (vec (distinct (filter #(grid-layout/slot-of state %) (map :cell (vals (get-in state [:vibe-runtime :voices]))))))]
         (cond
           (< (.nextInt rng 100) (if estop? 20 1))
@@ -202,7 +203,7 @@
                                  2 {:event/type :vibe/toggle-cell :vibe (vibe) :slot (one-of rng [:hit :accent]) :cell (cell)}
                                  3 {:event/type :vibe/set-option :vibe (vibe) :key :allow-audience? :value (.nextBoolean rng)}
                                  4 {:event/type :vibe/remove :vibe (vibe)})}
-              (< r 78) {:kind :vibe :event {:event/type :vibe/select :vibe (one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :gone])}}
+              (< r 78) {:kind :vibe :event {:event/type :vibe/select :vibe (one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5 :gone])}}
               (< r 80) {:kind :vibe :event {:event/type :vibe/release-all :only (one-of rng [nil :pad :input])}}
               (< r 84) (if (and (seq voice-keys) (.nextBoolean rng))
                          (let [k (one-of rng voice-keys)]
@@ -212,13 +213,14 @@
               (< r 86) (let [[fc fr] (cell) [tc tr] (cell)]
                          {:kind :grid :event {:event/type :grid/move-cell :from-col fc :from-row fr :to-col tc :to-row tr}})
               (< r 87) (let [[c r] (cell)] {:kind :grid :event {:event/type :grid/clear-cell :col c :row r}})
+              (< r 88) (let [[c r] (cell)] {:kind :grid :event {:event/type :grid/set-cue-group :col c :row r :group (one-of rng [nil :blank :rings])}})
               (< r 90) {:kind :edit :edit [:restore-cue (cell)]}
               (< r 91) (let [[fc fr] (one-of rng fx-cells) [tc tr] (one-of rng fx-cells)]
                          {:kind :fx :event {:event/type :effects/move-cell :from-col fc :from-row fr :to-col tc :to-row tr}})
               (< r 92) (let [[c r] (one-of rng fx-cells)] {:kind :fx :event {:event/type :effects/clear-cell :col c :row r}})
               (< r 94) {:kind :edit :edit [:restore-fx (one-of rng fx-cells)]}
-              (< r 95) {:kind :edit :edit [:delete-vibe (one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4])]}
-              (< r 98) {:kind :edit :edit [:restore-vibe (one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4])]}
+              (< r 95) {:kind :edit :edit [:delete-vibe (vibe)]}
+              (< r 98) {:kind :edit :edit [:restore-vibe (vibe)]}
               :else {:kind :edit :edit [:reorder-vibes (.nextLong rng)]}))))))
 
 (def ^:private original (world-state))

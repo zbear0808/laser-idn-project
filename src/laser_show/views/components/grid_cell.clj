@@ -8,8 +8,10 @@
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
             [laser-show.subs.routing :as routing-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.events.core :as events]
             [laser-show.routing.reroute :as reroute]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
@@ -199,8 +201,8 @@
       node)))
 
 (defn- cue-tooltip
-  [{:keys [warning badge-line steps-line]}]
-  (some->> [(load-warning/cue-warning-text warning) badge-line steps-line]
+  [{:keys [warning badge-line steps-line group-line]}]
+  (some->> [(load-warning/cue-warning-text warning) badge-line steps-line group-line]
            (remove str/blank?)
            seq
            (str/join "\n")))
@@ -251,6 +253,24 @@
       :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
       :clear {:event/type :input/clear-cell-triggers :target-action target}})))
 
+(defn- group-line
+  [{:keys [group chosen?]}]
+  (str "Group: " (groups/group-names group) (when-not chosen? " (auto)")))
+
+(defn- group-menu
+  [col row {:keys [group auto chosen?]}]
+  (let [item (fn [id checked? text g]
+               {:fx/type :menu-item
+                :id (str "cue-group-" id)
+                :text (str (if checked? "✓ " "   ") text)
+                :on-action {:event/type :grid/set-cue-group :col col :row row :group g}})]
+    {:fx/type :menu
+     :id "cue-group-menu"
+     :text "Group"
+     :items (into [(item "auto" (not chosen?) (str "Auto (" (groups/group-names auto) ")") nil)]
+                  (map #(item (name %) (and chosen? (= % group)) (groups/group-names %) %))
+                  groups/groups)}))
+
 (defn grid-cell
   "A cue cell: a click plays it (or selects it when empty), a While-held cue from the
    press to its release; an Alt-click opens its cue chain editor, as a double-click on an
@@ -265,6 +285,7 @@
         warning (fx/sub-ctx context subs/cue-warning col row)
         badge (fx/sub-ctx context routing-subs/cell-target-badge col row)
         steps-text (when cue-key (fx/sub-ctx context routing-subs/cue-steps-text cue-key))
+        group (when has-content? (fx/sub-ctx context vibe-subs/cue-group col row))
         cell-display-data (assoc display-data
                                  :active? (and (:active? display-data) (not held?))
                                  :held? held?
@@ -272,7 +293,8 @@
                                  :learning? learning?
                                  :warning warning
                                  :badge-line (when badge (fx/sub-ctx context routing-subs/cell-target-tooltip col row))
-                                 :steps-line (when steps-text (str steps-text ". Click ⇄ to edit them")))
+                                 :steps-line (when steps-text (str steps-text ". Click ⇄ to edit them"))
+                                 :group-line (when group (group-line group)))
         open-editor-event {:event/type :cue-chain/open-editor}
         paste-off? (not (fx/sub-ctx context subs/can-paste? :cue-chain))
         base-menu-items (if has-content?
@@ -295,6 +317,7 @@
                             :text "Save to Project Folder"
                             :disable (nil? (fx/sub-ctx context subs/project-folder))
                             :on-action {:event/type :grid/save-cue-to-project :col col :row row}}
+                           (group-menu col row group)
                            {:fx/type :separator-menu-item}
                            {:fx/type :menu-item
                             :text "Clear Cell"
