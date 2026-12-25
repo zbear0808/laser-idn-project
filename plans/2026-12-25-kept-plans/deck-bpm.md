@@ -1,7 +1,7 @@
 # A deck's BPM is the tempo it plays at
 
 **Status:** Done (`5d4620e38`, `5b83275dd`)   **Last verified against:** 5b83275dd
-**Depends on:** none   **Supersedes:** `plans/2026-12-13-real-peers/00-plan.md` F4   **Related findings:** none
+**Depends on:** none   **Supersedes:** none   **Related findings:** real-peers F4
 
 **Now:** `deck-from-status` (`djlink/decks.clj:51`) takes `:bpm` from the track's metadata, so a fader at +6 % changes nothing, and a track without metadata has none.
 
