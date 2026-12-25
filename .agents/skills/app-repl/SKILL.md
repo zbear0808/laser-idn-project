@@ -52,7 +52,7 @@ On macOS, from the repo root:
 
 3. Start the app in test mode (see "Run the app").
 
-- Java 25 or newer must be the `java` on `PATH` (`java -version`). On this Mac agent shells already have it; if not, `export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"`.
+- Java 25 or newer must be the `java` on `PATH` (`java -version`). CI and the installers use 27, and the allocation scorecard skips itself on any other version. On this Mac agent shells already have it; if not, `export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"`.
 - Starting the REPL doesn't start the app. `(laser-show.app/start-test!)` does.
 - Stop only the REPL you started: `kill "$(cat debug-output/repl.pid)"`. Never `pkill` by name, which can also kill the owner's REPL. Then delete `.nrepl-port` if it remains, so a stale port file isn't mistaken for a live REPL, and the temporary folder: `rm -rf "$(cat debug-output/repl.tmp)"`.
 - The first run downloads dependencies and may print `Downloading:` lines.
