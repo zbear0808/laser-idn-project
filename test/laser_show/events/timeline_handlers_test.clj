@@ -1248,7 +1248,7 @@
         s1 (:state (events/handle-event-pipeline (assoc ev :state s0)))]
     (is (true? (get-in s1 [:ui :timeline-editor u :automation-mode?])) "turns on Automation Mode")
     (is (= [[pa-e7 :x-scale]] (get-in s1 [:ui :timeline-editor u :shown-lanes pa-t1])) "shows the inline lane")
-    (is (empty? (get-in s1 [:history :undo-stack])) "view-only, no curve track or undo step")
+    (is (empty? (get-in s1 [:history :undo-stack])) "view-only, no undo step")
     (let [s2 (:state (events/handle-event-pipeline (assoc ev :state s1)))]
       (is (= [[pa-e7 :x-scale]] (get-in s2 [:ui :timeline-editor u :shown-lanes pa-t1])) "a second dispatch keeps one lane"))))
 
