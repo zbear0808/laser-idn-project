@@ -244,7 +244,9 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 | **1 Intensity** | master brightness (the Master effect cell a new project has); full until moved |
 | **2 Morph** | whatever the vibe wires to it (**Add Morph to** in the Morph meter's right-click menu on the Perform tab: size, spin or colour); nothing until wired |
 
-**Setup:** make cues on the Grid tab → on the Vibes tab add vibes (**New vibe**, or **One vibe per grid row** under its arrow) and click cells into its **HIT**, **ACCENT**, **FLASH** and **BACKGROUND** tabs → on the Perform tab, **Learn all** and press your five keys in order, and right-click each fader's meter, **Learn Fader…**, and move it → play. The tab's checklist says what is left, its lint what to fix (the tab's label counts the errors).
+**Setup:** make cues on the Grid tab → on the Vibes tab add vibes (**New vibe**, or **One vibe per group** under its arrow) and click cells into its **HIT**, **ACCENT**, **FLASH** and **BACKGROUND** tabs → on the Perform tab, **Learn all** and press your five keys in order, and right-click each fader's meter, **Learn Fader…**, and move it → play. The tab's checklist says what is left, its lint what to fix (the tab's label counts the errors).
+
+**One vibe per group** needs no clicking: each cue has a group (Blank, Shapes, Rings, Lines or Graphics) worked out from what it draws, and a group's vibe picks its cues, and the effects that suit them, from the grids at every press. A new cue is on Perform at once. Right-click a cue, **Group**, to file it elsewhere; **Make Editable** on the Vibes tab keeps today's picks to change by hand. The default show's vibes are these.
 
 ![The Vibes tab: the Shapes vibe's HIT pool, four cues from row A](docs/images/vibes.png)
 

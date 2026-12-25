@@ -117,7 +117,7 @@
               (engine/reconcile state' was (timing/current-time-ms event)))}))
 
 (defn- handle-select-for-edit [{:keys [state vibe]}]
-  {:state (cond-> state (library/vibe state vibe) (assoc-in [:ui :vibes :selected] vibe))})
+  {:state (cond-> state (library/saved-vibe state vibe) (assoc-in [:ui :vibes :selected] vibe))})
 
 (defn- handle-set-slot [{:keys [state slot]}]
   {:state (cond-> state (some #{slot} library/slots) (assoc-in [:ui :vibes :slot] slot))})
@@ -165,7 +165,8 @@
 
     :vibe/add (handle-add event library/add-vibe)
     :vibe/duplicate (handle-add event library/duplicate-vibe vibe)
-    :vibe/make-from-rows (handle-add event library/make-from-rows state)
+    :vibe/make-from-groups (handle-add event library/make-from-groups state)
+    :vibe/make-editable (handle-edit event library/make-editable state vibe)
     :vibe/remove (handle-remove event)
     :vibe/move (handle-edit event library/move-vibe vibe (:to event))
     :vibe/rename (handle-edit event library/rename-vibe vibe (:name event))

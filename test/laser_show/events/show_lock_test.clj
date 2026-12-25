@@ -72,6 +72,7 @@
    {:event/type :vibe/set-option :vibe :vibe-1 :role :flash :key :solo? :value false}
    {:event/type :vibe/set-length :vibe :vibe-1 :role :hit :mode :gate :beats nil}
    {:event/type :vibe/add}
+   {:event/type :vibe/make-from-groups}
    {:event/type :vibe/clear-control :role :hit}
    {:event/type :projectors/remove :projector-id :p1}
    {:event/type :zone-groups/remove :group-id :graphics}

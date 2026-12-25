@@ -397,7 +397,7 @@
    [{:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :col 0 :row 3} "Edit Vibe Effects"]
    [{:event/type :vibe/set-option :vibe :vibe-1 :role :hit :key :mode :value :gate} "Change Vibe Option"]
    [{:event/type :vibe/set-length :vibe :vibe-1 :role :hit :mode :decay :beats 4.0} "Change Vibe Option"]
-   [{:event/type :vibe/make-from-rows} "Make Vibes From Rows"]])
+   [{:event/type :vibe/make-from-groups} "Make Vibes From Groups"]])
 
 (deftest every-edit-event-is-one-undo-step-test
   (let [s0 (history/mark-clean (starter))]
@@ -411,6 +411,21 @@
           (is (true? (get-in s1 [:project :dirty?])))
           (is (= (get-in s0 [:config :vibes]) (get-in s2 [:config :vibes])) "undo restores the vibes exactly")
           (is (false? (get-in s2 [:project :dirty?]))))))))
+
+(deftest make-editable-is-one-undo-step-test
+  (let [s0 (history/mark-clean (pipeline/run-event (starter) {:event/type :vibe/make-from-groups}))
+        depth (pipeline/undo-depth s0)
+        s1 (pipeline/run-event s0 {:event/type :vibe/make-editable :vibe :vibe-3})
+        made #(get-in % [:config :vibes :library :vibe-3])]
+    (is (= :blank (:group (made s0))))
+    (is (= [nil 8] ((juxt :group (comp count :cells :hit)) (made s1))))
+    (is (= [(inc depth) "Make Vibe Editable"] [(pipeline/undo-depth s1) (history/undo-label (:history s1))]))
+    (is (= (made s0) (made (pipeline/run-event s1 {:event/type :edit/undo}))))
+    (testing "an add, whether a Morph or a tap reaction, leaves a group vibe and the grid as they are"
+      (doseq [event [{:event/type :vibe/add-morph :vibe :vibe-3 :kind :size}
+                     {:event/type :vibe/add-reaction :vibe :vibe-3 :kind :punch-size}
+                     {:event/type :vibe/toggle-cell :vibe :vibe-3 :slot :hit :col 0 :row 0}]]
+        (is (= s0 (pipeline/run-event s0 event)) (str (:event/type event)))))))
 
 (deftest selection-events-are-not-undoable-test
   (let [s0 (history/mark-clean (starter))
@@ -432,7 +447,7 @@
       (doseq [type (filter #(= "vibe" (namespace %)) (keys history-handlers/event-descriptions))]
         (let [result (handlers/handle-event {:event/type type :state s0})]
           (is (map? (:state result)) (str type))
-          (when-not (#{:vibe/add :vibe/make-from-rows} type)
+          (when-not (#{:vibe/add :vibe/make-from-groups} type)
             (is (= (get-in s0 [:config :vibes]) (get-in result [:state :config :vibes])) (str type " changed nothing"))))))))
 
 (deftest picker-clicks-leave-empty-cells-out-test
@@ -466,7 +481,7 @@
   (let [selected #(get-in % [:ui :vibes :selected])]
     (is (= :vibe-3 (selected (pipeline/run-event (starter) {:event/type :vibe/add}))))
     (is (= :vibe-3 (selected (pipeline/run-event (starter) {:event/type :vibe/duplicate :vibe :vibe-2}))))
-    (is (= :vibe-3 (selected (pipeline/run-event (starter) {:event/type :vibe/make-from-rows}))) "the first one made")
+    (is (= :vibe-3 (selected (pipeline/run-event (starter) {:event/type :vibe/make-from-groups}))) "the first one made")
     (testing "deleting the vibe being edited selects its neighbour"
       (is (= :vibe-2 (selected (-> (starter)
                                    (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :vibe-1})
@@ -679,16 +694,18 @@
         (is (= (pipeline/undo-depth s1) (pipeline/undo-depth s2)))))))
 
 (deftest starter-project-reactions-find-a-free-cell-test
-  (let [fresh (persistent/default-show-state (domains/build-initial-state))
+  (let [fresh (reduce #(pipeline/run-event %1 {:event/type :vibe/make-editable :vibe %2})
+                      (persistent/default-show-state (domains/build-initial-state))
+                      [:vibe-1 :vibe-2])
         master (get-in fresh (tg/fx-path fresh [0 3]))
         s1 (pipeline/run-event fresh {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :punch-size})]
     (is (= "Master" (:name master)) "a new project's Master, at [0 3]")
-    (is (= "Shapes · Punch size" (get-in s1 (tg/fx-path s1 [1 3] :name))) "a tap reaction: the next cell")
+    (is (= "Blank · Punch size" (get-in s1 (tg/fx-path s1 [1 3] :name))) "a tap reaction: the next cell")
     (is (= master (get-in s1 (tg/fx-path s1 [0 3]))) "the Master as it was")
     (testing "a Morph next, and then the reactions fill the grid from the bottom row up, around the Master"
       (let [s2 (pipeline/run-event s1 {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size})
             s (reduce pipeline/run-event s2 (repeat 29 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :flip}))]
-        (is (= "Shapes · Morph: Size" (get-in s2 (tg/fx-path s2 [2 3] :name))))
+        (is (= "Blank · Morph: Size" (get-in s2 (tg/fx-path s2 [2 3] :name))))
         (is (= 32 (count (get-in s [:grid :effects]))) "the grid is full")
         (is (= master (get-in s (tg/fx-path s [0 3]))))
         (is (= (:chains s) (:chains (pipeline/run-event s {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))) "full: nothing")))))
