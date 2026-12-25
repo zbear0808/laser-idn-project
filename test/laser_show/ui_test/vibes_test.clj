@@ -188,11 +188,14 @@
     (testing "a cue filed elsewhere leaves it at once"
       (events/dispatch! {:event/type :grid/set-cue-group :col 0 :row 0 :group :rings})
       (ui/wait-for! #(= "HIT 7" (first (ui/texts "#vibe-slots .tab-btn")))))
+    (testing "the hint doesn't offer clicks the picks refuse"
+      (is (re-find #"^Picked from the grids" (first (ui/texts "#vibe-picker-hint")))))
     (testing "Make Editable: an ordinary vibe with today's picks"
       (ui/click! robot "#vibe-make-editable")
       (ui/wait-for! #(= [nil 7] ((juxt :group (comp count :cells :hit)) (vibes :library :vibe-3))))
       (is (= "Make Vibe Editable" (undo-label)))
       (ui/wait-for! #(not (ui/visible? "#vibe-auto-row")))
+      (is (re-find #"^Click cues" (first (ui/texts "#vibe-picker-hint"))))
       (ui/assert-text! "#vibe-card-vibe-3" "Blank")
       (ui/wait-for! #(not (disabled? "#pick-cell-0-0")))
       (ui/click! robot "#pick-cell-0-0")

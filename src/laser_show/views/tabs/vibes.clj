@@ -335,7 +335,7 @@
                 {:fx/type :v-box
                  :disable auto?
                  :opacity (if auto? 0.5 1.0)
-                 :children [{:fx/type vibe-picker/picker}]}]}))
+                 :children [{:fx/type vibe-picker/picker :auto? auto?}]}]}))
 
 (def ^:private lint-marks {:error "✕" :warn "⚠" :info "ⓘ"})
 
