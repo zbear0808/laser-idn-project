@@ -1,6 +1,6 @@
 (ns laser-show.views.components.load-warning
   "What a laser's load and a heavy cue say:
-   pure texts the rig cards, the toolbar's LOW FPS chip, the grid's cue cells
+   pure texts the rig cards, the grid's cue cells
    and the cue editors share, and the line above the editors' footers
    (cue-load-warning). The numbers come rounded from the output status
    (output-runtime/status :load) and the show clock's (:cue-warnings)."
@@ -23,23 +23,6 @@
           groups (reverse (map #(apply str (reverse %)) (partition-all 3 (reverse digits))))]
       (str (when (neg? n) "-") (str/join "," groups)))
     unknown))
-
-(defn low-fps-text
-  "\"LOW FPS · Laser R 14 fps\", the lowest of lows (projector-subs/low-fps-projectors),
-   with \" +1\" for each other low laser; nil when none is low."
-  [lows]
-  (when-let [{laser :name fps :fps} (first lows)]
-    (str "LOW FPS · " laser " " fps " fps"
-         (when (< 1 (count lows)) (str " +" (dec (count lows)))))))
-
-(defn low-fps-tooltip
-  "One line per low laser, \"Laser R: 14 fps (minimum 20) · −40% pts\", then
-   \"Click to see it.\""
-  [lows]
-  (str/join "\n" (concat (for [{laser :name :keys [fps min-fps reduced-pct]} lows]
-                           (str laser ": " fps " fps (minimum " min-fps ")"
-                                (when (pos? (or reduced-pct 0)) (str " · −" reduced-pct "% pts"))))
-                         ["Click to see it."])))
 
 (defn load-note-text
   "What the guard did, for a card (projector-subs/projector-load), its parts joined by \" · \":

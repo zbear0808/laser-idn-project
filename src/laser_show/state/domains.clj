@@ -142,6 +142,8 @@
                 :doc "currently active tab (views/root.clj main-tabs): :grid :vibes :perform :shows :effects :projectors :zones :settings"}
    :notice {:default nil
             :doc "the notice at the left of the status bar, {:id uuid :text :level (:error :warning :info)}, or nil; set by failure handlers (common.notice/show-notice), cleared by :ui/clear-notice after 6 s or on a click"}
+   :problems {:default {:stored []}
+              :doc "the failures that stay in the status band's list until dismissed or put right, newest first, at most 20 rows (status.problems/add-stored); about this machine, so kept across New and Open, never saved or undone. What is wrong now is derived (subs.status/live-problems)"}
    :dialogs {:default {:cue-chain-editor {:open? false
                                           :cue nil
                                           :col nil

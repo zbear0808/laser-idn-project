@@ -1,6 +1,5 @@
 (ns laser-show.views.components.load-warning-test
-  "What the cards, the toolbar chip and the cue warnings say of a laser's
-   load."
+  "What the cards and the cue warnings say of a laser's load."
   (:refer-clojure :exclude [load])
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.views.components.load-warning :as load-warning]))
@@ -10,24 +9,13 @@
           :est-fps 8 :guard-fps 14 :reduced-pct 40 :dim-pct 0 :regions 0}
          m))
 
-(deftest low-fps-text-test
-  (let [r {:id :p3 :name "Laser R" :fps 14 :min-fps 20 :reduced-pct 40}
-        l {:id :p1 :name "Laser L" :fps 16 :min-fps 20 :reduced-pct 0}
-        c {:id :p2 :name "Laser C" :fps 18 :min-fps 25 :reduced-pct 12}]
-    (is (= "LOW FPS · Laser R 14 fps" (load-warning/low-fps-text [r])) "the lowest")
-    (is (= "LOW FPS · Laser R 14 fps +2" (load-warning/low-fps-text [r l c])) "+1 for each other low laser")
-    (is (nil? (load-warning/low-fps-text [])) "none low: no chip")
-    (is (= "Laser R: 14 fps (minimum 20) · −40% pts\nLaser L: 16 fps (minimum 20)\nLaser C: 18 fps (minimum 25) · −12% pts\nClick to see it."
-           (load-warning/low-fps-tooltip [r l c]))
-        "one line per laser, its cut when it has one")))
-
 (deftest load-note-text-test
   (is (= "" (load-warning/load-note-text {:load (load :reduced-pct 0 :points 3000) :low? false})) "nothing to say")
   (is (= "split · 2 regions" (load-warning/load-note-text {:load (load :regions 2 :reduced-pct 0) :low? false})))
   (is (= "split · 1 region" (load-warning/load-note-text {:load (load :regions 1 :reduced-pct 0) :low? false})))
   (is (= "min 20 fps · −40% pts" (load-warning/load-note-text {:load (load) :low? true})) "low: it starts with the minimum")
   (is (= "−28% pts" (load-warning/load-note-text {:load (load :reduced-pct 28) :low? false}))
-      "thinned back up to its minimum: the cut, and no chip")
+      "thinned back up to its minimum: the cut alone")
   (is (= "min 20 fps · split · 2 regions · −40% pts · −31% bright"
          (load-warning/load-note-text {:load (load :regions 2 :dim-pct 31) :low? true})))
   (is (= "Safe area too small to split" (load-warning/load-note-text {:load (load :no-room? true :reduced-pct 0) :low? false})) "too narrow to split: no halves")

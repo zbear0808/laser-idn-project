@@ -13,6 +13,11 @@
             [laser-show.status.words :as words]
             [laser-show.subs :as subs]))
 
+(defn stream-on?
+  "Is Stream on: what the user asked for, whatever streams yet?"
+  [context]
+  (boolean (fx/sub-val context get-in [:backend :streaming :running?])))
+
 (defn streaming-status
   "The output runtime's last published status ([:backend :streaming :status],
    nil when nothing runs), see backend/output_runtime.clj status."
@@ -34,35 +39,21 @@
     (when load
       {:load load :low? (boolean low?)})))
 
-(defn low-fps-projectors
-  "The lasers still below their minimum fps after the fit guard, the lowest
-   first: [{:id :name :fps :min-fps :reduced-pct}], :fps what they draw after
-   the guard. The toolbar's LOW FPS chip."
-  [context]
-  (let [projectors (fx/sub-val context :projectors)]
-    (->> (:projectors (fx/sub-ctx context streaming-status))
-         (keep (fn [[id {:keys [low? load]}]]
-                 (when (and low? load)
-                   {:id id
-                    :name (rig/display-name (get projectors id) id)
-                    :fps (:guard-fps load)
-                    :min-fps (:min-fps load)
-                    :reduced-pct (:reduced-pct load)})))
-         (sort-by (juxt :fps (comp str :id)))
-         vec)))
-
 (defn connection-status-of
-  "The toolbar's streaming status: {:running? :state :status-text :retiring?
-   :errors}, :state :stopped :stopping :starting :mixed :streaming :error or
-   :idle. Only a :streaming report counts as streaming."
-  [running? {:keys [engines wanted pending? projectors] :as status} names]
+  "The streaming status: {:running? :state (:stopped :stopping :starting :mixed :streaming
+   :error :idle) :status-text :retiring? :all-failing? :errors}, :errors in words
+   (words/laser-error). Only a :streaming report counts as streaming; lasers is the rig's."
+  [running? {:keys [engines wanted pending? projectors] :as status} lasers]
   (let [wanted (or wanted 0)
         {streaming :streaming starting :starting :or {streaming 0 starting 0}}
         (frequencies (map :state (vals projectors)))
         errors (if running?
-                 (vec (for [[id {:keys [state error]}] (sort-by key projectors)
-                            :when (= :error state)]
-                        (str (rig/display-name (get names id) id) ": " error)))
+                 (into []
+                       (keep (fn [[id status]]
+                               (let [laser (get lasers id)]
+                                 (:text (words/laser-error status (assoc (select-keys laser [:host :port])
+                                                                         :name (rig/display-name laser id)))))))
+                       (sort-by key projectors))
                  [])
         retiring? (> (count projectors) wanted)
         settled? (and (some? status) (not pending?) (= wanted (count projectors)))
@@ -83,6 +74,7 @@
      :state state
      :errors errors
      :retiring? retiring?
+     :all-failing? (and settled? (pos? wanted) (= wanted (count errors)))
      :status-text (case state
                     :stopped "Not streaming"
                     :stopping "Stopping…"
@@ -95,11 +87,11 @@
                                 " · " (count errors) (if (= 1 (count errors)) " error" " errors")))}))
 
 (defn connection-status
-  "Streaming status for the toolbar (connection-status-of): from
+  "The streaming status (connection-status-of): from
    [:backend :streaming :running?], streaming-status and the rig's
    projectors."
   [context]
-  (connection-status-of (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
+  (connection-status-of (fx/sub-ctx context stream-on?)
                         (fx/sub-ctx context streaming-status)
                         (fx/sub-val context :projectors)))
 

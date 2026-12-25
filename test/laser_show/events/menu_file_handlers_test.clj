@@ -34,6 +34,10 @@
                       (state/init-state! (domains/build-initial-state))
                       (try (f) (finally (delete-test-file!)))))
 
+(defn- untold
+  [state]
+  (-> state (assoc-in [:ui :notice] nil) (assoc-in [:ui :problems :stored] [])))
+
 (def document-state
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 140.0)
@@ -130,7 +134,7 @@
       (is (= {:event {:event/type :ui/clear-notice :id id} :delay-ms 6000}
              (:dispatch-later result))))
     (testing "nothing else changes: the project status never left what it was"
-      (is (= document-state (assoc-in (:state result) [:ui :notice] nil))))))
+      (is (= document-state (untold (:state result)))))))
 
 (deftest save-as-pipeline-test
   (testing "Save As through the wired pipeline writes the zip and keeps the file/clean flag"
@@ -241,8 +245,8 @@
 (deftest open-missing-file-keeps-state-test
   (state/swap-state! (constantly document-state))
   (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
-  (is (= document-state (assoc-in (state/get-raw-state) [:ui :notice] nil))
-      "only the notice changed"))
+  (is (= document-state (untold (state/get-raw-state)))
+      "only the notice and the problems list changed"))
 
 (deftest failed-open-sets-a-notice-test
   (let [result (menu/handle {:event/type :file/project-load-failed
@@ -252,7 +256,7 @@
     (is (= {:text "Could not open does-not-exist.zip" :level :error} (dissoc notice :id)))
     (is (= {:event {:event/type :ui/clear-notice :id id} :delay-ms 6000}
            (:dispatch-later result)))
-    (is (= document-state (assoc-in (:state result) [:ui :notice] nil)) "the document is kept"))
+    (is (= document-state (untold (:state result))) "the document is kept"))
   (testing "through the pipeline, as Open does it"
     (state/swap-state! (constantly document-state))
     (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
@@ -330,7 +334,7 @@
                     (state/get-raw-state))
             kept? (fn [label notice after]
                     (is (= notice (get-in after [:ui :notice :text])) label)
-                    (is (= editing (assoc-in after [:ui :notice] (get-in editing [:ui :notice])))
+                    (is (= (untold editing) (untold after))
                         (str label ": the rest of the state as it was")))]
         (testing "A has a saved baseline, an unsaved cue and both Undo and Redo"
           (is (= a-path (get-in editing [:project :current-file])))

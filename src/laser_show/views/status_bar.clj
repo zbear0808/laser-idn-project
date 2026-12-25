@@ -50,6 +50,9 @@
    :warning {:icon :triangle-exclamation :color css/accent-warning}
    :info {:icon :circle-info :color css/text-secondary}})
 
+(def ^:private notice-width 360)
+(def ^:private short-notice 50)
+
 (defn notice-status
   "The notice a failure leaves ([:ui :notice]), at the left. It goes after
    6 s (its timer) or on a click."
@@ -69,6 +72,7 @@
                   {:fx/type :label
                    :id "status-notice-text"
                    :text text
+                   :min-width (if (< (count text) short-notice) :use-pref-size notice-width)
                    :tooltip {:fx/type :tooltip :text text :wrap-text true :max-width 480}
                    :style (str "-fx-text-fill: " (color) "; -fx-font-size: " text-size ";")}]})
     {:fx/type :label :text "" :pref-width 0}))

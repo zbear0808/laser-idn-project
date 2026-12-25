@@ -8,6 +8,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
             [laser-show.input.midi-clock :as midi-clock]
@@ -308,15 +309,16 @@
    :link/connect {}})
 
 (defn- handle-timing-carabiner-connected
-  [{:keys [state connected?]}]
+  [{:keys [state connected?] :as event}]
   (let [asked (get-in state [:backend :link :connecting])
         state (cond-> (assoc-in state [:backend :link :connecting] nil)
-                connected? (assoc-in [:backend :link :carabiner-connected?] true)
+                connected? (-> (assoc-in [:backend :link :carabiner-connected?] true)
+                               (h/resolve-problem [:carabiner]))
                 (not connected?) (update-in [:backend :link] assoc
                                             :carabiner-connected? false :link-enabled? false
                                             :link-bpm nil :link-peers 0))]
     (if (and (not connected?) (= :manual asked))
-      (notice/show-notice state "Could not connect to Carabiner" :warning)
+      (h/report-problem state (problems/carabiner-failed "Could not connect to Carabiner") (timing/current-time-ms event))
       {:state state})))
 
 (defn- handle-timing-set-global-trigger-mode
