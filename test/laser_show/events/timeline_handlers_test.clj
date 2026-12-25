@@ -11,6 +11,7 @@
             [laser-show.state.history :as history]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
@@ -1251,6 +1252,49 @@
     (let [s2 (:state (events/handle-event-pipeline (assoc ev :state s1)))]
       (is (= [[pa-e7 :x-scale]] (get-in s2 [:ui :timeline-editor u :shown-lanes pa-t1])) "a second dispatch keeps one lane"))))
 
+(def ^:private pa-f #uuid "00000000-0000-4000-8000-0000000f000f")
+(def ^:private pa-e8 #uuid "00000000-0000-4000-8000-0000000f00e8")
+
+(def ^:private master-lane [:master-envelope :slider-1])
+
+(defn- auto-lanes-state []
+  (let [folder {:id pa-f :type :group :name "Folder" :collapsed? false
+                :effects [{:id pa-e8 :effect-id :set-hue :enabled? true :params {:hue 0.0}
+                           :automation {:hue [[0.0 0.0] [8.0 1.0]]}}]}]
+    (-> (show-state (-> (pa-show)
+                        (assoc-in [:tracks 0 :effects 0 :automation] {:x-scale [[0.0 0.7]]})
+                        (update :tracks #(vector (assoc folder :items %)))
+                        (assoc :master {:automation {:slider-1 [[0.0 1.0] [8.0 0.5]]}})
+                        model/normalize-timeline-cue))
+        (assoc-in [:ui :timeline-editor u :automation-mode?] true))))
+
+(defn- lanes-in-view [s]
+  (layout/shown-lanes (show-of s) nil (editor-defaults/view (get-in s [:ui :timeline-editor u]))))
+
+(deftest a-lane-with-points-hides-until-it-is-shown-again-test
+  (let [s0 (auto-lanes-state)
+        track-lane [:track-envelope pa-t1 pa-e7 :x-scale]
+        folder-lane [:track-envelope pa-f pa-e8 :hue]
+        all #{track-lane folder-lane master-lane}
+        track {:track-id pa-t1 :effect-id pa-e7 :param-key :x-scale}
+        folder {:track-id pa-f :effect-id pa-e8 :param-key :hue}
+        automate {:event/type :timeline/automate-track-param :track-id pa-f :effect-instance-id pa-e8 :param-key :hue}]
+    (is (= all (lanes-in-view s0)))
+    (doseq [[lane hide show] [[track-lane (assoc track :event/type :timeline/hide-lane) (assoc track :event/type :timeline/show-lane)]
+                              [folder-lane (assoc folder :event/type :timeline/hide-lane) (assoc folder :event/type :timeline/show-lane)]
+                              [folder-lane (assoc folder :event/type :timeline/hide-lane) automate]
+                              [master-lane {:event/type :timeline/hide-master-lane :slot :slider-1}
+                               {:event/type :timeline/show-master-lane :slot :slider-1}]]]
+      (let [selected (assoc-in s0 [:ui :timeline-editor u :auto-selection] {:lanes [lane] :start 0.0 :end 4.0})
+            hidden (:state (run selected hide))
+            twice (:state (run hidden hide))
+            back (:state (run twice show))]
+        (is (= (disj all lane) (lanes-in-view hidden) (lanes-in-view twice)) (str "hidden: " lane))
+        (is (nil? (get-in hidden [:ui :timeline-editor u :auto-selection])) "and out of the time selection")
+        (is (= (show-of s0) (show-of hidden)) "its points are kept")
+        (is (= all (lanes-in-view back)) (str (:event/type show) " shows it again"))
+        (is (= [1] (distinct (map count (vals (get-in back [:ui :timeline-editor u :shown-lanes]))))) "once")))))
+
 (deftest every-selection-write-closes-a-stale-envelope-test
   (let [s1 (opened)]
     (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-range :track-id pa-t1 :start 0.0 :end 2.0})))) "a range")
@@ -1360,6 +1404,42 @@
       (is (= "Delete Automation" (:history/description r)) "both lanes, one step")
       (is (= {:lanes [env-lane track-lane] :start 9.0 :end 11.0} (auto-sel (:state r))) "the selection stays"))
     (is (= "Delete Clip" (:history/description (delete s0))) "no time selection: the selected clips, as Delete")))
+
+(defn- simplify [s & {:as more}]
+  (run s (merge {:event/type :timeline/simplify-automation} more)))
+
+(def ^:private dense-pts
+  (mapv (fn [i] [(double i) (if (even? i) 0.5 0.505)]) (range 9)))
+
+(defn- dense-state []
+  (-> (auto-lanes-state)
+      (assoc-in [:chains :shows u :master :automation :slider-1] dense-pts)
+      (assoc-in [:chains :shows u :tracks 0 :effects 0 :automation :hue] dense-pts)))
+
+(defn- master-pts [s] (get-in (show-of s) [:master :automation :slider-1]))
+
+(defn- folder-pts [s] (get-in (show-of s) [:tracks 0 :effects 0 :automation :hue]))
+
+(deftest simplify-automation-test
+  (let [s0 (dense-state)
+        folder-lane [:track-envelope pa-f pa-e8 :hue]
+        select (fn [s lanes start end] (assoc-in s [:ui :timeline-editor u :auto-selection] {:lanes lanes :start start :end end}))]
+    (testing "a lane's menu, no time selection: the whole lane"
+      (let [r (simplify s0 :lane master-lane)]
+        (is (= [[0.0 0.5] [8.0 0.5]] (master-pts (:state r))))
+        (is (= dense-pts (folder-pts (:state r))) "no other lane")
+        (is (some? (:history/description r)) "one undo step")))
+    (testing "in the time selection: its span only"
+      (let [s (:state (simplify (select s0 [master-lane] 2.0 6.0) :lane master-lane))]
+        (is (= [0.0 1.0 2.0 6.0 7.0 8.0] (mapv first (master-pts s))))))
+    (testing "a selection on another lane doesn't cut this one's"
+      (is (= [[0.0 0.5] [8.0 0.5]] (master-pts (:state (simplify (select s0 [folder-lane] 2.0 6.0) :lane master-lane))))))
+    (testing "a shaped point is kept, and doesn't stop the rest"
+      (let [s (assoc-in s0 [:chains :shows u :master :automation :slider-1 4] [4.0 0.5 0.5])]
+        (is (= [[0.0 0.5] [4.0 0.5 0.5] [5.0 0.505] [8.0 0.5]] (master-pts (:state (simplify s :lane master-lane)))))))
+    (testing "nothing to thin, or no lane: no step"
+      (is (nil? (:history/description (simplify (auto-lanes-state) :lane master-lane))))
+      (is (nil? (:history/description (simplify s0)))))))
 
 (deftest toggle-draw-mode-test
   (let [s0 (show-state (pa-show))
