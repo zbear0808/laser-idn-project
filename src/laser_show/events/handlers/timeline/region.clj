@@ -10,7 +10,7 @@
             [laser-show.timeline.region :as region]
             [laser-show.timeline.shows :as shows]))
 
-(defn time-span-of
+(defn- time-span-of
   [state show-id cue]
   (region/span-of cue (tc/view-get state show-id :time-selection) (tc/view-get state show-id :selection)))
 
@@ -19,7 +19,7 @@
   (let [cue (shows/show-at state show-id)
         span (time-span-of state show-id cue)
         grid (editor-defaults/grid-step (tc/snap-opts state))
-        pos (double (or at (first span) (tc/view-get state show-id :cursor-beat) 0.0))
+        pos (double (or at (first span) (tc/view-get state show-id :cursor-beat)))
         dur (double (or duration (when span (- (double (second span)) (double (first span)))) grid))]
     (tc/op-effects state show-id {:op :insert-silence :at pos :duration dur})))
 
@@ -56,7 +56,7 @@
   (h/with-clipboard event
     (fn [s clip]
       (when-let [region-data (clipboard/payload clip :timeline-region)]
-        (let [at (double (or (tc/view-get s show-id :cursor-beat) 0.0))]
+        (let [at (double (tc/view-get s show-id :cursor-beat))]
           (tc/op-effects s show-id {:op :paste-time :clip region-data :at at}))))))
 
 (defn handle-duplicate-time
@@ -79,7 +79,6 @@
       (tc/op-effects state show-id {:op :consolidate :regions rs})
       {:state state})))
 
-
 (defn handle-select-time
   [{:keys [show-id from to lanes extend? snap? state]}]
   (let [cue (shows/show-at state show-id)
@@ -101,7 +100,8 @@
           {:state state}
           (let [clean {:from (:from merged) :to (:to merged)
                        :lanes (mapv #(select-keys % [:track :take]) rs)}]
-            {:state (cond-> (tc/view-assoc state show-id :time-selection clean)
+            {:state (cond-> (-> (tc/view-assoc state show-id :time-selection clean)
+                                (update-in (tc/view-path show-id) dissoc :auto-selection))
                       (< (:from clean) (:to clean)) (tc/set-selection show-id #{}))}))))))
 
 (defn handle-delete-selection
@@ -152,7 +152,7 @@
         (when (region/valid-clipboard-region? region-data)
           (let [cue (shows/show-at s show-id)
                 ts (tc/view-get s show-id :time-selection)
-                raw-at (double (if ts (:from ts) (or (tc/view-get s show-id :cursor-beat) 0.0)))
+                raw-at (double (if ts (:from ts) (tc/view-get s show-id :cursor-beat)))
                 at (max 0.0 (model/snap raw-at (tc/snap-opts s)))
                 dest-track (or (some-> ts :lanes first :track)
                                (model/insert-track (:tracks cue []) (tc/selected-track-id s show-id)))
@@ -185,13 +185,12 @@
              :history/description "Duplicate"})))
       {:state state})))
 
-
 (defn handle-split-region
   [{:keys [show-id at state]}]
   (let [cue (shows/show-at state show-id)
         ts (tc/view-get state show-id :time-selection)
         sel (tc/view-get state show-id :selection)
-        cursor (double (or at (tc/view-get state show-id :cursor-beat) 0.0))]
+        cursor (double (or at (tc/view-get state show-id :cursor-beat)))]
     (cond
       (and ts (< (double (:from ts)) (double (:to ts))) (seq (:lanes ts)))
       (let [rs (region/selection->regions cue ts)]
@@ -262,7 +261,6 @@
                       (tc/prune-selection show-id norm))
            :history/description "Duplicate"})))))
 
-
 (defn handle-toggle-loop
   [{:keys [show-id state]}]
   (let [enabled? (boolean (get-in state (conj (shows/show-path show-id) :loop :enabled?)))]
@@ -294,7 +292,6 @@
                     (tc/set-selection show-id #{}))})
       {:state state})))
 
-
 (defn handle-nudge-selection
   [{:keys [show-id delta-beats direction extend? state]}]
   (let [grid (editor-defaults/grid-step (tc/snap-opts state))
@@ -323,8 +320,8 @@
                              :to (+ (double (:to ts)) applied)))
               (assoc :history/coalesce-key [:timeline/nudge-selection show-id]))
           {:state (tc/view-assoc state show-id :time-selection
-                              (assoc ts :from (+ (double (:from ts)) applied)
-                                     :to (+ (double (:to ts)) applied)))}))
+                                 (assoc ts :from (+ (double (:from ts)) applied)
+                                        :to (+ (double (:to ts)) applied)))}))
 
       (seq selection)
       (let [res (tc/op-effects state show-id {:op :move-clips :clip-ids selection :delta step :snap? false})]
@@ -332,6 +329,6 @@
           (:history/description res) (assoc :history/coalesce-key [:timeline/nudge-selection show-id])))
 
       :else
-      (let [cursor (max 0.0 (+ (double (or (tc/view-get state show-id :cursor-beat) 0.0)) step))]
+      (let [cursor (max 0.0 (+ (double (tc/view-get state show-id :cursor-beat)) step))]
         {:state (tc/view-assoc state show-id :cursor-beat cursor)}))))
 

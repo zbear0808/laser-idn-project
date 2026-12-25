@@ -165,12 +165,11 @@
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
 (defn device-chain
-  "The device chain of :target (inspector/selection-target); a :param curve's shows its
-   :owner's effects. Each card's Automate menu opens a clip effect's envelope or a track
-   effect's curve, or re-enables an overridden one."
+  "The device chain of :target (inspector/selection-target). Each card's Automate menu
+   opens a clip effect's envelope or shows a track or folder effect's lane, or re-enables
+   an overridden one."
   [{:keys [show-id target]}]
-  (let [target (or (:owner target) target)
-        {:keys [kind entity]} target
+  (let [{:keys [kind entity]} target
         fx-list (vec (:effects entity))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"

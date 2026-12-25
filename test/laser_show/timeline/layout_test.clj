@@ -351,13 +351,54 @@
     (is (= [[:t1 :track 0 44]
             [[:track-envelope :t1 :e7 :hue] :envelope 45 96]
             [:f :folder 142 26]
-            [:t4 :track 169 44]
-            [[:master-envelope :slider-1] :envelope 214 96]]
+            [[:track-envelope :f :e8 :x-scale] :envelope 169 96]
+            [:t4 :track 266 44]
+            [[:master-envelope :slider-1] :envelope 311 96]]
            (shape rows)))
     (is (true? (:track-envelope? (by-id [:track-envelope :t1 :e7 :hue]))))
     (is (true? (:master-envelope? (by-id [:master-envelope :slider-1]))))
     (is (= "Track · Set Hue · Hue" (:label (by-id [:track-envelope :t1 :e7 :hue]))))
+    (is (= "Folder · Scale · X Scale" (:label (by-id [:track-envelope :f :e8 :x-scale]))))
     (is (= "Master · Intensity" (:label (by-id [:master-envelope :slider-1]))))))
+
+(defn- auto-rows
+  [cue ui]
+  (layout/with-track-automation-rows (layout/rows (:tracks cue) (:items cue)) cue ui))
+
+(defn- lane-ids [cue ui] (into [] (keep layout/lane-id) (auto-rows cue ui)))
+
+(deftest a-folders-lanes-stay-under-it-test
+  (let [f-lane [:track-envelope :f :e8 :x-scale]
+        collapsed (assoc-in track-auto-cue [:tracks 1 :collapsed?] true)]
+    (is (= [:t1 [:track-envelope :t1 :e7 :hue] :f f-lane [:master-envelope :slider-1]]
+           (mapv :id (auto-rows collapsed auto-ui)))
+        "collapsed: its tracks are hidden, its own lanes aren't")
+    (is (not-any? #{f-lane} (lane-ids track-auto-cue (assoc auto-ui :folded-lanes #{:f}))) "its lanes folded")
+    (is (= [f-lane [:track-envelope :f :e8 :y-scale]]
+           (filterv #(= :f (second %)) (lane-ids track-auto-cue (assoc auto-ui :shown-lanes {:f [[:e8 :y-scale]]}))))
+        "a lane with no points, shown by hand")))
+
+(deftest a-grouped-effects-lanes-and-dot-test
+  (let [cue (update-in track-auto-cue [:tracks 0 :effects]
+                       (fn [fxs] [{:id :g :type :group :items [{:id :g2 :type :group :items fxs}]}]))
+        dots (fn [cue] (into {} (map (juxt :id :has-automation?)) (layout/rows (:tracks cue) (:items cue))))]
+    (is (= [[:track-envelope :t1 :e7 :hue]] (filterv #(= :t1 (second %)) (lane-ids cue (assoc auto-ui :shown-lanes {}))))
+        "two groups deep")
+    (is (= {:t1 true :f true :t4 false} (dots cue)))
+    (is (= {:t1 false :f true :t4 false} (dots (update-in cue [:tracks 0 :effects 0 :items 0 :items 0] dissoc :automation))))))
+
+(deftest a-hidden-lane-is-hidden-with-its-points-test
+  (let [track [:track-envelope :t1 :e7 :hue]
+        folder [:track-envelope :f :e8 :x-scale]
+        master [:master-envelope :slider-1]]
+    (doseq [[hidden left] [[{} [track folder master]]
+                           [{:t1 [[:e7 :hue]]} [folder master]]
+                           [{:f [[:e8 :x-scale]]} [track master]]
+                           [{:master [:slider-1]} [track folder]]
+                           [{:t1 [[:e7 :no-such]] :master [:slider-2]} [track folder master]]]]
+      (is (= left (lane-ids track-auto-cue (assoc auto-ui :hidden-lanes hidden))) (pr-str hidden)))
+    (is (true? (:has-automation? (first (auto-rows track-auto-cue (assoc auto-ui :hidden-lanes {:t1 [[:e7 :hue]]})))))
+        "the header's dot stays")))
 
 (def ^:private hit-view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 800 :height 600})
 
@@ -435,10 +476,10 @@
         (is (false? (layout/in-selection? t1 sel 12.0)) "not one of its lanes")))))
 
 (deftest shown-lanes-are-the-rows-lanes-test
-  (is (= #{[:track-envelope :t1 :e7 :hue] [:master-envelope :slider-1]}
+  (is (= #{[:track-envelope :t1 :e7 :hue] [:track-envelope :f :e8 :x-scale] [:master-envelope :slider-1]}
          (layout/shown-lanes track-auto-cue nil auto-ui)))
   (is (= #{} (layout/shown-lanes track-auto-cue nil nil)) "automation mode off: no inline lanes")
-  (is (= #{[:master-envelope :slider-1]}
+  (is (= #{[:track-envelope :f :e8 :x-scale] [:master-envelope :slider-1]}
          (layout/shown-lanes track-auto-cue nil (assoc auto-ui :folded-lanes #{:t1})))
       "folded track hides its lane")
   (is (= #{[:envelope :c1 :e1 :x-scale]} (layout/shown-lanes (env-cue) x-scale-edit)))

@@ -407,13 +407,13 @@
       {:dispatch {:event/type :timeline/cut-time :show-id show-id} :consumed? true}
 
       (and shortcut? (not shift?) (= key-code KeyCode/C))
-      {:dispatch {:event/type :timeline/copy-region :show-id show-id} :consumed? true}
+      {:dispatch {:event/type (if (shown-selection value) :timeline/copy-automation :timeline/copy-region) :show-id show-id} :consumed? true}
 
       (and shortcut? shift? (= key-code KeyCode/C))
       {:dispatch {:event/type :timeline/copy-time :show-id show-id} :consumed? true}
 
       (and shortcut? (not shift?) (= key-code KeyCode/V))
-      {:dispatch {:event/type :timeline/paste-region :show-id show-id} :consumed? true}
+      {:dispatch {:event/type (if (shown-selection value) :timeline/paste-automation :timeline/paste-region) :show-id show-id} :consumed? true}
 
       (and shortcut? shift? (= key-code KeyCode/V))
       {:dispatch {:event/type :timeline/paste-time :show-id show-id} :consumed? true}
