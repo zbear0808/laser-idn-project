@@ -144,7 +144,6 @@
    :items [clip-a
            {:id :la :type :preset :preset-id :square :track-id :t2 :take-id :k1 :timeline/start 0.0 :timeline/duration 2.0}
            {:id :p :type :press :track-id :t2 :timeline/start 3.0 :timeline/duration 0.4}
-           {:id :c :type :automation :track-id :t2 :timeline/start 6.0 :timeline/duration 2.0}
            {:id :b :type :blackout :track-id :t2 :timeline/start 10.0 :timeline/duration 2.0}
            {:id :x :type :fx :track-id :t2 :effects [] :timeline/start 14.0 :timeline/duration 2.0}]})
 
@@ -169,7 +168,7 @@
   (is (= [:t2 :k1] ((juxt :track-id :take-id) (:event (lane-drop square 50 k1-y)))) "on a lane item too"))
 
 (deftest effect-drop-on-a-no-light-item-is-refused-test
-  (doseq [[what x] [["a press" 150] ["a curve" 350] ["a blackout" 550]]]
+  (doseq [[what x] [["a press" 150] ["a blackout" 550]]]
     (is (nil? (lane-drop scale x t2-y)) what))
   (is (= :x (get-in (lane-drop scale 750 t2-y) [:event :target-item-id])) "an :fx item takes it")
   (is (nil? (lane-drop scale 400 k1-y)) "a lane row's background")

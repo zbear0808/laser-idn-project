@@ -569,29 +569,28 @@
              :height (:height view)
              :cursor "default"
              :history-transaction? false
-             :value {:show-id show-id
-                     :cue cue
-                     :rows rows
-                     :view view
-                     :colors (layout/track-colors tracks)
-                     :selection selection
-                     :selected-track-id selected-track-id
-                     :insert-track-id insert-track-id
-                     :muted-track-ids (model/effective-muted-track-ids tracks soloed)
-                     :cursor-beat cursor-beat
-                     :ruler-opts ruler-opts
-                     :snap snap
-                     :audition audition
-                     :range sel-range
-                     :time-selection (:time-selection timeline-ui)
-                     :automation-edit automation-edit
-                     :auto-selection (:auto-selection timeline-ui)
-                     :draw-mode? (boolean (:draw-mode? timeline-ui))
-                     :automation-mode? (boolean (:automation-mode? timeline-ui))
-                     :shown-lanes (:shown-lanes timeline-ui)
-                     :folded-lanes (:folded-lanes timeline-ui)
-                     :track-heights (:track-heights timeline-ui)
-                     :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
+             :value (merge
+                     (select-keys timeline-ui layout/lane-view-keys)
+                     {:show-id show-id
+                      :cue cue
+                      :rows rows
+                      :view view
+                      :colors (layout/track-colors tracks)
+                      :selection selection
+                      :selected-track-id selected-track-id
+                      :insert-track-id insert-track-id
+                      :muted-track-ids (model/effective-muted-track-ids tracks soloed)
+                      :cursor-beat cursor-beat
+                      :ruler-opts ruler-opts
+                      :snap snap
+                      :audition audition
+                      :range sel-range
+                      :time-selection (:time-selection timeline-ui)
+                      :automation-edit automation-edit
+                      :auto-selection (:auto-selection timeline-ui)
+                      :draw-mode? (boolean (:draw-mode? timeline-ui))
+                      :track-heights (:track-heights timeline-ui)
+                      :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)})
              :render! render-lanes!
              :on-press input/on-press
              :on-drag input/on-drag

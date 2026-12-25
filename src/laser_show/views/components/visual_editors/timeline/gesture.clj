@@ -9,8 +9,8 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
-[laser-show.timeline.takes :as takes]
-            [laser-show.timeline.replay :as replay]))
+            [laser-show.timeline.replay :as replay]
+            [laser-show.timeline.takes :as takes]))
 
 (def drag-threshold-px
   "Movement below this is a click, not a drag."
@@ -97,7 +97,7 @@
       (assoc g :others (show-beats origin (into (subvec (vec points) 0 i) (subvec (vec points) (inc i))))))))
 
 (defn- add-press
-  [base hit cue row beat v view]
+  [base cue row beat v view]
   (let [{:keys [op origin points] :as target} (lane-target cue row)]
     (assoc (lane-common base row target view)
            :kind :add-point :point [(double beat) (double v)] :value (double v)
@@ -172,8 +172,8 @@
         (let [{:keys [origin points]} (lane-target cue row)
               b (snapped view beat (:shortcut? pointer))
               v (if (seq points) (curves/value-at points (- b (double origin))) (:static row))]
-          (add-press base hit cue row b v view)))
-      double? (add-press base hit cue row (snapped view beat (:shortcut? pointer)) (layout/y-value view row (:y pointer)) view)
+          (add-press base cue row b v view)))
+      double? (add-press base cue row (snapped view beat (:shortcut? pointer)) (layout/y-value view row (:y pointer)) view)
       (some? (:segment hit)) (segment-press base hit cue row pointer view)
       :else (time-select-start base hit row view false))))
 

@@ -39,7 +39,7 @@
 
       nil)))
 
-(defn- effect-target [base payload hit _opts]
+(defn- effect-target [base payload hit]
   (let [{:keys [type row clip track-id index target]} hit
         zone? (effects/zone-effect? payload)
         on-track (fn [id] (when (and id (not zone?))
@@ -62,8 +62,8 @@
 
 (defn drop-target
   "{:event :preview} of dropping payload on hit (a layout/hit-test result with :beat, a
-   header or a chain position), or nil where it can't land (never a curve track or
-   envelope row). Never throws."
+   header or a chain position), or nil where it can't land (never an
+   automation lane). Never throws."
   [payload hit {:keys [show-id] :as opts}]
   (try
     (when (and (valid-payload? payload) (map? hit))
@@ -73,7 +73,7 @@
                                    (contains? payload :params) (assoc :params (:params payload)))
                                  hit opts)
           :grid (preset-target (assoc base :event/type :timeline/add-grid-cue-to-track) hit opts)
-          :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit opts))))
+          :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit))))
     (catch Exception _ nil)))
 
 (defn chain-insert-index

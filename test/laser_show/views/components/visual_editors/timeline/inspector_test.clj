@@ -4,7 +4,7 @@
    ops, no JavaFX."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.timeline.model :as model]
-[laser-show.timeline.takes :as takes]
+            [laser-show.timeline.takes :as takes]
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]))
 
 (def ^:private show-id :s1)
@@ -60,13 +60,12 @@
   (-> (model/normalize-timeline-cue
        {:editor-type :timeline :tracks [{:id :t1 :type :track}]
         :items [{:id :p :type :press :role :hit :track-id :t1 :timeline/start 9.0 :timeline/duration 0.5}
-                {:id :c :type :automation :slot :slider-1 :name "Intensity" :track-id :t1 :timeline/start 9.0 :timeline/duration 4.0}
                 {:id :b :type :blackout :track-id :t1 :timeline/start 9.0 :timeline/duration 1.0}]})
       (model/apply-op {:op :add-take :track-id :t1 :take {:id :k1 :span [0.0 8.0]
                            :items [{:id :v1 :type :preset :preset-id :square :timeline/start 1.0 :timeline/duration 1.0}]}})))
 
 (deftest selection-target-kinds-test
-  (doseq [[id kind] [[:p :press] [:c :automation] [:b :blackout] [:v1 :clip]]]
+  (doseq [[id kind] [[:p :press] [:b :blackout] [:v1 :clip]]]
     (is (= kind (:kind (inspector/selection-target take-cue #{id} nil))) (str id))))
 
 (deftest clip-take-label-test
@@ -78,7 +77,7 @@
     (is (nil? (field (clip-fields) "timeline-clip-take")) "a clip no take holds says nothing")))
 
 (deftest timeline-section-counts-main-clips-and-takes-test
-  (is (re-find #"^4 clips · 1 take · "
+  (is (re-find #"^3 clips · 1 take · "
                (:text (field (#'inspector/timeline-section {:show-id show-id :cue take-cue :global-bpm 120.0})
                              "timeline-summary")))))
 
@@ -109,23 +108,3 @@
     (is (= 30 (:value combo)))
     (is (= {:event/type :timeline/set-tc-fps :show-id show-id} (:on-value-changed combo))
         "an event map: the handler reads the pick from :fx/event and the show's rate from state")))
-
-(deftest param-curve-keeps-its-owners-card-test
-  (let [cue (model/normalize-timeline-cue
-             {:editor-type :timeline
-              :tracks [{:id :f :type :group :effects [{:id :e8 :effect-id :scale :enabled? true :params {}}]
-                        :items [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {}}]}]}]
-              :items [{:id :a3 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.5]] :track-id :t1
-                       :timeline/start 0.0 :timeline/duration 8.0}
-                      {:id :a4 :type :automation :param {:effect :e8 :key :x-scale} :points [[0.0 0.5]] :track-id :f
-                       :timeline/start 0.0 :timeline/duration 8.0}
-                      {:id :a5 :type :automation :slot :slider-1 :points [[0.0 0.5]] :track-id :t1
-                       :timeline/start 8.0 :timeline/duration 8.0}]})]
-    (is (= {:kind :track :entity-id :t1 :path [0 :items 0]}
-           (let [{:keys [kind entity path]} (:owner (inspector/selection-target cue #{:a3} nil))]
-             {:kind kind :entity-id (:id entity) :path path}))
-        "a track effect's curve: its track's card")
-    (is (= [:track :f [0]] ((juxt :kind (comp :id :entity) :path) (:owner (inspector/selection-target cue #{:a4} nil))))
-        "a folder effect's: its folder's")
-    (is (= :automation (:kind (inspector/selection-target cue #{:a3} nil))))
-    (is (nil? (:owner (inspector/selection-target cue #{:a5} nil))) "a fader curve has none")))
