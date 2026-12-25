@@ -62,6 +62,7 @@
       "show-clock" (timing/handle event)
       "automation" (timing/handle event)
       "ui" (ui-handlers/handle event)
+      "problems" (ui-handlers/handle event)
       "preview" (ui-handlers/handle event)
       "project" (menu/handle event)
       "idn" (connection/handle event)

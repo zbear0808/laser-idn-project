@@ -561,23 +561,27 @@
       (events/dispatch! move)
       (ui/wait-for! #(some? (cue-at [5 2]))))))
 
-(deftest no-output-banner-test
+(deftest band-says-no-output-on-perform-test
   (let [robot (ui/robot)]
-    (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
+    (events/write-state! #(-> %
+                              (assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
+                              (assoc :projectors {:a {:name "Laser L" :host "10.0.0.9" :enabled? false}})))
     (open-perform! robot)
-    (is (not (ui/visible? "#vibe-no-output")) "nothing played yet: the status line alone says it")
+    (ui/assert-text! "#status-band-word" "LASERS OFF")
+    (is (ui/has-style-class? "#status-band" "status-band-large") "read from two metres")
     (ui/mouse-click! robot "#vibe-pad-hit")
     (ui/wait-for! #(some? (rt :voices :hit)))
-    (ui/assert-text! "#vibe-no-output" "NO OUTPUT: press Stream")
+    (ui/assert-text! "#status-band-word" "NO OUTPUT")
+    (ui/assert-text! "#status-band-text" "A cue plays, but Stream is off")
     (is (some? (intent (rt :voices :hit :cell))) "the press plays, into nothing")
     (try
-      (testing "Stream with no projector enabled: the banner and the toolbar agree"
+      (testing "Stream with no projector enabled"
         (ui/click! robot "#stream-btn")
         (ui/assert-text! "#streaming-status-label" "No projectors enabled")
-        (ui/assert-text! "#vibe-no-output" "NO OUTPUT: no projectors enabled"))
+        (ui/assert-text! "#status-band-text" "A cue plays, but no laser is On"))
       (ui/click! robot "#stream-btn")
       (ui/assert-text! "#streaming-status-label" "Not streaming")
-      (ui/assert-text! "#vibe-no-output" "NO OUTPUT: press Stream")
+      (ui/assert-text! "#status-band-text" "A cue plays, but Stream is off")
       (finally
         (output-runtime/drain! 2000)))))
 

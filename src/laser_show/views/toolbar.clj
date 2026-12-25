@@ -1,6 +1,6 @@
 (ns laser-show.views.toolbar
   "Toolbar component with Retrigger, E-STOP and BLACKOUT, BPM, beat indicator, and
-   connection status."
+   Stream."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -9,7 +9,6 @@
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
-            [laser-show.views.components.load-warning :as load-warning]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
             [laser-show.common.util :as u]
@@ -230,19 +229,6 @@
      :tooltip {:fx/type :tooltip :text tooltip}
      :on-action event}))
 
-(defn- connection-indicator
-  [{:keys [state]}]
-  {:fx/type :region
-   :id "streaming-indicator"
-   :min-width 10 :pref-width 10 :max-width 10
-   :min-height 10 :pref-height 10 :max-height 10
-   :style-class ["status-indicator"
-                 (case state
-                   :streaming "status-indicator-connected"
-                   (:starting :mixed :stopping) "status-indicator-connecting"
-                   (:stopped :idle) "status-indicator-off"
-                   "status-indicator-disconnected")]})
-
 (defn- output-held-chip
   [{:keys [fx/context]}]
   (let [{:keys [chip tooltip]} (fx/sub-ctx context subs/dark-status)
@@ -255,55 +241,26 @@
      :visible shown?
      :managed shown?}))
 
-(defn- low-fps-chip
+(defn- stream-button
   [{:keys [fx/context]}]
-  (let [lows (fx/sub-ctx context projector-subs/low-fps-projectors)
-        text (load-warning/low-fps-text lows)]
-    (text/optional-label text {:id "low-fps-chip"
-                               :style-class ["label" "chip" "warning"]
-                               :tooltip {:fx/type :tooltip :text (load-warning/low-fps-tooltip lows)}
-                               :on-mouse-clicked {:event/type :ui/reveal-projector :projector-id (:id (first lows))}})))
-
-(defn- connection-status
-  [{:keys [fx/context]}]
-  (let [{:keys [running? state status-text errors]} (fx/sub-ctx context projector-subs/connection-status)]
-    {:fx/type :h-box
-     :spacing 8
-     :alignment :center-left
-     :children (filterv
-                some?
-                [{:fx/type connection-indicator
-                  :state state}
-                 (cond-> {:fx/type :label
-                          :id "streaming-status-label"
-                          :text status-text
-                          :style-class "label-secondary"}
-                   (seq errors) (assoc :tooltip {:fx/type :tooltip
-                                                 :text (str/join "\n" errors)}))
-                 (when (= :idle state)
-                   {:fx/type :hyperlink
-                    :id "streaming-projectors-link"
-                    :text "Projectors…"
-                    :style-class "toolbar-link"
-                    :focus-traversable false
-                    :on-action {:event/type :ui/set-active-tab :tab-id :projectors}})
-                 {:fx/type :button
-                  :id "stream-btn"
-                  :text (if running? "Stop streaming" "Stream")
-                  :min-width :use-pref-size
-                  :tooltip {:fx/type :tooltip
-                            :text (if running?
-                                    (str "Close every laser's stream. They go dark, and Stream opens them again. "
-                                         "E-STOP (Esc) goes dark at once and keeps the streams open.")
-                                    "Open a stream to every laser that is on.")}
-                  :graphic {:fx/type fa/icon
-                            :name :network-wired
-                            :size 12}
-                  :style-class ["button" "compact"]
-                  :focus-traversable false
-                  :on-action {:event/type (if running?
-                                            :idn/stop-multi-streaming
-                                            :idn/start-multi-streaming)}}])}))
+  (let [running? (fx/sub-ctx context projector-subs/stream-on?)]
+    {:fx/type :button
+     :id "stream-btn"
+     :text (if running? "Stop streaming" "Stream")
+     :min-width :use-pref-size
+     :tooltip {:fx/type :tooltip
+               :text (if running?
+                       (str "Close every laser's stream. They go dark, and Stream opens them again. "
+                            "E-STOP (Esc) goes dark at once and keeps the streams open.")
+                       "Open a stream to every laser that is on.")}
+     :graphic {:fx/type fa/icon
+               :name :network-wired
+               :size 12}
+     :style-class ["button" "compact"]
+     :focus-traversable false
+     :on-action {:event/type (if running?
+                               :idn/stop-multi-streaming
+                               :idn/start-multi-streaming)}}))
 
 (defn toolbar
   [{:keys [fx/context]}]
@@ -321,5 +278,4 @@
               {:fx/type :separator :orientation :vertical}
               {:fx/type :region :h-box/hgrow :always}
               {:fx/type output-held-chip}
-              {:fx/type low-fps-chip}
-              {:fx/type connection-status}]})
+              {:fx/type stream-button}]})

@@ -77,7 +77,7 @@
              ["B failed before it was registered" (sample 1 2 false {:a starting :b failed})
               [:error "0 of 2 streaming · 1 starting · 1 error"] ["Laser R: open failed"]]
              ["both failed, with no engine" (sample 0 2 false {:b failed :a (assoc failed :error "No host")})
-              [:error "0 of 2 streaming · 2 errors"] ["Laser L: No host" "Laser R: open failed"]]
+              [:error "0 of 2 streaming · 2 errors"] ["Laser L has no host address" "Laser R: open failed"]]
              ["recovered: the errors go" (sample 2 2 false {:a streams :b streams})
               [:streaming "Streaming to 2 of 2"] []]
              ["two of three still start" (sample 3 3 false {:a streams :b starting :c starting})
@@ -101,6 +101,7 @@
           (is (= expected [state status-text]))
           (is (= errors (:errors said)) "the tooltip: a line for each error, by id")
           (is (= (boolean retiring?) (:retiring? said)))
+          (is (= (= why "both failed, with no engine") (:all-failing? said)))
           (is (true? running?) "the intent, so the button stays Stop"))))))
 
 (deftest a-blank-projector-name-labels-its-error-by-id-test
@@ -196,24 +197,15 @@
     (let [m (matrix {:a {:host "10.0.0.1"} :b {:host "10.0.0.2"} :c {:host "10.0.0.3"}} :middle :both)]
       (is (= [:whole :whole] ((juxt :auto/left :auto/right) (column m :b)))))))
 
-(deftest low-fps-projectors-test
-  (let [load (fn [guard-fps reduced] {:points-in 3000 :points 1800 :budget 1250 :min-fps 20 :scan-rate 25000
-                                      :est-fps 8 :guard-fps guard-fps :reduced-pct reduced :dim-pct 0 :regions 0})
-        state (-> (domains/build-initial-state)
-                  (assoc :projectors {:p1 {:name "Laser L"} :p2 {:name "Laser C"} :p3 {} :p4 {:name "Laser X"}})
-                  (assoc-in [:backend :streaming :status :projectors]
-                            {:p1 {:state :streaming :fps 19.9 :low? true :load (load 16 40)}
-                             :p2 {:state :streaming :fps 30.0 :low? false :load (load 25 0)}
-                             :p3 {:state :streaming :fps 13.9 :low? true :load (load 14 40)}
-                             :p4 {:state :error :error "gone"}}))
-        ctx (context state)]
-    (is (= [{:id :p3 :name "p3" :fps 14 :min-fps 20 :reduced-pct 40}
-            {:id :p1 :name "Laser L" :fps 16 :min-fps 20 :reduced-pct 40}]
-           (fx/sub-ctx ctx projector-subs/low-fps-projectors))
-        "the lasers still low after the guard, the lowest first, named (by id without a name)")
-    (is (= {:load (load 16 40) :low? true} (fx/sub-ctx ctx projector-subs/projector-load :p1)))
-    (is (nil? (fx/sub-ctx ctx projector-subs/projector-load :p4)) "not streaming: no load")
-    (is (= [] (fx/sub-ctx (context (domains/build-initial-state)) projector-subs/low-fps-projectors)) "nothing streaming")))
+(deftest projector-load-test
+  (let [load {:points-in 3000 :points 1800 :budget 1250 :min-fps 20 :scan-rate 25000
+              :est-fps 8 :guard-fps 16 :reduced-pct 40 :dim-pct 0 :regions 0}
+        ctx (context (-> (domains/build-initial-state)
+                         (assoc-in [:backend :streaming :status :projectors]
+                                   {:p1 {:state :streaming :fps 19.9 :low? true :load load}
+                                    :p4 {:state :error :error "gone"}})))]
+    (is (= {:load load :low? true} (fx/sub-ctx ctx projector-subs/projector-load :p1)))
+    (is (nil? (fx/sub-ctx ctx projector-subs/projector-load :p4)) "not streaming: no load")))
 
 (def ^:private bridge
   {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266}
