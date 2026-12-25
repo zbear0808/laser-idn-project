@@ -174,7 +174,7 @@
   (when (:editable? h)
     (let [view (:view value)
           row (:row h)
-          {:keys [points origin lit]} (automation/lane-target (:cue value) (layout/lane-id row) (:item-id h))
+          {:keys [points origin lit]} (automation/lane-target (:cue value) (layout/lane-id row))
           j (cond
               (some? (:point h)) (:point h)
               (some? (:segment h)) (layout/segment-point origin points (:segment h) beat))

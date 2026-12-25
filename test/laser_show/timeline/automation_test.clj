@@ -405,14 +405,14 @@
     (is (= [:master-envelope :slider-1] master-lane))
     (is (= {:op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale}
             :origin 8.0 :points env-pts :lit [8.0 16.0]}
-           (automation/lane-target lane-cue env nil)))
+           (automation/lane-target lane-cue env)))
     (is (= {:op {:op :set-track-envelope :track-id :t1 :effect-instance-id :e7 :param-key :hue}
             :origin 0.0 :points [[0.0 0.2] [12.0 0.6]] :lit [0.0 Double/POSITIVE_INFINITY]}
-           (automation/lane-target lane-cue track-lane nil)))
+           (automation/lane-target lane-cue track-lane)))
     (is (= {:op {:op :set-master-envelope :slot :slider-1}
             :origin 0.0 :points [[0.0 1.0] [8.0 0.5]] :lit [0.0 Double/POSITIVE_INFINITY]}
-           (automation/lane-target lane-cue master-lane nil)))
-    (is (nil? (automation/lane-target lane-cue (automation/envelope-lane :c1 :gone :x-scale) nil)))
+           (automation/lane-target lane-cue master-lane)))
+    (is (nil? (automation/lane-target lane-cue (automation/envelope-lane :c1 :gone :x-scale))))
     (is (= [[0.0 4.0]] (mapv :span (automation/lane-targets lane-cue env 8.0 12.0))) "an envelope's span, own beats")
     (is (= [[6.0 14.0]] (mapv :span (automation/lane-targets lane-cue track-lane 6.0 14.0))) "a track envelope's span, show beats")
     (is (= [[2.0 6.0]] (mapv :span (automation/lane-targets lane-cue master-lane 2.0 6.0))) "a master envelope's span, show beats")

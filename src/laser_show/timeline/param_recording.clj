@@ -257,7 +257,7 @@
                      window (automation/envelope-window clip)
                      [r & more] rs
                      first-edits (if (empty? (get-in fx [:automation k]))
-                                   (let [{:keys [op origin]} (automation/lane-target cue lane nil)]
+                                   (let [{:keys [op origin]} (automation/lane-target cue lane)]
                                      (into [] (keep identity) [(drawn op (own-points (:points r) origin) window (from-u r))]))
                                    (run-edits cue lane (:points r) window))]
                  (-> edits (into first-edits) (into (mapcat #(run-edits cue lane (:points %) window)) more)))

@@ -76,7 +76,7 @@
   (let [cue (shows/show-at state show-id)
         {:keys [lanes start end]} (tc/view-get state show-id :auto-selection)]
     (if (and (seq lanes) start end (< (double start) (double end)))
-      (if-let [{:keys [origin points]} (automation/lane-target cue (first lanes) nil)]
+      (if-let [{:keys [origin points]} (automation/lane-target cue (first lanes))]
         (let [lo (- (double start) (double origin))
               hi (- (double end) (double origin))
               rel (into [] (keep (fn [p]
@@ -102,7 +102,7 @@
               at (double (or start (tc/view-get s show-id :cursor-beat) 0.0))
               len (double (or (cue-timing/finite length) 0.0))]
           (when (seq lanes)
-            (when-let [{:keys [op origin]} (automation/lane-target cue (first lanes) nil)]
+            (when-let [{:keys [op origin]} (automation/lane-target cue (first lanes))]
               (let [lo (- at (double origin))
                     hi (+ lo len)
                     shifted (mapv (fn [p] [(+ lo (double (nth p 0))) (nth p 1)]) points)]
@@ -116,7 +116,7 @@
         s (double (or start (:start auto-sel) (tc/view-get state show-id :cursor-beat) 0.0))
         e (double (or end (:end auto-sel) (+ s 4.0)))
         cyc (max 1 (long (or (cue-timing/finite cycles) 1)))]
-    (if-let [{:keys [op origin]} (when target-lane (automation/lane-target cue target-lane nil))]
+    (if-let [{:keys [op origin]} (when target-lane (automation/lane-target cue target-lane))]
       (tc/op-effects state show-id
                   (assoc op :edit :insert-shape
                          :span [(- s (double origin)) (- e (double origin))]
@@ -126,7 +126,7 @@
 (defn handle-clear-automation
   [{:keys [show-id lane state]}]
   (let [cue (shows/show-at state show-id)]
-    (if-let [{:keys [op]} (when lane (automation/lane-target cue lane nil))]
+    (if-let [{:keys [op]} (when lane (automation/lane-target cue lane))]
       (tc/op-effects state show-id (assoc op :edit :clear))
       {:state state})))
 
@@ -199,7 +199,7 @@
       {:state state}
       (let [edits (into []
                         (keep (fn [l]
-                                (when-let [{:keys [op points origin]} (automation/lane-target cue l nil)]
+                                (when-let [{:keys [op points origin]} (automation/lane-target cue l)]
                                   (when (> (count points) 2)
                                     (let [[lo hi] (if (and start end (< (double start) (double end)))
                                                     [(- (double start) (double origin)) (- (double end) (double origin))]
