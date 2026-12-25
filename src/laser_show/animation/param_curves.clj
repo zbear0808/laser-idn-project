@@ -66,6 +66,16 @@
                       t)]
               (+ v0 (* (- v1 v0) u))))))
 
+(defn value-before
+  "What pts (normal form, at least one point) come to at beat from before
+   it: value-at, but the first of the points at a jump there."
+  ^double [pts ^double beat]
+  (let [n (count pts)]
+    (loop [i (dec (index-after pts beat)) at nil]
+      (if (and (< -1 i n) (== beat (double (nth (nth pts i) 0))))
+        (recur (dec i) (nth pts i))
+        (if at (double (nth at 1)) (value-at pts beat))))))
+
 (defn- choice-val [o]
   (if (map? o) (:value o) o))
 

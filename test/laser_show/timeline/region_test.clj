@@ -208,3 +208,141 @@
         dup (region/duplicate-time cue 0.0 2.0)]
     (is (= [[6.0 10.0]] (spans dup t1)))
     (is (= 10.0 (:timeline/length dup)))))
+
+(def ^:private hue-id #uuid "00000000-0000-0000-0000-0000000000e7")
+(def ^:private folder-hue-id #uuid "00000000-0000-0000-0000-0000000000e8")
+(def ^:private folder-id #uuid "00000000-0000-0000-0000-0000000000f1")
+
+(defn- automated-show [track-points folder-points master-points]
+  (model/normalize-timeline-cue
+   {:editor-type :timeline
+    :timeline/length 24.0
+    :master {:automation {:slider-1 master-points}}
+    :tracks [{:id folder-id :type :group :name "Folder"
+              :effects [{:id folder-hue-id :effect-id :set-hue :enabled? true :params {:hue 0.0}
+                         :automation {:hue folder-points}}]
+              :items [{:id t1 :type :track :name "T1"
+                       :effects [{:id hue-id :effect-id :set-hue :enabled? true :params {:hue 0.0}
+                                  :automation {:hue track-points}}]}]}
+             {:id t2 :type :track :name "T2"}]
+    :items [(make-clip c1 t1 8.0 4.0)]}))
+
+(defn- track-hue [cue] (get-in cue [:tracks 0 :items 0 :effects 0 :automation :hue]))
+(defn- folder-hue [cue] (get-in cue [:tracks 0 :effects 0 :automation :hue]))
+(defn- intensity [cue] (get-in cue [:master :automation :slider-1]))
+
+(def ^:private all-curves {"track" track-hue "folder" folder-hue "Master" intensity})
+
+(def ^:private three-points [[0.0 1.0] [8.0 0.0] [16.0 1.0]])
+
+(deftest time-commands-carry-every-envelope-and-master-test
+  (let [cue (automated-show three-points three-points three-points)
+        op (fn [o] (model/apply-op cue o))]
+    (doseq [[label points-of] all-curves]
+      (testing label
+        (is (= [[0.0 1.0] [4.0 0.5] [8.0 0.5] [12.0 0.0] [20.0 1.0]]
+               (points-of (op {:op :insert-silence :at 4.0 :duration 4.0})))
+            "Insert Silence holds the value there and moves what follows")
+        (is (= [[0.0 0.5] [4.0 0.0] [12.0 1.0]] (points-of (op {:op :delete-time :from 0.0 :to 4.0})))
+            "Delete Time from the start")
+        (is (= [[0.0 1.0] [4.0 0.5] [8.0 1.0]] (points-of (op {:op :delete-time :from 4.0 :to 12.0})))
+            "Delete Time inside")
+        (is (= [[0.0 1.0] [8.0 0.0] [12.0 0.5] [12.0 0.0] [16.0 0.5] [20.0 1.0]]
+               (points-of (op {:op :duplicate-time :from 8.0 :to 12.0})))
+            "Duplicate Time plays the stretch twice")
+        (is (= [[0.0 0.0] [4.0 0.5] [4.0 1.0] [12.0 0.0] [20.0 1.0]]
+               (points-of (op {:op :paste-time :clip (region/copy-time cue 8.0 12.0) :at 0.0})))
+            "Paste Time lays the copied points at the start")))))
+
+(deftest cut-time-then-paste-time-restores-the-show-test
+  (let [points [[0.0 1.0] [8.0 0.0 0.5] [10.0 0.75 :step] [11.0 0.25] [16.0 1.0]]
+        cue (automated-show points points points)
+        clip (region/copy-time cue 7.0 12.0)
+        cut (model/apply-op cue {:op :delete-time :from 7.0 :to 12.0})
+        back (model/apply-op cut {:op :paste-time :clip clip :at 7.0})]
+    (is (region/valid-clipboard-region? clip))
+    (is (= [[8.0 12.0]] (spans back t1)))
+    (is (= 24.0 (:timeline/length back)))
+    (doseq [[label points-of] all-curves
+            beat (range 0.0 20.0 0.25)]
+      (is (< (Math/abs (- (curves/value-at (points-of cue) beat) (curves/value-at (points-of back) beat))) 1e-9)
+          (str label " at " beat)))))
+
+(deftest time-commands-keep-jumps-and-ends-test
+  (let [op (fn [points o] (intensity (model/apply-op (automated-show three-points three-points points) o)))]
+    (is (= [[4.0 0.2] [12.0 0.6]] (op [[4.0 0.2] [12.0 0.6]] {:op :insert-silence :at 12.0 :duration 4.0}))
+        "at the last point: what follows holds it already")
+    (is (= [[8.0 0.2] [16.0 0.6]] (op [[4.0 0.2] [12.0 0.6]] {:op :insert-silence :at 2.0 :duration 4.0}))
+        "before the first point: all of them move")
+    (is (= [[0.0 0.2] [8.0 0.2] [12.0 0.2] [12.0 0.9]]
+           (op [[0.0 0.2] [8.0 0.2] [8.0 0.9]] {:op :insert-silence :at 8.0 :duration 4.0}))
+        "at a jump: the old value holds, then it jumps")
+    (is (= [[0.0 1.0] [8.0 1.0] [8.0 0.0]] (op [[0.0 1.0] [10.0 1.0] [12.0 0.0]] {:op :delete-time :from 8.0 :to 16.0}))
+        "a fade cut out: what followed it stays dark")
+    (is (= [[4.0 0.2] [12.0 0.6]] (op [[4.0 0.2] [12.0 0.6]] {:op :delete-time :from 14.0 :to 16.0})))))
+
+(deftest a-time-clip-of-automation-alone-pastes-test
+  (let [cue (assoc (automated-show three-points three-points three-points) :items [])
+        clip (region/copy-time cue 0.0 4.0)
+        pasted (model/apply-op cue {:op :paste-time :clip clip :at 8.0})]
+    (is (seq (:rows clip)) "a clip the clipboard keeps")
+    (is (= [[0.0 1.0] [8.0 0.0] [8.0 1.0] [12.0 0.5] [12.0 0.0] [20.0 1.0]] (intensity pasted)))
+    (testing "a clip whose automation isn't points is refused"
+      (doseq [bad [(assoc clip :master {:slider-1 [[[0.0 ##NaN]]]}) (assoc clip :master 7)
+                   (assoc clip :envelopes {t1 {hue-id {:hue 3}}}) (assoc clip :envelopes {t1 [[]]})]]
+        (is (not (region/valid-clipboard-region? bad)))
+        (is (identical? cue (model/apply-op cue {:op :paste-time :clip bad :at 8.0})))))))
+
+(deftest duplicate-time-keeps-clips-on-their-tracks-test
+  (let [cue (assoc (make-cue [(make-clip c1 t2 0.0 4.0)]) :timeline/length 4.0)
+        dup (region/duplicate-time cue 0.0 4.0)]
+    (is (= [] (spans dup t1)) "the first track has no clip, and gets none")
+    (is (= [[0.0 4.0] [4.0 8.0]] (spans dup t2)))))
+
+(def ^:private rise [[0.0 0.0] [10.0 1.0] [16.0 1.0]])
+
+(deftest region-edits-carry-a-main-lanes-envelopes-test
+  (let [cue (automated-show rise three-points three-points)
+        rs [{:track t1 :from 8.0 :to 16.0}]
+        op (fn [o] (model/apply-op cue o))
+        clip (region/copy cue rs)]
+    (testing "clear: a straight line between the edges"
+      (is (= [[0.0 0.0] [8.0 0.8] [16.0 1.0]] (track-hue (op {:op :clear-region :regions rs})))))
+    (testing "duplicate: the stretch again after itself"
+      (is (= [[0.0 0.0] [10.0 1.0] [16.0 1.0] [16.0 0.8] [18.0 1.0] [24.0 1.0]]
+             (track-hue (op {:op :duplicate-region :regions rs})))))
+    (testing "cut, then paste on its own track"
+      (is (= [[0.0 0.0] [8.0 0.8] [16.0 1.0] [20.0 1.0] [20.0 0.8] [22.0 1.0] [28.0 1.0]]
+             (track-hue (-> (op {:op :clear-region :regions rs})
+                            (model/apply-op {:op :paste-region :clip clip :at 20.0 :track-id t1}))))))
+    (testing "a paste onto another track takes only the clips"
+      (let [pasted (op {:op :paste-region :clip clip :at 20.0 :track-id t2})]
+        (is (= [[20.0 24.0]] (spans pasted t2)))
+        (is (= rise (track-hue pasted)))))
+    (testing "move keeps the value at the clip's start"
+      (let [moved (op {:op :move-region :regions rs :delta 16.0})]
+        (is (= [[24.0 28.0]] (spans moved t1)))
+        (is (= [[0.0 0.0] [8.0 0.8] [16.0 1.0] [24.0 1.0] [24.0 0.8] [26.0 1.0] [32.0 1.0]] (track-hue moved)))))
+    (testing "moving the clip itself does the same over its own span"
+      (is (= 0.8 (curves/value-at (track-hue (op {:op :move-clips :clip-ids #{c1} :delta 16.0})) 24.0))))
+    (testing "folder envelopes and the Master stay out of a track's region"
+      (doseq [o [{:op :clear-region :regions rs} {:op :duplicate-region :regions rs} {:op :move-region :regions rs :delta 4.0}]]
+        (is (= [three-points three-points] ((juxt folder-hue intensity) (op o))))))
+    (testing "a take lane's region leaves the envelopes alone"
+      (is (= rise (track-hue (op {:op :clear-region :regions [{:track t1 :take :k :from 8.0 :to 16.0}]})))))))
+
+(deftest a-region-with-only-an-envelope-copies-test
+  (let [cue (assoc (automated-show rise three-points three-points) :items [])
+        {:keys [cue pasted-ids selection]} (region/duplicate-result cue [{:track t1 :from 0.0 :to 4.0}])]
+    (is (= #{} pasted-ids))
+    (is (= {:from 4.0 :to 8.0 :lanes [{:track t1 :take nil}]} selection))
+    (is (= [[0.0 0.0] [4.0 0.4] [4.0 0.0] [8.0 0.4] [8.0 0.8] [10.0 1.0] [16.0 1.0]] (track-hue cue)))))
+
+(deftest neighbouring-clips-move-with-their-own-automation-test
+  (let [points [[0.0 0.1] [4.0 0.4] [6.0 0.9] [8.0 0.2]]
+        cue (-> (automated-show points three-points three-points)
+                (assoc :items [(make-clip c1 t1 0.0 4.0) (make-clip c2 t1 4.0 4.0)]))
+        moved (track-hue (model/apply-op cue {:op :move-clips :clip-ids #{c1 c2} :delta 2.0}))]
+    (doseq [beat (range 0.0 8.0 0.5)]
+      (is (< (Math/abs (- (curves/value-at points beat) (curves/value-at moved (+ beat 2.0)))) 1e-9)
+          (str "own beat " beat)))))
