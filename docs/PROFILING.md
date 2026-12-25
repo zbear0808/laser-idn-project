@@ -60,7 +60,7 @@ Before changing per-frame code, read the `clojure-practice` skill's "Code on the
 
 ## JVM Flags
 
-The shipped flags (`deps.edn` `:laser-show`, which `build.clj` bakes into the installers) are `-XX:+UseZGC -XX:+UseCompactObjectHeaders -XX:CompileThresholdScaling=0.1`, with the default heap. They were chosen on master `9deaf82d`, after packed frames, by an A/B run alone on an M1 Mac mini and on a Linux i7-7700HQ (4C/8T). It had two workloads:
+The shipped flags (`deps.edn` `:laser-show`, which `build.clj` bakes into the installers) are `-XX:+UseZGC -XX:CompileThresholdScaling=0.1`, with the default heap. Compact object headers are JDK 27's default, so no flag asks for them; the Intel Mac installer bundles JDK 25 and runs without them. They were chosen on master `9deaf82d`, after packed frames, by an A/B run alone on an M1 Mac mini and on a Linux i7-7700HQ (4C/8T). It had two workloads:
 - the live IDN path at 12 and 200 lasers;
 - the Pangolin add-on's FB4 pull probe at 16-128 outputs.
 

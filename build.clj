@@ -244,7 +244,7 @@
   (let [bin (io/file (System/getProperty "java.home") "bin")]
     (or (some #(when (.isFile ^java.io.File %) (str %))
               [(io/file bin "jpackage") (io/file bin "jpackage.exe")])
-        (throw (ex-info (str "No jpackage in " bin ": build with a full JDK 25") {:bin (str bin)})))))
+        (throw (ex-info (str "No jpackage in " bin ": build with a full JDK") {:bin (str bin)})))))
 
 (defn package
   "Package `uber`'s jar into platform's installer of type at package-version:
