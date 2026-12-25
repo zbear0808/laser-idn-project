@@ -344,7 +344,7 @@
         (:automation-edit value) {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
         (or (seq selection) (:time-selection value) sel-range)
         {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true}
-        :else {:dispatch {:event/type :transport/estop} :consumed? true})
+        :else {:dispatch {:event/type :vibe/estop-on} :consumed? true})
 
       (and (= key-code KeyCode/B) (not (or shortcut? shift? alt?)))
       {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}

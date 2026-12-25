@@ -223,10 +223,12 @@
       (update :items shift-nested applied))))
 
 (defn overwrite-for-items
-  "items with any light clips covered by incoming (different ids, same lane,
-   non-no-own-light-types) trimmed or split out of the way."
+  "items with any main-lane light clips covered by incoming main-lane clips
+   (different ids, same track, non-no-own-light-types) trimmed or split out of
+   the way. Take-lane items are never overwritten."
   [items incoming]
-  (let [lights (filterv #(and (not (contains? takes/no-own-light-types (:type %)))
+  (let [lights (filterv #(and (nil? (:take-id %))
+                              (not (contains? takes/no-own-light-types (:type %)))
                               (some? (cue-timing/finite (:timeline/start %)))
                               (some? (cue-timing/finite (:timeline/duration %))))
                         incoming)]
@@ -234,7 +236,8 @@
       items
       (let [incoming-ids (into #{} (map :id) lights)]
         (cut-lanes items (group-by lane-key lights)
-                   #(or (contains? incoming-ids (:id %))
+                   #(or (some? (:take-id %))
+                        (contains? incoming-ids (:id %))
                         (contains? takes/no-own-light-types (:type %)))
                    cut-span-lights
                    (fn [it] [(takes/start-of it) (takes/end-of it)]))))))

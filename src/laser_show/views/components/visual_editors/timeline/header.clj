@@ -429,7 +429,7 @@
                                  {:fx/type :menu-button
                                   :id (str "timeline-track-add-lane-" idx)
                                   :text "+"
-                                  :style-class ["button" "tl-mute"]
+                                  :style-class ["menu-button" "tl-mute"]
                                   :focus-traversable false
                                   :tooltip {:fx/type :tooltip :text "Add automation lane"}
                                   :items (:items menu)})
