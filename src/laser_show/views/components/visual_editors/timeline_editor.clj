@@ -14,6 +14,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.region :as region]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
@@ -435,24 +436,17 @@
 
 (defn- selection-span-of
   [value]
-  (let [ts (:time-selection value)
-        sel (:selection value)]
-    (cond
-      (and ts (< (double (:from ts)) (double (:to ts)))) [(:from ts) (:to ts)]
-      (seq sel) (let [clips (filterv #(contains? sel (:id %)) (get-in value [:cue :items] []))]
-                  (when (seq clips)
-                    [(reduce min (map #(double (model/clip-start %)) clips))
-                     (reduce max (map #(double (model/clip-end %)) clips))]))
-      :else nil)))
+  (region/span-of (:cue value) (:time-selection value) (:selection value)))
 
 (defn- make-on-key
   [viewport]
   (fn [^KeyCode key-code shift? value {:keys [modifiers] :as info}]
     (let [shortcut? (:shortcut? modifiers)
           alt? (:alt? modifiers)
-          bare? (not (or shortcut? shift? alt?))]
+          bare? (not (or shortcut? shift? alt?))
+          no-cmd-alt? (not (or shortcut? alt?))]
       (cond
-        (and bare? (or (= key-code KeyCode/EQUALS) (= key-code KeyCode/PLUS) (= key-code KeyCode/ADD)))
+        (and no-cmd-alt? (or (= key-code KeyCode/EQUALS) (= key-code KeyCode/PLUS) (= key-code KeyCode/ADD)))
         (do (viewport/zoom-by! viewport 1.25) {:consumed? true})
 
         (and bare? (or (= key-code KeyCode/MINUS) (= key-code KeyCode/SUBTRACT)))
@@ -499,7 +493,8 @@
   (let [{:keys [selection cursor-beat]} timeline-ui
         snap (:snap timeline-prefs)
         {drawer-open? :open? browser-cat :category browser-search :search
-         browser-width :width browser-selected :selected} (:add-panel timeline-prefs)
+         browser-width :width browser-selected :selected
+         search-focus-n :search-focus-n} (:add-panel timeline-prefs)
         inspector-open? (:inspector-open? timeline-prefs)
         tracks (:tracks cue [])
         explain (fx/sub-ctx context routing-subs/target-explain (shows/play-key show-id))
@@ -550,9 +545,11 @@
          :rows rows :scroll-y (:scroll-y view) :viewport viewport :show-id show-id
          :selected-track-id selected-track-id
          :explain explain
-         :renaming-id (:renaming-id state) :swap-state swap-state
+         :renaming-id (or (:renaming-id state) (:renaming-id timeline-ui)) :swap-state swap-state
          :audition audition
-         :soloed soloed}
+         :soloed soloed
+         :automation-mode? (boolean (:automation-mode? timeline-ui))
+         :folded-lanes (:folded-lanes timeline-ui)}
         {:fx/type fx/ext-on-instance-lifecycle
          :h-box/hgrow :always
          :on-created (fn [^Region pane]
@@ -598,7 +595,10 @@
                      :automation-edit automation-edit
                      :auto-selection (:auto-selection timeline-ui)
                      :draw-mode? (boolean (:draw-mode? timeline-ui))
-           :automation-mode? (boolean (:automation-mode? timeline-ui))
+                     :automation-mode? (boolean (:automation-mode? timeline-ui))
+                     :shown-lanes (:shown-lanes timeline-ui)
+                     :folded-lanes (:folded-lanes timeline-ui)
+                     :track-heights (:track-heights timeline-ui)
                      :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
              :render! render-lanes!
              :on-press input/on-press
@@ -607,7 +607,9 @@
              :on-hover input/on-hover
              :on-context-menu input/on-context-menu
              :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :a :digit0 :numpad0
-                             :s :u :c :z :x :h :w :home :equals :plus :add :minus :subtract}
+                             :digit1 :digit2 :digit3 :digit4 :digit5
+                             :s :u :c :d :e :f :g :h :i :j :l :r :t :v :w :x :z
+                             :home :equals :plus :add :minus :subtract}
              :on-key (make-on-key viewport)
              :on-drag-over on-drop-over
              :on-drag-exited on-drop-exit
@@ -653,8 +655,10 @@
                     :show-id show-id
                     :category browser-cat
                     :search browser-search
+                    :search-focus-n search-focus-n
                     :width (or (:browser-w state) browser-width)
                     :selected browser-selected
+                    :resize-drag (:browser-resize state)
                     :swap-state swap-state
                     :cursor-label (toolbar/bar-beat-sub cursor-beat)
                     :insert-track-id insert-track-id

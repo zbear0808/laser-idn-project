@@ -4,7 +4,8 @@
    most one edit op (timeline.model/apply-op) or a selection change, nothing sent while
    dragging. Automation lanes, take lanes and draw mode have rules of their own."
   (:refer-clojure :exclude [update])
-  (:require [laser-show.animation.param-curves :as curves]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -131,7 +132,7 @@
       (and alt? (>= i 0) (< (inc i) n))
       (let [double? (and (some? click-count) (>= (long click-count) 2))
             base-tension (if-let [s (when (>= (count (nth points i)) 3) (nth (nth points i) 2))]
-                           (if (number? s) (double s) 0.0)
+                           (double (or (cue-timing/finite s) 0.0))
                            0.0)]
         (cond-> (assoc common :kind :curve-segment :curve-index i :base-tension base-tension)
           double? (assoc :click-op (assoc (:target common) :edit :curve :segment i :tension 0.0))))
@@ -227,7 +228,7 @@
               item clip
               id (:id item)
               selected? (contains? selection id)
-              body? (and (= :center edge) (= :body part) (not alt?)
+              body? (and (= :center edge) (= :body part)
                          (not (:curve row)) (not= :folder row-kind))]
           (if body?
             (merge base

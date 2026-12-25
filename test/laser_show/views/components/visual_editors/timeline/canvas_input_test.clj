@@ -194,7 +194,7 @@
     (is (= [(ev :timeline/select-items :ids [:m1] :mode :replace)]
            (:dispatch (drag [(x-of 0.5) 200.0] [(x-of 2.5) 220.0] value)))))
   (testing "a click on a take lane with no main-lane range moves the cursor"
-    (is (= [(ev :timeline/set-cursor-beat :beat 6.0)]
+    (is (= [(ev :timeline/set-cursor-beat :beat 6.0 :snap? true :track-id :t1)]
            (:dispatch (click (x-of 6.0) lane-y value)))))
   (testing "with a main-lane range on the track it comps the lane in"
     (is (= [(ev :timeline/comp-take-into-range :track-id :t1 :take-id :k1)]

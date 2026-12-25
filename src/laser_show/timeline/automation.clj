@@ -11,7 +11,8 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
-            [laser-show.timeline.takes :as takes]))
+            [laser-show.timeline.takes :as takes]
+            [laser-show.timeline.tracks :as tracks]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -46,7 +47,7 @@
       (cond
         (contains? interpolation/interpolation-fns shape) [(double b) v shape]
         (= :step shape) [(double b) v :step]
-        (and (number? shape) (cue-timing/finite shape)) [(double b) v (Math/clamp (double shape) -1.0 1.0)]
+        (cue-timing/finite shape) [(double b) v (Math/clamp (double shape) -1.0 1.0)]
         :else [(double b) v]))))
 
 (defn- ascending?
@@ -186,7 +187,7 @@
   [cue clip-id effect-id k]
   (let [clip (u/seek #(= clip-id (:id %)) (:items cue))
         fx (u/seek #(= effect-id (:id %)) (:effects clip))
-        spec (get (effects/number-specs (:effect-id fx)) k)]
+        spec (get (effects/automatable-specs (:effect-id fx)) k)]
     (when spec
       {:clip clip :effect fx :spec spec})))
 
@@ -209,19 +210,12 @@
 
 (defn track-envelope-of
   "{:track :effect :spec} for parameter k of effect effect-id on track
-   track-id (in folders too); nil when missing."
+   track-id (in folders and effect groups too); nil when missing."
   [cue track-id effect-id k]
-  (letfn [(find-track [level]
-            (some (fn [t]
-                    (cond
-                      (= track-id (:id t)) t
-                      (or (= :group (:type t)) (contains? t :items)) (find-track (:items t []))
-                      :else nil))
-                  level))]
-    (when-let [track (find-track (:tracks cue []))]
-      (when-let [fx (u/seek #(= effect-id (:id %)) (:effects track))]
-        (when-let [spec (get (curves/automatable-specs (effects/get-effect (:effect-id fx))) k)]
-          {:track track :effect fx :spec spec})))))
+  (when-let [track (tracks/find-track (:tracks cue []) track-id)]
+    (when-let [fx (tracks/find-effect-in (:effects track) effect-id)]
+      (when-let [spec (get (effects/automatable-specs (:effect-id fx)) k)]
+        {:track track :effect fx :spec spec}))))
 
 (defn- envelope-lane-key
   [lane]
@@ -262,7 +256,7 @@
   (let [start (double start)
         end (double end)
         own (fn [{:keys [origin] :as t} a b] (assoc t :span [(- (double a) (double origin)) (- (double b) (double origin))]))]
-    (if (envelope-lane-key lane)
+    (if (or (envelope-lane-key lane) (track-envelope-lane-key lane))
       (if-let [t (lane-target cue lane nil)] [(own t start end)] [])
       (let [items (filterv #(and (= lane (:track-id %)) (nil? (:take-id %)) (seq (:points %))) (:items cue))
             over (filterv #(and (< start (takes/end-of %)) (> end (takes/start-of %))) items)]
@@ -439,7 +433,7 @@
   (let [lo (double lo)
         hi (double hi)
         len (- hi lo)
-        cyc (max 1 (long (or cycles 1)))]
+        cyc (max 1 (long (or (cue-timing/finite cycles) 1)))]
     (when (pos? len)
       (let [step (/ len (double cyc))]
         (case shape
@@ -484,7 +478,7 @@
   [pts i tension]
   (let [pts (vec pts)
         i (long i)]
-    (if (and (< -1 i (dec (count pts))) (number? tension) (cue-timing/finite tension))
+    (if (and (< -1 i (dec (count pts))) (cue-timing/finite tension))
       (let [c (Math/clamp (double tension) -1.0 1.0)
             p (nth pts i)
             p' (if (zero? c)

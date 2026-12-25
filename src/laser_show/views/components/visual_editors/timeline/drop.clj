@@ -8,13 +8,14 @@
             [laser-show.timeline.takes :as takes]))
 
 (defn valid-payload?
-  "A bank-item drag payload: {:kind :preset|:effect :id kw :category
-   kw|#{kw}|nil}, and :params, a map (an ILDA file's clip), when it has one."
+  "A bank-item drag payload: {:kind :preset|:effect :id kw ...} or
+   {:kind :grid :id uuid ...}, and :params, a map, when it has one."
   [m]
   (boolean
    (and (map? m)
-        (contains? #{:preset :effect} (:kind m))
-        (keyword? (:id m))
+        (or (and (= :grid (:kind m)) (uuid? (:id m)))
+            (and (contains? #{:preset :effect} (:kind m))
+                 (keyword? (:id m))))
         (let [c (:category m)]
           (or (nil? c) (keyword? c) (and (set? c) (every? keyword? c))))
         (or (not (contains? m :params)) (map? (:params m))))))
@@ -76,6 +77,7 @@
           :preset (preset-target (cond-> (assoc base :event/type :timeline/add-preset-to-track)
                                    (contains? payload :params) (assoc :params (:params payload)))
                                  hit opts)
+          :grid (preset-target (assoc base :event/type :timeline/add-grid-cue-to-track) hit opts)
           :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit opts))))
     (catch Exception _ nil)))
 

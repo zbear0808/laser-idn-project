@@ -1219,7 +1219,7 @@
     (is (= {:clip-id pa-c1 :effect-id pa-e1 :key :x-scale} (edit-of s1)))
     (is (= (pa-show) (show-of s1)) "opening writes nothing to the show")
     (doseq [[why e] [["an effect that isn't a top-level one of c1" {:effect-instance-id :inner}]
-                     ["a flag" {:param-key :uniform?}]
+                     ["an unknown parameter" {:param-key :no-such-param}]
                      ["another clip's" {:clip-id pa-c2}]]]
       (is (nil? (edit-of (:state (run (show-state (pa-show))
                                       (merge {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1

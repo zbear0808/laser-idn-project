@@ -7,6 +7,7 @@
   (:require [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.region :as region]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.timeline.draw :as draw]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture])
@@ -21,7 +22,12 @@
 
 (defn- shown-rows
   [value cue]
-  (layout/with-envelope-row (layout/rows (:tracks cue) (:items cue)) cue (:automation-edit value)))
+  (let [base (layout/rows (:tracks cue) (:items cue)
+                          (cond-> layout/metrics
+                            (map? (:track-heights value)) (assoc :track-heights (:track-heights value))))]
+    (cond-> (layout/with-envelope-row base cue (:automation-edit value))
+      (:automation-mode? value)
+      (layout/with-track-automation-rows cue value))))
 
 (defn- readout
   [g view]
@@ -144,7 +150,11 @@
                  select-range (conj (assoc select-range :event/type :timeline/select-range :show-id show-id))
                  select-time (conj (assoc select-time :event/type :timeline/select-time :show-id show-id))
                  clear-selection? (conj {:event/type :timeline/clear-selection :show-id show-id})
-                 set-cursor (conj {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat set-cursor)})
+                 set-cursor (conj (cond-> {:event/type :timeline/set-cursor-beat
+                                           :show-id show-id
+                                           :beat (:beat set-cursor)}
+                                    (contains? set-cursor :snap?) (assoc :snap? (:snap? set-cursor))
+                                    (:track-id set-cursor) (assoc :track-id (:track-id set-cursor))))
                  (and lane-click main-range)
                  (conj {:event/type :timeline/comp-take-into-range :show-id show-id
                         :track-id (:track-id lane-click) :take-id (:take-id lane-click)})
@@ -253,20 +263,54 @@
              :text "Delete"
              :event {:event/type :timeline/delete-selection :show-id show-id}}))))
 
+(defn- envelope-menu-items
+  [{:keys [show-id]} row]
+  (let [lane (layout/lane-id row)
+        shape-item (fn [id label shape]
+                     {:id id :text label
+                      :event {:event/type :timeline/insert-shape :show-id show-id :lane lane :shape shape :cycles 1}})]
+    [{:id :timeline-auto-copy
+      :text (str "Copy Automation (" (shortcuts/shortcut-text :c) ")")
+      :event {:event/type :timeline/copy-automation :show-id show-id}}
+     {:id :timeline-auto-paste
+      :text (str "Paste Automation (" (shortcuts/shortcut-text :v) ")")
+      :event {:event/type :timeline/paste-automation :show-id show-id}}
+     :separator
+     (shape-item :timeline-auto-shape-sine "Insert Sine" :sine)
+     (shape-item :timeline-auto-shape-triangle "Insert Triangle" :triangle)
+     (shape-item :timeline-auto-shape-saw "Insert Saw" :saw)
+     (shape-item :timeline-auto-shape-square "Insert Square" :square)
+     (shape-item :timeline-auto-shape-ramp-up "Insert Ramp Up" :ramp-up)
+     (shape-item :timeline-auto-shape-ramp-down "Insert Ramp Down" :ramp-down)
+     (shape-item :timeline-auto-shape-adsr "Insert ADSR" :adsr)
+     :separator
+     {:id :timeline-auto-clear
+      :text "Clear Automation"
+      :event {:event/type :timeline/clear-automation :show-id show-id :lane lane}}]))
+
 (defn on-context-menu
-  "A menu asked for at mx, my: on a clip, the clip menu, selecting the clip
-   first unless it is in the selection already; off a clip, nothing."
+  "A menu asked for at mx, my: on a clip, the clip menu (selecting the clip
+   first unless already selected); on an editable automation lane, the lane
+   menu (copy, paste, insert shape, clear); otherwise nothing."
   [mx my value _]
   (let [{:keys [show-id selection]} value
         h (hit value mx my)]
-    (when (= :clip (:type h))
+    (cond
+      (= :clip (:type h))
       (let [g (gesture/start h {:x mx :y my} (:cue value) (gesture-view value))
             ids (if-let [ps (:press-select g)] (set (:ids ps)) selection)]
         {:dispatch (cond-> []
                      (:press-select g)
                      (conj (assoc (:press-select g) :event/type :timeline/select-items :show-id show-id)))
          :menu-id :timeline-clip-menu
-         :menu (clip-menu-items value h ids)}))))
+         :menu (clip-menu-items value h ids)})
+
+      (:editable? h)
+      {:dispatch []
+       :menu-id :timeline-automation-menu
+       :menu (envelope-menu-items value (:row h))}
+
+      :else nil)))
 
 (defn- shown-selection
   [value]
@@ -275,8 +319,7 @@
 
 (defn- active-time-selection?
   [value]
-  (let [ts (:time-selection value)]
-    (boolean (and ts (< (double (:from ts)) (double (:to ts))) (seq (:lanes ts))))))
+  (region/active-time-selection? (:time-selection value)))
 
 (defn on-key
   "A key on the focused canvas: its dispatched event and whether consumed
@@ -395,6 +438,9 @@
 
       (and shortcut? (= key-code KeyCode/E))
       {:dispatch {:event/type :timeline/split-region :show-id show-id} :consumed? true}
+
+      (and shortcut? (not shift?) (not alt?) (= key-code KeyCode/R))
+      {:dispatch {:event/type :timeline/start-rename :show-id show-id} :consumed? true}
 
       (and shortcut? (or (= key-code KeyCode/DOWN) (= key-code KeyCode/UP)))
       (when sel-range

@@ -119,6 +119,7 @@
                                                            :timeline/continue-play
                                                            :timeline/play-from-cursor)}))
         KeyCode/F9 (do (.consume e) (events/dispatch! {:event/type :recording/toggle}))
+        KeyCode/ESCAPE (do (.consume e) (events/dispatch! {:event/type :timeline/escape-or-estop}))
         nil))))
 
 (defn- window-title

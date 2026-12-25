@@ -1242,7 +1242,7 @@
             "removing the only point removes the key, and :automation with it"))
       (doseq [[why o] [["an unknown clip" {:clip-id :nope}]
                        ["an unknown effect" {:effect-instance-id :nope}]
-                       ["a key with no number spec" {:param-key :uniform?}]
+                       ["an unknown parameter key" {:param-key :no-such-param}]
                        ["an unknown edit" {:edit :bogus}]]]
         (is (identical? cue (model/apply-op cue (merge {:op :set-envelope :clip-id pa-c1 :effect-instance-id pa-e1
                                                         :param-key :x-scale :edit :add :point [4.0 0.5]}
@@ -1306,7 +1306,7 @@
     (doseq [[why o] [["an existing curve for (e7 :hue)" {:track-id :other :clip-id :other}]
                      ["a clip effect" {:effect-instance-id pa-e1 :param-key :x-scale}]
                      ["a zone-stage effect" {:effect-instance-id pa-e9 :param-key :table}]
-                     ["a key with no number spec" {:owner-id pa-f :effect-instance-id :fe :param-key :uniform?}]
+                     ["an unknown parameter key" {:owner-id pa-f :effect-instance-id :fe :param-key :no-such-param}]
                      ["an effect not on its owner" {:owner-id pa-f}]
                      ["no track id: the caller mints it" {:track-id nil}]
                      ["no curve id" {:clip-id nil}]

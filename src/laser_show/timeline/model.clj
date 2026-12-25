@@ -17,7 +17,8 @@
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.timecode :as tc]))
+            [laser-show.timeline.timecode :as tc]
+            [laser-show.timeline.tracks :as tracks]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -80,10 +81,10 @@
     (walk {} tracks)))
 
 (defn curve-param-spec
-  "The number spec of param, a :param curve's {:effect :key}, where owners
+  "The automatable spec of param, a :param curve's {:effect :key}, where owners
    says the effect is; nil when it isn't a track's or has no spec."
   [owners {e :effect k :key}]
-  (get (effects/number-specs (:effect-id (get owners e))) k))
+  (get (effects/automatable-specs (:effect-id (get owners e))) k))
 
 (defn track-group?
   "Returns true if the track is a group/folder."
@@ -159,22 +160,10 @@
     (walk #{} tracks false)))
 
 (defn effective-muted-track-ids
-  "Ids of tracks silenced by :muted? or because another track is soloed
-   (session-only set soloed)."
+  "Ids of tracks silenced by :muted? or because another existing track is
+   soloed (session-only set soloed)."
   [tracks soloed]
-  (let [muted (muted-track-ids tracks)]
-    (if (empty? soloed)
-      muted
-      (let [soloed (set soloed)
-            soloed-leaves (letfn [(walk [acc level parent-solo?]
-                                    (reduce (fn [acc t]
-                                              (let [s? (or parent-solo? (contains? soloed (:id t)))]
-                                                (if (track-group? t)
-                                                  (walk acc (:items t []) s?)
-                                                  (cond-> acc s? (conj (:id t))))))
-                                            acc level))]
-                            (walk #{} tracks false))]
-        (into muted (remove soloed-leaves) (leaf-track-ids tracks))))))
+  (tracks/effective-muted-track-ids tracks soloed))
 
 (defn- descendant-ids [track]
   (into #{}
@@ -730,17 +719,37 @@
                    to-take)
             land (fn [item]
                    (let [item (assoc item :track-id to-track)]
-                     (if lane (assoc item :take-id lane) (dissoc item :take-id))))]
-        (update cue :items
-                (fn [items]
-                  (let [moved (mapv (fn [item]
-                                      (if (contains? ids (:id item))
-                                        (cond-> (move-clip item applied nil)
-                                          (and leaf? (contains? lands (:id item))) land)
-                                        item))
-                                    items)
-                        incoming (filterv #(contains? ids (:id %)) moved)]
-                    (region/overwrite-for-items moved incoming))))))))
+                     (if lane (assoc item :take-id lane) (dissoc item :take-id))))
+            auto-moves (when-not (zero? applied)
+                         (into []
+                               (keep (fn [item]
+                                       (let [tid (:track-id item)
+                                             same-track? (or (not (and leaf? (contains? lands (:id item))))
+                                                             (and (= to-track tid) (nil? lane)))]
+                                         (when (and same-track?
+                                                    (nil? (:take-id item))
+                                                    (not (contains? takes/no-own-light-types (:type item)))
+                                                    (some? (clip-start item))
+                                                    (some? (clip-end item)))
+                                           [tid (double (clip-start item)) (double (clip-end item))]))))
+                               clips))
+            cue' (update cue :items
+                         (fn [items]
+                           (let [moved (mapv (fn [item]
+                                               (if (contains? ids (:id item))
+                                                 (cond-> (move-clip item applied nil)
+                                                   (and leaf? (contains? lands (:id item))) land)
+                                                 item))
+                                             items)
+                                 incoming (filterv #(contains? ids (:id %)) moved)]
+                             (region/overwrite-for-items moved incoming))))]
+        (if (seq auto-moves)
+          (reduce (fn [c [tid s e]]
+                    (update c :tracks region/map-track-automation #{tid}
+                            #(region/shift-track-pts % s e applied)))
+                  cue'
+                  auto-moves)
+          cue')))))
 
 (defn- quantize-item
   [item {:keys [ends? pass] :as opts}]
@@ -907,6 +916,19 @@
 (defn- top-level-clip [cue id]
   (u/seek #(= id (:id %)) (:items cue)))
 
+(defn- update-fx-curve
+  [fxs effect-instance-id curve-key param-key pts']
+  (mapv (fn [fx]
+          (if (= effect-instance-id (:id fx))
+            (if (empty? pts')
+              (let [updated (dissoc (get fx curve-key) param-key)]
+                (if (seq updated)
+                  (assoc fx curve-key updated)
+                  (dissoc fx curve-key)))
+              (assoc-in fx [curve-key param-key] pts'))
+            fx))
+        fxs))
+
 (defn- set-envelope
   [cue {:keys [clip-id effect-instance-id param-key] :as o}]
   (let [{clip :clip fx :effect :as found} (automation/envelope-of cue clip-id effect-instance-id param-key)]
@@ -918,9 +940,7 @@
           cue
           (-> cue
               (update :items update-items-by-id #{clip-id}
-                      (fn [c] (update c :effects (fn [fxs] (mapv #(cond-> % (= effect-instance-id (:id %))
-                                                                     (assoc-in [:automation param-key] pts'))
-                                                                 fxs)))))
+                      #(update % :effects update-fx-curve effect-instance-id :automation param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
 
 (defn- set-curve-points
@@ -944,7 +964,7 @@
   [cue {:keys [clip-id start end]}]
   (let [item (top-level-clip cue clip-id)]
     (if-not (and (or (automation/param-curve? item) (automation/fader-curve? item))
-                 (number? start) (number? end) (< (double start) (double end)))
+                 (cue-timing/finite start) (cue-timing/finite end) (< (double start) (double end)))
       cue
       (let [s0 (takes/start-of item)
             e0 (takes/end-of item)
@@ -972,16 +992,7 @@
         (if (identical? pts pts')
           cue
           (-> cue
-              (update-track track-id
-                            (fn [t]
-                              (update t :effects
-                                      (fn [fxs]
-                                        (mapv #(cond-> %
-                                                 (= effect-instance-id (:id %))
-                                                 (as-> e (if (empty? pts')
-                                                           (update e :automation dissoc param-key)
-                                                           (assoc-in e [:automation param-key] pts'))))
-                                              fxs)))))
+              (update-track track-id #(update % :effects update-fx-curve effect-instance-id :automation param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
 
 (defn- set-clip-modulation
@@ -994,15 +1005,7 @@
         (if (identical? pts pts')
           cue
           (update cue :items update-items-by-id #{clip-id}
-                  (fn [c]
-                    (update c :effects
-                            (fn [fxs]
-                              (mapv #(cond-> %
-                                       (= effect-instance-id (:id %))
-                                       (as-> e (if (empty? pts')
-                                                 (update e :modulation dissoc param-key)
-                                                 (assoc-in e [:modulation param-key] pts'))))
-                                    fxs))))))))))
+                  #(update % :effects update-fx-curve effect-instance-id :modulation param-key pts')))))))
 
 (defn- edit-automation
   [cue {:keys [edits]}]
@@ -1089,8 +1092,8 @@
   [cue {:keys [regions at]} snap-opts]
   (let [rs (cond
              (seq regions) (filterv region/valid-region? regions)
-             (number? at) (let [b (max 0.0 (snap at snap-opts))]
-                            (mapv (fn [t] {:track t :from b :to b}) (region/lane-order (:tracks cue []))))
+             (cue-timing/finite at) (let [b (max 0.0 (snap at snap-opts))]
+                                      (mapv (fn [t] {:track t :from b :to b}) (region/lane-order (:tracks cue []))))
              :else [])]
     (if (empty? rs)
       cue
@@ -1107,7 +1110,7 @@
 
 (defn- paste-region
   [cue {:keys [clip at track-id]} snap-opts]
-  (if-not (and (region/valid-clipboard-region? clip) (number? at))
+  (if-not (and (region/valid-clipboard-region? clip) (cue-timing/finite at))
     cue
     (region/paste cue clip (max 0.0 (snap at snap-opts)) track-id)))
 
@@ -1117,7 +1120,7 @@
 
 (defn- move-region
   [cue {:keys [regions delta to-track to-take]} snap-opts]
-  (if-not (number? delta)
+  (if-not (cue-timing/finite delta)
     cue
     (let [span (region/region-span regions)]
       (if-not span
@@ -1127,36 +1130,55 @@
               d (- target s)]
           (region/move cue regions d to-track to-take))))))
 
+(defn- group-at-level
+  [level ids folder-id name all-tracks]
+  (let [targets (filterv #(contains? ids (:id %)) level)]
+    (if (seq targets)
+      (let [fid (or folder-id (random-uuid))
+            folder (assoc (create-track {:name (or name (str "Group " (inc (count (filter track-group? all-tracks)))))})
+                          :id fid :type :group :collapsed? false :items targets)
+            placed? (volatile! false)]
+        (into []
+              (keep (fn [t]
+                      (if (contains? ids (:id t))
+                        (when-not @placed?
+                          (vreset! placed? true)
+                          folder)
+                        t)))
+              level))
+      (mapv (fn [t]
+              (if (track-group? t)
+                (update t :items #(group-at-level % ids folder-id name all-tracks))
+                t))
+            level))))
+
 (defn- group-tracks
   [cue {:keys [track-ids folder-id name]}]
   (let [ids (set track-ids)
-        tracks (:tracks cue [])
-        targets (filterv #(contains? ids (:id %)) tracks)]
-    (if (empty? targets)
+        tracks (:tracks cue [])]
+    (if (empty? ids)
       cue
-      (let [fid (or folder-id (random-uuid))
-            folder (assoc (create-track {:name (or name (str "Group " (inc (count (filter track-group? tracks)))))})
-                          :id fid :type :group :collapsed? false :items targets)
-            placed? (volatile! false)
-            tracks' (into []
-                          (keep (fn [t]
-                                  (if (contains? ids (:id t))
-                                    (when-not @placed?
-                                      (vreset! placed? true)
-                                      folder)
-                                    t)))
-                          tracks)]
-        (assoc cue :tracks tracks')))))
+      (let [tracks' (group-at-level tracks ids folder-id name (every-track tracks))]
+        (if (= tracks tracks') cue (assoc cue :tracks tracks'))))))
+
+(defn- ungroup-at-level
+  [level track-id]
+  (into []
+        (mapcat (fn [t]
+                  (cond
+                    (and (= track-id (:id t)) (track-group? t))
+                    (:items t [])
+
+                    (track-group? t)
+                    [(update t :items ungroup-at-level track-id)]
+
+                    :else [t])))
+        level))
 
 (defn- ungroup-track
   [cue {:keys [track-id]}]
   (let [tracks (:tracks cue [])
-        tracks' (into []
-                      (mapcat (fn [t]
-                                (if (and (= track-id (:id t)) (track-group? t))
-                                  (:items t [])
-                                  [t])))
-                      tracks)]
+        tracks' (ungroup-at-level tracks track-id)]
     (if (= tracks tracks') cue (assoc cue :tracks tracks'))))
 
 (defn- apply-op*

@@ -800,8 +800,8 @@
                                   clip-ctx))]
       (is (= 48 kpps) "1 + 0.47 × 99 = 47.53, rounded")
       (is (instance? Long kpps)))
-    (is (false? (:uniform? (params-got (scale-fx {:x-scale 1.0 :uniform? false} (envelope :uniform? 1.0)) clip-ctx)))
-        "a flag has no number spec: unchanged")
+    (is (true? (:uniform? (params-got (scale-fx {:x-scale 1.0 :uniform? false} (envelope :uniform? 1.0)) clip-ctx)))
+        "a boolean flag is automatable as a stepped lane")
     (is (close? 180.0 (:hue (params-got {:id e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}
                                         {:effective-beats 2.0 :time-ms 1000.0 :bpm 120.0 :param-automation {e7 {:hue 0.5}}})))
         "a track effect's curve")
