@@ -50,12 +50,11 @@
     (is (= [true false true false]
            (mapv #(takes/plays? % #{} {:t1 :k1} nil) [lane-t1-k1 main-t1 main-t2 lane-t1-k2])))
     (is (= [false false] (mapv #(takes/plays? % #{:t1} {:t1 :k1} nil) [main-t1 lane-t1-k1])) "muted")
-    (let [pass {:tracks #{:t1} :fx? true :slots #{:slider-1} :bed? true :blackout? true}]
-      (is (= [false false true false false false]
+    (let [pass {:tracks #{:t1} :fx? true :bed? true :blackout? true}]
+      (is (= [false true false false false]
              (mapv #(takes/plays? % #{} {} pass)
                    [{:type :fx :track-id :t9}
-                    {:type :automation :slot :slider-1 :track-id :t9}
-                    {:type :automation :slot :slider-2 :track-id :t9}
+                    {:type :preset :track-id :t9}
                     {:type :preset :track-id :t1}
                     {:type :group :track-id :t2 :recorded {:voice :bed}}
                     {:type :blackout :track-id :t3}]))))

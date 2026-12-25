@@ -881,7 +881,6 @@
 (deftest no-light-items-draw-nothing-test
   (doseq [item [{:id :p :type :press :role :hit :press {:src :input}}
                 {:id :f :type :fx :effects [{:id :e :effect-id :scale :enabled? true :params {:x-scale 2.0 :y-scale 2.0}}]}
-                {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0]]}
                 {:id :b :type :blackout}]]
     (is (= {} (frame-service/generate-frames-by-zone
                (timeline-cue {:items [(assoc item :track-id :t :timeline/start 0.0 :timeline/duration 4.0)]})

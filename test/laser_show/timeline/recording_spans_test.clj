@@ -637,18 +637,19 @@
                (spans (p0 3)))
             "and so is pass 3, ended at the playhead")))))
 
-(defn- sp-curve-shape
-  [x]
-  ((juxt :type :slot :name :timeline/start :timeline/duration :points) x))
+(defn- sp-own-beats
+  [s points]
+  (mapv (fn [[b v]] [(- b s) v]) points))
 
 (deftest fader-spans-are-the-curves-the-pass-writes-test
   (let [samples {:slider-1 [[8.0 1.0] [9.0 0.5] [16.0 0.5]] :slider-2 [[8.0 0.3] [16.0 0.3]]}
         both {:fader-1 #{sp-hit} :fader-2 #{sp-vibe}}
-        written (replay/automation-items samples {:span [8.0 16.0] :session sp-rec :pass 1})
-        [span :as spans] (recording-takes/fader-spans samples both 8.0 16.0 ##-Inf ##Inf 50.0)]
-    (is (= (mapv sp-curve-shape written) (mapv sp-curve-shape spans))
-        "fader 1's curve as automation-items writes it; fader 2 never moved, so none")
-    (is (= :fader-1 (:role span)) "under the role that routes it to its tracks")
+        written (replay/fader-curves samples [8.0 16.0] #{})
+        spans (recording-takes/fader-spans samples both 8.0 16.0 ##-Inf ##Inf 50.0)]
+    (is (= [{:type :automation :role :fader-1 :slot :slider-1 :name "Intensity" :timeline/start 8.0 :timeline/duration 8.0
+             :points (sp-own-beats 8.0 (:slider-1 written))}]
+           spans)
+        "fader 1's curve as the write lays it; fader 2 never moved, so none")
     (is (empty? (recording-takes/fader-spans samples {:fader-2 #{sp-vibe}} 8.0 16.0 ##-Inf ##Inf 50.0))
         "only a slot a route takes")
     (is (empty? (recording-takes/fader-spans samples {:hit #{sp-hit}} 8.0 16.0 ##-Inf ##Inf 50.0)))
@@ -657,10 +658,10 @@
     (is (= [8.0 4.5] ((juxt :timeline/start :timeline/duration) (first (recording-takes/fader-spans {:slider-1 [[8.0 1.0] [9.0 0.5]]} both 8.0 12.5 ##-Inf ##Inf 50.0))))
         "open, it reaches the pass's end so far, the playhead")
     (is (= [[0.0 1.0] [1.0 0.0]] (:points (first (recording-takes/fader-spans {:slider-1 [[8.0 1.4] [9.0 -0.2] [9.5 ##NaN]]} both 8.0 12.0 ##-Inf ##Inf 50.0))))
-        "values clamped to 0..1, a sample that isn't finite left out, as automation-items has them")
+        "values clamped to 0..1, a sample that isn't finite left out, as fader-curves has them")
     (let [line {:slider-1 [[8.0 0.0] [9.0 0.5] [10.0 1.0] [11.0 0.2]]}]
       (is (= [[0.0 0.0] [2.0 1.0] [3.0 0.2]]
-             (:points (first (replay/automation-items line {:span [8.0 12.0] :session sp-rec :pass 1})))
+             (sp-own-beats 8.0 (:slider-1 (replay/fader-curves line [8.0 12.0] #{})))
              (:points (first (recording-takes/fader-spans line both 8.0 12.0 ##-Inf ##Inf 50.0))))
           "thinned as the write thins it: a sample on the line between its neighbours goes"))))
 
@@ -697,7 +698,7 @@
         routes {:fader-1 #{sp-hit}}
         s 8.0
         e 1208.0]
-    (is (= (:points (first (replay/automation-items samples {:span [s e] :session sp-rec :pass 1})))
+    (is (= (sp-own-beats s (:slider-1 (replay/fader-curves samples [s e] #{})))
            (:points (first (recording-takes/fader-spans samples routes s e ##-Inf ##Inf 50.0))))
         "the whole pass: the curve the write makes")
     (dotimes [_ 100]

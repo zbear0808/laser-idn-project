@@ -11,7 +11,7 @@
 ;;   the bed clip bd [0 8) (offset 37.25: open when the pass began);
 ;; - Look: f1 [0 1] [0 8) Scale, f2 [1 1] [8 16) Hue, f3 [2 1] [4 5) Strobe
 ;;   (:by :flash), all offset 3.0; f4 [1 1] [10 12) Hue', from pass 3, offset 7.0;
-;; - Faders: a1, a2, a3 (P2);
+;; - Master: fader 1 with a jump at 6 and at 8, fader 2 up over [4 6);
 ;; - Dark: b1 [5.0 +1.0);
 ;; - Hand: h1, a hand-made circle over [0 16).
 ;; :timeline/length 20.0; a 4-beat loop that is off.
@@ -19,7 +19,7 @@
  :timeline/length 20.0
  :loop {:enabled? false :start 0.0 :duration 4.0}
  :master {:automation {:slider-1 [[0.0 1.0] [4.0 0.5] [6.0 0.5] [6.0 0.2] [8.0 0.2] [8.0 0.5] [12.0 1.0]]
-                       :slider-2 [[6.0 0.5] [8.0 1.0]]}}
+                       :slider-2 [[4.0 0.5] [6.0 1.0]]}}
  :tracks [{:id :t-hit :type :track :name "HIT" :record {:input #{:hit}}}
           {:id :t-muted :type :track :name "Muted" :muted? true}
           {:id :t-flash :type :track :name "FLASH" :record {:input #{:flash}}}

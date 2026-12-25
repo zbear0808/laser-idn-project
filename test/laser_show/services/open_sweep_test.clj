@@ -103,6 +103,8 @@
                      ":reroutes :i :params :table :auto/right"
                      ":cue-chains :id :target-steps :rate" ":cue-chains :id :target-steps :offset"
                      ":keyframe-modulator :period" ":keyframe-modulator :repeats" ":keyframe-modulator :scroll"
+                     ":master :automation :slider-1" ":master :automation :slider-2"
+                     "[:track false] :effects :i :automation :hue"
                      "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :id :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
@@ -112,7 +114,7 @@
                      "[:preset false] :params :num-points" "[:preset false] :params :spikes"
                      "[:preset false] :params :repeats-per-beam"
                      ":projector-effects :p1 :items :i :params :mesh :points :i :i"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, repeats and scroll, an envelope's points, a track effect's param, a Grid Warp's mesh and a shape's counts")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's Reroute's table and a cue's steps' numbers, a keyframe animation's period, repeats and scroll, the Master's and a clip's and a track's envelope's points, a track effect's param, a Grid Warp's mesh and a shape's counts")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b sweep/bad-values

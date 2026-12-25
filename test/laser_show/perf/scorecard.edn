@@ -100,7 +100,7 @@
                   ;; show's clip that isn't at the beat gets no clip context (616,867 -> 220,527)
                   :tick-show-plain 144646
                   ;; The plain show with an envelope on two tracks' clips and
-                  ;; a :param curve on a third's Scale (parameter automation
+                  ;; one on a third's Scale (parameter automation
                   ;; P1): counted on macOS arm64 only, 2026-12-11, in the
                   ;; commit that adds it
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
@@ -143,9 +143,12 @@
                   ;; dimmer runs after the effects grid, so with no live
                   ;; effect to share a pass with it copies its 1,000 points'
                   ;; colours itself (171,071 -> 194,868)
-                  ;; Lowered by Q-A1/Q-A3 (2026-12-25, macOS arm64): inline
-                  ;; track & Master automation (194,868 -> 145,116)
-                  :tick-show 145116
+                  ;; 145,116 for a day (2026-12-25), when the fixture's fader
+                  ;; curves were items that no longer played, so no dimmer
+                  ;; ran. With them on the Master: 191,444 read by a
+                  ;; linear reader of its own, 191,469 by
+                  ;; param-curves/value-at (macOS arm64)
+                  :tick-show 191469
                   ;; The plain show with no session and a 2,000-entry
                   ;; always-on log: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it

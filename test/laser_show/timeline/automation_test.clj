@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
@@ -13,7 +14,8 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.playback :as playback])
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.replay :as replay])
   (:import [java.util SplittableRandom]))
 
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
@@ -207,14 +209,6 @@
     (doseq [bad [##NaN ##Inf "7" nil]]
       (is (= 1.0 (automation/static-value (fx bad) :x-scale spec)) (str (pr-str bad) ": the default")))))
 
-(deftest governing-test
-  (let [c (fn [id start] {:id id :timeline/start start :timeline/duration 4.0 :points [[0.0 0.5]]})
-        items [(c :b 8.0) (c :a 0.0) (c :b2 8.0) {:id :empty :timeline/start 2.0 :timeline/duration 4.0 :points []}]]
-    (doseq [[beat id] [[-1.0 :a] [0.0 :a] [5.0 :a] [8.0 :b2] [100.0 :b2]]]
-      (is (= id (:id (automation/governing items beat))) (str "beat " beat)))
-    (is (= :a (:id (automation/governing [(c :a 4.0) (c :a2 4.0)] 0.0))) "before both of one start: the first")
-    (is (nil? (automation/governing [] 1.0)))))
-
 (deftest draw-edit-replaces-the-dragged-beats-test
   (let [pts [[0.0 0.1] [2.0 0.2] [3.0 0.3] [6.0 0.6]]
         draw (fn [drawn window] (automation/edit-points pts {:edit :draw :points drawn} window))]
@@ -305,6 +299,40 @@
       (is (identical? env-pts (move o)) why))
     (is (= "Move Automation" (model/op-label {:op :set-envelope :edit :move-span})))))
 
+(deftest simplify-edit-thins-straight-runs-test
+  (let [simplify (fn [pts span & {:as more}]
+                   (automation/edit-points pts (merge {:edit :simplify :span span :epsilon 0.02} more) [0.0 100.0]))
+        line [[0.0 0.0] [1.0 0.25] [2.0 0.5] [3.0 0.75] [4.0 1.0]]]
+    (is (= [[0.0 0.0] [4.0 1.0]] (simplify line [0.0 4.0])))
+    (is (= [[0.0 0.0] [1.0 0.25] [3.0 0.75] [4.0 1.0]] (simplify line [1.0 3.0])) "only inside the span")
+    (testing "a shaped point, and the one its segment ends on, stay as they are"
+      (is (= [[0.0 0.0 0.5] [1.0 0.25] [4.0 1.0]] (simplify (assoc-in line [0 2] 0.5) [0.0 4.0])))
+      (is (= [[0.0 0.0] [2.0 0.5 :step] [3.0 0.75] [4.0 1.0]] (simplify (assoc-in line [2 2] :step) [0.0 4.0])))
+      (is (= [[0.0 0.0] [4.0 1.0 0.5] [8.0 0.0]]
+             (simplify [[0.0 0.0] [2.0 0.5] [4.0 1.0 0.5] [8.0 0.0]] [0.0 8.0]))))
+    (testing "a jump stays, and no point is added"
+      (is (= [[4.0 0.0] [4.0 0.5] [6.0 0.5]] (simplify [[4.0 0.0] [4.0 0.5] [5.0 0.5] [6.0 0.5]] [4.0 6.0]))))
+    (testing "nothing to thin, or nothing to thin by: the points themselves"
+      (doseq [[why pts o] [["thin already" [[0.0 0.0] [2.0 1.0] [4.0 0.0]] {}]
+                           ["no span" line {:span nil}] ["backwards" line {:span [4.0 0.0]}]
+                           ["a NaN epsilon" line {:epsilon ##NaN}] ["no epsilon" line {:epsilon nil}]]]
+        (is (identical? pts (automation/edit-points pts (merge {:edit :simplify :span [0.0 4.0] :epsilon 0.02} o) [0.0 100.0])) why)))
+    (is (= "Simplify Automation" (model/op-label {:op :set-master-envelope :edit :simplify})))))
+
+(deftest simplify-stays-within-epsilon-test
+  (let [rng (SplittableRandom. 20261225)]
+    (dotimes [trial 60]
+      (let [pts (mapv (fn [i]
+                        (let [p [(* 0.25 i) (.nextDouble rng)]]
+                          (case (.nextInt rng 8) 0 (conj p :step) 1 (conj p (- (.nextDouble rng) 0.5)) p)))
+                      (range 40))
+            out (automation/edit-points pts {:edit :simplify :span [1.0 8.0] :epsilon 0.1} [0.0 10.0])]
+        (is (every? (set pts) out) (str "trial " trial ": only its own points"))
+        (is (= (filter #(= 3 (count %)) pts) (filter #(= 3 (count %)) out)) (str "trial " trial ": every shaped point"))
+        (is (every? (fn [i] (let [b (* 0.05 i)] (< (Math/abs (- (curves/value-at pts b) (curves/value-at out b))) (+ 0.1 1e-9))))
+                    (range 200))
+            (str "trial " trial))))))
+
 (deftest move-across-a-neighbour-removes-it-test
   (let [move (fn [i p] (automation/edit-points env-pts {:edit :move :index i :point p} [0.0 8.0]))]
     (is (= [[0.0 0.55] [8.0 0.7]] (move 1 [9.0 0.7])) "to own 9: the window's end, over point 2, which goes")
@@ -332,7 +360,14 @@
     (testing "an inline track envelope, read at the show beat"
       (doseq [[beat v] [[0 0.0] [8 0.25] [32 1.0] [40 0.5] [100 0.5]]]
         (is (close? v (automation/param-value-at items tracks e7 :hue beat)) (str "beat " beat))))
-    (is (nil? (automation/param-value-at items tracks :nope :hue 8.0)) "an effect nothing automates")))
+    (is (nil? (automation/param-value-at items tracks :nope :hue 8.0)) "an effect nothing automates")
+    (testing "a muted track's or folder's envelope doesn't play, so it reads as none, as the render has it"
+      (let [muted (assoc-in tracks [0 :muted?] true)
+            in-folder [{:id :f :type :group :muted? true :items tracks}]]
+        (doseq [ts [muted in-folder]]
+          (is (nil? (automation/param-value-at items ts e7 :hue 8.0)))
+          (is (nil? (replay/param-index {:tracks ts}))))
+        (is (close? 0.25 (automation/param-value-at items [{:id :f :type :group :items tracks}] e7 :hue 8.0)))))))
 
 (def ^:private override-cue
   {:editor-type :timeline
@@ -384,7 +419,7 @@
         cue {:editor-type :timeline :tracks [{:id t1 :type :track}]
              :items [{:id :g :type :group :track-id t1 :timeline/start 0.0 :timeline/duration 8.0 :effects [] :items [child]}]}
         edited (assoc-in cue [:items 0 :items 0 :effects 0 :params :x-scale] 2.0)]
-    (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue))) "a child's envelope plays (C-4.2), so it counts")
+    (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue) (:tracks cue))) "a child's envelope plays (C-4.2), so it counts")
     (is (= #{[:ce :x-scale]} (off-of (automation/override-edited cue edited :ce))))))
 
 (def ^:private lane-cue

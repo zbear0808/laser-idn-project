@@ -2,7 +2,7 @@
   "Recording parameter moves, Automation
    Arm as touch: while on, a hand move of a show effect's number parameter is
    a touch, playing over its automation while open and, during a pass,
-   recording [beat v] runs that replace its envelope or curve over their spans
+   recording [beat v] runs that replace its envelope over their spans
    (pass-writes). Pure; the show clock runs touch-step."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
@@ -11,7 +11,6 @@
             [laser-show.state.history :as history]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]))
 
 (defn- top-level-effects
@@ -237,7 +236,7 @@
 (defn pass-writes
   "The model ops that write a pass's runs into show cue inline on each
    clip, track, or folder effect, thinned; [] for nothing to write."
-  [cue runs _mint]
+  [cue runs]
   (let [owners (model/track-effect-owners (:tracks cue))
         unbounded [0.0 Double/POSITIVE_INFINITY]
         edits
@@ -246,8 +245,8 @@
            (let [clip (clip-of cue e)
                  {fx :effect env-spec :spec} (when clip (automation/envelope-of cue (:id clip) e k))
                  owner (get owners e)
-                 spec (if clip env-spec (model/curve-param-spec owners {:effect e :key k}))
-                 rs (keep (fn [r] (when (seq (:points r)) (assoc r :points (replay/thin (:points r) replay/thin-epsilon)))) rs)
+                 spec (if clip env-spec (get (effects/automatable-specs (:effect-id owner)) k))
+                 rs (keep (fn [r] (when (seq (:points r)) (assoc r :points (curves/thin (:points r) curves/thin-epsilon)))) rs)
                  from-u (fn [r] (curves/unscaled (:from r) spec))]
              (cond
                (or (nil? spec) (empty? rs)) edits
