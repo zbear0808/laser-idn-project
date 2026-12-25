@@ -301,6 +301,31 @@
     (is (= [] (spans dup t1)) "the first track has no clip, and gets none")
     (is (= [[0.0 4.0] [4.0 8.0]] (spans dup t2)))))
 
+(deftest paste-time-after-a-reorder-loses-no-clip-test
+  (let [cue (assoc (make-cue [(make-clip c1 t1 0.0 4.0) (make-clip c2 t2 0.0 2.0)]) :timeline/length 4.0)
+        clip (region/copy-time cue 0.0 4.0)
+        pasted (region/paste-time (update cue :tracks (comp vec rseq)) clip 4.0)]
+    (is (= [[0.0 4.0] [4.0 8.0]] (spans pasted t1)))
+    (is (= [[0.0 2.0] [4.0 6.0]] (spans pasted t2)) "each clip back on its own track")))
+
+(deftest cutting-a-bent-segment-keeps-what-follows-test
+  (doseq [shape [-1.0 -0.9 -0.5 0.5 0.9 1.0 :step]
+          at [0.5 8.0 15.5]
+          :let [points [[0.0 0.0 shape] [16.0 1.0]]
+                cue (automated-show points points points)
+                silent (intensity (model/apply-op cue {:op :insert-silence :at at :duration 4.0}))
+                deleted (intensity (model/apply-op cue {:op :delete-time :from 0.0 :to at}))]
+          beat (range at 16.0 0.05)
+          :let [was (curves/value-at points beat)]]
+    (is (< (Math/abs (- was (curves/value-at silent (+ (double beat) 4.0)))) 0.006) (str "silence " shape " at " at ", beat " beat))
+    (is (< (Math/abs (- was (curves/value-at deleted (- (double beat) at)))) 0.006) (str "delete " shape " to " at ", beat " beat))))
+
+(deftest a-clipboard-run-outside-its-stretch-is-refused-test
+  (let [clip (region/copy-time (automated-show three-points three-points three-points) 0.0 4.0)]
+    (is (region/valid-clipboard-region? clip))
+    (doseq [run [[[0.0 1.0 nil nil]] [[-20.0 1.0] [2.0 0.0]] [[0.0 1.0] [900.0 0.0]] []]]
+      (is (not (region/valid-clipboard-region? (assoc clip :master {:slider-1 [run]}))) (pr-str run)))))
+
 (def ^:private rise [[0.0 0.0] [10.0 1.0] [16.0 1.0]])
 
 (deftest region-edits-carry-a-main-lanes-envelopes-test

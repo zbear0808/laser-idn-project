@@ -12,6 +12,7 @@
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.timeline-close :refer [close?]]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.model :as model]
 [laser-show.timeline.takes :as takes]
             [laser-show.timeline.param-recording :as param-recording]
@@ -458,7 +459,14 @@
         "no old point after the span: the new end holds, not the first take's 0.0")
     (is (= [[0.0 0.2] [16.0 0.2] [16.0 0.4] [24.0 1.0] [32.0 1.0]] (intensity [[0.0 0.2]])))
     (is (= [[16.0 1.0] [16.0 0.4] [24.0 1.0] [32.0 1.0] [32.0 0.5] [48.0 0.0]] (intensity [[16.0 1.0] [48.0 0.0]]))
-        "an old point after it: the old curve plays on from the span's end")))
+        "an old point after it: the old curve plays on from the span's end")
+    (testing "a jump on the span's end belongs to what follows"
+      (doseq [old [[[0.0 0.2] [32.0 0.2] [32.0 1.0]] [[0.0 0.2 :step] [32.0 1.0]]]]
+        (is (= 1.0 (curves/value-at (intensity old) 40.0)) (pr-str old))))
+    (testing "a fader nobody touched changes nothing past the span"
+      (let [dark (:intensity (fader-pass (with-master :slider-1 [[0.0 1.0] [32.0 0.0]])
+                                         {:slider-1 [[36.0 1.0] [40.0 1.0]]} [36.0 40.0]))]
+        (is (= [1.0 0.0] (mapv #(curves/value-at dark %) [38.0 44.0])))))))
 
 (deftest a-fader-pass-extends-the-show-test
   (let [moved {:slider-1 [[16.0 1.0] [32.0 0.5]]}

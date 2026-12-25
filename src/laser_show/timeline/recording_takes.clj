@@ -272,7 +272,8 @@
     (into []
           (keep (fn [[slot points]]
                   (when (contains? routes (slot-roles slot))
-                    {:op :set-master-envelope :slot slot :edit :replace :span span :points points :hold-end? true})))
+                    {:op :set-master-envelope :slot slot :edit :replace :span span :points points
+                     :hold-end? (replay/moved? (filter curves/finite-point? (get samples slot)))})))
           (replay/fader-curves samples span automated))))
 
 (defn write-pass

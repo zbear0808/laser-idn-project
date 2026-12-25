@@ -368,13 +368,21 @@
           (and (not edges?) (empty? block)) pts
           (and edges? (empty? pts)) pts
           edges? (let [v-lo (curves/value-at pts lo)
-                       v-hi (curves/value-before pts hi)]
+                       v-hi (curves/value-before pts hi)
+                       cut (conj (into [] (take-while #(< (beat-of %) hi)) (curves/onward pts lo)) [hi v-hi])]
                    (rebuilt pts
                             (cond-> before (not (at-beat? pts lo)) (conj [lo v-lo]))
-                            (mapv shift (concat [[lo v-lo]] block [[hi v-hi]]))
-                            (cond->> after (not (at-beat? pts hi)) (into [[hi v-hi]]))
+                            (mapv shift cut)
+                            (if (at-beat? pts hi) after (curves/onward pts hi))
                             span db window))
           :else (rebuilt pts before (mapv shift block) after span db window))))))
+
+(defn- jumps-at?
+  [pts ^double beat]
+  (let [i (long (or (u/index-where #(== beat (beat-of %)) pts) -1))
+        before (when (pos? i) (nth pts (dec i)))
+        arrives (if (= :step (nth before 2 nil)) (nth before 1) (curves/value-before pts beat))]
+    (and (nat-int? i) (not (== (double arrives) (curves/value-at pts beat))))))
 
 (defn- replaced
   [pts {:keys [span points hold-end?]} window]
@@ -391,17 +399,17 @@
         (if (empty? pts)
           (if (empty? new) pts new)
           (let [v-lo (curves/value-at pts lo)
-                v-hi (curves/value-at pts hi)
-                holds? (and hold-end? (seq new) (<= (beat-of (peek pts)) hi))
-                edge (fn [b v p] (when-not (or (at-beat? pts b) (= [b v] p)) [[b v]]))
+                holds? (and hold-end? (seq new) (<= (beat-of (peek pts)) hi) (not (jumps-at? pts hi)))
                 left (filterv #(<= (beat-of %) lo) pts)
-                right (if holds? [] (filterv #(>= (beat-of %) hi) pts))
+                right (cond
+                        holds? []
+                        (at-beat? pts hi) (filterv #(>= (beat-of %) hi) pts)
+                        :else (curves/onward pts hi))
                 new (if (and (seq new) (= (peek left) (first new))) (subvec new 1) new)
-                right (if (and (seq new) (= (peek new) (first right))) (subvec right 1) right)
+                new (if (and (seq new) (seq right) (= (peek new) (subvec (first right) 0 2))) (pop new) new)
                 out (-> left
-                        (into (edge lo v-lo (first new)))
+                        (into (when-not (or (at-beat? pts lo) (= [lo v-lo] (first new))) [[lo v-lo]]))
                         (into new)
-                        (into (when-not holds? (edge hi v-hi (peek new))))
                         (into right))]
             (if (= out pts) pts out)))))))
 

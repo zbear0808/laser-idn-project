@@ -13,6 +13,8 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
+(def ^:private ^:const edge-eps 1e-6)
+
 (defn- beat-of
   ^double [p]
   (double (nth p 0)))
@@ -21,13 +23,6 @@
   [pts ^double beat]
   (conj (into [] (take-while #(< (beat-of %) beat)) pts)
         [beat (curves/value-before pts beat)]))
-
-(defn- onward
-  [pts ^double beat]
-  (let [k (curves/index-after pts beat)
-        shape (when (< 0 k (count pts)) (nth (nth pts (dec k)) 2 nil))
-        v (curves/value-at pts beat)]
-    (into [(if (some? shape) [beat v shape] [beat v])] (subvec pts k))))
 
 (defn- moved-to
   [pts ^double from ^double to]
@@ -48,7 +43,7 @@
   [pts [from to]]
   (let [from (double from)
         to (double to)]
-    (conj (into [] (take-while #(< (beat-of %) to)) (onward pts from))
+    (conj (into [] (take-while #(< (beat-of %) to)) (curves/onward pts from))
           [to (curves/value-before pts to)])))
 
 (defn- cleared
@@ -56,7 +51,7 @@
   (let [from (double from)
         to (double to)]
     (if (some #(< from (beat-of %) to) pts)
-      (into (up-to pts from) (onward pts to))
+      (into (up-to pts from) (curves/onward pts to))
       pts)))
 
 (defn- laid
@@ -66,7 +61,7 @@
     (let [lo (beat-of (first run))
           hi (beat-of (peek run))]
       (joined (if (pos? lo) (joined (up-to pts lo) run) run)
-              (onward pts hi)))))
+              (curves/onward pts hi)))))
 
 (defn- inserted
   [pts ^double at ^double length]
@@ -76,14 +71,14 @@
       (level-after? pts at) pts
       :else (let [left (up-to pts at)]
               (joined (conj left [end (nth (peek left) 1)])
-                      (moved-to (onward pts at) at end))))))
+                      (moved-to (curves/onward pts at) at end))))))
 
 (defn- deleted
   [pts ^double from ^double to]
   (cond
     (<= to (beat-of (first pts))) (moved-to pts to from)
     (level-after? pts from) pts
-    :else (let [right (moved-to (onward pts to) to from)]
+    :else (let [right (moved-to (curves/onward pts to) to from)]
             (if (pos? from) (joined (up-to pts from) right) right))))
 
 (defn- map-effects
@@ -188,17 +183,24 @@
   [cue from to]
   (update-every-envelope cue #(deleted % from to)))
 
-(defn- valid-runs?
-  [runs]
-  (and (sequential? runs)
-       (every? #(and (sequential? %) (seq %) (every? curves/finite-point? %)) runs)))
+(defn- valid-run?
+  [run ^double length]
+  (and (sequential? run)
+       (every? curves/finite-point? run)
+       (let [pts (automation/normal-points run)]
+         (and (seq pts)
+              (= (count pts) (count run))
+              (<= (- edge-eps) (beat-of (first pts)))
+              (<= (beat-of (peek pts)) (+ length edge-eps))))))
 
 (defn- map-of?
   [valid? m]
   (and (map? m) (every? valid? (vals m))))
 
 (defn valid-copy?
-  "Can envelopes (copy's) and master (copy-master's) be pasted? Either may be nil."
-  [envelopes master]
-  (and (or (nil? envelopes) (map-of? (partial map-of? (partial map-of? valid-runs?)) envelopes))
-       (or (nil? master) (map-of? valid-runs? master))))
+  "Can envelopes (copy's) and master (copy-master's), of a stretch length
+   beats long, be pasted? Either may be nil."
+  [envelopes master length]
+  (let [runs? (fn [runs] (and (sequential? runs) (every? #(valid-run? % length) runs)))]
+    (and (or (nil? envelopes) (map-of? (partial map-of? (partial map-of? runs?)) envelopes))
+         (or (nil? master) (map-of? runs? master)))))
