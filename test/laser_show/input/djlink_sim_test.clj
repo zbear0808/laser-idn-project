@@ -71,6 +71,18 @@
     (is (= held (decks/position-at (get (djlink/positions) 1) (System/nanoTime))) "paused: held"))
   (is (some? (get-in (app-state) [:backend :djlink :decks 1 :started-at])) "it started playing"))
 
+(deftest pitch-changes-the-deck-bpm-test
+  (start!)
+  (sim/add-deck! 1 {:track fx/strobe :bpm 128.0})
+  (sim/add-deck! 2 {:track fx/strobe})
+  (sim/set-pitch! 1 1.06)
+  (sim/set-pitch! 2 1.06)
+  (let [bpms #(mapv :bpm (vals (get-in (app-state) [:backend :djlink :decks])))]
+    (is (= [135.7 nil] (bpms)) "a deck added without a BPM has none")
+    (is (= 1.06 (:pitch (get (djlink/positions) 1))) "and the position moves at the pitch")
+    (sim/play! 1)
+    (is (= [135.7 nil] (bpms)))))
+
 (deftest master-and-driving-test
   (start!)
   (sim/add-deck! 1 {:track fx/strobe})

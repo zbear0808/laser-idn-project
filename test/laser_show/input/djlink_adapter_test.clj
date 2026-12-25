@@ -140,7 +140,7 @@
     (found! l {:player 2})
     (status! l {:player 2 :rekordbox-id 1})
     (is (= {:event/type :djlink/status :devices [{:number 2 :name "CDJ-3000"}]} (:djlink/status (sent))))
-    (is (= {2 {:player 2 :model "CDJ-3000" :loaded? true :track nil :bpm nil :playing? false :on-air? false
+    (is (= {2 {:player 2 :model "CDJ-3000" :loaded? true :track nil :bpm 128.0 :playing? false :on-air? false
                :master? false :started-at nil :caps {:precise? false :metadata? false :beats? false}}}
            (sent-decks))
         "loaded and paused, its metadata not in yet")
@@ -156,19 +156,30 @@
       (is (= {:playing? false :on-air? false :master? true :started-at now-ms}
              (select-keys (get (sent-decks) 2) [:playing? :on-air? :master? :started-at]))))))
 
-(deftest the-deck-bpm-is-the-tracks-for-now-test
-  (testing "pins today's behaviour, an open owner question (D1): :bpm is the track's (metadata), not the status's BPM or pitch"
-    (let [l (adapter-listeners)]
-      (status! l {:player 2 :rekordbox-id 1 :playing? true :bpm 127.5 :pitch 1.06 :beat 33 :beat-within-bar 3})
-      (is (nil? (:bpm (get (sent-decks) 2))))
-      (metadata! l 2 1)
-      (is (= 128.0 (:bpm (get (sent-decks) 2))))
-      (status! l {:player 2 :rekordbox-id 1 :playing? true :bpm 140.0 :pitch 0.9 :beat 34 :beat-within-bar 4})
-      (is (= 128.0 (:bpm (get (sent-decks) 2))) "a new beat or tempo in the status changes nothing"))))
+(defn- deck-bpm []
+  (:bpm (get (sent-decks) 2)))
+
+(deftest the-deck-bpm-is-the-tempo-it-plays-at-test
+  (let [l (adapter-listeners)
+        playing (fn [opts] (status! l (merge {:player 2 :rekordbox-id 1 :playing? true} opts)) (deck-bpm))]
+    (is (= 134.6 (playing {:bpm 127.0 :pitch 1.06})) "the status's BPM x pitch, before any metadata: 134.62")
+    (metadata! l 2 1)
+    (is (= 134.6 (deck-bpm)) "the track's metadata tempo (128) changes nothing")
+    (is (= 126.0 (playing {:bpm 140.0 :pitch 0.9})) "a new tempo and pitch")
+    (is (= 135.7 (playing {:bpm 128.0 :pitch 1.06 :playing? false})) "paused, it keeps the pitch in effect")
+    (testing "nothing known shows nothing"
+      (is (nil? (playing {:bpm nil :pitch 1.06})) "an unknown BPM is 0xffff on the wire")
+      (is (nil? (playing {:bpm 0 :pitch 1.0})))
+      (is (nil? (playing {:bpm 128.0 :pitch 0.0})) "stopped by the fader")
+      (is (nil? (playing {:loaded? false}))))
+    (testing "a CDJ-3000's position packets leave it alone"
+      (playing {:bpm 128.0 :pitch 1.0})
+      (precise! l {:player 2 :pitch 1.5 :bpm 192.0})
+      (is (= 128.0 (deck-bpm))))))
 
 (deftest a-track-without-a-tempo-has-no-bpm-test
   (let [l (adapter-listeners)]
-    (status! l {:player 1 :rekordbox-id 3})
+    (status! l {:player 1 :rekordbox-id 3 :bpm nil})
     (metadata! l 1 3)
     (is (= {:track {:title "HORN" :duration-ms 7000} :bpm nil}
            (select-keys (get (sent-decks) 1) [:track :bpm]))
@@ -181,12 +192,11 @@
     (signature! l 2 "sig-1")
     (is (= (assoc demo-track-1 :signature "sig-1") (:track (get (sent-decks) 2))))
     (status! l {:player 2 :rekordbox-id 2})
-    (is (= {:track nil :bpm nil :playing? false :started-at now-ms}
-           (select-keys (get (sent-decks) 2) [:track :bpm :playing? :started-at]))
+    (is (= {:track nil :playing? false :started-at now-ms}
+           (select-keys (get (sent-decks) 2) [:track :playing? :started-at]))
         "another rekordbox id is another track")
     (metadata! l 2 2)
     (is (= {:title "Demo Track 2" :artist "Loopmasters" :duration-ms 128000} (:track (get (sent-decks) 2))))
-    (is (= 120.0 (:bpm (get (sent-decks) 2))))
     (testing "the same id from another slot is another track too"
       (status! l {:player 2 :rekordbox-id 2 :slot :sd})
       (is (nil? (:track (get (sent-decks) 2)))))
@@ -209,8 +219,7 @@
       (is (nil? (:track (get (sent-decks) 2))) "not shown against the old track's status")
       (status! l {:player 2 :source-player 3 :rekordbox-id 2})
       (is (= {:title "Demo Track 2" :artist "Loopmasters" :duration-ms 128000 :signature "sig-2"}
-             (:track (get (sent-decks) 2))))
-      (is (= 120.0 (:bpm (get (sent-decks) 2)))))))
+             (:track (get (sent-decks) 2)))))))
 
 (deftest a-track-loaded-from-another-player-test
   (let [l (adapter-listeners)]
