@@ -98,8 +98,8 @@
                        [p b r])]
         (is (< 80 (count leaves)) "the fixture holds the saved numbers")
         (is (every? (fn [kind] (some #(str/includes? % kind) (keys swept)))
-                    ["[:group true]" "[:press true]" "[:press false]" "[:fx true]" "[:fx false]" "[:automation true]"
-                     "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
+                    ["[:group true]" "[:press true]" "[:press false]" "[:fx true]" "[:fx false]"
+                     "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
                      ":reroutes :i :params :table :auto/right"
                      ":cue-chains :id :target-steps :rate" ":cue-chains :id :target-steps :offset"
                      ":keyframe-modulator :period" ":keyframe-modulator :repeats" ":keyframe-modulator :scroll"

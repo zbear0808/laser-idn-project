@@ -238,7 +238,7 @@
 
 (deftest live-master-caps-a-replayed-show-test
   (testing "with only the Master live at 0.3, no channel of F's frame is above 0.3, its look's Intensity at 3.0 too"
-    (let [hot (update (without (fixture) :a1 :a2 :a3) :items conj
+    (let [hot (update (update (fixture) :master dissoc :automation) :items conj
                       {:id :f9 :type :fx :fx/cell (tg/fk 3 1) :fx/beat-offset 0.0 :track-id :t-look
                        :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
                        :timeline/start 0.0 :timeline/duration 16.0})
@@ -488,25 +488,31 @@
 
 (defn- near? [want got] (< (Math/abs (- (double want) (double got))) 1e-6))
 
+(defn- without-slot [show & slots]
+  (let [auto (apply dissoc (get-in show [:master :automation]) slots)]
+    (if (seq auto)
+      (assoc-in show [:master :automation] auto)
+      (update show :master dissoc :automation))))
+
 (deftest fader-automation-dims-the-show-test
   (testing "a lit point ends at the curve × the live Master"
     (store/clear-continuous-values!)
     (let [at (fn [show beat & opts] (max-channel (frames (apply run-faders show beat 1 {:slider-1 0.8} :chains live-master opts) k1)))]
       (is (near? 0.4 (at (curves-only) 5.0)) "live 0.8, F's 0.5: 0.4")
-      (is (near? 0.8 (at (without (curves-only) :a1 :a3) 5.0)) "no curve on slot 1: the live Master alone")
+      (is (near? 0.8 (at (without-slot (curves-only) :slider-1) 5.0)) "no curve on slot 1: the live Master alone")
       (is (near? 0.8 (at (curves-only) 5.0 :overridden #{:slider-1})) "slot 1 handed back: its curve ignored")
-      (is (near? 0.16 (at (fixture) 7.0)) "F's whole show at 7.0: a3's 0.2 after its look")
+      (is (near? 0.16 (at (fixture) 7.0)) "F's whole show at 7.0: 0.2 after its look")
       (is (near? 0.16 (at (fixture) 7.0 :overridden #{:look})) "the look handed back: the dimmer still runs, with no look before it")
-      (is (= (frames (run-faders (without (curves-only) :a1 :a3) 13.0 1 {:slider-1 0.8} :chains live-master) k1)
+      (is (= (frames (run-faders (without-slot (curves-only) :slider-1) 13.0 1 {:slider-1 0.8} :chains live-master) k1)
              (frames (run-faders (curves-only) 13.0 1 {:slider-1 0.8} :chains live-master) k1))
-          "at 1.0 (after a1's last point) F draws as without a curve: 1.0 dims nothing")))
+          "at 1.0 (after last point) F draws as without a curve: 1.0 dims nothing")))
   (testing "the curve reaches only F: the grid cue beside it, and the snapshot's live faders, as without it"
     (let [with (run-faders (curves-only) 5.0 1 {:slider-1 0.8} :chains live-master)
-          none (run-faders (without (curves-only) :a1 :a3) 5.0 1 {:slider-1 0.8} :chains live-master)]
+          none (run-faders (without-slot (curves-only) :slider-1) 5.0 1 {:slider-1 0.8} :chains live-master)]
       (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))))
       (is (= {:slider-1 0.8 :slider-2 nil} (select-keys (merge {:slider-2 nil} (:faders with)) [:slider-1 :slider-2])))
       (is (near? 0.5 (get-in with [:automation :slider-1])) "the meters' show value")
-      (is (nil? (get-in none [:automation :slider-1])) "a2 still plays there, on slot 2"))))
+      (is (nil? (get-in none [:automation :slider-1])) "slot 2 still plays there"))))
 
 (deftest fader-1-has-the-last-word-over-live-colours-test
   (store/clear-continuous-values!)
@@ -515,7 +521,7 @@
         master (get live-master [0 3])
         mixed (update master :items into (:items white))
         run (fn [show beat chains & opts] (apply run-faders show beat 1 {:slider-1 0.8} :chains chains opts))
-        no-curve (without (curves-only) :a1 :a3)]
+        no-curve (without-slot (curves-only) :slider-1)]
     (doseq [[what want show beat chains opts]
             [["a colour cell after the Master" 0.4 (curves-only) 5.0 {[0 3] master [1 3] white} nil]
              ["further down the curve" 0.16 (curves-only) 7.0 {[0 3] master [1 3] white} nil]
@@ -553,16 +559,16 @@
    :timeline/start 0.0 :timeline/duration 16.0 :recorded {:vibe :v-1 :by :set :session :rec-1 :pass 2}})
 
 (deftest morph-automation-reaches-the-look-test
-  (testing "a2 (fader 2's curve) drives F's look's Morph; a grid Morph on the grid cue follows the live fader"
+  (testing "Master slot 2 drives F's look's Morph; a grid Morph on the grid cue follows the live fader"
     (let [show (update (curves-only) :items conj (morph-size))
           grid-morph {[3 2] (assoc (faders/morph-cell :size nil) :active? true)}
           run (fn [show] (run-faders show 6.5 1 {:slider-2 0.0} :chains grid-morph))
           with (run show)
-          none (run (without show :a2))]
-      (is (< (* 2.5 (width (:all (frames none k1)))) (width (:all (frames with k1))))
-          "at 6.5 a2 is at 1.0 (1.5x) where the live fader is at 0 (0.5x)")
+          none (run (without-slot show :slider-2))]
+      (is (< (* 1.5 (width (:all (frames none k1)))) (width (:all (frames with k1))))
+          "at 6.5 Master Morph is above 0.6 where the live fader is at 0")
       (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))) "the grid cue's Morph follows the live fader")
-      (is (near? 1.0 (get-in with [:automation :slider-2]))))))
+      (is (near? 0.633333 (get-in with [:automation :slider-2]))))))
 
 (deftest live-master-caps-fader-automation-test
   (testing "live Master 0.3, F's curve at 1.0, its look's Intensity at 3.0: at most 0.3"
@@ -579,7 +585,7 @@
                                                                         :params {:amount {:type :macro :active? true :slot :slider-1
                                                                                           :min 0.0 :max 3.0 :default 1.0}}}]))
                                                    items))))
-          live (max-channel (frames (run-faders (without hot :a1 :a3) 13.0 1 {:slider-1 0.3}) k1))
+          live (max-channel (frames (run-faders (without-slot hot :slider-1) 13.0 1 {:slider-1 0.3}) k1))
           replayed (max-channel (frames (run-faders hot 13.0 1 {:slider-1 0.3}) k1))]
       (is (near? 0.9 live) "live, the clip's own Intensity at 0.3 × 3")
       (is (near? live replayed) "F's curve at 1.0 reads as the live 0.3, no brighter"))))
@@ -677,10 +683,9 @@
     (fire! {:event/type :recording/toggle})
     (ticks! 30 40)
     (is (nil? (get-in (state/get-raw-state) [:recording :session])) "the pass is written")
-    (let [curves (filter #(and (= :automation (:type %)) (= :t-faders (:track-id %)) (:take/source %))
-                         (get-in (state/get-raw-state) [:chains :shows s1 :items]))]
-      (is (= #{:slider-1 :slider-2} (set (map :slot curves))) "both curves, on the Faders track's main lane")
-      (is (some (fn [{:keys [points]}] (some #(near? 0.2 (second %)) points)) curves)))
+    (let [auto (get-in (state/get-raw-state) [:chains :shows s1 :master :automation])]
+      (is (= #{:slider-1 :slider-2} (set (keys auto))) "both curves on Master automation")
+      (is (some #(near? 0.2 (second %)) (:slider-1 auto))))
     (is (= #{:slider-1 :slider-2} (get-in @show-time/!runtime [:replay k1 :index :slots])) "F plays its new curves")
     (is (= {} (overridden)))
     (fader! :slider-1 0.51)
@@ -711,6 +716,5 @@
           (is (<= m (+ (* 0.3 curve) 1e-6)) (str label " at " beat ": " m))
           (is (pos? m) (str label " at " beat ": lit"))))))
   (testing "a ##NaN point in fader 1's curve dims as if it weren't there"
-    (let [nan (update (curves-only) :items (fn [items] (mapv #(cond-> % (= :a1 (:id %)) (update :points conj [5.0 ##NaN])) items)))
-          at (fn [show] (max-channel (frames (run-faders show 5.0 1 {:slider-1 0.8} :chains live-master) k1)))]
-      (is (near? 0.4 (at nan))))))
+    (is (near? 0.4 (max-channel (frames (run-faders (assoc-in (curves-only) [:master :automation :slider-1] [[0.0 1.0] [4.0 0.5] [5.0 ##NaN] [8.0 0.5] [12.0 1.0]])
+                                                    5.0 1 {:slider-1 0.8} :chains live-master) k1))))))

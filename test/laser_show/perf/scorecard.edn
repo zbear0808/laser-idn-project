@@ -143,7 +143,9 @@
                   ;; dimmer runs after the effects grid, so with no live
                   ;; effect to share a pass with it copies its 1,000 points'
                   ;; colours itself (171,071 -> 194,868)
-                  :tick-show 194868
+                  ;; Lowered by Q-A1/Q-A3 (2026-12-25, macOS arm64): inline
+                  ;; track & Master automation (194,868 -> 145,116)
+                  :tick-show 145116
                   ;; The plain show with no session and a 2,000-entry
                   ;; always-on log: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it

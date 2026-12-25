@@ -561,10 +561,9 @@
   (filterv #(some (fn [fx] (= e (:id fx))) (:effects %)) playing))
 
 (defn param-value-at
-  "What automation plays for parameter k of effect e at show beat, 0..1,
-   among playing items (and optional tracks): the covering clip's envelope
-   at its own beat, else an unmuted track/folder effect's inline envelope;
-   nil for none. Ignores :automation-off."
+  "Automation value (0..1) for k of effect e at show beat among playing
+   items (and optional tracks): clip envelope, else unmuted track/folder
+   envelope; nil for none. Ignores :automation-off."
   ([playing e k beat] (param-value-at playing nil e k beat))
   ([playing tracks e k beat]
    (let [beat (double beat)]
