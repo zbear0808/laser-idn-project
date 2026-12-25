@@ -106,8 +106,8 @@
    :text (if (= :folder (:kind r)) "Delete Folder" "Delete Track")
    :on-action (op-event show-id {:op :delete-tracks :track-ids #{(:id r)}})})
 
-(defn- fader-curve-items
-  [show-id _r]
+(defn- master-lane-items
+  [show-id]
   (into [{:fx/type :separator-menu-item}]
         (map (fn [[slot label]]
                {:fx/type :menu-item
@@ -133,7 +133,7 @@
               (not folder?)
               (into (take-menu-items show-id r))
               (not folder?)
-              (into (fader-curve-items show-id r))
+              (into (master-lane-items show-id))
               folder?
               (conj {:fx/type :menu-item
                      :text "Add Track Inside"
@@ -335,7 +335,7 @@
 
 (defn- add-lane-menu
   [show-id track]
-  (let [items (for [fx (:effects track)
+  (let [items (for [fx (layout/track-effects track)
                     :let [fx-def (effects/get-effect (:effect-id fx))
                           fx-name (or (:name fx-def) (name (:effect-id fx)))]
                     [k spec] (effects/automatable-specs (:effect-id fx))]
@@ -411,7 +411,7 @@
                    :id (str "timeline-track-auto-dot-" idx)
                    :text "●"
                    :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
-                   :tooltip {:fx/type :tooltip :text "This track has automation"}})
+                   :tooltip {:fx/type :tooltip :text (if folder? "This folder has automation" "This track has automation")}})
                 (when (and (:automation-mode? props) (seq (get-in r [:track :effects])))
                   (let [folded? (contains? (:folded-lanes props) track-id)]
                     {:fx/type :h-box
@@ -434,8 +434,6 @@
                                 :selected folded?
                                 :tooltip {:fx/type :tooltip :text (if folded? "Show automation lanes" "Hide automation lanes")}
                                 :on-action {:event/type :timeline/toggle-fold-lanes :show-id show-id :track-id track-id}}])}))
-                (when (:off? r)
-                  (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) r))
                 (target-chip props idx r)
                 (when (and (not folder?) (seq (get-in r [:track :takes])))
                   (let [shown? (true? (get-in r [:track :takes-shown?]))]
@@ -619,8 +617,8 @@
 
 (defn header-column
   "The header column: Automation Arm with the show's Re-Enable Automation, then, scrolled
-   to :scroll-y, track, folder and take rows (ids by :index), curve tracks' lane labels,
-   an envelope row's label and close, and a lit Re-Enable on an overridden lane."
+   to :scroll-y, track, folder and take rows (ids by :index), and each automation lane's
+   label, its close or hide button and a lit Re-Enable while it is overridden."
   [{:keys [fx/context show-id scroll-y viewport] :as props}]
   {:fx/type :v-box
    :style-class "tl-header-column"

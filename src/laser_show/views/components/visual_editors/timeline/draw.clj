@@ -52,8 +52,7 @@
 
 (defn draw-clip!
   "A clip's body, its title strip, its comp regions bright, its name; before
-   its origin hollow; an :automation item's curve over it, dashed and grey
-   while its row is :off? (overridden by hand)."
+   its origin hollow; over a fader's span as it records, its curve."
   [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
@@ -94,11 +93,9 @@
     (when (= :automation (:type clip))
       (let [pts (layout/automation-points view r clip)]
         (when (seq pts)
-          (.setStroke gc (if (:off? r) cc/tl-auto-off-curve cc/tl-curve))
+          (.setStroke gc cc/tl-curve)
           (.setLineWidth gc 1.5)
-          (when (:off? r) (.setLineDashes gc (double-array [4.0 3.0])))
-          (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts))
-          (.setLineDashes gc (double-array 0)))))
+          (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts)))))
     (when (> w 24)
       (let [label-y (if light-clip? (+ y title-h -3.0) (+ y (/ h 2.0) 4))
             label-bg (if light-clip? title-fill body)]
