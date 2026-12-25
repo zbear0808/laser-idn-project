@@ -765,12 +765,9 @@
       (is (= 12.1 (get-in r [:v7c :timeline/start])))
       (is (= 12.1 (get-in (by-id (quantized (quantize-cue bk) {:clip-ids #{:v7c} :grid 0.25 :starts? true})) [:bk :timeline/start])))))
   (testing "what changes nothing"
-    (let [a1 {:id :a1 :type :automation :name "Intensity" :slot :slider-1 :points [[0.0 1.0] [4.0 0.5]]
-              :track-id :t2 :timeline/start 3.9 :timeline/duration 4.0}
-          c (quantize-cue a1)
+    (let [c (quantize-cue)
           once (quantized (quantize-cue) {:clip-ids #{:v7c} :grid 0.25 :starts? true})]
-      (doseq [op [{:clip-ids #{:a1} :grid 0.25 :starts? true :ends? true}
-                  {:clip-ids #{:zz} :grid 0.25 :starts? true}
+      (doseq [op [{:clip-ids #{:zz} :grid 0.25 :starts? true}
                   {:clip-ids #{:n1} :grid 0.25 :starts? true}
                   {:clip-ids #{:v7c} :grid 0 :starts? true}
                   {:clip-ids #{:v7c} :grid -1.0 :starts? true}
@@ -779,20 +776,6 @@
                   {:clip-ids #{:v7c} :grid 0.25 :starts? true :pass {:span [16.0 8.0]}}]]
         (is (identical? c (quantized c op)) (pr-str op)))
       (is (identical? once (quantized once {:clip-ids #{:v7c} :grid 0.25 :starts? true})) "a second run"))))
-
-(deftest quantize-never-moves-automation-test
-  (testing "an :automation item has no group and Quantize never moves it, selected or not"
-    (let [a1 {:id :a1 :type :automation :name "Intensity" :slot :slider-1 :points [[0.0 1.0] [4.0 0.5]]
-              :track-id :t2 :recorded {:session :s1 :pass 1} :timeline/start 12.1 :timeline/duration 3.9}
-          c (quantize-cue a1)
-          a1-in #(some (fn [i] (when (= :a1 (:id i)) i)) (:items %))]
-      (is (not (contains? (model/with-partners (:items c) #{:p7c} (:tracks c)) :a1)) "no group, though it starts with :p7c in its pass")
-      (doseq [ids [#{:a1} #{:a1 :v7c :m1} #{:v7c} #{:m1}]
-              amount [1.0 0.5]
-              pass [nil {:span [0.0 16.0]}]
-              :let [op (cond-> {:clip-ids ids :grid 0.25 :amount amount :starts? true :ends? true}
-                         pass (assoc :pass pass))]]
-        (is (= (a1-in c) (a1-in (quantized c op))) (pr-str op))))))
 
 (deftest quantize-op-pass-test
   (let [item (fn [id type start len & kvs]
@@ -843,8 +826,6 @@
      :items (-> (vec (apply concat pairs))
                 (conj {:id :bk :type :blackout :track-id :t1 :timeline/start (beat) :timeline/duration 1.0
                        :recorded {:session :s1 :pass 1}}
-                      {:id :a1 :type :automation :track-id :t2 :timeline/start (beat) :timeline/duration 4.0
-                       :points [[0.0 1.0]]}
                       (clip :m1 (beat) 2.0 :t2)
                       (clip :m2 (beat) 1.5 :t2)))}))
 
@@ -867,8 +848,6 @@
       (some #(< (double (:timeline/duration %)) (- takes/min-clip-length 1e-12)) after) (conj "3: a duration under min-clip-length")
       (some (fn [[b a]] (and (not (contains? partners (:id b))) (not= b a))) (map vector before after))
       (conj "8: an item outside the given ids and their groups changed")
-      (some (fn [[b a]] (and (= :automation (:type b)) (not= b a))) (map vector before after))
-      (conj "8: an automation item moved")
       (some (fn [[_ members]]
               (let [ids (set (map :id members))
                     starts' (set (keep #(when (ids (:id %)) (:timeline/start %)) after))]
@@ -932,16 +911,15 @@
     (testing "loops keep only start and length"
       (is (= {:enabled? true :start 0.0 :duration 5.0} (model/trim-loop-start {:enabled? true :start 1.0 :duration 4.0} 0.0 nil))))))
 
-(deftest automation-trim-keeps-its-curve-test
-  (let [trim (fn [item to] (let [r (model/trim-start item to nil)]
-                             [(:timeline/start r) (model/clip-end r) (:timeline/offset r)]))
-        a {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0] [4.0 0.0]]
-           :timeline/start 4.0 :timeline/duration 12.0}]
-    (is (= [6.0 16.0 2.0] (trim a 6.0)))
-    (is (= [4.0 16.0 nil] (trim a 2.0)) "its start stops at its curve's own beat 0")
-    (is (= [4.0 16.0 nil] (trim (assoc a :timeline/start 6.0 :timeline/duration 10.0 :timeline/offset 2.0) 3.0))
-        "offset removed")
-    (is (= (:points a) (:points (model/trim-start a 9.0 nil))) "the curve itself never changes")))
+(deftest automation-items-are-no-part-of-a-show-test
+  (let [cue (model/normalize-timeline-cue (op-cue (clip :a 0.0 2.0 :t1)))
+        curve (fn [id more] (merge {:id id :type :automation :track-id :t1 :points [[0.0 0.5]]
+                                    :timeline/start 0.0 :timeline/duration 8.0}
+                                   more))
+        with-curves (update cue :items conj (curve :fader {:slot :slider-1}) (curve :param {:param {:effect :e :key :hue}}))]
+    (is (= cue (model/normalize-timeline-cue with-curves)) "a fader's and a parameter's both go")
+    (is (= 2.0 (model/effective-length (model/normalize-timeline-cue with-curves))) "and count for nothing")
+    (is (= [] (:items (model/normalize-timeline-cue (assoc cue :items [(curve :fader {:slot :slider-1})])))))))
 
 (deftest content-end-counts-take-spans-test
   (let [cue (op-cue (clip :a 0.0 2.0 :t1))]
@@ -954,6 +932,8 @@
                                            (assoc :timeline/length 4.0))))
         "a set length wins")
     (is (= 0.0 (model/content-end {:editor-type :timeline :items [] :tracks []})))
+    (is (= 12.0 (model/effective-length (assoc cue :master {:automation {:slider-1 [[0.0 1.0] [12.0 0.0]] :slider-2 [[3.0 0.5]]}})))
+        "the last Master point")
     (doseq [bad [##NaN ##Inf "8"]]
       (is (= 2.0 (model/content-end (assoc-in cue [:tracks 1 :takes] [{:id :k :spans [[0.0 bad]]}])))
           (str "a span end of " (pr-str bad) " from a file that skipped normalize ends nothing")))))
@@ -984,10 +964,9 @@
       (is (= [:main2] (ids playing-cue {:audition {:t1 :k1} :pass {:tracks #{:t1}}}))
           "a pass quiets its tracks' auditioned lanes too")
       (let [cue {:editor-type :timeline :tracks [{:id :t1 :type :track} {:id :t2 :type :track} {:id :t3 :type :track}]
-                 :items [{:id :fx :type :fx :track-id :t2} {:id :s1 :type :automation :slot :slider-1 :track-id :t2}
-                         {:id :s2 :type :automation :slot :slider-2 :track-id :t2} {:id :clip :type :preset :track-id :t1}
+                 :items [{:id :fx :type :fx :track-id :t2} {:id :other :type :preset :track-id :t2} {:id :clip :type :preset :track-id :t1}
                          {:id :bed :type :group :track-id :t2 :recorded {:voice :bed}} {:id :bk :type :blackout :track-id :t3}]}]
-        (is (= [:s2] (ids cue {:pass {:tracks #{:t1} :fx? true :slots #{:slider-1} :bed? true :blackout? true}})))))
+        (is (= [:other] (ids cue {:pass {:tracks #{:t1} :fx? true :bed? true :blackout? true}})))))
     (testing "nothing left out: (:items cue) itself"
       (let [old {:editor-type :timeline :tracks [{:id :t :type :track}] :items [{:id :a :track-id :t}]}]
         (is (identical? (:items old) (model/playing-items old {})))
@@ -1060,8 +1039,7 @@
     {:editor-type :timeline
      :tracks [{:id :t-flash :type :track :takes [{:id :kF2 :name "Take 2" :spans [[0.0 8.0]] :recorded p2}]}
               {:id :t-look :type :track :takes [{:id :kL2 :name "Take 2" :spans [[0.0 16.0]] :recorded p2}]}
-              {:id :t-vibe :type :track}
-              {:id :t-faders :type :track}]
+              {:id :t-vibe :type :track}]
      :items [(press :p3 :t-flash :flash 4.2 0.9)
              (clip :v9 :t-flash :flash 4.2 0.9)
              (fx :f3 :flash 4.2 0.9)
@@ -1069,8 +1047,6 @@
              (fx :f1 :set 0.0 8.1)
              (press :c1 :t-vibe :vibe 8.1 0.0625)
              (fx :f7 :flash 4.2 0.5 nil {:pass 3})
-             {:id :a1 :type :automation :slot :slider-1 :points [[0.0 1.0] [4.0 0.5]] :track-id :t-faders
-              :timeline/start 0.1 :timeline/duration 15.0 :recorded p2}
              (press :p3k :t-flash :flash 4.2 0.9 :kF2)
              (clip :v9k :t-flash :flash 4.2 0.9 :kF2)
              (fx :f3k :flash 4.2 0.9 :kL2)]}))
@@ -1082,7 +1058,6 @@
     (is (= #{:f3 :p3 :v9} (partners cue #{:f3})) "from the FX item's side; v9 through p3")
     (is (= #{:f7} (partners cue #{:f7})) "pass 3's FX item and pass 2's press don't group")
     (is (= #{:c1 :f4} (partners cue #{:c1})) "the vibe change and the cell it switched on; f1 began at 0.0")
-    (is (= #{:a1} (partners cue #{:a1})) "automation has no group")
     (is (= #{:f3k :p3k :v9k} (partners cue #{:f3k})) "on take lanes whose takes are both pass 2's")
     (testing "after p3 was moved by hand to 4.25"
       (is (= #{:f3} (partners (assoc-in cue [:items 0 :timeline/start] 4.25) #{:f3}))))
@@ -1096,11 +1071,10 @@
                            (assoc (get-in cue [:items 1]) :id :v9o :take-id :kF3)))]
         (is (= #{:f3k :p3k :v9k} (partners od #{:f3k})))
         (is (= #{:p3o :v9o} (partners od #{:p3o})) "the copies join each other on their one take; f3k doesn't join")))
-    (testing "Quantize moves the group and never an automation item"
-      (let [q (model/apply-op cue {:op :quantize :clip-ids #{:p3 :a1} :grid 0.25 :amount 1.0 :starts? true :ends? false})
+    (testing "Quantize moves the group"
+      (let [q (model/apply-op cue {:op :quantize :clip-ids #{:p3} :grid 0.25 :amount 1.0 :starts? true :ends? false})
             at (fn [id] (some #(when (= id (:id %)) (:timeline/start %)) (:items q)))]
         (is (= [4.25 4.25 4.25] (mapv at [:p3 :v9 :f3])))
-        (is (= 0.1 (at :a1)))
         (is (= 4.2 (at :f3k)) "the lane's original stays")))
     (testing "given #{:c1 :f1} with End on, f1's end lands on 8.0 too"
       (let [q (model/apply-op cue {:op :quantize :clip-ids #{:c1 :f1} :grid 0.25 :amount 1.0 :starts? true :ends? true})

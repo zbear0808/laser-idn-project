@@ -8,11 +8,11 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.envelope-ranges :as envelope-ranges]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]
@@ -60,15 +60,9 @@
 
 (defn track-effect-owners
   "{effect-instance-id {:track-id :folder? :effect-id :effect}} of every
-   effect on tracks, disabled or in groups: what a :param curve can drive."
+   effect on tracks, disabled or in groups."
   [tracks]
   (tracks/track-effect-owners tracks))
-
-(defn curve-param-spec
-  "The automatable spec of param, a :param curve's {:effect :key}, where owners
-   says the effect is; nil when it isn't a track's or has no spec."
-  [owners {e :effect k :key}]
-  (get (effects/automatable-specs (:effect-id (get owners e))) k))
 
 (defn track-group?
   "Returns true if the track is a group/folder."
@@ -98,7 +92,7 @@
 
 (defn insert-track
   "The leaf track new content goes to for candidate-id: itself when a leaf,
-   a folder's first leaf, else the tree's first leaf (never a curve track)."
+   a folder's first leaf, else the tree's first leaf."
   [tracks candidate-id]
   (if-let [candidate (when candidate-id (find-track tracks candidate-id))]
     (if (contains? (clip-track-ids tracks) candidate-id)
@@ -209,14 +203,12 @@
 
 (defn trim-start
   "The clip with its left edge at new-start (snapped, clamped to [0, end −
-   takes/min-clip-length]), end and content kept: the offset follows the edge. An
-   :automation item's start stays at or after its curve's own beat 0."
+   takes/min-clip-length]), end and content kept: the offset follows the edge."
   [item new-start snap-opts]
   (let [start (double (clip-start item))
         end (double (clip-end item))
         offset (takes/clip-offset item)
-        lo (if (= :automation (:type item)) (max 0.0 (- start offset)) 0.0)
-        s (-> (snap new-start snap-opts) (max lo) (min (- end takes/min-clip-length)))]
+        s (-> (snap new-start snap-opts) (max 0.0) (min (- end takes/min-clip-length)))]
     (-> item
         (assoc :timeline/start s :timeline/duration (- end s))
         (takes/with-offset (+ offset (- s start))))))
@@ -425,14 +417,15 @@
 (declare remove-ids)
 
 (defn normalize-timeline-cue
-  "A timeline cue with the invariants enforced: clip timing and tracks,
-   takes (C-1, C-2), envelopes and Master automation in normal form, stale
-   overrides gone; others and valid cues identical."
+  "A timeline cue with the invariants enforced: clip timing and tracks, takes
+   (C-1, C-2), automation in normal form (C-4.5), stale overrides and items
+   of type :automation gone; others and valid cues identical."
   ([cue-chain] (normalize-timeline-cue cue-chain nil))
   ([cue-chain {:keys [new-track-id]}]
    (if-not (cue-chains/timeline-cue? cue-chain)
      cue-chain
-     (let [items (:items cue-chain [])
+     (let [items0 (:items cue-chain [])
+           items (if (some #(= :automation (:type %)) items0) (into [] (remove #(= :automation (:type %))) items0) items0)
            tracks0 (:tracks cue-chain [])
            tracks1 (mapv-identical automation/normal-item (normalize-track-takes tracks0))
            tracks2 (if (or (empty? items) (first-leaf-track tracks1))
@@ -453,7 +446,7 @@
           (and (some? (:timeline/length cue-chain)) (nil? (cue-timing/finite (:timeline/length cue-chain))))
           (dissoc :timeline/length)
           (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
-          (not (identical? items items')) (assoc :items items')
+          (not (identical? items0 items')) (assoc :items items')
           (and (some? master0) (nil? master')) (dissoc :master)
           (and (some? master') (not= master0 master')) (assoc :master master')))))))
 
@@ -533,14 +526,22 @@
                       m (:takes t))))
           m tracks))
 
+(defn- master-end
+  ^double [^double m cue]
+  (reduce (fn [^double m pts]
+            (if-let [e (cue-timing/finite (nth (peek pts) 0 nil))] (max m (double e)) m))
+          m (vals (get-in cue [:master :automation]))))
+
 (defn content-end
-  "End of the last clip, main lane or take lane, or of any take's span, in
-   beats (0 for an empty cue): a show's length counts its takes."
+  "End of the last clip, main lane or take lane, of any take's span, or of
+   the Master automation, in beats (0 for an empty cue)."
   [cue]
-  (spans-end (reduce max 0.0 (keep clip-end (:items cue))) (:tracks cue)))
+  (-> (double (reduce max 0.0 (keep clip-end (:items cue))))
+      (spans-end (:tracks cue))
+      (master-end cue)))
 
 (defn effective-length
-  "Where the timeline ends: :timeline/length when set, else the last clip end."
+  "Where the timeline ends: :timeline/length when set, else content-end."
   [cue]
   (or (:timeline/length cue) (content-end cue)))
 
@@ -664,7 +665,7 @@
             land (fn [item]
                    (let [item (assoc item :track-id to-track)]
                      (if lane (assoc item :take-id lane) (dissoc item :take-id))))
-            auto-moves (when-not (zero? applied)
+            stretches (when-not (zero? applied)
                          (into []
                                (keep (fn [item]
                                        (let [tid (:track-id item)
@@ -687,17 +688,13 @@
                                              items)
                                  incoming (filterv #(contains? ids (:id %)) moved)]
                              (region/overwrite-for-items moved incoming))))]
-        (if (seq auto-moves)
-          (reduce (fn [c [tid s e]]
-                    (update c :tracks region/map-track-automation #{tid}
-                            #(region/shift-track-pts % s e applied)))
-                  cue'
-                  auto-moves)
+        (if (seq stretches)
+          (envelope-ranges/move cue' (update-vals (group-by first stretches) #(mapv (fn [[_ s e]] [s e]) %)) applied)
           cue')))))
 
 (defn- quantize-item
   [item {:keys [ends? pass] :as opts}]
-  (if (or (= :automation (:type item)) (nil? (clip-start item)))
+  (if (nil? (clip-start item))
     item
     (let [start (double (clip-start item))
           end (double (clip-end item))
@@ -1075,7 +1072,9 @@
     :rename-clip (rename-clip cue o)
     :insert-silence (region/insert-silence cue (:at o) (:duration o))
     :delete-time (region/delete-time cue (:from o) (:to o))
-    :paste-time (region/paste-time cue (:clip o) (:at o))
+    :paste-time (if (region/valid-clipboard-region? (:clip o))
+                  (region/paste-time cue (:clip o) (:at o))
+                  cue)
     :duplicate-time (region/duplicate-time cue (:from o) (:to o))
     :consolidate (region/consolidate cue (:regions o))
     :quantize (quantize-clips cue o)
@@ -1325,6 +1324,7 @@
                                                                                      :curve "Curve Automation"
                                                                                      :insert-shape "Insert Shape"
                                                                                      :scale-span "Transform Automation"
+                                                                                     :simplify "Simplify Automation"
                                                                                      :clear "Clear Automation"
                                                                                      :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
                                                                                      :move-span "Move Automation"
