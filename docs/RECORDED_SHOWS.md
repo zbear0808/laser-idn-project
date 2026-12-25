@@ -123,7 +123,7 @@ A show moves an effect's parameter, or a Master fader, along a curve. There is o
 **C-4.3 Values between and beyond points, and overrides.** Before the first point the first value, after the last the last. An envelope covers its whole clip, so it never snaps back inside it, and a track's or the Master's covers the whole show. The curve wins over the parameter's static value, modulator and keyframes, for its own key only, unless that key is **overridden**: in the effect's `:automation-off`, a set of keys, `{:id e1 :effect-id :scale :params {:x-scale 2.0} :automation {:x-scale [[0.0 0.55] [8.0 0.55]]} :automation-off #{:x-scale}}` plays X scale 2.0 and keeps the envelope. A hand edit of an automated parameter of a show's clip, track or folder effect (its slider, its field, ∿, a visual editor, or a keyframe's value) adds its key, in the same undo step; an edit on the grid, a grid cell's timeline cue included, never does. Re-Enable (one parameter, or the whole show) removes it, and so does any point edit on that parameter's curve. Moving a live fader overrides its Master slot for the run, in session state, never saved.
 
 **C-4.4 Point edits.** `:set-envelope`, `:set-track-envelope` and `:set-master-envelope` take the same `:edit`s (`laser-show.timeline.automation/edit-points`), and `:edit-automation` does several as one step. Two that rewrite a span `[lo hi]`:
-- `:replace` puts `:points` in place of what the span held. The old values stay at both its edges, so nothing outside changes; with `:hold-end? true` and no old point after the span, the last new value holds instead.
+- `:replace` puts `:points` in place of what the span held. The old values stay at both its edges, so nothing outside changes; with `:hold-end? true`, no old point after the span and no jump at its end, the last new value holds instead. A bent segment's rest after the span becomes straight pieces, as in C-4.8.
 - `:simplify` thins each run of straight segments to the points a line needs within `:epsilon`. It keeps every point with a shape and the point that segment ends on, and never adds one.
 
 **C-4.5 Normal form**, on open and after every edit:
@@ -141,13 +141,13 @@ Points outside a clip's window are kept: they come back when it is trimmed out a
 
 **C-4.7 Recorded fader moves.** A pass with `:fader-1` or `:fader-2` among its routes writes those faders onto the Master, in the pass's one undo step ("Record Take n" with a take, "Record Automation" without one). It lays no item and no take, and it doesn't need the armed track to be there still.
 - A fader that moved writes its samples, thinned (`laser-show.animation.param-curves/thin`), over the pass's span with `:replace` and `:hold-end?`: past the span an old curve plays on, and with no old point there the last value recorded holds.
-- A fader that held still writes the value it held when its slot has a curve, since that is what was heard; otherwise it writes nothing.
+- A fader that held still writes the value it held when its slot has a curve, since that is what was heard, but only over the span: past it the old curve's value comes back. Otherwise it writes nothing.
 
 **C-4.8 Moving time.** An edit of a stretch of time takes the show-beat automation in it along, and what plays outside the stretch stays as it was.
 - **Region edits** (copy, clear, paste, duplicate, move; and dragging clips along their own track) on a track's main lane carry that track's envelopes, not its folders' and not the Master's. A clear leaves a straight line across the stretch. A copy carries the values at both its edges, so a moved stretch plays what it played. A paste or a move onto another track, or onto or from a take lane, takes only the clips. Deleting selected clips (`:delete-clips`) leaves the envelopes.
 - **Time commands** (Insert Silence, Delete, Copy, Paste and Duplicate Time) carry every track's and folder's envelopes and the Master. Inserted silence holds the value it was put in at. Paste Time puts clips and envelopes back on the tracks they came from.
 - A region clip on the clipboard is `{:length l :rows [{:row 0 :track t1 :items [...]}] :envelopes {t1 {e7 {:hue [run]}}}}`, and a time clip has `:master {:slider-1 [run]}` too; a run is the stretch's points in beats from its start, one at each edge included. A track with only an envelope there has a row with no items. A clip whose runs aren't lists of points is refused.
-- A segment with a tension keeps it when it is cut: the part before the cut plays as it did, the part after bends from its new start. `:step` and straight segments are cut exactly.
+- A segment with a tension keeps it before a cut; after the cut it becomes straight pieces that stay within 0.004 of the bend (`laser-show.animation.param-curves/onward`). `:step` and straight segments are cut exactly.
 
 ## The Record binding
 

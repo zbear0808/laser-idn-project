@@ -452,3 +452,13 @@
     (is (= [[6.0 14.0]] (mapv :span (automation/lane-targets lane-cue track-lane 6.0 14.0))) "a track envelope's span, show beats")
     (is (= [[2.0 6.0]] (mapv :span (automation/lane-targets lane-cue master-lane 2.0 6.0))) "a master envelope's span, show beats")
     (is (= [] (automation/lane-targets lane-cue :t1 9.0 11.0)) "no envelope lane there")))
+
+(deftest an-edit-keeps-the-shape-after-its-span-test
+  (doseq [shape [:step -0.9 0.9]
+          [label edit] {"replace" {:edit :replace :span [8.0 16.0] :points [[8.0 0.4] [16.0 0.4]]}
+                        "delete" {:edit :replace :span [8.0 16.0] :points []}
+                        "move" {:edit :move-span :span [8.0 16.0] :by [0.0 0.1] :edges? true}}
+          :let [old [[0.0 1.0 shape] [32.0 0.0]]
+                new (automation/edit-points old edit [0.0 64.0])]
+          beat (concat (range 0.0 8.0 0.5) (range 16.0 32.0 0.25))]
+    (is (< (Math/abs (- (curves/value-at old beat) (curves/value-at new beat))) 0.006) (str label " " shape " at " beat))))

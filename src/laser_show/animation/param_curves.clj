@@ -187,3 +187,39 @@
   "How far, in value (0 to 1), a thinned point may sit off the line
    between the points thin keeps: a recorded fader's, and a drawn curve's."
   0.004)
+
+(def ^:private ^:const bend-samples 64)
+
+(defn- rest-of-bend
+  [p0 p1 ^double beat]
+  (let [x0 (double (nth p0 0))
+        x1 (double (nth p1 0))
+        t0 (/ (- beat x0) (- x1 x0))
+        n (double bend-samples)
+        steps (range 1 bend-samples)
+        ts (into (sorted-set)
+                 (concat (map #(+ t0 (* (- 1.0 t0) (/ (double %) n))) steps)
+                         (map #(Math/pow t0 (- 1.0 (/ (double %) n))) steps)))
+        at (fn [t] (let [b (+ x0 (* (double t) (- x1 x0)))]
+                     (when (< beat b x1) [b (value-at [p0 p1] b)])))]
+    (pop (thin (-> [[beat (value-at [p0 p1] beat)]]
+                   (into (keep at) ts)
+                   (conj [x1 (double (nth p1 1))]))
+               thin-epsilon))))
+
+(defn onward
+  "pts (normal form, at least one point) from beat on, the first at beat:
+   what plays after beat is unchanged, but the rest of a segment bent by a
+   tension becomes straight pieces within thin-epsilon of it."
+  [pts ^double beat]
+  (let [pts (vec pts)
+        k (index-after pts beat)
+        p0 (when (< 0 k (count pts)) (nth pts (dec k)))
+        shape (when p0 (nth p0 2 nil))
+        v (value-at pts beat)]
+    (into (cond
+            (nil? shape) [[beat v]]
+            (or (= :step shape) (== beat (double (nth p0 0)))) [[beat v shape]]
+            :else (rest-of-bend p0 (nth pts k) beat))
+          (subvec pts k))))
+

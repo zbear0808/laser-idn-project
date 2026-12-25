@@ -500,11 +500,17 @@
         at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
         order (lane-order (:tracks cue []))
         anchor (get (set order) (:track (first rows)) (first order))
+        index-of (into {} (map-indexed (fn [i id] [id i])) order)
+        rows' (mapv (fn [r]
+                      (if-let [i (index-of (:track r))]
+                        (assoc r :row (- (long i) (long (index-of anchor))))
+                        r))
+                    rows)
         folders (remove (into #{} (map :track) rows) (keys envelopes))]
     (if (pos? len)
       (-> cue
           (insert-silence at len)
-          (paste clip at anchor)
+          (paste (assoc clip :rows rows') at anchor)
           (envelope-ranges/paste envelopes folders at)
           (envelope-ranges/paste-master master at))
       cue)))
@@ -567,4 +573,4 @@
                        (integer? (:row row))
                        (u/maps-or-nil? (:items row))))
                 (:rows r))
-        (envelope-ranges/valid-copy? (:envelopes r) (:master r)))))
+        (envelope-ranges/valid-copy? (:envelopes r) (:master r) (cue-timing/finite (:length r))))))
