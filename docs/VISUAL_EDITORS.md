@@ -156,7 +156,7 @@ Presses (`start`, and the canvas's `on-press`):
   point does nothing (drag-info's `:last-press-kind`).
 - In draw mode (B) a drag on a lane draws: the pointer's samples, a stroke
   going back over itself overwriting what it crosses, thinned
-  (`laser-show.timeline.replay/thin`) into one `:draw` edit.
+  (`laser-show.animation.param-curves/thin`) into one `:draw` edit.
 
 Lanes (`laser-show.timeline.layout/with-track-automation-rows`): Automation
 Mode (A) shows a lane under its track or folder for each effect parameter
