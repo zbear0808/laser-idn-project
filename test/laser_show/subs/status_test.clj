@@ -32,6 +32,12 @@
     (is (= ["DEGRADED" "Laser L: can't find 10.0.0.5 on the network"]
            (said (-> live (assoc-in [:playback :playing?] true)
                      (assoc-in [:backend :streaming :status :projectors :a] failed)))))
+    (testing "a pulled controller, and a CDJ network that failed"
+      (let [playing (assoc-in live [:playback :playing?] true)]
+        (is (= ["DEGRADED" "MIDI input APC40 is unplugged: it connects when it is back"]
+               (said (assoc-in playing [:backend :input :midi :pulled-devices] #{"APC40"}))))
+        (is (= ["DEGRADED" "CDJ network: No players found"]
+               (said (update-in playing [:backend :djlink] assoc :state :error :error "No players found"))))))
     (is (= ["NO OUTPUT" "Laser L: can't find 10.0.0.5 on the network (+1)"]
            (said (streaming rig-state {:a failed :b failed}))))
     (is (= ["SHOW LOCK" "Edits are refused; playing isn't. Unlock it on Perform"]

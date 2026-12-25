@@ -42,7 +42,7 @@ Deviations:
 5. An add-on refused at start isn't also flashed as a notice. The start's row has no button, because its text can be about the rig, the settings or the last show.
 6. Clicking anywhere in the list closes it, ✕ included.
 
-Not listed, because it is P5's: a pulled MIDI input (`:pulled-devices`) and a lost CDJ network. The app detects both today and still tells of them only by a notice.
+Added by the integrator: a pulled MIDI input (`:pulled-devices`) and a failed CDJ network are live rows, and turn the band amber. The app detected both already; no polling was added.
 
 ## Tests
 
