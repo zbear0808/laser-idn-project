@@ -1,6 +1,7 @@
 (ns laser-show.timeline.region-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]))
@@ -124,7 +125,11 @@
         pts-same (get-in same-track [:tracks 0 :effects 0 :automation :x-scale])
         other-track (region/move cue [{:track t1 :from 2.0 :to 4.0}] 6.0 t2 nil)
         pts-other (get-in other-track [:tracks 0 :effects 0 :automation :x-scale])]
-    (is (= [[0.0 0.1] [8.5 0.6] [9.5 0.9] [10.0 0.2]] pts-same) "same-track move carries points under [2,4) to [8,10)")
+    (is (= [[0.0 0.1] [8.5 0.6] [9.5 0.9]] (filterv (fn [[b _]] (or (<= b 0.0) (<= 8.5 b 9.5))) pts-same))
+        "same-track move carries points under [2,4) to [8,10)")
+    (is (<= (Math/abs (- (second (first pts-same)) 0.1)) 1e-9))
+    (is (<= (Math/abs (- 0.3 (curves/value-at pts-same 1.0))) 1e-9)
+        "value outside both ranges stays unchanged")
     (is (= [[0.0 0.1] [2.5 0.6] [3.5 0.9] [10.0 0.2]] pts-other) "cross-track move leaves track automation in place")))
 
 (deftest insert-silence-delete-time-and-consolidate-test

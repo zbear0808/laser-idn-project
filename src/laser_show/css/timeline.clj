@@ -241,6 +241,9 @@
        {:-fx-alignment "center-left"
         :-fx-font-size 11
         :-fx-padding [3 6 3 6]}
+       ".tl-browser-item-selected"
+       {:-fx-background-color on-bg
+        :-fx-text-fill text-primary}
        ".tl-browser-bank-idle"
        {:-fx-opacity 0.55}
        ".tl-inspector-name"

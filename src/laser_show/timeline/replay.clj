@@ -340,7 +340,7 @@
             grouped (update-vals (group-by #(vector (get-in % [:param :effect]) (get-in % [:param :key])) item-curves) vec)
             with-inline (reduce-kv (fn [acc e {:keys [effect effect-id]}]
                                      (if-let [env (:automation effect)]
-                                       (let [specs (effects/number-specs effect-id)]
+                                       (let [specs (effects/automatable-specs effect-id)]
                                          (reduce-kv (fn [a k pts]
                                                       (if (and (seq pts) (contains? specs k) (empty? (get a [e k])))
                                                         (assoc a [e k] [{:timeline/start 0.0 :points pts}])

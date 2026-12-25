@@ -6,6 +6,7 @@
    timeline cell pastes onto no cell."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
             [laser-show.state.serialization :as ser]
@@ -90,15 +91,43 @@
     {:type :timeline-region :region region :copied-at now}))
 
 (defn automation-clip
-  "The clip an automation lane copy makes: points relative to 0, length in beats."
+  "The clip an automation lane copy makes: points relative to 0, finite length in beats."
   [points length now]
   (when (seq points)
-    {:type :automation-points :points (vec points) :length (double (or length 0.0)) :copied-at now}))
+    (let [l (cue-timing/finite length)]
+      {:type :automation-points
+       :points (vec points)
+       :length (if (and l (>= (double l) 0.0)) (double l) 0.0)
+       :copied-at now})))
 
 (defn ->system-text
   "clip as the OS clipboard's text: one line of EDN."
   [clip]
   (ser/serialize clip))
+
+(defn- valid-region-data?
+  [region]
+  (boolean
+   (and (map? region)
+        (when-let [l (cue-timing/finite (:length region))] (>= (double l) 0.0))
+        (vector? (:rows region))
+        (every? (fn [row]
+                  (and (map? row)
+                       (integer? (:row row))
+                       (u/maps-or-nil? (:items row))))
+                (:rows region)))))
+
+(defn- valid-automation-clip?
+  [{:keys [points length]}]
+  (boolean
+   (and (vector? points)
+        (when-let [l (cue-timing/finite length)] (>= (double l) 0.0))
+        (every? (fn [p]
+                  (and (sequential? p)
+                       (>= (count p) 2)
+                       (cue-timing/finite (nth p 0))
+                       (cue-timing/finite (nth p 1))))
+                points))))
 
 (defn- parts-hold?
   [{:keys [type data region] :as clip}]
@@ -107,8 +136,8 @@
     :effects-cell (and (map? data) (u/maps-or-nil? (:items data)))
     :cue-chain-items (u/maps-or-nil? (:items clip))
     :item-effects (u/maps-or-nil? (:effects clip))
-    :timeline-region (and (map? region) (number? (:length region)) (vector? (:rows region)))
-    :automation-points (vector? (:points clip))
+    :timeline-region (valid-region-data? region)
+    :automation-points (valid-automation-clip? clip)
     true))
 
 (defn <-system-text

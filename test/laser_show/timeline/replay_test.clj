@@ -532,9 +532,9 @@
                          (param-curve :a3 :e7 :hue 0 8 [[0.0 0.5]])
                          (param-curve :a4 :e8 :uniform? 0 8 [[0.0 1.0]])
                          (param-curve :a5 :gone :hue 0 8 [[0.0 1.0]])])]
-    (is (= #{[:e8 :x-scale] [:e7 :hue]} (set (keys (replay/param-index cue (model/playing-items cue {})))))
-        "a folder's effect, in an effect group and off, and a track's; not a clip's, a flag or a gone effect")
-    (is (close? {:e8 {:x-scale 0.7} :e7 {:hue 0.5}} (params-at cue 4)))))
+    (is (= #{[:e8 :x-scale] [:e7 :hue] [:e8 :uniform?]} (set (keys (replay/param-index cue (model/playing-items cue {})))))
+        "a folder's effect (including boolean flag), in an effect group and off, and a track's; not a clip's or a gone effect")
+    (is (close? {:e8 {:x-scale 0.7 :uniform? 1.0} :e7 {:hue 0.5}} (params-at cue 4)))))
 
 (deftest index-stays-nil-for-a-param-only-show-test
   (let [cue (param-show [(param-curve :a3 :e7 :hue 0 32 [[0.0 0.0] [32.0 1.0]])])

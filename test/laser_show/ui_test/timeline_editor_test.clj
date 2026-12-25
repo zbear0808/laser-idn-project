@@ -116,7 +116,8 @@
               claims? (fn [id] (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) id)))]
           (is (every? claims? [:left :right :delete :back_space :space :escape :enter])
               "Enter comps a lane's range")
-          (is (not-any? claims? [:up :down :a :d]) "only horizontal nudges; Select All and Duplicate are chords"))
+          (is (not-any? claims? [:up :down]) "only horizontal nudges")
+          (is (every? claims? [:a :d]) "Automation Mode and Duplicate chord"))
         (ui/press! robot javafx.scene.input.KeyCode/DELETE)
         (ui/wait-for! #(= count-before (count (get-in (state/get-raw-state) items-path))))
         (is (not-any? #(= added-id (:id %)) (get-in (state/get-raw-state) items-path)))
@@ -767,6 +768,7 @@
     (ui/wait-for! #(pos? (canvas-width)))
     (let [clip-id (add-clip-at-zero!)]
       (ui/wait-for! #(ui/visible? "#timeline-device-hint"))
+      (ui/click! robot "#timeline-browser-cat-effects")
       (ui/wait-for! #(some? (ui/bank-button "Scale")))
       (let [scale (ui/bank-button "Scale")
             scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node scale))
@@ -1135,8 +1137,8 @@
       (is (= 1.0 (clip-start id)) "the current grid is the snap value, 1/16, though the magnet is off")
       (is (= "Quantize Clip" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack])))))
       (let [canvas (ui/query "#timeline-canvas")]
-        (is (not (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) :u)))
-            "U is a chord: the canvas claims no :u")))))
+        (is (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) :u))
+            "bare U folds/unfolds the selected track")))))
 
 (deftest ^:os-specific shortcut-shift-u-opens-quantize-settings-test
   (let [robot (ui/robot)]
@@ -1341,7 +1343,7 @@
     (ui/sync-fx!)
     (open-timeline!)
     (open-browser! robot)
-    (ui/click! robot "#ilda-tab")
+    (ui/click! robot "#timeline-browser-cat-ilda")
     (ui/click! robot "#ilda-import")
     (testing "the file is a clip on the insert track, one play of it long"
       (is (ui/wait-for! #(some? (ilda-clip))))
@@ -1367,7 +1369,7 @@
   (let [robot (ui/robot)]
     (open-timeline!)
     (open-browser! robot)
-    (ui/click! robot "#text-tab")
+    (ui/click! robot "#timeline-browser-cat-text")
     (click-bank-button! robot "Text")
     (testing "the Text tab adds a Text clip, and the inspector shows its text"
       (is (ui/wait-for! #(some? (text-clip))))

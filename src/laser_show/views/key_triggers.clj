@@ -41,17 +41,15 @@
         mods (modifiers e)
         window-claimed? (contains? window-keys id)
         editor-claimed? (and (not window-claimed?) (keys/claims? (.getFocusOwner scene) id))
-        claimed? (or window-claimed? editor-claimed?)
         recording? (some? (get-in s [:recording :session]))
+        claimed? (or window-claimed? (and editor-claimed? (not recording?)))
         attempt (get-in s [:ui :input-learn :active])
         learning (when (and attempt (not= :settings (:owner attempt))) (:capture attempt))
         {:keys [consume? emit cancel-learn?]}
         (keyboard/decide {:key-id id :phase phase :enabled? enabled? :modifiers mods
-                          :text-target? typing? :claimed? claimed? :editor-claimed? editor-claimed?
-                          :recording? recording? :held? (some? owner) :learning learning
+                          :text-target? typing? :claimed? claimed? :held? (some? owner) :learning learning
                           :bound? (and enabled? (= :pressed phase) (nil? owner) (nil? learning)
-                                       (not typing?) (or (not claimed?) (and recording? editor-claimed?))
-                                       (bindings/bound? s event))})]
+                                       (not typing?) (not claimed?) (bindings/bound? s event))})]
     (when consume? (.consume e))
     (when cancel-learn?
       (events/dispatch! (merge {:event/type :input/cancel-learn} (select-keys attempt [:learn-id :document-id]))))

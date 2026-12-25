@@ -225,6 +225,47 @@
             (conj row)
             (into (map #(update % :y + shift)) (subvec rows (inc i))))))))
 
+(defn- track-automation-lane-rows
+  [cue r y off shown-lanes]
+  (let [{:keys [row-gap automation-h]} metrics
+        tid (:id r)
+        track (:track r)
+        auto-pairs (for [fx (:effects track)
+                         k (keys (:automation fx))]
+                     [(:id fx) k])
+        pairs (distinct (concat auto-pairs (get shown-lanes tid)))]
+    (loop [[[eid k] & ps] pairs
+           ly y
+           acc []]
+      (if-not eid
+        acc
+        (if-let [{fx :effect :keys [spec]} (automation/track-envelope-of cue tid eid k)]
+          (let [off? (contains? off [eid k])
+                fx-name (:name (effects/get-effect (:effect-id fx)))
+                lr {:id (automation/track-envelope-lane tid eid k)
+                    :kind :envelope
+                    :track-envelope? true
+                    :track-id tid
+                    :effect-id eid
+                    :key k
+                    :lit [0.0 1.0e9]
+                    :index (:index r)
+                    :depth (:depth r)
+                    :color (:color r)
+                    :y ly
+                    :h automation-h
+                    :clips []
+                    :summary-clips []
+                    :off? off?
+                    :label (off-label (automation/lane-label :track fx-name (:label spec)) off?)
+                    :points (get-in fx [:automation k] [])
+                    :origin 0.0
+                    :window [0.0 Double/POSITIVE_INFINITY]
+                    :spec spec
+                    :static (curves/unscaled (automation/static-value fx k spec) spec)}]
+            (recur ps (+ ly automation-h row-gap) (conj acc lr)))
+          (recur ps ly acc))))))
+
 (defn with-track-automation-rows
   "rows with inline track-effect automation lanes inserted beneath each
    track when :automation-mode? is on (unless folded). Shows every lane
@@ -232,7 +273,7 @@
   [rows cue {:keys [automation-mode? shown-lanes folded-lanes]}]
   (if-not automation-mode?
     rows
-    (let [{:keys [row-gap automation-h]} metrics
+    (let [{:keys [row-gap]} metrics
           off (automation/tracks-off-keys (:tracks cue []))]
       (loop [[r & more] rows
              y 0
@@ -243,46 +284,8 @@
                 out (conj out r')
                 y (+ y (:h r') row-gap)
                 tid (:id r)
-                track (when (and (= :track (:kind r)) (not (:curve r)) (not (contains? folded-lanes tid)))
-                        (:track r))
-                auto-pairs (when track
-                             (for [fx (:effects track)
-                                   k (keys (:automation fx))]
-                               [(:id fx) k]))
-                extra-pairs (when track (get shown-lanes tid))
-                pairs (distinct (concat auto-pairs extra-pairs))
-                lane-rows (when (seq pairs)
-                            (loop [[[eid k] & ps] pairs
-                                   ly y
-                                   acc []]
-                              (if-not eid
-                                acc
-                                (if-let [{fx :effect :keys [spec]} (automation/track-envelope-of cue tid eid k)]
-                                  (let [off? (contains? off [eid k])
-                                        fx-name (:name (effects/get-effect (:effect-id fx)))
-                                        lr {:id (automation/track-envelope-lane tid eid k)
-                                            :kind :envelope
-                                            :track-envelope? true
-                                            :track-id tid
-                                            :effect-id eid
-                                            :key k
-                                            :lit [0.0 1.0e9]
-                                            :index (:index r)
-                                            :depth (:depth r)
-                                            :color (:color r)
-                                            :y ly
-                                            :h automation-h
-                                            :clips []
-                                            :summary-clips []
-                                            :off? off?
-                                            :label (off-label (automation/lane-label :track fx-name (:label spec)) off?)
-                                            :points (get-in fx [:automation k] [])
-                                            :origin 0.0
-                                            :window [0.0 Double/POSITIVE_INFINITY]
-                                            :spec spec
-                                            :static (curves/unscaled (automation/static-value fx k spec) spec)}]
-                                    (recur ps (+ ly automation-h row-gap) (conj acc lr)))
-                                  (recur ps ly acc)))))
+                expand? (and (= :track (:kind r)) (not (:curve r)) (not (contains? folded-lanes tid)))
+                lane-rows (when expand? (track-automation-lane-rows cue r y off shown-lanes))
                 y (if (seq lane-rows)
                     (+ (:y (peek lane-rows)) (:h (peek lane-rows)) row-gap)
                     y)]
@@ -391,31 +394,34 @@
 
 (declare ruler-ticks)
 
+(def ^:private ^:const beat-eps 1e-9)
+
 (defn grid-ticks
   "Vertical grid lines matching snap-opts {:value :adaptive?} when fixed
    grid is active, or falling back to zoom-based ruler-ticks when adaptive."
-  [view {:keys [value adaptive?] :as snap-opts} ruler-opts]
-  (if (and (not adaptive?) (number? value) (pos? (double value)))
-    (let [step (double value)
-          zoom (double (:zoom view))
-          step (loop [s step]
-                 (if (or (>= (* s zoom) 8.0) (>= s 16.0))
-                   s
-                   (recur (* s 2.0))))
-          [b0 b1] (visible-beat-range view)
-          first-i (long (Math/floor (/ b0 step)))
-          last-i (long (Math/ceil (/ b1 step)))]
-      (into []
-            (keep (fn [i]
-                    (let [beat (* i step)
-                          bar? (< (Math/abs (- beat (* (Math/rint (/ beat 4.0)) 4.0))) 1e-9)
-                          whole? (< (Math/abs (- beat (Math/rint beat))) 1e-9)]
-                      (when (>= beat 0.0)
-                        {:beat beat
-                         :x (beat->x view beat)
-                         :kind (cond bar? :bar whole? :beat :else :sub)}))))
-            (range first-i (inc last-i))))
-    (ruler-ticks view ruler-opts)))
+  [view {:keys [value adaptive?]} ruler-opts]
+  (let [step-val (when-not adaptive? (cue-timing/finite value))]
+    (if (and step-val (pos? (double step-val)))
+      (let [step (double step-val)
+            zoom (double (:zoom view))
+            step (loop [s step]
+                   (if (or (>= (* s zoom) 8.0) (>= s 16.0))
+                     s
+                     (recur (* s 2.0))))
+            [b0 b1] (visible-beat-range view)
+            first-i (long (Math/floor (/ b0 step)))
+            last-i (long (Math/ceil (/ b1 step)))]
+        (into []
+              (keep (fn [i]
+                      (let [beat (* i step)
+                            bar? (< (Math/abs (- beat (* (Math/rint (/ beat 4.0)) 4.0))) beat-eps)
+                            whole? (< (Math/abs (- beat (Math/rint beat))) beat-eps)]
+                        (when (>= beat 0.0)
+                          {:beat beat
+                           :x (beat->x view beat)
+                           :kind (cond bar? :bar whole? :beat :else :sub)}))))
+              (range first-i (inc last-i))))
+      (ruler-ticks view ruler-opts))))
 
 (def detail-height-bounds
   "[min max] height of the editor's bottom detail panel, px."
@@ -597,10 +603,13 @@
 
 (defn shown-lanes
   "The lane ids (lane-id) of the automation lanes the editor shows for show
-   cue with envelope edit edit open (the editor's :automation-edit): its
-   rows', so a lane in a collapsed folder or a hidden take lane isn't one."
-  [cue edit]
-  (lanes-of (with-envelope-row (rows (:tracks cue) (:items cue)) cue edit)))
+   cue with envelope edit edit open (and optional timeline-ui for inline track
+   automation lanes): its rows', so a lane in a collapsed folder or a hidden
+   take lane isn't one."
+  ([cue edit] (shown-lanes cue edit nil))
+  ([cue edit timeline-ui]
+   (lanes-of (cond-> (with-envelope-row (rows (:tracks cue) (:items cue)) cue edit)
+               (:automation-mode? timeline-ui) (with-track-automation-rows cue timeline-ui)))))
 
 (defn selection-band
   "[x0 x1], the canvas xs of time selection sel on row, on an envelope row
