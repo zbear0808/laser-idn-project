@@ -314,7 +314,8 @@
    :vibe/toggle-fx "Edit Vibe Effects"
    :vibe/set-option "Change Vibe Option"
    :vibe/set-length "Change Vibe Option"
-   :vibe/make-from-rows "Make Vibes From Rows"
+   :vibe/make-from-groups "Make Vibes From Groups"
+   :vibe/make-editable "Make Vibe Editable"
    :vibe/add-reaction "Add Tap Reaction"
    :effects/new-reaction "Add Tap Reaction"})
 

@@ -182,12 +182,12 @@
     {:state state}))
 
 (defn- handle-grid-set-cue-group
-  [{:keys [col row group state] :as event}]
+  [{:keys [col row group state]}]
   (let [k (grid/key-at state :cues [col row])]
     {:state (cond
               (nil? k) state
               (nil? group) (update-in state (grid/path k) dissoc :group)
-              (groups/chosen-group event) (assoc-in state (grid/path k :group) group)
+              (some #{group} groups/groups) (assoc-in state (grid/path k :group) group)
               :else state)}))
 
 (defn- handle-grid-set-column-target

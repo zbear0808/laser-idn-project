@@ -610,6 +610,32 @@
 
 (defn- select [state id t] (:state (engine/select state {:vibe id :time t})))
 
+(deftest group-vibe-picks-a-new-cue-test
+  (let [ring {:items [{:type :preset :preset-id :circle :params {:red 1.0 :green 0.0 :blue 0.0}}]}
+        cell (fn [& effects] {:active? false :items (vec effects)})
+        s0 (-> (domains/build-initial-state)
+               (tg/set-cues {[0 0] ring})
+               (tg/set-fxs {[0 3] (cell {:effect-id :hue-shift :params {:degrees 90.0}})
+                            [1 3] (cell {:effect-id :oklab-hue-shift :params {:degrees 90.0}})})
+               (assoc-in [:config :vibes :order] [:vibe-1])
+               (assoc-in [:config :vibes :library :vibe-1] (library/new-group-vibe :vibe-1 1 :rings))
+               (tap :hit 1000))
+        hits (fn [s ts] (set (map #(rt % :voices :hit :cell) (rest (reductions (fn [s t] (tap s :hit t)) s ts)))))]
+    (is (= #{(tg/ck 0 0)} (hits s0 [2000 3000])))
+    (is (= [(tg/fk 0 3)] (rt s0 :fx-on)) "the first effect that suits a ring in colour")
+    (testing "a ring added to the grid plays by the next presses, the vibe unedited"
+      (is (= #{(tg/ck 0 0) (tg/ck 4 2)} (hits (tg/with-cue s0 [4 2] ring) [2000 3000]))))
+    (testing "filed under another group, it plays no more"
+      (is (= #{(tg/ck 0 0)} (hits (tg/with-cue s0 [4 2] (assoc ring :group :lines)) [2000 3000]))))
+    (testing "the effect it would pick changed since: what it switched on goes off with it"
+      (let [s (tg/assoc-fx-in s0 [0 3] [:items] [{:effect-id :blackout}])]
+        (is (= [(tg/fk 1 3)] (:fx (library/current-vibe s))))
+        (is (not (fx-on? (edited s 2000 library/remove-vibe :vibe-1) (tg/fk 0 3))))))
+    (testing "made editable while it plays: nothing it plays changes"
+      (is (= (:vibe-runtime s0) (:vibe-runtime (edited s0 2000 library/make-editable s0 :vibe-1)))))
+    (testing "deleted while it plays: its effects go off"
+      (is (not (fx-on? (edited s0 2000 library/remove-vibe :vibe-1) (tg/fk 0 3)))))))
+
 (deftest removing-the-current-vibe-leaves-its-look-test
   (let [s0 (-> (starter)
                (with-vibe :vibe-1 {:fx [(tg/fk 0 3)] :bed (tg/ck 0 1)})

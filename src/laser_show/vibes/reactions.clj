@@ -11,7 +11,8 @@
             [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
-            [laser-show.state.grid :as grid]))
+            [laser-show.state.grid :as grid]
+            [laser-show.vibes.groups :as groups]))
 
 (defn- envelope [source lo hi & {:as opts}]
   (merge {:type :envelope :active? true :source source :min lo :max hi
@@ -84,11 +85,11 @@
 (defn add-to-vibe
   "state with reaction kind made for the vibe in the first empty effect cell,
    off, last in its FX set (or flash FX); unchanged without the vibe, kind or
-   free cell."
+   free cell, and for a group vibe, whose FX are picked."
   [state vibe-id kind]
   (let [vibe (get-in state [:config :vibes :library vibe-id])
         cell (first-empty-effect-cell state)
-        made (when vibe (reaction-cell kind (:name vibe)))]
+        made (when (and vibe (not (groups/chosen-group vibe))) (reaction-cell kind (:name vibe)))]
     (if (and made cell)
       (let [[state k] (grid/put state :effects cell (update made :items #(mapv chains/ensure-item-fields %)))]
         (update-in state [:config :vibes :library vibe-id]
@@ -158,7 +159,7 @@
   "{role [{:grid :cell :name}]} of the cells reacting to each role while
    vibe-id plays (with :own? only its own); {} for no such vibe."
   [state vibe-id & {:keys [own?]}]
-  (if-let [vibe (get-in state [:config :vibes :library vibe-id])]
+  (if-let [vibe (groups/fill state (get-in state [:config :vibes :library vibe-id]))]
     (let [on-grid (when-not own?
                     (filter #(:active? (grid/chain state %)) (grid/reading-order state :effects)))
           cells (distinct (concat (for [cell (concat (:fx vibe) (get-in vibe [:flash :fx]) on-grid)] [:effects cell])

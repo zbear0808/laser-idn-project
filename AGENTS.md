@@ -28,7 +28,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `animation/` | Frames, effects, modulators, presets, show time, the safety zone (`safety.clj`). No I/O (registries and caches only) |
 | `routing/` | The rig as data, zones, zone groups, target steps and Reroute, the step grid; composes what each laser draws. No I/O |
 | `timeline/` | The timeline document, playback, the Shows library, timecode. Pure |
-| `vibes/` | Vibe mode: the vibes (`library.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
+| `vibes/` | Vibe mode: the vibes (`library.clj`), cue groups and what a group vibe plays (`groups.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
 | `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data), `offline_render.clj` (a cue played away from the clock: the .ild export and the contact sheet) |
 | `backend/` | `output_runtime.clj` (owns every engine), `streaming_engine.clj` (a thread per projector, sending through its output driver), `multi_engine.clj` (each projector's frame, ending in the safety stage) |
 | `output/` | Output drivers: the registry (`driver.clj`), the add-on API (`api.clj`) and loader (`addons.clj`), LSPS, discovery |

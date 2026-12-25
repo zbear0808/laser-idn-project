@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.vibes-test
-  "The Vibes tab: the vibes, the editor and picker, Make from rows, the cards'
+  "The Vibes tab: the vibes, the editor and picker, One vibe per group, the cards'
    menus, deleting the playing vibe and undoing it, and the tap menus
    (the other tabs' look is vibes-desc-test's). The picker's cells take the robot's
    clicks."
@@ -153,25 +153,50 @@
       (ui/wait-for! #(= [] (vibes :library :vibe-1 :fx)))
       (ui/wait-for! #(not (fx-on? [0 0]))))))
 
-(deftest make-from-rows-button-test
-  (let [robot (ui/robot)]
+(deftest make-from-groups-test
+  (let [robot (ui/robot)
+        disabled? (fn [selector] (let [node (ui/first-node selector)] (ui/on-fx-thread #(.isDisabled node))))]
     (fixtures/open-vibes! robot)
-    (is (= ["One vibe per grid row"] (ui/menu-texts "#vibe-add")) "New vibe's arrow: its one item")
+    (is (= ["One vibe per group"] (ui/menu-texts "#vibe-add")) "New vibe's arrow: its one item")
     (is (empty? (ui/query-all "#vibe-duplicate")) "no list buttons but New vibe")
-    (ui/fire-menu-item! "#vibe-add" {:id "vibe-make-from-rows"})
+    (is (not (ui/visible? "#vibe-auto-row")) "a hand-made vibe is editable")
+    (ui/fire-menu-item! "#vibe-add" {:id "vibe-make-from-groups"})
     (ui/wait-for! #(= [:vibe-1 :vibe-2 :vibe-3] (vibes :order)))
-    (is (= ["Row A" (mapv #(tg/ck % 0) (range 8))]
-           ((juxt :name (comp :cells :hit)) (vibes :library :vibe-3))))
-    (is (= "Make Vibes From Rows" (undo-label)))
+    (is (= ["Blank" :blank nil] ((juxt :name :group (comp :cells :hit)) (vibes :library :vibe-3))) "the starter's cues are all white and still")
+    (is (= "Make Vibes From Groups" (undo-label)))
     (ui/wait-for! #(ui/has-style-class? "#vibe-card-vibe-3" "selected"))
-    (ui/assert-text! "#vibe-name-field" "Row A")
-    (testing "again: the row is a pool already, so nothing changes"
+    (ui/assert-text! "#vibe-name-field" "Blank")
+    (ui/assert-text! "#vibe-card-vibe-3" "Blank  · auto")
+    (ui/assert-text! "#vibe-auto" "Auto · Blank")
+    (testing "its picks show, and take no clicks"
+      (ui/wait-for! #(= "HIT 8" (first (ui/texts "#vibe-slots .tab-btn"))))
+      (ui/assert-count! ".vibe-pick-in" 8)
+      (is (disabled? "#pick-cell-0-0"))
+      (is (disabled? "#vibe-tap-menu-hit"))
+      (is (not (disabled? "#vibe-length")) "how long a cue plays is its own")
+      (ui/click! robot "#vibe-tab-flash")
+      (ui/wait-for! #(some? (ui/first-node "#vibe-solo")))
+      (is (disabled? "#vibe-solo"))
+      (ui/click! robot "#vibe-tab-hit"))
+    (testing "again: every group has its vibe, so nothing changes"
       (let [steps (count (undo-stack))
             before (vibes)]
-        (ui/fire-menu-item! "#vibe-add" {:id "vibe-make-from-rows"})
+        (ui/fire-menu-item! "#vibe-add" {:id "vibe-make-from-groups"})
         (is (events/flush!))
         (is (= before (vibes)))
-        (is (= steps (count (undo-stack))))))))
+        (is (= steps (count (undo-stack))))))
+    (testing "a cue filed elsewhere leaves it at once"
+      (events/dispatch! {:event/type :grid/set-cue-group :col 0 :row 0 :group :rings})
+      (ui/wait-for! #(= "HIT 7" (first (ui/texts "#vibe-slots .tab-btn")))))
+    (testing "Make Editable: an ordinary vibe with today's picks"
+      (ui/click! robot "#vibe-make-editable")
+      (ui/wait-for! #(= [nil 7] ((juxt :group (comp count :cells :hit)) (vibes :library :vibe-3))))
+      (is (= "Make Vibe Editable" (undo-label)))
+      (ui/wait-for! #(not (ui/visible? "#vibe-auto-row")))
+      (ui/assert-text! "#vibe-card-vibe-3" "Blank")
+      (ui/wait-for! #(not (disabled? "#pick-cell-0-0")))
+      (ui/click! robot "#pick-cell-0-0")
+      (ui/wait-for! #(= 8 (count (vibes :library :vibe-3 :hit :cells)))))))
 
 (deftest deleting-the-current-vibe-keeps-perform-working-test
   (let [robot (ui/robot)]

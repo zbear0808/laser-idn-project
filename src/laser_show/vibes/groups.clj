@@ -1,8 +1,8 @@
 (ns laser-show.vibes.groups
   "Cue groups: a cue's group is worked out from what it draws (round or
    angular or lines, white or coloured, still or moving), unless the cue
-   says one (:group); an effect cell's kinds from the effects in it; and
-   which kinds suit which cues. Pure."
+   says one (:group); an effect cell's kinds from the effects in it; which
+   kinds suit which cues; and a group vibe's picks (fill). Pure."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -207,3 +207,85 @@
   [kind traits]
   (let [found (into #{} (keep (get misfits kind {})) traits)]
     (or (found :spoils) (found :no-op) :good)))
+
+(defn- placed-cues [state]
+  (for [[k cue] (cues-in-order state)
+        :let [leaves (drawn (:items cue) [])
+              traits (leaf-traits leaves)]]
+    {:key k
+     :group (or (chosen-group cue) (traits-group traits))
+     :shape-group (shape-group traits)
+     :traits traits
+     :reach (reach leaves)}))
+
+(defn- period-beats
+  [{:keys [params keyframe-modulator] :as effect}]
+  (let [clocks (if (keyframed? effect)
+                 (when (= :time (:driver keyframe-modulator)) [keyframe-modulator])
+                 (filter reg/modulated? (vals params)))]
+    (->> clocks
+         (keep (fn [{:keys [period time-unit]}]
+                 (when-let [period (cue-timing/positive period)]
+                   (if (= :seconds time-unit) (* period (/ cue-timing/default-bpm 60.0)) period))))
+         sort
+         first)))
+
+(defn- placed-fx [state]
+  (for [k (grid/reading-order state :effects)
+        :let [chain (grid/chain state k)
+              kinds (fx-kinds chain)]
+        :when (seq kinds)]
+    {:key k
+     :kinds kinds
+     :period (when (= #{:intensity} kinds)
+               (first (sort (keep period-beats (chains/flatten-chain (:items chain))))))}))
+
+(defn- worst-fit [{:keys [kinds]} {:keys [traits]}]
+  (let [fits (into #{} (map #(fit % traits)) kinds)]
+    (or (fits :spoils) (fits :no-op) :good)))
+
+(defn- suits?
+  [cell hits others]
+  (and (not-any? #(= :spoils (worst-fit cell %)) (concat hits others))
+       (< (count hits) (* 2 (count (filter #(= :good (worst-fit cell %)) hits))))))
+
+(defn- colours? [{:keys [kinds]}]
+  (boolean (some #{:solid :chase :hue} kinds)))
+
+(defn- moves-it? [{:keys [kinds]}]
+  (boolean (some #{:move :turn :zoom} kinds)))
+
+(defn- colour-and-motion
+  [suiting]
+  (let [colour (first (filter colours? suiting))
+        motion (when-not (and colour (moves-it? colour))
+                 (first (filter #(and (moves-it? %) (not (colours? %))) suiting)))]
+    (into [] (keep :key) [colour motion])))
+
+(defn- first-least [k xs]
+  (when (seq xs)
+    (reduce #(if (< (k %2) (k %1)) %2 %1) xs)))
+
+(defn fill
+  "A vibe that names a group with its picks from state's grids, the group now its :from-group: HIT
+   its cues, ACCENT Blank's of its shape, FLASH the largest full one of those and the fastest intensity
+   cell, FX the first colour and first motion cell that suit them. Any other vibe as it is."
+  [state vibe]
+  (if-let [group (chosen-group vibe)]
+    (let [cues (placed-cues state)
+          hits (filterv #(= group (:group %)) cues)
+          accents (if (= :blank group)
+                    []
+                    (filterv #(and (= :blank (:group %)) (= group (:shape-group %))) cues))
+          flash (first-least (comp - :reach) (filter #(contains? (:traits %) :full) accents))
+          fx (placed-fx state)
+          strobe (first-least :period (filter :period fx))]
+      (-> vibe
+          (dissoc :group)
+          (assoc-in [:hit :cells] (mapv :key hits))
+          (assoc-in [:accent :cells] (mapv :key accents))
+          (assoc :from-group group
+                 :flash {:cue (:key flash) :fx (into [] (keep :key) [strobe]) :solo? (some? flash)}
+                 :bed nil
+                 :fx (colour-and-motion (filter #(suits? % hits accents) fx)))))
+    vibe))
