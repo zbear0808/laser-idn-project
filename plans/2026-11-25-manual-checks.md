@@ -117,6 +117,7 @@ Bars don't need to line up, only beats (bar sync is parked, below).
 4. **Failure modes (k6):** rekordbox open on the same Mac gives Settings' sentence, not a stack trace; Wi-Fi only finds no players; two interfaces warn. The packaged app (`clj -T:build`) asks for macOS Local Network permission.
 5. **OneLibrary-only players** (CDJ-3000X, XDJ-AZ, Opus Quad), if at hand: the deck table says "track not identified" and nothing drives.
 6. **Instant double:** with two CDJs, load a track that's already on the other deck (an instant double) and check the new deck shows its title in Settings (metadata vs status ordering; real-peers lane A).
+7. **Deck BPM:** Settings → CDJ network's **BPM** reads what the player's own display does (to 0.1), on a CDJ-3000 and an older player: at 0 %, at ±8 % on the fader, synced to a master at another tempo, and paused. It follows a moving fader within about half a second and the window stays smooth. A track rekordbox hasn't analysed, an empty deck, and the fader at −100 % in Wide read "—". If not: `playing-bpm` in `djlink/decks.clj`, `status->map` in `input/djlink.clj` (Pitch1 of the status packet).
 
 ## H12 · A USB DAC through an add-on (P2)
 
