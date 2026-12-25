@@ -145,10 +145,10 @@
   (open-toolbar-editor-at! 960)
   (assert-bar-fits! 960)
   (assert-overflow-holds-the-tucked!)
-  (toolbar-size! 640)
-  (assert-bar-fits! 640)
+  (toolbar-size! 580)
+  (assert-bar-fits! 580)
   (assert-overflow-holds-the-tucked!)
-  (testing "at 640 px the loop toggle and the snap dropdown are tucked"
+  (testing "at 580 px the loop toggle and the snap dropdown are tucked"
     (is (contains? (tucked-units) "timeline-toolbar-loop"))
     (is (contains? (tucked-units) "timeline-toolbar-snap")))
   (let [robot (ui/robot)]
