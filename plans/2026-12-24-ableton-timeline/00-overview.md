@@ -1,8 +1,8 @@
 # Timeline editor works like Ableton Live's Arrangement (AT)
 
-**Status:** Proposed (2026-12-24)   **Last verified against:** 3feab8305
-**Depends on:** 2026-12-22-improvement-review (wave 5 splits `timeline_editor.clj`, `header.clj`, `toolbar.clj`)
-**Supersedes:** none yet
+**Status:** Approved (2026-12-25, all ★: Q-C1 a, Q-C2 a, Q-K1 a, Q-K2 a, Q-A1 a, Q-A2 a, Q-A3 a, Q-A4 a, Q-S1 a)   **Last verified against:** b2295552a
+**Depends on:** 2026-12-22-improvement-review (landed b311b7832)
+**Supersedes:** 2026-12-04-param-automation (P1–P4 on master; P5–P8 absorbed into P4–P7)
 **Related findings:** UX review 03 TS-8 (no solo), TS-9 (editing basics), TS-10 (looping)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names: `M` = `timeline/model.clj`, `H` = `events/handlers/timeline.clj`, `E` = `views/components/visual_editors/timeline_editor.clj`, `T/` = `views/components/visual_editors/timeline/`.
@@ -11,9 +11,9 @@ Supporting files, all in this folder: `audit-01-editor.md` (the editor today, ev
 
 ## Start here
 
-Nothing is built. The owner answers §9, then **next is P1**, on branch `ableton-timeline/p1`. First let three unmerged branches land, because they move the code P1 edits: improvement-review wave 5, rare-failure-review (`events/handlers/timeline.clj`) and friendly-abstracts (`inspector.clj`). Re-check the line numbers then.
+All three blocking branches (`improvement-review/wave5`, `rare-failure-review/review`, `friendly-abstracts`) are landed on `origin/master` (`b2295552a`). Building on `ableton-timeline/build`.
 
-On approval this plan takes over P5–P8 of `plans/2026-12-04-param-automation/` (its P1–P4 are on master): mark that plan Superseded and name it in the header here. Its §7.16–7.23 stay the behaviour spec for P5 and P7.
+This plan takes over P5–P8 of `plans/2026-12-04-param-automation/` (its P1–P4 are on master). Its §7.16–7.23 stay the behaviour spec for P5 and P7.
 
 **The goal (the owner, 2026-12-24):** the timeline editor matches Ableton's editor closely: the same shortcuts (split and the rest), a browser sidebar to view content, and automation that works the same way.
 
