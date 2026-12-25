@@ -4,9 +4,9 @@
 ;; and an empty lane; a track's :record; lane items, :timeline/offset (one
 ;; negative) and :take/source; voice clips with every :recorded key; press
 ;; items, one :continued?, and vibe changes, one with :pulse? false; an FX
-;; item, an automation item and a recorded BLACKOUT; and parameter
-;; automation (C-4): a clip effect's envelope, one of its keys overridden
-;; by hand (C-4.3), a track effect, its curve track and its :param curve.
+;; item and a recorded BLACKOUT; the Master's fader automation; and
+;; parameter automation (C-4): a clip effect's envelope, one of its keys
+;; overridden by hand (C-4.3), and a track effect's.
 ;; laser-show.state.persistent-test/recorded-show-round-trips-test saves
 ;; and opens it; PR-R and PR-P reuse it. {show-id show}, as [:chains :shows]
 ;; holds it.
@@ -36,9 +36,7 @@
                      :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :ended :punch-out}}]}
            {:id #uuid "00000000-0000-4000-8000-0000000000a4" :type :track :name "Faders" :color "#D9B84A"
             :collapsed? false
-            :record {:input #{:fader-1}}
-            :takes [{:id #uuid "00000000-0000-4000-8000-0000000000c7" :name "Take 1" :spans [[0.0 16.0]]
-                     :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :ended :paused}}]}
+            :record {:input #{:fader-1}}}
            {:id #uuid "00000000-0000-4000-8000-0000000000a5" :type :track :name "Shapes" :color "#D9577A"
             :collapsed? false
             :effects [{:id #uuid "00000000-0000-4000-8000-000000000817" :effect-id :set-hue :enabled? true
@@ -144,7 +142,6 @@
            :take-id #uuid "00000000-0000-4000-8000-0000000000c6"
            :timeline/start 4.0 :timeline/duration 28.0
            :recorded {:vibe :vibe-1 :by :set :session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
-          ;; The Faders' Take 1 (fader automation lives on :master :automation)
           ;; Shapes: a clip whose Scale has an X scale envelope and a Y
           ;; scale one overridden by hand (its 1.0 plays)
           {:id #uuid "00000000-0000-4000-8000-000000000801" :type :preset :preset-id :circle :enabled? true
