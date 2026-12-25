@@ -13,6 +13,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.idn.host :as idn-host]
             [laser-show.idn.stream :as stream]
             [laser-show.animation.chains :as chains]
@@ -179,6 +180,8 @@
           moved (remove #(keeps-host? % (get-in state [:projectors %])) (keys moves))
           new-state (-> (found state)
                         (scan-over)
+                        (h/resolve-problem [:scan :failed])
+                        (h/resolve-problem [:scan :warnings])
                         (assoc-in [:projector-ui :discovered-devices] (vec devices))
                         (assoc-in [:rig-ui :scanned?] true)
                         (assoc-in [:rig-ui :last-scan] {:at-ms (timing/current-time-ms event) :failed? false
@@ -186,7 +189,10 @@
                                                         :new (count new-projectors) :moved (count moved)
                                                         :timeout-ms timeout-ms :networks (vec networks) :os os}))]
       (cond-> (cond
-                (seq warnings) (notice/show-notice new-state (str/join " " (conj (vec notices) (str/join "; " warnings))) :warning)
+                (seq warnings) (let [text (str/join "; " warnings)]
+                                 (notice/show-notice (h/keep-problem new-state (problems/scan-warnings text) (timing/current-time-ms event))
+                                                     (str/join " " (conj (vec notices) text))
+                                                     :warning))
                 (seq notices) (notice/show-notice new-state (str/join " " notices) :info)
                 :else {:state new-state})
         (or (seq new-projectors) (seq moves) (seq upgrades))
@@ -198,10 +204,10 @@
     (do (log/info "Ignoring the failure of a scan that is over or was replaced:" error)
         {})
     (do (log/warn "Network scan failed:" error)
-        (notice/show-notice (assoc-in (scan-over state) [:rig-ui :last-scan]
-                                 {:at-ms (timing/current-time-ms event) :failed? true :error error :os os})
-                       (str "Could not scan the network" (when-not (str/blank? error) (str ": " error)))
-                       :error))))
+        (h/report-problem (assoc-in (scan-over state) [:rig-ui :last-scan]
+                                    {:at-ms (timing/current-time-ms event) :failed? true :error error :os os})
+                          (problems/scan-failed (str "Could not scan the network" (when-not (str/blank? error) (str ": " error))))
+                          (timing/current-time-ms event)))))
 
 (defn- in-rig-order
   [state pred]

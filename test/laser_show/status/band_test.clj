@@ -1,8 +1,7 @@
 (ns laser-show.status.band-test
   "The status band's one state: every row of its table, and what holds for every
    combination of its inputs."
-  (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.status.band :as band]
             [laser-show.status.problems :as problems]))
 
@@ -85,7 +84,7 @@
 
 (deftest no-laser-yet-says-the-scan-found-none-test
   (let [text (fn [last-scan] (:text (band/band (assoc base :connection off :lasers 0 :enabled 0 :last-scan last-scan))))]
-    (is (re-matches #"No laser answered the scan at \d\d:\d\d" (text {:at-ms 0 :found 0 :timeout-ms 3000})))
+    (is (re-matches #"No laser answered the scan at \d\d:\d\d" (text {:at-ms 0 :found 0})))
     (is (re-matches #"The scan at \d\d:\d\d failed" (text {:at-ms 0 :failed? true :error "boom"})))))
 
 (deftest the-lock-and-a-learn-show-in-every-state-test
@@ -150,5 +149,4 @@
 (deftest dark-words-come-from-dark-test
   (doseq [state [:estop :blackout :stopped]
           [line word text] [["ANY WORD · then · the rest" "ANY WORD" "then · the rest"] ["ALONE" "ALONE" nil]]]
-    (is (= [word text] ((juxt :word :text) (band/band (assoc base :dark {:state state :held 1 :line line})))))
-    (is (str/starts-with? line word))))
+    (is (= [word text] ((juxt :word :text) (band/band (assoc base :dark {:state state :held 1 :line line})))))))

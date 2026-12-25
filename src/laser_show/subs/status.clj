@@ -22,12 +22,28 @@
                   projectors)
      :enabled (count (filter rig/enabled? (vals projectors)))}))
 
+(defn- select-rig-file
+  [state]
+  (select-keys (:rig-file state) [:status :error]))
+
 (defn live-problems
-  "The rows of what is wrong now (status.problems), gone when it is put right."
+  "The rows of what is wrong now (status.problems), gone when it is put right: the
+   lasers', the rig file's and Check rig's."
   [context]
-  (problems/output-rows (merge (select-keys (fx/sub-ctx context lasers) [:order :cards])
-                               {:running? (fx/sub-ctx context projector-subs/stream-on?)
-                                :statuses (:projectors (fx/sub-ctx context projector-subs/streaming-status))})))
+  (into [] cat
+        [(problems/output-rows (merge (select-keys (fx/sub-ctx context lasers) [:order :cards])
+                                      {:running? (fx/sub-ctx context projector-subs/stream-on?)
+                                       :statuses (:projectors (fx/sub-ctx context projector-subs/streaming-status))}))
+         (problems/rig-file-rows (fx/sub-val context select-rig-file))
+         (problems/check-rows (fx/sub-ctx context projector-subs/rig-problems))]))
+
+(defn problem-list
+  "The problems list: {:rows :text :tone}, every row and what its button says
+   (status.problems/list-rows, summary)."
+  [context]
+  (let [rows (problems/list-rows (fx/sub-ctx context live-problems)
+                                 (fx/sub-val context get-in [:ui :problems :stored]))]
+    (assoc (problems/summary rows) :rows rows)))
 
 (defn- learn
   [context]

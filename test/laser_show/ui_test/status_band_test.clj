@@ -117,8 +117,8 @@
     (ui/set-size! (ui/main-window) w h)
     (events/dispatch! {:event/type :ui/set-active-tab :tab-id tab})
     (ui/assert-visible! "#status-band-learn-chip")
-    (doseq [selector ["#status-band-word" "#streaming-status-label" "#status-band-learn" "#status-band-lock"]]
+    (doseq [selector ["#status-band-word" "#streaming-status-label" "#status-band-learn" "#status-band-lock" "#problems-chip"]]
       (ui/wait-for! #(some? (ui/shown-text (ui/query selector))))
       (is (= (ui/node-text selector) (ui/shown-text (ui/query selector))) (str selector " at " w " on " tab)))
-    (let [[_ _ right _] (ui/scene-bounds (ui/query "#status-band-lock"))]
-      (is (<= right w) "the last chip is in the window"))))
+    (let [[_ _ right _] (ui/scene-bounds (ui/query "#problems-chip"))]
+      (is (<= right w) "the problems list's button is in the window"))))

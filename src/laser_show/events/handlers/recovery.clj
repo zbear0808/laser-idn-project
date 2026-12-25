@@ -10,6 +10,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recovery-store :as recovery-store]
@@ -89,12 +90,13 @@
 (defn- handle-load-failed
   [{:keys [state reason] :as event}]
   (let [now (timing/current-time-ms event)]
-    (with-set-aside (notice/show-notice (close-offer state)
-                                   (str "The recovered copy couldn't be opened"
-                                        (when (string? reason) (str ": " reason))
-                                        ". It was kept in the recovery folder as "
-                                        (recovery-store/declined-name now) ".")
-                                   :error)
+    (with-set-aside (h/report-problem (close-offer state)
+                                      (problems/recovery-failed
+                                       (str "The recovered copy couldn't be opened"
+                                            (when (string? reason) (str ": " reason))
+                                            ". It was kept in the recovery folder as "
+                                            (recovery-store/declined-name now) "."))
+                                      now)
                     state now)))
 
 (defn- handle-decline
