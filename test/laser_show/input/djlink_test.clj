@@ -100,6 +100,30 @@
         (is (= [{:number 2 :name "CDJ-3000"}]
                (:devices (peek (filterv :devices (statuses sent))))))))))
 
+(deftest a-moving-pitch-fader-is-coalesced-test
+  (testing "within one 0.1 BPM step nothing is sent; across one, only the decks"
+    (let [at (fn [snapshot pitch] (decks/step-status snapshot (fx/status 1 :pitch pitch) 0))
+          snapshot (at decks/empty-snapshot 1.0)
+          [_ sent] (djlink/changes nil snapshot {})]
+      (is (= [] (first (djlink/changes sent (at snapshot 1.0002) {}))) "128.03")
+      (let [[events] (djlink/changes sent (at snapshot 1.001) {})]
+        (is (= [:djlink/decks] (mapv :event/type events)))
+        (is (= 128.1 (get-in (first events) [:decks 1 :bpm]))))))
+  (testing "running: a hundred statuses between two ticks are at most two events"
+    (let [[sent dispatch] (recorder)
+          decks-sent #(of-type sent :djlink/decks)
+          last-bpm #(get-in (peek (decks-sent)) [:decks 2 :bpm])]
+      (with-fake-beat-link (atom [])
+        (djlink/submit! {:op :start :session :s1} dispatch)
+        (is (eventually? #(online? sent :s1)))
+        (#'djlink/heard-status! (fx/status 2))
+        (is (eventually? #(= 128.0 (last-bpm))))
+        (let [n (count (decks-sent))]
+          (doseq [i (range 1 101)]
+            (#'djlink/heard-status! (fx/status 2 :pitch (+ 1.0 (* i 0.0005)))))
+          (is (eventually? #(= 134.4 (last-bpm))) "the fader's last place")
+          (is (<= (inc n) (count (decks-sent)) (+ 2 n))))))))
+
 (deftest release-stops-finders-once-test
   (let [calls (atom [])
         [sent dispatch] (recorder)]
