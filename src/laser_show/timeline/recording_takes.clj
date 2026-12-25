@@ -187,10 +187,9 @@
         fx (replay/fx-items (sort-by :beat (:changes acc))
                             {:span [s e] :beat-offset (:beat-offset report) :session (:session report) :pass pass})
         curves (replay/automation-items (:samples report) {:span [s e] :session (:session report) :pass pass})
-        acc (update acc :items #(-> %
-                                    (into (map (fn [item] [:fx item])) fx)
-                                    (into (map (fn [curve] [(slot-roles (:slot curve)) curve])) curves)))]
+        acc (update acc :items #(into % (map (fn [item] [:fx item])) fx))]
     {:by-role (update-vals (group-by first (:items acc)) #(mapv second %))
+     :master-curves curves
      :skipped (:skipped acc)
      :carry (set/rename-keys carry' {:press :open-press})}))
 
@@ -266,10 +265,23 @@
     (str skipped (if (= 1 skipped) " cue" " cues")
          " couldn't be copied (steps, a Reroute or a timeline); its presses are kept.")))
 
+(defn- master-curve-ops
+  [show curves routes s e]
+  (let [s (double s) e (double e)]
+    (into []
+          (keep (fn [{:keys [slot points]}]
+                  (when (and (contains? routes (slot-roles slot)) (seq points))
+                    (let [abs-pts (mapv (fn [[b v]] [(+ s (double b)) (double v)]) points)
+                          has? (seq (get-in show [:master :automation slot]))]
+                      (if has?
+                        {:op :set-master-envelope :slot slot :edit :replace :span [s e] :points abs-pts}
+                        {:op :set-master-envelope :slot slot :edit :draw :points abs-pts})))))
+          curves)))
+
 (defn write-pass
   "{:state :label :quantize :notice} of the pass handler for report, pure: an
-   add-take per recorded track and the parameter moves, written once; nil
-   when it changes nothing."
+   add-take per recorded track, Master fader automation, and parameter moves,
+   written once; nil when it changes nothing."
   [state report]
   (let [sess (recording/session state)
         n (:pass report)
@@ -278,7 +290,7 @@
                (= n (:next-pass sess 1)))
       (let [show-path (shows/show-path (:show-id sess))
             show (get-in state show-path)
-            {:keys [by-role carry skipped]} (pass-takes sess (get-in state [:recording :log]) report)
+            {:keys [by-role master-curves carry skipped]} (pass-takes sess (get-in state [:recording :log]) report)
             [s e] (:span report)
             {show' :show :keys [order per-track plan dropped]}
             (lay-takes show (:routes sess) by-role [s e]
@@ -287,7 +299,9 @@
                         :plan-of #(take-plan %1 %2 s)})
             took? (boolean (and show' (not (identical? show show')) (seq order)))
             laid (if took? show' show)
-            ops (when laid (param-recording/pass-writes laid (:param-runs report) random-uuid))
+            ops (when laid
+                  (into (master-curve-ops laid master-curves (:routes sess) s e)
+                        (param-recording/pass-writes laid (:param-runs report) random-uuid)))
             written-show (reduce model/apply-op laid ops)
             wrote? (boolean (and (seq ops) (not= laid written-show)))
             changed? (or took? wrote?)

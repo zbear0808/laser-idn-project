@@ -18,11 +18,6 @@
   [track]
   (not (track-group? track)))
 
-(defn curve-track?
-  "True if track is a curve track ({:curve-of ...})."
-  [track]
-  (some? (:curve-of track)))
-
 (defn find-track
   "Find a track by its ID recursively in tracks, or nil."
   [tracks track-id]
@@ -37,11 +32,10 @@
                   {:type :group :items tracks})))
 
 (defn lane-order
-  "Top-to-bottom ids of every leaf track that holds clips (not folders or
-   curve tracks)."
+  "Top-to-bottom ids of every leaf track that holds clips (not folders)."
   [tracks]
   (into []
-        (comp (filter #(and (leaf-track? %) (not (curve-track? %))))
+        (comp (filter leaf-track?)
               (map :id))
         (every-track tracks)))
 
@@ -56,9 +50,9 @@
   (into #{} (comp (filter leaf-track?) (map :id)) (every-track tracks)))
 
 (defn first-leaf-track
-  "First leaf track that is not a curve track, depth-first, or nil."
+  "First leaf track, depth-first, or nil."
   [tracks]
-  (u/seek #(and (leaf-track? %) (not (curve-track? %))) (every-track tracks)))
+  (u/seek leaf-track? (every-track tracks)))
 
 (defn track-effects?
   "True if any track or folder in tracks carries effects."

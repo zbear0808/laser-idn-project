@@ -388,12 +388,11 @@
                       (contains? #{:set :flash} (get-in % [:recorded :by])))
                 (of-type :fx))
           "an FX item: a name, the cell's point effects, its cell, its beat offset, and :recorded {:vibe :by :session :pass}")
-      (is (some #(and (contains? #{:slider-1 :slider-2} (:slot %)) (string? (:name %))
-                      (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) (:points %))
-                      (apply <= (map first (:points %)))
-                      (= #{:session :pass} (set (keys (:recorded %)))))
-                (of-type :automation))
-          "an automation item: a slot, ascending [own beat, value] points, :recorded {:session :pass}")
+      (is (let [pts (get-in show [:master :automation :slider-1])]
+            (and (seq pts)
+                 (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) pts)
+                 (apply <= (map first pts))))
+          "Master automation holds ascending [show beat, value] points for :slider-1")
       (doseq [k [":fx/cell" ":fx/beat-offset" ":slot" ":points" ":pulse? false"]]
         (is (.contains ^String doc k) (str "the contract doc names " k))))))
 

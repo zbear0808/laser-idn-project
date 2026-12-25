@@ -57,14 +57,14 @@
   [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
-        body (cc/with-alpha base (cond dimmed? 0.25 (:curve r) 0.35 :else 0.55))
+        body (cc/with-alpha base (if dimmed? 0.25 0.55))
         body (if (:selected? opts) (.brighter body) body)
-        title-fill (cc/with-alpha base (cond dimmed? 0.40 (:curve r) 0.50 :else 0.90))
+        title-fill (cc/with-alpha base (if dimmed? 0.40 0.90))
         title-fill (if (:selected? opts) (.brighter title-fill) title-fill)
         bright (cc/with-alpha base 0.75)
         top (if dimmed? (cc/with-alpha base 0.45) base)
         title-h (double (min (double (:title-h layout/metrics)) (double h)))
-        light-clip? (and (not (:curve r)) (not (contains? takes/no-own-light-types (:type clip))))
+        light-clip? (not (contains? takes/no-own-light-types (:type clip)))
         offset (takes/clip-offset clip)
         hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
     (if light-clip?
@@ -305,37 +305,6 @@
           (doseq [[x py] (layout/envelope-points view row origin hidden)]
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
           (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
-
-(defn- uncovered
-  [items]
-  (loop [[it & more] (sort-by #(double (model/clip-start %)) items)
-         covered 0.0
-         gaps []]
-    (if-not it
-      (conj gaps [covered Double/POSITIVE_INFINITY])
-      (let [s (double (model/clip-start it))]
-        (recur more (max covered (double (model/clip-end it))) (cond-> gaps (> s covered) (conj [covered s])))))))
-
-(defn draw-curve-lane!
-  "A curve track's row over its items: dashed, what each stretch no item covers gets
-   from the governing curve (timeline.automation/governing), or on a :fader? lane the
-   live fader; handles on the sole selection's points."
-  [^GraphicsContext gc view row selection width]
-  (let [items (filterv #(seq (:points %)) (:clips row))]
-    (when (seq items)
-      (.setStroke gc (if (:off? row) cc/tl-auto-off-curve cc/tl-curve-dim))
-      (.setLineWidth gc 1.5)
-      (.setLineDashes gc (double-array [4.0 3.0]))
-      (doseq [[a b] (when-not (:fader? row) (uncovered items))
-              :let [governing (automation/governing items a)
-                    from (max 0.0 (layout/beat->x view a))
-                    to (min (double width) (layout/beat->x view (min b 1e12)))]
-              :when (< from to)]
-        (clipped! gc from (layout/row-y view row) (- to from) (:h row)
-                  #(polyline! gc (held-line view row (takes/origin governing) (:points governing) from to))))
-      (.setLineDashes gc (double-array 0))
-      (when-let [sole (when (= 1 (count selection)) (some #(when (contains? selection (:id %)) %) items))]
-        (draw-point-handles! gc (layout/envelope-points view row (takes/origin sole) (:points sole)))))))
 
 (defn draw-guide!
   "The thin line down the lanes, from top to height, at the beat of a

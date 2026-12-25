@@ -106,22 +106,17 @@
    :text (if (= :folder (:kind r)) "Delete Folder" "Delete Track")
    :on-action (op-event show-id {:op :delete-tracks :track-ids #{(:id r)}})})
 
-(defn- curve-context-menu [show-id r]
-  {:fx/type :context-menu
-   :items [(mute-item show-id r) (colour-menu show-id r) {:fx/type :separator-menu-item} (delete-item show-id r)]})
-
 (defn- fader-curve-items
-  [show-id fader-curves r]
+  [show-id _r]
   (into [{:fx/type :separator-menu-item}]
         (map (fn [[slot label]]
                {:fx/type :menu-item
-                :id (str "timeline-track-add-curve-" (name slot))
-                :text (str "Add " label " Curve")
-                :disable (contains? fader-curves slot)
-                :on-action (op-event show-id {:op :add-fader-curve :track-id (:id r) :slot slot})}))
+                :id (str "timeline-track-show-master-" (name slot))
+                :text (str "Show Master " label " Lane")
+                :on-action {:event/type :timeline/show-master-lane :show-id show-id :slot slot}}))
         (sort automation/fader-slots)))
 
-(defn- context-menu [{:keys [show-id swap-state fader-curves] :as props} idx r]
+(defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))]
     {:fx/type :context-menu
      :items (cond-> [{:fx/type :menu-item
@@ -138,7 +133,7 @@
               (not folder?)
               (into (take-menu-items show-id r))
               (not folder?)
-              (into (fader-curve-items show-id fader-curves r))
+              (into (fader-curve-items show-id r))
               folder?
               (conj {:fx/type :menu-item
                      :text "Add Track Inside"
@@ -375,7 +370,7 @@
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
       :max-width (:header-w layout/metrics)
-      :context-menu (if (:curve r) (curve-context-menu show-id r) (context-menu props idx r))
+      :context-menu (context-menu props idx r)
       :graphic
       {:fx/type :h-box
       :style-class (cond-> ["tl-header-row"]
@@ -410,16 +405,14 @@
                                 (apply-op! show-id {:op :set-collapsed :track-id track-id
                                                     :collapsed? (not (get-in r [:track :collapsed?]))}))}
                   {:fx/type :region :min-width 6 :pref-width 6})
-                (if (:curve r)
-                  (lane-kind-label (str "timeline-lane-kind-" idx) "tl-lane-kind-track" (:label r))
-                  (name-node props r))
+                (name-node props r)
                 (when (:has-automation? r)
                   {:fx/type :label
                    :id (str "timeline-track-auto-dot-" idx)
                    :text "●"
                    :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
                    :tooltip {:fx/type :tooltip :text "This track has automation"}})
-                (when (and (:automation-mode? props) (not (:curve r)) (seq (get-in r [:track :effects])))
+                (when (and (:automation-mode? props) (seq (get-in r [:track :effects])))
                   (let [folded? (contains? (:folded-lanes props) track-id)]
                     {:fx/type :h-box
                      :spacing 2
@@ -443,8 +436,7 @@
                                 :on-action {:event/type :timeline/toggle-fold-lanes :show-id show-id :track-id track-id}}])}))
                 (when (:off? r)
                   (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) r))
-                (when-not (:curve r)
-                  (target-chip props idx r))
+                (target-chip props idx r)
                 (when (and (not folder?) (seq (get-in r [:track :takes])))
                   (let [shown? (true? (get-in r [:track :takes-shown?]))]
                     {:fx/type :toggle-button
@@ -455,17 +447,16 @@
                      :selected shown?
                      :tooltip {:fx/type :tooltip :text (if shown? "Hide take lanes" "Show take lanes")}
                      :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})}))
-                (when-not (or folder? (:curve r))
+                (when-not folder?
                   (arm-button props idx r))
-                (when-not (:curve r)
-                  {:fx/type :toggle-button
-                   :text "S"
-                   :id (str "timeline-track-solo-" idx)
-                   :style-class ["toggle-button" "tl-mute" "tl-solo"]
-                   :focus-traversable false
-                   :selected (contains? (:soloed props) track-id)
-                   :tooltip {:fx/type :tooltip :text "Solo (S)"}
-                   :on-action {:event/type :timeline/toggle-solo :show-id show-id :track-id track-id}})
+                {:fx/type :toggle-button
+                 :text "S"
+                 :id (str "timeline-track-solo-" idx)
+                 :style-class ["toggle-button" "tl-mute" "tl-solo"]
+                 :focus-traversable false
+                 :selected (contains? (:soloed props) track-id)
+                 :tooltip {:fx/type :tooltip :text "Solo (S)"}
+                 :on-action {:event/type :timeline/toggle-solo :show-id show-id :track-id track-id}}
                 {:fx/type :toggle-button
                  :text "M"
                  :id (str "timeline-track-mute-" idx)
@@ -570,8 +561,12 @@
 
 (defn- envelope-header-row
   [{:keys [show-id]} r]
-  (let [suffix (when (:track-envelope? r)
-                 (str "-" (:index r) "-" (:effect-id r) "-" (name (:key r))))]
+  (let [master? (:master-envelope? r)
+        track-env? (:track-envelope? r)
+        suffix (cond
+                 track-env? (str "-" (:index r) "-" (:effect-id r) "-" (name (:key r)))
+                 master? (str "-master-" (name (:slot r)))
+                 :else nil)]
     {:fx/type :h-box
      :fx/key (:id r)
      :style-class ["tl-header-row" "tl-header-row-envelope"]
@@ -584,19 +579,23 @@
                 :min-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))
                 :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
                (lane-kind-label (if suffix (str "timeline-lane-kind-envelope" suffix) "timeline-lane-kind-envelope")
-                                "tl-lane-kind-clip" (:label r))
+                                (if master? "tl-lane-kind-track" "tl-lane-kind-clip") (:label r))
                (when (:off? r)
                  (lane-re-enable show-id (if suffix (str "timeline-lane-re-enable" suffix) "timeline-lane-re-enable") r))
                {:fx/type :button
-                :id (if suffix (str "timeline-track-lane-hide" suffix) "timeline-envelope-close")
-                :text (if (:track-envelope? r) "−" "×")
+                :id (cond
+                      track-env? (str "timeline-track-lane-hide" suffix)
+                      master? (str "timeline-master-lane-hide-" (name (:slot r)))
+                      :else "timeline-envelope-close")
+                :text (if (or track-env? master?) "−" "×")
                 :style-class ["button" "tl-mute"]
                 :focus-traversable false
-                :tooltip {:fx/type :tooltip :text (if (:track-envelope? r) "Hide this automation lane" "Close this automation lane")}
-                :on-action (if (:track-envelope? r)
-                             {:event/type :timeline/hide-lane :show-id show-id :track-id (:track-id r)
-                              :effect-id (:effect-id r) :param-key (:key r)}
-                             {:event/type :timeline/close-envelope :show-id show-id})}])}))
+                :tooltip {:fx/type :tooltip :text (if (or track-env? master?) "Hide this automation lane" "Close this automation lane")}
+                :on-action (cond
+                             track-env? {:event/type :timeline/hide-lane :show-id show-id :track-id (:track-id r)
+                                         :effect-id (:effect-id r) :param-key (:key r)}
+                             master? {:event/type :timeline/hide-master-lane :show-id show-id :slot (:slot r)}
+                             :else {:event/type :timeline/close-envelope :show-id show-id})}])}))
 
 (def ^:private ext-scrolled
   (fx/make-ext-with-props (select-keys fx.node/props [:translate-y])))
@@ -605,7 +604,6 @@
   [{:keys [fx/context rows show-id] :as props}]
   (let [props (assoc props
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
-                     :fader-curves (into #{} (keep #(get-in % [:curve :slot])) rows)
                      :menu-ctx (target-control/menu-context context)
                      :armed (fx/sub-ctx context timeline-subs/armed-tracks show-id)
                      :recording? (= show-id (:show-id (fx/sub-ctx context timeline-subs/recording-status))))]
