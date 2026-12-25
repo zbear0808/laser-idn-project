@@ -45,17 +45,19 @@
 ;; 38,845), on macOS arm64 alone. Each baseline is now the count after it,
 ;; so a metric that had drifted below its old baseline fell further from it
 ;; (tick-show-param-curves 261,445 -> 241,530, tick-static-200 461,855 -> 437,529).
+;; JDK 27 (2026-12-25): every baseline counted again on Temurin 27.0.1.1, whose
+;; objects have 8-byte headers by default, on macOS arm64 alone.
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
 ;; commit.
-{:jdk 25
+{:jdk 27
  :recorded-on "Mac OS X aarch64"
  :bytes-per-call {;; Lowered 2026-12-21 (macOS arm64) by sharing the base
                   ;; context per timing context, as mod-ctx is (-104 a
                   ;; chain run; chain-spread 143,922 -> 141,626)
-                  :chain-1fx 42506
-                  :chain-4fx 45674
+                  :chain-1fx 42258
+                  :chain-4fx 45066
                   ;; Reveal at End 0.5, Spread on two waves, and a knob in a
                   ;; Sine's Max (space-time-modulation S1-S3): counted on
                   ;; macOS arm64 only, 2026-12-15, in the commit that adds them
@@ -65,14 +67,14 @@
                   ;; Lowered when they read the array (packed-frame
                   ;; frame-ops, 2026-12-21, macOS arm64): reveal 445,906 ->
                   ;; 53,234, clip 335,498 -> 44,250
-                  :reveal 53106
+                  :reveal 52801
                   ;; Lowered when a spreading wave boxed nothing at a point
                   ;; (2026-12-24, macOS arm64): 141,570 -> 45,570, 48 B a point a wave
-                  :chain-spread 45570
-                  :chain-knob 44498
+                  :chain-spread 45313
+                  :chain-knob 44113
                   ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
-                  :clip 44090
+                  :clip 43762
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and
@@ -81,31 +83,31 @@
                   ;; passes points through, and clamp-point-xy boxes nothing)
                   ;; Packed-frame P2 (2026-12-20): the default chain at rest hands
                   ;; back its frame (9,794 -> 3,914)
-                  :calibration 3874
+                  :calibration 3577
                   ;; Scale 1, Rotation 0 and Intensity 1 over 1,000 points
                   ;; (packed-frame P2): counted on macOS arm64 only,
                   ;; 2026-12-20, after the commit that adds the metric
-                  :chain-3fx-identity 2354
+                  :chain-3fx-identity 2169
                   ;; Lowered on macOS arm64 alone, 2026-12-04 (frame-copying
                   ;; phase 4: the encode-garbage plan's changes)
                   ;; Lowered by packed-frame P6 (2026-12-21, macOS arm64): the
                   ;; IDN writer and frame/n read only a Frame (226 -> 130)
-                  :encode 130
-                  :tick 439604
+                  :encode 89
+                  :tick 426337
                   ;; One show of four tracks and 200 clips, no takes:
                   ;; counted on macOS arm64 only, 2026-12-04, before T1 changed anything
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (722,296 -> 626,484: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (616,867 -> 220,527)
-                  :tick-show-plain 144646
+                  :tick-show-plain 130653
                   ;; The plain show with an envelope on two tracks' clips and
                   ;; a :param curve on a third's Scale (parameter automation
                   ;; P1): counted on macOS arm64 only, 2026-12-11, in the
                   ;; commit that adds it
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (807,915 -> 325,885)
-                  :tick-show-param-curves 241530
+                  :tick-show-param-curves 220332
                   ;; The same show with three takes a track: counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
@@ -115,7 +117,7 @@
                   ;; Lowered when a show's end was worked out once per version of
                   ;; the show, and the timeline's tick files boxed less
                   ;; (2026-12-24, macOS arm64): 167,113 -> 135,257
-                  :tick-show-takes 135257
+                  :tick-show-takes 132008
                   ;; The plain show with a recording session open:
                   ;; counted on macOS arm64 only, 2026-12-04, in the
                   ;; commit that adds it
@@ -126,7 +128,7 @@
                   ;; changes only its runtime's :last
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (774,300 -> 476,911)
-                  :tick-recording 182794
+                  :tick-recording 167418
                   ;; A recorded show replaying, its presses and look under
                   ;; an FX set: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it (1,750,357).
@@ -143,7 +145,7 @@
                   ;; dimmer runs after the effects grid, so with no live
                   ;; effect to share a pass with it copies its 1,000 points'
                   ;; colours itself (171,071 -> 194,868)
-                  :tick-show 194868
+                  :tick-show 185549
                   ;; The plain show with no session and a 2,000-entry
                   ;; always-on log: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it
@@ -151,7 +153,7 @@
                   ;; (719,640 -> 626,485: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (616,866 -> 220,529)
-                  :tick-capture 144645
+                  :tick-capture 130653
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03. The four
                   ;; lowered on macOS arm64 alone at frame-copying phase 5,
@@ -160,7 +162,7 @@
                   ;; macOS arm64 alone by the routing index, 2026-12-19 (a cue's
                   ;; pictures fanned out once: 1,144 B each, measured 10,258 ->
                   ;; 9,114 against the code before it)
-                  :projector-frame 8186
+                  :projector-frame 7945
                   ;; Raised on a Frame input (packed-frame P4, 2026-12-21):
                   ;; the blocked area's clip and the dark-jump hold each
                   ;; build a new array where the vector path shared the
@@ -168,28 +170,28 @@
                   ;; builder boxing nothing (packed-frame frame-ops,
                   ;; 2026-12-21, macOS arm64): 137,170 -> 93,106; and by
                   ;; the clip and the hold built in one pass: 93,106 -> 52,610
-                  :projector-frame-blocked 52610
-                  :projector-frame-pin 52354
+                  :projector-frame-blocked 51586
+                  :projector-frame-pin 51594
                   ;; A limit that clips the frame (frame-copying phase 3):
                   ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04.
                   ;; Lowered by the builder boxing nothing (2026-12-21): 74,794 -> 51,202
-                  :projector-frame-limit 51202
+                  :projector-frame-limit 50265
                   ;; ILDA clips (the ILDA import, I1): GHOST.ild's largest
                   ;; frame decoded, a kept frame read, and a tick of one
                   ;; cue looping GHOST.ild; counted on macOS arm64
                   ;; (Homebrew 25.0.5, Apple M1) only, 2026-12-08, in the
                   ;; commit that adds them
-                  :ilda-decode 62026
-                  :ilda-frame-hit 450
-                  :tick-ilda 38845
+                  :ilda-decode 61977
+                  :ilda-frame-hit 393
+                  :tick-ilda 35049
                   ;; Text cues T1: a still
                   ;; "HELLO WORLD" from the cache (most of it the preset's
                   ;; params merged over its defaults) and a scrolling one
                   ;; drawn each call; counted on macOS arm64 (Homebrew
                   ;; 25.0.5, Apple M1) only, 2026-12-08, in the commit that
                   ;; adds them
-                  :text-still-hit 2738
-                  :text-scroll 11978
+                  :text-still-hit 2225
+                  :text-scroll 11786
                   ;; A Reroute resolved (effects/resolve-effect-params), the zone
                   ;; stage's per-tick resolve (zone maps removal follow-ups,
                   ;; item 4): counted on macOS arm64 (Homebrew 25.0.5, Apple
@@ -199,16 +201,16 @@
                   ;; keys cached at registration (5,914 -> 4,754). Lowered by target
                   ;; steps P3 (2026-12-15, macOS arm64): the Alternate zone
                   ;; pattern is gone, a Reroute alone (4,754 -> 1,234)
-                  :zone-params 1234
+                  :zone-params 1121
                   ;; cue-pictures plus projector-frame for all 200 lasers on
                   ;; the stress rig (routing-index R3): counted on macOS arm64
                   ;; only, 2026-12-18, in the commit that adds it
-                  :tick-pictures-200 932554
+                  :tick-pictures-200 928385
                   ;; The 10-laser stress tick (tick-cost, macOS arm64,
                   ;; 2026-12-19): 1,698,878 before the preset memo and the
                   ;; effect cuts, measured at 06ef2524
-                  :tick-stress-10 294775
+                  :tick-stress-10 286404
                   ;; The 200-laser stress tick with every rotation a still 30°
                   ;; (packed-frame P3, macOS arm64, 2026-12-20): 14,199,160
                   ;; before the chain memo, measured at a3a866d0
-                  :tick-static-200 437529}}
+                  :tick-static-200 405418}}

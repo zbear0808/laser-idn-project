@@ -4,7 +4,7 @@
 
 1. **Install Java** (if not already installed)
    - Download from https://adoptium.net/
-   - JDK 25+ is required (for JavaFX 28-ea compatibility)
+   - JDK 25+ is required (for JavaFX 28-ea compatibility); JDK 27 is what CI and the installers use, except on Intel Macs (25)
    - **macOS setup:** See [docs/MACOS_SETUP.md](docs/MACOS_SETUP.md) for full guide (Homebrew, Temurin, Apple Silicon/Intel).
    - **Linux setup:** See [docs/LINUX_SETUP.md](docs/LINUX_SETUP.md).
 

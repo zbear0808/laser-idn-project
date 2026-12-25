@@ -31,9 +31,9 @@ sudo apt install -y \
 sudo apt install -y libasound2-dev
 ```
 
-## 2. Install JDK 25 (Early Access)
+## 2. Install JDK 27
 
-This project requires JDK 25 for JavaFX 28-ea support.
+Use JDK 27, as CI and the installers do. JavaFX 28-ea needs JDK 25 or newer.
 
 ### Option A: Using SDKMAN (Recommended)
 
@@ -42,12 +42,12 @@ This project requires JDK 25 for JavaFX 28-ea support.
 curl -s "https://get.sdkman.io" | bash
 source "$HOME/.sdkman/bin/sdkman-init.sh"
 
-# Install JDK 25 
-sdk install java 25temurin
+# Install JDK 27 (sdk list java shows the newest build)
+sdk install java 27.0.1.1+4-tem
 
 # Verify installation
 java -version
-# Should show: openjdk version "25" ...
+# Should show: openjdk version "27..." ...
 ```
 
 ## 3. Install Clojure CLI
