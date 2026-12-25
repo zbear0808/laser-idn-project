@@ -1151,7 +1151,7 @@
   (let [show (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.55]])] [] [])
         entry {:cell (shows/play-key s2) :cue-chain show
                :cue-timing {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0}
-               :params (replay/param-index show (model/playing-items show {}))}
+               :params (replay/param-index show)}
         ctx-of (fn [render-ctx] (:ctx (frame-service/cue-render entry render-ctx 120.0)))]
     (is (= {e7 {:x-scale 0.55}} (:param-automation (ctx-of {}))))
     (is (not (contains? (ctx-of {}) :automation-touch)) "no touch: nothing added")

@@ -284,7 +284,7 @@
           "live, the audience rule refuses its cell's Reroute to the crowd")
       (is (= #{} (targets/cue-refs {:items [(last (:items show))]} nil nil)) "cue-refs counts none of it")
       (is (not-any? #(= :reroute (:effect-id %))
-                    (mapcat :effects (replay/look-at (replay/index show (model/playing-items show {})) 2.0 #{}))))
+                    (mapcat :effects (replay/look-at (replay/index show (model/playing-items show {}) nil) 2.0 #{}))))
       (init! {s1 show} {})
       (state/swap-state! merge (select-keys rig [:projectors :virtual-projectors :rig]))
       (play! s1 2.0)

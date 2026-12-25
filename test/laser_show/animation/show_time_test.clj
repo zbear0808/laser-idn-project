@@ -1452,7 +1452,7 @@
     (let [K (shows/play-key b-show)
           built (atom 0)
           index replay/index]
-      (with-redefs [replay/index (fn [cue playing] (swap! built inc) (index cue playing))]
+      (with-redefs [replay/index (fn [cue playing quiet-slots] (swap! built inc) (index cue playing quiet-slots))]
         (let [show (timeline {:items (conj (:items (timeline {})) hit-press)})
               state (-> (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
                         (assoc-in [:chains :shows b-show] show))

@@ -135,37 +135,36 @@
              (get-in cue [:master :automation])))
 
 (defn index
-  "The replay index of cue from its playing items and Master automation,
-   {:presses :looks :blackouts :automation :slots :look? :bed?}, or nil when
-   it replays nothing. Optional pass omits recorded :slots from :automation."
-  ([cue playing] (index cue playing nil))
-  ([cue playing pass]
-   (let [lp (model/loop-of cue)
-         by-role (group-by :role (filter pulses? playing))
-         origins (keep cue-origin playing)
-         presses (cond-> (update-vals by-role #(role-index % lp))
-                   (seq origins) (assoc :cue (cue-index origins)))
-         fx (keep-indexed (fn [i item]
-                            (when (= :fx (:type item))
-                              {:start (takes/start-of item) :end (takes/end-of item) :cell (:fx/cell item)
-                               :offset (double (saved-offset (:fx/beat-offset item)))
-                               :effects (strip-masters (effects/point-effects (vec (:effects item []))))
-                               :order i}))
-                          playing)
-         looks (vec (sort-by (juxt :start :order) fx))
-         blackouts (vec (sort (keep #(when (= :blackout (:type %)) [(takes/start-of %) (takes/end-of %)]) playing)))
-         bed? (boolean (some #(and (= :bed (get-in % [:recorded :voice]))
-                                   (not (contains? takes/no-light-types (:type %))))
-                             playing))
-         automation (automation-index cue (:slots pass))]
-     (when (or (seq presses) (seq looks) (seq blackouts) bed? (seq automation))
-       {:presses presses
-        :looks looks
-        :blackouts blackouts
-        :automation automation
-        :look? (boolean (seq looks))
-        :bed? bed?
-        :slots (set (keys automation))}))))
+  "The replay index of cue from its playing items and Master automation, or
+   nil when it replays nothing. A slot in quiet-slots, which a recording pass
+   is writing, is left out of :automation."
+  [cue playing quiet-slots]
+  (let [lp (model/loop-of cue)
+        by-role (group-by :role (filter pulses? playing))
+        origins (keep cue-origin playing)
+        presses (cond-> (update-vals by-role #(role-index % lp))
+                  (seq origins) (assoc :cue (cue-index origins)))
+        fx (keep-indexed (fn [i item]
+                           (when (= :fx (:type item))
+                             {:start (takes/start-of item) :end (takes/end-of item) :cell (:fx/cell item)
+                              :offset (double (saved-offset (:fx/beat-offset item)))
+                              :effects (strip-masters (effects/point-effects (vec (:effects item []))))
+                              :order i}))
+                         playing)
+        looks (vec (sort-by (juxt :start :order) fx))
+        blackouts (vec (sort (keep #(when (= :blackout (:type %)) [(takes/start-of %) (takes/end-of %)]) playing)))
+        bed? (boolean (some #(and (= :bed (get-in % [:recorded :voice]))
+                                  (not (contains? takes/no-light-types (:type %))))
+                            playing))
+        automation (automation-index cue quiet-slots)]
+    (when (or (seq presses) (seq looks) (seq blackouts) bed? (seq automation))
+      {:presses presses
+       :looks looks
+       :blackouts blackouts
+       :automation automation
+       :look? (boolean (seq looks))
+       :bed? bed?
+       :slots (set (keys automation))})))
 
 (defn- upper
   ^long [^doubles xs ^double x]
@@ -333,7 +332,7 @@
 (defn param-index
   "{[effect-id key] [curve …]} of unmuted track/folder effects' inline
    :automation envelopes (show beats, origin 0.0); nil for none."
-  [cue _playing]
+  [cue]
   (let [tracks (:tracks cue)
         owners (tracks/track-effect-owners tracks)]
     (when (seq owners)
