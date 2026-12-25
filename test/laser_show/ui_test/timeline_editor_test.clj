@@ -537,6 +537,7 @@
     (let [clip-id (add-clip-at-zero!)]
       (ui/wait-for! #(= "Adds to Square · or drag onto a clip or track" (ui/node-text "#timeline-browser-effect-hint")))
       (testing "clicking an effect in the browser adds it to the selected clip"
+        (ui/click! robot "#timeline-browser-cat-effects")
         (click-bank-button! robot "Scale")
         (ui/wait-for! #(= [:scale] (mapv :effect-id (clip-fx clip-id))))
         (ui/wait-for! #(= "Scale" (ui/node-text "#timeline-device-name-0"))))
