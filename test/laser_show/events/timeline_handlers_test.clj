@@ -14,6 +14,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
+            [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
             [laser-show.test-support.pipeline :as pipeline]))
@@ -1544,3 +1545,53 @@
                       (sort-by :timeline/start)
                       (mapv (juxt :timeline/start #(+ (double (:timeline/start %)) (double (:timeline/duration %))))))]
     (is (= [[0.0 4.0] [8.0 10.0] [10.0 14.0] [14.0 16.0]] t1-spans))))
+
+(deftest space-restarts-from-the-insert-marker-test
+  (let [s0 (assoc-in (show-state (pa-show)) [:ui :timeline-editor u :cursor-beat] 6.0)
+        s1 (:state (run s0 {:event/type :timeline/play-from-cursor}))
+        play-k (shows/play-key u)
+        active (get-in s1 [:playback :active-cues play-k])]
+    (is (some? active) "starts playing")
+    (is (= 6.0 (:start-beat active)) "starts at insert marker")
+    (let [s2 (:state (run s1 {:event/type :timeline/play-from-cursor}))]
+      (is (nil? (get-in s2 [:playback :active-cues play-k])) "second press stops (not pauses)"))))
+
+(deftest grid-shortcuts-update-snap-test
+  (let [s0 (assoc-in (show-state (pa-show)) [:ui :timeline-prefs :snap] {:enabled? true :value 0.5})
+        s1 (:state (run s0 {:event/type :timeline/set-grid :action :narrow}))
+        s2 (:state (run s1 {:event/type :timeline/set-grid :action :widen}))
+        s3 (:state (run s2 {:event/type :timeline/set-grid :action :toggle-triplet}))
+        s4 (:state (run s3 {:event/type :timeline/set-grid :action :toggle-triplet}))
+        s5 (:state (run s4 {:event/type :timeline/set-grid :action :toggle-snap}))
+        s6 (:state (run s5 {:event/type :timeline/set-grid :action :toggle-adaptive}))]
+    (is (= 0.25 (get-in s1 [:ui :timeline-prefs :snap :value])))
+    (is (= 0.5 (get-in s2 [:ui :timeline-prefs :snap :value])))
+    (is (true? (get-in s3 [:ui :timeline-prefs :snap :triplet?])))
+    (is (false? (get-in s4 [:ui :timeline-prefs :snap :triplet?])))
+    (is (false? (get-in s5 [:ui :timeline-prefs :snap :enabled?])))
+    (is (true? (get-in s6 [:ui :timeline-prefs :snap :adaptive?])))))
+
+(deftest loop-selection-and-select-loop-test
+  (let [s0 (assoc-in (show-state (pa-show)) [:ui :timeline-editor u :time-selection]
+                     {:from 8.0 :to 16.0 :lanes [{:track pa-t1}]})
+        s1 (:state (run s0 {:event/type :timeline/loop-selection}))
+        lp (get (show-of s1) :loop)
+        s2 (:state (run (update-in s1 [:ui :timeline-editor u] dissoc :time-selection)
+                        {:event/type :timeline/select-loop}))]
+    (is (= {:enabled? true :start 8.0 :duration 8.0} lp))
+    (is (= 8.0 (get-in s2 [:ui :timeline-editor u :time-selection :from])))
+    (is (= 16.0 (get-in s2 [:ui :timeline-editor u :time-selection :to])))))
+
+(deftest solo-and-group-ungroup-test
+  (let [s0 (show-state (pa-show))
+        s1 (:state (run s0 {:event/type :timeline/toggle-solo :track-id pa-t1}))
+        playing (model/playing-items (show-of s1) {:soloed (get-in s1 [:ui :timeline-editor u :soloed])})]
+    (is (every? #(= pa-t1 (:track-id %)) playing) "solo leaves only pa-t1 audible")
+    (let [s2 (assoc-in s0 [:list-ui [:timeline-tracks u] :selected-ids] #{pa-t1})
+          s3 (:state (run s2 {:event/type :timeline/group-selected-tracks}))
+          folder (first (filter model/track-group? (:tracks (show-of s3))))]
+      (is (some? folder))
+      (is (= [pa-t1] (mapv :id (:items folder))))
+      (let [s4 (:state (run (assoc-in s3 [:list-ui [:timeline-tracks u] :selected-ids] #{(:id folder)})
+                            {:event/type :timeline/ungroup-selected-track}))]
+        (is (empty? (filter model/track-group? (:tracks (show-of s4)))))))))

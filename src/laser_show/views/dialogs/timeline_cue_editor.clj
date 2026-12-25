@@ -114,7 +114,10 @@
 
       (and (not shortcut?) (not (keys/typing-target? e)))
       (condp = (.getCode e)
-        KeyCode/SPACE (do (.consume e) (events/dispatch! {:event/type :timeline/toggle-play}))
+        KeyCode/SPACE (do (.consume e)
+                          (events/dispatch! {:event/type (if (.isShiftDown e)
+                                                           :timeline/continue-play
+                                                           :timeline/play-from-cursor)}))
         KeyCode/F9 (do (.consume e) (events/dispatch! {:event/type :recording/toggle}))
         nil))))
 

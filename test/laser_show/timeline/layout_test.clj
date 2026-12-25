@@ -466,3 +466,10 @@
       (is (= "Track · Set Hue · Hue · off" (:label (by-id :t2))))
       (is (false? (:off? (by-id :t4))) "another lane is on")
       (is (nil? (:off? (by-id :t1))) "a track row has none"))))
+
+(deftest grid-lines-follow-snap-test
+  (let [v {:zoom 50.0 :scroll-beat 0.0 :width 400}
+        fixed (layout/grid-ticks v {:enabled? true :value 0.5 :adaptive? false} {:mode :bars})
+        adaptive (layout/grid-ticks v {:enabled? true :value 0.5 :adaptive? true} {:mode :bars})]
+    (is (= [0.0 0.5 1.0 1.5 2.0] (take 5 (map :beat fixed))) "fixed grid matches snap value")
+    (is (= [0.0 1.0 2.0 3.0 4.0] (take 5 (map :beat adaptive))) "adaptive follows zoom")))

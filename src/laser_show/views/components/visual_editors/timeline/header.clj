@@ -412,6 +412,15 @@
                      :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})}))
                 (when-not (or folder? (:curve r))
                   (arm-button props idx r))
+                (when-not (:curve r)
+                  {:fx/type :toggle-button
+                   :text "S"
+                   :id (str "timeline-track-solo-" idx)
+                   :style-class ["toggle-button" "tl-mute" "tl-solo"]
+                   :focus-traversable false
+                   :selected (contains? (:soloed props) track-id)
+                   :tooltip {:fx/type :tooltip :text "Solo (S)"}
+                   :on-action {:event/type :timeline/toggle-solo :show-id show-id :track-id track-id}})
                 {:fx/type :toggle-button
                  :text "M"
                  :id (str "timeline-track-mute-" idx)

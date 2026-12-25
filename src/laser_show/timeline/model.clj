@@ -158,6 +158,24 @@
                     acc level))]
     (walk #{} tracks false)))
 
+(defn effective-muted-track-ids
+  "Ids of tracks silenced by :muted? or because another track is soloed
+   (session-only set soloed)."
+  [tracks soloed]
+  (let [muted (muted-track-ids tracks)]
+    (if (empty? soloed)
+      muted
+      (let [soloed (set soloed)
+            soloed-leaves (letfn [(walk [acc level parent-solo?]
+                                    (reduce (fn [acc t]
+                                              (let [s? (or parent-solo? (contains? soloed (:id t)))]
+                                                (if (track-group? t)
+                                                  (walk acc (:items t []) s?)
+                                                  (cond-> acc s? (conj (:id t))))))
+                                            acc level))]
+                            (walk #{} tracks false))]
+        (into muted (remove soloed-leaves) (leaf-track-ids tracks))))))
+
 (defn- descendant-ids [track]
   (into #{}
         (comp (drop 1) (map :id))
@@ -513,9 +531,9 @@
 (defn playing-key
   "{:muted :audition :pass}, what playing-items filters cue's items by; an
    equal key gives an equal result for the same cue."
-  [cue {:keys [audition pass]}]
+  [cue {:keys [audition pass soloed]}]
   (let [tracks (:tracks cue)]
-    {:muted (muted-track-ids tracks)
+    {:muted (effective-muted-track-ids tracks soloed)
      :audition (if (empty? audition) {} (takes/audible (takes-by-track tracks) audition))
      :pass pass}))
 
@@ -523,10 +541,10 @@
   "The items of cue that play (C-2): unmuted main lanes, an audible
    audition's take instead, minus what pass quiets; (:items cue) itself when
    nothing is left out."
-  [cue {:keys [audition pass]}]
+  [cue {:keys [audition pass soloed]}]
   (let [items (:items cue [])
         tracks (:tracks cue)
-        muted (muted-track-ids tracks)
+        muted (effective-muted-track-ids tracks soloed)
         audition (if (empty? audition) {} (takes/audible (takes-by-track tracks) audition))]
     (if (and (empty? muted) (empty? audition) (nil? pass) (not (any-takes? tracks)))
       items
@@ -1065,9 +1083,43 @@
               d (- target s)]
           (region/move cue regions d to-track to-take))))))
 
+(defn- group-tracks
+  [cue {:keys [track-ids folder-id name]}]
+  (let [ids (set track-ids)
+        tracks (:tracks cue [])
+        targets (filterv #(contains? ids (:id %)) tracks)]
+    (if (empty? targets)
+      cue
+      (let [fid (or folder-id (random-uuid))
+            folder (assoc (create-track {:name (or name (str "Group " (inc (count (filter track-group? tracks)))))})
+                          :id fid :type :group :collapsed? false :items targets)
+            placed? (volatile! false)
+            tracks' (into []
+                          (keep (fn [t]
+                                  (if (contains? ids (:id t))
+                                    (when-not @placed?
+                                      (vreset! placed? true)
+                                      folder)
+                                    t)))
+                          tracks)]
+        (assoc cue :tracks tracks')))))
+
+(defn- ungroup-track
+  [cue {:keys [track-id]}]
+  (let [tracks (:tracks cue [])
+        tracks' (into []
+                      (mapcat (fn [t]
+                                (if (and (= track-id (:id t)) (track-group? t))
+                                  (:items t [])
+                                  [t])))
+                      tracks)]
+    (if (= tracks tracks') cue (assoc cue :tracks tracks'))))
+
 (defn- apply-op*
   [cue {:keys [op] :as o} {snap-opts :snap}]
   (case op
+    :group-tracks (group-tracks cue o)
+    :ungroup-track (ungroup-track cue o)
     :move-clips (move-clips cue o snap-opts)
     :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
     :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
@@ -1170,6 +1222,7 @@
     :set-clips-muted :rename-clip
     :add-effect :remove-effect :set-clip-track :set-clip-target :set-clip-params :set-track-target :add-track
     :add-folder :delete-tracks :move-tracks :rename-track :set-track-color
+    :group-tracks :ungroup-track
     :set-track-muted :set-collapsed :set-loop :move-loop :trim-loop-start
     :trim-loop-end :set-length :set-tempo :set-tc-start :set-tc-fps
     :set-chase :set-effect-enabled :move-effect :nudge-alignment :set-cue-target
@@ -1301,6 +1354,8 @@
     :set-track-target "Change Track Target"
     :add-track "Add Track"
     :add-folder "Add Folder"
+    :group-tracks "Group Tracks"
+    :ungroup-track "Ungroup Folder"
     :delete-tracks (str "Delete " (n-tracks (count track-ids)))
     :move-tracks (str "Move " (n-tracks (count track-ids)))
     :rename-track "Rename Track"

@@ -61,7 +61,19 @@
         with-main-range (value-with true {:range main-range})
         with-take-range (value-with true {:range take-range})]
     (doseq [[label code opts v expected]
-            [["Space plays" KeyCode/SPACE {} value {:dispatch (ev :timeline/toggle-play) :consumed? true}]
+            [["Space plays from cursor" KeyCode/SPACE {} value {:dispatch (ev :timeline/play-from-cursor) :consumed? true}]
+             ["Shift Space continues" KeyCode/SPACE {:shift? true} value {:dispatch (ev :timeline/continue-play) :consumed? true}]
+             ["Home moves cursor to start" KeyCode/HOME {} value {:dispatch (ev :timeline/set-cursor-beat :beat 0.0) :consumed? true}]
+             ["S solos" KeyCode/S {} value {:dispatch (ev :timeline/toggle-solo) :consumed? true}]
+             ["U folds" KeyCode/U {} value {:dispatch (ev :timeline/toggle-fold-track) :consumed? true}]
+             ["shortcut 1 narrows grid" KeyCode/DIGIT1 {:shortcut? true} value {:dispatch {:event/type :timeline/set-grid :action :narrow} :consumed? true}]
+             ["shortcut 2 widens grid" KeyCode/DIGIT2 {:shortcut? true} value {:dispatch {:event/type :timeline/set-grid :action :widen} :consumed? true}]
+             ["shortcut 4 toggles snap" KeyCode/DIGIT4 {:shortcut? true} value {:dispatch {:event/type :timeline/set-grid :action :toggle-snap} :consumed? true}]
+             ["shortcut L loops selection" KeyCode/L {:shortcut? true} value {:dispatch (ev :timeline/loop-selection) :consumed? true}]
+             ["shortcut Shift L selects loop" KeyCode/L {:shortcut? true :shift? true} value {:dispatch (ev :timeline/select-loop) :consumed? true}]
+             ["shortcut T inserts track" KeyCode/T {:shortcut? true} value {:dispatch (ev :timeline/add-track) :consumed? true}]
+             ["shortcut G groups" KeyCode/G {:shortcut? true} value {:dispatch (ev :timeline/group-selected-tracks) :consumed? true}]
+             ["shortcut Shift G ungroups" KeyCode/G {:shortcut? true :shift? true} value {:dispatch (ev :timeline/ungroup-selected-track) :consumed? true}]
              ["Escape with nothing selected E-STOPs" KeyCode/ESCAPE {} value {:dispatch {:event/type :transport/estop} :consumed? true}]
              ["Escape clears the selection" KeyCode/ESCAPE {} selected {:dispatch (ev :timeline/clear-selection) :consumed? true}]
              ["Escape mid-drag cancels it" KeyCode/ESCAPE {:dragging? true} value {:cancel-drag? true :consumed? true}]
@@ -75,7 +87,7 @@
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
              ["shortcut Shift U opens them mid-drag too" KeyCode/U {:shortcut? true :shift? true :dragging? true} value
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
-             ["bare U isn't the canvas's" KeyCode/U {} value nil]
+             ["U folds" KeyCode/U {} value {:dispatch (ev :timeline/toggle-fold-track) :consumed? true}]
              ["shortcut E splits at selection or cursor" KeyCode/E {:shortcut? true} selected
               {:dispatch (ev :timeline/split-region) :consumed? true}]
              ["shortcut E with nothing selected splits at cursor" KeyCode/E {:shortcut? true} value

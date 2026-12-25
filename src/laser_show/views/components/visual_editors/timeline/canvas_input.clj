@@ -289,7 +289,12 @@
         alt? (:alt? modifiers)]
     (cond
       (= key-code KeyCode/SPACE)
-      {:dispatch {:event/type :timeline/toggle-play :show-id show-id} :consumed? true}
+      (when-not shortcut?
+        {:dispatch {:event/type (if shift? :timeline/continue-play :timeline/play-from-cursor) :show-id show-id}
+         :consumed? true})
+
+      (= key-code KeyCode/HOME)
+      {:dispatch {:event/type :timeline/set-cursor-beat :show-id show-id :beat 0.0} :consumed? true}
 
       (= key-code KeyCode/ESCAPE)
       (cond
@@ -302,6 +307,48 @@
 
       (and (= key-code KeyCode/B) (not (or shortcut? shift? alt?)))
       {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}
+
+      (and (= key-code KeyCode/S) (not (or shortcut? shift? alt?)))
+      {:dispatch {:event/type :timeline/toggle-solo :show-id show-id} :consumed? true}
+
+      (and (= key-code KeyCode/U) (not (or shortcut? shift? alt?)))
+      {:dispatch {:event/type :timeline/toggle-fold-track :show-id show-id} :consumed? true}
+
+      (and (= key-code KeyCode/C) (not (or shortcut? shift? alt?)))
+      {:dispatch {:event/type :timeline/toggle-arm-track :show-id show-id} :consumed? true}
+
+      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT1))
+      {:dispatch {:event/type :timeline/set-grid :action :narrow} :consumed? true}
+
+      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT2))
+      {:dispatch {:event/type :timeline/set-grid :action :widen} :consumed? true}
+
+      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT3))
+      {:dispatch {:event/type :timeline/set-grid :action :toggle-triplet} :consumed? true}
+
+      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT4))
+      {:dispatch {:event/type :timeline/set-grid :action :toggle-snap} :consumed? true}
+
+      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT5))
+      {:dispatch {:event/type :timeline/set-grid :action :toggle-adaptive} :consumed? true}
+
+      (and shortcut? (= key-code KeyCode/L))
+      {:dispatch {:event/type (if shift? :timeline/select-loop :timeline/loop-selection) :show-id show-id}
+       :consumed? true}
+
+      (and shortcut? (not shift?) (= key-code KeyCode/T))
+      {:dispatch {:event/type :timeline/add-track :show-id show-id} :consumed? true}
+
+      (and shortcut? (= key-code KeyCode/G))
+      {:dispatch {:event/type (if shift? :timeline/ungroup-selected-track :timeline/group-selected-tracks)
+                  :show-id show-id}
+       :consumed? true}
+
+      (and alt? (not shortcut?) (or (= key-code KeyCode/EQUALS) (= key-code KeyCode/PLUS) (= key-code KeyCode/ADD)))
+      {:dispatch {:event/type :timeline/set-track-height :show-id show-id :delta 12.0} :consumed? true}
+
+      (and alt? (not shortcut?) (or (= key-code KeyCode/MINUS) (= key-code KeyCode/SUBTRACT)))
+      {:dispatch {:event/type :timeline/set-track-height :show-id show-id :delta -12.0} :consumed? true}
 
       (and (or (= key-code KeyCode/DIGIT0) (= key-code KeyCode/NUMPAD0))
            (not (or shortcut? shift? alt?)))
