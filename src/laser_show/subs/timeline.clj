@@ -114,14 +114,14 @@
     (if (contains? (fx/sub-ctx context overridden-params show-id) [effect-id k]) :off :on)))
 
 (defn param-automation-readout
-  "What a card's readout of param k of effect-id in show-id draws from:
+  "What a card's readout of effect-id's params in show-id draws from:
    {:cue :playing :play-key}, :playing the show's items that drive it
    (timeline.automation/driving). Recomputed when the show or audition changes."
-  [context show-id effect-id k]
+  [context show-id effect-id]
   (let [cue (fx/sub-ctx context subs/show-cue show-id)
         audition (fx/sub-val context get-in [:ui :timeline-editor show-id :audition])]
     {:cue cue
-     :playing (automation/driving (model/playing-items cue {:audition audition}) effect-id k)
+     :playing (automation/driving (model/playing-items cue {:audition audition}) effect-id)
      :play-key (shows/play-key show-id)}))
 
 (defn clip-row-shown?

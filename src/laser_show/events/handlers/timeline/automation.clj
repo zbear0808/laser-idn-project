@@ -42,7 +42,8 @@
   [state show-id owner entry]
   (-> state
       (update-lanes show-id :shown-lanes owner (with-lane entry))
-      (update-lanes show-id :hidden-lanes owner (without-lane entry))))
+      (update-lanes show-id :hidden-lanes owner (without-lane entry))
+      (tc/view-assoc show-id :folded-lanes (disj (tc/view-get state show-id :folded-lanes) owner))))
 
 (defn- hide-lane
   [state show-id owner entry]
@@ -93,11 +94,12 @@
     (assoc res :dispatch {:event/type :automation/re-enable})))
 
 (defn handle-copy-automation
-  [{:keys [show-id state]}]
+  [{:keys [show-id lane state]}]
   (let [cue (shows/show-at state show-id)
-        {:keys [lanes start end]} (tc/view-get state show-id :auto-selection)]
-    (if (and (seq lanes) start end (< (double start) (double end)))
-      (if-let [{:keys [origin points]} (automation/lane-target cue (first lanes))]
+        {:keys [lanes start end]} (tc/view-get state show-id :auto-selection)
+        from-lane (if (some? lane) lane (first lanes))]
+    (if (and from-lane start end (< (double start) (double end)))
+      (if-let [{:keys [origin points]} (automation/lane-target cue from-lane)]
         (let [lo (- (double start) (double origin))
               hi (- (double end) (double origin))
               rel (into [] (keep (fn [p]
@@ -114,19 +116,20 @@
       {:state state})))
 
 (defn handle-paste-automation
-  [{:keys [show-id state] :as event}]
+  [{:keys [show-id lane state] :as event}]
   (h/with-clipboard event
     (fn [s clip]
       (when-let [{:keys [points length]} (clipboard/payload clip :automation-points)]
         (let [cue (shows/show-at s show-id)
               {:keys [lanes start]} (tc/view-get s show-id :auto-selection)
               at (double (or start (tc/view-get s show-id :cursor-beat)))
-              len (double (or (cue-timing/finite length) 0.0))]
-          (when (seq lanes)
-            (when-let [{:keys [op origin]} (automation/lane-target cue (first lanes))]
+              len (double (or (cue-timing/finite length) 0.0))
+              to-lane (if (some? lane) lane (first lanes))]
+          (when to-lane
+            (when-let [{:keys [op origin]} (automation/lane-target cue to-lane)]
               (let [lo (- at (double origin))
                     hi (+ lo len)
-                    shifted (mapv (fn [p] [(+ lo (double (nth p 0))) (nth p 1)]) points)]
+                    shifted (mapv (fn [p] (into [(+ lo (double (nth p 0))) (nth p 1)] (subvec (vec p) 2))) points)]
                 (tc/op-effects s show-id (assoc op :edit :replace :span [lo hi] :points shifted))))))))))
 
 (defn handle-insert-shape

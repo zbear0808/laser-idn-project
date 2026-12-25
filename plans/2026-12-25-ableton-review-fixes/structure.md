@@ -69,7 +69,7 @@ Scope: `git diff origin/master...b6c6bcfcf`, plus a whole-tree grep of src, test
 
 **S12. should-fix. `docs/VISUAL_EDITORS.md:131-139`** still gives gestures for a curve track's row and its sole selected item. Neither exists. *Read.*
 
-**S13. nit. `plans/2026-12-04-param-automation/`** is marked Landed but kept, and its status names the deleted plan by an unpinned path. Planning guide rule 11: delete it, or pin the link. *Read.*
+**S13. nit. `plans/2026-12-04-param-automation/@a59b609a`** is marked Landed but kept, and its status names the deleted plan by an unpinned path. Planning guide rule 11: delete it, or pin the link. *Read.*
 
 ## Copies and shape
 
