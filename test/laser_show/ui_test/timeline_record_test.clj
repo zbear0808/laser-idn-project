@@ -428,6 +428,30 @@
       (tr-tick! show-id 3.5 (rec {:slider-1 [[0.5 0.4]]}))
       (ui/wait-for! #(nil? (curve))))))
 
+(deftest overlay-draws-a-fader-on-its-master-lane-test
+  (let [show-id (tr-open!)
+        _ (tr-add-tracks! show-id)
+        _ (tr-fader-track! show-id)
+        _ (events/dispatch! {:event/type :timeline/show-master-lane :show-id show-id :slot :slider-1})
+        _ (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope-master-slider-1")))
+        sid (tr-session! show-id {})
+        rec (fn [samples] {:session sid :key (shows/play-key show-id) :current 1 :state :recording :stamped-to 0
+                           :passes {1 {:start 0.5 :start-ms 0.0 :stamps {} :offsets {} :samples samples}}})
+        run (fn [] (some #(when (= :slider-1 (:param %)) %) (mapcat :runs (tr-shown))))
+        spans (fn [] (filter #(= :automation (:type %)) (mapcat :spans (tr-shown))))
+        x (fn [beat] (layout/beat->x (:view (ui/on-fx-thread #(.getUserData ^Node (ui/query "#timeline-record-overlay")))) beat))]
+    (tr-tick! show-id 2.0 (rec {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3]]}))
+    (ui/wait-for! #(some? (run)))
+    (let [{:keys [lane n from to]} (run)]
+      (is (= [[:master-envelope :slider-1] 4] [lane n]))
+      (is (= [(x 0.5) (x 2.0)] [(first from) (first to)]) "from the pass's start, held to the playhead")
+      (is (< (double (second to)) (double (second from))) "0.3 above 0.2"))
+    (is (empty? (spans)) "and not on the armed track too")
+    (testing "the lane hidden: on the armed track"
+      (events/dispatch! {:event/type :timeline/hide-master-lane :show-id show-id :slot :slider-1})
+      (ui/wait-for! #(seq (spans)))
+      (is (nil? (run))))))
+
 (deftest ^:os-specific a-written-fader-writes-master-automation-test
   (let [show-id (tr-open!)
         _ (tr-add-tracks! show-id)
