@@ -10,6 +10,7 @@
             [laser-show.subs.input :as input-subs]
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.vibes.faders :as faders]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]
             [laser-show.vibes.rotation :as rotation]))
@@ -124,6 +125,15 @@
   [state role]
   (let [{problem-role :role why :why} (get-in state [:vibe-runtime :problem])]
     (when (= role problem-role) why)))
+
+(defn cue-group
+  "The group of the cue at [col row]: {:group :auto (the one worked out)
+   :chosen? (the cue says its own)}."
+  [context col row]
+  (let [cue (fx/sub-ctx context subs/cue-cell-chain col row)]
+    {:group (groups/cue-group cue)
+     :auto (groups/drawn-group cue)
+     :chosen? (some? (groups/chosen-group cue))}))
 
 (defn- vibes? [state]
   (boolean (seq (get-in state [:config :vibes :order]))))
