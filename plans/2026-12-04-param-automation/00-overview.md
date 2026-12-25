@@ -1,6 +1,6 @@
 # Parameter automation: draw a curve for an effect's parameter in a show (PA)
 
-**Status:** Superseded by `plans/2026-12-24-ableton-timeline/00-overview.md` (P1 landed `fe57ab99`, P2 landed `c6216c48`, P3 landed `21aa1690`, P4 landed `29ccda4c`; P5–P8 absorbed into AT P4–P7)   **Last verified against:** `80bead59`
+**Status:** Landed via `ableton-timeline` (`146bd13be` + Q-A1/Q-A3 follow-up; P1 landed `fe57ab99`, P2 landed `c6216c48`, P3 landed `21aa1690`, P4 landed `29ccda4c`; plan `plans/2026-12-24-ableton-timeline/` deleted once done).   **Last verified against:** `146bd13be`
 **Depends on:** none (performance-recording P2's `:automation` item is on master)   **Supersedes:** none   **Related findings:** `00-audit.md` (audit-01 R1–R10, M1–M7; audit-02 R1–R17; audit-03 R1–R8, M1–M10; all mapped in §9.3); consolidation-review 13 #10 (this plan no longer names `quantize-items`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
