@@ -322,16 +322,23 @@
     (is (= ["B3"] (names nil)))))
 
 (deftest automation-at-a-beat-test
-  (testing "F's fader curves at each beat: a1, a2 (offset 2) and a3 (later, over a1)"
+  (testing "F's Master curves at each beat, held before the first point and after the last"
     (let [idx (index-of (fixture))]
       (is (= #{:slider-1 :slider-2} (:slots idx)))
       (doseq [[beat want] [[0.0 {:slider-1 1.0 :slider-2 0.5}]
                            [2.0 {:slider-1 0.75 :slider-2 0.5}]
-                           [5.0 {:slider-1 0.5 :slider-2 0.5}]
-                           [6.5 {:slider-1 0.2 :slider-2 0.625}]
+                           [5.0 {:slider-1 0.5 :slider-2 0.75}]
+                           [6.5 {:slider-1 0.2 :slider-2 1.0}]
                            [14.0 {:slider-1 1.0 :slider-2 1.0}]
                            [16.0 {:slider-1 1.0 :slider-2 1.0}]]]
         (is (close? want (replay/automation-at idx beat)) (str "at " beat)))))
+  (testing "shapes play as they are drawn: a bend, a step"
+    (let [idx (index-of (show [] :master {:automation {:slider-1 [[0.0 1.0 0.9] [8.0 0.0]] :slider-2 [[0.0 0.2 :step] [8.0 1.0]]}}))]
+      (is (close? {:slider-1 (curves/value-at [[0.0 1.0 0.9] [8.0 0.0]] 4.0) :slider-2 0.2} (replay/automation-at idx 4.0)))
+      (is (< (:slider-1 (replay/automation-at idx 4.0)) 0.2) "a straight line would be at 0.5")))
+  (testing "a slot a pass is writing is left out"
+    (let [cue (fixture)]
+      (is (= #{:slider-2} (:slots (replay/index cue (model/playing-items cue {}) #{:slider-1}))))))
   (testing "values clamp to 0..1, and a show with only Master automation has an index"
     (let [idx (index-of (show [] :master {:automation {:slider-1 [[0.0 -0.5] [4.0 1.7]]}}))]
       (is (some? idx))
@@ -484,7 +491,7 @@
         cue (param-show {:hue [[0.0 0.5]]}
                         :f-auto {:x-scale [[0.0 0.7]] :uniform? [[0.0 1.0]]}
                         :items [clip])]
-    (is (= #{[:e8 :x-scale] [:e7 :hue] [:e8 :uniform?]} (set (keys (replay/param-index cue))))
+    (is (= {:e8 #{:x-scale :uniform?} :e7 #{:hue}} (update-vals (replay/param-index cue) (comp set keys)))
         "a folder's effect (including boolean flag), in an effect group and off, and a track's; not a clip's")
     (is (close? {:e8 {:x-scale 0.7 :uniform? 1.0} :e7 {:hue 0.5}} (params-at cue 4)))))
 

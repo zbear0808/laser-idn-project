@@ -1,16 +1,15 @@
 (ns laser-show.animation.param-curves
-  "A parameter automation curve's points,
-   [beat v] or [beat v shape], v from 0 to 1 of the parameter's declared
-   range: what they are worth at a beat and the values they stand for. Pure,
-   and value-at allocates nothing: effects read it every frame."
+  "An automation curve's points, [beat v] or [beat v shape], v from 0 to 1
+   of the declared range: what they are worth at a beat, the values they
+   stand for, and thinning them. Pure, and value-at allocates nothing: a
+   show reads it every frame."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn finite-point?
-  "Is p a [beat value] point of an :automation item's :points (or a
-   recorded sample) of two finite numbers? A ##NaN would skip the dimmer
+  "Is p a [beat value] point (or a recorded sample) of two finite numbers? A ##NaN would skip the dimmer
    (NaN < 1.0 is false) and reach the show's content."
   [p]
   (and (sequential? p)

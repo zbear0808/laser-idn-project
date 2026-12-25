@@ -565,10 +565,10 @@
           run (fn [show] (run-faders show 6.5 1 {:slider-2 0.0} :chains grid-morph))
           with (run show)
           none (run (without-slot show :slider-2))]
-      (is (< (* 1.5 (width (:all (frames none k1)))) (width (:all (frames with k1))))
-          "at 6.5 Master Morph is above 0.6 where the live fader is at 0")
+      (is (< (* 2.5 (width (:all (frames none k1)))) (width (:all (frames with k1))))
+          "at 6.5 Master Morph is at 1.0 (1.5x) where the live fader is at 0 (0.5x)")
       (is (= (frames none (tg/ck 0 0)) (frames with (tg/ck 0 0))) "the grid cue's Morph follows the live fader")
-      (is (near? 0.633333 (get-in with [:automation :slider-2]))))))
+      (is (near? 1.0 (get-in with [:automation :slider-2]))))))
 
 (deftest live-master-caps-fader-automation-test
   (testing "live Master 0.3, F's curve at 1.0, its look's Intensity at 3.0: at most 0.3"

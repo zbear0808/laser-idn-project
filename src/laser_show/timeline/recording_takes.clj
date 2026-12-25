@@ -299,7 +299,7 @@
             took? (boolean (and show' (not (identical? show show')) (seq order)))
             laid (if took? show' show)
             fader-ops (when laid (master-ops laid (:samples report) (:routes sess) [s e]))
-            ops (when laid (into fader-ops (param-recording/pass-writes laid (:param-runs report) random-uuid)))
+            ops (when laid (into fader-ops (param-recording/pass-writes laid (:param-runs report))))
             written-show (cond-> (reduce model/apply-op laid ops) (seq fader-ops) (reaching e))
             wrote? (boolean (and (seq ops) (not= laid written-show)))
             changed? (or took? wrote?)

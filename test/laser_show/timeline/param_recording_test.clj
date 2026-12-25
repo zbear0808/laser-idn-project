@@ -228,10 +228,6 @@
       (is (= [[6.0 0.25] [7.9 0.25] [8.0 0.25]] (:points (first (get pass-1 hue)))))
       (is (pr-close? [[0.0 0.25] [0.1 0.25] [1.0 0.25]] (first (run-points q4 hue)))))))
 
-(defn- pr-counting []
-  (let [n (atom 0)]
-    (fn [] (keyword (str "id" (swap! n inc))))))
-
 (defn- pr-apply [cue ops]
   (reduce model/apply-op (model/normalize-timeline-cue cue) ops))
 
@@ -245,8 +241,7 @@
 
 (deftest pass-writes-table-test
   (testing "(e7 :hue) inline on t1: thinned, replaced over the run's span"
-    (let [ops (param-recording/pass-writes pr-show {[e7 :hue] [{:from 0.0 :points [[4.5 0.25] [5.0 0.5] [5.5 0.5] [6.0 0.5]]}]}
-                                           (pr-counting))]
+    (let [ops (param-recording/pass-writes pr-show {[e7 :hue] [{:from 0.0 :points [[4.5 0.25] [5.0 0.5] [5.5 0.5] [6.0 0.5]]}]})]
       (is (= [{:op :edit-automation
                :edits [{:op :set-track-envelope :track-id t1 :effect-instance-id e7 :param-key :hue
                         :edit :replace :span [4.5 6.0]
@@ -256,8 +251,7 @@
                      (pr-track-pts (pr-apply pr-show ops) t1 e7 :hue)))))
   (testing "no envelope for (e7 :hue): drawn from the value before the touch, holding the value left"
     (let [bare (update-in pr-show [:tracks 0 :effects 0] dissoc :automation)
-          ops (param-recording/pass-writes bare {[e7 :hue] [{:from 0.0 :points [[4.5 0.25] [5.0 0.5] [5.5 0.5] [6.0 0.5]]}]}
-                                           (pr-counting))
+          ops (param-recording/pass-writes bare {[e7 :hue] [{:from 0.0 :points [[4.5 0.25] [5.0 0.5] [5.5 0.5] [6.0 0.5]]}]})
           after (pr-apply bare ops)]
       (is (= [{:op :edit-automation
                :edits [{:op :set-track-envelope :track-id t1 :effect-instance-id e7 :param-key :hue
@@ -266,38 +260,38 @@
              ops))
       (is (= [[4.5 0.0] [4.5 0.25] [5.0 0.5] [6.0 0.5]] (pr-track-pts after t1 e7 :hue)))))
   (testing "(e1 :x-scale) on c1, origin 8: own beats; the edge at 4 says what the new point does, so it goes"
-    (let [ops (param-recording/pass-writes pr-show {[e1 :x-scale] [{:from 1.0 :points [[10.0 0.6] [12.0 0.7]]}]} (pr-counting))]
+    (let [ops (param-recording/pass-writes pr-show {[e1 :x-scale] [{:from 1.0 :points [[10.0 0.6] [12.0 0.7]]}]})]
       (is (= [{:op :edit-automation
                :edits [{:op :set-envelope :clip-id c1 :effect-instance-id e1 :param-key :x-scale
                         :edit :replace :span [2.0 4.0] :points [[2.0 0.6] [4.0 0.7]]}]}]
              ops))
       (is (pr-close? [[0 0.55] [2 0.625] [2 0.6] [4 0.7] [8 0.55]] (pr-envelope (pr-apply pr-show ops))))))
   (testing "(e1 :x-scale) past c1's end, beats 14-18: only own 6..8 is written"
-    (let [ops (param-recording/pass-writes pr-show {[e1 :x-scale] [{:from 1.0 :points [[14.0 0.6] [18.0 0.8]]}]} (pr-counting))]
+    (let [ops (param-recording/pass-writes pr-show {[e1 :x-scale] [{:from 1.0 :points [[14.0 0.6] [18.0 0.8]]}]})]
       (is (= [[6.0 0.6] [8.0 0.7]] (get-in ops [0 :edits 0 :points])))
       (is (= [6.0 8.0] (get-in ops [0 :edits 0 :span])))
       (is (pr-close? [[0 0.55] [4 0.7] [6 0.625] [6 0.6] [8 0.7] [8 0.55]] (pr-envelope (pr-apply pr-show ops))))))
   (testing "one sample [20 .75] for e7: added"
-    (let [ops (param-recording/pass-writes pr-show {[e7 :hue] [{:from 0.0 :points [[20.0 0.75]]}]} (pr-counting))]
+    (let [ops (param-recording/pass-writes pr-show {[e7 :hue] [{:from 0.0 :points [[20.0 0.75]]}]})]
       (is (= [{:op :edit-automation
                :edits [{:op :set-track-envelope :track-id t1 :effect-instance-id e7 :param-key :hue
                         :edit :add :point [20.0 0.75]}]}] ops))
       (is (= [[0.0 0.0] [20.0 0.75] [32.0 1.0]] (pr-track-pts (pr-apply pr-show ops) t1 e7 :hue)))))
   (testing "a take lane's clip's effect: its envelope, drawn from the value before the touch"
-    (let [ops (param-recording/pass-writes pr-show {[e2 :x-scale] [{:from 1.0 :points [[2.0 0.7] [3.0 0.8]]}]} (pr-counting))
+    (let [ops (param-recording/pass-writes pr-show {[e2 :x-scale] [{:from 1.0 :points [[2.0 0.7] [3.0 0.8]]}]})
           c2' (some #(when (= c2 (:id %)) %) (:items (pr-apply pr-show ops)))]
       (is (= [[2.0 0.6] [2.0 0.7] [3.0 0.8]] (get-in c2' [:effects 0 :automation :x-scale])))))
   (testing "folder F's effect: F's inline envelope"
-    (let [ops (param-recording/pass-writes pr-show {[e8 :hue] [{:from 180.0 :points [[1.0 0.75] [2.0 0.25]]}]} (pr-counting))
+    (let [ops (param-recording/pass-writes pr-show {[e8 :hue] [{:from 180.0 :points [[1.0 0.75] [2.0 0.25]]}]})
           after (pr-apply pr-show ops)]
       (is (= f1 (get-in ops [0 :edits 0 :track-id])))
       (is (= [[1.0 0.5] [1.0 0.75] [2.0 0.25]] (pr-track-pts after f1 e8 :hue)))))
   (testing "a touch past the last point replaces over its span directly (inline track envelope is unbounded)"
     (let [short (assoc-in pr-show [:tracks 0 :effects 0 :automation :hue] [[0.0 0.0] [16.0 1.0]])
-          ops (param-recording/pass-writes short {[e7 :hue] [{:from 0.0 :points [[14.0 0.25] [20.0 0.5]]}]} (pr-counting))
+          ops (param-recording/pass-writes short {[e7 :hue] [{:from 0.0 :points [[14.0 0.25] [20.0 0.5]]}]})
           pts (pr-track-pts (pr-apply short ops) t1 e7 :hue)]
       (is (= :set-track-envelope (get-in ops [0 :edits 0 :op])))
       (is (pr-close? [[0 0] [14 0.875] [14 0.25] [20 0.5] [20 1.0]] pts))))
   (testing "nothing to write: no op"
-    (is (= [] (param-recording/pass-writes pr-show {} (pr-counting))))
-    (is (= [] (param-recording/pass-writes pr-show {[ez :reroute] [{:from 0 :points [[1.0 0.5]]}]} (pr-counting))))))
+    (is (= [] (param-recording/pass-writes pr-show {})))
+    (is (= [] (param-recording/pass-writes pr-show {[ez :reroute] [{:from 0 :points [[1.0 0.5]]}]})))))

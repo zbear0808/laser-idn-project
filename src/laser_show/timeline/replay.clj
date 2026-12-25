@@ -12,7 +12,6 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.tracks :as tracks]
             [laser-show.vibes.faders :as faders]))
 
 (set! *warn-on-reflection* true)
@@ -119,19 +118,7 @@
 
 (defn- automation-index
   [cue quiet-slots]
-  (reduce-kv (fn [acc slot raw-pts]
-               (if (and (contains? automation/fader-slots slot)
-                        (not (contains? quiet-slots slot)))
-                 (let [pts (sort-by first (filter curves/finite-point? raw-pts))]
-                   (if (seq pts)
-                     (assoc acc slot [{:slot slot :start 0.0 :end Double/POSITIVE_INFINITY
-                                       :order 0 :offset 0.0
-                                       :xs (double-array (map first pts))
-                                       :vs (double-array (map #(clamp01 (second %)) pts))}])
-                     acc))
-                 acc))
-             {}
-             (get-in cue [:master :automation])))
+  (reduce dissoc (:automation (automation/normal-master (:master cue)) {}) quiet-slots))
 
 (defn index
   "The replay index of cue from its playing items and Master automation, or
@@ -297,69 +284,26 @@
   (let [beat (double beat)]
     (boolean (some (fn [[s e]] (and (<= (double s) beat) (< beat (double e)))) (:blackouts index)))))
 
-(defn- curve-at
-  ^double [^doubles xs ^doubles vs ^double x]
-  (let [n (alength xs)
-        k (upper xs x)]
-    (cond
-      (zero? k) (aget vs 0)
-      (>= k n) (aget vs (dec n))
-      :else (let [x0 (aget xs (dec k)) x1 (aget xs k)
-                  v0 (aget vs (dec k)) v1 (aget vs k)
-                  dx (- x1 x0)]
-              (if (pos? dx)
-                (+ v0 (* (- v1 v0) (/ (- x x0) dx)))
-                v1)))))
-
 (defn automation-at
-  "{slot v} of the show's fader curves at its window beat, each at its item's
-   own beat, the later start winning; a slot not covered follows the live
-   fader. {} for a nil index."
+  "{slot v} of the show's Master automation at its window beat
+   (param-curves/value-at); a slot without any follows the live fader. {}
+   for a nil index."
   [index beat]
   (let [beat (double beat)]
-    (reduce-kv (fn [acc slot entries]
-                 (let [e (reduce (fn [best {:keys [start end] :as e}]
-                                   (if (and (<= (double start) beat) (< beat (double end))) e best))
-                                 nil
-                                 entries)]
-                   (if e
-                     (assoc acc slot (curve-at (:xs e) (:vs e) (+ (- beat (double (:start e))) (double (:offset e)))))
-                     acc)))
-               {}
-               (:automation index))))
+    (update-vals (:automation index) (fn [pts] (curves/value-at pts beat)))))
 
 (defn param-index
-  "{[effect-id key] [curve …]} of unmuted track/folder effects' inline
-   :automation envelopes (show beats, origin 0.0); nil for none."
+  "{effect-id {key points}} of cue's track and folder envelopes that play
+   (automation/track-envelopes), in show beats; nil for none."
   [cue]
-  (let [tracks (:tracks cue)
-        owners (tracks/track-effect-owners tracks)]
-    (when (seq owners)
-      (let [muted (tracks/muted-track-ids tracks)]
-        (not-empty
-         (reduce-kv (fn [acc e {:keys [track-id effect effect-id]}]
-                      (if-let [env (when-not (contains? muted track-id) (:automation effect))]
-                        (let [specs (effects/automatable-specs effect-id)]
-                          (reduce-kv (fn [a k pts]
-                                       (if (and (seq pts) (contains? specs k))
-                                         (assoc a [e k] [{:timeline/start 0.0 :points pts}])
-                                         a))
-                                     acc
-                                     env))
-                        acc))
-                    {}
-                    owners))))))
+  (not-empty (automation/track-envelopes (:tracks cue))))
 
 (defn param-values-at
-  "{effect-id {key v}}, v 0..1, of a param index at the show's window beat:
-   each key's governing curve at its own beat (held past its end); {} for nil."
+  "{effect-id {key v}}, v 0..1, of a param index at the show's window beat;
+   {} for nil."
   [pidx beat]
   (let [beat (double beat)]
-    (reduce-kv (fn [acc [e k] curves]
-                 (let [c (automation/governing curves beat)]
-                   (assoc-in acc [e k] (curves/value-at (:points c) (- beat (takes/origin c))))))
-               {}
-               pidx)))
+    (update-vals pidx (fn [env] (update-vals env (fn [pts] (curves/value-at pts beat)))))))
 
 (def thin
   "param-curves/thin."

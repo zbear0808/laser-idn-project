@@ -14,7 +14,8 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.playback :as playback])
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.replay :as replay])
   (:import [java.util SplittableRandom]))
 
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
@@ -208,14 +209,6 @@
     (doseq [bad [##NaN ##Inf "7" nil]]
       (is (= 1.0 (automation/static-value (fx bad) :x-scale spec)) (str (pr-str bad) ": the default")))))
 
-(deftest governing-test
-  (let [c (fn [id start] {:id id :timeline/start start :timeline/duration 4.0 :points [[0.0 0.5]]})
-        items [(c :b 8.0) (c :a 0.0) (c :b2 8.0) {:id :empty :timeline/start 2.0 :timeline/duration 4.0 :points []}]]
-    (doseq [[beat id] [[-1.0 :a] [0.0 :a] [5.0 :a] [8.0 :b2] [100.0 :b2]]]
-      (is (= id (:id (automation/governing items beat))) (str "beat " beat)))
-    (is (= :a (:id (automation/governing [(c :a 4.0) (c :a2 4.0)] 0.0))) "before both of one start: the first")
-    (is (nil? (automation/governing [] 1.0)))))
-
 (deftest draw-edit-replaces-the-dragged-beats-test
   (let [pts [[0.0 0.1] [2.0 0.2] [3.0 0.3] [6.0 0.6]]
         draw (fn [drawn window] (automation/edit-points pts {:edit :draw :points drawn} window))]
@@ -367,7 +360,14 @@
     (testing "an inline track envelope, read at the show beat"
       (doseq [[beat v] [[0 0.0] [8 0.25] [32 1.0] [40 0.5] [100 0.5]]]
         (is (close? v (automation/param-value-at items tracks e7 :hue beat)) (str "beat " beat))))
-    (is (nil? (automation/param-value-at items tracks :nope :hue 8.0)) "an effect nothing automates")))
+    (is (nil? (automation/param-value-at items tracks :nope :hue 8.0)) "an effect nothing automates")
+    (testing "a muted track's or folder's envelope doesn't play, so it reads as none, as the render has it"
+      (let [muted (assoc-in tracks [0 :muted?] true)
+            in-folder [{:id :f :type :group :muted? true :items tracks}]]
+        (doseq [ts [muted in-folder]]
+          (is (nil? (automation/param-value-at items ts e7 :hue 8.0)))
+          (is (nil? (replay/param-index {:tracks ts}))))
+        (is (close? 0.25 (automation/param-value-at items [{:id :f :type :group :items tracks}] e7 :hue 8.0)))))))
 
 (def ^:private override-cue
   {:editor-type :timeline
@@ -419,7 +419,7 @@
         cue {:editor-type :timeline :tracks [{:id t1 :type :track}]
              :items [{:id :g :type :group :track-id t1 :timeline/start 0.0 :timeline/duration 8.0 :effects [] :items [child]}]}
         edited (assoc-in cue [:items 0 :items 0 :effects 0 :params :x-scale] 2.0)]
-    (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue))) "a child's envelope plays (C-4.2), so it counts")
+    (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue) (:tracks cue))) "a child's envelope plays (C-4.2), so it counts")
     (is (= #{[:ce :x-scale]} (off-of (automation/override-edited cue edited :ce))))))
 
 (def ^:private lane-cue
