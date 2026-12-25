@@ -291,3 +291,27 @@
     (ui/press! robot KeyCode/ESCAPE)
     (ui/wait-for! #(nil? (view-state :auto-selection)))
     (is (some? (view-state :automation-edit)) "Escape cleared the time selection first")))
+
+(deftest automation-mode-edits-without-selecting-test
+  (let [robot (ui/robot)
+        pts #(get-in (show) [:tracks 0 :effects 0 :automation :hue])]
+    (show-editor/open-show! show-id enveloped-show)
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
+    (ui/wait-for! #(true? (view-state :automation-mode?)))
+    (ui/wait-for! #(empty? (view-state :selection)))
+    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.2))
+    (ui/wait-for! #(= 5 (count (pts))))
+    (is (some #(= 8.0 (first %)) (pts)) "added a breakpoint with zero clip selection")))
+
+(deftest simplify-automation-menu-test
+  (let [dense (assoc-in enveloped-show [:tracks 0 :effects 0 :automation :hue]
+                        (mapv (fn [i] [(double i) (if (even? i) 0.5 0.505)]) (range 10)))]
+    (show-editor/open-show! show-id dense)
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
+    (ui/wait-for! #(true? (view-state :automation-mode?)))
+    (events/dispatch! {:event/type :timeline/simplify-automation :show-id show-id
+                       :lane [:track-envelope t1 e7 :hue]})
+    (ui/wait-for! #(< (count (get-in (show) [:tracks 0 :effects 0 :automation :hue])) 10))
+    (is (= 2 (count (get-in (show) [:tracks 0 :effects 0 :automation :hue]))))))

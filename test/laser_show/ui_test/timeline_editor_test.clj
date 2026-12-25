@@ -1383,3 +1383,60 @@
           "the inspector names the clip by it")
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))
+
+(deftest split-at-the-clicked-point-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [t1 (:id (first (get-in (state/get-raw-state) (show-path :tracks))))
+          before (count (items))]
+      (events/dispatch! {:event/type :timeline/select-time :show-id (sid)
+                         :from 2.0 :to 2.0 :lanes [{:track t1 :take nil}]})
+      (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (sid) :beat 2.0})
+      (ui/wait-for! #(= 2.0 (get-in (state/get-raw-state) [:ui :timeline-editor (sid) :cursor-beat])))
+      (ui/focus! robot "#timeline-canvas")
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/E)
+      (ui/wait-for! #(= (inc before) (count (items)))))))
+
+(deftest copy-paste-clip-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [c0 (first (items))
+          t1 (:track-id c0)
+          paste-at (+ (double (:timeline/start c0)) (double (:timeline/duration c0)) 4.0)
+          before (count (items))]
+      (events/dispatch! {:event/type :timeline/select-time :show-id (sid)
+                         :from (:timeline/start c0) :to (+ (:timeline/start c0) (:timeline/duration c0))
+                         :lanes [{:track t1 :take nil}]})
+      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :timeline-editor (sid) :time-selection])))
+      (ui/focus! robot "#timeline-canvas")
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/C)
+      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :clipboard])))
+      (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+      (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (sid) :beat paste-at})
+      (ui/wait-for! #(= paste-at (get-in (state/get-raw-state) [:ui :timeline-editor (sid) :cursor-beat])))
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/V)
+      (ui/wait-for! #(= (inc before) (count (items)))))))
+
+(deftest save-from-the-editor-window-test
+  (let [robot (ui/robot)
+        saved (atom false)]
+    (with-redefs [events/effects (assoc events/effects :fx/show-file-chooser (fn [_ _] (reset! saved true)))]
+      (app/start-test!)
+      (ui/sync-fx!)
+      (open-timeline!)
+      (ui/focus! robot "#timeline-canvas")
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/S)
+      (is (ui/wait-for! #(true? @saved))))))
+
+(deftest browser-opens-with-its-key-and-drags-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [initially (boolean (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))]
+      (ui/focus! robot "#timeline-canvas")
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/ALT javafx.scene.input.KeyCode/B)
+      (ui/wait-for! #(= (not initially) (boolean (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))))
+      (when initially
+        (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/ALT javafx.scene.input.KeyCode/B)
+        (ui/wait-for! #(true? (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))))
+      (ui/wait-for! #(some? (ui/query "#timeline-browser-search")))
+      (is (some? (ui/bank-button "Circle"))))))

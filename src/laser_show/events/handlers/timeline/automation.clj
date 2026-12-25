@@ -9,6 +9,7 @@
             [laser-show.state.clipboard :as clipboard]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]))
 
 (defn handle-toggle-draw-mode
@@ -188,6 +189,30 @@
                        (tc/view-assoc show-id :shown-lanes lanes'))]
         {:state state'}))))
 
+
+(defn handle-simplify-automation
+  [{:keys [show-id lane state]}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lanes start end]} (tc/view-get state show-id :auto-selection)
+        targets (if lane [lane] lanes)]
+    (if-not (seq targets)
+      {:state state}
+      (let [edits (into []
+                        (keep (fn [l]
+                                (when-let [{:keys [op points origin]} (automation/lane-target cue l nil)]
+                                  (when (> (count points) 2)
+                                    (let [[lo hi] (if (and start end (< (double start) (double end)))
+                                                    [(- (double start) (double origin)) (- (double end) (double origin))]
+                                                    [(double (first (first points))) (double (first (peek points)))])
+                                          in-span (filterv (fn [[b]] (<= lo (double b) hi)) points)]
+                                      (when (> (count in-span) 2)
+                                        (let [thinned (replay/thin in-span 0.02)]
+                                          (when (< (count thinned) (count in-span))
+                                            (assoc op :edit :replace :span [lo hi] :points thinned)))))))))
+                        targets)]
+        (if (seq edits)
+          (tc/op-effects state show-id {:op :edit-automation :edits edits})
+          {:state state})))))
 
 (defn handle-delete-automation-selection
   [{:keys [show-id state] :as event}]
