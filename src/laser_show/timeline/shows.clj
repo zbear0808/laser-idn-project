@@ -70,15 +70,30 @@
     (get (get-in state [:chains :shows]) (key-show-id k))
     (grid/chain state k)))
 
+(defn- editor-session-at
+  [state k field]
+  (when (play-key? k)
+    (let [{:keys [open? show-id]} (get-in state [:ui :dialogs :timeline-cue-editor])]
+      (when (and open? (some? show-id) (= show-id (key-show-id k)))
+        (not-empty (get-in state [:ui :timeline-editor show-id field]))))))
+
 (defn audition-at
   "The audition {track-id take-id} of the show at playback key k while the
    timeline editor is open on it, else nil: an audition plays only there,
    so the Shows tab, triggers and timecode play main lanes."
   [state k]
-  (when (play-key? k)
-    (let [{:keys [open? show-id]} (get-in state [:ui :dialogs :timeline-cue-editor])]
-      (when (and open? (some? show-id) (= show-id (key-show-id k)))
-        (not-empty (get-in state [:ui :timeline-editor show-id :audition]))))))
+  (editor-session-at state k :audition))
+
+(defn solo-at
+  "The editor's soloed track ids for playback key cue-key, or nil when none."
+  [state cue-key]
+  (editor-session-at state cue-key :soloed))
+
+(defn play-opts
+  "Session-only playback options ({:audition :soloed}) for playback key k."
+  [state k]
+  {:audition (audition-at state k)
+   :soloed (solo-at state k)})
 
 (defn- key-rank ^long [slots k]
   (cond (and (grid/cue-key? k) (contains? @slots (nth k 1))) 0

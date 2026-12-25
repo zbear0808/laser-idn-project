@@ -265,10 +265,10 @@
     (is (empty? @*key-edges*) "Space remained a menu shortcut")))
 
 (deftest bound-key-works-in-the-timeline-window-test
-  (bind! :h {:type :trigger-cue :behavior :momentary :target (tg/ck 1 0)})
+  (bind! :k {:type :trigger-cue :behavior :momentary :target (tg/ck 1 0)})
   (show-editor/new-show-from-cue! 0 0)
   (let [robot (ui/focus! (ui/robot) "#timeline-canvas")]
-    (while-held! robot KeyCode/H
+    (while-held! robot KeyCode/K
                  (fn []
                    (ui/wait-for! #(some? (cue [1 0])))
                    (testing "closing the editor releases the hold before any physical key up"
@@ -278,7 +278,7 @@
                      (ui/wait-for! #(not (ui/visible? "#timeline-canvas")))
                      (ui/wait-for! #(nil? (cue [1 0])))
                      (ui/focus! robot "#main-layout"))))
-    (is (= [[:h :pressed] [:h :released]] @*key-edges*) "the late up in the main window didn't release it twice")))
+    (is (= [[:k :pressed] [:k :released]] @*key-edges*) "the late up in the main window didn't release it twice")))
 
 (deftest timeline-window-keeps-its-own-space-test
   (bind! :space {:type :trigger-cue :target (tg/ck 1 0)})

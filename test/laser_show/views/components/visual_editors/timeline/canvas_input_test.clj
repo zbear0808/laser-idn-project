@@ -39,9 +39,9 @@
 
 (def ^:private value (value-with true {}))
 
-(def ^:private main-y 54.0)
+(def ^:private main-y 45.0)
 
-(def ^:private lane-y 88.0)
+(def ^:private lane-y 90.0)
 
 (defn- x-of [beat] (* 50.0 (double beat)))
 
@@ -61,11 +61,24 @@
         with-main-range (value-with true {:range main-range})
         with-take-range (value-with true {:range take-range})]
     (doseq [[label code opts v expected]
-            [["Space plays" KeyCode/SPACE {} value {:dispatch (ev :timeline/toggle-play) :consumed? true}]
-             ["Escape clears the selection" KeyCode/ESCAPE {} value {:dispatch (ev :timeline/clear-selection) :consumed? true}]
+            [["Space plays from cursor" KeyCode/SPACE {} value {:dispatch (ev :timeline/play-from-cursor) :consumed? true}]
+             ["Shift Space continues" KeyCode/SPACE {:shift? true} value {:dispatch (ev :timeline/continue-play) :consumed? true}]
+             ["Home moves cursor to start" KeyCode/HOME {} value {:dispatch (ev :timeline/set-cursor-beat :beat 0.0) :consumed? true}]
+             ["S solos" KeyCode/S {} value {:dispatch (ev :timeline/toggle-solo) :consumed? true}]
+             ["U folds" KeyCode/U {} value {:dispatch (ev :timeline/toggle-fold-track) :consumed? true}]
+             ["shortcut 1 narrows grid" KeyCode/DIGIT1 {:shortcut? true} value {:dispatch {:event/type :timeline/set-grid :action :narrow} :consumed? true}]
+             ["shortcut 2 widens grid" KeyCode/DIGIT2 {:shortcut? true} value {:dispatch {:event/type :timeline/set-grid :action :widen} :consumed? true}]
+             ["shortcut 4 toggles snap" KeyCode/DIGIT4 {:shortcut? true} value {:dispatch {:event/type :timeline/set-grid :action :toggle-snap} :consumed? true}]
+             ["shortcut L loops selection" KeyCode/L {:shortcut? true} value {:dispatch (ev :timeline/loop-selection) :consumed? true}]
+             ["shortcut Shift L selects loop" KeyCode/L {:shortcut? true :shift? true} value {:dispatch (ev :timeline/select-loop) :consumed? true}]
+             ["shortcut T inserts track" KeyCode/T {:shortcut? true} value {:dispatch (ev :timeline/add-track) :consumed? true}]
+             ["shortcut G groups" KeyCode/G {:shortcut? true} value {:dispatch (ev :timeline/group-selected-tracks) :consumed? true}]
+             ["shortcut Shift G ungroups" KeyCode/G {:shortcut? true :shift? true} value {:dispatch (ev :timeline/ungroup-selected-track) :consumed? true}]
+             ["Escape with nothing selected E-STOPs" KeyCode/ESCAPE {} value {:dispatch {:event/type :vibe/estop-on} :consumed? true}]
+             ["Escape clears the selection" KeyCode/ESCAPE {} selected {:dispatch (ev :timeline/clear-selection) :consumed? true}]
              ["Escape mid-drag cancels it" KeyCode/ESCAPE {:dragging? true} value {:cancel-drag? true :consumed? true}]
              ["shortcut D duplicates the selection" KeyCode/D {:shortcut? true} selected
-              {:dispatch (ev :timeline/apply-op :op {:op :duplicate-clips :clip-ids #{:m1}}) :consumed? true}]
+              {:dispatch (ev :timeline/duplicate-region) :consumed? true}]
              ["shortcut D with nothing selected leaves the key" KeyCode/D {:shortcut? true} value nil]
              ["bare D isn't the canvas's" KeyCode/D {} value nil]
              ["shortcut U quantizes" KeyCode/U {:shortcut? true} value {:dispatch (ev :timeline/quantize-selection) :consumed? true}]
@@ -74,10 +87,15 @@
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
              ["shortcut Shift U opens them mid-drag too" KeyCode/U {:shortcut? true :shift? true :dragging? true} value
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
-             ["bare U isn't the canvas's" KeyCode/U {} value nil]
-             ["shortcut E splits the selection at the cursor" KeyCode/E {:shortcut? true} selected
-              {:dispatch (ev :timeline/apply-op :op {:op :split-clips :clip-ids #{:m1} :at 2.0 :snap? false}) :consumed? true}]
-             ["shortcut E with nothing selected leaves the key" KeyCode/E {:shortcut? true} value nil]
+             ["U folds" KeyCode/U {} value {:dispatch (ev :timeline/toggle-fold-track) :consumed? true}]
+             ["shortcut E splits at selection or cursor" KeyCode/E {:shortcut? true} selected
+              {:dispatch (ev :timeline/split-region) :consumed? true}]
+             ["shortcut E with nothing selected splits at cursor" KeyCode/E {:shortcut? true} value
+              {:dispatch (ev :timeline/split-region) :consumed? true}]
+             ["shortcut X cuts" KeyCode/X {:shortcut? true} selected {:dispatch (ev :timeline/cut-region) :consumed? true}]
+             ["shortcut C copies" KeyCode/C {:shortcut? true} selected {:dispatch (ev :timeline/copy-region) :consumed? true}]
+             ["shortcut V pastes" KeyCode/V {:shortcut? true} value {:dispatch (ev :timeline/paste-region) :consumed? true}]
+             ["0 deactivates" KeyCode/DIGIT0 {} value {:dispatch (ev :timeline/toggle-deactivate) :consumed? true}]
              ["shortcut Down swaps to the next take" KeyCode/DOWN {:shortcut? true} with-take-range
               {:dispatch (ev :timeline/swap-take :direction :next) :consumed? true}]
              ["shortcut Up to the previous one" KeyCode/UP {:shortcut? true} with-main-range
@@ -90,12 +108,12 @@
              ["Enter with no range takes the key only" KeyCode/ENTER {} value {:consumed? true}]
              ["Delete deletes" KeyCode/DELETE {} value {:dispatch (ev :timeline/delete-selection) :consumed? true}]
              ["Backspace deletes" KeyCode/BACK_SPACE {} value {:dispatch (ev :timeline/delete-selection) :consumed? true}]
-             ["Left nudges a beat" KeyCode/LEFT {} value {:dispatch (ev :timeline/nudge-selection :delta-beats -1.0) :consumed? true}]
-             ["Shift Left a sixteenth" KeyCode/LEFT {:shift? true} value
-              {:dispatch (ev :timeline/nudge-selection :delta-beats -0.25) :consumed? true}]
-             ["Right nudges a beat" KeyCode/RIGHT {} value {:dispatch (ev :timeline/nudge-selection :delta-beats 1.0) :consumed? true}]
-             ["Shift Right a sixteenth" KeyCode/RIGHT {:shift? true} value
-              {:dispatch (ev :timeline/nudge-selection :delta-beats 0.25) :consumed? true}]
+             ["Left nudges by grid" KeyCode/LEFT {} value {:dispatch (ev :timeline/nudge-selection :direction :left :extend? false) :consumed? true}]
+             ["Shift Left extends selection" KeyCode/LEFT {:shift? true} value
+              {:dispatch (ev :timeline/nudge-selection :direction :left :extend? true) :consumed? true}]
+             ["Right nudges by grid" KeyCode/RIGHT {} value {:dispatch (ev :timeline/nudge-selection :direction :right :extend? false) :consumed? true}]
+             ["Shift Right extends selection" KeyCode/RIGHT {:shift? true} value
+              {:dispatch (ev :timeline/nudge-selection :direction :right :extend? true) :consumed? true}]
              ["any other key isn't the canvas's" KeyCode/Q {} value nil]]]
       (testing label
         (is (= expected (key-result code opts v)))))))
@@ -106,7 +124,8 @@
     (is (= [:m1] (ids (value-with false {}))) "hidden lanes' items aren't")
     (is (= {:dispatch (ev :timeline/select-items :ids [:m1 :c2] :mode :replace) :consumed? true}
            (key-result KeyCode/A {:shortcut? true} value)))
-    (is (nil? (key-result KeyCode/A {} value)) "bare A isn't the canvas's")))
+    (is (= {:dispatch (ev :timeline/toggle-automation-mode) :consumed? true}
+           (key-result KeyCode/A {} value)) "bare A toggles Automation Mode")))
 
 (defn- press
   ([x y] (press x y {} value))
@@ -126,22 +145,23 @@
            (:dispatch (press (x-of 1.5) main-y {} (value-with true {:selection #{:m1}}))))))
   (testing "the ruler seeks"
     (is (= [(ev :timeline/seek :beat 3.0)] (:dispatch (press (x-of 3.0) 10.0)))))
-  (testing "an empty main lane clears the selection, moves the cursor and selects the track"
-    (is (= [(ev :timeline/clear-selection) (ev :timeline/set-cursor-beat :beat 6.0) (ev :timeline/select-track :track-id :t1)]
-           (:dispatch (press (x-of 6.0) main-y)))))
-  (testing "with Shift or the shortcut the selection stays"
-    (is (= [(ev :timeline/set-cursor-beat :beat 6.0) (ev :timeline/select-track :track-id :t1)]
+  (testing "an empty main lane selects the track and starts a time selection"
+    (let [r (press (x-of 6.0) main-y)]
+      (is (= [(ev :timeline/select-track :track-id :t1)] (:dispatch r)))
+      (is (= :clip-time-select (:drag-id r)))))
+  (testing "with Shift or the shortcut it still selects the track and starts a time selection"
+    (is (= [(ev :timeline/select-track :track-id :t1)]
            (:dispatch (press (x-of 6.0) main-y {:shift? true} value))))
-    (is (= [(ev :timeline/set-cursor-beat :beat 6.0) (ev :timeline/select-track :track-id :t1)]
+    (is (= [(ev :timeline/select-track :track-id :t1)]
            (:dispatch (press (x-of 6.0) main-y {:shortcut? true} value)))))
   (testing "below the rows: a marquee, no track"
     (let [r (press (x-of 6.0) 300.0)]
       (is (= [(ev :timeline/clear-selection) (ev :timeline/set-cursor-beat :beat 6.0)] (:dispatch r)))
       (is (= :marquee (:drag-id r)))))
-  (testing "a take lane starts a range and only selects the track"
+  (testing "a take lane starts a time selection and only selects the track"
     (let [r (press (x-of 6.0) lane-y)]
       (is (= [(ev :timeline/select-track :track-id :t1)] (:dispatch r)))
-      (is (= :range (:drag-id r)))))
+      (is (= :clip-time-select (:drag-id r)))))
   (testing "a take lane's clip with a main-lane range on its track keeps the selection, for the comp"
     (is (= [(ev :timeline/select-track :track-id :t1)]
            (:dispatch (press (x-of 3.5) lane-y {} (value-with true {:range main-range})))))))
@@ -165,16 +185,16 @@
     (is (= [(ev :timeline/apply-op :op {:op :move-clips :clip-ids #{:c2} :anchor-id :c2 :delta 0.0 :snap? true :to-track :t1})
             (ev :timeline/select-track :track-id :t1)]
            (:dispatch (drag [(x-of 3.5) lane-y] [(x-of 3.5) main-y] value)))))
-  (testing "a range dragged on a take lane"
-    (is (= [(ev :timeline/select-range :track-id :t1 :take-id :k1 :start 5.0 :end 7.0 :snap? true)]
+  (testing "a drag on a take lane selects time"
+    (is (= [(ev :timeline/select-time :from 5.0 :to 7.0 :lanes [{:track :t1 :take :k1}] :snap? true :extend? false)]
            (:dispatch (drag [(x-of 5.0) lane-y] [(x-of 7.0) lane-y] value)))))
   (testing "a ruler scrub seeks"
     (is (= [(ev :timeline/seek :beat 4.0)] (:dispatch (drag [(x-of 2.0) 10.0] [(x-of 4.0) 10.0] value)))))
-  (testing "a marquee selects what it covers"
+  (testing "a marquee below tracks selects what it covers"
     (is (= [(ev :timeline/select-items :ids [:m1] :mode :replace)]
-           (:dispatch (drag [(x-of 0.5) 40.0] [(x-of 2.5) 60.0] value)))))
+           (:dispatch (drag [(x-of 0.5) 200.0] [(x-of 2.5) 220.0] value)))))
   (testing "a click on a take lane with no main-lane range moves the cursor"
-    (is (= [(ev :timeline/clear-selection) (ev :timeline/set-cursor-beat :beat 6.0)]
+    (is (= [(ev :timeline/set-cursor-beat :beat 6.0 :snap? true :track-id :t1)]
            (:dispatch (click (x-of 6.0) lane-y value)))))
   (testing "with a main-lane range on the track it comps the lane in"
     (is (= [(ev :timeline/comp-take-into-range :track-id :t1 :take-id :k1)]
@@ -210,31 +230,32 @@
 (deftest clip-menu-items-test
   (testing "a main-lane clip: no Copy to Main Lane"
     (let [items (input/clip-menu-items value (input/hit value (x-of 1.5) main-y) #{:m1})]
-      (is (= [:timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
-              :separator :timeline-clip-delete]
+      (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
+              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
+              :timeline-clip-deactivate :separator :timeline-clip-delete]
              (item-ids items)))
-      (is (= (str "Quantize (" (shortcuts/shortcut-text :u) ")") (:text (first items))))
-      (is (= (ev :timeline/apply-op :op {:op :split-clips :clip-ids #{:m1} :at 2.0 :snap? false})
-             (:event (nth items 3))))
+      (is (= (str "Cut (" (shortcuts/shortcut-text :x) ")") (:text (first items))))
+      (is (= (ev :timeline/split-region) (:event (nth items 8))))
       (is (= (ev :timeline/delete-selection) (:event (peek items))))))
   (testing "a take lane's clip: Copy to Main Lane comps its extent"
     (let [items (input/clip-menu-items value (input/hit value (x-of 3.5) lane-y) [:c2])]
-      (is (= [:timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
-              :timeline-clip-copy-to-main :separator :timeline-clip-delete]
+      (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
+              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
+              :timeline-clip-deactivate :timeline-clip-copy-to-main :separator :timeline-clip-delete]
              (item-ids items)))
       (is (= (ev :timeline/apply-op :op {:op :comp :track-id :t1 :take-id :k1 :start 3.0 :end 4.0})
-             (:event (nth items 4)))))))
+             (:event (nth items 10)))))))
 
 (deftest on-context-menu-test
   (testing "on an unselected clip: selects it, then the menu acts on it"
     (let [r (input/on-context-menu (x-of 1.5) main-y value nil)]
       (is (= [(ev :timeline/select-items :ids [:m1] :mode :replace)] (:dispatch r)))
       (is (= :timeline-clip-menu (:menu-id r)))
-      (is (= #{:m1} (get-in (nth (:menu r) 3) [:event :op :clip-ids])))))
-  (testing "on a clip in the selection: the selection stays, and the menu acts on all of it"
+      (is (= (ev :timeline/split-region) (:event (nth (:menu r) 8))))))
+  (testing "on a clip in the selection: the selection stays"
     (let [r (input/on-context-menu (x-of 1.5) main-y (value-with true {:selection #{:m1 :c2}}) nil)]
       (is (= [] (:dispatch r)))
-      (is (= #{:m1 :c2} (get-in (nth (:menu r) 3) [:event :op :clip-ids])))))
+      (is (= (ev :timeline/split-region) (:event (nth (:menu r) 8))))))
   (testing "off a clip: no menu"
     (is (nil? (input/on-context-menu (x-of 6.0) main-y value nil)))
     (is (nil? (input/on-context-menu (x-of 1.5) 10.0 value nil)))))
@@ -261,7 +282,7 @@
           :automation-edit env-edit}
          extra))
 
-(defn- env-y [v] (+ 76.0 (* 90.0 (- 1.0 (double v)))))
+(defn- env-y [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))
 
 (defn- env-press [v x y] (input/on-press x y MouseButton/PRIMARY v {:modifiers {}}))
 
@@ -440,7 +461,7 @@
    :view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000.0 :height 400.0}
    :selection selection :cursor-beat 0.0 :snap {:enabled? true :value 1.0}})
 
-(defn- curve-y [v] (+ 76.0 (* 90.0 (- 1.0 (double v)))))
+(defn- curve-y [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))
 
 (deftest a-press-on-a-curve-row-selects-its-track-test
   (doseq [[why selection x y] [["its item's point" #{:a3} 160 (curve-y 1.0)]
@@ -468,7 +489,7 @@
 
 (deftest hovering-a-segment-highlights-it-test
   (let [v (env-value)
-        near (fn [x] (get (input/on-hover x (- (+ 76.0 (* 90.0 (- 1.0 (+ 0.55 (* 0.15 (/ (- (/ x 20.0) 8.0) 4.0)))))) 8) v nil) :hover-draw))
+        near (fn [x] (get (input/on-hover x (- (+ 84.0 (* 90.0 (- 1.0 (+ 0.55 (* 0.15 (/ (- (/ x 20.0) 8.0) 4.0)))))) 8) v nil) :hover-draw))
         line (:segment (near 190))]
     (is (= [[160.0 (env-y 0.55)] [240.0 (env-y 0.7)]] (mapv (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)) line))
         "segment 0, from point 0 to point 1")

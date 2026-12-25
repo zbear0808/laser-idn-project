@@ -36,7 +36,7 @@
    "timeline-toolbar-quantize" ["timeline-overflow-quantize-menu"]
    "timeline-toolbar-loop" ["timeline-overflow-loop"]
    "timeline-toolbar-follow" ["timeline-overflow-follow"]
-   "timeline-toolbar-automation" ["timeline-overflow-draw-mode"]
+   "timeline-toolbar-automation" ["timeline-overflow-automation-mode" "timeline-overflow-draw-mode"]
    "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
 
 (defn- toolbar-editor-stage ^Stage [] (ui/stage-titled "Timeline Editor"))
@@ -145,10 +145,10 @@
   (open-toolbar-editor-at! 960)
   (assert-bar-fits! 960)
   (assert-overflow-holds-the-tucked!)
-  (toolbar-size! 640)
-  (assert-bar-fits! 640)
+  (toolbar-size! 580)
+  (assert-bar-fits! 580)
   (assert-overflow-holds-the-tucked!)
-  (testing "at 640 px the loop toggle and the snap dropdown are tucked"
+  (testing "at 580 px the loop toggle and the snap dropdown are tucked"
     (is (contains? (tucked-units) "timeline-toolbar-loop"))
     (is (contains? (tucked-units) "timeline-toolbar-snap")))
   (let [robot (ui/robot)]

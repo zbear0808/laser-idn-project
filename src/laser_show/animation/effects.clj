@@ -5,6 +5,7 @@
    kernel reads a param at a point with at, unboxed."
   (:require
    [laser-show.animation.chains :as chains]
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.frame :as frame]
    [laser-show.animation.kernel-run :as kr]
    [laser-show.animation.modulation :as mod]
@@ -86,6 +87,7 @@
                     ::defaults (default-params effect-def)
                     ::touches (:touches effect-def :all)
                     ::number-specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))
+                    ::automatable-specs (if (zone-effect? effect-def) {} (curves/automatable-specs effect-def))
                     ::fixed-keys (into [] (comp (filter #(false? (:modulatable? %))) (map :key)) (:parameters effect-def))))
   effect-def)
 
@@ -111,6 +113,13 @@
   [effect-id]
   (::number-specs (meta (get-effect effect-id))))
 
+(defn automatable-specs
+  "A registered effect's {key spec} supporting continuous or stepped
+   automation (animation.param-curves/automatable-specs, {} for a
+   zone-effect?); nil for an id not registered."
+  [effect-id]
+  (::automatable-specs (meta (get-effect effect-id))))
+
 (defn merge-with-defaults
   "Merge provided params with defaults for an effect."
   [effect-id params]
@@ -130,7 +139,8 @@
 
 (defn- clip-beat
   [instance timing-ctx]
-  (when (:automation instance) (:clip-own-beats timing-ctx)))
+  (when (or (:automation instance) (seq (:modulation instance)))
+    (:clip-own-beats timing-ctx)))
 
 (defn- track-curves
   [instance timing-ctx]
@@ -140,14 +150,34 @@
   [instance timing-ctx]
   (or (some? (clip-beat instance timing-ctx)) (some? (track-curves instance timing-ctx))))
 
+(defn- modulated
+  [ps instance specs own]
+  (let [mod-env (:modulation instance)]
+    (if (or (nil? own) (empty? mod-env))
+      ps
+      (let [off (:automation-off instance)]
+        (reduce-kv (fn [acc k pts]
+                     (if-let [spec (when (and (pos? (count pts)) (not (contains? off k))) (get specs k))]
+                       (let [raw (get acc k (:default spec))]
+                         (if (and (not (:step? spec)) (cue-timing/finite raw))
+                           (let [m (curves/value-at pts (double own))
+                                 base (curves/unscaled (double raw) spec)
+                                 offset (- m 0.5)]
+                             (assoc acc k (curves/scaled (Math/clamp (+ base (* 2.0 offset)) 0.0 1.0) spec)))
+                           acc))
+                       acc))
+                   ps
+                   mod-env)))))
+
 (defn- automated
   [user-params instance effect-def timing-ctx]
   (let [env (:automation instance)
+        mod-env (:modulation instance)
         own (clip-beat instance timing-ctx)
         track (track-curves instance timing-ctx)]
-    (if (and (nil? own) (nil? track))
+    (if (and (nil? own) (nil? track) (empty? mod-env))
       user-params
-      (let [specs (::number-specs (meta effect-def))
+      (let [specs (::automatable-specs (meta effect-def))
             off (:automation-off instance)
             touch (get (:automation-touch timing-ctx) (:id instance))
             drive (fn [ps k v]
@@ -158,8 +188,9 @@
                  (reduce-kv (fn [ps k pts]
                               (if (pos? (count pts)) (drive ps k (curves/value-at pts (double own))) ps))
                             user-params env)
-                 user-params)]
-        (if track (reduce-kv drive ps track) ps)))))
+                 user-params)
+            ps (if track (reduce-kv drive ps track) ps)]
+        (modulated ps instance specs own)))))
 
 (defn- extract-keyframe-param-keys
   [keyframe-mod]

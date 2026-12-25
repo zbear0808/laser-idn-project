@@ -800,8 +800,8 @@
                                   clip-ctx))]
       (is (= 48 kpps) "1 + 0.47 × 99 = 47.53, rounded")
       (is (instance? Long kpps)))
-    (is (false? (:uniform? (params-got (scale-fx {:x-scale 1.0 :uniform? false} (envelope :uniform? 1.0)) clip-ctx)))
-        "a flag has no number spec: unchanged")
+    (is (true? (:uniform? (params-got (scale-fx {:x-scale 1.0 :uniform? false} (envelope :uniform? 1.0)) clip-ctx)))
+        "a boolean flag is automatable as a stepped lane")
     (is (close? 180.0 (:hue (params-got {:id e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}
                                         {:effective-beats 2.0 :time-ms 1000.0 :bpm 120.0 :param-automation {e7 {:hue 0.5}}})))
         "a track effect's curve")
@@ -968,3 +968,11 @@
     (is (effects/constant-zero? (r {:type :sine :min 0.0 :max 0.0 :period 1.0})) "a global modulator at 0")
     (is (not-any? effects/constant-zero? (map r [0.5 -1 ##NaN {:type :pos-x :min 0.0 :max 1.0}]))
         "a number that isn't 0, and a per-point modulator")))
+
+(deftest modulation-alone-runs-and-handles-bad-base-test
+  (let [fx (scale-fx {:x-scale 1.0} {:modulation {:x-scale [[0.0 1.0]]}})
+        bad-fx (scale-fx {:x-scale ##NaN} {:modulation {:x-scale [[0.0 1.0]]}})]
+    (is (close? 5.0 (:x-scale (params-got fx clip-ctx)))
+        "modulation alone applies without :automation")
+    (is (Double/isNaN (double (:x-scale (params-got bad-fx clip-ctx))))
+        "non-finite base is skipped without crashing")))

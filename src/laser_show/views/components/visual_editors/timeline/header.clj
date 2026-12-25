@@ -6,6 +6,7 @@
   (:require [cljfx.api :as fx]
             [cljfx.fx.node :as fx.node]
             [clj-font-awesome.core :as fa]
+            [laser-show.animation.effects :as effects]
             [laser-show.events.core :as events]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.automation :as automation]
@@ -337,6 +338,22 @@
                        :tooltip "Overridden by hand: click to play the automation again"
                        :on-action (op-event show-id {:op :re-enable-automation :effect-instance-id effect-id :param-key k})})))
 
+(defn- add-lane-menu
+  [show-id track]
+  (let [items (for [fx (:effects track)
+                    :let [fx-def (effects/get-effect (:effect-id fx))
+                          fx-name (or (:name fx-def) (name (:effect-id fx)))]
+                    [k spec] (effects/automatable-specs (:effect-id fx))]
+                {:fx/type :menu-item
+                 :text (str fx-name " · " (:label spec))
+                 :on-action {:event/type :timeline/show-lane
+                             :show-id show-id
+                             :track-id (:id track)
+                             :effect-id (:id fx)
+                             :param-key k}})]
+    (when (seq items)
+      {:fx/type :context-menu :items (vec items)})))
+
 (defn- header-row
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
@@ -396,6 +413,34 @@
                 (if (:curve r)
                   (lane-kind-label (str "timeline-lane-kind-" idx) "tl-lane-kind-track" (:label r))
                   (name-node props r))
+                (when (:has-automation? r)
+                  {:fx/type :label
+                   :id (str "timeline-track-auto-dot-" idx)
+                   :text "●"
+                   :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
+                   :tooltip {:fx/type :tooltip :text "This track has automation"}})
+                (when (and (:automation-mode? props) (not (:curve r)) (seq (get-in r [:track :effects])))
+                  (let [folded? (contains? (:folded-lanes props) track-id)]
+                    {:fx/type :h-box
+                     :spacing 2
+                     :children
+                     (filterv some?
+                              [(when-let [menu (add-lane-menu show-id (:track r))]
+                                 {:fx/type :menu-button
+                                  :id (str "timeline-track-add-lane-" idx)
+                                  :text "+"
+                                  :style-class ["menu-button" "tl-mute"]
+                                  :focus-traversable false
+                                  :tooltip {:fx/type :tooltip :text "Add automation lane"}
+                                  :items (:items menu)})
+                               {:fx/type :toggle-button
+                                :id (str "timeline-track-fold-lanes-" idx)
+                                :text (if folded? "▸" "▾")
+                                :style-class ["toggle-button" "tl-mute"]
+                                :focus-traversable false
+                                :selected folded?
+                                :tooltip {:fx/type :tooltip :text (if folded? "Show automation lanes" "Hide automation lanes")}
+                                :on-action {:event/type :timeline/toggle-fold-lanes :show-id show-id :track-id track-id}}])}))
                 (when (:off? r)
                   (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) r))
                 (when-not (:curve r)
@@ -412,6 +457,15 @@
                      :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})}))
                 (when-not (or folder? (:curve r))
                   (arm-button props idx r))
+                (when-not (:curve r)
+                  {:fx/type :toggle-button
+                   :text "S"
+                   :id (str "timeline-track-solo-" idx)
+                   :style-class ["toggle-button" "tl-mute" "tl-solo"]
+                   :focus-traversable false
+                   :selected (contains? (:soloed props) track-id)
+                   :tooltip {:fx/type :tooltip :text "Solo (S)"}
+                   :on-action {:event/type :timeline/toggle-solo :show-id show-id :track-id track-id}})
                 {:fx/type :toggle-button
                  :text "M"
                  :id (str "timeline-track-mute-" idx)
@@ -516,27 +570,33 @@
 
 (defn- envelope-header-row
   [{:keys [show-id]} r]
-  {:fx/type :h-box
-   :fx/key (:id r)
-   :style-class ["tl-header-row" "tl-header-row-envelope"]
-   :min-height (:h r) :pref-height (:h r) :max-height (:h r)
-   :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
-   :max-width (:header-w layout/metrics)
-   :children
-   (filterv some?
-   [{:fx/type :region
-     :min-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))
-     :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
-    (lane-kind-label "timeline-lane-kind-envelope" "tl-lane-kind-clip" (:label r))
-    (when (:off? r)
-      (lane-re-enable show-id "timeline-lane-re-enable" r))
-    {:fx/type :button
-     :id "timeline-envelope-close"
-     :text "×"
-     :style-class ["button" "tl-mute"]
-     :focus-traversable false
-     :tooltip {:fx/type :tooltip :text "Close this automation lane"}
-     :on-action {:event/type :timeline/close-envelope :show-id show-id}}])})
+  (let [suffix (when (:track-envelope? r)
+                 (str "-" (:index r) "-" (:effect-id r) "-" (name (:key r))))]
+    {:fx/type :h-box
+     :fx/key (:id r)
+     :style-class ["tl-header-row" "tl-header-row-envelope"]
+     :min-height (:h r) :pref-height (:h r) :max-height (:h r)
+     :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+     :max-width (:header-w layout/metrics)
+     :children
+     (filterv some?
+              [{:fx/type :region
+                :min-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))
+                :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
+               (lane-kind-label (if suffix (str "timeline-lane-kind-envelope" suffix) "timeline-lane-kind-envelope")
+                                "tl-lane-kind-clip" (:label r))
+               (when (:off? r)
+                 (lane-re-enable show-id (if suffix (str "timeline-lane-re-enable" suffix) "timeline-lane-re-enable") r))
+               {:fx/type :button
+                :id (if suffix (str "timeline-track-lane-hide" suffix) "timeline-envelope-close")
+                :text (if (:track-envelope? r) "−" "×")
+                :style-class ["button" "tl-mute"]
+                :focus-traversable false
+                :tooltip {:fx/type :tooltip :text (if (:track-envelope? r) "Hide this automation lane" "Close this automation lane")}
+                :on-action (if (:track-envelope? r)
+                             {:event/type :timeline/hide-lane :show-id show-id :track-id (:track-id r)
+                              :effect-id (:effect-id r) :param-key (:key r)}
+                             {:event/type :timeline/close-envelope :show-id show-id})}])}))
 
 (def ^:private ext-scrolled
   (fx/make-ext-with-props (select-keys fx.node/props [:translate-y])))
@@ -572,14 +632,15 @@
      :children [{:fx/type :label :text "TRACKS" :style-class "section-title"}
                 {:fx/type :region :h-box/hgrow :always}
                 {:fx/type automation-arm-toggle}
-                (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]
+                (let [overridden? (boolean (or (seq (fx/sub-ctx context timeline-subs/overridden-params show-id))
+                                               (fx/sub-ctx context timeline-subs/automation-overridden?)))]
                   (re-enable-button
                    {:id "timeline-re-enable-automation" :lit? overridden?
                     :style-class ["button" "quiet"] :size 11
                     :tooltip (if overridden?
-                               "Re-Enable Automation: play every curve you overrode by hand again"
+                               "Re-Enable Automation: play every curve and fader you overrode by hand again"
                                "Re-Enable Automation: nothing is overridden")
-                    :on-action (op-event show-id {:op :re-enable-all-automation})}))
+                    :on-action {:event/type :timeline/re-enable-all :show-id show-id}}))
                 {:fx/type :button
                  :id "timeline-header-add-track"
                  :style-class ["button" "quiet"]

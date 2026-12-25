@@ -28,10 +28,26 @@
         (if (<= (double (nth (nth pts mid) 0)) beat) (recur (inc mid) hi) (recur lo mid)))
       lo)))
 
+(defn apply-curve
+  "Bend normalized segment progress t (0..1) by shape: :step holds 0.0, a
+   finite numeric tension in -1..1 bends via power curve, nil or 0 returns t.
+   Allocates nothing."
+  ^double [^double t shape]
+  (if (nil? shape)
+    t
+    (if (= :step shape)
+      0.0
+      (if-let [f (cue-timing/finite shape)]
+        (let [c (Math/clamp (double f) -1.0 1.0)]
+          (if (zero? c)
+            t
+            (Math/pow t (Math/exp (* -2.0 c)))))
+        t))))
+
 (defn value-at
   "What pts (normal form, at least one point) are worth at beat: linear
-   between points, held past the ends, the later point at a jump (C-4.3).
-   Allocates nothing."
+   between points (or stepped for :step, bent for numeric tension in -1..1),
+   held past the ends, the later point at a jump (C-4.3). Allocates nothing."
   ^double [pts ^double beat]
   (let [n (count pts)
         k (index-after pts beat)]
@@ -43,24 +59,52 @@
                   x0 (double (nth p0 0))
                   x1 (double (nth p1 0))
                   v0 (double (nth p0 1))
-                  v1 (double (nth p1 1))]
-              (+ v0 (* (- v1 v0) (/ (- beat x0) (- x1 x0))))))))
+                  v1 (double (nth p1 1))
+                  t (/ (- beat x0) (- x1 x0))
+                  u (if (>= (count p0) 3)
+                      (apply-curve t (nth p0 2))
+                      t)]
+              (+ v0 (* (- v1 v0) u))))))
+
+(defn- choice-val [o]
+  (if (map? o) (:value o) o))
 
 (defn scaled
   "v, from 0 to 1, as a value of the parameter spec describes: mapped onto
-   its [:min :max], rounded to a long for an :int one."
+   its [:min :max], rounded to a long for an :int one; stepped for :boolean
+   and :choice."
   [v spec]
-  (let [lo (double (:min spec))
-        x (+ lo (* (double v) (- (double (:max spec)) lo)))]
-    (if (= :int (:type spec)) (Math/round x) x)))
+  (case (:type spec)
+    :boolean (>= (double v) 0.5)
+    :choice (let [opts (:choices spec)
+                  n (count opts)]
+              (when (pos? n)
+                (let [idx (int (Math/clamp (Math/floor (* (double v) (double n))) 0.0 (double (dec n))))]
+                  (choice-val (nth opts idx)))))
+    (let [lo (double (:min spec))
+          x (+ lo (* (double v) (- (double (:max spec)) lo)))]
+      (if (= :int (:type spec)) (Math/round x) x))))
 
 (defn unscaled
-  "x, a value of the parameter spec describes, as 0 to 1 of its
-   [:min :max] (scaled's inverse), clamped."
+  "x, a value of the parameter spec describes, as 0 to 1 (scaled's inverse),
+   clamped: continuous [:min :max] for :float/:int, 0.0/1.0 for :boolean,
+   bin-center for :choice."
   ^double [x spec]
-  (let [lo (double (:min spec))
-        span (- (double (:max spec)) lo)]
-    (if (pos? span) (Math/clamp (/ (- (double x) lo) span) 0.0 1.0) 0.0)))
+  (case (:type spec)
+    :boolean (if x 1.0 0.0)
+    :choice (let [opts (:choices spec)
+                  n (count opts)]
+              (if (pos? n)
+                (loop [i 0]
+                  (if (< i n)
+                    (if (= (choice-val (nth opts i)) x)
+                      (/ (+ 0.5 (double i)) (double n))
+                      (recur (inc i)))
+                    0.0))
+                0.0))
+    (let [lo (double (:min spec))
+          span (- (double (:max spec)) lo)]
+      (if (pos? span) (Math/clamp (/ (- (double x) lo) span) 0.0 1.0) 0.0))))
 
 (defn param-specs
   "{key spec} of effect-def's parameters a curve can drive (C-4.2): :float or
@@ -70,4 +114,16 @@
         (keep (fn [{:keys [key type min max] :as spec}]
                 (when (and (#{:float :int} type) (number? min) (number? max))
                   [key spec])))
+        (:parameters effect-def)))
+
+(defn automatable-specs
+  "{key spec} of effect-def's parameters supporting continuous or stepped
+   automation: :float/:int with bounds, plus :boolean and :choice."
+  [effect-def]
+  (into {}
+        (keep (fn [{:keys [key type min max choices] :as spec}]
+                (cond
+                  (and (#{:float :int} type) (number? min) (number? max)) [key spec]
+                  (= :boolean type) [key (assoc spec :step? true)]
+                  (and (= :choice type) (seq choices)) [key (assoc spec :step? true)])))
         (:parameters effect-def)))

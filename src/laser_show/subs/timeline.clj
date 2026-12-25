@@ -2,6 +2,10 @@
   "The UI's reads of the timeline: its editor state, transport, recording,
    automation, and timecode's status and settings."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.presets :as presets]
+            [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.input.status :as input-status]
             [laser-show.state.extractors :as ex]
@@ -168,6 +172,77 @@
   [context]
   (:tooltip (fx/sub-ctx context timecode-chip)))
 
+
+(defn browser-search-items
+  "Filterable browser items for category (:all :presets :effects :ilda :text :grid)
+   and query string (all whitespace-separated terms must match name/category)."
+  [items category query]
+  (let [terms (when (string? query)
+                (seq (remove str/blank? (str/split (str/lower-case query) #"\s+"))))]
+    (filterv (fn [{:keys [name category-label kind] :as item}]
+               (and (or (= :all category)
+                        (nil? category)
+                        (= category (:browser-category item))
+                        (and (= :presets category) (= :preset kind))
+                        (and (= :effects category) (= :effect kind)))
+                    (or (empty? terms)
+                        (let [hay (str/lower-case (str name " " category-label))]
+                          (every? #(str/includes? hay %) terms)))))
+             items)))
+
+(defn browser-items
+  "All browsable items in the timeline browser: presets, effects, ILDA files,
+   Text presets, and non-empty Grid cues, filtered by category and query."
+  [context category query]
+  (let [preset-entries (mapv (fn [p]
+                               {:kind :preset
+                                :browser-category (case (:category p) :text :text :ilda :ilda :presets)
+                                :id (:id p)
+                                :name (:name p)
+                                :category (:category p)
+                                :category-label (some-> (:category p) name)})
+                             (remove #(= :ilda (:category %)) presets/all-presets))
+        ilda-entries (mapv (fn [f]
+                             {:kind :preset
+                              :browser-category :ilda
+                              :id :ilda
+                              :key (:sha f)
+                              :name (:name f)
+                              :category :ilda
+                              :category-label "ilda"
+                              :params (ilda/clip-params f)})
+                           (fx/sub-ctx context subs/ilda-files-in-use))
+        effect-entries (mapv (fn [e]
+                               (let [c (:category e)]
+                                 {:kind :effect
+                                  :browser-category :effects
+                                  :id (:id e)
+                                  :name (:name e)
+                                  :category c
+                                  :category-label (cond
+                                                    (keyword? c) (name c)
+                                                    (set? c) (str/join " " (map name c))
+                                                    :else "")}))
+                             (remove effects/zone-effect? (effects/list-effects)))
+        grid (fx/sub-val context get-in [:chains :cue-chains])
+        grid-entries (into []
+                           (keep (fn [[id cue]]
+                                   (when (and (map? cue) (seq (:items cue)))
+                                     {:kind :grid
+                                      :browser-category :grid
+                                      :id id
+                                      :name (or (:name cue) "Grid Cue")
+                                      :category :grid
+                                      :category-label "grid"
+                                      :cue cue})))
+                           grid)]
+    (browser-search-items
+     (-> []
+         (into preset-entries)
+         (into ilda-entries)
+         (into effect-entries)
+         (into grid-entries))
+     category query)))
 
 (defn timecode-config
   "[:config :timecode]: the source, offset, freewheel, LTC input and

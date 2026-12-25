@@ -26,3 +26,39 @@
       (is (= 48 (curves/scaled 0.47 kpps)))
       (is (instance? Long (curves/scaled 0.47 kpps)) "an :int parameter gets a long")
       (is (close? 180.0 (curves/scaled 0.5 {:type :float :min 0.0 :max 360.0}))))))
+
+(deftest stepped-and-curved-value-at-test
+  (testing ":step holds the left value until the next point"
+    (let [pts [[0.0 0.2 :step] [4.0 0.8 :step]]]
+      (is (close? 0.2 (curves/value-at pts 0.0)))
+      (is (close? 0.2 (curves/value-at pts 3.99)))
+      (is (close? 0.8 (curves/value-at pts 4.0)))))
+  (testing "numeric curve tension bends midpoint above or below linear"
+    (let [linear (curves/value-at [[0.0 0.0] [4.0 1.0]] 2.0)
+          bow-up (curves/value-at [[0.0 0.0 0.8] [4.0 1.0]] 2.0)
+          bow-dn (curves/value-at [[0.0 0.0 -0.8] [4.0 1.0]] 2.0)]
+      (is (close? 0.5 linear))
+      (is (> bow-up 0.5))
+      (is (< bow-dn 0.5))))
+  (testing "non-finite curve tension falls back to linear"
+    (is (close? 0.5 (curves/value-at [[0.0 0.0 ##NaN] [4.0 1.0]] 2.0)))
+    (is (close? 0.5 (curves/value-at [[0.0 0.0 ##Inf] [4.0 1.0]] 2.0))))
+  (testing "boolean and choice scaling with :choices"
+    (is (false? (curves/scaled 0.2 {:type :boolean})))
+    (is (true? (curves/scaled 0.8 {:type :boolean})))
+    (is (= 1.0 (curves/unscaled true {:type :boolean})))
+    (let [cs {:type :choice :choices [:a :b :c]}]
+      (is (= :a (curves/scaled 0.1 cs)))
+      (is (= :b (curves/scaled 0.5 cs)))
+      (is (= :c (curves/scaled 0.9 cs)))
+      (is (close? 0.5 (curves/unscaled :b cs))))
+    (let [cs-map {:type :choice :choices [{:value :x :label "X"} {:value :y :label "Y"}]}]
+      (is (= :x (curves/scaled 0.2 cs-map)))
+      (is (= :y (curves/scaled 0.8 cs-map)))
+      (is (close? 0.75 (curves/unscaled :y cs-map)))))
+  (testing "automatable-specs picks up real :choices parameters"
+    (let [specs (curves/automatable-specs {:id :sample
+                                           :parameters [{:key :mode :type :choice :choices [:a :b]}
+                                                        {:key :on? :type :boolean}]})]
+      (is (true? (:step? (:mode specs))))
+      (is (true? (:step? (:on? specs)))))))

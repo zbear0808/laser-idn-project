@@ -39,6 +39,40 @@
   [{:keys [content-beats] :as viewport}]
   (zoom-view! viewport layout/fit content-beats))
 
+(defn zoom-to-span!
+  "Pushes the current zoom/scroll onto :zoom-stack and zooms to [from to]."
+  [{:keys [swap-state] :as viewport} from to]
+  (swap-state (fn [state]
+                (let [prev (select-keys (:view state) [:zoom :scroll-beat])]
+                  (-> state
+                      (update :zoom-stack (fnil conj []) prev)
+                      (moved viewport layout/zoom-to-span [from to]))))))
+
+(defn zoom-back!
+  "Pops the previous zoom/scroll from :zoom-stack."
+  [{:keys [swap-state] :as viewport}]
+  (swap-state (fn [state]
+                (if-let [prev (peek (:zoom-stack state))]
+                  (-> state
+                      (update :zoom-stack pop)
+                      (moved viewport merge [prev]))
+                  state))))
+
+(defn fit-height!
+  "Scrolls vertically to the top so rows start in view."
+  [viewport]
+  (scroll-view! viewport assoc :scroll-y 0.0))
+
+(defn toggle-follow!
+  "Toggles follow playhead."
+  [{:keys [swap-state]}]
+  (swap-state update :follow? not))
+
+(defn resume-follow!
+  "Turns follow playhead back on."
+  [{:keys [swap-state]}]
+  (swap-state assoc :follow? true))
+
 (defn on-wheel!
   "A wheel tick: with Shortcut or Control it zooms at the pointer; sideways or with
    Shift it scrolls along, else up and down."

@@ -39,7 +39,10 @@
         enabled? (get-in s [:backend :input :keyboard :enabled?] true)
         typing? (keys/typing-target? e)
         mods (modifiers e)
-        claimed? (or (contains? window-keys id) (keys/claims? (.getFocusOwner scene) id))
+        window-claimed? (contains? window-keys id)
+        editor-claimed? (and (not window-claimed?) (keys/claims? (.getFocusOwner scene) id))
+        recording? (some? (get-in s [:recording :session]))
+        claimed? (or window-claimed? (and editor-claimed? (not recording?)))
         attempt (get-in s [:ui :input-learn :active])
         learning (when (and attempt (not= :settings (:owner attempt))) (:capture attempt))
         {:keys [consume? emit cancel-learn?]}
