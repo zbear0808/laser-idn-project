@@ -510,9 +510,9 @@
                     :tc-start (tc/tc-start cue)
                     :fps (tc/cue-fps cue)}
         automation-edit (:automation-edit timeline-ui)
-        rows (layout/with-envelope-row
-               (layout/rows tracks (:items cue) (assoc layout/metrics :track-heights (:track-heights timeline-ui)))
-               cue automation-edit)
+        rows (-> (layout/rows tracks (:items cue) (assoc layout/metrics :track-heights (:track-heights timeline-ui)))
+                 (layout/with-envelope-row cue automation-edit)
+                 (layout/with-track-automation-rows cue timeline-ui))
         soloed (:soloed timeline-ui)
         content-beats (layout/content-beats cue)
         content-height (layout/content-height rows)
@@ -536,6 +536,7 @@
            :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
            :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
            :draw-mode? (boolean (:draw-mode? timeline-ui))
+           :automation-mode? (boolean (:automation-mode? timeline-ui))
            :cursor-beat cursor-beat :swap-state swap-state
            :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts
            :selection-count (count selection)
@@ -597,6 +598,7 @@
                      :automation-edit automation-edit
                      :auto-selection (:auto-selection timeline-ui)
                      :draw-mode? (boolean (:draw-mode? timeline-ui))
+           :automation-mode? (boolean (:automation-mode? timeline-ui))
                      :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
              :render! render-lanes!
              :on-press input/on-press
@@ -604,7 +606,7 @@
              :on-release input/on-release
              :on-hover input/on-hover
              :on-context-menu input/on-context-menu
-             :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :digit0 :numpad0
+             :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :a :digit0 :numpad0
                              :s :u :c :z :x :h :w :home :equals :plus :add :minus :subtract}
              :on-key (make-on-key viewport)
              :on-drag-over on-drop-over

@@ -308,6 +308,9 @@
       (and (= key-code KeyCode/B) (not (or shortcut? shift? alt?)))
       {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}
 
+      (and (= key-code KeyCode/A) (not (or shortcut? shift? alt?)))
+      {:dispatch {:event/type :timeline/toggle-automation-mode :show-id show-id} :consumed? true}
+
       (and (= key-code KeyCode/S) (not (or shortcut? shift? alt?)))
       {:dispatch {:event/type :timeline/toggle-solo :show-id show-id} :consumed? true}
 
@@ -357,16 +360,34 @@
       (and shortcut? (not shift?) (= key-code KeyCode/X))
       {:dispatch {:event/type :timeline/cut-region :show-id show-id} :consumed? true}
 
+      (and shortcut? shift? (= key-code KeyCode/X))
+      {:dispatch {:event/type :timeline/cut-time :show-id show-id} :consumed? true}
+
       (and shortcut? (not shift?) (= key-code KeyCode/C))
       {:dispatch {:event/type :timeline/copy-region :show-id show-id} :consumed? true}
 
+      (and shortcut? shift? (= key-code KeyCode/C))
+      {:dispatch {:event/type :timeline/copy-time :show-id show-id} :consumed? true}
+
       (and shortcut? (not shift?) (= key-code KeyCode/V))
       {:dispatch {:event/type :timeline/paste-region :show-id show-id} :consumed? true}
+
+      (and shortcut? shift? (= key-code KeyCode/V))
+      {:dispatch {:event/type :timeline/paste-time :show-id show-id} :consumed? true}
 
       (and shortcut? (not shift?) (= key-code KeyCode/D))
       (when (or (seq selection) (active-time-selection? value))
         {:dispatch {:event/type :timeline/duplicate-region :show-id show-id}
          :consumed? true})
+
+      (and shortcut? shift? (= key-code KeyCode/D))
+      {:dispatch {:event/type :timeline/duplicate-time :show-id show-id} :consumed? true}
+
+      (and shortcut? (not shift?) (= key-code KeyCode/I))
+      {:dispatch {:event/type :timeline/insert-silence :show-id show-id} :consumed? true}
+
+      (and shortcut? (not shift?) (= key-code KeyCode/J))
+      {:dispatch {:event/type :timeline/consolidate :show-id show-id} :consumed? true}
 
       (and shortcut? (= key-code KeyCode/U))
       (cond
@@ -395,7 +416,10 @@
        :consumed? true}
 
       (or (= key-code KeyCode/DELETE) (= key-code KeyCode/BACK_SPACE))
-      {:dispatch {:event/type (if (shown-selection value) :timeline/delete-automation-selection :timeline/delete-selection)
+      {:dispatch {:event/type (cond
+                                (and shortcut? shift?) :timeline/delete-time
+                                (shown-selection value) :timeline/delete-automation-selection
+                                :else :timeline/delete-selection)
                   :show-id show-id}
        :consumed? true}
 

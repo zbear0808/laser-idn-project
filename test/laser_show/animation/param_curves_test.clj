@@ -26,3 +26,24 @@
       (is (= 48 (curves/scaled 0.47 kpps)))
       (is (instance? Long (curves/scaled 0.47 kpps)) "an :int parameter gets a long")
       (is (close? 180.0 (curves/scaled 0.5 {:type :float :min 0.0 :max 360.0}))))))
+
+(deftest stepped-and-curved-value-at-test
+  (testing ":step holds the left value until the next point"
+    (let [pts [[0.0 0.2 :step] [4.0 0.8 :step]]]
+      (is (close? 0.2 (curves/value-at pts 0.0)))
+      (is (close? 0.2 (curves/value-at pts 3.99)))
+      (is (close? 0.8 (curves/value-at pts 4.0)))))
+  (testing "numeric curve tension bends midpoint above or below linear"
+    (let [linear (curves/value-at [[0.0 0.0] [4.0 1.0]] 2.0)
+          bow-up (curves/value-at [[0.0 0.0 0.8] [4.0 1.0]] 2.0)
+          bow-dn (curves/value-at [[0.0 0.0 -0.8] [4.0 1.0]] 2.0)]
+      (is (close? 0.5 linear))
+      (is (> bow-up 0.5))
+      (is (< bow-dn 0.5))))
+  (testing "boolean and choice scaling"
+    (is (false? (curves/scaled 0.2 {:type :boolean})))
+    (is (true? (curves/scaled 0.8 {:type :boolean})))
+    (is (= 1.0 (curves/unscaled true {:type :boolean})))
+    (let [cs {:type :choice :options [{:value :a :label "A"} {:value :b :label "B"}]}]
+      (is (= :a (curves/scaled 0.2 cs)))
+      (is (= :b (curves/scaled 0.8 cs))))))

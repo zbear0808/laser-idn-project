@@ -200,9 +200,40 @@
     (.fillRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)
     (.strokeRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)))
 
+(defn- curved-xys
+  [pts xys]
+  (let [n (count xys)]
+    (if (< n 2)
+      xys
+      (loop [i 0 out [(first xys)]]
+        (if (>= i (dec n))
+          out
+          (let [p0 (nth pts i)
+                [x0 y0] (nth xys i)
+                [x1 y1] (nth xys (inc i))
+                shape (when (>= (count p0) 3) (nth p0 2))]
+            (cond
+              (= :step shape)
+              (recur (inc i) (conj out [(double x1) (double y0)] [(double x1) (double y1)]))
+
+              (and (number? shape) (not (zero? (double shape))))
+              (let [c (Math/clamp (double shape) -1.0 1.0)
+                    exp (Math/exp (* -2.0 c))
+                    samples (mapv (fn [k]
+                                    (let [t (/ (double k) 12.0)
+                                          u (Math/pow t exp)]
+                                      [(+ (double x0) (* t (- (double x1) (double x0))))
+                                       (+ (double y0) (* u (- (double y1) (double y0))))]))
+                                  (range 1 13))]
+                (recur (inc i) (into out samples)))
+
+              :else
+              (recur (inc i) (conj out [(double x1) (double y1)])))))))))
+
 (defn- held-line
   [view row origin pts x0 x1]
-  (let [xys (layout/envelope-points view row origin pts)
+  (let [raw-xys (layout/envelope-points view row origin pts)
+        xys (curved-xys pts raw-xys)
         [_ y0] (first xys)
         [_ y1] (peek xys)]
     (-> [[(min (double x0) (double (ffirst xys))) y0]]

@@ -327,16 +327,30 @@
                (:automation index))))
 
 (defn param-index
-  "{[effect-id key] [curve …]} of cue's playing :param curves for its track
-   and folder effects' number params, in show order (C-4.4); nil for none."
+  "{[effect-id key] [curve …]} of cue's playing :param curves and track/folder
+   effects' inline :automation envelopes (show beats, origin 0.0), in show
+   order (C-4.4); nil for none."
   [cue playing]
   (let [owners (model/track-effect-owners (:tracks cue))]
     (when (seq owners)
-      (let [driving (filter (fn [item]
-                              (and (automation/param-curve? item) (seq (:points item))
-                                   (some? (model/curve-param-spec owners (:param item)))))
-                            playing)]
-        (not-empty (update-vals (group-by #(vector (get-in % [:param :effect]) (get-in % [:param :key])) driving) vec))))))
+      (let [item-curves (filter (fn [item]
+                                  (and (automation/param-curve? item) (seq (:points item))
+                                       (some? (model/curve-param-spec owners (:param item)))))
+                                playing)
+            grouped (update-vals (group-by #(vector (get-in % [:param :effect]) (get-in % [:param :key])) item-curves) vec)
+            with-inline (reduce-kv (fn [acc e {:keys [effect effect-id]}]
+                                     (if-let [env (:automation effect)]
+                                       (let [specs (effects/number-specs effect-id)]
+                                         (reduce-kv (fn [a k pts]
+                                                      (if (and (seq pts) (contains? specs k) (empty? (get a [e k])))
+                                                        (assoc a [e k] [{:timeline/start 0.0 :points pts}])
+                                                        a))
+                                                    acc
+                                                    env))
+                                       acc))
+                                   grouped
+                                   owners)]
+        (not-empty with-inline)))))
 
 (defn param-values-at
   "{effect-id {key v}}, v 0..1, of a param index at the show's window beat:

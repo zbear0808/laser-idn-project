@@ -111,3 +111,30 @@
                                       (if (zero? (.nextInt rng 2)) t1 t2) nil))]
             (is (no-overlap? cue') (str "overlap at step " i " op " op " rs " rs))
             (recur (inc i) cue')))))))
+
+(deftest moving-time-carries-track-automation-test
+  (let [e1 (java.util.UUID/fromString "00000000-0000-0000-0000-0000000000e1")
+        cue {:editor-type :timeline
+             :tracks [{:id t1 :type :track :name "T1"
+                       :effects [{:id e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                                  :automation {:x-scale [[0.0 0.1] [2.5 0.6] [3.5 0.9] [10.0 0.2]]}}]}
+                      {:id t2 :type :track :name "T2"}]
+             :items [(make-clip c1 t1 2.0 2.0)]}
+        same-track (region/move cue [{:track t1 :from 2.0 :to 4.0}] 6.0 t1 nil)
+        pts-same (get-in same-track [:tracks 0 :effects 0 :automation :x-scale])
+        other-track (region/move cue [{:track t1 :from 2.0 :to 4.0}] 6.0 t2 nil)
+        pts-other (get-in other-track [:tracks 0 :effects 0 :automation :x-scale])]
+    (is (= [[0.0 0.1] [8.5 0.6] [9.5 0.9] [10.0 0.2]] pts-same) "same-track move carries points under [2,4) to [8,10)")
+    (is (= [[0.0 0.1] [2.5 0.6] [3.5 0.9] [10.0 0.2]] pts-other) "cross-track move leaves track automation in place")))
+
+(deftest insert-silence-delete-time-and-consolidate-test
+  (let [cue (assoc (make-cue [(make-clip c1 t1 0.0 4.0) (make-clip c2 t1 4.0 4.0)])
+                   :timeline/length 8.0)
+        with-silence (region/insert-silence cue 2.0 4.0)
+        deleted (region/delete-time with-silence 2.0 6.0)
+        consolidated (region/consolidate cue [{:track t1 :from 0.0 :to 8.0}])]
+    (is (= [[0.0 2.0] [6.0 8.0] [8.0 12.0]] (spans with-silence t1)))
+    (is (= 12.0 (:timeline/length with-silence)))
+    (is (= [[0.0 2.0] [2.0 4.0] [4.0 8.0]] (spans deleted t1)))
+    (is (= 8.0 (:timeline/length deleted)))
+    (is (= [[0.0 8.0]] (spans consolidated t1)))))

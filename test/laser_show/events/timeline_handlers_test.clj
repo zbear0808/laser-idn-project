@@ -1595,3 +1595,27 @@
       (let [s4 (:state (run (assoc-in s3 [:list-ui [:timeline-tracks u] :selected-ids] #{(:id folder)})
                             {:event/type :timeline/ungroup-selected-track}))]
         (is (empty? (filter model/track-group? (:tracks (show-of s4)))))))))
+
+(deftest automation-mode-and-shape-and-curve-test
+  (let [s0 (show-state (pa-show))
+        s1 (:state (run s0 {:event/type :timeline/toggle-automation-mode}))]
+    (is (true? (get-in s1 [:ui :timeline-editor u :automation-mode?])))
+    (let [pts [[0.0 0.0] [4.0 1.0]]
+          curved (automation/edit-points pts {:edit :curve :segment 0 :tension 0.6} [0.0 8.0])
+          straight (automation/edit-points curved {:edit :curve :segment 0 :tension 0.0} [0.0 8.0])
+          sine (automation/edit-points [] {:edit :insert-shape :shape :sine :span [0.0 4.0] :cycles 1} [0.0 8.0])
+          cleared (automation/edit-points sine {:edit :clear} [0.0 8.0])]
+      (is (= 0.6 (nth (first curved) 2)))
+      (is (= 2 (count (first straight))))
+      (is (> (count sine) 10))
+      (is (= [] cleared)))))
+
+(deftest clip-modulation-op-test
+  (let [cue (model/apply-op (pa-show) {:op :set-clip-modulation
+                                        :clip-id pa-c1
+                                        :effect-instance-id pa-e1
+                                        :param-key :x-scale
+                                        :edit :add
+                                        :point [2.0 0.75]})
+        fx (some #(when (= pa-e1 (:id %)) %) (:effects (some #(when (= pa-c1 (:id %)) %) (:items cue))))]
+    (is (= [[2.0 0.75]] (get-in fx [:modulation :x-scale])))))

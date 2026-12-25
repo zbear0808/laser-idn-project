@@ -76,6 +76,173 @@
   [{:keys [state show-id]}]
   {:state (view-assoc state show-id :draw-mode? (not (view-get state show-id :draw-mode?)))})
 
+(defn- handle-toggle-automation-mode
+  [{:keys [state show-id]}]
+  {:state (view-assoc state show-id :automation-mode? (not (view-get state show-id :automation-mode?)))})
+
+(defn- handle-show-lane
+  [{:keys [state show-id track-id effect-id param-key]}]
+  (let [lanes (or (view-get state show-id :shown-lanes) {})
+        cur (vec (get lanes track-id []))
+        entry [effect-id param-key]]
+    {:state (if (some #(= entry %) cur)
+              state
+              (view-assoc state show-id :shown-lanes (assoc lanes track-id (conj cur entry))))}))
+
+(defn- handle-hide-lane
+  [{:keys [state show-id track-id effect-id param-key]}]
+  (let [lanes (or (view-get state show-id :shown-lanes) {})
+        entry [effect-id param-key]
+        cur (u/removev #(= entry %) (get lanes track-id []))]
+    {:state (view-assoc state show-id :shown-lanes
+                        (if (empty? cur) (dissoc lanes track-id) (assoc lanes track-id cur)))}))
+
+(defn- handle-toggle-fold-lanes
+  [{:keys [state show-id track-id]}]
+  (let [folded (or (view-get state show-id :folded-lanes) #{})]
+    {:state (view-assoc state show-id :folded-lanes
+                        (if (contains? folded track-id) (disj folded track-id) (conj folded track-id)))}))
+
+(declare op-effects effective-regions)
+
+(defn- handle-re-enable-all
+  [{:keys [state show-id]}]
+  (let [res (op-effects state show-id {:op :re-enable-all-automation})]
+    (assoc res :dispatch {:event/type :automation/re-enable})))
+
+(defn- time-span-of
+  [state show-id cue]
+  (let [ts (view-get state show-id :time-selection)
+        sel (view-get state show-id :selection)]
+    (cond
+      (and ts (< (double (:from ts)) (double (:to ts)))) [(:from ts) (:to ts)]
+      (seq sel) (when-let [cs (region/selection-for-clips (filterv #(contains? sel (:id %)) (:items cue [])))]
+                  [(:from cs) (:to cs)])
+      :else nil)))
+
+(defn- handle-insert-silence
+  [{:keys [show-id at duration state]}]
+  (let [cue (shows/show-at state show-id)
+        span (time-span-of state show-id cue)
+        snap (snap-opts state)
+        grid (double (if (:enabled? snap) (or (:value snap) 1.0) 1.0))
+        pos (double (or at (first span) (view-get state show-id :cursor-beat) 0.0))
+        dur (double (or duration (when span (- (double (second span)) (double (first span)))) grid))]
+    (op-effects state show-id {:op :insert-silence :at pos :duration dur})))
+
+(defn- handle-delete-time
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)]
+    (if-let [[s e] (time-span-of state show-id cue)]
+      (op-effects state show-id {:op :delete-time :from s :to e})
+      {:state state})))
+
+(defn- handle-copy-time
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)]
+    (if-let [[s e] (time-span-of state show-id cue)]
+      (if-let [clip (some-> (region/copy-time cue s e) (clipboard/region-clip (System/currentTimeMillis)))]
+        {:state (assoc-in state [:ui :clipboard] clip)
+         :clipboard/write clip}
+        {:state state})
+      {:state state})))
+
+(defn- handle-cut-time
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)]
+    (if-let [[s e] (time-span-of state show-id cue)]
+      (let [clip (some-> (region/copy-time cue s e) (clipboard/region-clip (System/currentTimeMillis)))
+            res (op-effects state show-id {:op :delete-time :from s :to e})]
+        (cond-> (assoc res :history/description "Cut Time")
+          clip (-> (update :state assoc-in [:ui :clipboard] clip)
+                   (assoc :clipboard/write clip))))
+      {:state state})))
+
+(defn- handle-paste-time
+  [{:keys [show-id state] :as event}]
+  (h/with-clipboard event
+    (fn [s clip]
+      (when-let [region-data (clipboard/payload clip :timeline-region)]
+        (let [at (double (or (view-get s show-id :cursor-beat) 0.0))]
+          (op-effects s show-id {:op :paste-time :clip region-data :at at}))))))
+
+(defn- handle-duplicate-time
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)]
+    (if-let [[s e] (time-span-of state show-id cue)]
+      (let [dur (- (double e) (double s))
+            res (op-effects state show-id {:op :duplicate-time :from s :to e})]
+        (cond-> res
+          (view-get state show-id :time-selection)
+          (update :state view-assoc show-id :time-selection
+                  (assoc (view-get state show-id :time-selection) :from e :to (+ (double e) dur)))))
+      {:state state})))
+
+(defn- handle-consolidate
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)
+        rs (effective-regions state show-id cue)]
+    (if (seq rs)
+      (op-effects state show-id {:op :consolidate :regions rs})
+      {:state state})))
+
+(defn- handle-copy-automation
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lanes start end]} (view-get state show-id :auto-selection)]
+    (if (and (seq lanes) start end (< (double start) (double end)))
+      (if-let [{:keys [origin points]} (automation/lane-target cue (first lanes) nil)]
+        (let [lo (- (double start) (double origin))
+              hi (- (double end) (double origin))
+              rel (into [] (keep (fn [p]
+                                   (let [b (double (nth p 0))]
+                                     (when (and (<= lo b) (<= b hi))
+                                       (into [(- b lo) (nth p 1)] (subvec (vec p) 2))))))
+                        points)
+              clip (clipboard/automation-clip rel (- (double end) (double start)) (System/currentTimeMillis))]
+          (if clip
+            {:state (assoc-in state [:ui :clipboard] clip)
+             :clipboard/write clip}
+            {:state state}))
+        {:state state})
+      {:state state})))
+
+(defn- handle-paste-automation
+  [{:keys [show-id state] :as event}]
+  (h/with-clipboard event
+    (fn [s clip]
+      (when-let [{:keys [points length]} (clipboard/payload clip :automation-points)]
+        (let [cue (shows/show-at s show-id)
+              {:keys [lanes start]} (view-get s show-id :auto-selection)
+              at (double (or start (view-get s show-id :cursor-beat) 0.0))]
+          (when (seq lanes)
+            (when-let [{:keys [op origin]} (automation/lane-target cue (first lanes) nil)]
+              (let [lo (- at (double origin))
+                    hi (+ lo (double length))
+                    shifted (mapv (fn [p] [(+ lo (double (nth p 0))) (nth p 1)]) points)]
+                (op-effects s show-id (assoc op :edit :replace :span [lo hi] :points shifted))))))))))
+
+(defn- handle-insert-shape
+  [{:keys [show-id lane shape cycles start end state]}]
+  (let [cue (shows/show-at state show-id)
+        auto-sel (view-get state show-id :auto-selection)
+        target-lane (or lane (first (:lanes auto-sel)))
+        s (double (or start (:start auto-sel) (view-get state show-id :cursor-beat) 0.0))
+        e (double (or end (:end auto-sel) (+ s 4.0)))]
+    (if-let [{:keys [op origin]} (when target-lane (automation/lane-target cue target-lane nil))]
+      (op-effects state show-id
+                  (assoc op :edit :insert-shape
+                         :span [(- s (double origin)) (- e (double origin))]
+                         :shape shape :cycles (or cycles 1)))
+      {:state state})))
+
+(defn- handle-clear-automation
+  [{:keys [show-id lane state]}]
+  (let [cue (shows/show-at state show-id)]
+    (if-let [{:keys [op]} (when lane (automation/lane-target cue lane nil))]
+      (op-effects state show-id (assoc op :edit :clear))
+      {:state state})))
+
 (defn- handle-toggle-inspector
   [{:keys [state]}]
   {:state (prefs-assoc state [:inspector-open?] (not (prefs-get state [:inspector-open?])))})
@@ -1211,6 +1378,22 @@
    :timeline/delete-automation-selection handle-delete-automation-selection
    :timeline/automate-track-param handle-automate-track-param
    :timeline/toggle-draw-mode handle-toggle-draw-mode
+   :timeline/toggle-automation-mode handle-toggle-automation-mode
+   :timeline/show-lane handle-show-lane
+   :timeline/hide-lane handle-hide-lane
+   :timeline/toggle-fold-lanes handle-toggle-fold-lanes
+   :timeline/re-enable-all handle-re-enable-all
+   :timeline/insert-silence handle-insert-silence
+   :timeline/delete-time handle-delete-time
+   :timeline/copy-time handle-copy-time
+   :timeline/cut-time handle-cut-time
+   :timeline/paste-time handle-paste-time
+   :timeline/duplicate-time handle-duplicate-time
+   :timeline/consolidate handle-consolidate
+   :timeline/copy-automation handle-copy-automation
+   :timeline/paste-automation handle-paste-automation
+   :timeline/insert-shape handle-insert-shape
+   :timeline/clear-automation handle-clear-automation
 
    :timeline/set-name handle-set-name
    :timeline/set-cue-target handle-set-cue-target})

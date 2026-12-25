@@ -13,7 +13,7 @@
 
 (def clipboard-types
   "The types copy writes; a clip of any other type is read as nothing."
-  #{:cue-chain-items :item-effects :cue-chain :effects-cell :step-grid :timeline-region})
+  #{:cue-chain-items :item-effects :cue-chain :effects-cell :step-grid :timeline-region :automation-points})
 
 (defn- valid-clipboard-type?
   [type]
@@ -89,6 +89,12 @@
   (when (seq (:rows region))
     {:type :timeline-region :region region :copied-at now}))
 
+(defn automation-clip
+  "The clip an automation lane copy makes: points relative to 0, length in beats."
+  [points length now]
+  (when (seq points)
+    {:type :automation-points :points (vec points) :length (double (or length 0.0)) :copied-at now}))
+
 (defn ->system-text
   "clip as the OS clipboard's text: one line of EDN."
   [clip]
@@ -102,6 +108,7 @@
     :cue-chain-items (u/maps-or-nil? (:items clip))
     :item-effects (u/maps-or-nil? (:effects clip))
     :timeline-region (and (map? region) (number? (:length region)) (vector? (:rows region)))
+    :automation-points (vector? (:points clip))
     true))
 
 (defn <-system-text
@@ -152,6 +159,7 @@
                                                      (:data clip))
     (= :step-grid target) (when (= :step-grid (:type clip)) (:grid clip))
     (= :timeline-region target) (when (= :timeline-region (:type clip)) (:region clip))
+    (= :automation-points target) (when (= :automation-points (:type clip)) (select-keys clip [:points :length]))
     :else nil))
 
 (defn accepts?

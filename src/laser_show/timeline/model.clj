@@ -962,12 +962,56 @@
                             (dissoc :timeline/offset)))
                       (assoc it :timeline/duration (- e s0))))))))))
 
+(defn- set-track-envelope
+  [cue {:keys [track-id effect-instance-id param-key] :as o}]
+  (let [{fx :effect :as found} (automation/track-envelope-of cue track-id effect-instance-id param-key)]
+    (if-not found
+      cue
+      (let [pts (get-in fx [:automation param-key] [])
+            pts' (automation/edit-points pts o [0.0 Double/POSITIVE_INFINITY])]
+        (if (identical? pts pts')
+          cue
+          (-> cue
+              (update-track track-id
+                            (fn [t]
+                              (update t :effects
+                                      (fn [fxs]
+                                        (mapv #(cond-> %
+                                                 (= effect-instance-id (:id %))
+                                                 (as-> e (if (empty? pts')
+                                                           (update e :automation dissoc param-key)
+                                                           (assoc-in e [:automation param-key] pts'))))
+                                              fxs)))))
+              (automation/re-enabled effect-instance-id param-key)))))))
+
+(defn- set-clip-modulation
+  [cue {:keys [clip-id effect-instance-id param-key] :as o}]
+  (let [{clip :clip fx :effect :as found} (automation/envelope-of cue clip-id effect-instance-id param-key)]
+    (if-not found
+      cue
+      (let [pts (get-in fx [:modulation param-key] [])
+            pts' (automation/edit-points pts o (automation/envelope-window clip))]
+        (if (identical? pts pts')
+          cue
+          (update cue :items update-items-by-id #{clip-id}
+                  (fn [c]
+                    (update c :effects
+                            (fn [fxs]
+                              (mapv #(cond-> %
+                                       (= effect-instance-id (:id %))
+                                       (as-> e (if (empty? pts')
+                                                 (update e :modulation dissoc param-key)
+                                                 (assoc-in e [:modulation param-key] pts'))))
+                                    fxs))))))))))
+
 (defn- edit-automation
   [cue {:keys [edits]}]
-  (if (and (sequential? edits) (every? #(contains? #{:set-envelope :set-automation-points} (:op %)) edits))
+  (if (and (sequential? edits) (every? #(contains? #{:set-envelope :set-track-envelope :set-clip-modulation :set-automation-points} (:op %)) edits))
     (reduce (fn [c e]
               (case (:op e)
                 :set-envelope (set-envelope c e)
+                :set-track-envelope (set-track-envelope c e)
+                :set-clip-modulation (set-clip-modulation c e)
                 :set-automation-points (set-curve-points c e)))
             cue
             edits)
@@ -1136,6 +1180,11 @@
     :move-region (move-region cue o snap-opts)
     :set-clips-muted (set-clips-muted cue o)
     :rename-clip (rename-clip cue o)
+    :insert-silence (region/insert-silence cue (:at o) (:duration o))
+    :delete-time (region/delete-time cue (:from o) (:to o))
+    :paste-time (region/paste-time cue (:clip o) (:at o))
+    :duplicate-time (region/duplicate-time cue (:from o) (:to o))
+    :consolidate (region/consolidate cue (:regions o))
     :quantize (quantize-clips cue o)
     :add-take (edit-takes cue (:track-id o) #(takes/add-take %1 %2 (:take o)))
     :split-clips (split-clips cue o snap-opts)
@@ -1206,6 +1255,8 @@
     :nudge-alignment (nudge-alignment cue (:ms o))
     :set-cue-target (let [cue (dissoc cue :target-steps)] (if-let [t (:target o)] (assoc cue :target t) (dissoc cue :target)))
     :set-envelope (set-envelope cue o)
+    :set-track-envelope (set-track-envelope cue o)
+    :set-clip-modulation (set-clip-modulation cue o)
     :set-automation-points (set-curve-points cue o)
     :edit-automation (edit-automation cue o)
     :add-param-curve (add-param-curve cue o)
@@ -1220,6 +1271,7 @@
   #{:move-clips :trim-start :trim-end :delete-clips :duplicate-clips :add-clip
     :split-region :clear-region :paste-region :duplicate-region :move-region
     :set-clips-muted :rename-clip
+    :insert-silence :delete-time :paste-time :duplicate-time :consolidate
     :add-effect :remove-effect :set-clip-track :set-clip-target :set-clip-params :set-track-target :add-track
     :add-folder :delete-tracks :move-tracks :rename-track :set-track-color
     :group-tracks :ungroup-track
@@ -1229,7 +1281,7 @@
     :quantize
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
     :duplicate-take :show-takes :set-track-input
-    :set-envelope :set-automation-points :edit-automation :add-param-curve :re-enable-automation
+    :set-envelope :set-track-envelope :set-clip-modulation :set-automation-points :edit-automation :add-param-curve :re-enable-automation
     :re-enable-all-automation :add-fader-curve :extend-curve})
 
 (defn- within-end
@@ -1342,6 +1394,11 @@
     :move-region "Move Selection"
     :set-clips-muted (if (:muted? o) "Deactivate Clips" "Activate Clips")
     :rename-clip "Rename Clip"
+    :insert-silence "Insert Silence"
+    :delete-time "Delete Time"
+    :paste-time "Paste Time"
+    :duplicate-time "Duplicate Time"
+    :consolidate "Consolidate"
     :add-clip "Add Clip"
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
     :add-effect "Add Effect"
@@ -1370,14 +1427,18 @@
     :set-cue-target "Change Show Target"
     (:set-tc-start :set-tc-fps) "Set Timecode"
     :nudge-alignment "Nudge Alignment"
-    (:set-envelope :set-automation-points) (case (:edit o)
-                                             :add "Add Automation Point"
-                                             :move "Move Automation Point"
-                                             :remove "Delete Automation Point"
-                                             :draw "Draw Automation"
-                                             :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
-                                             :move-span "Move Automation"
-                                             "Edit Automation")
+    (:set-envelope :set-track-envelope :set-clip-modulation :set-automation-points) (case (:edit o)
+                                                                                       :add "Add Automation Point"
+                                                                                       :move "Move Automation Point"
+                                                                                       :remove "Delete Automation Point"
+                                                                                       :draw "Draw Automation"
+                                                                                       :curve "Curve Automation"
+                                                                                       :insert-shape "Insert Shape"
+                                                                                       :scale-span "Transform Automation"
+                                                                                       :clear "Clear Automation"
+                                                                                       :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
+                                                                                       :move-span "Move Automation"
+                                                                                       "Edit Automation")
     :edit-automation (if-let [e (first (:edits o))] (op-label e) "Edit Automation")
     :add-param-curve "Automate Parameter"
     (:re-enable-automation :re-enable-all-automation) "Re-Enable Automation"
