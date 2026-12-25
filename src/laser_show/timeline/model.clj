@@ -417,10 +417,9 @@
 (declare remove-ids)
 
 (defn normalize-timeline-cue
-  "A timeline cue with the invariants enforced: clip timing and tracks,
-   takes (C-1, C-2), envelopes and Master automation in normal form, stale
-   overrides and items of type :automation gone; others and valid cues
-   identical."
+  "A timeline cue with the invariants enforced: clip timing and tracks, takes
+   (C-1, C-2), automation in normal form (C-4.5), stale overrides and items
+   of type :automation gone; others and valid cues identical."
   ([cue-chain] (normalize-timeline-cue cue-chain nil))
   ([cue-chain {:keys [new-track-id]}]
    (if-not (cue-chains/timeline-cue? cue-chain)

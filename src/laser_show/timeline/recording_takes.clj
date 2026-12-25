@@ -278,9 +278,8 @@
 
 (defn write-pass
   "{:state :label :quantize :notice} of the pass handler for report, pure: an
-   add-take per recorded track, Master fader automation (which extends the
-   show to the pass's end, as a take does), and parameter moves, written
-   once; nil when it changes nothing."
+   add-take per recorded track, the Master's faders (either makes the show
+   reach the pass's end) and parameter moves; nil when it changes nothing."
   [state report]
   (let [sess (recording/session state)
         n (:pass report)
@@ -551,10 +550,9 @@
               :else (recur (inc i) c i i v i v i (conj! out sample)))))))))
 
 (defn fader-spans
-  "The curves of a pass's moved faders as spans of type :automation, for the
-   overlay to draw: points relative to s, thinned as the write thins them
-   (replay/fader-curves), of the samples about [b0 b1] at zoom. end is the
-   pass's end or the playhead."
+  "A pass's moved faders as spans of type :automation for the overlay, of the
+   samples about [b0 b1] at zoom: points relative to s, thinned as the write
+   thins them (replay/fader-curves). end is the pass's end or the playhead."
   [samples routes s end b0 b1 zoom]
   (let [s (double s)
         len (- (double end) s)]
