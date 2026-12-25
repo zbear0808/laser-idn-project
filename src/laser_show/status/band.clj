@@ -53,9 +53,7 @@
   [{:keys [lasers enabled last-scan] {:keys [running?]} :connection}]
   (cond
     (zero? lasers)
-    {:text (if (or (:failed? last-scan) (and last-scan (zero? (:found last-scan))))
-             (:title (words/empty-rig last-scan))
-             "No laser yet: Scan finds one, or Add Manual…")
+    {:text (if-let [scanned (words/empty-rig-title last-scan)] scanned "No laser yet: Scan finds one, or Add Manual…")
      :action to-projectors}
     (zero? enabled) {:text "No laser is On" :action to-projectors}
     running? {:text "The lasers that are On have no host" :action to-projectors}

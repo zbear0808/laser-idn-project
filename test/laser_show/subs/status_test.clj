@@ -53,3 +53,20 @@
         before (fx/sub-ctx ctx status-subs/status-band)]
     (is (= before (fx/sub-ctx (fx/swap-context ctx assoc-in [:backend :streaming :status :projectors :a :fps] 59.1)
                               status-subs/status-band)))))
+
+(deftest problem-list-test
+  (let [kept {:id [:osc] :group :input :level :error :text "OSC" :fix nil :raw nil :go nil :actions [] :at-ms 1 :count 1}
+        shown #(fx/sub-ctx (context %) status-subs/problem-list)
+        zoned (update rig-state :projectors update-vals #(assoc % :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []}))]
+    (is (= {:text "No problems" :tone :off :rows []} (shown zoned)))
+    (is (= {:text "2 problems" :tone :attention} (dissoc (shown rig-state) :rows)) "Check rig's: two zones never set")
+    (is (= [[:rig-file] [:osc]]
+           (mapv :id (:rows (shown (-> zoned
+                                       (assoc-in [:rig-file :status] :write-failed)
+                                       (assoc-in [:rig-file :error] "No space left on device")
+                                       (assoc-in [:ui :problems :stored] [kept]))))))
+        "what holds now, then what is kept")
+    (is (= ["LASERS OFF" "Stream is off"] (said (-> zoned (assoc-in [:playback :active-cues] {})
+                                                    (assoc-in [:rig-file :status] :write-failed)
+                                                    (assoc-in [:ui :problems :stored] [kept]))))
+        "neither moves the band")))

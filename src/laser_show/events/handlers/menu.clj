@@ -17,6 +17,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -216,7 +217,7 @@
 
     :else
     (let [{:keys [opened reason]} (try
-                                    {:opened (prepare-open state contents file-path)}
+                                    {:opened (h/resolve-problem (prepare-open state contents file-path) [:open file-path])}
                                     (catch Exception e
                                       (log/error "Project can't be opened:" file-path "-" (ex-message e))
                                       {:reason (u/error-text e)}))]
@@ -233,9 +234,11 @@
   (str text (when (string? reason) (str ": " reason))))
 
 (defn- handle-file-project-load-failed
-  [{:keys [file-path reason state]}]
+  [{:keys [file-path reason state] :as event}]
   (log/error "Failed to open project:" file-path)
-  (notice/show-notice state (with-reason (str "Could not open " (file-name file-path)) reason) :error))
+  (h/report-problem state
+                    (problems/open-failed file-path (with-reason (str "Could not open " (file-name file-path)) reason))
+                    (timing/current-time-ms event)))
 
 (defn- save-to
   [{:keys [state then]} file-path]
@@ -257,13 +260,16 @@
        :dispatch {:event/type :file/save-failed :file-path file-path :reason reason}})))
 
 (defn- handle-file-save-failed
-  [{:keys [state file-path reason]}]
+  [{:keys [state file-path reason] :as event}]
   (log/error "Failed to save project:" file-path)
-  (notice/show-notice state (with-reason (str "Could not save " (file-name file-path)) reason) :error))
+  (h/report-problem state
+                    (problems/save-failed file-path (with-reason (str "Could not save " (file-name file-path)) reason))
+                    (timing/current-time-ms event)))
 
 (defn- handle-project-mark-clean
   [{:keys [state file-path then] :as event}]
-  (cond-> (h/remember-recent {:state (persistent/mark-saved state file-path (timing/current-time-ms event))}
+  (cond-> (h/remember-recent {:state (-> (persistent/mark-saved state file-path (timing/current-time-ms event))
+                                         (h/resolve-problem [:save file-path]))}
                              state file-path)
     then (assoc :dispatch then)))
 

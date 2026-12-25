@@ -5,16 +5,27 @@
    :addons/open-folder."
   (:require [clojure.string :as str]
             [laser-show.common.notice :as notice]
+            [laser-show.common.timing :as timing]
+            [laser-show.events.helpers :as h]
+            [laser-show.status.problems :as problems]
             [laser-show.output.driver :as driver])
   (:import [java.io File]))
 
+(defn- file-name [path]
+  (.getName (File. (str path))))
+
 (defn- handle-loaded
-  [{:keys [addons drivers dir state]}]
-  {:state (update-in state [:backend :output] assoc
-                     :addons (vec addons)
-                     :drivers drivers
-                     :dir dir
-                     :pending-installs [])})
+  [{:keys [addons drivers dir state] :as event}]
+  {:state (reduce (fn [s {:keys [source error] :as addon}]
+                    (h/keep-problem s
+                                    (problems/addon-refused source (str "Add-on " (driver/addon-title addon (file-name source)) " didn't load: " error))
+                                    (timing/current-time-ms event)))
+                  (update-in state [:backend :output] assoc
+                             :addons (vec addons)
+                             :drivers drivers
+                             :dir dir
+                             :pending-installs [])
+                  (filter #(= :failed (:state %)) addons))})
 
 (defn- handle-pick-install
   [_]
@@ -42,8 +53,10 @@
                    text :info)))
 
 (defn- handle-install-failed
-  [{:keys [file-path error state]}]
-  (notice/show-notice state (str "Could not install " (.getName (File. (str file-path))) ": " error) :error))
+  [{:keys [file-path error state] :as event}]
+  (h/report-problem state
+                    (problems/install-failed file-path (str "Could not install " (file-name file-path) ": " error))
+                    (timing/current-time-ms event)))
 
 (defn- handle-open-folder
   [{:keys [state]}]

@@ -324,7 +324,7 @@
           (dispatch {:event/type :input/osc-start-server})
           (is (eventually? #(some? (get-in (state/get-raw-state) [:ui :notice]))))
           (is (answered?))
-          (is (= {:text "Could not listen for OSC on port 9000" :level :error}
+          (is (= {:text "Could not listen for OSC on port 9000: another program is using it. Pick another port in Settings" :level :error}
                  (dissoc (get-in (state/get-raw-state) [:ui :notice]) :id)))
           (is (= {:server-running? false :enabled? false}
                  (select-keys (get-in (state/get-raw-state) [:backend :input :osc]) [:server-running? :enabled?])))
