@@ -30,7 +30,7 @@
             [laser-show.timeline.region :as region]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.timecode :as tc-mod]))
+            [laser-show.timeline.timecode :as timecode]))
 
 (defn- handle-set-snap
   [{:keys [enabled? toggle? value state] :as event}]
@@ -42,7 +42,6 @@
               :value (h/first-some value (tc/snap-item-beats e) current-value)}]
     {:state (if (= snap current) state (tc/prefs-assoc state [:snap] snap))}))
 
-
 (defn- handle-toggle-inspector
   [{:keys [state]}]
   {:state (tc/prefs-assoc state [:inspector-open?] (not (tc/prefs-get state [:inspector-open?])))})
@@ -51,7 +50,6 @@
   [{:keys [height state]}]
   (let [h (layout/clamp-detail-height height)]
     {:state (if (= h (tc/prefs-get state [:detail-height])) state (tc/prefs-assoc state [:detail-height] h))}))
-
 
 (defn- handle-apply-op
   [{:keys [show-id op state]}]
@@ -67,7 +65,7 @@
 (defn- handle-set-tc-fps
   [{:keys [show-id state] :as event}]
   (let [f (:fx/event event)]
-    (if (and (tc-mod/frame-rate? f) (not (== f (tc-mod/cue-fps (shows/show-at state show-id)))))
+    (if (and (timecode/frame-rate? f) (not (== f (timecode/cue-fps (shows/show-at state show-id)))))
       (tc/op-effects state show-id {:op :set-tc-fps :fps f})
       {:state state})))
 
@@ -99,12 +97,11 @@
   [{:keys [state] :as event}]
   (let [given (select-keys event [:grid :amount :starts? :ends? :record])]
     {:state (tc/prefs-assoc state [:quantize]
-                         (quantize/normalize-settings (merge (quantize-prefs state) given)))}))
+                            (quantize/normalize-settings (merge (quantize-prefs state) given)))}))
 
 (defn- handle-open-quantize-settings
   [{:keys [state]}]
   {:state (assoc-in state [:ui :dialogs :quantize-settings :open?] true)})
-
 
 (defn- handle-select-items
   [{:keys [show-id ids mode state]}]
@@ -126,7 +123,6 @@
   [{:keys [show-id state]}]
   {:state (-> (tc/set-selection state show-id #{})
               (update-in (tc/view-path show-id) dissoc :range :time-selection))})
-
 
 (defn- handle-select-track
   [{:keys [show-id track-id state]}]
@@ -227,11 +223,11 @@
 (defn- handle-audition-take
   [{:keys [show-id track-id take-id state]}]
   (if (take-of (shows/show-at state show-id) track-id take-id)
-    (let [audition (or (tc/view-get state show-id :audition) {})]
+    (let [audition (tc/view-get state show-id :audition)]
       {:state (tc/view-assoc state show-id :audition
-                          (if (= take-id (get audition track-id))
-                            (dissoc audition track-id)
-                            (assoc audition track-id take-id)))})
+                             (if (= take-id (get audition track-id))
+                               (dissoc audition track-id)
+                               (assoc audition track-id take-id)))})
     {:state state}))
 
 (def ^:private straight-grids [4.0 2.0 1.0 0.5 0.25 0.125 0.0625])
@@ -255,10 +251,10 @@
 (defn- handle-toggle-solo
   [{:keys [show-id track-id state]}]
   (let [tid (or track-id (tc/selected-track-id state show-id))
-        soloed (or (tc/view-get state show-id :soloed) #{})]
+        soloed (tc/view-get state show-id :soloed)]
     (if (and tid (model/find-track (:tracks (shows/show-at state show-id) []) tid))
       {:state (tc/view-assoc state show-id :soloed
-                          (if (contains? soloed tid) (disj soloed tid) (conj soloed tid)))}
+                             (if (contains? soloed tid) (disj soloed tid) (conj soloed tid)))}
       {:state state})))
 
 (defn- handle-toggle-fold-track
@@ -293,7 +289,7 @@
   [{:keys [show-id track-id height delta state]}]
   (let [tid (or track-id (tc/selected-track-id state show-id))]
     (if tid
-      (let [heights (or (tc/view-get state show-id :track-heights) {})
+      (let [heights (tc/view-get state show-id :track-heights)
             cur (double (get heights tid (:track-h layout/metrics)))
             fh (cue-timing/finite height)
             fd (double (or (cue-timing/finite delta) 0.0))
@@ -311,7 +307,6 @@
             on? (not (contains? armed tid))]
         {:state (update-in state [:recording :armed show-id] (fnil (if on? conj disj) #{}) tid)})
       {:state state})))
-
 
 (defn- handle-update-tracks
   [{:keys [show-id items state]}]
@@ -391,7 +386,7 @@
       {:state state}
       (let [dest-track (model/insert-track (:tracks cue []) track-id)
             cursor (tc/view-get state show-id :cursor-beat)
-            at (max 0.0 (model/snap (double (or start cursor 0.0)) (tc/snap-opts state)))
+            at (max 0.0 (model/snap (double (or start cursor)) (tc/snap-opts state)))
             dur model/default-clip-length
             clip-id (random-uuid)
             clip (cond-> {:id clip-id
@@ -425,7 +420,7 @@
         cursor (tc/view-get state show-id :cursor-beat)
         length (clip-length state show-id item-id params)
         new-state (tc/apply-op-to-state state show-id (cond-> {:op :add-clip :clip-id clip-id :preset-id item-id
-                                                            :track-id track-id :start (or start cursor 0.0)}
+                                                            :track-id track-id :start (or start cursor)}
                                                      take-id (assoc :take-id take-id)
                                                      (some? params) (assoc :params params)
                                                      (some? length) (assoc :length length)))
@@ -447,7 +442,6 @@
     (phrases/parse-number-text text (:min event) (:max event) (:is-int? event))
     (params/param-value spec (h/first-some (:fx/event event) (:value event)))))
 
-
 (defn- handle-update-clip-param
   [{:keys [show-id clip-id param-key state] :as event}]
   (let [spec (params/item-param-spec (tc/show-clip state show-id clip-id) param-key)
@@ -459,9 +453,9 @@
   [{:keys [show-id clip-id state] :as event}]
   (let [clip (tc/show-clip state show-id clip-id)]
     (tc/set-clip-params state show-id clip-id
-                     (when-let [[r g b] (when (:color-group? (params/item-param-spec clip :red))
-                                          (params/color-value event))]
-                       {:red r :green g :blue b}))))
+                        (when-let [[r g b] (when (:color-group? (params/item-param-spec clip :red))
+                                             (params/color-value event))]
+                          {:red r :green g :blue b}))))
 
 (defn- handle-apply-clip-look
   [{:keys [show-id clip-id look-id state]}]
@@ -478,12 +472,12 @@
                                                   (:type (item-tree/find-by-id (:items (shows/show-at state show-id) []) target-item-id))))))
                     (effects/get-default-params item-id))]
     (let [result (tc/op-effects state show-id
-                             (cond-> {:op :add-effect
-                                      :effect-id item-id
-                                      :params params}
-                               target-item-id (assoc :clip-id target-item-id)
-                               (not target-item-id) (assoc :track-id target-track-id)
-                               (some? index) (assoc :index index)))]
+                                (cond-> {:op :add-effect
+                                         :effect-id item-id
+                                         :params params}
+                                  target-item-id (assoc :clip-id target-item-id)
+                                  (not target-item-id) (assoc :track-id target-track-id)
+                                  (some? index) (assoc :index index)))]
       (if (and select-target? (not (identical? state (:state result))))
         (update result :state
                 (fn [s]
@@ -507,7 +501,7 @@
 (defn- start-beat
   [state show-id from]
   (let [cue (shows/show-at state show-id)
-        beat (playback/seek-beat cue (or from (tc/view-get state show-id :cursor-beat) 0.0))
+        beat (playback/seek-beat cue (or from (tc/view-get state show-id :cursor-beat)))
         length (model/effective-length cue)]
     (if (and (nil? (model/loop-of cue)) (pos? length) (>= beat length))
       0.0
@@ -541,7 +535,7 @@
   (let [timing (active-timing state show-id)]
     (if (and timing (not (:paused? timing)))
       (handle-stop event)
-      (handle-play (assoc event :from (or (tc/view-get state show-id :cursor-beat) 0.0))))))
+      (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat))))))
 
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]

@@ -42,13 +42,13 @@
   (when (vector? e)
     (cue-timing/finite (second e))))
 
-(defn shown-lane-tracks
+(defn- shown-lane-tracks
   [tracks]
   (into #{}
         (comp (filter #(and (model/leaf-track? %) (:takes-shown? %) (seq (:takes %)))) (map :id))
         (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
-(defn keep-envelope-for
+(defn- keep-envelope-for
   [state show-id selection]
   (let [edit (view-get state show-id :automation-edit)]
     (if (and edit (not= selection #{(:clip-id edit)}))
@@ -77,7 +77,7 @@
       (keep-envelope-for show-id selection)
       (prune-auto-selection show-id (shows/show-at state show-id))))
 
-(defn prune-time-selection
+(defn- prune-time-selection
   [state show-id cue]
   (if-let [sel (view-get state show-id :time-selection)]
     (let [clip-tracks (model/clip-track-ids (:tracks cue))
@@ -145,11 +145,9 @@
     (cond-> {:state new-state}
       (not (identical? state new-state)) (assoc :history/description (model/op-label op)))))
 
-
 (defn selected-track-id
   [state show-id]
   (first (get-in state [:list-ui (tracks-list-id show-id) :selected-ids])))
-
 
 (defn effective-regions
   [state show-id cue]
@@ -167,7 +165,6 @@
 
       :else [])))
 
-
 (defn show-clip [state show-id clip-id]
   (item-tree/find-by-id (:items (shows/show-at state show-id) []) clip-id))
 
@@ -175,4 +172,3 @@
   (if (some? new-params)
     (op-effects state show-id {:op :set-clip-params :clip-id clip-id :params new-params})
     {:state state}))
-

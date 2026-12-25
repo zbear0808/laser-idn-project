@@ -36,3 +36,31 @@
   (ui/wait-for! #(= id (dialog-show)))
   (ui/wait-for! editor-shown?)
   id)
+
+(defn fire-at-canvas!
+  "Fire each of steps, :press, :release or :menu, at x, y of the lane canvas
+   with button, Control held when ctrl?."
+  [x y button ctrl? steps]
+  (let [^javafx.scene.Node canvas (first (ui/query-all "#timeline-canvas"))]
+    (doseq [step steps]
+      (ui/on-fx-thread
+       #(let [screen (.localToScreen canvas (double x) (double y))
+              scene (.localToScene canvas (double x) (double y))
+              x (.getX scene)
+              y (.getY scene)
+              sx (.getX screen)
+              sy (.getY screen)
+              down? (= :press step)]
+          (javafx.event.Event/fireEvent
+           canvas
+           (if (= :menu step)
+             (javafx.scene.input.ContextMenuEvent. javafx.scene.input.ContextMenuEvent/CONTEXT_MENU_REQUESTED
+                                                   x y sx sy false nil)
+             (javafx.scene.input.MouseEvent. ({:press javafx.scene.input.MouseEvent/MOUSE_PRESSED
+                                               :release javafx.scene.input.MouseEvent/MOUSE_RELEASED} step)
+                                             x y sx sy button 1
+                                             false ctrl? false false
+                                             (and down? (= javafx.scene.input.MouseButton/PRIMARY button)) false
+                                             (and down? (= javafx.scene.input.MouseButton/SECONDARY button))
+                                             false false true nil)))))
+      (ui/sync-fx!))))
