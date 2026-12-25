@@ -409,6 +409,7 @@
                 (when (:has-automation? r)
                   {:fx/type :label
                    :id (str "timeline-track-auto-dot-" idx)
+                   :min-width :use-pref-size
                    :text "●"
                    :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
                    :tooltip {:fx/type :tooltip :text (if folder? "This folder has automation" "This track has automation")}})
@@ -424,7 +425,6 @@
                                   :id (str "timeline-track-add-lane-" idx)
                                   :text "+"
                                   :style-class ["menu-button" "tl-mute"]
-                                  :min-width :use-pref-size
                                   :focus-traversable false
                                   :tooltip {:fx/type :tooltip :text "Add automation lane"}
                                   :items (:items menu)})

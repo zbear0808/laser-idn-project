@@ -350,7 +350,6 @@
     (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
     (ui/wait-for! #(some? (ui/query folder-lane-id)))
     (ui/assert-text! folder-lane-id "Folder · Set Hue · Hue")
-    (ui/screenshot! ".dialog-content" "test-results/timeline/folder-lane.png")
     (click-canvas! robot (canvas-x 6.0) (row-value-y :curve 0.5))
     (ui/wait-for! #(= 3 (count (folder-hue-pts))))
     (is (= [6.0 0.5] (mapv #(/ (Math/round (* 100.0 (double %))) 100.0) (second (folder-hue-pts)))) "a point on its line")
@@ -396,7 +395,6 @@
   (let [robot (ui/robot)
         pts [[0.0 0.5] [16.0 0.5]]]
     (open-master-show! pts)
-    (ui/screenshot! ".dialog-content" "test-results/timeline/master-lane.png")
     (let [before (fixtures/undo-depth)
           up (- (row-value-y :master 1.0) (row-value-y :master 0.5))]
       (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :master 0.5) (canvas-x 2.0) up {:steps 6})

@@ -261,10 +261,9 @@
   [:automation-mode? :shown-lanes :hidden-lanes :folded-lanes])
 
 (defn with-track-automation-rows
-  "rows with the automation lanes of each track and folder under it, and the
-   Master lanes last, while view's :automation-mode? is on: every lane with
-   points or in :shown-lanes, but those in :hidden-lanes or of an owner in
-   :folded-lanes. view has lane-view-keys."
+  "rows with each track's and folder's automation lanes under it and the Master's
+   last, in view's :automation-mode?: those with points or in :shown-lanes, less
+   :hidden-lanes and the owners in :folded-lanes (view has lane-view-keys)."
   [rows cue {:keys [automation-mode? folded-lanes] :as view}]
   (if-not automation-mode?
     rows

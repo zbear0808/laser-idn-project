@@ -32,10 +32,9 @@
   0.02)
 
 (def default-view
-  "A show's editor view state before it is touched ([:ui :timeline-editor
-   show-id]). Zoom and scroll are the editor's own. :shown-lanes and
-   :hidden-lanes are {owner [lane …]}: a track's or folder's id and
-   [effect-id key], or :master and a fader slot."
+  "A show's editor view state before it is touched ([:ui :timeline-editor id]).
+   :shown-lanes and :hidden-lanes are {track-id [[effect-id key] …] :master [slot …]}.
+   Zoom and scroll are the editor's own."
   {:selection #{}
    :cursor-beat 0.0
    :shown-lanes {}
