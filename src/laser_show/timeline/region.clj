@@ -624,12 +624,12 @@
                                                 :timeline/duration (- e s)))
                                      (cond-> {:id (random-uuid)
                                               :type :group
-                                              :name (or (:name (first lights)) "Consolidated")
                                               :enabled? true
                                               :track-id (:track r)
                                               :timeline/start s
                                               :timeline/duration (- e s)
                                               :items (mapv #(shift-item (chains/deep-copy-item %) (- s)) lights)}
+                                       (some? (:name (first lights))) (assoc :name (:name (first lights)))
                                        (some? (:take r)) (assoc :take-id (:take r))))
                             items' (conj (u/removev #(contains? ids (:id %)) (:items c [])) merged)]
                         (assoc c :items items')))))

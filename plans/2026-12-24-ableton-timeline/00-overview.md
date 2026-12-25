@@ -1,6 +1,6 @@
 # Timeline editor works like Ableton Live's Arrangement (AT)
 
-**Status:** Built on `ableton-timeline/build` (P1–P7 committed; focused unit, policy, reflection, golden, and timeline UI suites green; full repo suites and CI gate not yet run)   **Last verified against:** b2295552a
+**Status:** In progress (P1–P3, P5–P7, inline P4 & stepped params built on `ableton-timeline/build`; Q-A1 legacy curve-track removal and Q-A3 Master lane for Intensity/Morph remain as the follow-up phase)   **Last verified against:** b2295552a
 **Depends on:** 2026-12-22-improvement-review (landed b311b7832)
 **Supersedes:** 2026-12-04-param-automation (P1–P4 on master; P5–P8 absorbed into P4–P7)
 **Related findings:** UX review 03 TS-8 (no solo), TS-9 (editing basics), TS-10 (looping)

@@ -602,10 +602,8 @@
   (into #{} (keep lane-id) rows))
 
 (defn shown-lanes
-  "The lane ids (lane-id) of the automation lanes the editor shows for show
-   cue with envelope edit edit open (and optional timeline-ui for inline track
-   automation lanes): its rows', so a lane in a collapsed folder or a hidden
-   take lane isn't one."
+  "The lane ids (lane-id) of the automation lanes shown for cue with edit
+   open (and optional timeline-ui for inline track automation lanes)."
   ([cue edit] (shown-lanes cue edit nil))
   ([cue edit timeline-ui]
    (lanes-of (cond-> (with-envelope-row (rows (:tracks cue) (:items cue)) cue edit)

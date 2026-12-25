@@ -173,3 +173,13 @@
       (is (not (str/includes? text "Beams")) "no name goes with it")
       (is (= "Fans" (targets/ref-name here (get-in pasted [:items 0 :target]))) "it reads as this show names it")
       (is (= ["Fans" "Left"] (mapv #(targets/ref-name here %) (targets/target-refs (:target pasted))))))))
+
+(deftest rejects-bad-timeline-region-and-automation-points-test
+  (doseq [bad [{:type :timeline-region :region {:length ##NaN :rows []} :copied-at 1}
+               {:type :timeline-region :region {:length -1.0 :rows []} :copied-at 1}
+               {:type :timeline-region :region {:length 4.0 :rows [{:row "bad" :items []}]} :copied-at 1}
+               {:type :automation-points :points [[0.0 0.5]] :copied-at 1}
+               {:type :automation-points :points [[##NaN 0.5]] :length 4.0 :copied-at 1}
+               {:type :automation-points :points [[0.0 ##Inf]] :length 4.0 :copied-at 1}
+               {:type :automation-points :points [[0.0 0.5]] :length -2.0 :copied-at 1}]]
+    (is (nil? (clipboard/<-system-text (clipboard/->system-text bad))) (pr-str bad))))
