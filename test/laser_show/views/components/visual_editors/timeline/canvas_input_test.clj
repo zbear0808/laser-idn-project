@@ -74,7 +74,7 @@
              ["shortcut T inserts track" KeyCode/T {:shortcut? true} value {:dispatch (ev :timeline/add-track) :consumed? true}]
              ["shortcut G groups" KeyCode/G {:shortcut? true} value {:dispatch (ev :timeline/group-selected-tracks) :consumed? true}]
              ["shortcut Shift G ungroups" KeyCode/G {:shortcut? true :shift? true} value {:dispatch (ev :timeline/ungroup-selected-track) :consumed? true}]
-             ["Escape with nothing selected E-STOPs" KeyCode/ESCAPE {} value {:dispatch {:event/type :transport/estop} :consumed? true}]
+             ["Escape with nothing selected E-STOPs" KeyCode/ESCAPE {} value {:dispatch {:event/type :vibe/estop-on} :consumed? true}]
              ["Escape clears the selection" KeyCode/ESCAPE {} selected {:dispatch (ev :timeline/clear-selection) :consumed? true}]
              ["Escape mid-drag cancels it" KeyCode/ESCAPE {:dragging? true} value {:cancel-drag? true :consumed? true}]
              ["shortcut D duplicates the selection" KeyCode/D {:shortcut? true} selected
