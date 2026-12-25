@@ -407,31 +407,25 @@
     (testing "a curve of only non-finite points plays nothing: the slot follows the live fader"
       (is (nil? (:slider-1 (replay/automation-at (index-of (show [] :master {:automation {:slider-1 [[0.0 ##NaN]]}}))
                                                  1.0)))))
-    (testing "automation-items drops them from a pass's samples"
-      (let [[item] (replay/automation-items {:slider-1 [[0.0 1.0] [1.0 ##NaN] [2.0 0.5] [##Inf 0.2] [4.0 0.5]]}
-                                            {:span [0.0 4.0] :session :s :pass 1})]
-        (is (every? (fn [[b v]] (and (Double/isFinite b) (Double/isFinite v))) (:points item)) (pr-str (:points item)))
-        (is (= [[0.0 1.0] [2.0 0.5] [4.0 0.5]] (:points item)))))))
+    (testing "fader-curves drops them from a pass's samples"
+      (is (= {:slider-1 [[0.0 1.0] [2.0 0.5] [4.0 0.5]]}
+             (replay/fader-curves {:slider-1 [[0.0 1.0] [1.0 ##NaN] [2.0 0.5] [##Inf 0.2] [4.0 0.5]]} [0.0 4.0] #{}))))))
 
-(deftest automation-items-from-samples-test
-  (testing "own beats, :recorded {:session :pass}, no item for a fader that didn't move"
-    (let [items (replay/automation-items {:slider-1 [[4.0 1.0] [4.0167 0.98] [6.0 0.5] [12.0 0.6] [20.0 0.6]]
-                                          :slider-2 [[4.0 0.5] [20.0 0.5]]}
-                                         {:span [4.0 20.0] :session :rec-1 :pass 2})
-          [a] items]
-      (is (= 1 (count items)))
-      (is (uuid? (:id a)))
-      (is (= {:type :automation :name "Intensity" :slot :slider-1 :timeline/start 4.0 :timeline/duration 16.0
-              :recorded {:session :rec-1 :pass 2}}
-             (dissoc a :id :points)))
-      (is (= [0.0 1.0] (first (:points a))) "own beats from 0")
-      (is (= [16.0 0.6] (peek (:points a))))
-      (is (apply <= (map first (:points a))) "ascending")
-      (let [pts (mapv (fn [[b v]] [(+ 4.0 (double b)) v]) (:points a))]
-        (is (close? {:slider-1 0.5} (replay/automation-at (index-of (show [] :master {:automation {:slider-1 pts}})) 6.0))))))
-  (testing "nothing sampled, an empty span: no item"
-    (is (= [] (replay/automation-items {} {:span [0.0 4.0] :session :s :pass 1})))
-    (is (= [] (replay/automation-items {:slider-1 [[0.0 0.0] [1.0 1.0]]} {:span [2.0 2.0] :session :s :pass 1})))))
+(deftest fader-curves-from-samples-test
+  (let [still [[4.0 0.5] [20.0 0.5]]
+        samples {:slider-1 [[4.0 1.0] [4.0167 0.98] [6.0 0.5] [12.0 0.6] [20.0 1.6]] :slider-2 still}]
+    (testing "show beats, values clamped; nothing for a fader that didn't move"
+      (let [{:keys [slider-1] :as curves} (replay/fader-curves samples [4.0 20.0] #{})]
+        (is (= #{:slider-1} (set (keys curves))))
+        (is (= [[4.0 1.0] [20.0 1.0]] ((juxt first peek) slider-1)))
+        (is (apply <= (map first slider-1)) "ascending")
+        (is (close? {:slider-1 0.5} (replay/automation-at (index-of (show [] :master {:automation curves})) 6.0)))))
+    (testing "a still fader's held value where its slot is automated"
+      (is (= {:slider-2 still} (replay/fader-curves (dissoc samples :slider-1) [4.0 20.0] #{:slider-2})))
+      (is (= {} (replay/fader-curves {} [4.0 20.0] #{:slider-2})) "not sampled"))
+    (testing "samples outside the span land on its edges; an empty span writes nothing"
+      (is (= [[6.0 0.5] [18.0 0.5]] (:slider-2 (replay/fader-curves samples [6.0 18.0] #{:slider-2}))))
+      (is (= {} (replay/fader-curves samples [4.0 4.0] #{:slider-2}))))))
 
 (defn- golden-row [idx beat]
   {:beat beat

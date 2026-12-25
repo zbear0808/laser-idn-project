@@ -2,7 +2,7 @@
   "A recorded show's replay, pure: every query it needs, so neither show time
    nor the pulses know item types. index (built when the show changes),
    pulses-at, the look, dark?, automation-at, and what a pass's look and
-   fader samples become (fx-items, automation-items)."
+   fader samples become (fx-items, fader-curves)."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -111,12 +111,11 @@
       (some (fn [[_ v]] (> (Math/abs (- (double v) v0)) 1e-6)) pts))))
 
 (defn curve-points
-  "pts, [show-beat value] pairs, as an :automation item's :points from show
-   beat s, len beats long: each beat less s, kept in 0..len, each value in
-   0..1."
-  [pts s len]
-  (let [s (double s) len (double len)]
-    (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)]) pts)))
+  "pts, [show-beat value] pairs, as a pass over [s e] writes them: each beat
+   kept in s..e, each value in 0..1."
+  [pts [s e]]
+  (let [s (double s) e (double e)]
+    (mapv (fn [[b v]] [(-> (double b) (max s) (min e)) (clamp01 v)]) pts)))
 
 (defn- automation-index
   [cue quiet-slots]
@@ -413,22 +412,20 @@
    between the points thin keeps: a recorded fader's, and a drawn curve's."
   0.004)
 
-(defn automation-items
-  "One :automation item per moved fader of samples {slot [[beat v] …]} over
-   opts' :span, its finite points thinned and made relative to its start;
-   opts {:span :session :pass}. Fresh ids."
-  [samples {:keys [span session pass]}]
-  (let [[s e] span
-        s (double s) len (- (double e) s)]
-    (into []
-          (keep (fn [slot]
-                  (let [pts (vec (sort-by first (filter curves/finite-point? (get samples slot))))]
-                    (when (and (pos? len) (moved? pts))
-                      {:id (random-uuid) :type :automation :name (automation/fader-slots slot) :slot slot
-                       :points (curve-points (thin pts thin-epsilon) s len)
-                       :timeline/start s :timeline/duration len
-                       :recorded {:session session :pass pass}}))))
-          (sort (keys automation/fader-slots)))))
+(defn fader-curves
+  "{slot points}, in show beats, of what a pass over span writes for its
+   fader samples {slot [[beat v] …]}, thinned: a fader that moved, and one
+   that held still if its slot is in automated, whose old points it played over."
+  [samples [s e :as span] automated]
+  (if-not (< (double s) (double e))
+    {}
+    (reduce (fn [acc slot]
+              (let [pts (vec (sort-by first (filter curves/finite-point? (get samples slot))))]
+                (cond-> acc
+                  (or (moved? pts) (and (seq pts) (contains? automated slot)))
+                  (assoc slot (curve-points (thin pts thin-epsilon) span)))))
+            {}
+            (keys automation/fader-slots))))
 
 (defn look-effects
   "An FX item's copy of an effect cell's items: its point effects, with

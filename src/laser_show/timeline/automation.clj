@@ -397,7 +397,7 @@
           :else (rebuilt pts before (mapv shift block) after span db window))))))
 
 (defn- replaced
-  [pts {:keys [span points]} window]
+  [pts {:keys [span points hold-end?]} window]
   (let [pts (vec pts)
         [lo hi] (finite-span span window)]
     (if (or (nil? lo) (>= (double lo) (double hi)) (not (sequential? points)) (not (every? two-numbers? points)))
@@ -413,15 +413,16 @@
           (if (empty? new) pts new)
           (let [v-lo (curves/value-at pts lo)
                 v-hi (curves/value-at pts hi)
+                holds? (and hold-end? (seq new) (<= (beat-of (peek pts)) hi))
                 edge (fn [b v p] (when-not (or (at-beat? pts b) (= [b v] p)) [[b v]]))
                 left (filterv #(<= (beat-of %) lo) pts)
-                right (filterv #(>= (beat-of %) hi) pts)
+                right (if holds? [] (filterv #(>= (beat-of %) hi) pts))
                 new (if (and (seq new) (= (peek left) (first new))) (subvec new 1) new)
                 right (if (and (seq new) (= (peek new) (first right))) (subvec right 1) right)
                 out (-> left
                         (into (edge lo v-lo (first new)))
                         (into new)
-                        (into (edge hi v-hi (peek new)))
+                        (into (when-not holds? (edge hi v-hi (peek new))))
                         (into right))]
             (if (= out pts) pts out)))))))
 
@@ -529,7 +530,9 @@
 
 (defn edit-points
   "pts after an op's :edit inside window [lo hi] own beats (clamped);
-   pts itself for an edit that can't apply or changes nothing."
+   pts itself for an edit that can't apply or changes nothing. :replace
+   keeps the old values at its span's edges; with :hold-end? and no old
+   point after the span, its last new value holds instead."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))
