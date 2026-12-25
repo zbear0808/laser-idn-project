@@ -531,11 +531,9 @@
                             pts)))))))
 
 (defn edit-points
-  "pts after an op's :edit inside window [lo hi] own beats (clamped);
-   pts itself for an edit that can't apply or changes nothing. :replace
-   keeps the old values at its span's edges; with :hold-end? and no old
-   point after the span, its last new value holds instead. :simplify thins
-   the straight runs in its span to within :epsilon, shaped points kept."
+  "pts after an op's :edit inside window [lo hi] own beats (clamped); pts
+   itself for one that can't apply or changes nothing. :replace keeps the old
+   values at its edges, unless :hold-end? and nothing follows its span."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))

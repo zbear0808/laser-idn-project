@@ -304,10 +304,9 @@
         (nth order dest-idx)))))
 
 (defn paste-result
-  "{:cue :pasted-ids :lanes :from :to} after pasting region clip at beat at
-   starting on track-id (or the clip's own row tracks when track-id is nil),
-   overwriting covered light clips on each destination lane; a main lane that
-   lands on its own track lays its envelopes too."
+  "{:cue :pasted-ids :lanes :from :to} after pasting region clip at beat at from
+   track-id down (the first track when it's none), overwriting covered light
+   clips; a main lane landing on its own track lays its envelopes too."
   [cue {:keys [length rows envelopes]} at track-id]
   (let [at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
         len (max 0.0 (double (or (cue-timing/finite length) 0.0)))
@@ -500,7 +499,7 @@
   (let [len (max 0.0 (double (or (cue-timing/finite length) 0.0)))
         at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
         order (lane-order (:tracks cue []))
-        anchor (or (some (set order) (take 1 (map :track rows))) (first order))
+        anchor (get (set order) (:track (first rows)) (first order))
         folders (remove (into #{} (map :track) rows) (keys envelopes))]
     (if (pos? len)
       (-> cue

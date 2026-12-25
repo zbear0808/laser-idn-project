@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.param-curves :as curves]
+            [laser-show.state.clipboard :as clipboard]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]))
@@ -285,7 +286,8 @@
   (let [cue (assoc (automated-show three-points three-points three-points) :items [])
         clip (region/copy-time cue 0.0 4.0)
         pasted (model/apply-op cue {:op :paste-time :clip clip :at 8.0})]
-    (is (seq (:rows clip)) "a clip the clipboard keeps")
+    (let [copied (clipboard/region-clip clip 1)]
+      (is (= copied (clipboard/<-system-text (clipboard/->system-text copied))) "it survives the OS clipboard"))
     (is (= [[0.0 1.0] [8.0 0.0] [8.0 1.0] [12.0 0.5] [12.0 0.0] [20.0 1.0]] (intensity pasted)))
     (testing "a clip whose automation isn't points is refused"
       (doseq [bad [(assoc clip :master {:slider-1 [[[0.0 ##NaN]]]}) (assoc clip :master 7)
