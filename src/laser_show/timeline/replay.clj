@@ -305,18 +305,10 @@
   (let [beat (double beat)]
     (update-vals pidx (fn [env] (update-vals env (fn [pts] (curves/value-at pts beat)))))))
 
-(def thin
-  "param-curves/thin."
-  curves/thin)
-
-(def thin-epsilon
-  "param-curves/thin-epsilon."
-  curves/thin-epsilon)
-
 (defn fader-curves
   "{slot points}, in show beats, of what a pass over span writes for its
    fader samples {slot [[beat v] …]}, thinned: a fader that moved, and one
-   that held still if its slot is in automated, whose old points it played over."
+   that held still if its slot is in automated, whose old curve it played over."
   [samples [s e :as span] automated]
   (if-not (< (double s) (double e))
     {}

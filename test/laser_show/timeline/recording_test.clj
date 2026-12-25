@@ -442,12 +442,14 @@
       (is (= [[8.0 1.0] [9.0 0.5] [16.0 0.5]] intensity))
       (is (nil? morph))
       (is (= "Record Automation" label))))
-  (testing "a still fader writes the value it held where its slot has points in the span"
+  (testing "a still fader writes the value it held where its slot has a curve"
     (let [still {:slider-1 [[8.0 0.3] [16.0 0.3]]}]
       (is (= [[0.0 1.0] [8.0 1.0] [8.0 0.3] [16.0 0.3] [16.0 0.0] [20.0 0.0]]
              (:intensity (fader-pass (with-master :slider-1 [[0.0 1.0] [8.0 1.0] [12.0 0.0] [20.0 0.0]]) still [8.0 16.0]))))
-      (is (= [[0.0 1.0] [20.0 0.0]] (:intensity (fader-pass (with-master :slider-1 [[0.0 1.0] [20.0 0.0]]) still [8.0 16.0])))
-          "no point in the span: nothing written"))))
+      (is (= [[0.0 1.0] [8.0 0.6] [8.0 0.3] [16.0 0.3] [16.0 0.2] [20.0 0.0]]
+             (mapv (fn [[b v]] [b (/ (Math/round (* 1e6 (double v))) 1e6)])
+                   (:intensity (fader-pass (with-master :slider-1 [[0.0 1.0] [20.0 0.0]]) still [8.0 16.0]))))
+          "a fade across the span with no point in it was played over too"))))
 
 (deftest a-retakes-last-value-holds-test
   (let [again {:slider-1 [[16.0 0.4] [24.0 1.0] [32.0 1.0]]}

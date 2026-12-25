@@ -380,13 +380,12 @@
   [pts {:keys [span points hold-end?]} window]
   (let [pts (vec pts)
         [lo hi] (finite-span span window)]
-    (if (or (nil? lo) (>= (double lo) (double hi)) (not (sequential? points)) (not (every? two-numbers? points)))
+    (if (or (nil? lo) (>= (double lo) (double hi)) (not (sequential? points)) (not (every? normal-point points)))
       pts
       (let [lo (double lo)
             hi (double hi)
-            new (->> points
+            new (->> (map normal-point points)
                      (filter (fn [[b]] (<= lo (double b) hi)))
-                     (map (fn [[b v]] [(double b) (Math/clamp (double v) 0.0 1.0)]))
                      (sort-by #(nth % 0))
                      vec)]
         (if (empty? pts)
@@ -558,7 +557,7 @@
 
 (defn driving
   "Of playing (a show's playing items), the clips with effect e on top."
-  [playing e _k]
+  [playing e]
   (filterv #(some (fn [fx] (= e (:id fx))) (:effects %)) playing))
 
 (defn track-envelopes

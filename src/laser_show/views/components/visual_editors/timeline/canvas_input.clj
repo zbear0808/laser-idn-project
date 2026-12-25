@@ -270,10 +270,10 @@
                       :event {:event/type :timeline/insert-shape :show-id show-id :lane lane :shape shape :cycles 1}})]
     [{:id :timeline-auto-copy
       :text (str "Copy Automation (" (shortcuts/shortcut-text :c) ")")
-      :event {:event/type :timeline/copy-automation :show-id show-id}}
+      :event {:event/type :timeline/copy-automation :show-id show-id :lane lane}}
      {:id :timeline-auto-paste
       :text (str "Paste Automation (" (shortcuts/shortcut-text :v) ")")
-      :event {:event/type :timeline/paste-automation :show-id show-id}}
+      :event {:event/type :timeline/paste-automation :show-id show-id :lane lane}}
      :separator
      (shape-item :timeline-auto-shape-sine "Insert Sine" :sine)
      (shape-item :timeline-auto-shape-triangle "Insert Triangle" :triangle)

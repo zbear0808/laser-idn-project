@@ -44,6 +44,6 @@
               :min-width :use-pref-size
               :text "●"
               :tooltip {:fx/type :tooltip :text "Its automation plays this value"}
-              :user-data {:readout (fx/sub-ctx context timeline-subs/param-automation-readout show-id effect-id param-key)
+              :user-data {:readout (fx/sub-ctx context timeline-subs/param-automation-readout show-id effect-id)
                           :cursor-beat (:cursor-beat (fx/sub-ctx context timeline-subs/timeline-ui show-id))
                           :effect-id effect-id :param-key param-key :param-spec param-spec}}})))

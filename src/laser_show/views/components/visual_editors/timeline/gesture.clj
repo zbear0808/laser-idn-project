@@ -9,7 +9,6 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.takes :as takes]))
 
 (def drag-threshold-px
@@ -375,7 +374,7 @@
   (let [b (- (layout/x->beat view (:x pointer)) (double (:curve-origin g)))
         samples (swept (:samples g) (:last-beat g) b (layout/y-value view (:row g) (:y pointer)))]
     (assoc g :samples samples :last-beat b
-           :op (assoc (:target g) :edit :draw :points (replay/thin (mapv vec samples) replay/thin-epsilon)))))
+           :op (assoc (:target g) :edit :draw :points (curves/thin (mapv vec samples) curves/thin-epsilon)))))
 
 (defn- clip-time-select-step
   [g {:keys [x y shortcut?]} view]

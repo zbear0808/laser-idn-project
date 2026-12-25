@@ -158,7 +158,7 @@
                                (model/insert-track (:tracks cue []) (tc/selected-track-id s show-id)))
                 {:keys [cue pasted-ids lanes from to]} (region/paste-result cue region-data at dest-track)
                 norm (model/normalize-timeline-cue cue)]
-            (when (seq pasted-ids)
+            (when (seq lanes)
               {:state (-> s
                           (assoc-in (shows/show-path show-id) norm)
                           (tc/set-selection show-id pasted-ids)

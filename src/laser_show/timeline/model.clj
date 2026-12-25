@@ -859,14 +859,18 @@
 (defn- update-fx-curve
   [fxs effect-instance-id curve-key param-key pts']
   (mapv (fn [fx]
-          (if (= effect-instance-id (:id fx))
-            (if (empty? pts')
-              (let [updated (dissoc (get fx curve-key) param-key)]
-                (if (seq updated)
-                  (assoc fx curve-key updated)
-                  (dissoc fx curve-key)))
-              (assoc-in fx [curve-key param-key] pts'))
-            fx))
+          (cond
+            (chains/group? fx)
+            (update fx :items update-fx-curve effect-instance-id curve-key param-key pts')
+
+            (not= effect-instance-id (:id fx)) fx
+            (seq pts') (assoc-in fx [curve-key param-key] pts')
+
+            :else
+            (let [updated (dissoc (get fx curve-key) param-key)]
+              (if (seq updated)
+                (assoc fx curve-key updated)
+                (dissoc fx curve-key)))))
         fxs))
 
 (defn- set-envelope

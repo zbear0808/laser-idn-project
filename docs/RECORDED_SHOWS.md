@@ -141,7 +141,7 @@ Points outside a clip's window are kept: they come back when it is trimmed out a
 
 **C-4.7 Recorded fader moves.** A pass with `:fader-1` or `:fader-2` among its routes writes those faders onto the Master, in the pass's one undo step ("Record Take n" with a take, "Record Automation" without one). It lays no item and no take, and it doesn't need the armed track to be there still.
 - A fader that moved writes its samples, thinned (`laser-show.animation.param-curves/thin`), over the pass's span with `:replace` and `:hold-end?`: past the span an old curve plays on, and with no old point there the last value recorded holds.
-- A fader that held still writes the value it held when its slot has a point in the span, since that is what was heard; otherwise it writes nothing.
+- A fader that held still writes the value it held when its slot has a curve, since that is what was heard; otherwise it writes nothing.
 
 **C-4.8 Moving time.** An edit of a stretch of time takes the show-beat automation in it along, and what plays outside the stretch stays as it was.
 - **Region edits** (copy, clear, paste, duplicate, move; and dragging clips along their own track) on a track's main lane carry that track's envelopes, not its folders' and not the Master's. A clear leaves a straight line across the stretch. A copy carries the values at both its edges, so a moved stretch plays what it played. A paste or a move onto another track, or onto or from a take lane, takes only the clips. Deleting selected clips (`:delete-clips`) leaves the envelopes.

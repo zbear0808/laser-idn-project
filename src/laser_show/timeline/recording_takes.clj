@@ -267,9 +267,8 @@
          " couldn't be copied (steps, a Reroute or a timeline); its presses are kept.")))
 
 (defn- master-ops
-  [show samples routes [s e :as span]]
-  (let [in-span? (fn [[b]] (<= (double s) (double b) (double e)))
-        automated (into #{} (keep (fn [[slot pts]] (when (some in-span? pts) slot))) (get-in show [:master :automation]))]
+  [show samples routes span]
+  (let [automated (into #{} (keep (fn [[slot pts]] (when (seq pts) slot))) (get-in show [:master :automation]))]
     (into []
           (keep (fn [[slot points]]
                   (when (contains? routes (slot-roles slot))

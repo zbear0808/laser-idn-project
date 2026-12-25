@@ -1369,6 +1369,22 @@
       (is (nil? (auto-sel (:state (run only-env {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))))
           "its last lane gone: no selection"))))
 
+(deftest a-lanes-menu-copies-and-pastes-that-lane-test
+  (let [curved [[8.0 0.0 0.5] [10.0 1.0]]
+        s0 (-> (auto-sel-state)
+               (assoc-in [:chains :shows u :master :automation :slider-1] curved)
+               (assoc-in [:ui :timeline-editor u :auto-selection] {:lanes [env-lane] :start 8.0 :end 10.0}))
+        copied (:state (run s0 {:event/type :timeline/copy-automation :lane [:master-envelope :slider-1]}))
+        pasted (:state (run copied {:event/type :timeline/paste-automation :lane [:master-envelope :slider-2]}))]
+    (is (= curved (get-in (show-of pasted) [:master :automation :slider-2]))
+        "the lane clicked, not the selection's first, with its bend")))
+
+(deftest showing-a-lane-unfolds-its-track-test
+  (let [folded (:state (run (auto-sel-state) {:event/type :timeline/toggle-fold-lanes :track-id pa-t1}))
+        shown (:state (run folded {:event/type :timeline/show-lane :track-id pa-t1 :effect-id pa-e7 :param-key :x-scale}))]
+    (is (= #{pa-t1} (get-in folded [:ui :timeline-editor u :folded-lanes])))
+    (is (= #{} (get-in shown [:ui :timeline-editor u :folded-lanes])))))
+
 (defn- folded-curve-state []
   (assoc-in (auto-sel-state) [:ui :timeline-editor u :folded-lanes] #{}))
 
