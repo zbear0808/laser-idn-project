@@ -50,16 +50,20 @@
                (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h)))))
 
 (defn draw-clip!
-  "A clip's body, its comp regions bright, its name; before its origin hollow; an
-   :automation item's curve over it, dashed and grey while its row is :off? (overridden
-   by hand)."
+  "A clip's body, its title strip, its comp regions bright, its name; before
+   its origin hollow; an :automation item's curve over it, dashed and grey
+   while its row is :off? (overridden by hand)."
   [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
-        body (cc/with-alpha base (cond dimmed? 0.30 (:curve r) 0.35 :else 0.75))
+        body (cc/with-alpha base (cond dimmed? 0.25 (:curve r) 0.35 :else 0.55))
         body (if (:selected? opts) (.brighter body) body)
+        title-fill (cc/with-alpha base (cond dimmed? 0.40 (:curve r) 0.50 :else 0.90))
+        title-fill (if (:selected? opts) (.brighter title-fill) title-fill)
         bright (cc/with-alpha base 0.75)
         top (if dimmed? (cc/with-alpha base 0.45) base)
+        title-h (double (min (double (:title-h layout/metrics)) (double h)))
+        light-clip? (and (not (:curve r)) (not (contains? takes/no-own-light-types (:type clip))))
         offset (takes/clip-offset clip)
         hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
     (.setFill gc body)
@@ -78,8 +82,11 @@
       (.fillRect gc x0 y (- x1 x0) h)
       (.setFill gc cc/tl-comp-highlight)
       (.fillRect gc x0 (- (+ y h) 2) (- x1 x0) 2))
-    (.setFill gc top)
-    (.fillRect gc x y w 2)
+    (if light-clip?
+      (do (.setFill gc title-fill)
+          (.fillRect gc (+ x hollow-w) y (- w hollow-w) title-h))
+      (do (.setFill gc top)
+          (.fillRect gc x y w 2)))
     (when (= :automation (:type clip))
       (let [pts (layout/automation-points view r clip)]
         (when (seq pts)
@@ -89,22 +96,24 @@
           (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts))
           (.setLineDashes gc (double-array 0)))))
     (when (> w 24)
-      (.save gc)
-      (.beginPath gc)
-      (.rect gc (+ x 4) y (- w 8) h)
-      (.clip gc)
-      (.setFont gc cc/tl-font-clip)
-      (.setTextAlign gc TextAlignment/LEFT)
-      (.setFill gc (cond
-                     dimmed? cc/tl-text-muted
-                     (< (cc/luminance body) 0.5) cc/tl-text-light
-                     :else cc/tl-text-dark))
-      (.fillText gc (clip-label clip) (+ x 6) (+ y (/ h 2.0) 4))
-      (when-let [n (not-empty (:effects clip))]
-        (.setFont gc cc/tl-font-small)
-        (.setTextAlign gc TextAlignment/RIGHT)
-        (.fillText gc (str "fx " (count n)) (+ x w -6) (+ y (/ h 2.0) 4)))
-      (.restore gc))
+      (let [label-y (if light-clip? (+ y title-h -3.0) (+ y (/ h 2.0) 4))
+            label-bg (if light-clip? title-fill body)]
+        (.save gc)
+        (.beginPath gc)
+        (.rect gc (+ x 4) y (- w 8) h)
+        (.clip gc)
+        (.setFont gc cc/tl-font-clip)
+        (.setTextAlign gc TextAlignment/LEFT)
+        (.setFill gc (cond
+                       dimmed? cc/tl-text-muted
+                       (< (cc/luminance label-bg) 0.5) cc/tl-text-light
+                       :else cc/tl-text-dark))
+        (.fillText gc (clip-label clip) (+ x 6) label-y)
+        (when-let [n (not-empty (:effects clip))]
+          (.setFont gc cc/tl-font-small)
+          (.setTextAlign gc TextAlignment/RIGHT)
+          (.fillText gc (str "fx " (count n)) (+ x w -6) label-y))
+        (.restore gc)))
     (when audience?
       (.setFill gc cc/tl-record-mark)
       (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))

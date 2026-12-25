@@ -37,20 +37,23 @@
 (defn decide
   "Should this window consume the event, emit a router edge, or cancel learn?
    :held? means the window emitted the matching press, including a learn press.
-   Only a new press checks the focus, current binding and enable switch."
+   Only a new press checks the focus, current binding and enable switch.
+   When :recording? is true, :editor-claimed? yields to a bound trigger so
+   learned keys fire during recording."
   [{:keys [key-id phase held? enabled? text-target? claimed? modifiers
-           reserved? learning bound?]}]
-  (cond
-    (= :released phase) (if held? {:consume? true :emit :released :cancel-learn? false} pass)
-    (not= :pressed phase) pass
-    held? {:consume? true :emit nil :cancel-learn? false}
+           reserved? learning bound? recording? editor-claimed?]}]
+  (let [effective-claimed? (if (and recording? editor-claimed?) false claimed?)]
+    (cond
+      (= :released phase) (if held? {:consume? true :emit :released :cancel-learn? false} pass)
+      (not= :pressed phase) pass
+      held? {:consume? true :emit nil :cancel-learn? false}
 
-    (= :escape key-id) (if (and learning (empty? modifiers)) {:consume? true :emit nil :cancel-learn? true} pass)
+      (= :escape key-id) (if (and learning (empty? modifiers)) {:consume? true :emit nil :cancel-learn? true} pass)
 
-    (or (not enabled?) text-target? reserved? (nil? key-id) (non-trigger-keys key-id)
-        (some #{:ctrl :alt :meta} modifiers) (= :continuous learning)) pass
+      (or (not enabled?) text-target? reserved? (nil? key-id) (non-trigger-keys key-id)
+          (some #{:ctrl :alt :meta} modifiers) (= :continuous learning)) pass
 
-    (or (= :press learning) (and bound? (not claimed?)))
-    {:consume? true :emit :pressed :cancel-learn? false}
+      (or (= :press learning) (and bound? (not effective-claimed?)))
+      {:consume? true :emit :pressed :cancel-learn? false}
 
-    :else pass))
+      :else pass)))

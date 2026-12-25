@@ -15,7 +15,7 @@
 
 (def metrics
   {:ruler-h 36
-   :track-h 36
+   :track-h 44
    :folder-h 26
    :row-gap 1
    :header-w 220
@@ -24,8 +24,9 @@
    :loop-band-h 6
    :summary-h 8
    :clip-inset-y 3
+   :title-h 14
    :indent-px 14
-   :take-h 30
+   :take-h 38
    :mark-px 6
    :automation-h 96
    :point-px 5
@@ -667,20 +668,31 @@
       (some? point) (assoc :point point)
       (and lit? (nil? point)) (with-segment view row origin (:points row) (:static row) x y))))
 
+(defn- clip-part
+  [folder? curve? clip y cy ch]
+  (if (or folder? curve? (contains? takes/no-own-light-types (:type clip))
+          (<= (double ch) (+ 2.0 (double (:title-h metrics)))))
+    :title
+    (if (<= (- (double y) (double cy)) (double (:title-h metrics)))
+      :title
+      :body)))
+
 (defn- clip-hit
   [view x y idx row selection beat]
   (let [inside? (fn [[cx cy cw ch]] (and (>= x cx) (<= x (+ cx cw)) (>= y cy) (<= y (+ cy ch))))
         folder? (= :folder (:kind row))
+        curve? (some? (:curve row))
         order (rseq (clip-draw-order row selection))
         {marks true clips false} (group-by #(boolean (and (not folder?) (mark? %))) order)]
     (or (some (fn [m] (when (inside? (mark-rect view row m))
-                        {:type :clip :clip m :row-idx idx :row row :edge :center}))
+                        {:type :clip :clip m :row-idx idx :row row :edge :center :part :title}))
               marks)
         (some (fn [clip]
-                (let [[cx _ cw _ :as rect] (clip-rect view row clip)]
+                (let [[cx cy cw ch :as rect] (clip-rect view row clip)]
                   (when (inside? rect)
                     {:type :clip :clip clip :row-idx idx :row row
-                     :edge (if folder? :center (edge-of x cx cw))})))
+                     :edge (if folder? :center (edge-of x cx cw))
+                     :part (clip-part folder? curve? clip y cy ch)})))
               clips)
         {:type :lane :row-idx idx :row row :beat beat})))
 

@@ -15,6 +15,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.quantize :as quantize]
+            [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
@@ -714,12 +715,14 @@
                      (if lane (assoc item :take-id lane) (dissoc item :take-id))))]
         (update cue :items
                 (fn [items]
-                  (mapv (fn [item]
-                          (if (contains? ids (:id item))
-                            (cond-> (move-clip item applied nil)
-                              (and leaf? (contains? lands (:id item))) land)
-                            item))
-                        items)))))))
+                  (let [moved (mapv (fn [item]
+                                      (if (contains? ids (:id item))
+                                        (cond-> (move-clip item applied nil)
+                                          (and leaf? (contains? lands (:id item))) land)
+                                        item))
+                                    items)
+                        incoming (filterv #(contains? ids (:id %)) moved)]
+                    (region/overwrite-for-items moved incoming))))))))
 
 (defn- quantize-item
   [item {:keys [ends? pass] :as opts}]
@@ -1003,6 +1006,65 @@
 (defn- edit-loop [cue f]
   (update cue :loop #(f (or % empty-loop))))
 
+(defn- set-clips-muted
+  [cue {:keys [clip-ids muted?]}]
+  (let [ids (set clip-ids)]
+    (if (empty? ids)
+      cue
+      (update cue :items update-items-by-id ids
+              #(if muted? (assoc % :muted? true) (dissoc % :muted?))))))
+
+(defn- rename-clip
+  [cue {:keys [clip-id name]}]
+  (if (and clip-id (top-level-clip cue clip-id))
+    (update cue :items update-items-by-id #{clip-id}
+            #(if (and (string? name) (not (clojure.string/blank? name)))
+               (assoc % :name name)
+               (dissoc % :name)))
+    cue))
+
+(defn- split-region
+  [cue {:keys [regions at]} snap-opts]
+  (let [rs (cond
+             (seq regions) (filterv region/valid-region? regions)
+             (number? at) (let [b (max 0.0 (snap at snap-opts))]
+                            (mapv (fn [t] {:track t :from b :to b}) (region/lane-order (:tracks cue []))))
+             :else [])]
+    (if (empty? rs)
+      cue
+      (let [rs (mapv (fn [{:keys [from to] :as r}]
+                       (let [s (max 0.0 (snap from snap-opts))
+                             e (max s (snap to snap-opts))]
+                         (assoc r :from s :to e)))
+                     rs)]
+        (region/slice cue rs)))))
+
+(defn- clear-region
+  [cue {:keys [regions]}]
+  (region/clear cue regions))
+
+(defn- paste-region
+  [cue {:keys [clip at track-id]} snap-opts]
+  (if-not (and (region/valid-clipboard-region? clip) (number? at))
+    cue
+    (region/paste cue clip (max 0.0 (snap at snap-opts)) track-id)))
+
+(defn- duplicate-region
+  [cue {:keys [regions]}]
+  (region/duplicate cue regions))
+
+(defn- move-region
+  [cue {:keys [regions delta to-track to-take]} snap-opts]
+  (if-not (number? delta)
+    cue
+    (let [span (region/region-span regions)]
+      (if-not span
+        cue
+        (let [s (double (first span))
+              target (max 0.0 (snap (+ s (double delta)) snap-opts))
+              d (- target s)]
+          (region/move cue regions d to-track to-take))))))
+
 (defn- apply-op*
   [cue {:keys [op] :as o} {snap-opts :snap}]
   (case op
@@ -1015,6 +1077,13 @@
                                  snap-opts))
     :delete-clips (update cue :items #(remove-ids % (with-partners % (:clip-ids o) (:tracks cue))))
     :duplicate-clips (duplicate-clips cue o)
+    :split-region (split-region cue o snap-opts)
+    :clear-region (clear-region cue o)
+    :paste-region (paste-region cue o snap-opts)
+    :duplicate-region (duplicate-region cue o)
+    :move-region (move-region cue o snap-opts)
+    :set-clips-muted (set-clips-muted cue o)
+    :rename-clip (rename-clip cue o)
     :quantize (quantize-clips cue o)
     :add-take (edit-takes cue (:track-id o) #(takes/add-take %1 %2 (:take o)))
     :split-clips (split-clips cue o snap-opts)
@@ -1030,7 +1099,7 @@
                              (u/assoc-some :take-id (:take-id o))
                              (assoc :timeline/start (max 0.0 (snap (or (:start o) 0.0) snap-opts))
                                     :timeline/duration (or (:length o) default-clip-length)))]
-                (update cue :items (fnil conj []) clip))
+                (update cue :items #(conj (region/overwrite-for-items (or % []) [clip]) clip)))
     :add-effect (update-effects cue o #(insert-effect % (:index o)
                                                       {:id (or (:effect-instance-id o) (random-uuid))
                                                        :effect-id (:effect-id o)
@@ -1097,6 +1166,8 @@
 (def op-types
   "Every op apply-op knows."
   #{:move-clips :trim-start :trim-end :delete-clips :duplicate-clips :add-clip
+    :split-region :clear-region :paste-region :duplicate-region :move-region
+    :set-clips-muted :rename-clip
     :add-effect :remove-effect :set-clip-track :set-clip-target :set-clip-params :set-track-target :add-track
     :add-folder :delete-tracks :move-tracks :rename-track :set-track-color
     :set-track-muted :set-collapsed :set-loop :move-loop :trim-loop-start
@@ -1211,6 +1282,13 @@
     (:trim-start :trim-end) "Trim Clip"
     :delete-clips (str "Delete " (n-clips (count clip-ids)))
     :duplicate-clips (str "Duplicate " (n-clips (count clip-ids)))
+    :split-region "Split"
+    :clear-region "Delete"
+    :paste-region "Paste"
+    :duplicate-region "Duplicate"
+    :move-region "Move Selection"
+    :set-clips-muted (if (:muted? o) "Deactivate Clips" "Activate Clips")
+    :rename-clip "Rename Clip"
     :add-clip "Add Clip"
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
     :add-effect "Add Effect"
