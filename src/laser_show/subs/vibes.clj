@@ -8,7 +8,6 @@
             [laser-show.state.grid :as grid]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
-            [laser-show.subs.projectors :as projector-subs]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]
@@ -477,23 +476,6 @@
   [context]
   {:locked? (true? (fx/sub-val context get-in [:ui :show-lock?]))
    :notice (fx/sub-val context get-in [:ui :show-lock-notice :text])})
-
-(defn- vibe-played?
-  [state]
-  (let [pulses (get-in state [:playback :pulses])]
-    (boolean (or (get-in state [:vibe-runtime :current])
-                 (:hit pulses) (:accent pulses) (:flash pulses)))))
-
-(defn vibe-output-banner
-  "Perform's red banner once vibe mode has played and nothing reaches the
-   lasers: \"NO OUTPUT: press Stream\" or \"NO OUTPUT: no projectors enabled\"; nil
-   otherwise."
-  [context]
-  (when (fx/sub-val context vibe-played?)
-    (case (:state (fx/sub-ctx context projector-subs/connection-status))
-      (:stopped :stopping) "NO OUTPUT: press Stream"
-      :idle "NO OUTPUT: no projectors enabled"
-      nil)))
 
 (defn vibe-audience?
   "Does the vibe that plays allow audience cues (its picks may then reach the
