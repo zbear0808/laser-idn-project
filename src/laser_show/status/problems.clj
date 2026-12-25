@@ -4,6 +4,7 @@
    condition does; a kept one (:at-ms, :count) stays until it is dismissed or put right.
    No row's event starts light. Pure."
   (:require [laser-show.common.text :as phrases]
+            [laser-show.input.status :as status]
             [laser-show.status.words :as words]))
 
 (defn- open-card
@@ -75,6 +76,28 @@
 
 (def ^:private to-settings
   ["Settings" {:event/type :ui/set-active-tab :tab-id :settings}])
+
+(defn- live-failure
+  [id group text]
+  (let [[_ go :as settings] to-settings]
+    (assoc (failure id group :warning text settings) :go go)))
+
+(defn midi-rows
+  "A row for each connected MIDI input that was pulled out ([:backend :input :midi],
+   while it is on), until it is back or Disconnect gives it up."
+  [{:keys [pulled-devices] :as midi}]
+  (if (status/midi-enabled? midi)
+    (mapv #(live-failure [:midi-pulled %] :input (str "MIDI input " % " is unplugged: it connects when it is back"))
+          (sort pulled-devices))
+    []))
+
+(defn djlink-rows
+  "The row of a CDJ network ([:backend :djlink]) that failed, until it is online or
+   switched off."
+  [{:keys [state error]}]
+  (if (= :error state)
+    [(live-failure [:djlink] :sync (str "CDJ network: " error))]
+    []))
 
 (def ^:private scan-again
   ["Scan again" {:event/type :projectors/scan-network}])

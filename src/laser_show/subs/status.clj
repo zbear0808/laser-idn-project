@@ -3,6 +3,7 @@
    status band every tab shows."
   (:require [cljfx.api :as fx]
             [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.input.status :as input-status]
             [laser-show.routing.rig :as rig]
             [laser-show.state.grid :as grid]
             [laser-show.status.band :as band]
@@ -26,14 +27,24 @@
   [state]
   (select-keys (:rig-file state) [:status :error]))
 
+(defn- select-midi
+  [state]
+  (select-keys (get-in state (input-status/midi-path)) [:enabled? :pulled-devices]))
+
+(defn- select-djlink
+  [state]
+  (select-keys (get-in state [:backend :djlink]) [:state :error]))
+
 (defn live-problems
   "The rows of what is wrong now (status.problems), gone when it is put right: the
-   lasers', the rig file's and Check rig's."
+   lasers', a pulled MIDI input's, the CDJ network's, the rig file's and Check rig's."
   [context]
   (into [] cat
         [(problems/output-rows (merge (select-keys (fx/sub-ctx context lasers) [:order :cards])
                                       {:running? (fx/sub-ctx context projector-subs/stream-on?)
                                        :statuses (:projectors (fx/sub-ctx context projector-subs/streaming-status))}))
+         (problems/midi-rows (fx/sub-val context select-midi))
+         (problems/djlink-rows (fx/sub-val context select-djlink))
          (problems/rig-file-rows (fx/sub-val context select-rig-file))
          (problems/check-rows (fx/sub-ctx context projector-subs/rig-problems))]))
 

@@ -43,6 +43,17 @@
              (problems/check-rows [{:id [:rig :zone-never-set :a] :kind :zone-never-set :level :warning :projector-id :a :text "Never set." :go go
                                     :actions [{:label "Keep the whole range" :event {:event/type :projectors/accept-whole-range :projector-id :a}}]}]))))))
 
+(deftest input-and-sync-rows-test
+  (let [said (partial mapv (juxt :id :group :level :text))]
+    (is (= [[[:midi-pulled "APC40"] :input :warning "MIDI input APC40 is unplugged: it connects when it is back"]
+            [[:midi-pulled "Launchpad"] :input :warning "MIDI input Launchpad is unplugged: it connects when it is back"]]
+           (said (problems/midi-rows {:enabled? true :pulled-devices #{"Launchpad" "APC40"}}))))
+    (is (= [] (problems/midi-rows {:enabled? false :pulled-devices #{"APC40"}})) "MIDI is off")
+    (is (= [] (problems/midi-rows {:enabled? true :pulled-devices #{}})))
+    (is (= [[[:djlink] :sync :warning "CDJ network: No players found"]]
+           (said (problems/djlink-rows {:state :error :error "No players found"}))))
+    (is (= [] (mapcat problems/djlink-rows [{:state :offline :error nil} {:state :starting :error nil} {:state :online :error nil}])))))
+
 (defn- stored [k]
   {:id k :group :file :level :error :text (str k) :fix nil :raw nil :go nil :actions []})
 
