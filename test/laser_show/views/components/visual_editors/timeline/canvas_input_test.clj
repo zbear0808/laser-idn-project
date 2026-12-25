@@ -421,6 +421,14 @@
   (is (= {:dispatch (ev :timeline/delete-selection) :consumed? true} (key-result KeyCode/DELETE {} (env-value)))
       "without one: the clips, as today"))
 
+(deftest copy-and-paste-act-on-the-automation-selection-test
+  (doseq [[code automation region] [[KeyCode/C :timeline/copy-automation :timeline/copy-region]
+                                    [KeyCode/V :timeline/paste-automation :timeline/paste-region]]]
+    (is (= {:dispatch (ev automation) :consumed? true}
+           (key-result code {:shortcut? true} (env-value :auto-selection time-selection)))
+        "with a time selection on a lane: what the lane's menu names the key for")
+    (is (= {:dispatch (ev region) :consumed? true} (key-result code {:shortcut? true} (env-value))) "without one: the clips")))
+
 (deftest escape-clears-the-time-selection-first-test
   (is (= {:dispatch (ev :timeline/clear-automation-selection) :consumed? true}
          (key-result KeyCode/ESCAPE {} (env-value :auto-selection time-selection))))

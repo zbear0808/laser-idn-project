@@ -1341,6 +1341,14 @@
       (is (nil? (auto-sel cleared)))
       (is (some? (edit-of cleared)) "the envelope stays open"))))
 
+(deftest one-time-selection-at-a-time-test
+  (let [view #(select-keys (get-in % [:ui :timeline-editor u]) [:auto-selection :time-selection])
+        select-time #(:state (run % {:event/type :timeline/select-time :from 1.0 :to 3.0 :lanes [{:track pa-t1}]}))
+        s0 (auto-sel-state)]
+    (is (= [:auto-selection] (keys (view (select-auto s0)))))
+    (is (= [:time-selection] (keys (view (select-time (select-auto s0))))) "time on a track replaces a lane's, so ⌘C copies the clips")
+    (is (= [:auto-selection] (keys (view (select-auto (select-time s0) :lanes [track-lane])))) "and a lane's replaces a track's")))
+
 (deftest move-automation-selection-test
   (let [s1 (select-auto (auto-sel-state))
         move (fn [s by] (auto-sel (:state (run s {:event/type :timeline/move-automation-selection :by by}))))]
