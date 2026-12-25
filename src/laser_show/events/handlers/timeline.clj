@@ -532,10 +532,6 @@
             {:state (cond-> (view-assoc state show-id :time-selection clean)
                       (< (:from clean) (:to clean)) (set-selection show-id #{}))}))))))
 
-(defn- handle-clear-time-selection
-  [{:keys [show-id state]}]
-  {:state (update-in state (view-path show-id) dissoc :time-selection)})
-
 (defn- handle-delete-selection
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
@@ -733,7 +729,7 @@
                 (update-in (view-path show-id) dissoc :range :time-selection))}
 
     :else
-    {:dispatch {:event/type :transport/estop}}))
+    {:dispatch {:event/type :vibe/estop-on}}))
 
 (defn- leaf-at [cue track-id]
   (let [t (model/find-track (:tracks cue []) track-id)]
@@ -859,17 +855,6 @@
       (let [lanes (mapv (fn [t] {:track t}) (region/lane-order (:tracks cue [])))]
         {:state (-> (view-assoc state show-id :time-selection {:from s :to e :lanes lanes})
                     (set-selection show-id #{}))})
-      {:state state})))
-
-(defn- handle-nudge-loop
-  [{:keys [show-id direction resize? state]}]
-  (let [cue (shows/show-at state show-id)
-        grid (editor-defaults/grid-step (snap-opts state))
-        step (if (= :left direction) (- grid) grid)]
-    (if-let [[s e] (model/loop-brace cue)]
-      (if resize?
-        (op-effects state show-id {:op :trim-loop-end :to (max (+ (double s) takes/min-clip-length) (+ (double e) step)) :snap? false})
-        (op-effects state show-id {:op :move-loop :delta step :snap? false}))
       {:state state})))
 
 (defn- handle-toggle-solo
@@ -1072,10 +1057,6 @@
                     (select-track-in-sidebar show-id dest-track)
                     (prune-selection show-id norm))
          :history/description "Add Grid Cue"}))))
-
-(defn- handle-set-add-panel-tab
-  [{:keys [panel tab-id state]}]
-  {:state (prefs-assoc state [:add-panel (if (= panel :effect) :effect-tab :preset-tab)] tab-id)})
 
 (defn- clip-length
   [state show-id preset-id params]
@@ -1383,7 +1364,6 @@
 (def ^:private show-handlers
   {:timeline/select-items handle-select-items
    :timeline/select-time handle-select-time
-   :timeline/clear-time-selection handle-clear-time-selection
    :timeline/clear-selection handle-clear-selection
    :timeline/delete-selection handle-delete-selection
    :timeline/copy-region handle-copy-region
@@ -1402,7 +1382,6 @@
    :timeline/toggle-loop handle-toggle-loop
    :timeline/loop-selection handle-loop-selection
    :timeline/select-loop handle-select-loop
-   :timeline/nudge-loop handle-nudge-loop
    :timeline/toggle-solo handle-toggle-solo
    :timeline/toggle-fold-track handle-toggle-fold-track
    :timeline/group-selected-tracks handle-group-selected-tracks
@@ -1497,7 +1476,6 @@
       :timeline/set-browser-category (handle-set-browser-category event)
       :timeline/set-browser-search (handle-set-browser-search event)
       :timeline/browser-select (handle-browser-select event)
-      :timeline/set-add-panel-tab (handle-set-add-panel-tab event)
       :timeline/set-quantize (handle-set-quantize event)
       :timeline/open-quantize-settings (handle-open-quantize-settings event)
 

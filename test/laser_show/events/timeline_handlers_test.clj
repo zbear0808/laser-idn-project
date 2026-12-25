@@ -1647,7 +1647,7 @@
         r1 (run s0 {:event/type :timeline/escape-or-estop})
         r2 (run (:state r1) {:event/type :timeline/escape-or-estop})]
     (is (empty? (get-in r1 [:state :ui :timeline-editor u :selection])))
-    (is (= {:event/type :transport/estop} (:dispatch r2)))))
+    (is (= {:event/type :vibe/estop-on} (:dispatch r2)))))
 
 (deftest add-grid-cue-copies-items-to-timeline-test
   (let [gid (java.util.UUID/fromString "00000000-0000-4000-8000-000000000999")
