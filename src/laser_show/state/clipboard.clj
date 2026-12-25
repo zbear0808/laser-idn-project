@@ -13,7 +13,7 @@
 
 (def clipboard-types
   "The types copy writes; a clip of any other type is read as nothing."
-  #{:cue-chain-items :item-effects :cue-chain :effects-cell :step-grid})
+  #{:cue-chain-items :item-effects :cue-chain :effects-cell :step-grid :timeline-region})
 
 (defn- valid-clipboard-type?
   [type]
@@ -82,18 +82,26 @@
   [grid now]
   {:type :step-grid :grid grid :copied-at now})
 
+(defn region-clip
+  "The clip a timeline region copy makes: region is timeline.region/copy's
+   {:length :rows}."
+  [region now]
+  (when (seq (:rows region))
+    {:type :timeline-region :region region :copied-at now}))
+
 (defn ->system-text
   "clip as the OS clipboard's text: one line of EDN."
   [clip]
   (ser/serialize clip))
 
 (defn- parts-hold?
-  [{:keys [type data] :as clip}]
+  [{:keys [type data region] :as clip}]
   (case type
     :cue-chain (and (map? data) (u/maps-or-nil? (:items data)) (u/maps-or-nil? (:tracks data)))
     :effects-cell (and (map? data) (u/maps-or-nil? (:items data)))
     :cue-chain-items (u/maps-or-nil? (:items clip))
     :item-effects (u/maps-or-nil? (:effects clip))
+    :timeline-region (and (map? region) (number? (:length region)) (vector? (:rows region)))
     true))
 
 (defn <-system-text
@@ -143,6 +151,7 @@
                                                               (not (timeline-clip? clip)))
                                                      (:data clip))
     (= :step-grid target) (when (= :step-grid (:type clip)) (:grid clip))
+    (= :timeline-region target) (when (= :timeline-region (:type clip)) (:region clip))
     :else nil))
 
 (defn accepts?

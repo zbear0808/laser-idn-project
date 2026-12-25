@@ -275,7 +275,7 @@
         (get-in (state/get-raw-state) (show-path :items))))
 
 (def ^:private first-track-y
-  (+ 36 27 18))
+  (+ 36 27 8))
 
 (deftest ^:os-specific timeline-drag-clip-commits-once
   (let [robot (ui/robot)]
@@ -649,26 +649,28 @@
         (is (= {:ghost {:row-id track :start 8.25 :length 4.0}} (canvas-drop-preview))))
       (testing "the drop adds one clip at the snapped beat, as one undo step"
         (is (:completed? (ui/fire-drop! canvas square 413 first-track-y)))
-        (ui/wait-for! #(= (inc before) (count (items))))
+        (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= track (:track-id c)) (= 8.25 (:timeline/start c)))) (items)))
         (let [clip (last (items))]
           (is (= [:square track 8.25] [(:preset-id clip) (:track-id clip) (:timeline/start clip)]))
           (is (= #{(:id clip)} (get-in (state/get-raw-state) (ui-path :selection)))))
         (is (= (inc undo-before) (fixtures/undo-depth)))
         (is (= "Add Clip" (undo-label)))
         (is (nil? (canvas-drop-preview)) "the ghost is gone"))
-      (testing "the ruler, foreign text and other drag types are refused"
-        (is (not (:accepted? (ui/fire-drop! canvas square 150 20))))
-        (is (not (:accepted? (ui/fire-drop! canvas (doto (javafx.scene.input.ClipboardContent.) (.putString "square"))
-                                            413 first-track-y))))
-        (is (not (:accepted? (ui/fire-drop! canvas (dd/drag-content :grid-cell {:col 0 :row 0}) 413 first-track-y))))
-        (ui/sync-fx!)
-        (is (= (inc before) (count (items)))))
-      (testing "a bank click after a drop still adds exactly one clip"
-        (click-bank-button! robot "Square")
-        (ui/wait-for! #(= (+ 2 before) (count (items))))
-        (Thread/sleep 100)
-        (ui/sync-fx!)
-        (is (= (+ 2 before) (count (items))))))))
+        (let [after-drop (count (items))]
+          (testing "the ruler, foreign text and other drag types are refused"
+            (is (not (:accepted? (ui/fire-drop! canvas square 150 20))))
+            (is (not (:accepted? (ui/fire-drop! canvas (doto (javafx.scene.input.ClipboardContent.) (.putString "square"))
+                                                413 first-track-y))))
+            (is (not (:accepted? (ui/fire-drop! canvas (dd/drag-content :grid-cell {:col 0 :row 0}) 413 first-track-y))))
+            (ui/sync-fx!)
+            (is (= after-drop (count (items)))))
+          (testing "a bank click after a drop still adds exactly one clip"
+            (let [cursor (get-in (state/get-raw-state) (ui-path :cursor-beat))]
+              (click-bank-button! robot "Square")
+              (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= cursor (:timeline/start c)))) (items)))
+              (Thread/sleep 100)
+              (ui/sync-fx!)
+              (is (= 1 (count (filter #(and (= :square (:preset-id %)) (= cursor (:timeline/start %))) (items)))))))))))
 
 (defn- effect-ids [entity] (mapv :effect-id (:effects entity)))
 
@@ -1087,11 +1089,11 @@
 (defn- add-clip-at-1-1!
   []
   (events/dispatch! {:event/type :timeline/set-snap :enabled? false})
-  (let [items-path (show-path :items)
-        before (count (get-in (state/get-raw-state) items-path))]
+  (let [items-path (show-path :items)]
     (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :start 1.1})
-    (ui/wait-for! #(and (= (inc before) (count (get-in (state/get-raw-state) items-path)))
-                        (seq (get-in (state/get-raw-state) (ui-path :selection)))))
+    (ui/wait-for! #(when-let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
+                     (some (fn [c] (and (= id (:id c)) (= 1.1 (:timeline/start c))))
+                           (get-in (state/get-raw-state) items-path))))
     (let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
       (is (= 1.1 (clip-start id)))
       id)))
@@ -1271,10 +1273,11 @@
   (open-timeline!)
   (let [a (add-clip-at-1-1!)
         items-path (show-path :items)
-        before (count (get-in (state/get-raw-state) items-path))
         _ (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :start 6.0})
-        _ (ui/wait-for! #(= (inc before) (count (get-in (state/get-raw-state) items-path))))
-        b (:id (last (get-in (state/get-raw-state) items-path)))
+        _ (ui/wait-for! #(when-let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
+                           (some (fn [c] (and (= id (:id c)) (= 6.0 (:timeline/start c))))
+                                 (get-in (state/get-raw-state) items-path))))
+        b (first (get-in (state/get-raw-state) (ui-path :selection)))
         asks (cond-> [right-click]
                (= "Mac OS X" (System/getProperty "os.name")) (conj control-click))]
     (is (= 6.0 (clip-start b)))

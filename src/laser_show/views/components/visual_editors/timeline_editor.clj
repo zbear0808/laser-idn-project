@@ -117,8 +117,30 @@
         (reset! comp-regions-cache [items track-ids r])
         r))))
 
+(defn- time-selection-row?
+  [ts r]
+  (and ts
+       (< (double (:from ts)) (double (:to ts)))
+       (let [lane (case (:kind r)
+                    :track {:track (:id r)}
+                    :take {:track (:track-id r) :take (:take-id r)}
+                    nil)]
+         (and lane (some #(= lane %) (:lanes ts))))))
+
+(defn- draw-time-selection!
+  [^GraphicsContext gc view r {:keys [from to]}]
+  (let [x0 (layout/beat->x view from)
+        x1 (layout/beat->x view to)
+        y (layout/row-y view r)]
+    (.setFill gc cc/tl-range)
+    (.fillRect gc x0 y (- x1 x0) (:h r))
+    (.setStroke gc cc/tl-marquee-stroke)
+    (.setLineWidth gc 1.0)
+    (.strokeLine gc (draw/crisp x0) y (draw/crisp x0) (+ y (:h r)))
+    (.strokeLine gc (draw/crisp x1) y (draw/crisp x1) (+ y (:h r)))))
+
 (defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id audience-ids
-                                                audition cue auto-selection] sel-range :range} width height]
+                                                audition cue auto-selection time-selection] sel-range :range} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
         half-mark (/ (/ (double (:mark-px m)) 2.0) (double (:zoom view)))
         visible? (fn [c] (and (< (- (double (model/clip-start c)) half-mark) b1)
@@ -148,6 +170,7 @@
                   :let [opts {:selected? (contains? selection (:id c))
                               :hover? (= hover-id (:id c))
                               :dimmed? (or lane-dim?
+                                           (true? (:muted? c))
                                            (false? (:enabled? c))
                                            (contains? muted-track-ids (:track-id c)))
                               :color (:color r)
@@ -161,7 +184,9 @@
           (when (:curve r)
             (draw/draw-curve-lane! gc view r selection width))
           (when (range-row? sel-range r)
-            (draw-range! gc view r sel-range)))))
+            (draw-range! gc view r sel-range))
+          (when (time-selection-row? time-selection r)
+            (draw-time-selection! gc view r time-selection)))))
     (.restore gc)))
 
 (defn- draw-ruler! [^GraphicsContext gc {:keys [view cue]} ticks width]
@@ -474,43 +499,48 @@
           :min-width 0 :min-height 0 :pref-width 400 :pref-height 200
           :on-scroll #(viewport/on-wheel! viewport %)
           :children
-          [{:fx/type ci/interactive-canvas
-            :id "timeline-canvas"
-            :style-class ["timeline-canvas"]
-            :managed false
-            :width (:width view)
-            :height (:height view)
-            :cursor "default"
-            :history-transaction? false
-            :value {:show-id show-id
-                    :cue cue
-                    :rows rows
-                    :view view
-                    :colors (layout/track-colors tracks)
-                    :selection selection
-                    :selected-track-id selected-track-id
-                    :insert-track-id insert-track-id
-                    :muted-track-ids (model/muted-track-ids tracks)
-                    :cursor-beat cursor-beat
-                    :ruler-opts ruler-opts
-                    :snap snap
-                    :audition audition
-                    :range sel-range
-                    :automation-edit automation-edit
-                    :auto-selection (:auto-selection timeline-ui)
-                    :draw-mode? (boolean (:draw-mode? timeline-ui))
-                    :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
-            :render! render-lanes!
-            :on-press input/on-press
-            :on-drag input/on-drag
-            :on-release input/on-release
-            :on-hover input/on-hover
-            :on-context-menu input/on-context-menu
-            :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b}
-            :on-key input/on-key
-            :on-drag-over on-drop-over
-            :on-drag-exited on-drop-exit
-            :on-drag-dropped on-drop}
+          [{:fx/type fx/ext-on-instance-lifecycle
+            :on-created (fn [^javafx.scene.Node c]
+                          (javafx.application.Platform/runLater #(.requestFocus c)))
+            :desc
+            {:fx/type ci/interactive-canvas
+             :id "timeline-canvas"
+             :style-class ["timeline-canvas"]
+             :managed false
+             :width (:width view)
+             :height (:height view)
+             :cursor "default"
+             :history-transaction? false
+             :value {:show-id show-id
+                     :cue cue
+                     :rows rows
+                     :view view
+                     :colors (layout/track-colors tracks)
+                     :selection selection
+                     :selected-track-id selected-track-id
+                     :insert-track-id insert-track-id
+                     :muted-track-ids (model/muted-track-ids tracks)
+                     :cursor-beat cursor-beat
+                     :ruler-opts ruler-opts
+                     :snap snap
+                     :audition audition
+                     :range sel-range
+                     :time-selection (:time-selection timeline-ui)
+                     :automation-edit automation-edit
+                     :auto-selection (:auto-selection timeline-ui)
+                     :draw-mode? (boolean (:draw-mode? timeline-ui))
+                     :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
+             :render! render-lanes!
+             :on-press input/on-press
+             :on-drag input/on-drag
+             :on-release input/on-release
+             :on-hover input/on-hover
+             :on-context-menu input/on-context-menu
+             :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :digit0 :numpad0}
+             :on-key input/on-key
+             :on-drag-over on-drop-over
+             :on-drag-exited on-drop-exit
+             :on-drag-dropped on-drop}}
            {:fx/type rec-view/recording-overlay :show-id show-id :view view :rows rows}
            {:fx/type overlay-canvas
             :show-id show-id :view view :cursor-beat cursor-beat

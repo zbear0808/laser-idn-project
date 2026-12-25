@@ -1493,3 +1493,54 @@
       (is (= #{} (off-keys (pipeline/run-event s0 (assoc kf-edit :param-key :y-scale :value 1.5))))))
     (testing "selecting a keyframe is no edit of a value"
       (is (= #{} (off-keys (pipeline/run-event s0 (merge clip-fx {:event/type :keyframe/select :keyframe-idx 1}))))))))
+
+(deftest nudge-moves-one-grid-step-test
+  (let [s0 (-> (show-state (pa-show))
+               (assoc-in [:ui :timeline-prefs :snap] {:enabled? true :value 4.0})
+               (assoc-in [:ui :timeline-editor u :selection] #{pa-c1}))
+        s1 (:state (run s0 {:event/type :timeline/nudge-selection :direction :right :extend? false}))
+        moved (some #(when (= pa-c1 (:id %)) %) (:items (show-of s1)))]
+    (is (= 12.0 (:timeline/start moved)) "moved a full 1-bar (4.0 beat) grid step without snapping back")))
+
+(deftest duplicate-advances-selection-and-time-selection-test
+  (let [s0 (-> (show-state (pa-show))
+               (assoc-in [:ui :timeline-editor u :time-selection] {:from 8.0 :to 16.0 :lanes [{:track pa-t1}]})
+               (assoc-in [:ui :timeline-editor u :selection] #{}))
+        r1 (run s0 {:event/type :timeline/duplicate-region})
+        s1 (:state r1)
+        ts1 (get-in s1 [:ui :timeline-editor u :time-selection])]
+    (is (= {:from 16.0 :to 24.0 :lanes [{:track pa-t1 :take nil}]} ts1))
+    (is (= 1 (count (get-in s1 [:ui :timeline-editor u :selection]))))
+    (is (not= #{pa-c1} (get-in s1 [:ui :timeline-editor u :selection])) "selection moved to copy")))
+
+(deftest cut-copy-paste-region-round-trip-test
+  (let [s0 (-> (show-state (pa-show))
+               (assoc-in [:ui :timeline-editor u :time-selection] {:from 8.0 :to 16.0 :lanes [{:track pa-t1}]})
+               (assoc-in [:ui :timeline-editor u :cursor-beat] 0.0))
+        cut-res (run s0 {:event/type :timeline/cut-region})
+        s1 (:state cut-res)
+        paste-res (run (-> s1
+                           (assoc-in [:ui :timeline-editor u :cursor-beat] 2.0)
+                           (update-in [:ui :timeline-editor u] dissoc :time-selection))
+                       {:event/type :timeline/paste-region})
+        pasted (filter #(= pa-t1 (:track-id %)) (:items (show-of (:state paste-res))))]
+    (is (some? (:clipboard/write cut-res)))
+    (is (= [[0.0 4.0]] (mapv (juxt :timeline/start :timeline/duration) (filter #(= pa-t1 (:track-id %)) (:items (show-of s1))))))
+    (is (= [[0.0 2.0] [2.0 8.0]] (sort-by first (mapv (juxt :timeline/start :timeline/duration) pasted))))))
+
+(deftest deactivate-toggles-clip-muted-test
+  (let [s0 (assoc-in (show-state (pa-show)) [:ui :timeline-editor u :selection] #{pa-c1})
+        s1 (:state (run s0 {:event/type :timeline/toggle-deactivate}))
+        s2 (:state (run s1 {:event/type :timeline/toggle-deactivate}))
+        c1-of (fn [s] (some #(when (= pa-c1 (:id %)) %) (:items (show-of s))))]
+    (is (true? (:muted? (c1-of s1))))
+    (is (not (:muted? (c1-of s2))))))
+
+(deftest split-at-selection-edges-test
+  (let [s0 (assoc-in (show-state (pa-show)) [:ui :timeline-editor u :time-selection] {:from 10.0 :to 14.0 :lanes [{:track pa-t1}]})
+        s1 (:state (run s0 {:event/type :timeline/split-region}))
+        t1-spans (->> (:items (show-of s1))
+                      (filter #(= pa-t1 (:track-id %)))
+                      (sort-by :timeline/start)
+                      (mapv (juxt :timeline/start #(+ (double (:timeline/start %)) (double (:timeline/duration %))))))]
+    (is (= [[0.0 4.0] [8.0 10.0] [10.0 14.0] [14.0 16.0]] t1-spans))))

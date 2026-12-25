@@ -21,9 +21,11 @@
             [laser-show.timeline.playback :as playback]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.routing.targets :as targets]
+            [laser-show.state.clipboard :as clipboard]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
+            [laser-show.timeline.region :as region]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
@@ -117,6 +119,24 @@
       (keep-envelope-for show-id selection)
       (prune-auto-selection show-id (shows/show-at state show-id))))
 
+(defn- prune-time-selection
+  [state show-id cue]
+  (if-let [sel (view-get state show-id :time-selection)]
+    (let [clip-tracks (model/clip-track-ids (:tracks cue))
+          by-track (model/takes-by-track (:tracks cue))
+          shown (shown-lane-tracks (:tracks cue))
+          lane-ok? (fn [{:keys [track take]}]
+                     (and (contains? clip-tracks track)
+                          (or (nil? take)
+                              (and (contains? shown track)
+                                   (some #(= take (:id %)) (get by-track track))))))
+          lanes (filterv lane-ok? (:lanes sel))]
+      (cond
+        (= lanes (:lanes sel)) state
+        (empty? lanes) (update-in state (view-path show-id) dissoc :time-selection)
+        :else (view-assoc state show-id :time-selection (assoc sel :lanes lanes))))
+    state))
+
 (defn- prune-selection
   [state show-id cue]
   (let [items (:items cue [])
@@ -143,6 +163,7 @@
       (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition')
       (and edit (nil? (automation/envelope-of cue (:clip-id edit) (:effect-id edit) (:key edit))))
       (update-in (view-path show-id) dissoc :automation-edit)
+      true (prune-time-selection show-id cue)
       true (prune-auto-selection show-id cue))))
 
 (defn- apply-op-to-state
@@ -278,6 +299,10 @@
 
       :else {:state state})))
 
+(defn- selected-track-id
+  [state show-id]
+  (first (get-in state [:list-ui (tracks-list-id show-id) :selected-ids])))
+
 (defn- handle-select-items
   [{:keys [show-id ids mode state]}]
   (let [mode (or mode :replace)
@@ -292,19 +317,206 @@
                                             (conj sel id)))
                                         current id-set))]
     {:state (cond-> (set-selection state show-id new-selection)
-              (= :replace mode) (update-in (view-path show-id) dissoc :range))}))
+              (= :replace mode) (update-in (view-path show-id) dissoc :range :time-selection))}))
 
 (defn- handle-clear-selection
   [{:keys [show-id state]}]
   {:state (-> (set-selection state show-id #{})
-              (update-in (view-path show-id) dissoc :range))})
+              (update-in (view-path show-id) dissoc :range :time-selection))})
+
+(defn- effective-regions
+  [state show-id cue]
+  (let [ts (view-get state show-id :time-selection)
+        sel (view-get state show-id :selection)]
+    (cond
+      (and ts (< (double (:from ts)) (double (:to ts))) (seq (:lanes ts)))
+      (region/selection->regions cue ts)
+
+      (seq sel)
+      (let [clips (filterv #(contains? sel (:id %)) (:items cue []))]
+        (if-let [cs (region/selection-for-clips clips)]
+          (region/selection->regions cue cs)
+          []))
+
+      :else [])))
+
+(defn- handle-select-time
+  [{:keys [show-id from to lanes extend? snap? state]}]
+  (let [cue (shows/show-at state show-id)
+        snap-fn (if (false? snap?) #(max 0.0 (double %)) #(max 0.0 (model/snap % (snap-opts state))))
+        s (cue-timing/finite from)
+        e (cue-timing/finite to)]
+    (if-not (and s e (seq lanes))
+      {:state state}
+      (let [a (snap-fn (min (double s) (double e)))
+            b (snap-fn (max (double s) (double e)))
+            current (when extend? (view-get state show-id :time-selection))
+            merged (if current
+                     {:from (min (double (:from current)) a)
+                      :to (max (double (:to current)) b)
+                      :lanes (vec (distinct (concat (:lanes current) lanes)))}
+                     {:from a :to b :lanes (vec (distinct lanes))})
+            rs (region/selection->regions cue merged)]
+        (if (empty? rs)
+          {:state state}
+          (let [clean {:from (:from merged) :to (:to merged)
+                       :lanes (mapv #(select-keys % [:track :take]) rs)}]
+            {:state (cond-> (view-assoc state show-id :time-selection clean)
+                      (< (:from clean) (:to clean)) (set-selection show-id #{}))}))))))
+
+(defn- handle-clear-time-selection
+  [{:keys [show-id state]}]
+  {:state (update-in state (view-path show-id) dissoc :time-selection)})
 
 (defn- handle-delete-selection
   [{:keys [show-id state]}]
-  (let [selection (view-get state show-id :selection)]
-    (if (empty? selection)
+  (let [cue (shows/show-at state show-id)
+        ts (view-get state show-id :time-selection)
+        selection (view-get state show-id :selection)]
+    (cond
+      (and ts (< (double (:from ts)) (double (:to ts))) (seq (:lanes ts)))
+      (let [rs (region/selection->regions cue ts)]
+        (if (seq rs)
+          (op-effects state show-id {:op :clear-region :regions rs})
+          {:state state}))
+
+      (seq selection)
+      (op-effects state show-id {:op :delete-clips :clip-ids selection})
+
+      :else {:state state})))
+
+(defn- handle-copy-region
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)
+        rs (effective-regions state show-id cue)
+        clip (some-> (region/copy cue rs) (clipboard/region-clip (System/currentTimeMillis)))]
+    (if clip
+      {:state (assoc-in state [:ui :clipboard] clip)
+       :clipboard/write clip}
+      {:state state})))
+
+(defn- handle-cut-region
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)
+        rs (effective-regions state show-id cue)
+        clip (some-> (region/copy cue rs) (clipboard/region-clip (System/currentTimeMillis)))]
+    (if-not clip
       {:state state}
-      (op-effects state show-id {:op :delete-clips :clip-ids selection}))))
+      (let [res (op-effects state show-id {:op :clear-region :regions rs})]
+        (-> res
+            (update :state assoc-in [:ui :clipboard] clip)
+            (assoc :clipboard/write clip)
+            (assoc :history/description "Cut"))))))
+
+(defn- handle-paste-region
+  [{:keys [show-id state] :as event}]
+  (h/with-clipboard event
+    (fn [s clip]
+      (when-let [region-data (clipboard/payload clip :timeline-region)]
+        (let [cue (shows/show-at s show-id)
+              ts (view-get s show-id :time-selection)
+              at (double (if ts (:from ts) (or (view-get s show-id :cursor-beat) 0.0)))
+              dest-track (or (some-> ts :lanes first :track)
+                             (model/insert-track (:tracks cue []) (selected-track-id s show-id)))
+              {:keys [cue pasted-ids lanes from to]} (region/paste-result cue region-data at dest-track)
+              s' (-> s
+                     (assoc-in (shows/show-path show-id) cue)
+                     (set-selection show-id pasted-ids)
+                     (view-assoc show-id :time-selection (when (seq lanes) {:from from :to to :lanes lanes}))
+                     (view-assoc show-id :cursor-beat to)
+                     (prune-selection show-id cue))]
+          {:state s'
+           :history/description "Paste"})))))
+
+(defn- handle-duplicate-region
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)
+        ts (view-get state show-id :time-selection)
+        rs (effective-regions state show-id cue)]
+    (if (seq rs)
+      (let [{cue' :cue :keys [pasted-ids selection]} (region/duplicate-result cue rs)]
+        (if (identical? cue cue')
+          {:state state}
+          {:state (-> state
+                      (assoc-in (shows/show-path show-id) cue')
+                      (set-selection show-id (if (seq pasted-ids) pasted-ids #{}))
+                      (cond-> (and ts selection) (view-assoc show-id :time-selection selection))
+                      (prune-selection show-id cue'))
+           :history/description "Duplicate"}))
+      {:state state})))
+
+(defn- handle-split-region
+  [{:keys [show-id at state]}]
+  (let [cue (shows/show-at state show-id)
+        ts (view-get state show-id :time-selection)
+        sel (view-get state show-id :selection)
+        cursor (double (or at (view-get state show-id :cursor-beat) 0.0))]
+    (cond
+      (and ts (< (double (:from ts)) (double (:to ts))) (seq (:lanes ts)))
+      (let [rs (region/selection->regions cue ts)]
+        (if (seq rs)
+          (op-effects state show-id {:op :split-region :regions rs :snap? false})
+          {:state state}))
+
+      (seq sel)
+      (op-effects state show-id {:op :split-clips :clip-ids sel :at cursor :snap? false})
+
+      :else
+      (let [track (or (selected-track-id state show-id) (some-> ts :lanes first :track))
+            rs (if (and track (contains? (model/clip-track-ids (:tracks cue)) track))
+                 [{:track track :from cursor :to cursor}]
+                 (mapv (fn [t] {:track t :from cursor :to cursor}) (region/lane-order (:tracks cue))))]
+        (if (seq rs)
+          (op-effects state show-id {:op :split-region :regions rs :snap? false})
+          {:state state})))))
+
+(defn- handle-toggle-deactivate
+  [{:keys [show-id state]}]
+  (let [cue (shows/show-at state show-id)
+        sel (view-get state show-id :selection)
+        rs (effective-regions state show-id cue)
+        clip-ids (cond
+                   (seq sel) sel
+                   (seq rs) (region/clip-ids-in-regions cue rs)
+                   :else #{})]
+    (if (seq clip-ids)
+      (let [clips (filterv #(contains? clip-ids (:id %)) (:items cue []))
+            all-muted? (and (seq clips) (every? #(true? (:muted? %)) clips))]
+        (op-effects state show-id {:op :set-clips-muted :clip-ids clip-ids :muted? (not all-muted?)}))
+      (if-let [tid (selected-track-id state show-id)]
+        (if-let [t (model/find-track (:tracks cue []) tid)]
+          (op-effects state show-id {:op :set-track-muted :track-id tid :muted? (not (true? (:muted? t)))})
+          {:state state})
+        {:state state}))))
+
+(defn- handle-copy-move-clips
+  [{:keys [show-id clip-ids delta to-track to-take snap? state]}]
+  (let [cue (shows/show-at state show-id)
+        clips (filterv #(contains? (set clip-ids) (:id %)) (:items cue []))]
+    (if (empty? clips)
+      {:state state}
+      (let [cs (region/selection-for-clips clips)
+            rs (region/selection->regions cue cs)
+            copied (region/copy cue rs)
+            snap-opt (snap-opts state)
+            start0 (double (:from cs))
+            target (if (false? snap?)
+                     (max 0.0 (+ start0 (double delta)))
+                     (max 0.0 (model/snap (+ start0 (double delta)) snap-opt)))
+            dest-track (or to-track (:track (first (:rows copied))))
+            copied' (if (and (= 1 (count (:rows copied))) (some? to-track))
+                      (update copied :rows (fn [rws]
+                                             (mapv #(cond-> (assoc % :row 0)
+                                                      (some? to-take) (assoc :take to-take)
+                                                      (nil? to-take) (dissoc :take))
+                                                   rws)))
+                      copied)
+            {:keys [cue pasted-ids]} (region/paste-result cue copied' target dest-track)]
+        {:state (-> state
+                    (assoc-in (shows/show-path show-id) cue)
+                    (set-selection show-id pasted-ids)
+                    (prune-selection show-id cue))
+         :history/description "Duplicate"}))))
 
 (defn- handle-delete-automation-selection
   [{:keys [show-id state] :as event}]
@@ -404,10 +616,39 @@
     (op-effects state show-id {:op :set-loop :enabled? (not enabled?)})))
 
 (defn- handle-nudge-selection
-  [{:keys [show-id delta-beats state]}]
-  (let [selection (view-get state show-id :selection)]
-    (assoc (op-effects state show-id {:op :move-clips :clip-ids selection :delta delta-beats})
-           :history/coalesce-key [:timeline/nudge-selection show-id])))
+  [{:keys [show-id delta-beats direction extend? state]}]
+  (let [snap (snap-opts state)
+        grid (double (if (:enabled? snap) (or (:value snap) 0.25) 0.25))
+        step (double (cond
+                       (number? delta-beats) delta-beats
+                       (= :left direction) (- grid)
+                       (= :right direction) grid
+                       :else grid))
+        ts (view-get state show-id :time-selection)
+        selection (view-get state show-id :selection)
+        cue (shows/show-at state show-id)]
+    (cond
+      (and extend? ts)
+      (let [new-to (max (double (:from ts)) (+ (double (:to ts)) step))]
+        {:state (view-assoc state show-id :time-selection (assoc ts :to new-to))})
+
+      (and ts (< (double (:from ts)) (double (:to ts))) (seq (:lanes ts)))
+      (let [rs (region/selection->regions cue ts)
+            applied (max (- (double (:from ts))) step)
+            res (op-effects state show-id {:op :move-region :regions rs :delta applied :snap? false})]
+        (-> res
+            (update :state view-assoc show-id :time-selection
+                    (assoc ts :from (+ (double (:from ts)) applied)
+                           :to (+ (double (:to ts)) applied)))
+            (assoc :history/coalesce-key [:timeline/nudge-selection show-id])))
+
+      (seq selection)
+      (assoc (op-effects state show-id {:op :move-clips :clip-ids selection :delta step :snap? false})
+             :history/coalesce-key [:timeline/nudge-selection show-id])
+
+      :else
+      (let [cursor (max 0.0 (+ (double (or (view-get state show-id :cursor-beat) 0.0)) step))]
+        {:state (view-assoc state show-id :cursor-beat cursor)}))))
 
 (defn- handle-update-tracks
   [{:keys [show-id items state]}]
@@ -749,8 +990,17 @@
 
 (def ^:private show-handlers
   {:timeline/select-items handle-select-items
+   :timeline/select-time handle-select-time
+   :timeline/clear-time-selection handle-clear-time-selection
    :timeline/clear-selection handle-clear-selection
    :timeline/delete-selection handle-delete-selection
+   :timeline/copy-region handle-copy-region
+   :timeline/cut-region handle-cut-region
+   :timeline/paste-region handle-paste-region
+   :timeline/duplicate-region handle-duplicate-region
+   :timeline/split-region handle-split-region
+   :timeline/toggle-deactivate handle-toggle-deactivate
+   :timeline/copy-move-clips handle-copy-move-clips
    :timeline/select-track handle-select-track
    :timeline/set-cursor-beat handle-set-cursor-beat
 
