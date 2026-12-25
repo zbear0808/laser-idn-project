@@ -426,6 +426,28 @@
                         (into right))]
             (if (= out pts) pts out)))))))
 
+(defn- straight-runs
+  [pts]
+  (loop [[p & more] pts run [] runs []]
+    (cond
+      (nil? p) (cond-> runs (seq run) (conj run))
+      (nth p 2 nil) (recur more [] (conj runs (conj run p)))
+      :else (recur more (conj run p) runs))))
+
+(defn- simplified
+  [pts {:keys [span epsilon]} window]
+  (let [pts (vec pts)
+        [lo hi] (finite-span span window)]
+    (if-not (and lo (<= (double lo) (double hi)) (cue-timing/finite epsilon))
+      pts
+      (let [before (into [] (take-while #(< (beat-of %) (double lo))) pts)
+            after (into [] (drop-while #(<= (beat-of %) (double hi))) pts)
+            inside (subvec pts (count before) (- (count pts) (count after)))
+            out (-> before
+                    (into (mapcat #(curves/thin % epsilon)) (straight-runs inside))
+                    (into after))]
+        (if (= (count out) (count pts)) pts out)))))
+
 (defn- drawn-in
   [points [lo hi]]
   (when (and (sequential? points) (every? two-numbers? points))
@@ -532,7 +554,8 @@
   "pts after an op's :edit inside window [lo hi] own beats (clamped);
    pts itself for an edit that can't apply or changes nothing. :replace
    keeps the old values at its span's edges; with :hold-end? and no old
-   point after the span, its last new value holds instead."
+   point after the span, its last new value holds instead. :simplify thins
+   the straight runs in its span to within :epsilon, shaped points kept."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))
@@ -544,6 +567,7 @@
       :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
       :replace (replaced pts o window)
       :move-span (span-moved pts o window)
+      :simplify (simplified pts o window)
       :curve (curved-segment pts segment tension)
       :insert-shape (if-let [sp (finite-span span window)]
                       (if-let [spts (generate-shape shape sp cycles)]

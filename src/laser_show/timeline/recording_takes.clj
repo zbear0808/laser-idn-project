@@ -569,7 +569,7 @@
                         {:type :automation :role role :slot slot :name (automation/fader-slots slot)
                          :timeline/start s :timeline/duration len
                          :points (mapv (fn [[b v]] [(- (double b) s) v])
-                                       (replay/curve-points (replay/thin (samples-in-view raw b0 b1 zoom) replay/thin-epsilon) [s end]))}))))
+                                       (replay/curve-points (curves/thin (samples-in-view raw b0 b1 zoom) curves/thin-epsilon) [s end]))}))))
             (sort (keys automation/fader-slots))))))
 
 (defn pass-spans

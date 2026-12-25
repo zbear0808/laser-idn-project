@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
@@ -304,6 +305,40 @@
                      ["no :by" {:span [0.0 4.0]}]]]
       (is (identical? env-pts (move o)) why))
     (is (= "Move Automation" (model/op-label {:op :set-envelope :edit :move-span})))))
+
+(deftest simplify-edit-thins-straight-runs-test
+  (let [simplify (fn [pts span & {:as more}]
+                   (automation/edit-points pts (merge {:edit :simplify :span span :epsilon 0.02} more) [0.0 100.0]))
+        line [[0.0 0.0] [1.0 0.25] [2.0 0.5] [3.0 0.75] [4.0 1.0]]]
+    (is (= [[0.0 0.0] [4.0 1.0]] (simplify line [0.0 4.0])))
+    (is (= [[0.0 0.0] [1.0 0.25] [3.0 0.75] [4.0 1.0]] (simplify line [1.0 3.0])) "only inside the span")
+    (testing "a shaped point, and the one its segment ends on, stay as they are"
+      (is (= [[0.0 0.0 0.5] [1.0 0.25] [4.0 1.0]] (simplify (assoc-in line [0 2] 0.5) [0.0 4.0])))
+      (is (= [[0.0 0.0] [2.0 0.5 :step] [3.0 0.75] [4.0 1.0]] (simplify (assoc-in line [2 2] :step) [0.0 4.0])))
+      (is (= [[0.0 0.0] [4.0 1.0 0.5] [8.0 0.0]]
+             (simplify [[0.0 0.0] [2.0 0.5] [4.0 1.0 0.5] [8.0 0.0]] [0.0 8.0]))))
+    (testing "a jump stays, and no point is added"
+      (is (= [[4.0 0.0] [4.0 0.5] [6.0 0.5]] (simplify [[4.0 0.0] [4.0 0.5] [5.0 0.5] [6.0 0.5]] [4.0 6.0]))))
+    (testing "nothing to thin, or nothing to thin by: the points themselves"
+      (doseq [[why pts o] [["thin already" [[0.0 0.0] [2.0 1.0] [4.0 0.0]] {}]
+                           ["no span" line {:span nil}] ["backwards" line {:span [4.0 0.0]}]
+                           ["a NaN epsilon" line {:epsilon ##NaN}] ["no epsilon" line {:epsilon nil}]]]
+        (is (identical? pts (automation/edit-points pts (merge {:edit :simplify :span [0.0 4.0] :epsilon 0.02} o) [0.0 100.0])) why)))
+    (is (= "Simplify Automation" (model/op-label {:op :set-master-envelope :edit :simplify})))))
+
+(deftest simplify-stays-within-epsilon-test
+  (let [rng (SplittableRandom. 20261225)]
+    (dotimes [trial 60]
+      (let [pts (mapv (fn [i]
+                        (let [p [(* 0.25 i) (.nextDouble rng)]]
+                          (case (.nextInt rng 8) 0 (conj p :step) 1 (conj p (- (.nextDouble rng) 0.5)) p)))
+                      (range 40))
+            out (automation/edit-points pts {:edit :simplify :span [1.0 8.0] :epsilon 0.1} [0.0 10.0])]
+        (is (every? (set pts) out) (str "trial " trial ": only its own points"))
+        (is (= (filter #(= 3 (count %)) pts) (filter #(= 3 (count %)) out)) (str "trial " trial ": every shaped point"))
+        (is (every? (fn [i] (let [b (* 0.05 i)] (< (Math/abs (- (curves/value-at pts b) (curves/value-at out b))) (+ 0.1 1e-9))))
+                    (range 200))
+            (str "trial " trial))))))
 
 (deftest move-across-a-neighbour-removes-it-test
   (let [move (fn [i p] (automation/edit-points env-pts {:edit :move :index i :point p} [0.0 8.0]))]
