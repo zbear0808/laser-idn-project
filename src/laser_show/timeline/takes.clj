@@ -109,11 +109,13 @@
         (and blackout? (= :blackout type)))))
 
 (defn plays?
-  "Does item play: its track not in muted, its take's lane when audition has
-   an audible one for its track (else the main lane), not quieted by pass?"
+  "Does item play: not deactivated (:muted?), its track not in muted, its
+   take's lane when audition has an audible one for its track (else the main
+   lane), not quieted by pass?"
   [item muted audition pass]
   (let [track (:track-id item)]
-    (and (not (contains? muted track))
+    (and (not (true? (:muted? item)))
+         (not (contains? muted track))
          (if-let [k (get audition track)]
            (= k (:take-id item))
            (nil? (:take-id item)))

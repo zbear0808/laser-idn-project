@@ -116,7 +116,8 @@
               claims? (fn [id] (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) id)))]
           (is (every? claims? [:left :right :delete :back_space :space :escape :enter])
               "Enter comps a lane's range")
-          (is (not-any? claims? [:up :down :a :d]) "only horizontal nudges; Select All and Duplicate are chords"))
+          (is (not-any? claims? [:up :down]) "only horizontal nudges")
+          (is (every? claims? [:a :d]) "Automation Mode and Duplicate chord"))
         (ui/press! robot javafx.scene.input.KeyCode/DELETE)
         (ui/wait-for! #(= count-before (count (get-in (state/get-raw-state) items-path))))
         (is (not-any? #(= added-id (:id %)) (get-in (state/get-raw-state) items-path)))
@@ -275,7 +276,7 @@
         (get-in (state/get-raw-state) (show-path :items))))
 
 (def ^:private first-track-y
-  (+ 36 27 18))
+  (+ 36 27 8))
 
 (deftest ^:os-specific timeline-drag-clip-commits-once
   (let [robot (ui/robot)]
@@ -537,6 +538,7 @@
     (let [clip-id (add-clip-at-zero!)]
       (ui/wait-for! #(= "Adds to Square · or drag onto a clip or track" (ui/node-text "#timeline-browser-effect-hint")))
       (testing "clicking an effect in the browser adds it to the selected clip"
+        (ui/click! robot "#timeline-browser-cat-effects")
         (click-bank-button! robot "Scale")
         (ui/wait-for! #(= [:scale] (mapv :effect-id (clip-fx clip-id))))
         (ui/wait-for! #(= "Scale" (ui/node-text "#timeline-device-name-0"))))
@@ -642,33 +644,34 @@
     (let [canvas (ui/query "#timeline-canvas")
           square (bank-content :preset :square :geometric)
           track (first-leaf-id)
-          before (count (items))
           undo-before (fixtures/undo-depth)]
       (testing "hovering shows a ghost where the clip will go"
         (is (:accepted? (ui/fire-drop! canvas square 413 first-track-y :drop? false :exit? false)))
         (is (= {:ghost {:row-id track :start 8.25 :length 4.0}} (canvas-drop-preview))))
       (testing "the drop adds one clip at the snapped beat, as one undo step"
         (is (:completed? (ui/fire-drop! canvas square 413 first-track-y)))
-        (ui/wait-for! #(= (inc before) (count (items))))
+        (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= track (:track-id c)) (= 8.25 (:timeline/start c)))) (items)))
         (let [clip (last (items))]
           (is (= [:square track 8.25] [(:preset-id clip) (:track-id clip) (:timeline/start clip)]))
           (is (= #{(:id clip)} (get-in (state/get-raw-state) (ui-path :selection)))))
         (is (= (inc undo-before) (fixtures/undo-depth)))
         (is (= "Add Clip" (undo-label)))
         (is (nil? (canvas-drop-preview)) "the ghost is gone"))
-      (testing "the ruler, foreign text and other drag types are refused"
-        (is (not (:accepted? (ui/fire-drop! canvas square 150 20))))
-        (is (not (:accepted? (ui/fire-drop! canvas (doto (javafx.scene.input.ClipboardContent.) (.putString "square"))
-                                            413 first-track-y))))
-        (is (not (:accepted? (ui/fire-drop! canvas (dd/drag-content :grid-cell {:col 0 :row 0}) 413 first-track-y))))
-        (ui/sync-fx!)
-        (is (= (inc before) (count (items)))))
-      (testing "a bank click after a drop still adds exactly one clip"
-        (click-bank-button! robot "Square")
-        (ui/wait-for! #(= (+ 2 before) (count (items))))
-        (Thread/sleep 100)
-        (ui/sync-fx!)
-        (is (= (+ 2 before) (count (items))))))))
+        (let [after-drop (count (items))]
+          (testing "the ruler, foreign text and other drag types are refused"
+            (is (not (:accepted? (ui/fire-drop! canvas square 150 20))))
+            (is (not (:accepted? (ui/fire-drop! canvas (doto (javafx.scene.input.ClipboardContent.) (.putString "square"))
+                                                413 first-track-y))))
+            (is (not (:accepted? (ui/fire-drop! canvas (dd/drag-content :grid-cell {:col 0 :row 0}) 413 first-track-y))))
+            (ui/sync-fx!)
+            (is (= after-drop (count (items)))))
+          (testing "a bank click after a drop still adds exactly one clip"
+            (let [cursor (get-in (state/get-raw-state) (ui-path :cursor-beat))]
+              (click-bank-button! robot "Square")
+              (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= cursor (:timeline/start c)))) (items)))
+              (Thread/sleep 100)
+              (ui/sync-fx!)
+              (is (= 1 (count (filter #(and (= :square (:preset-id %)) (= cursor (:timeline/start %))) (items)))))))))))
 
 (defn- effect-ids [entity] (mapv :effect-id (:effects entity)))
 
@@ -765,6 +768,7 @@
     (ui/wait-for! #(pos? (canvas-width)))
     (let [clip-id (add-clip-at-zero!)]
       (ui/wait-for! #(ui/visible? "#timeline-device-hint"))
+      (ui/click! robot "#timeline-browser-cat-effects")
       (ui/wait-for! #(some? (ui/bank-button "Scale")))
       (let [scale (ui/bank-button "Scale")
             scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node scale))
@@ -1087,11 +1091,11 @@
 (defn- add-clip-at-1-1!
   []
   (events/dispatch! {:event/type :timeline/set-snap :enabled? false})
-  (let [items-path (show-path :items)
-        before (count (get-in (state/get-raw-state) items-path))]
+  (let [items-path (show-path :items)]
     (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :start 1.1})
-    (ui/wait-for! #(and (= (inc before) (count (get-in (state/get-raw-state) items-path)))
-                        (seq (get-in (state/get-raw-state) (ui-path :selection)))))
+    (ui/wait-for! #(when-let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
+                     (some (fn [c] (and (= id (:id c)) (= 1.1 (:timeline/start c))))
+                           (get-in (state/get-raw-state) items-path))))
     (let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
       (is (= 1.1 (clip-start id)))
       id)))
@@ -1133,8 +1137,8 @@
       (is (= 1.0 (clip-start id)) "the current grid is the snap value, 1/16, though the magnet is off")
       (is (= "Quantize Clip" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack])))))
       (let [canvas (ui/query "#timeline-canvas")]
-        (is (not (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) :u)))
-            "U is a chord: the canvas claims no :u")))))
+        (is (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) :u))
+            "bare U folds/unfolds the selected track")))))
 
 (deftest ^:os-specific shortcut-shift-u-opens-quantize-settings-test
   (let [robot (ui/robot)]
@@ -1271,10 +1275,11 @@
   (open-timeline!)
   (let [a (add-clip-at-1-1!)
         items-path (show-path :items)
-        before (count (get-in (state/get-raw-state) items-path))
         _ (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :start 6.0})
-        _ (ui/wait-for! #(= (inc before) (count (get-in (state/get-raw-state) items-path))))
-        b (:id (last (get-in (state/get-raw-state) items-path)))
+        _ (ui/wait-for! #(when-let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
+                           (some (fn [c] (and (= id (:id c)) (= 6.0 (:timeline/start c))))
+                                 (get-in (state/get-raw-state) items-path))))
+        b (first (get-in (state/get-raw-state) (ui-path :selection)))
         asks (cond-> [right-click]
                (= "Mac OS X" (System/getProperty "os.name")) (conj control-click))]
     (is (= 6.0 (clip-start b)))
@@ -1338,7 +1343,7 @@
     (ui/sync-fx!)
     (open-timeline!)
     (open-browser! robot)
-    (ui/click! robot "#ilda-tab")
+    (ui/click! robot "#timeline-browser-cat-ilda")
     (ui/click! robot "#ilda-import")
     (testing "the file is a clip on the insert track, one play of it long"
       (is (ui/wait-for! #(some? (ilda-clip))))
@@ -1364,7 +1369,7 @@
   (let [robot (ui/robot)]
     (open-timeline!)
     (open-browser! robot)
-    (ui/click! robot "#text-tab")
+    (ui/click! robot "#timeline-browser-cat-text")
     (click-bank-button! robot "Text")
     (testing "the Text tab adds a Text clip, and the inspector shows its text"
       (is (ui/wait-for! #(some? (text-clip))))

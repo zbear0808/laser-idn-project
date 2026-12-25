@@ -15,7 +15,7 @@
 
 (def metrics
   {:ruler-h 36
-   :track-h 36
+   :track-h 44
    :folder-h 26
    :row-gap 1
    :header-w 220
@@ -24,8 +24,9 @@
    :loop-band-h 6
    :summary-h 8
    :clip-inset-y 3
+   :title-h 14
    :indent-px 14
-   :take-h 30
+   :take-h 38
    :mark-px 6
    :automation-h 96
    :point-px 5
@@ -97,12 +98,22 @@
               (off-label (automation/lane-label (if folder? :folder :track) effect-name (:label spec)) off?)
               "Track · (effect removed)")}))
 
+(def track-height-bounds
+  "[min max] height of a resized track row, px."
+  [28.0 240.0])
+
+(defn clamp-track-height
+  "h kept inside track-height-bounds."
+  ^double [h]
+  (let [[lo hi] track-height-bounds]
+    (cue-timing/finite-in h (double lo) (double hi) (double (:track-h metrics)))))
+
 (defn rows
   "The display rows of the tracks tree, top to bottom: [{:id :kind (:track,
    :folder, :take) :index :depth :y :h :color :muted? :target :clips
    :summary-clips} …], take rows under shown takes, curve tracks' with :curve."
   ([tracks clips] (rows tracks clips metrics))
-  ([tracks clips {:keys [track-h folder-h row-gap automation-h] :as mx}]
+  ([tracks clips {:keys [track-h folder-h row-gap automation-h track-heights] :as mx}]
    (let [{lane-items true main-items false} (group-by #(some? (:take-id %)) clips)
          by-track (group-by :track-id main-items)
          by-lane (group-by (juxt :track-id :take-id) lane-items)
@@ -122,7 +133,8 @@
        (if-let [[track depth parent-target] (first todo)]
          (let [folder? (model/track-group? track)
                curve (when-not folder? (:curve-of track))
-               h (cond folder? folder-h curve automation-h :else track-h)
+               custom-h (when-let [ch (get track-heights (:id track))] (clamp-track-height ch))
+               h (cond folder? folder-h curve automation-h custom-h custom-h :else track-h)
                own (targets/normalize-target (:target track))
                target (or own parent-target)
                row {:id (:id track)
@@ -134,6 +146,7 @@
                     :track track
                     :color (get colors (:id track))
                     :muted? (contains? muted (:id track))
+                    :has-automation? (boolean (some #(seq (:automation %)) (:effects track)))
                     :target target
                     :target-inherited? (nil? own)
                     :clips (if folder? [] (sort-clips (get by-track (:id track))))
@@ -211,6 +224,72 @@
         (-> (subvec rows 0 (inc i))
             (conj row)
             (into (map #(update % :y + shift)) (subvec rows (inc i))))))))
+
+(defn- track-automation-lane-rows
+  [cue r y off shown-lanes]
+  (let [{:keys [row-gap automation-h]} metrics
+        tid (:id r)
+        track (:track r)
+        auto-pairs (for [fx (:effects track)
+                         k (keys (:automation fx))]
+                     [(:id fx) k])
+        pairs (distinct (concat auto-pairs (get shown-lanes tid)))]
+    (loop [[[eid k] & ps] pairs
+           ly y
+           acc []]
+      (if-not eid
+        acc
+        (if-let [{fx :effect :keys [spec]} (automation/track-envelope-of cue tid eid k)]
+          (let [off? (contains? off [eid k])
+                fx-name (:name (effects/get-effect (:effect-id fx)))
+                lr {:id (automation/track-envelope-lane tid eid k)
+                    :kind :envelope
+                    :track-envelope? true
+                    :track-id tid
+                    :effect-id eid
+                    :key k
+                    :lit [0.0 1.0e9]
+                    :index (:index r)
+                    :depth (:depth r)
+                    :color (:color r)
+                    :y ly
+                    :h automation-h
+                    :clips []
+                    :summary-clips []
+                    :off? off?
+                    :label (off-label (automation/lane-label :track fx-name (:label spec)) off?)
+                    :points (get-in fx [:automation k] [])
+                    :origin 0.0
+                    :window [0.0 Double/POSITIVE_INFINITY]
+                    :spec spec
+                    :static (curves/unscaled (automation/static-value fx k spec) spec)}]
+            (recur ps (+ ly automation-h row-gap) (conj acc lr)))
+          (recur ps ly acc))))))
+
+(defn with-track-automation-rows
+  "rows with inline track-effect automation lanes inserted beneath each
+   track when :automation-mode? is on (unless folded). Shows every lane
+   listed in :shown-lanes plus any track effect parameter with points."
+  [rows cue {:keys [automation-mode? shown-lanes folded-lanes]}]
+  (if-not automation-mode?
+    rows
+    (let [{:keys [row-gap]} metrics
+          off (automation/tracks-off-keys (:tracks cue []))]
+      (loop [[r & more] rows
+             y 0
+             out []]
+        (if-not r
+          out
+          (let [r' (assoc r :y y)
+                out (conj out r')
+                y (+ y (:h r') row-gap)
+                tid (:id r)
+                expand? (and (= :track (:kind r)) (not (:curve r)) (not (contains? folded-lanes tid)))
+                lane-rows (when expand? (track-automation-lane-rows cue r y off shown-lanes))
+                y (if (seq lane-rows)
+                    (+ (:y (peek lane-rows)) (:h (peek lane-rows)) row-gap)
+                    y)]
+            (recur more y (into out lane-rows))))))))
 
 (defn alt-stripe-ids
   "Ids of the rows the lanes stripe in the alternate shade: every other
@@ -303,6 +382,46 @@
          :zoom (clamp (/ (double (max 1 (:width view))) (double content-beats))
                       (:min zoom-bounds) (:max zoom-bounds))
          :scroll-beat 0.0))
+
+(defn zoom-to-span
+  "Zoom and scroll so [from to] fills the lane width."
+  [view from to]
+  (let [s (max 0.0 (double from))
+        e (max (+ s 0.25) (double to))
+        span (- e s)
+        z (clamp (/ (double (max 1 (:width view))) span) (:min zoom-bounds) (:max zoom-bounds))]
+    (assoc view :zoom z :scroll-beat s)))
+
+(declare ruler-ticks)
+
+(def ^:private ^:const beat-eps 1e-9)
+
+(defn grid-ticks
+  "Vertical grid lines matching snap-opts {:value :adaptive?} when fixed
+   grid is active, or falling back to zoom-based ruler-ticks when adaptive."
+  [view {:keys [value adaptive?]} ruler-opts]
+  (let [step-val (when-not adaptive? (cue-timing/finite value))]
+    (if (and step-val (pos? (double step-val)))
+      (let [step (double step-val)
+            zoom (double (:zoom view))
+            step (loop [s step]
+                   (if (or (>= (* s zoom) 8.0) (>= s 16.0))
+                     s
+                     (recur (* s 2.0))))
+            [b0 b1] (visible-beat-range view)
+            first-i (long (Math/floor (/ b0 step)))
+            last-i (long (Math/ceil (/ b1 step)))]
+        (into []
+              (keep (fn [i]
+                      (let [beat (* i step)
+                            bar? (< (Math/abs (- beat (* (Math/rint (/ beat 4.0)) 4.0))) beat-eps)
+                            whole? (< (Math/abs (- beat (Math/rint beat))) beat-eps)]
+                        (when (>= beat 0.0)
+                          {:beat beat
+                           :x (beat->x view beat)
+                           :kind (cond bar? :bar whole? :beat :else :sub)}))))
+              (range first-i (inc last-i))))
+      (ruler-ticks view ruler-opts))))
 
 (def detail-height-bounds
   "[min max] height of the editor's bottom detail panel, px."
@@ -483,11 +602,12 @@
   (into #{} (keep lane-id) rows))
 
 (defn shown-lanes
-  "The lane ids (lane-id) of the automation lanes the editor shows for show
-   cue with envelope edit edit open (the editor's :automation-edit): its
-   rows', so a lane in a collapsed folder or a hidden take lane isn't one."
-  [cue edit]
-  (lanes-of (with-envelope-row (rows (:tracks cue) (:items cue)) cue edit)))
+  "The lane ids (lane-id) of the automation lanes shown for cue with edit
+   open (and optional timeline-ui for inline track automation lanes)."
+  ([cue edit] (shown-lanes cue edit nil))
+  ([cue edit timeline-ui]
+   (lanes-of (cond-> (with-envelope-row (rows (:tracks cue) (:items cue)) cue edit)
+               (:automation-mode? timeline-ui) (with-track-automation-rows cue timeline-ui)))))
 
 (defn selection-band
   "[x0 x1], the canvas xs of time selection sel on row, on an envelope row
@@ -667,20 +787,31 @@
       (some? point) (assoc :point point)
       (and lit? (nil? point)) (with-segment view row origin (:points row) (:static row) x y))))
 
+(defn- clip-part
+  [folder? curve? clip y cy ch]
+  (if (or folder? curve? (contains? takes/no-own-light-types (:type clip))
+          (<= (double ch) (+ 2.0 (double (:title-h metrics)))))
+    :title
+    (if (<= (- (double y) (double cy)) (double (:title-h metrics)))
+      :title
+      :body)))
+
 (defn- clip-hit
   [view x y idx row selection beat]
   (let [inside? (fn [[cx cy cw ch]] (and (>= x cx) (<= x (+ cx cw)) (>= y cy) (<= y (+ cy ch))))
         folder? (= :folder (:kind row))
+        curve? (some? (:curve row))
         order (rseq (clip-draw-order row selection))
         {marks true clips false} (group-by #(boolean (and (not folder?) (mark? %))) order)]
     (or (some (fn [m] (when (inside? (mark-rect view row m))
-                        {:type :clip :clip m :row-idx idx :row row :edge :center}))
+                        {:type :clip :clip m :row-idx idx :row row :edge :center :part :title}))
               marks)
         (some (fn [clip]
-                (let [[cx _ cw _ :as rect] (clip-rect view row clip)]
+                (let [[cx cy cw ch :as rect] (clip-rect view row clip)]
                   (when (inside? rect)
                     {:type :clip :clip clip :row-idx idx :row row
-                     :edge (if folder? :center (edge-of x cx cw))})))
+                     :edge (if folder? :center (edge-of x cx cw))
+                     :part (clip-part folder? curve? clip y cy ch)})))
               clips)
         {:type :lane :row-idx idx :row row :beat beat})))
 

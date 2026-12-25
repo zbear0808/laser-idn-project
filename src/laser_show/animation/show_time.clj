@@ -423,7 +423,7 @@
                 (fn [acc k owner]
                   (let [cue (shows/cue-at state k)
                         q (when (= k (:key rec)) pass)
-                        opts {:audition (shows/audition-at state k) :pass q}
+                        opts (assoc (shows/play-opts state k) :pass q)
                         pk (model/playing-key cue opts)
                         was (get old k)
                         pass-n (when (and q (or (:fx? q) (:bed? q))) (:current rec))]

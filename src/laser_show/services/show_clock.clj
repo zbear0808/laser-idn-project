@@ -98,10 +98,11 @@
           edited (edited-cells state)
           recorded (recording/recorded-run state rec)
           cues (mapv (fn [run]
-                       (let [audition (shows/audition-at state (:cell run))]
+                       (let [{:keys [audition soloed]} (shows/play-opts state (:cell run))]
                          (render-cue run bpm (cond-> (recording/with-recorded-run render-ctx recorded (:cell run))
                                                (contains? edited (:cell run)) (assoc :item-points? true)
-                                               audition (assoc :audition audition)))))
+                                               audition (assoc :audition audition)
+                                               soloed (assoc :soloed soloed)))))
                      runs)
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))

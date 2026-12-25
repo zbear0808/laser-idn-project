@@ -261,7 +261,7 @@
 
 (defn- toolbar-units
   [{:keys [fx/context show-id title viewport zoom snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
-           cursor-beat swap-state cue global-bpm transport ruler-opts
+           automation-mode? cursor-beat swap-state cue global-bpm transport ruler-opts
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
         options (snap-options ruler-opts)
@@ -286,6 +286,7 @@
         loop-toggle {:event/type :timeline/toggle-loop :show-id show-id}
         follow-toggle (fn [_] (swap-state update :follow? not))
         draw-toggle {:event/type :timeline/toggle-draw-mode :show-id show-id}
+        auto-mode-toggle {:event/type :timeline/toggle-automation-mode :show-id show-id}
         zoom-out (fn [_] (viewport/zoom-by! viewport (/ 1.0 1.25)))
         zoom-in (fn [_] (viewport/zoom-by! viewport 1.25))
         zoom-fit (fn [_] (viewport/fit! viewport))]
@@ -410,10 +411,14 @@
                                    :on-action follow-toggle})]
                :items [(check-item "timeline-overflow-follow" "Follow playhead" follow? follow-toggle)]}
               {:unit :automation :tuck 3.5
-               :children [(toggle {:id "timeline-draw-mode" :icon :pencil :tooltip "Draw automation (B)"
+               :children [(toggle {:id "timeline-automation-mode" :icon :wave-square :tooltip "Automation Mode (A)"
+                                   :selected automation-mode?
+                                   :on-action auto-mode-toggle})
+                          (toggle {:id "timeline-draw-mode" :icon :pencil :tooltip "Draw automation (B)"
                                    :selected draw-mode?
                                    :on-action draw-toggle})]
-               :items [(check-item "timeline-overflow-draw-mode" "Draw automation (B)" draw-mode? draw-toggle)]}
+               :items [(check-item "timeline-overflow-automation-mode" "Automation Mode (A)" automation-mode? auto-mode-toggle)
+                       (check-item "timeline-overflow-draw-mode" "Draw automation (B)" draw-mode? draw-toggle)]}
               :separator
               {:unit :zoom :tuck 1 :give-first? true
                :children [(icon-button {:id "timeline-zoom-out" :icon :minus :tooltip "Zoom out" :on-action zoom-out})
@@ -437,7 +442,7 @@
                         :on-action zoom-fit}]}
               :separator
               {:unit :panels
-               :children [(toggle {:id "timeline-add-content" :icon :layer-group :tooltip "Browser (presets and effects)"
+               :children [(toggle {:id "timeline-add-content" :icon :layer-group :tooltip "Browser (⌘⌥B)"
                                    :selected drawer-open?
                                    :on-action {:event/type :timeline/toggle-add-panel}})
                           (toggle {:id "timeline-inspector-toggle" :icon :sliders

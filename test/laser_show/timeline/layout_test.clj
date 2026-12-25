@@ -21,10 +21,10 @@
 
 (deftest rows-examples-test
   (testing "expanded: the folder, then each track under it"
-    (is (= [[:f :folder 0 26] [:t1 :track 27 36] [:t2 :track 64 36] [:t3 :track 101 36]]
+    (is (= [[:f :folder 0 26] [:t1 :track 27 44] [:t2 :track 72 44] [:t3 :track 117 44]]
            (shape (layout/rows tracks clips)))))
   (testing "f collapsed"
-    (is (= [[:f :folder 0 26] [:t3 :track 27 36]]
+    (is (= [[:f :folder 0 26] [:t3 :track 27 44]]
            (shape (layout/rows (assoc-in tracks [0 :collapsed?] true) clips)))))
   (testing "depth, clips and inherited targets"
     (let [rows (layout/rows (assoc-in tracks [0 :target] :auto/left) clips)
@@ -201,8 +201,8 @@
 
 (deftest rows-with-take-lanes-test
   (let [rows (layout/rows take-tracks take-items)]
-    (is (= [[:f :folder 0 26] [:t1 :track 27 36] [[:t1 :k1] :take 64 30] [[:t1 :k2] :take 95 30]
-            [:t2 :track 126 36] [:t3 :track 163 36]]
+    (is (= [[:f :folder 0 26] [:t1 :track 27 44] [[:t1 :k1] :take 72 38] [[:t1 :k2] :take 111 38]
+            [:t2 :track 150 44] [:t3 :track 195 44]]
            (shape rows)))
     (let [[k1 k2] (filter #(= :take (:kind %)) rows)]
       (is (= [:t1 :k1 0 2] ((juxt :track-id :take-id :lane :depth) k1)))
@@ -305,7 +305,7 @@
     (let [cue (env-cue)
           rows (env-rows cue x-scale-edit)
           env (second rows)]
-      (is (= [[:t1 :track 0 36] [[:envelope :c1 :e1 :x-scale] :envelope 37 96] [:t3 :track 134 36]] (shape rows)))
+      (is (= [[:t1 :track 0 44] [[:envelope :c1 :e1 :x-scale] :envelope 45 96] [:t3 :track 142 44]] (shape rows)))
       (is (= {:track-id :t1 :clip-id :c1 :effect-id :e1 :key :x-scale :lit [8.0 16.0] :index 0 :clips [] :summary-clips []
               :label "Clip · Scale · X Scale" :points env-pts :origin 8.0}
              (select-keys env [:track-id :clip-id :effect-id :key :lit :index :clips :summary-clips :label :points :origin])))
@@ -339,7 +339,7 @@
 (deftest curve-track-row-is-tall-and-lit-test
   (let [rows (layout/rows curve-tracks [])
         by-id (into {} (map (juxt :id identity)) rows)]
-    (is (= [[:t1 :track 0 36] [:t2 :track 37 96] [:f :folder 134 26] [:t4 :track 161 96] [:t5 :track 258 96]] (shape rows)))
+    (is (= [[:t1 :track 0 44] [:t2 :track 45 96] [:f :folder 142 26] [:t4 :track 169 96] [:t5 :track 266 96]] (shape rows)))
     (is (= {:effect :e7 :key :hue} (:curve (by-id :t2))))
     (is (nil? (:curve (by-id :t1))))
     (is (= "Track · Set Hue · Hue" (:label (by-id :t2))))
@@ -352,21 +352,21 @@
   (let [cue (env-cue)
         rows (env-rows cue x-scale-edit)
         at (fn [x y] (dissoc (layout/hit-test rows cue hit-view x y #{:c1}) :row :row-idx))]
-    (testing "the envelope row's top is at canvas 73; its value axis 76 to 166"
-      (is (= {:type :envelope :lit? true :editable? true :beat 12.05 :value 0.7 :point 1} (update (at 241 103) :beat #(/ (Math/round (* 100 (double %))) 100.0)))
+    (testing "the envelope row's top is at canvas 81; its value axis 84 to 174"
+      (is (= {:type :envelope :lit? true :editable? true :beat 12.05 :value 0.7 :point 1} (update (at 241 111) :beat #(/ (Math/round (* 100 (double %))) 100.0)))
           "on its second point (own 4, show 12)")
-      (is (= {:type :envelope :lit? true :editable? true :beat 10.0 :value 0.25} (at 200 143.5)) "the lit span, no point or line near")
-      (is (= false (:lit? (at 100 121))) "before c1: grey")
-      (is (= false (:lit? (at 330 121))) "after c1: grey")
-      (is (nil? (:point (at 330 116))) "a hidden point has no handle")
-      (is (= 0 (:point (at 162 117))) "a point within 5 px")
-      (is (= 1.0 (:value (at 200 74))) "above the axis: 1")))
+      (is (= {:type :envelope :lit? true :editable? true :beat 10.0 :value 0.25} (at 200 151.5)) "the lit span, no point or line near")
+      (is (= false (:lit? (at 100 129))) "before c1: grey")
+      (is (= false (:lit? (at 330 129))) "after c1: grey")
+      (is (nil? (:point (at 330 124))) "a hidden point has no handle")
+      (is (= 0 (:point (at 162 125))) "a point within 5 px")
+      (is (= 1.0 (:value (at 200 82))) "above the axis: 1")))
   (testing "a curve item's point is hit only while it is the sole selection"
     (let [cue {:editor-type :timeline :tracks (subvec curve-tracks 0 2)
                :items [{:id :a3 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.0] [8.0 1.0]]
                         :track-id :t2 :timeline/start 0.0 :timeline/duration 16.0}]}
           rows (layout/rows (:tracks cue) (:items cue))
-          y-of (fn [v] (+ 36 37 3 (* (- 1.0 v) 90)))]
+          y-of (fn [v] (+ 36 45 3 (* (- 1.0 v) 90)))]
       (is (= 1 (:point (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{:a3}))) "own 8, show 8: x 160")
       (is (= :clip (:type (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{:a3}))))
       (is (nil? (:point (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{}))) "not selected: none")
@@ -376,7 +376,7 @@
 (deftest segment-hit-test-table-test
   (let [cue (env-cue)
         rows (env-rows cue x-scale-edit)
-        y-of (fn [v] (+ 76.0 (* 90.0 (- 1.0 (double v)))))
+        y-of (fn [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))
         at (fn [beat y] (select-keys (layout/hit-test rows cue hit-view (* 20.0 beat) y #{:c1})
                                      [:type :lit? :point :segment :near?]))]
     (doseq [[why beat y hit] [["on point 1" 12.0 (y-of 0.7) {:type :envelope :lit? true :point 1}]
@@ -396,7 +396,7 @@
                  :items [{:id :a3 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.0] [32.0 1.0]]
                           :track-id :t2 :timeline/start 0.0 :timeline/duration 32.0}]}
             rows (layout/rows (:tracks cue) (:items cue))
-            curve-y (fn [v] (+ 36 37 3 (* (- 1.0 v) 90)))
+            curve-y (fn [v] (+ 36 45 3 (* (- 1.0 v) 90)))
             hit (layout/hit-test rows cue hit-view 800 (curve-y 1.0) #{:a3})]
         (is (= [:lane 1 :a3 true] [(:type hit) (:segment hit) (:item-id hit) (:editable? hit)]))
         (is (= [:clip 0] ((juxt :type :segment) (layout/hit-test rows cue hit-view 320 (curve-y 0.5) #{:a3})))
@@ -466,3 +466,10 @@
       (is (= "Track · Set Hue · Hue · off" (:label (by-id :t2))))
       (is (false? (:off? (by-id :t4))) "another lane is on")
       (is (nil? (:off? (by-id :t1))) "a track row has none"))))
+
+(deftest grid-lines-follow-snap-test
+  (let [v {:zoom 50.0 :scroll-beat 0.0 :width 400}
+        fixed (layout/grid-ticks v {:enabled? true :value 0.5 :adaptive? false} {:mode :bars})
+        adaptive (layout/grid-ticks v {:enabled? true :value 0.5 :adaptive? true} {:mode :bars})]
+    (is (= [0.0 0.5 1.0 1.5 2.0] (take 5 (map :beat fixed))) "fixed grid matches snap value")
+    (is (= [0.0 1.0 2.0 3.0 4.0] (take 5 (map :beat adaptive))) "adaptive follows zoom")))

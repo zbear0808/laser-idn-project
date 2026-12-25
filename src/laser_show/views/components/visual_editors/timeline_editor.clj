@@ -4,6 +4,7 @@
    in view-local state (fx/ext-state), changed on the FX thread, never through app
    events. Gestures preview locally and commit one :timeline/apply-op on release."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
@@ -13,6 +14,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.region :as region]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
@@ -30,7 +32,7 @@
             [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
             [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input DragEvent MouseEvent]
+           [javafx.scene.input DragEvent KeyCode MouseEvent]
            [javafx.scene.layout Region]
            [javafx.scene.text TextAlignment]))
 
@@ -117,8 +119,30 @@
         (reset! comp-regions-cache [items track-ids r])
         r))))
 
+(defn- time-selection-row?
+  [ts r]
+  (and ts
+       (< (double (:from ts)) (double (:to ts)))
+       (let [lane (case (:kind r)
+                    :track {:track (:id r)}
+                    :take {:track (:track-id r) :take (:take-id r)}
+                    nil)]
+         (and lane (some #(= lane %) (:lanes ts))))))
+
+(defn- draw-time-selection!
+  [^GraphicsContext gc view r {:keys [from to]}]
+  (let [x0 (layout/beat->x view from)
+        x1 (layout/beat->x view to)
+        y (layout/row-y view r)]
+    (.setFill gc cc/tl-range)
+    (.fillRect gc x0 y (- x1 x0) (:h r))
+    (.setStroke gc cc/tl-marquee-stroke)
+    (.setLineWidth gc 1.0)
+    (.strokeLine gc (draw/crisp x0) y (draw/crisp x0) (+ y (:h r)))
+    (.strokeLine gc (draw/crisp x1) y (draw/crisp x1) (+ y (:h r)))))
+
 (defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id audience-ids
-                                                audition cue auto-selection] sel-range :range} width height]
+                                                audition cue auto-selection time-selection] sel-range :range} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
         half-mark (/ (/ (double (:mark-px m)) 2.0) (double (:zoom view)))
         visible? (fn [c] (and (< (- (double (model/clip-start c)) half-mark) b1)
@@ -148,6 +172,7 @@
                   :let [opts {:selected? (contains? selection (:id c))
                               :hover? (= hover-id (:id c))
                               :dimmed? (or lane-dim?
+                                           (true? (:muted? c))
                                            (false? (:enabled? c))
                                            (contains? muted-track-ids (:track-id c)))
                               :color (:color r)
@@ -161,7 +186,9 @@
           (when (:curve r)
             (draw/draw-curve-lane! gc view r selection width))
           (when (range-row? sel-range r)
-            (draw-range! gc view r sel-range)))))
+            (draw-range! gc view r sel-range))
+          (when (time-selection-row? time-selection r)
+            (draw-time-selection! gc view r time-selection)))))
     (.restore gc)))
 
 (defn- draw-ruler! [^GraphicsContext gc {:keys [view cue]} ticks width]
@@ -261,9 +288,10 @@
         width (.getWidth canvas)
         height (.getHeight canvas)
         value (assoc value :hover-id (:hover-id drag-info))
-        ticks (layout/ruler-ticks (:view value) (:ruler-opts value))]
+        ticks (layout/ruler-ticks (:view value) (:ruler-opts value))
+        grid-ticks (layout/grid-ticks (:view value) (:snap value) (:ruler-opts value))]
     (draw-lanes! gc value width height)
-    (draw-grid! gc ticks width height)
+    (draw-grid! gc grid-ticks width height)
     (draw-clips! gc value width height)
     (draw-drop-preview! gc value (:drop-preview drag-info) width height)
     (draw-past-end! gc value width height)
@@ -406,11 +434,67 @@
                   {:fx/type device-chain/device-chain :h-box/hgrow :always
                    :show-id show-id :target target}]}]}))
 
+(defn- selection-span-of
+  [value]
+  (region/span-of (:cue value) (:time-selection value) (:selection value)))
+
+(defn- make-on-key
+  [viewport]
+  (fn [^KeyCode key-code shift? value {:keys [modifiers] :as info}]
+    (let [shortcut? (:shortcut? modifiers)
+          alt? (:alt? modifiers)
+          bare? (not (or shortcut? shift? alt?))
+          no-cmd-alt? (not (or shortcut? alt?))]
+      (cond
+        (and no-cmd-alt? (or (= key-code KeyCode/EQUALS) (= key-code KeyCode/PLUS) (= key-code KeyCode/ADD)))
+        (do (viewport/zoom-by! viewport 1.25) {:consumed? true})
+
+        (and bare? (or (= key-code KeyCode/MINUS) (= key-code KeyCode/SUBTRACT)))
+        (do (viewport/zoom-by! viewport (/ 1.0 1.25)) {:consumed? true})
+
+        (and bare? (= key-code KeyCode/Z))
+        (do (when-let [[s e] (selection-span-of value)]
+              (viewport/zoom-to-span! viewport s e))
+            {:consumed? true})
+
+        (and bare? (= key-code KeyCode/X))
+        (do (viewport/zoom-back! viewport) {:consumed? true})
+
+        (and bare? (= key-code KeyCode/H))
+        (do (viewport/fit-height! viewport) {:consumed? true})
+
+        (and bare? (= key-code KeyCode/W))
+        (do (viewport/fit! viewport) {:consumed? true})
+
+        (and alt? shift? (not shortcut?) (= key-code KeyCode/F))
+        (do (viewport/toggle-follow! viewport) {:consumed? true})
+
+        (and shortcut? alt? (= key-code KeyCode/B))
+        {:dispatch {:event/type :timeline/toggle-add-panel} :consumed? true}
+
+        (and shortcut? (not shift?) (not alt?) (= key-code KeyCode/F))
+        {:dispatch {:event/type :timeline/open-browser-search} :consumed? true}
+
+        (and shortcut? shift? (= key-code KeyCode/SPACE))
+        (if-let [beat (show-time/cue-beats @show-time/!runtime (shows/play-key (:show-id value)))]
+          {:dispatch {:event/type :timeline/set-cursor-beat :show-id (:show-id value) :beat beat}
+           :consumed? true}
+          {:consumed? true})
+
+        :else
+        (let [res (input/on-key key-code shift? value info)]
+          (when (contains? #{:timeline/play-from-cursor :timeline/continue-play :timeline/play}
+                           (get-in res [:dispatch :event/type]))
+            (viewport/resume-follow! viewport))
+          res)))))
+
 (defn- editor-body
   [{:keys [fx/context state swap-state show-id cue timeline-ui timeline-prefs title]}]
   (let [{:keys [selection cursor-beat]} timeline-ui
         snap (:snap timeline-prefs)
-        {drawer-open? :open? preset-tab :preset-tab effect-tab :effect-tab} (:add-panel timeline-prefs)
+        {drawer-open? :open? browser-cat :category browser-search :search
+         browser-width :width browser-selected :selected
+         search-focus-n :search-focus-n} (:add-panel timeline-prefs)
         inspector-open? (:inspector-open? timeline-prefs)
         tracks (:tracks cue [])
         explain (fx/sub-ctx context routing-subs/target-explain (shows/play-key show-id))
@@ -421,7 +505,10 @@
                     :tc-start (tc/tc-start cue)
                     :fps (tc/cue-fps cue)}
         automation-edit (:automation-edit timeline-ui)
-        rows (layout/with-envelope-row (layout/rows tracks (:items cue)) cue automation-edit)
+        rows (-> (layout/rows tracks (:items cue) (assoc layout/metrics :track-heights (:track-heights timeline-ui)))
+                 (layout/with-envelope-row cue automation-edit)
+                 (layout/with-track-automation-rows cue timeline-ui))
+        soloed (:soloed timeline-ui)
         content-beats (layout/content-beats cue)
         content-height (layout/content-height rows)
         view (layout/clamp-view (:view state) content-beats content-height)
@@ -444,6 +531,7 @@
            :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
            :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
            :draw-mode? (boolean (:draw-mode? timeline-ui))
+           :automation-mode? (boolean (:automation-mode? timeline-ui))
            :cursor-beat cursor-beat :swap-state swap-state
            :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts
            :selection-count (count selection)
@@ -457,8 +545,11 @@
          :rows rows :scroll-y (:scroll-y view) :viewport viewport :show-id show-id
          :selected-track-id selected-track-id
          :explain explain
-         :renaming-id (:renaming-id state) :swap-state swap-state
-         :audition audition}
+         :renaming-id (or (:renaming-id state) (:renaming-id timeline-ui)) :swap-state swap-state
+         :audition audition
+         :soloed soloed
+         :automation-mode? (boolean (:automation-mode? timeline-ui))
+         :folded-lanes (:folded-lanes timeline-ui)}
         {:fx/type fx/ext-on-instance-lifecycle
          :h-box/hgrow :always
          :on-created (fn [^Region pane]
@@ -474,43 +565,55 @@
           :min-width 0 :min-height 0 :pref-width 400 :pref-height 200
           :on-scroll #(viewport/on-wheel! viewport %)
           :children
-          [{:fx/type ci/interactive-canvas
-            :id "timeline-canvas"
-            :style-class ["timeline-canvas"]
-            :managed false
-            :width (:width view)
-            :height (:height view)
-            :cursor "default"
-            :history-transaction? false
-            :value {:show-id show-id
-                    :cue cue
-                    :rows rows
-                    :view view
-                    :colors (layout/track-colors tracks)
-                    :selection selection
-                    :selected-track-id selected-track-id
-                    :insert-track-id insert-track-id
-                    :muted-track-ids (model/muted-track-ids tracks)
-                    :cursor-beat cursor-beat
-                    :ruler-opts ruler-opts
-                    :snap snap
-                    :audition audition
-                    :range sel-range
-                    :automation-edit automation-edit
-                    :auto-selection (:auto-selection timeline-ui)
-                    :draw-mode? (boolean (:draw-mode? timeline-ui))
-                    :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
-            :render! render-lanes!
-            :on-press input/on-press
-            :on-drag input/on-drag
-            :on-release input/on-release
-            :on-hover input/on-hover
-            :on-context-menu input/on-context-menu
-            :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b}
-            :on-key input/on-key
-            :on-drag-over on-drop-over
-            :on-drag-exited on-drop-exit
-            :on-drag-dropped on-drop}
+          [{:fx/type fx/ext-on-instance-lifecycle
+            :on-created (fn [^javafx.scene.Node c]
+                          (javafx.application.Platform/runLater #(.requestFocus c)))
+            :desc
+            {:fx/type ci/interactive-canvas
+             :id "timeline-canvas"
+             :style-class ["timeline-canvas"]
+             :managed false
+             :width (:width view)
+             :height (:height view)
+             :cursor "default"
+             :history-transaction? false
+             :value {:show-id show-id
+                     :cue cue
+                     :rows rows
+                     :view view
+                     :colors (layout/track-colors tracks)
+                     :selection selection
+                     :selected-track-id selected-track-id
+                     :insert-track-id insert-track-id
+                     :muted-track-ids (model/effective-muted-track-ids tracks soloed)
+                     :cursor-beat cursor-beat
+                     :ruler-opts ruler-opts
+                     :snap snap
+                     :audition audition
+                     :range sel-range
+                     :time-selection (:time-selection timeline-ui)
+                     :automation-edit automation-edit
+                     :auto-selection (:auto-selection timeline-ui)
+                     :draw-mode? (boolean (:draw-mode? timeline-ui))
+                     :automation-mode? (boolean (:automation-mode? timeline-ui))
+                     :shown-lanes (:shown-lanes timeline-ui)
+                     :folded-lanes (:folded-lanes timeline-ui)
+                     :track-heights (:track-heights timeline-ui)
+                     :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
+             :render! render-lanes!
+             :on-press input/on-press
+             :on-drag input/on-drag
+             :on-release input/on-release
+             :on-hover input/on-hover
+             :on-context-menu input/on-context-menu
+             :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :a :digit0 :numpad0
+                             :digit1 :digit2 :digit3 :digit4 :digit5
+                             :s :u :c :d :e :f :g :h :i :j :l :r :t :v :w :x :z
+                             :home :equals :plus :add :minus :subtract}
+             :on-key (make-on-key viewport)
+             :on-drag-over on-drop-over
+             :on-drag-exited on-drop-exit
+             :on-drag-dropped on-drop}}
            {:fx/type rec-view/recording-overlay :show-id show-id :view view :rows rows}
            {:fx/type overlay-canvas
             :show-id show-id :view view :cursor-beat cursor-beat
@@ -548,12 +651,19 @@
                                          (viewport/scroll-view! viewport assoc :scroll-beat (double v))))}]}}
      }
       drawer-open?
-      (assoc :right {:fx/type browser/browser
-                     :show-id show-id :preset-tab preset-tab :effect-tab effect-tab
-                     :cursor-label (toolbar/bar-beat-sub cursor-beat)
-                     :insert-track-id insert-track-id
-                     :insert-track-name (:name (model/find-track tracks insert-track-id))
-                     :target target})
+      (assoc :left {:fx/type browser/browser
+                    :show-id show-id
+                    :category browser-cat
+                    :search browser-search
+                    :search-focus-n search-focus-n
+                    :width (or (:browser-w state) browser-width)
+                    :selected browser-selected
+                    :resize-drag (:browser-resize state)
+                    :swap-state swap-state
+                    :cursor-label (toolbar/bar-beat-sub cursor-beat)
+                    :insert-track-id insert-track-id
+                    :insert-track-name (:name (model/find-track tracks insert-track-id))
+                    :target target})
       inspector-open?
       (assoc :bottom {:fx/type detail-panel
                       :show-id show-id :target target

@@ -23,8 +23,8 @@
 (def ^:private snap {:snap {:enabled? true :value 0.25}})
 
 (def ^:private folder-y 49)
-(def ^:private row1-y 81)
-(def ^:private row2-y 118)
+(def ^:private row1-y 72)
+(def ^:private row2-y 126)
 
 (defn- hit [v x y] (layout/hit-test rows cue v x y (:selection v)))
 
@@ -63,8 +63,8 @@
     (let [v (assoc view :scroll-beat 1.0)]
       (is (= 1.5 (:delta (:op (gesture/finish (drag-in v [100 row1-y] [175 row1-y])))))))))
 
-(deftest shift-drag-is-unsnapped-test
-  (let [{:keys [op]} (gesture/finish (drag [150 row1-y] [165 row1-y :shift? true]))
+(deftest shortcut-drag-is-unsnapped-test
+  (let [{:keys [op]} (gesture/finish (drag [150 row1-y] [165 row1-y :shortcut? true]))
         moved (first (:items (model/apply-op cue op snap)))]
     (is (false? (:snap? op)))
     (is (< (Math/abs (- 2.3 (:timeline/start moved))) 1e-9))))
@@ -107,7 +107,7 @@
     (is (= {:select {:ids [:a] :mode :replace}} (gesture/finish g)))
     (is (= [50 40 110 (- row2-y 40)] (mapv long (gesture/marquee-rect g)))))
   (testing "a marquee that misses every clip selects nothing"
-    (is (= {:select {:ids [] :mode :replace}} (gesture/finish (drag [10 row2-y] [60 row2-y]))))))
+    (is (= {:select {:ids [] :mode :replace}} (gesture/finish (drag [10 40] [60 40]))))))
 
 (deftest scrub-and-end-marker-test
   (testing "a ruler press is a scrub; release seeks to where it ended"
@@ -140,10 +140,10 @@
 
 (def ^:private lane-view (assoc view :rows lane-rows))
 
-(def ^:private k1-y 115)
-(def ^:private k2-y 146)
-(def ^:private t2-y 180)
-(def ^:private k3-y 214)
+(def ^:private k1-y 116)
+(def ^:private k2-y 155)
+(def ^:private t2-y 202)
+(def ^:private k3-y 245)
 
 (defn- lane-drag [[x0 y0 & {:as mods0}] & points]
   (reduce (fn [g [x y & {:as mods}]]
@@ -153,22 +153,24 @@
           points))
 
 (deftest range-on-a-lane-test
-  (testing "a drag on a lane row's background selects a range on that lane"
+  (testing "a drag on a lane row's background with Alt selects a range on that lane"
     (is (= {:select-range {:track-id :t1 :take-id :k2 :start 1.0 :end 3.0 :snap? true}}
-           (gesture/finish (lane-drag [150 k2-y] [50 k2-y])))))
-  (testing "Shift drags it unsnapped"
-    (is (false? (get-in (gesture/finish (lane-drag [150 k2-y] [60 k2-y :shift? true])) [:select-range :snap?])))))
+           (gesture/finish (lane-drag [150 k2-y :alt? true] [50 k2-y])))))
+  (testing "a plain drag on a lane row selects time"
+    (is (= :clip-time-select (:kind (lane-drag [150 k2-y] [50 k2-y])))))
+  (testing "Cmd/Ctrl drags it unsnapped"
+    (is (false? (get-in (gesture/finish (lane-drag [150 k2-y :alt? true] [60 k2-y :shortcut? true])) [:select-range :snap?])))))
 
 (deftest alt-drag-selects-a-range-test
   (testing "on a track row's background: its main lane"
     (is (= {:track-id :t2 :take-id nil :start 1.0 :end 4.0}
            (dissoc (:select-range (gesture/finish (lane-drag [50 t2-y :alt? true] [200 t2-y]))) :snap?))))
-  (testing "on a clip of a track row: that row's main lane, not a move"
+  (testing "alt-drag on a clip title bar copies it"
     (let [g (lane-drag [150 row1-y :alt? true] [250 row1-y])]
-      (is (nil? (:op g)))
-      (is (= [:t1 nil 3.0 5.0] ((juxt :track-id :take-id :start :end) (:select-range (gesture/finish g)))))))
-  (testing "on a lane item: that lane"
-    (is (= :k1 (get-in (gesture/finish (lane-drag [350 k1-y :alt? true] [380 k1-y])) [:select-range :take-id])))))
+      (is (= :copy-move (:kind g)))
+      (is (some? (:copy-move (gesture/finish g))))))
+  (testing "alt-drag on a lane item title bar copies it"
+    (is (= :copy-move (:kind (lane-drag [350 k1-y :alt? true] [380 k1-y]))))))
 
 (deftest move-between-lanes-test
   (testing "onto a lane row of its track"
@@ -187,8 +189,10 @@
       (is (not (contains? op :to-track))))))
 
 (deftest lane-click-test
-  (is (= {:lane-click {:track-id :t1 :take-id :k1 :beat 1.0}} (gesture/finish (lane-drag [50 k1-y]))))
-  (testing "a click on a lane's clip names its lane, beside the clip's own selection"
+  (is (= {:set-cursor {:beat 1.0 :snap? true :track-id :t1}
+          :lane-click {:track-id :t1 :take-id :k1 :beat 1.0}}
+         (gesture/finish (lane-drag [50 k1-y]))))
+  (testing "a click on a lane's clip title names its lane, beside the clip's own selection"
     (is (= {:clip-lane-click {:track-id :t1 :take-id :k1}} (gesture/finish (lane-drag [350 k1-y])))))
   (testing "an Alt-click on a track row is nothing"
     (is (nil? (gesture/finish (lane-drag [50 t2-y :alt? true]))))))
@@ -197,8 +201,8 @@
   (testing "a folder row's background is a marquee, with or without Alt"
     (is (= :marquee (:kind (lane-drag [600 folder-y]))))
     (is (= :marquee (:kind (lane-drag [600 folder-y :alt? true])))))
-  (testing "a track row's background without Alt is a marquee"
-    (is (= :marquee (:kind (lane-drag [600 t2-y])))))
+  (testing "a track row's background without Alt selects time"
+    (is (= :clip-time-select (:kind (lane-drag [600 t2-y])))))
   (testing "a clip dropped on a folder row keeps its track"
     (is (nil? (:to-track (:op (gesture/finish (lane-drag [150 row1-y] [150 folder-y]))))))))
 
@@ -225,11 +229,11 @@
     {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 600 :rows rows :selection selection
      :snap {:enabled? true :value 1.0}}))
 
-(def ^:private env-top 73.0)
+(def ^:private env-top 81.0)
 
 (defn- env-y [v] (+ env-top 3.0 (* 90.0 (- 1.0 (double v)))))
 
-(def ^:private curve-top (+ 36.0 37.0 97.0))
+(def ^:private curve-top (+ 36.0 45.0 97.0))
 
 (defn- curve-y [v] (+ curve-top 3.0 (* 90.0 (- 1.0 (double v)))))
 
@@ -390,7 +394,7 @@
       "a click on a curve row with nothing of it selected clears the clip selection, as a lane does today"))
 
 (deftest no-move-onto-a-curve-or-envelope-row-test
-  (let [from [40 (+ curve-top 97.0 18.0)]]
+  (let [from [40 (+ curve-top 97.0 9.0)]]
     (is (= :t1 (:to-track (:op (gesture/finish (env-drag #{} from [40 54]))))) "onto a track: lands")
     (is (nil? (:to-track (:op (gesture/finish (env-drag #{} from [40 (curve-y 0.5)]))))) "onto a curve track: no")
     (is (nil? (:to-track (:op (gesture/finish (env-drag #{} from [40 (env-y 0.5)]))))) "onto an envelope row: no")))

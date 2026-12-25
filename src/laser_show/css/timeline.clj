@@ -6,7 +6,7 @@
 
 (def ^:private toolbar-control-height 26)
 
-(def ^:private toolbar-gap 6)
+(def ^:private toolbar-gap 4)
 
 (def ^:private toolbar-title-max-width 240)
 
@@ -220,8 +220,30 @@
 
        ".tl-browser"
        {:-fx-background-color bg-panel
-        :-fx-min-width 280 :-fx-pref-width 280 :-fx-max-width 280
-        :-fx-border-color ["transparent" "transparent" "transparent" border-panel]}
+        :-fx-border-color ["transparent" border-panel "transparent" "transparent"]}
+       ".tl-browser-resize"
+       {:-fx-min-width 4 :-fx-pref-width 4 :-fx-max-width 4
+        :-fx-background-color "transparent"
+        ":hover" {:-fx-background-color blue}}
+       ".tl-browser-cats"
+       {:-fx-min-width 74 :-fx-pref-width 74
+        :-fx-padding 4
+        :-fx-spacing 2
+        :-fx-border-color ["transparent" border-panel "transparent" "transparent"]}
+       ".tl-browser-cat"
+       {:-fx-alignment "center-left"
+        :-fx-font-size 11
+        :-fx-padding [3 6 3 6]}
+       ".tl-browser-cat-active"
+       {:-fx-background-color on-bg
+        :-fx-text-fill text-primary}
+       ".tl-browser-item"
+       {:-fx-alignment "center-left"
+        :-fx-font-size 11
+        :-fx-padding [3 6 3 6]}
+       ".tl-browser-item-selected"
+       {:-fx-background-color on-bg
+        :-fx-text-fill text-primary}
        ".tl-browser-bank-idle"
        {:-fx-opacity 0.55}
        ".tl-inspector-name"
