@@ -415,6 +415,7 @@
                 (when (and (:automation-mode? props) (seq (get-in r [:track :effects])))
                   (let [folded? (contains? (:folded-lanes props) track-id)]
                     {:fx/type :h-box
+                     :alignment :center-left
                      :spacing 2
                      :children
                      (filterv some?
@@ -423,6 +424,7 @@
                                   :id (str "timeline-track-add-lane-" idx)
                                   :text "+"
                                   :style-class ["menu-button" "tl-mute"]
+                                  :min-width :use-pref-size
                                   :focus-traversable false
                                   :tooltip {:fx/type :tooltip :text "Add automation lane"}
                                   :items (:items menu)})
