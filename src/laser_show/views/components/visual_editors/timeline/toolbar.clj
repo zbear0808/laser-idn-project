@@ -437,7 +437,7 @@
                         :on-action zoom-fit}]}
               :separator
               {:unit :panels
-               :children [(toggle {:id "timeline-add-content" :icon :layer-group :tooltip "Browser (presets and effects)"
+               :children [(toggle {:id "timeline-add-content" :icon :layer-group :tooltip "Browser (⌘⌥B)"
                                    :selected drawer-open?
                                    :on-action {:event/type :timeline/toggle-add-panel}})
                           (toggle {:id "timeline-inspector-toggle" :icon :sliders

@@ -59,3 +59,16 @@
            (chip {:source :ltc :state :running :text "01:02:03:10"})))
     (is (= "Art-Net timecode dropped out: carrying on at the last speed"
            (:tooltip (chip {:source :artnet :state :freewheel :text "00:00:01:00"}))))))
+
+(deftest browser-search-test
+  (let [items [{:kind :preset :browser-category :presets :name "Circle" :category-label "geometric"}
+               {:kind :preset :browser-category :presets :name "Square" :category-label "geometric"}
+               {:kind :preset :browser-category :text :name "Text Banner" :category-label "text"}
+               {:kind :effect :browser-category :effects :name "Scale" :category-label "shape"}
+               {:kind :grid :browser-category :grid :name "Intro Drop" :category-label "grid"}]]
+    (is (= ["Circle" "Square" "Text Banner"] (mapv :name (timeline-subs/browser-search-items items :presets ""))))
+    (is (= ["Circle"] (mapv :name (timeline-subs/browser-search-items items :all "circ geo"))))
+    (is (= ["Scale"] (mapv :name (timeline-subs/browser-search-items items :effects "sca"))))
+    (is (= ["Text Banner"] (mapv :name (timeline-subs/browser-search-items items :text ""))))
+    (is (= ["Intro Drop"] (mapv :name (timeline-subs/browser-search-items items :grid "drop"))))
+    (is (= [] (timeline-subs/browser-search-items items :effects "circle")))))

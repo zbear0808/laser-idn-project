@@ -475,6 +475,12 @@
         (and alt? shift? (not shortcut?) (= key-code KeyCode/F))
         (do (viewport/toggle-follow! viewport) {:consumed? true})
 
+        (and shortcut? alt? (= key-code KeyCode/B))
+        {:dispatch {:event/type :timeline/toggle-add-panel} :consumed? true}
+
+        (and shortcut? (not shift?) (not alt?) (= key-code KeyCode/F))
+        {:dispatch {:event/type :timeline/open-browser-search} :consumed? true}
+
         (and shortcut? shift? (= key-code KeyCode/SPACE))
         (if-let [beat (show-time/cue-beats @show-time/!runtime (shows/play-key (:show-id value)))]
           {:dispatch {:event/type :timeline/set-cursor-beat :show-id (:show-id value) :beat beat}
@@ -492,7 +498,8 @@
   [{:keys [fx/context state swap-state show-id cue timeline-ui timeline-prefs title]}]
   (let [{:keys [selection cursor-beat]} timeline-ui
         snap (:snap timeline-prefs)
-        {drawer-open? :open? preset-tab :preset-tab effect-tab :effect-tab} (:add-panel timeline-prefs)
+        {drawer-open? :open? browser-cat :category browser-search :search
+         browser-width :width browser-selected :selected} (:add-panel timeline-prefs)
         inspector-open? (:inspector-open? timeline-prefs)
         tracks (:tracks cue [])
         explain (fx/sub-ctx context routing-subs/target-explain (shows/play-key show-id))
@@ -640,12 +647,17 @@
                                          (viewport/scroll-view! viewport assoc :scroll-beat (double v))))}]}}
      }
       drawer-open?
-      (assoc :right {:fx/type browser/browser
-                     :show-id show-id :preset-tab preset-tab :effect-tab effect-tab
-                     :cursor-label (toolbar/bar-beat-sub cursor-beat)
-                     :insert-track-id insert-track-id
-                     :insert-track-name (:name (model/find-track tracks insert-track-id))
-                     :target target})
+      (assoc :left {:fx/type browser/browser
+                    :show-id show-id
+                    :category browser-cat
+                    :search browser-search
+                    :width (or (:browser-w state) browser-width)
+                    :selected browser-selected
+                    :swap-state swap-state
+                    :cursor-label (toolbar/bar-beat-sub cursor-beat)
+                    :insert-track-id insert-track-id
+                    :insert-track-name (:name (model/find-track tracks insert-track-id))
+                    :target target})
       inspector-open?
       (assoc :bottom {:fx/type detail-panel
                       :show-id show-id :target target

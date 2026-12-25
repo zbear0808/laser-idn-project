@@ -817,6 +817,27 @@
   [{:keys [state]}]
   {:state (prefs-assoc state [:add-panel :open?] (not (prefs-get state [:add-panel :open?])))})
 
+(defn- handle-set-browser-width
+  [{:keys [width state]}]
+  (let [w (Math/clamp (double (or (cue-timing/finite width) 280.0)) 200.0 520.0)]
+    {:state (prefs-assoc state [:add-panel :width] w)}))
+
+(defn- handle-set-browser-category
+  [{:keys [category state]}]
+  {:state (prefs-assoc state [:add-panel :category] (or category :all))})
+
+(defn- handle-set-browser-search
+  [{:keys [query state]}]
+  {:state (prefs-assoc state [:add-panel :search] (str (or query "")))})
+
+(defn- handle-browser-select
+  [{:keys [item state]}]
+  {:state (prefs-assoc state [:add-panel :selected] item)})
+
+(defn- handle-open-browser-search
+  [{:keys [state]}]
+  {:state (prefs-assoc state [:add-panel :open?] true)})
+
 (defn- handle-set-add-panel-tab
   [{:keys [panel tab-id state]}]
   {:state (prefs-assoc state [:add-panel (if (= panel :effect) :effect-tab :preset-tab)] tab-id)})
@@ -1215,6 +1236,11 @@
       :timeline/set-detail-height (handle-set-detail-height event)
       :timeline/set-ruler-mode (handle-set-ruler-mode event)
       :timeline/toggle-add-panel (handle-toggle-add-panel event)
+      :timeline/open-browser-search (handle-open-browser-search event)
+      :timeline/set-browser-width (handle-set-browser-width event)
+      :timeline/set-browser-category (handle-set-browser-category event)
+      :timeline/set-browser-search (handle-set-browser-search event)
+      :timeline/browser-select (handle-browser-select event)
       :timeline/set-add-panel-tab (handle-set-add-panel-tab event)
       :timeline/set-quantize (handle-set-quantize event)
       :timeline/open-quantize-settings (handle-open-quantize-settings event)
