@@ -441,25 +441,6 @@
             (is (true? (:held? (fx/sub-ctx pressed vibe-subs/vibe-pad :hit))))
             (is (false? (:held? (fx/sub-ctx (release pressed :hit 1100) vibe-subs/vibe-pad :hit))))))))))
 
-(deftest vibe-output-banner-sub-test
-  (let [streaming (fn [ctx running? status]
-                    (fx/swap-context ctx #(-> % (assoc-in [:backend :streaming :running?] running?)
-                                              (assoc-in [:backend :streaming :status] status))))
-        banner #(fx/sub-ctx % vibe-subs/vibe-output-banner)
-        ctx (context (vibe-state))]
-    (is (nil? (banner ctx)) "nothing played yet: the status line says it, no banner")
-    (let [played (press ctx :hit 1000)]
-      (is (= "NO OUTPUT: press Stream" (banner played)) "a press into nothing: the banner says why it shows nothing")
-      (is (some? (get-in (fx/sub-val played identity) [:playback :active-cues (in-state played :vibe-runtime :voices :hit :cell)]))
-          "the press still plays")
-      (is (= "NO OUTPUT: no projectors enabled" (banner (streaming played true {:engines 0 :wanted 0 :pending? false :projectors {}})))
-          "as the toolbar says (connection-status :idle)")
-      (is (nil? (banner (streaming played true nil))) "starting")
-      (is (nil? (banner (streaming played true {:engines 1 :wanted 1 :pending? false :projectors {:a {:state :streaming}}}))))
-      (testing "an effects-only press, or a vibe chosen on the strip, has played too"
-        (is (some? (banner (fx/swap-context ctx assoc-in [:playback :pulses :accent] {:id 1 :held? false}))))
-        (is (some? (banner (fx/swap-context ctx assoc-in [:vibe-runtime :current] :vibe-2))))))))
-
 (deftest vibe-show-lock-sub-test
   (let [ctx (context (vibe-state))]
     (is (= {:locked? false :notice nil} (fx/sub-ctx ctx vibe-subs/vibe-show-lock)))

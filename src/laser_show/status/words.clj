@@ -1,7 +1,7 @@
 (ns laser-show.status.words
   "Sentences for what went wrong, from plain data: a laser's error on its card
-   (laser-error) and a scan's result (scan-summary, empty-rig). Each keeps the raw text
-   for the tooltip. Pure."
+   and in the status band (laser-error) and a scan's result (scan-summary, empty-rig).
+   Each keeps the raw text for the tooltip (full-text). Pure."
   (:require [clojure.string :as str]
             [laser-show.idn.host :as idn-host])
   (:import [java.time Instant ZoneId]
@@ -81,6 +81,14 @@
                              :text (if (str/starts-with? raw (str card-name ":")) raw (named card-name raw))
                              :fix nil}))]
       (assoc words :raw (if (= :safety kind) (str detail) raw)))))
+
+(defn full-text
+  "The whole of {:text :fix :raw}, for a tooltip: the sentence, what to do, and
+   the raw text unless the sentence has it."
+  [{:keys [text fix raw]}]
+  (str text "."
+       (when fix (str " " fix))
+       (when-not (str/includes? (str/lower-case text) (str/lower-case (str raw))) (str " (" raw ")"))))
 
 (def ^:private clock-format
   (DateTimeFormatter/ofPattern "HH:mm" Locale/ENGLISH))
