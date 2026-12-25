@@ -27,11 +27,6 @@
    Intensity at full, as the fader rests; Morph at its bottom."
   {:slider-1 1.0 :slider-2 0.0})
 
-(defn fader-curve?
-  "Is item a fader curve (:automation item with a :slot in fader-slots)?"
-  [item]
-  (and (= :automation (:type item)) (contains? fader-slots (:slot item))))
-
 (defn- normal-point
   [p]
   (when (and (sequential? p) (<= 2 (count p) 3) (curves/finite-point? p))
