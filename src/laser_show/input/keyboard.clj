@@ -36,10 +36,7 @@
 
 (defn decide
   "Should this window consume the event, emit a router edge, or cancel learn?
-   :held? means the window emitted the matching press, including a learn press.
-   Only a new press checks the focus, current binding and enable switch.
-   When :recording? is true, :editor-claimed? yields to a bound trigger so
-   learned keys fire during recording."
+   When :recording? is true, :editor-claimed? yields to a bound trigger."
   [{:keys [key-id phase held? enabled? text-target? claimed? modifiers
            reserved? learning bound? recording? editor-claimed?]}]
   (let [effective-claimed? (if (and recording? editor-claimed?) false claimed?)]

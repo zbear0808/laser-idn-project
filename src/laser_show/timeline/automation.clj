@@ -516,10 +516,8 @@
                             pts)))))))
 
 (defn edit-points
-  "pts after an op's :edit (:add, :move, :remove, :draw, :replace,
-   :move-span, :curve, :insert-shape, :scale-span, :clear) inside window
-   [lo hi] own beats, beats and values clamped; pts itself for an edit that
-   can't apply or changes nothing."
+  "pts after an op's :edit inside window [lo hi] own beats (clamped);
+   pts itself for an edit that can't apply or changes nothing."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))

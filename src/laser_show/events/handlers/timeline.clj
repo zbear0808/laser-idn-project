@@ -742,8 +742,15 @@
 
 (defn- handle-comp-range
   [{:keys [show-id state]}]
-  (let [{:keys [track-id take-id start end]} (view-get state show-id :range)]
-    (if (and take-id (take-of (shows/show-at state show-id) track-id take-id))
+  (let [cue (shows/show-at state show-id)
+        ts (view-get state show-id :time-selection)
+        ts-lane (when (and ts (= 1 (count (:lanes ts))) (< (double (:from ts)) (double (:to ts))))
+                  (first (:lanes ts)))
+        {:keys [track-id take-id start end]} (or (when (:take ts-lane)
+                                                  {:track-id (:track ts-lane) :take-id (:take ts-lane)
+                                                   :start (:from ts) :end (:to ts)})
+                                                (view-get state show-id :range))]
+    (if (and take-id (take-of cue track-id take-id))
       (comp-effects state show-id track-id take-id start end)
       {:state state})))
 

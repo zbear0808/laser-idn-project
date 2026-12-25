@@ -1,6 +1,6 @@
 # Timeline editor works like Ableton Live's Arrangement (AT)
 
-**Status:** Approved (2026-12-25, all ★: Q-C1 a, Q-C2 a, Q-K1 a, Q-K2 a, Q-A1 a, Q-A2 a, Q-A3 a, Q-A4 a, Q-S1 a)   **Last verified against:** b2295552a
+**Status:** Built on `ableton-timeline/build` (P1–P7 committed; focused unit, policy, reflection, golden, and timeline UI suites green; full repo suites and CI gate not yet run)   **Last verified against:** b2295552a
 **Depends on:** 2026-12-22-improvement-review (landed b311b7832)
 **Supersedes:** 2026-12-04-param-automation (P1–P4 on master; P5–P8 absorbed into P4–P7)
 **Related findings:** UX review 03 TS-8 (no solo), TS-9 (editing basics), TS-10 (looping)

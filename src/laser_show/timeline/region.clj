@@ -244,7 +244,7 @@
             idx-of (into {} (map-indexed (fn [i id] [id i]) order))
             lanes (sort-by (fn [{:keys [track take]}] [(get idx-of track Long/MAX_VALUE) (str take)])
                            (distinct (map region-lane-key rs)))
-            base-row (or (get idx-of (:track (first lanes))) 0)
+            base-row (get idx-of (:track (first lanes)) 0)
             by-lane (group-by region-lane-key rs)
             rows (into []
                        (keep (fn [{:keys [track take] :as lk}]

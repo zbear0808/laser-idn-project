@@ -141,7 +141,7 @@
     (setup-takes! true)
     (ui/focus! robot "#timeline-canvas")
     (ui/drag-by! robot "#timeline-canvas" (x-of 0.5) (lane-y 0) 100 0 {:steps 5})
-    (ui/wait-for! #(= {:track-id (:track @!ctx) :take-id (k 0) :start 0.5 :end 2.5} (ui-state :range)))
+    (ui/wait-for! #(= {:from 0.5 :to 2.5 :lanes [{:track (:track @!ctx) :take (k 0)}]} (ui-state :time-selection)))
     (ui/focus! robot "#timeline-canvas")
     (ui/press! robot KeyCode/ENTER)
     (ui/wait-for! #(contains? (main-sources) (item-id 0)))
@@ -217,10 +217,10 @@
   (let [robot (ui/robot)]
     (setup-takes! true)
     (let [dy (- (lane-y 1) (lane-y 0))]
-      (ui/drag-by! robot "#timeline-canvas" (x-of 1.5) (lane-y 0) 0 dy {:steps 5})
+      (ui/drag-by! robot "#timeline-canvas" (x-of 1.5) (- (lane-y 0) 10) 0 dy {:steps 5})
       (ui/wait-for! #(= (k 1) (:take-id (some (fn [i] (when (= (item-id 0) (:id i)) i)) (items)))))
       (is (= 1.0 (:timeline/start (some #(when (= (item-id 0) (:id %)) %) (items)))) "in place")
-      (ui/drag-by! robot "#timeline-canvas" (x-of 1.5) (lane-y 1) 0 (- (track-y) (lane-y 1)) {:steps 5})
+      (ui/drag-by! robot "#timeline-canvas" (x-of 1.5) (- (lane-y 1) 10) 0 (- (track-y) (lane-y 1)) {:steps 5})
       (ui/wait-for! #(nil? (:take-id (some (fn [i] (when (= (item-id 0) (:id i)) i)) (items)))))
       (is (= (:track @!ctx) (:track-id (some #(when (= (item-id 0) (:id %)) %) (items)))) "back to the main lane"))))
 

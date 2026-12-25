@@ -279,10 +279,8 @@
     (boolean (and ts (< (double (:from ts)) (double (:to ts))) (seq (:lanes ts))))))
 
 (defn on-key
-  "A key on the focused canvas: the event it sends and whether the canvas takes it
-   (Space plays, Escape cancels, clears, or E-STOPs, arrows nudge by grid, Shift+arrows
-   extend time selection, Delete, Enter comps, B draw mode, 0 deactivates; ⌘ with
-   X, C, V, D, U, E, Up, Down, A)."
+  "A key on the focused canvas: its dispatched event and whether consumed
+   (transport, Escape, edit, grid, loop, track, and automation shortcuts)."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows] sel-range :range} value
         shortcut? (:shortcut? modifiers)
@@ -405,8 +403,10 @@
          :consumed? true})
 
       (= key-code KeyCode/ENTER)
-      (cond-> {:consumed? true}
-        (:take-id sel-range) (assoc :dispatch {:event/type :timeline/comp-range :show-id show-id}))
+      (let [ts (:time-selection value)
+            ts-take? (and ts (= 1 (count (:lanes ts))) (some? (:take (first (:lanes ts)))))]
+        (cond-> {:consumed? true}
+          (or (:take-id sel-range) ts-take?) (assoc :dispatch {:event/type :timeline/comp-range :show-id show-id})))
 
       (and shortcut? (= key-code KeyCode/A))
       {:dispatch {:event/type :timeline/select-items :show-id show-id
