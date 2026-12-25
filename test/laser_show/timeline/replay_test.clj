@@ -27,7 +27,7 @@
 
 (defn- index-of
   ([cue] (index-of cue {}))
-  ([cue opts] (replay/index cue (model/playing-items cue opts))))
+  ([cue opts] (replay/index cue (model/playing-items cue opts) nil)))
 
 (defn- close? [a b]
   (cond
@@ -470,7 +470,7 @@
     :items items}))
 
 (defn- params-at [cue beat]
-  (replay/param-values-at (replay/param-index cue (model/playing-items cue {})) beat))
+  (replay/param-values-at (replay/param-index cue) beat))
 
 (deftest param-index-holds-outside-points-test
   (let [cue (param-show {:hue [[0.0 0.0] [32.0 1.0] [40.0 0.5]]})]
@@ -480,7 +480,7 @@
       (is (close? {:e7 {:hue 0.5}} (params-at (param-show {:hue [[40.0 0.5]]}) 2))))
     (testing "its track muted: nothing plays"
       (let [muted (param-show {:hue [[0.0 0.0] [32.0 1.0]]} :muted? true)]
-        (is (nil? (replay/param-index muted (model/playing-items muted {}))))
+        (is (nil? (replay/param-index muted)))
         (is (= {} (params-at muted 8)))))))
 
 (deftest param-index-keeps-track-and-folder-effects-only-test
@@ -489,16 +489,16 @@
         cue (param-show {:hue [[0.0 0.5]]}
                         :f-auto {:x-scale [[0.0 0.7]] :uniform? [[0.0 1.0]]}
                         :items [clip])]
-    (is (= #{[:e8 :x-scale] [:e7 :hue] [:e8 :uniform?]} (set (keys (replay/param-index cue (model/playing-items cue {})))))
+    (is (= #{[:e8 :x-scale] [:e7 :hue] [:e8 :uniform?]} (set (keys (replay/param-index cue))))
         "a folder's effect (including boolean flag), in an effect group and off, and a track's; not a clip's")
     (is (close? {:e8 {:x-scale 0.7 :uniform? 1.0} :e7 {:hue 0.5}} (params-at cue 4)))))
 
 (deftest index-stays-nil-for-a-param-only-show-test
   (let [cue (param-show {:hue [[0.0 0.0] [32.0 1.0]]})
         playing (model/playing-items cue {})]
-    (is (nil? (replay/index cue playing)) "the replay index stays nil")
-    (is (some? (replay/param-index cue playing)))
-    (is (nil? (replay/param-index (param-show nil) [])) "nothing to drive: nil")))
+    (is (nil? (replay/index cue playing nil)) "the replay index stays nil")
+    (is (some? (replay/param-index cue)))
+    (is (nil? (replay/param-index (param-show nil))) "nothing to drive: nil")))
 
 (deftest drawn-master-fader-curve-plays-as-recorded-test
   (let [cue (-> (model/normalize-timeline-cue
@@ -508,7 +508,7 @@
                            :timeline/start 0.0 :timeline/duration 16.0}]})
                 (model/apply-op {:op :set-master-envelope :slot :slider-1 :edit :add :point [0.0 1.0]})
                 (model/apply-op {:op :set-master-envelope :slot :slider-1 :edit :add :point [8.0 0.0]}))
-        idx (replay/index cue (model/playing-items cue {}))]
+        idx (replay/index cue (model/playing-items cue {}) nil)]
     (is (some? idx) "the replay index is built")
     (is (= #{:slider-1} (:slots idx)))
     (is (= {:slider-1 1.0} (replay/automation-at idx 0.0)))
