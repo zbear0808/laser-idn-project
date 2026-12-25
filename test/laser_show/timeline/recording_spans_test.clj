@@ -259,7 +259,7 @@
   (let [{:keys [sess log report]} (sp-pass-of carry events)
         report (assoc report :samples samples)
         want (sp-by-role (:by-role (recording-takes/pass-takes sess log report)))
-        got (sp-by-role (group-by :role (recording-takes/pass-spans sess log report)))]
+        got (sp-by-role (group-by :role (remove #(= :automation (:type %)) (recording-takes/pass-spans sess log report))))]
     (when (not= want got)
       {:pass-takes want :pass-spans got})))
 

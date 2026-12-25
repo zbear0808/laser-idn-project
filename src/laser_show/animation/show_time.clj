@@ -426,15 +426,17 @@
                         opts (assoc (shows/play-opts state k) :pass q)
                         pk (model/playing-key cue opts)
                         was (get old k)
-                        pass-n (when (and q (or (:fx? q) (:bed? q))) (:current rec))]
-                    (assoc acc k (if (and was (identical? cue (:cue was)) (= pk (:playing was)))
+                        pass-n (when (and q (or (:fx? q) (:bed? q))) (:current rec))
+                        qslots (:slots q)]
+                    (assoc acc k (if (and was (identical? cue (:cue was)) (= pk (:playing was))
+                                          (= qslots (:quiet-slots was)))
                                    (if (and (= owner (:owner was)) (= pass-n (:pass-n was)))
                                      was
                                      (assoc was :owner owner :pass-n pass-n))
                                    (let [playing (when cue (model/playing-items cue opts))]
-                                     {:cue cue :playing pk :owner owner :pass-n pass-n
+                                     {:cue cue :playing pk :owner owner :pass-n pass-n :quiet-slots qslots
                                       :cfg (when cue (delay (playback/timeline-cfg cue)))
-                                      :index (when cue (replay/index cue playing))
+                                      :index (when cue (replay/index cue playing q))
                                       :params (when cue (replay/param-index cue playing))})))))
                 {}
                 (show-owners runtime))

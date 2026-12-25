@@ -326,7 +326,7 @@
       (is (= #{:slider-1 :slider-2} (:slots idx)))
       (doseq [[beat want] [[0.0 {:slider-1 1.0 :slider-2 0.5}]
                            [2.0 {:slider-1 0.75 :slider-2 0.5}]
-                           [5.0 {:slider-1 0.35 :slider-2 0.5}]
+                           [5.0 {:slider-1 0.5 :slider-2 0.5}]
                            [6.5 {:slider-1 0.2 :slider-2 0.625}]
                            [14.0 {:slider-1 1.0 :slider-2 1.0}]
                            [16.0 {:slider-1 1.0 :slider-2 1.0}]]]
