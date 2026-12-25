@@ -534,14 +534,22 @@
                       m (:takes t))))
           m tracks))
 
+(defn- master-end
+  ^double [^double m cue]
+  (reduce (fn [^double m pts]
+            (if-let [e (cue-timing/finite (nth (peek pts) 0 nil))] (max m (double e)) m))
+          m (vals (get-in cue [:master :automation]))))
+
 (defn content-end
-  "End of the last clip, main lane or take lane, or of any take's span, in
-   beats (0 for an empty cue): a show's length counts its takes."
+  "End of the last clip, main lane or take lane, of any take's span, or of
+   the Master automation, in beats (0 for an empty cue)."
   [cue]
-  (spans-end (reduce max 0.0 (keep clip-end (:items cue))) (:tracks cue)))
+  (-> (double (reduce max 0.0 (keep clip-end (:items cue))))
+      (spans-end (:tracks cue))
+      (master-end cue)))
 
 (defn effective-length
-  "Where the timeline ends: :timeline/length when set, else the last clip end."
+  "Where the timeline ends: :timeline/length when set, else content-end."
   [cue]
   (or (:timeline/length cue) (content-end cue)))
 

@@ -415,29 +415,63 @@
           (is (= 3 (count (filter #(and (= :fx (:type %)) (= t-vibe (:track-id %)) (:take/source %)) (:items cue))))
               "the main lane's copies"))))))
 
-(deftest pass-takes-make-master-curves-test
-  (testing "a pass's fader samples become Master envelope curves, one per fader that moved"
-    (let [sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace :routes {:fader-1 #{t-vibe} :fader-2 #{t-vibe}}
-                :open {} :open-press {} :dark? false :next-pass 1}
-          report {:event/type :recording/pass-ended :session rec-1 :show-id s1 :pass 1 :span [8.0 16.0] :ended :wrap
-                  :stamps {} :offsets {} :beat-offset 0.0
-                  :samples {:slider-1 [[8.0 1.0] [9.0 0.5] [16.0 0.5]] :slider-2 [[8.0 0.3] [16.0 0.3]]}}
-          {:keys [by-role master-curves]} (recording-takes/pass-takes sess [] report)
-          [a] master-curves]
-      (is (nil? (:fader-1 by-role)) "faders go to Master, not a track lane")
-      (is (nil? (:fader-2 by-role)) "fader 2 never moved: no curve")
-      (is (= 1 (count master-curves)))
-      (is (= {:type :automation :slot :slider-1 :timeline/start 8.0 :timeline/duration 8.0 :recorded {:session rec-1 :pass 1}
-              :points [[0.0 1.0] [1.0 0.5] [8.0 0.5]]}
-             (select-keys a [:type :slot :timeline/start :timeline/duration :recorded :points])))
-      (let [w (-> (a-world)
+(defn- fader-pass
+  [show-edit samples span]
+  (let [sess {:id rec-1 :show-id s1 :key [:show s1] :mode :replace :routes {:fader-1 #{t-vibe} :fader-2 #{t-vibe}}
+              :open {} :open-press {} :dark? false :next-pass 1}
+        report {:event/type :recording/pass-ended :session rec-1 :show-id s1 :pass 1 :span span :ended :wrap
+                :stamps {} :offsets {} :beat-offset 0.0 :samples samples}
+        world (-> (a-world)
                   (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:fader-1 :fader-2})
+                  (update-in [:chains :shows s1] show-edit)
                   (assoc-in [:recording :session] sess)
                   (assoc-in [:recording :log] []))
-            cue (get-in (:state (recording-takes/write-pass w report)) [:chains :shows s1])]
-        (is (= [[8.0 1.0] [9.0 0.5] [16.0 0.5]] (get-in cue [:master :automation :slider-1]))
-            "written onto Master automation in show beats")
-        (is (nil? (get-in cue [:master :automation :slider-2])))))))
+        {:keys [state] :as written} (recording-takes/write-pass world report)
+        show (get-in state [:chains :shows s1])]
+    (assoc written :show show :intensity (get-in show [:master :automation :slider-1])
+           :morph (get-in show [:master :automation :slider-2]))))
+
+(defn- with-master [slot points]
+  #(assoc-in % [:master :automation slot] points))
+
+(deftest a-pass-writes-its-faders-to-the-master-test
+  (testing "a fader that moved writes its samples in show beats; a still one over an empty slot writes nothing"
+    (let [{:keys [intensity morph label]} (fader-pass identity {:slider-1 [[8.0 1.0] [9.0 0.5] [16.0 0.5]]
+                                                               :slider-2 [[8.0 0.3] [16.0 0.3]]}
+                                                      [8.0 16.0])]
+      (is (= [[8.0 1.0] [9.0 0.5] [16.0 0.5]] intensity))
+      (is (nil? morph))
+      (is (= "Record Automation" label))))
+  (testing "a still fader writes the value it held where its slot has points in the span"
+    (let [still {:slider-1 [[8.0 0.3] [16.0 0.3]]}]
+      (is (= [[0.0 1.0] [8.0 1.0] [8.0 0.3] [16.0 0.3] [16.0 0.0] [20.0 0.0]]
+             (:intensity (fader-pass (with-master :slider-1 [[0.0 1.0] [8.0 1.0] [12.0 0.0] [20.0 0.0]]) still [8.0 16.0]))))
+      (is (= [[0.0 1.0] [20.0 0.0]] (:intensity (fader-pass (with-master :slider-1 [[0.0 1.0] [20.0 0.0]]) still [8.0 16.0])))
+          "no point in the span: nothing written"))))
+
+(deftest a-retakes-last-value-holds-test
+  (let [again {:slider-1 [[16.0 0.4] [24.0 1.0] [32.0 1.0]]}
+        intensity #(:intensity (fader-pass (with-master :slider-1 %) again [16.0 32.0]))]
+    (is (= [[16.0 1.0] [16.0 0.4] [24.0 1.0] [32.0 1.0]] (intensity [[16.0 1.0] [32.0 0.0]]))
+        "no old point after the span: the new end holds, not the first take's 0.0")
+    (is (= [[0.0 0.2] [16.0 0.2] [16.0 0.4] [24.0 1.0] [32.0 1.0]] (intensity [[0.0 0.2]])))
+    (is (= [[16.0 1.0] [16.0 0.4] [24.0 1.0] [32.0 1.0] [32.0 0.5] [48.0 0.0]] (intensity [[16.0 1.0] [48.0 0.0]]))
+        "an old point after it: the old curve plays on from the span's end")))
+
+(deftest a-fader-pass-extends-the-show-test
+  (let [moved {:slider-1 [[16.0 1.0] [32.0 0.5]]}
+        still {:slider-1 [[16.0 1.0] [32.0 1.0]]}
+        length #(model/effective-length (:show (fader-pass % %2 [16.0 32.0])))]
+    (is (= 32.0 (length #(assoc % :timeline/length 8.0) moved)) "past a set length")
+    (is (= 32.0 (length #(-> % (dissoc :timeline/length) (assoc :items [])) moved)) "with nothing else in the show")
+    (is (= 8.0 (length #(assoc % :timeline/length 8.0) still)) "nothing written: as it was")
+    (is (= 40.0 (length #(assoc % :timeline/length 40.0) moved)))))
+
+(deftest a-fader-recorded-without-its-track-is-not-reported-lost-test
+  (let [without-track (fn [show] (update-in show [:tracks 1 :items] (fn [ts] (vec (remove #(= t-vibe (:id %)) ts)))))
+        {:keys [notice intensity]} (fader-pass without-track {:slider-1 [[8.0 1.0] [16.0 0.5]]} [8.0 16.0])]
+    (is (= [[8.0 1.0] [16.0 0.5]] intensity))
+    (is (nil? notice))))
 
 (deftest record-quantization-keeps-groups-test
   (let [{:keys [world report]} (section-7-2)

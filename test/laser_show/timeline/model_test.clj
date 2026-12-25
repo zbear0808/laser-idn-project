@@ -954,6 +954,8 @@
                                            (assoc :timeline/length 4.0))))
         "a set length wins")
     (is (= 0.0 (model/content-end {:editor-type :timeline :items [] :tracks []})))
+    (is (= 12.0 (model/effective-length (assoc cue :master {:automation {:slider-1 [[0.0 1.0] [12.0 0.0]] :slider-2 [[3.0 0.5]]}})))
+        "the last Master point")
     (doseq [bad [##NaN ##Inf "8"]]
       (is (= 2.0 (model/content-end (assoc-in cue [:tracks 1 :takes] [{:id :k :spans [[0.0 bad]]}])))
           (str "a span end of " (pr-str bad) " from a file that skipped normalize ends nothing")))))
