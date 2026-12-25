@@ -143,3 +143,68 @@
     (is (= [[0.0 2.0] [2.0 4.0] [4.0 8.0]] (spans deleted t1)))
     (is (= 8.0 (:timeline/length deleted)))
     (is (= [[0.0 8.0]] (spans consolidated t1)))))
+
+(deftest duplicate-with-empty-top-lane-keeps-row-test
+  (let [t3 (java.util.UUID/fromString "00000000-0000-0000-0000-000000000003")
+        cue {:editor-type :timeline
+             :tracks [{:id t1 :type :track :name "T1"}
+                      {:id t2 :type :track :name "T2"}
+                      {:id t3 :type :track :name "T3"}]
+             :items [(make-clip c1 t2 0.0 4.0)]}
+        res (region/duplicate-result cue [{:track t1 :from 0.0 :to 4.0}
+                                          {:track t2 :from 0.0 :to 4.0}])]
+    (is (= [[0.0 4.0] [4.0 8.0]] (spans (:cue res) t2)) "copy stays on T2, not shifted down to T3")
+    (is (= [] (spans (:cue res) t3)))))
+
+(deftest multi-track-move-carries-each-tracks-automation-test
+  (let [e1 (java.util.UUID/fromString "00000000-0000-0000-0000-0000000000e1")
+        e2 (java.util.UUID/fromString "00000000-0000-0000-0000-0000000000e2")
+        cue {:editor-type :timeline
+             :tracks [{:id t1 :type :track :name "T1"
+                       :effects [{:id e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                                  :automation {:x-scale [[0.0 0.0] [2.5 0.6] [8.0 1.0]]}}]}
+                      {:id t2 :type :track :name "T2"
+                       :effects [{:id e2 :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                                  :automation {:x-scale [[0.0 0.0] [3.0 0.8] [8.0 1.0]]}}]}]
+             :items [(make-clip c1 t1 2.0 2.0) (make-clip c2 t2 2.0 2.0)]}
+        moved (region/move cue [{:track t1 :from 2.0 :to 4.0}
+                                {:track t2 :from 2.0 :to 4.0}] 6.0 nil nil)
+        pts1 (get-in moved [:tracks 0 :effects 0 :automation :x-scale])
+        pts2 (get-in moved [:tracks 1 :effects 0 :automation :x-scale])]
+    (is (some #(= [8.5 0.6] %) pts1))
+    (is (some #(= [9.0 0.8] %) pts2))))
+
+(deftest insert-silence-delete-time-folder-automation-and-loop-test
+  (let [f1 (java.util.UUID/fromString "00000000-0000-0000-0000-0000000000f1")
+        fe (java.util.UUID/fromString "00000000-0000-0000-0000-0000000000fe")
+        cue {:editor-type :timeline
+             :loop {:enabled? true :start 4.0 :duration 4.0}
+             :timeline/length 12.0
+             :tracks [{:id f1 :type :group :name "Folder"
+                       :effects [{:id fe :effect-id :set-hue :enabled? true :params {:hue 0.0}
+                                  :automation {:hue [[0.0 0.0] [6.0 0.5] [12.0 1.0]]}}]
+                       :items [{:id t1 :type :track :name "T1"}]}]
+             :items [(make-clip c1 t1 0.0 8.0)]}
+        with-sil (region/insert-silence cue 2.0 4.0)
+        fpts-sil (get-in with-sil [:tracks 0 :effects 0 :automation :hue])
+        deleted (region/delete-time with-sil 2.0 6.0)
+        fpts-del (get-in deleted [:tracks 0 :effects 0 :automation :hue])]
+    (is (= {:enabled? true :start 8.0 :duration 4.0} (:loop with-sil)))
+    (is (some #(= [10.0 0.5] %) fpts-sil))
+    (is (= {:enabled? true :start 4.0 :duration 4.0} (:loop deleted)))
+    (is (some #(= [6.0 0.5] %) fpts-del))))
+
+(deftest consolidate-preserves-offset-and-multiple-clips-test
+  (let [single-cue (make-cue [(assoc (make-clip c1 t1 2.0 4.0) :timeline/offset 1.5)])
+        c-single (first (:items (region/consolidate single-cue [{:track t1 :from 2.0 :to 6.0}])))
+        multi-cue (make-cue [(make-clip c1 t1 0.0 2.0) (make-clip c2 t1 2.0 2.0)])
+        c-multi (first (:items (region/consolidate multi-cue [{:track t1 :from 0.0 :to 4.0}])))]
+    (is (= 1.5 (:timeline/offset c-single)) "single clip keeps its offset")
+    (is (= :group (:type c-multi)) "multiple clips consolidate into a group keeping all children")
+    (is (= 2 (count (:items c-multi))))))
+
+(deftest duplicate-time-on-empty-span-inserts-silence-test
+  (let [cue (assoc (make-cue [(make-clip c1 t1 4.0 4.0)]) :timeline/length 8.0)
+        dup (region/duplicate-time cue 0.0 2.0)]
+    (is (= [[6.0 10.0]] (spans dup t1)))
+    (is (= 10.0 (:timeline/length dup)))))

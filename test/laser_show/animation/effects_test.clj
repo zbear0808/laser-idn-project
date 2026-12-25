@@ -968,3 +968,11 @@
     (is (effects/constant-zero? (r {:type :sine :min 0.0 :max 0.0 :period 1.0})) "a global modulator at 0")
     (is (not-any? effects/constant-zero? (map r [0.5 -1 ##NaN {:type :pos-x :min 0.0 :max 1.0}]))
         "a number that isn't 0, and a per-point modulator")))
+
+(deftest modulation-alone-runs-and-handles-bad-base-test
+  (let [fx (scale-fx {:x-scale 1.0} {:modulation {:x-scale [[0.0 1.0]]}})
+        bad-fx (scale-fx {:x-scale ##NaN} {:modulation {:x-scale [[0.0 1.0]]}})]
+    (is (close? 5.0 (:x-scale (params-got fx clip-ctx)))
+        "modulation alone applies without :automation")
+    (is (Double/isNaN (double (:x-scale (params-got bad-fx clip-ctx))))
+        "non-finite base is skipped without crashing")))

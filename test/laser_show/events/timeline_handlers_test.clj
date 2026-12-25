@@ -1619,3 +1619,45 @@
                                         :point [2.0 0.75]})
         fx (some #(when (= pa-e1 (:id %)) %) (:effects (some #(when (= pa-c1 (:id %)) %) (:items cue))))]
     (is (= [[2.0 0.75]] (get-in fx [:modulation :x-scale])))))
+
+(deftest browser-search-fx-event-and-focus-token-test
+  (let [s0 (show-state (pa-show))
+        s1 (:state (run s0 {:event/type :timeline/set-browser-search :fx/event "hue"}))
+        s2 (:state (run s1 {:event/type :timeline/open-browser-search}))]
+    (is (= "hue" (get-in s1 [:ui :timeline-prefs :add-panel :search])))
+    (is (true? (get-in s2 [:ui :timeline-prefs :add-panel :open?])))
+    (is (pos? (get-in s2 [:ui :timeline-prefs :add-panel :search-focus-n])))))
+
+(deftest deleting-soloed-track-does-not-mute-show-test
+  (let [s0 (show-state (pa-show))
+        s1 (:state (run s0 {:event/type :timeline/toggle-solo :track-id pa-t1}))
+        muted-after-delete (model/effective-muted-track-ids
+                            (:tracks (update (show-of s1) :tracks #(filterv (fn [t] (not= pa-t1 (:id t))) %)))
+                            (get-in s1 [:ui :timeline-editor u :soloed]))]
+    (is (empty? muted-after-delete) "stale solo id never mutes remaining tracks")))
+
+(deftest set-cursor-beat-respects-snap-false-test
+  (let [s0 (show-state (pa-show))
+        s1 (:state (run s0 {:event/type :timeline/set-cursor-beat :beat 1.13 :snap? false}))]
+    (is (= 1.13 (get-in s1 [:ui :timeline-editor u :cursor-beat])))))
+
+(deftest escape-or-estop-cascades-test
+  (let [s0 (-> (show-state (pa-show))
+               (assoc-in [:ui :timeline-editor u :selection] #{pa-c1}))
+        r1 (run s0 {:event/type :timeline/escape-or-estop})
+        r2 (run (:state r1) {:event/type :timeline/escape-or-estop})]
+    (is (empty? (get-in r1 [:state :ui :timeline-editor u :selection])))
+    (is (= {:event/type :transport/estop} (:dispatch r2)))))
+
+(deftest add-grid-cue-copies-items-to-timeline-test
+  (let [gid (java.util.UUID/fromString "00000000-0000-4000-8000-000000000999")
+        s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
+                     {:name "My Grid Cue"
+                      :items [{:id (random-uuid) :type :preset :preset-id :triangle :enabled? true :effects []}]})
+        before (count (:items (show-of s0)))
+        res (run s0 {:event/type :timeline/add-grid-cue-to-track :item-id gid :track-id pa-t1 :start 4.0})
+        added (last (:items (show-of (:state res))))]
+    (is (= (inc before) (count (:items (show-of (:state res))))))
+    (is (= :group (:type added)))
+    (is (= "My Grid Cue" (:name added)))
+    (is (= :triangle (get-in added [:items 0 :preset-id])))))
