@@ -31,3 +31,4 @@ The timeline editor (`ableton-timeline/qa1-qa3`) belongs to another session. It 
 
 ## The lane role
 
+`.opencode/agent/lane.md` applies in full.
