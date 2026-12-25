@@ -5,6 +5,7 @@
    synthesized mouse events, so they are pressed with ui/press-node! and
    ui/release-node!."
   (:require [clojure.edn :as edn]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.theme :as theme]
@@ -16,6 +17,7 @@
             [laser-show.input.store :as store]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -142,6 +144,23 @@
           "no show clock runs here, so the decay waits for its ticks")
       (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))
       (ui/assert-text! "#vibe-pad-hit-now" (starter-names cell)))))
+
+(deftest default-show-hit-plays-a-ring-with-its-effects-test
+  (let [robot (ui/robot)
+        lit (fn [] (let [s (state/get-raw-state)]
+                     (into #{} (comp (filter :active?) (map :name)) (vals (get-in s [:chains :effect-chains])))))]
+    (events/write-state! persistent/default-show-state)
+    (open-perform! robot)
+    (ui/wait-for! #(= ["Blank" "Shapes" "Rings" "Lines"] (mapv (fn [chip] (first (str/split chip #"  · "))) (ui/texts "#vibe-strip .button"))))
+    (events/dispatch! {:event/type :vibe/select :vibe :vibe-3})
+    (ui/wait-for! #(= #{"Master" "Hue Scroll" "Throb"} (lit)))
+    (ui/press-node! robot "#vibe-pad-hit")
+    (ui/wait-for! #(some? (rt :voices :hit)))
+    (is (= 2 (second (tg/->slot (rt :voices :hit :cell)))) "a cue of the third row, the rings")
+    (ui/release-node! robot "#vibe-pad-hit")
+    (ui/wait-for! #(nil? (rt :held :hit)))
+    (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
+    (ui/wait-for! #(= #{"Master" "Red" "Rock"} (lit)))))
 
 (deftest hit-pad-touch-presses-once-test
   (testing "one finger: its touch events press and release, the mouse events JavaFX makes from it don't"

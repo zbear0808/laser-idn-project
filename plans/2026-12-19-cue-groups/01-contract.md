@@ -26,6 +26,8 @@ Copy, paste, a cue file (`state.cell-file`) and Duplicate carry it, since they c
           :accent {:select :shuffle :mode :decay :beats 2.0}}}
 ```
 
+A filled vibe (what `library/vibe` returns) has `:from-group :rings` in place of `:group`, so it can't be filled twice. It is never saved.
+
 `:vibe/make-editable` turns it into today's vibe: `:group` gone, `:hit :cells`, `:accent :cells`, `:flash`, `:bed nil` and `:fx` written from the filled picks.
 
 ## 3. Pins
