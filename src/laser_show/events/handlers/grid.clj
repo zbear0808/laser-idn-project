@@ -1,9 +1,9 @@
 (ns laser-show.events.handlers.grid
   "Grid cell events: triggering and selection (toggle, retrigger, or held; a
    press goes through playback/press-cue), by slot from the views and by cue
-   key from a binding (:grid/*-key); a column's target and one-at-a-time switch;
-   clear and move (the layout only, state.grid); the clipboard; and cue files
-   (state.cell-file), saved from or loaded into a cell."
+   key from a binding (:grid/*-key); a cue's group; a column's target and
+   one-at-a-time switch; clear and move (the layout only, state.grid); the
+   clipboard; and cue files (state.cell-file), saved from or loaded into a cell."
   (:require [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
             [laser-show.common.timing :as timing]
@@ -16,6 +16,7 @@
             [laser-show.triggers.bindings :as bindings]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.pointer :as pointer]
+            [laser-show.vibes.groups :as groups]
             [clojure.tools.logging :as log])
   (:import [javafx.scene.input MouseEvent]))
 
@@ -180,6 +181,15 @@
                              {:items [(cue-chains/create-preset-instance :ilda {:params params})]}))}
     {:state state}))
 
+(defn- handle-grid-set-cue-group
+  [{:keys [col row group state] :as event}]
+  (let [k (grid/key-at state :cues [col row])]
+    {:state (cond
+              (nil? k) state
+              (nil? group) (update-in state (grid/path k) dissoc :group)
+              (groups/chosen-group event) (assoc-in state (grid/path k :group) group)
+              :else state)}))
+
 (defn- handle-grid-set-column-target
   [{:keys [col state] :as event}]
   (if (integer? col)
@@ -209,6 +219,7 @@
     :grid/copy-cell (handle-grid-copy-cell event)
     :grid/paste-cell (handle-grid-paste-cell event)
     :grid/clear-cell (handle-grid-clear-cell event)
+    :grid/set-cue-group (handle-grid-set-cue-group event)
     :grid/set-column-target (handle-grid-set-column-target event)
     :grid/set-one-at-a-time (handle-grid-set-one-at-a-time event)
     :grid/save-cue-to-project (handle-grid-save-cue-to-project event)

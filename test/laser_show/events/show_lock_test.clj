@@ -63,6 +63,7 @@
 (def ^:private structure-edits
   [{:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 5 :to-row 2}
    {:event/type :grid/clear-cell :col 0 :row 0}
+   {:event/type :grid/set-cue-group :col 0 :row 0 :group :lines}
    {:event/type :effects/clear-cell :col 0 :row 3}
    {:event/type :effects/move-cell :from-col 0 :from-row 3 :to-col 4 :to-row 3}
    {:event/type :vibe/remove :vibe :vibe-1}

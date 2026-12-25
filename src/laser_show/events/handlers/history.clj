@@ -300,6 +300,7 @@
    :step-grid/set-setting "Edit Step Grid"
    :target-steps/add "Add Steps"
    :target-steps/remove "Remove Steps"
+   :grid/set-cue-group "Set Cue Group"
    :vibe/clear-control "Clear Control"
    :vibe/add-master "Add Master Intensity"
    :vibe/add-morph "Add Morph"
