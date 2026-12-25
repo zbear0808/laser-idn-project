@@ -113,7 +113,7 @@
      (if (>= (inc i) n) (double (second lit)) (at (inc i)))]))
 
 (defn- segment-press
-  [base hit cue row {:keys [x]} view]
+  [base hit cue row {:keys [x alt? click-count]} view]
   (let [{:keys [origin points] :as target} (lane-target cue row hit)
         i (long (:segment hit))
         n (count points)
@@ -128,6 +128,14 @@
                  nearest (assoc :value (double (nth (nth points nearest) 1))
                                 :value-beat (+ (double origin) (double (nth (nth points nearest) 0)))))]
     (cond
+      (and alt? (>= i 0) (< (inc i) n))
+      (let [double? (and (some? click-count) (>= (long click-count) 2))
+            base-tension (if-let [s (when (>= (count (nth points i)) 3) (nth (nth points i) 2))]
+                           (if (number? s) (double s) 0.0)
+                           0.0)]
+        (cond-> (assoc common :kind :curve-segment :curve-index i :base-tension base-tension)
+          double? (assoc :click-op (assoc (:target common) :edit :curve :segment i :tension 0.0))))
+
       (layout/in-selection? row sel beat)
       (let [{:keys [start end]} sel]
         (assoc common :span-targets (selection-targets cue view) :anchor (double start) :edges? true
@@ -150,13 +158,14 @@
          :clear-selection? clear-selection?))
 
 (defn- lane-start
-  [base hit cue row {:keys [shift? click-count] :as pointer} view]
+  [base hit cue row {:keys [shift? alt? click-count] :as pointer} view]
   (let [double? (and (some? click-count) (>= (long click-count) 2))
         beat (layout/x->beat view (:x pointer))
-        on-line? (and (some? (:segment hit)) (not (:near? hit)) (not shift?))]
+        on-line? (and (some? (:segment hit)) (not (:near? hit)) (not shift?) (not alt?))]
     (cond
       (:draw-mode? view) (draw-start base hit cue row pointer view)
       (some? (:point hit)) (when-not double? (point-press base hit cue row view))
+      (and alt? (some? (:segment hit))) (segment-press base hit cue row pointer view)
       on-line?
       (when-not double?
         (let [{:keys [origin points]} (lane-target cue row hit)
@@ -423,6 +432,9 @@
           :end (assoc g :op {:op :set-length :beats (max takes/min-clip-length (+ (:original g) delta)) :snap? snap?})
           (:point :add-point) (if (:samples g) (draw-step g pointer view) (point-step g pointer view))
           :segment (segment-step g pointer view)
+          :curve-segment (let [dy (- (double (get-in g [:origin :y])) (double (:y pointer)))
+                               tension (Math/clamp (+ (double (:base-tension g)) (/ dy (double (:axis g)))) -1.0 1.0)]
+                           (assoc g :op (assoc (:target g) :edit :curve :segment (:curve-index g) :tension tension)))
           :time-select (time-select-step g pointer view)
           :clip-time-select (clip-time-select-step g pointer view)
           :marquee (assoc g :marquee-ids (marquee-ids g pointer view))
@@ -452,7 +464,7 @@
 
         :else nil)
 
-      (and (#{:point :add-point :segment} (:kind gesture)) (:moved? gesture) (:op gesture))
+      (and (#{:point :add-point :segment :curve-segment} (:kind gesture)) (:moved? gesture) (:op gesture))
       (cond-> {:op (:op gesture)}
         (and (:carries-selection? gesture) (not (zero? (double (:db gesture)))))
         (assoc :move-selection (:db gesture)))

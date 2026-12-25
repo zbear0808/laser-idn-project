@@ -140,12 +140,28 @@
   [instance timing-ctx]
   (or (some? (clip-beat instance timing-ctx)) (some? (track-curves instance timing-ctx))))
 
+(defn- modulated
+  [ps instance specs own]
+  (let [mod-env (:modulation instance)]
+    (if (or (nil? own) (empty? mod-env))
+      ps
+      (reduce-kv (fn [acc k pts]
+                   (if-let [spec (when (pos? (count pts)) (get specs k))]
+                     (let [m (curves/value-at pts (double own))
+                           base (curves/unscaled (get acc k (:default spec)) spec)
+                           offset (- m 0.5)]
+                       (assoc acc k (curves/scaled (Math/clamp (+ base (* 2.0 offset)) 0.0 1.0) spec)))
+                     acc))
+                 ps
+                 mod-env))))
+
 (defn- automated
   [user-params instance effect-def timing-ctx]
   (let [env (:automation instance)
+        mod-env (:modulation instance)
         own (clip-beat instance timing-ctx)
         track (track-curves instance timing-ctx)]
-    (if (and (nil? own) (nil? track))
+    (if (and (nil? own) (nil? track) (empty? mod-env))
       user-params
       (let [specs (::number-specs (meta effect-def))
             off (:automation-off instance)
@@ -158,8 +174,9 @@
                  (reduce-kv (fn [ps k pts]
                               (if (pos? (count pts)) (drive ps k (curves/value-at pts (double own))) ps))
                             user-params env)
-                 user-params)]
-        (if track (reduce-kv drive ps track) ps)))))
+                 user-params)
+            ps (if track (reduce-kv drive ps track) ps)]
+        (modulated ps instance specs own)))))
 
 (defn- extract-keyframe-param-keys
   [keyframe-mod]

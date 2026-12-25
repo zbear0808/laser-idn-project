@@ -396,6 +396,12 @@
                 (if (:curve r)
                   (lane-kind-label (str "timeline-lane-kind-" idx) "tl-lane-kind-track" (:label r))
                   (name-node props r))
+                (when (:has-automation? r)
+                  {:fx/type :label
+                   :id (str "timeline-track-auto-dot-" idx)
+                   :text "●"
+                   :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
+                   :tooltip {:fx/type :tooltip :text "This track has automation"}})
                 (when (:off? r)
                   (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) r))
                 (when-not (:curve r)
@@ -540,12 +546,15 @@
     (when (:off? r)
       (lane-re-enable show-id "timeline-lane-re-enable" r))
     {:fx/type :button
-     :id "timeline-envelope-close"
-     :text "×"
+     :id (if (:track-envelope? r) "timeline-track-lane-hide" "timeline-envelope-close")
+     :text (if (:track-envelope? r) "−" "×")
      :style-class ["button" "tl-mute"]
      :focus-traversable false
-     :tooltip {:fx/type :tooltip :text "Close this automation lane"}
-     :on-action {:event/type :timeline/close-envelope :show-id show-id}}])})
+     :tooltip {:fx/type :tooltip :text (if (:track-envelope? r) "Hide this automation lane" "Close this automation lane")}
+     :on-action (if (:track-envelope? r)
+                  {:event/type :timeline/hide-lane :show-id show-id :track-id (:track-id r)
+                   :effect-id (:effect-id r) :param-key (:key r)}
+                  {:event/type :timeline/close-envelope :show-id show-id})}])})
 
 (def ^:private ext-scrolled
   (fx/make-ext-with-props (select-keys fx.node/props [:translate-y])))
@@ -581,14 +590,15 @@
      :children [{:fx/type :label :text "TRACKS" :style-class "section-title"}
                 {:fx/type :region :h-box/hgrow :always}
                 {:fx/type automation-arm-toggle}
-                (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]
+                (let [overridden? (boolean (or (seq (fx/sub-ctx context timeline-subs/overridden-params show-id))
+                                               (fx/sub-ctx context timeline-subs/automation-overridden?)))]
                   (re-enable-button
                    {:id "timeline-re-enable-automation" :lit? overridden?
                     :style-class ["button" "quiet"] :size 11
                     :tooltip (if overridden?
-                               "Re-Enable Automation: play every curve you overrode by hand again"
+                               "Re-Enable Automation: play every curve and fader you overrode by hand again"
                                "Re-Enable Automation: nothing is overridden")
-                    :on-action (op-event show-id {:op :re-enable-all-automation})}))
+                    :on-action {:event/type :timeline/re-enable-all :show-id show-id}}))
                 {:fx/type :button
                  :id "timeline-header-add-track"
                  :style-class ["button" "quiet"]

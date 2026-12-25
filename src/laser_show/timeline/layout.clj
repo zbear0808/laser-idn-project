@@ -146,6 +146,7 @@
                     :track track
                     :color (get colors (:id track))
                     :muted? (contains? muted (:id track))
+                    :has-automation? (boolean (some #(seq (:automation %)) (:effects track)))
                     :target target
                     :target-inherited? (nil? own)
                     :clips (if folder? [] (sort-clips (get by-track (:id track))))
@@ -223,6 +224,69 @@
         (-> (subvec rows 0 (inc i))
             (conj row)
             (into (map #(update % :y + shift)) (subvec rows (inc i))))))))
+
+(defn with-track-automation-rows
+  "rows with inline track-effect automation lanes inserted beneath each
+   track when :automation-mode? is on (unless folded). Shows every lane
+   listed in :shown-lanes plus any track effect parameter with points."
+  [rows cue {:keys [automation-mode? shown-lanes folded-lanes]}]
+  (if-not automation-mode?
+    rows
+    (let [{:keys [row-gap automation-h]} metrics
+          off (automation/tracks-off-keys (:tracks cue []))]
+      (loop [[r & more] rows
+             y 0
+             out []]
+        (if-not r
+          out
+          (let [r' (assoc r :y y)
+                out (conj out r')
+                y (+ y (:h r') row-gap)
+                tid (:id r)
+                track (when (and (= :track (:kind r)) (not (:curve r)) (not (contains? folded-lanes tid)))
+                        (:track r))
+                auto-pairs (when track
+                             (for [fx (:effects track)
+                                   k (keys (:automation fx))]
+                               [(:id fx) k]))
+                extra-pairs (when track (get shown-lanes tid))
+                pairs (distinct (concat auto-pairs extra-pairs))
+                lane-rows (when (seq pairs)
+                            (loop [[[eid k] & ps] pairs
+                                   ly y
+                                   acc []]
+                              (if-not eid
+                                acc
+                                (if-let [{fx :effect :keys [spec]} (automation/track-envelope-of cue tid eid k)]
+                                  (let [off? (contains? off [eid k])
+                                        fx-name (:name (effects/get-effect (:effect-id fx)))
+                                        lr {:id (automation/track-envelope-lane tid eid k)
+                                            :kind :envelope
+                                            :track-envelope? true
+                                            :track-id tid
+                                            :effect-id eid
+                                            :key k
+                                            :lit [0.0 1.0e9]
+                                            :index (:index r)
+                                            :depth (:depth r)
+                                            :color (:color r)
+                                            :y ly
+                                            :h automation-h
+                                            :clips []
+                                            :summary-clips []
+                                            :off? off?
+                                            :label (off-label (automation/lane-label :track fx-name (:label spec)) off?)
+                                            :points (get-in fx [:automation k] [])
+                                            :origin 0.0
+                                            :window [0.0 Double/POSITIVE_INFINITY]
+                                            :spec spec
+                                            :static (curves/unscaled (automation/static-value fx k spec) spec)}]
+                                    (recur ps (+ ly automation-h row-gap) (conj acc lr)))
+                                  (recur ps ly acc)))))
+                y (if (seq lane-rows)
+                    (+ (:y (peek lane-rows)) (:h (peek lane-rows)) row-gap)
+                    y)]
+            (recur more y (into out lane-rows))))))))
 
 (defn alt-stripe-ids
   "Ids of the rows the lanes stripe in the alternate shade: every other

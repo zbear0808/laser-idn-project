@@ -124,7 +124,8 @@
     (is (= [:m1] (ids (value-with false {}))) "hidden lanes' items aren't")
     (is (= {:dispatch (ev :timeline/select-items :ids [:m1 :c2] :mode :replace) :consumed? true}
            (key-result KeyCode/A {:shortcut? true} value)))
-    (is (nil? (key-result KeyCode/A {} value)) "bare A isn't the canvas's")))
+    (is (= {:dispatch (ev :timeline/toggle-automation-mode) :consumed? true}
+           (key-result KeyCode/A {} value)) "bare A toggles Automation Mode")))
 
 (defn- press
   ([x y] (press x y {} value))

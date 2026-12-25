@@ -327,9 +327,75 @@
   [cue regions]
   (:cue (duplicate-result cue regions)))
 
+(defn- shift-track-pts
+  [pts ^double from ^double to ^double delta]
+  (let [moved (keep (fn [p]
+                      (let [b (double (nth p 0))]
+                        (cond
+                          (and (<= from b) (< b to))
+                          (into [(max 0.0 (+ b delta)) (nth p 1)] (subvec (vec p) 2))
+
+                          (and (<= (+ from delta) b) (< b (+ to delta)))
+                          nil
+
+                          :else p)))
+                    pts)]
+    (vec (sort-by #(double (nth % 0)) moved))))
+
+(defn- clear-track-pts
+  [pts ^double from ^double to]
+  (filterv (fn [p]
+             (let [b (double (nth p 0))]
+               (or (< b from) (>= b to))))
+           pts))
+
+(defn- shift-all-track-pts-from
+  [pts ^double at ^double delta]
+  (vec (sort-by #(double (nth % 0))
+                (keep (fn [p]
+                        (let [b (double (nth p 0))]
+                          (if (>= b at)
+                            (let [nb (+ b delta)]
+                              (when (>= nb at)
+                                (into [nb (nth p 1)] (subvec (vec p) 2))))
+                            p)))
+                      pts))))
+
+(defn- map-track-automation
+  [tracks target-ids f]
+  (let [target-ids (set target-ids)]
+    (letfn [(walk [level]
+              (mapv (fn [t]
+                      (cond
+                        (track-group? t)
+                        (update t :items walk)
+
+                        (and (contains? target-ids (:id t)) (seq (:effects t)))
+                        (update t :effects
+                                (fn [fxs]
+                                  (mapv (fn [fx]
+                                          (if (seq (:automation fx))
+                                            (let [env' (reduce-kv (fn [acc k pts]
+                                                                    (let [p' (f pts)]
+                                                                      (if (empty? p')
+                                                                        (dissoc acc k)
+                                                                        (assoc acc k p'))))
+                                                                  (:automation fx)
+                                                                  (:automation fx))]
+                                              (if (seq env')
+                                                (assoc fx :automation env')
+                                                (dissoc fx :automation)))
+                                            fx))
+                                        fxs)))
+
+                        :else t))
+                    level))]
+      (walk tracks))))
+
 (defn move-result
   "{:cue :moved-ids :selection} moving regions' contents by delta beats (and
-   optionally onto to-track / to-take), overwriting covered light clips."
+   optionally onto to-track / to-take), overwriting covered light clips and
+   carrying track automation when staying on the same track."
   [cue regions delta to-track to-take]
   (let [rs (filterv non-empty-region? regions)]
     (if-let [[s _e] (region-span rs)]
@@ -339,8 +405,10 @@
         (if-not clip
           {:cue cue :moved-ids #{} :selection nil}
           (let [cleared (clear cue rs)
-                dest-track (or to-track (:track (first (:rows clip))))
+                src-track (:track (first (:rows clip)))
+                dest-track (or to-track src-track)
                 single-lane? (= 1 (count (:rows clip)))
+                same-track? (and single-lane? (= src-track dest-track) (nil? (:take (first rs))) (nil? to-take))
                 clip' (if (and single-lane? (some? to-track))
                         (update clip :rows (fn [rws]
                                              (mapv #(cond-> (assoc % :row 0)
@@ -348,7 +416,12 @@
                                                       (nil? to-take) (dissoc :take))
                                                    rws)))
                         clip)
-                {:keys [cue pasted-ids lanes from to]} (paste-result cleared clip' (+ s d) dest-track)]
+                {:keys [cue pasted-ids lanes from to]} (paste-result cleared clip' (+ s d) dest-track)
+                cue (if (and same-track? (not (zero? d)))
+                      (let [{r-from :from r-to :to} (first rs)]
+                        (update cue :tracks map-track-automation #{src-track}
+                                #(shift-track-pts % (double r-from) (double r-to) d)))
+                      cue)]
             {:cue cue
              :moved-ids pasted-ids
              :selection {:from from :to to :lanes lanes}})))
@@ -358,6 +431,107 @@
   "cue with regions' contents moved by delta beats (and optionally onto to-track / to-take)."
   [cue regions delta to-track to-take]
   (:cue (move-result cue regions delta to-track to-take)))
+
+(defn- all-regions [cue from to]
+  (let [s (double from) e (double to)]
+    (mapv (fn [t] {:track t :from s :to e}) (lane-order (:tracks cue [])))))
+
+(defn insert-silence
+  "cue with duration beats of silence inserted at beat at across every clip
+   track and its inline track automation, updating :timeline/length if set."
+  [cue at duration]
+  (let [at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
+        dur (max 0.0 (double (or (cue-timing/finite duration) 0.0)))]
+    (if (zero? dur)
+      cue
+      (let [rs (all-regions cue at at)
+            sliced (slice cue rs)
+            items' (mapv (fn [item]
+                           (if (and (number? (:timeline/start item))
+                                    (>= (clip-start item) (- at 1e-9)))
+                             (shift-item item dur)
+                             item))
+                         (:items sliced []))
+            tracks' (map-track-automation (:tracks sliced [])
+                                          (lane-order (:tracks sliced []))
+                                          #(shift-all-track-pts-from % at dur))]
+        (cond-> (assoc sliced :items items' :tracks tracks')
+          (number? (:timeline/length cue)) (update :timeline/length #(+ (double %) dur)))))))
+
+(defn delete-time
+  "cue with [from to) deleted across every clip track and its inline track
+   automation, pulling everything after to left and updating :timeline/length."
+  [cue from to]
+  (let [s (max 0.0 (double (or (cue-timing/finite from) 0.0)))
+        e (max s (double (or (cue-timing/finite to) s)))
+        dur (- e s)]
+    (if (zero? dur)
+      cue
+      (let [rs (all-regions cue s e)
+            cleared (clear cue rs)
+            items' (mapv (fn [item]
+                           (if (and (number? (:timeline/start item))
+                                    (>= (clip-start item) (- e 1e-9)))
+                             (shift-item item (- dur))
+                             item))
+                         (:items cleared []))
+            tracks' (map-track-automation (:tracks cleared [])
+                                          (lane-order (:tracks cleared []))
+                                          #(-> %
+                                               (clear-track-pts s e)
+                                               (shift-all-track-pts-from s (- dur))))]
+        (cond-> (assoc cleared :items items' :tracks tracks')
+          (number? (:timeline/length cue)) (update :timeline/length #(max 0.0 (- (double %) dur))))))))
+
+(defn copy-time
+  "Region copy across every clip track over [from to)."
+  [cue from to]
+  (copy cue (all-regions cue from to)))
+
+(defn paste-time
+  "cue with region clip pasted at beat at after inserting its length of silence."
+  [cue clip at]
+  (if-not (seq (:rows clip))
+    cue
+    (let [at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
+          len (double (:length clip 0.0))
+          anchor (first (lane-order (:tracks cue [])))]
+      (-> cue
+          (insert-silence at len)
+          (paste clip at anchor)))))
+
+(defn duplicate-time
+  "cue with [from to) duplicated across every clip track, inserting space."
+  [cue from to]
+  (if-let [clip (copy-time cue from to)]
+    (paste-time cue clip to)
+    cue))
+
+(defn consolidate
+  "cue with each region's overlapping clips merged into one clip per track
+   spanning [from, to) (keeping the earliest clip's content and effects)."
+  [cue regions]
+  (let [rs (filterv non-empty-region? regions)]
+    (if (empty? rs)
+      cue
+      (let [sliced (slice cue rs)
+            by-region (reduce (fn [c r]
+                                (let [found (sort-by clip-start (items-in-regions c [r]))
+                                      lights (remove #(contains? takes/no-own-light-types (:type %)) found)]
+                                  (if-let [first-clip (first lights)]
+                                    (let [ids (into #{} (map :id) lights)
+                                          s (double (:from r))
+                                          e (double (:to r))
+                                          merged (-> (chains/deep-copy-item first-clip)
+                                                     (assoc :timeline/start s
+                                                            :timeline/duration (- e s))
+                                                     (dissoc :timeline/offset))
+                                          items' (conj (u/removev #(contains? ids (:id %)) (:items c [])) merged)]
+                                      (assoc c :items items'))
+                                    c)))
+                              sliced
+                              rs)]
+        by-region))))
 
 (defn valid-clipboard-region?
   "Is r a well-formed region map stored in a :timeline-region clipboard clip?"
