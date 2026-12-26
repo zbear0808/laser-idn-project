@@ -184,8 +184,6 @@
                                      :format (first ilda/export-formats) :beats 4.0}
                        :export {:open? false}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key). An effect editor's holds its :ui-modes and :selected-keyframes, {effect-id the keyframe it edits, by index} (the timeline's under :effect-ui, by :items and :tracks): for the session, reset on New and Open"}
-   :preview-visible? {:default true
-                      :doc "whether the View menu shows the preview on tabs that support it"}
    :fullscreen? {:default false
                  :doc "whether the main window is in full screen"}
    :window-size {:default nil
@@ -193,7 +191,7 @@
    :timeline-editor {:default {}
                      :doc "timeline editor view state per show: show-id -> {:selection #{clip-id} :cursor-beat}; for the session, reset on New and Open"}
    :timeline-prefs {:default editor-defaults/default-prefs
-                    :doc "timeline editor preferences shared by every cue (snap, preset drawer, inspector, ruler mode, detail panel height, and Quantize's settings, timeline.quantize/default-settings, with :record the Record Quantization grid or nil); kept for the session, not saved"}
+                    :doc "timeline editor preferences shared by every cue (snap, the browser's search and category, ruler mode, and Quantize's settings, timeline.quantize/default-settings, with :record the Record Quantization grid or nil); kept for the session, not saved"}
    :preview-zone-selector-open {:default nil
                                 :doc "Cell index whose zone selector popup is open, or nil if none"}
    :vibes {:default {:selected nil :slot :hit}
@@ -230,7 +228,7 @@
 (defstate config
   "Application configuration settings."
   {:window {:default {:width default-window-width :height default-window-height}
-            :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Exit writes the size it has now ([:ui :window-size]) into settings.edn, which the next start opens at (app/start!, persistent/apply-settings). :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65). This machine's settings.edn, never a show's"}
+            :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Exit writes the size it has now ([:ui :window-size]) into settings.edn, which the next start opens at (app/start!, persistent/apply-settings). :panels, the side panels the user resized or hid, {panel-id {:size n :hidden? bool}} (state.panels; absent until one is). This machine's settings.edn, never a show's"}
    :places {:default []
             :doc "The folders pinned in the file browser's Places (events/handlers/browser.clj), absolute and normalized, in pin order; read through extractors/pinned-folders. This machine's settings.edn, never a show's, never undone"}
    :preview {:default {:grid-layout [2 2]
@@ -352,9 +350,7 @@
    :looked-at {:default #{}
                :doc "The ids of the lasers whose test pattern or Identify lit while outputting this session (Check rig's look at an audience laser); New and Open keep it"}
    :check-open? {:default false
-                 :doc "Check rig's list is open above the cards (:rig/toggle-check)"}
-   :divider {:default nil
-             :doc "Where the user left the divider between the strip and the inspector (0-1, the split pane's position; :rig/set-divider), for the session: New and Open keep it. nil until it is moved: the inspector gets the room its safety zone needs and the strip the rest (views/tabs/projectors.clj default-divider)"}})
+                 :doc "Check rig's list is open above the cards (:rig/toggle-check)"}})
 
 (defstate chains
   "Every chain, {:items [...] :active? bool}: :effect-chains by effect cell id

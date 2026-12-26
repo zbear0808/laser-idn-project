@@ -68,12 +68,6 @@
     {:state (assoc-in state [:rig-ui :drop] nil)}
     {:state state}))
 
-(defn- handle-set-divider
-  [{:keys [position state]}]
-  (if (and (number? position) (<= 0.0 position 1.0))
-    {:state (assoc-in state [:rig-ui :divider] (double position))}
-    {:state state}))
-
 (defn- this-file?
   [state path]
   (and (some? path) (= path (get-in state [:rig-file :path]))))
@@ -301,7 +295,6 @@
     :rig/set-split-width (handle-set-split-width event)
     :rig/drag-over (handle-drag-over event)
     :rig/drag-exit (handle-drag-exit event)
-    :rig/set-divider (handle-set-divider event)
     :rig/written (handle-written event)
     :rig/write-failed (handle-write-failed event)
     :rig/retry-write (handle-retry-write event)

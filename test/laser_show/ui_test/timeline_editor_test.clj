@@ -98,9 +98,8 @@
 (deftest timeline-editor-controls-and-canvas-respond-to-clicks
   (let [robot (ui/robot)]
     (open-timeline!)
-    (ui/click! robot "#timeline-add-content")
-    (ui/wait-for! #(true? (get-in (state/get-raw-state)
-                                  [:ui :timeline-prefs :add-panel :open?])))
+    (ui/click! robot "#timeline-panel-toggle-left")
+    (ui/wait-for! #(true? (ui/panel-shown? :timeline/browser)))
     (ui/click! robot ".timeline-canvas")
     (is (some? (ui/query ".timeline-canvas")))))
 
@@ -228,7 +227,7 @@
     (is (= after-first (get-in (state/get-raw-state) (show-path))))))
 
 (deftest empty-timeline-opens-the-browser-test
-  (let [browser-open? #(get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?])]
+  (let [browser-open? #(ui/panel-shown? :timeline/browser)]
     (testing "a cue with clips: the browser stays closed, as it starts"
       (open-timeline!)
       (is (false? (browser-open?)))
@@ -249,8 +248,8 @@
 (deftest timeline-inspector-shows-folder-properties
   (let [robot (ui/robot)]
     (open-timeline!)
-    (ui/click! robot "#timeline-add-content")
-    (ui/wait-for! #(true? (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?])))
+    (ui/click! robot "#timeline-panel-toggle-left")
+    (ui/wait-for! #(true? (ui/panel-shown? :timeline/browser)))
     (let [folder (first (filter #(= :group (:type %))
                                 (get-in (state/get-raw-state) (show-path :tracks))))]
       (is (some? folder) "conversion creates a zone folder")
@@ -538,8 +537,8 @@
         cue-path #(show-path)
         clip-fx (fn [id] (:effects (first (filter #(= id (:id %)) (get-in (state/get-raw-state) (conj (cue-path) :items))))))]
     (open-timeline!)
-    (when-not (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?])
-      (ui/click! robot "#timeline-add-content"))
+    (when-not (ui/panel-shown? :timeline/browser)
+      (ui/click! robot "#timeline-panel-toggle-left"))
     (ui/wait-for! #(ui/visible? "#timeline-browser"))
     (let [clip-id (add-clip-at-zero!)]
       (ui/wait-for! #(= "Adds to Square · or drag onto a clip or track" (ui/node-text "#timeline-browser-effect-hint")))
@@ -578,11 +577,9 @@
   [col row]
   (new-show-from-cue! col row))
 
-(def ^:private detail-pref-path [:ui :timeline-prefs :detail-height])
-
 (defn- drag-detail-up!
   [px & opts]
-  (apply ui/fire-drag! (ui/query "#timeline-detail-resize") 0 (- px) opts))
+  (apply ui/fire-drag! (ui/query "#resize-timeline-detail") 0 (- px) opts))
 
 (deftest ^:os-specific timeline-detail-height-survives-reopen
   (let [robot (ui/robot)]
@@ -591,18 +588,18 @@
     (let [release! (drag-detail-up! 80 :hold? true)]
       (testing "the drag previews locally and commits nothing yet"
         (ui/wait-for! #(near? 380.0 (detail-height)))
-        (is (= 300.0 (get-in (state/get-raw-state) detail-pref-path))))
+        (is (nil? (ui/panel-size :timeline/detail))))
       (release!))
     (testing "the release commits the height"
-      (ui/wait-for! #(near? 380.0 (get-in (state/get-raw-state) detail-pref-path)))
+      (ui/wait-for! #(some-> (ui/panel-size :timeline/detail) (near? 380.0)))
       (is (near? 380.0 (detail-height))))
     (close-timeline!)
     (reopen-timeline!)
     (ui/wait-for! #(near? 380.0 (detail-height)))
     (is (near? 380.0 (detail-height)) "reopening keeps the height")
-    (testing "a real mouse finds the 5 px strip: 2 px steps keep it under the pointer"
-      (ui/drag-by! robot "#timeline-detail-resize" 300 2 0 -20 {:steps 10})
-      (ui/wait-for! #(near? 400.0 (get-in (state/get-raw-state) detail-pref-path)))
+    (testing "a real mouse finds the edge: 2 px steps keep it under the pointer"
+      (ui/drag-by! robot "#resize-timeline-detail" 300 2 0 -20 {:steps 10})
+      (ui/wait-for! #(some-> (ui/panel-size :timeline/detail) (near? 400.0)))
       (is (near? 400.0 (detail-height))))))
 
 (deftest ^:os-specific timeline-cell-switch-keeps-detail-height
@@ -611,7 +608,7 @@
     (ui/wait-for! #(pos? (canvas-width)))
     (let [initial (slider-value)]
       (drag-detail-up! 80)
-      (ui/wait-for! #(near? 380.0 (get-in (state/get-raw-state) detail-pref-path)))
+      (ui/wait-for! #(some-> (ui/panel-size :timeline/detail) (near? 380.0)))
       (ui/click! robot "#timeline-zoom-in")
       (ui/wait-for! #(> (slider-value) initial))
       (switch-show! 1 0)
@@ -638,8 +635,8 @@
 (defn- undo-label [] (history/undo-label (:history (state/get-raw-state))))
 
 (defn- open-browser! [robot]
-  (when-not (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?])
-    (ui/click! robot "#timeline-add-content"))
+  (when-not (ui/panel-shown? :timeline/browser)
+    (ui/click! robot "#timeline-panel-toggle-left"))
   (ui/wait-for! #(ui/visible? "#timeline-browser")))
 
 (deftest ^:os-specific timeline-drag-preset-into-lane
@@ -1418,13 +1415,13 @@
 (deftest browser-opens-with-its-key-and-drags-test
   (let [robot (ui/robot)]
     (open-timeline!)
-    (let [initially (boolean (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))]
+    (let [initially (ui/panel-shown? :timeline/browser)]
       (ui/focus! robot "#timeline-canvas")
       (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/ALT javafx.scene.input.KeyCode/B)
-      (ui/wait-for! #(= (not initially) (boolean (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))))
+      (ui/wait-for! #(= (not initially) (ui/panel-shown? :timeline/browser)))
       (when initially
         (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/ALT javafx.scene.input.KeyCode/B)
-        (ui/wait-for! #(true? (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))))
+        (ui/wait-for! #(true? (ui/panel-shown? :timeline/browser))))
       (ui/wait-for! #(some? (ui/query "#timeline-browser-search")))
       (ui/wait-for! #(some? (ui/bank-button "Circle")))
       (ui/wait-for! #(pos? (canvas-width)))

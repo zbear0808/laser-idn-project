@@ -21,6 +21,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
+            [laser-show.state.panels :as panels]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser]
             [laser-show.timeline.model :as model]
@@ -397,11 +398,10 @@
   [state]
   (update (machine-settings state) :window merge (get-in state [:ui :window-size])))
 
-(defn- saved-split
+(defn- saved-panels
   [window]
-  (when-let [split (cue-timing/finite (:grid-split window))]
-    (when (<= 0.0 split 1.0)
-      {:grid-split split})))
+  (when-let [saved (not-empty (panels/from-saved (:panels window)))]
+    {:panels saved}))
 
 (def ^:private live-switches
   {[:link :auto-connect?] [:backend :link :auto-connect?]
@@ -425,7 +425,7 @@
 
 (defn apply-settings
   "state with this machine's settings from doc (settings-file/read-file's), each machine key merged
-   over its default, the window's size and divider only when each is one; Link's, the gamepad's and
+   over its default, the window's size and side panels only when each is one; Link's, the gamepad's and
    the keyboard's become the live ones too, a value that isn't one its default."
   [state doc]
   (let [window (:window doc)
@@ -433,7 +433,7 @@
         initial (domains/build-initial-state)]
     (-> state
         (replace-document initial
-                          {:config (assoc doc :window (saved-split window))}
+                          {:config (assoc doc :window (saved-panels window))}
                           #{:machine})
         (with-live-settings initial)
         (with-saved-window-size window))))

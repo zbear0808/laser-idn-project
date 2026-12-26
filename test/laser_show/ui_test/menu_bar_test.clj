@@ -7,7 +7,7 @@
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.menu :as menu]
+            [laser-show.events.handlers.ui :as ui-handlers]
             [laser-show.state.core :as state]
             [laser-show.state.examples :as examples]
             [laser-show.state.persistent :as persistent]
@@ -155,10 +155,10 @@
 (defn- pick-view-item! [text] (ui/fire-menu-item! "#view-menu" {:text text}))
 
 (defn- press-shortcut-in-main-window!
-  [^KeyCode code]
+  [^KeyCode code alt?]
   (let [^Node root (first (ui/query-all "#main-layout"))
         mac? (= KeyCode/COMMAND (ui/shortcut-key-code))]
-    (ui/on-fx-thread #(Event/fireEvent root (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false (not mac?) false mac?)))
+    (ui/on-fx-thread #(Event/fireEvent root (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false (not mac?) alt? mac?)))
     (ui/sync-fx!)))
 
 (deftest unimplemented-menu-items-are-gone-test
@@ -166,7 +166,7 @@
   (is (= ["New Project" "Open..." "Open Recent" "Open Example" "Save" "Save As..." "Import from rekordbox…" "Exit"] (ui/menu-texts "#file-menu")))
   (is (not-any? #{"Check for Updates"} (ui/menu-texts "#help-menu")) "releases carry no binaries yet")
   (is (some #{"About"} (ui/menu-texts "#help-menu")) "About stays")
-  (is (= ["Show Preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
+  (is (= ["Left Panel" "Bottom Panel" "Right Panel: preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
 
 (deftest help-menu-is-the-users-test
   (is (= ["Documentation" "Open Log Folder" "Laser safety…" "About"] (ui/menu-texts "#help-menu"))
@@ -185,33 +185,27 @@
         (events/set-folder-opener! nil)))))
 
 (deftest show-preview-hides-and-restores-the-preview-test
-  (let [visible? #(get-in (state/get-raw-state) [:ui :preview-visible?] true)]
+  (let [visible? #(ui/panel-shown? :main/preview)]
     (ui/assert-visible! "#preview-panel")
-    (is (true? (ui/on-fx-thread #(.isSelected (view-item "Show Preview")))) "checked while it shows")
-    (testing "View > Show Preview hides it, and the tab gets the window"
-      (pick-view-item! "Show Preview")
+    (is (true? (ui/on-fx-thread #(.isSelected (view-item "Right Panel: preview")))) "checked while it shows")
+    (testing "View > Right Panel hides it, and the tab gets the window"
+      (pick-view-item! "Right Panel: preview")
       (ui/wait-for! #(false? (visible?)))
       (ui/wait-for! #(nil? (ui/query "#preview-panel")))
-      (is (nil? (ui/query "#main-split")))
       (ui/assert-visible! "#grid-cell-0-0")
-      (is (false? (ui/on-fx-thread #(.isSelected (view-item "Show Preview"))))))
-    (testing "Shortcut+P brings it back"
-      (press-shortcut-in-main-window! KeyCode/P)
-      (ui/wait-for! #(true? (visible?)))
+      (is (false? (ui/on-fx-thread #(.isSelected (view-item "Right Panel: preview"))))))
+    (testing "Shortcut+Alt+B brings it back"
+      (press-shortcut-in-main-window! KeyCode/B true)
+      (ui/wait-for! visible?)
       (ui/wait-for! #(some? (ui/query "#preview-panel")))
-      (ui/assert-visible! "#main-split")
-      (is (true? (ui/on-fx-thread #(.isSelected (view-item "Show Preview"))))))
-    (testing "the tabs that never show it still don't, with it on"
+      (is (true? (ui/on-fx-thread #(.isSelected (view-item "Right Panel: preview"))))))
+    (testing "the tabs without a preview have no such item, and the keys leave it alone"
       (events/dispatch! {:event/type :ui/set-active-tab :tab-id :settings})
       (ui/wait-for! #(nil? (ui/query "#preview-panel")))
-      (testing "and off there, it stays off on the grid"
-        (press-shortcut-in-main-window! KeyCode/P)
-        (ui/wait-for! #(false? (visible?)))
-        (events/dispatch! {:event/type :ui/set-active-tab :tab-id :grid})
-        (ui/wait-for! #(some? (ui/query "#grid-cell-0-0")))
-        (is (nil? (ui/query "#preview-panel")))
-        (pick-view-item! "Show Preview")
-        (ui/wait-for! #(some? (ui/query "#preview-panel")))))))
+      (is (true? (ui/on-fx-thread #(.isDisable (view-item "Right Panel")))))
+      (press-shortcut-in-main-window! KeyCode/B true)
+      (events/flush!)
+      (is (visible?)))))
 
 (defn- inspector
   ^Node []
@@ -225,14 +219,14 @@
   (is (some? (first (ui/query-all "#main-layout"))) "the starter main window shows")
   (testing "a real menu item's map event: handled once, on the event thread, then the model and the view change"
     (let [handled (atom [])
-          handle menu/handle
-          visible? #(get-in (state/get-raw-state) [:ui :preview-visible?] true)]
+          handle ui-handlers/handle
+          visible? #(ui/panel-shown? :main/preview)]
       (ui/assert-visible! "#preview-panel")
-      (with-redefs [menu/handle (fn [event]
-                                  (when (= :view/toggle-preview (:event/type event))
+      (with-redefs [ui-handlers/handle (fn [event]
+                                  (when (= :ui/toggle-panel (:event/type event))
                                     (swap! handled conj (events/on-event-thread?)))
                                   (handle event))]
-        (pick-view-item! "Show Preview")
+        (pick-view-item! "Right Panel: preview")
         (ui/wait-for! #(false? (visible?)))
         (ui/wait-for! #(nil? (ui/query "#preview-panel"))))
       (is (= [true] @handled))))

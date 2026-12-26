@@ -1,12 +1,13 @@
 (ns laser-show.events.handlers.ui
-  "UI state events: tabs, dialogs, clearing the notice and the problems, the preview divider,
+  "UI state events: tabs, dialogs, clearing the notice and the problems, the side panels,
    the window's size (which Save writes) and the preview grid's layout."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
-            [laser-show.events.handlers.step-grid :as step-grid-handlers]))
+            [laser-show.events.handlers.step-grid :as step-grid-handlers]
+            [laser-show.state.panels :as panels]))
 
 (defn- handle-ui-set-active-tab
   [{:keys [tab-id state]}]
@@ -17,7 +18,8 @@
   {:state (cond-> (assoc-in state [:ui :active-tab] :projectors)
             (contains? (:projectors state) projector-id)
             (-> (assoc-in [:projector-ui :active-projector] projector-id)
-                (assoc-in [:projector-ui :active-virtual-projector] nil)))})
+                (assoc-in [:projector-ui :active-virtual-projector] nil)
+                (h/show-panel :projectors/inspector)))})
 
 (def ^:private handler-owned
   {:confirm #{:choice-value}
@@ -102,11 +104,28 @@
 
       :else {:state closed})))
 
-(defn- handle-ui-set-grid-split
-  [{:keys [position state]}]
-  (if-let [p (cue-timing/finite position)]
-    {:state (assoc-in state [:config :window :grid-split] p)}
+(defn- hide-panel
+  [state id]
+  (cond-> (h/update-panels state panels/with-shown id false)
+    (= :timeline/browser id) h/stop-browser-items))
+
+(defn- handle-ui-panel
+  [{:keys [event/type panel size state]}]
+  (if (contains? panels/specs panel)
+    {:state (case type
+              :ui/set-panel-size (h/update-panels state panels/with-size panel size)
+              :ui/reset-panel-size (h/update-panels state panels/with-default-size panel)
+              :ui/hide-panel (hide-panel state panel))}
     {}))
+
+(defn- handle-ui-toggle-panel
+  [{:keys [place slot state]}]
+  (let [place (if (= :main place) (get-in state [:ui :active-tab]) place)]
+    (if-let [id (get-in panels/places [place slot])]
+      {:state (if (panels/shown? (get-in state [:config :window :panels]) id)
+                (hide-panel state id)
+                (h/show-panel state id))}
+      {})))
 
 (defn- handle-ui-window-resized
   [{:keys [state dimension] :as event}]
@@ -171,7 +190,8 @@
     :problems/dismiss (handle-problems-dismiss event)
     :problems/clear-all (handle-problems-clear-all event)
     :ui/confirm (handle-ui-confirm event)
-    :ui/set-grid-split (handle-ui-set-grid-split event)
+    (:ui/set-panel-size :ui/reset-panel-size :ui/hide-panel) (handle-ui-panel event)
+    :ui/toggle-panel (handle-ui-toggle-panel event)
     :ui/window-resized (handle-ui-window-resized event)
     :preview/set-grid-layout (handle-preview-set-grid-layout event)
     :preview/set-cell-zone (handle-preview-set-cell-zone event)

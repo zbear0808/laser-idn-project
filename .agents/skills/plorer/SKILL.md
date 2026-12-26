@@ -140,13 +140,13 @@ These examples use test mode. Exercise the input that actually triggers the chan
 (click! "#effects-tab")
 (click! "#grid-tab")
 
-;; Use the menu bar; on Grid, the preview's split pane disappears or returns.
+;; Use the menu bar; on Grid, the preview slides out or in.
 (click! "#grid-tab")
 (wait-for #(= :grid (state [:ui :active-tab])))
-(let [shown? #(boolean (seq (p/all (main-window) "#main-split")))
+(let [shown? #(boolean (seq (p/all (main-window) "#preview-panel")))
       before (shown?)]
   (click! "#view-menu")
-  (choose! "Show Preview")
+  (choose! "Right Panel: preview")
   (wait-for #(not= before (shown?))))
 
 ;; Pick from a combo box.

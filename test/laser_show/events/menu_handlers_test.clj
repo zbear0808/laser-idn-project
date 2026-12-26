@@ -155,18 +155,6 @@
           (is (= (if (= :none expected) {:state s} expected) (sent op s))
               (pr-str op tab grid-cell effects-cell playing)))))))
 
-(deftest toggle-preview-hides-and-restores-test
-  (let [toggle #(:state (menu/handle {:event/type :view/toggle-preview :state %}))
-        unset (update base-state :ui dissoc :preview-visible?)]
-    (testing "unset counts as shown: the first toggle hides it"
-      (is (false? (get-in (toggle unset) [:ui :preview-visible?]))))
-    (testing "and the next one brings it back"
-      (is (true? (get-in (toggle (toggle unset)) [:ui :preview-visible?]))))
-    (testing "from the shown default"
-      (is (false? (get-in (toggle (assoc-in base-state [:ui :preview-visible?] true)) [:ui :preview-visible?]))))
-    (testing "the document isn't touched"
-      (is (not (history/derive-dirty unset (toggle unset)))))))
-
 (deftest fullscreen-returns-the-window-effect-test
   (testing "off (or unset): on, and the main window is asked to go fullscreen"
     (doseq [state [(update base-state :ui dissoc :fullscreen?)

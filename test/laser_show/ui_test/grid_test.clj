@@ -17,7 +17,7 @@
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.vibes.faders :as faders])
   (:import [javafx.scene Node Scene]
-           [javafx.scene.control Labeled MenuItem ScrollPane SplitPane]
+           [javafx.scene.control Labeled MenuItem ScrollPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
            [javafx.scene.layout BorderStroke Region]
            [java.io File]
@@ -267,7 +267,7 @@
 (defn- in-view?
   [col row]
   (let [[x0 y0 x1 y1] (bounds (str "#grid-cell-" col "-" row))
-        [divider-x _ _ _] (bounds ".split-pane-divider")
+        [divider-x _ _ _] (bounds "#resize-main-preview")
         [_ status-y _ _] (bounds "#status-bar")]
     (and (<= 0 x0) (<= x1 divider-x) (<= 0 y0) (<= y1 status-y))))
 
@@ -303,27 +303,28 @@
         (is (< (Math/abs (- (:number-8 at) (:column-8 at))) 1))
         (is (< (Math/abs (- (:letter-d at) (:row-d at))) 1))))))
 
-(defn- divider-position []
-  (let [^SplitPane split (ui/first-node "#main-split")]
-    (ui/on-fx-thread #(first (.getDividerPositions split)))))
+(defn- divider-position
+  []
+  (let [[x0 _ x1 _] (bounds "#main-split")
+        [_ _ edge _] (bounds "#resize-main-preview")]
+    (/ (- x1 edge) (- x1 x0))))
 
 (defn- remembered-split []
-  (get-in (state/get-raw-state) [:config :window :grid-split]))
+  (ui/panel-size :main/preview))
 
 (deftest ^:os-specific split-position-is-remembered-test
   (let [robot (ui/robot)
         near? (fn [a b] (< (Math/abs (- a b)) 0.002))]
     (ui/assert-visible! "#grid-cell-0-0")
     (move-away! robot)
-    (testing "a layout pass that moves the divider is not remembered"
-      (let [before (divider-position)]
-        (at-window-size 1400 900)
-        (is (not (near? before (divider-position))) "the resize moved it")
-        (is (nil? (remembered-split)))))
+    (testing "a resize of the window is not remembered"
+      (at-window-size 1400 900)
+      (is (near? 0.35 (divider-position)))
+      (is (nil? (remembered-split))))
     (testing "a drag of the divider is remembered once it is let go"
       (let [before (divider-position)
-            let-go! (ui/fire-drag! (ui/first-node ".split-pane-divider") -200 0 :hold? true)]
-        (ui/wait-for! #(< (divider-position) (- before 0.1)))
+            let-go! (ui/fire-drag! (ui/first-node "#resize-main-preview") -200 0 :hold? true)]
+        (ui/wait-for! #(> (divider-position) (+ before 0.1)))
         (is (nil? (remembered-split)) "not while the mouse holds it")
         (let-go!)
         (ui/wait-for! #(some? (remembered-split)))
