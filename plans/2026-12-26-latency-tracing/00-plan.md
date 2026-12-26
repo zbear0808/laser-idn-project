@@ -16,7 +16,7 @@ P1 is built here; P2, P3 and P5 on `latency-tracing/build` in RX; P4's arms are 
 **As built, where it differs from below:**
 - No `Clock` event: every event carries `emittedNs`, `nanoTime` as it was made, so any of them ties the two clocks.
 - A tick's point count is its own `laser_show.Render` event, not a field of `Tick`, so the show clock's order didn't change.
-- An event the JVM can't make is off (`on?` is false). It can't throw on a send.
+- The events are made as the recorder starts, not at first use, and `on?` reads a kept `EventType`: `EventFactory/getEventType` takes the recorder's lock, which it holds as it changes files. One the JVM can't make is off, so it can't throw on a send.
 - RX's packing, upload and submit are one stage, not two.
 - The report also explains late packets and missed images, not only the buffer's low moments.
 - The report matched the old probes over the same 60 s on an M1, 4 lasers: total p50 68.68 ms in both, p99 84.83 in both. "Held in the scanner" is 0.3 ms less and "beam geometry" 0.15 ms more, since the line between them moved.
