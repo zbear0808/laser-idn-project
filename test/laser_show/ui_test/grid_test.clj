@@ -306,7 +306,7 @@
 (defn- divider-position
   []
   (let [[x0 _ x1 _] (bounds "#main-split")
-        [_ _ edge _] (bounds "#resize-main-preview")]
+        [edge _] (centre "#resize-main-preview")]
     (/ (- x1 edge) (- x1 x0))))
 
 (defn- remembered-split []
