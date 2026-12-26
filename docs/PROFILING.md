@@ -44,7 +44,16 @@ The status bar shows the same numbers for every user, every 250 ms: **Render** (
 
 ### JFR Profiling (timeline)
 
-Requires one-time setup: `clj -T:build compile-java`. The show clock then emits a `laser_show.FrameGeneration` event for each tick (`laser-show.profiling.jfr-profiler/emit-frame-event!`).
+While a recording runs, the app writes its own events beside the JVM's (garbage collection, threads, CPU), under Laser Show (`laser-show.profiling.jfr-profiler`). There is nothing to set up, and with no recording they cost a flag check.
+
+| Event | One a | What it has |
+|---|---|---|
+| `laser_show.Tick` | show clock tick | when it began and when it published |
+| `laser_show.Render` | tick that draws cues | the render's time, the points and the show's effects |
+| `laser_show.Send` | send to a projector, any driver | the tick it drew, the projector's frame, the send, a buffered driver's queue |
+| `laser_show.IdnPacket` | IDN packet | its ports and sequence number, the encoding and the socket call |
+
+Times are `System/nanoTime`. An event's `emittedNs` is that clock as the event was made, so its distance from the event's `startTime` puts the JVM's events on the same clock. idn-mock-receiver's simulator records what happens to each packet after that, and its end-to-end harness (its docs/performance.md) runs both and reports where a frame's time went.
 
 Start the app with the `:jfr` alias for a JVM-wide recording, or start one with `jcmd <pid> JFR.start`. Save it with `jcmd <pid> JFR.dump name=continuous filename=<file>.jfr`.
 
