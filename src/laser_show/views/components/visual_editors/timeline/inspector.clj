@@ -406,7 +406,6 @@
    :style-class ["scroll-pane" "scroll-pane-panel"]
    :fit-to-width true
    :hbar-policy :never
-   :min-width 300 :pref-width 300 :max-width 300
    :content {:fx/type :v-box
              :style-class ["tl-inspector"]
              :children (case (:kind target)

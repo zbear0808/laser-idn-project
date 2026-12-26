@@ -12,7 +12,7 @@
   (css/register ::list
     (let [{:keys [bg-primary bg-interactive 
                   text-primary text-secondary
-                  border-default]} theme/semantic-colors
+                 ]} theme/semantic-colors
           {:keys [drop-target-bg drop-target-border
                   drop-target-glow]} theme/computed-colors
           {:keys [blue text-muted]} theme/base-colors
@@ -28,13 +28,10 @@
         :-fx-padding 8
         :-fx-spacing 8
         :-fx-min-width 180
-        :-fx-pref-width 220
-        :-fx-border-color border-default
-        :-fx-border-width ["0px" "1px" "0px" "0px"]}
+        :-fx-pref-width 220}
 
        ".inspector-chain .chain-sidebar"
-       {:-fx-padding 0
-        :-fx-border-width 0}
+       {:-fx-padding 0}
 
        ".chain-selection-count"
        {:-fx-text-fill blue

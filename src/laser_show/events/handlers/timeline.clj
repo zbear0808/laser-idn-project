@@ -22,7 +22,6 @@
             [laser-show.events.helpers :as h]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
-            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -41,15 +40,6 @@
                           (h/first-some enabled? (when (boolean? e) e) current-enabled?))
               :value (h/first-some value (tc/snap-item-beats e) current-value)}]
     {:state (if (= snap current) state (tc/prefs-assoc state [:snap] snap))}))
-
-(defn- handle-toggle-inspector
-  [{:keys [state]}]
-  {:state (tc/prefs-assoc state [:inspector-open?] (not (tc/prefs-get state [:inspector-open?])))})
-
-(defn- handle-set-detail-height
-  [{:keys [height state]}]
-  (let [h (layout/clamp-detail-height height)]
-    {:state (if (= h (tc/prefs-get state [:detail-height])) state (tc/prefs-assoc state [:detail-height] h))}))
 
 (defn- handle-apply-op
   [{:keys [show-id op state]}]
@@ -351,14 +341,6 @@
   (tc/op-effects state show-id {:op :set-cue-target
                              :target (when-not (= :inherit target) (targets/normalize-target target))}))
 
-(defn- handle-toggle-add-panel
-  [{:keys [state]}]
-  {:state (tc/prefs-assoc (h/stop-browser-items state) [:add-panel :open?] (not (tc/prefs-get state [:add-panel :open?])))})
-
-(defn- handle-set-browser-width
-  [{:keys [width state]}]
-  {:state (tc/prefs-assoc state [:add-panel :width] (editor-defaults/clamp-browser-width width))})
-
 (defn- handle-set-browser-category
   [{:keys [category state]}]
   {:state (tc/prefs-assoc state [:add-panel :category] (or category :all))})
@@ -375,7 +357,7 @@
 (defn- handle-open-browser-search
   [{:keys [state]}]
   {:state (-> state
-              (tc/prefs-assoc [:add-panel :open?] true)
+              (h/show-panel :timeline/browser)
               (update-in [:ui :timeline-prefs :add-panel :search-focus-n] (fnil inc 0)))})
 
 (defn- handle-add-grid-cue-to-track
@@ -813,12 +795,8 @@
     (case type
       :timeline/set-snap (handle-set-snap event)
       :timeline/set-grid (handle-set-grid event)
-      :timeline/toggle-inspector (handle-toggle-inspector event)
-      :timeline/set-detail-height (handle-set-detail-height event)
       :timeline/set-ruler-mode (handle-set-ruler-mode event)
-      :timeline/toggle-add-panel (handle-toggle-add-panel event)
       :timeline/open-browser-search (handle-open-browser-search event)
-      :timeline/set-browser-width (handle-set-browser-width event)
       :timeline/set-browser-category (handle-set-browser-category event)
       :timeline/set-browser-search (handle-set-browser-search event)
       :timeline/browser-select (handle-browser-select event)

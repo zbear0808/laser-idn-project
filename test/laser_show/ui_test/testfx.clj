@@ -5,6 +5,8 @@
    nodes, so every assertion observes the current cljfx render."
   (:require [clojure.string :as str]
             [clojure.test :refer [is]]
+            [laser-show.state.core :as state]
+            [laser-show.state.panels :as panels]
             [laser-show.test-support.wait :as wait]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.application Platform]
@@ -640,6 +642,20 @@
        (sync-fx!)))
    robot-instance))
 
+(defn fire-double-click!
+  "Double-clicks node with mouse events fired at its middle."
+  [^Node node]
+  (run-on-fx-thread!
+   #(let [b (.localToScene node (.getBoundsInLocal node))
+          x (double (/ (+ (.getMinX b) (.getMaxX b)) 2))
+          y (double (/ (+ (.getMinY b) (.getMaxY b)) 2))
+          at (.localToScreen node (.sceneToLocal node x y))]
+      (doseq [[type n] [[MouseEvent/MOUSE_PRESSED 1] [MouseEvent/MOUSE_RELEASED 1] [MouseEvent/MOUSE_CLICKED 1]
+                        [MouseEvent/MOUSE_PRESSED 2] [MouseEvent/MOUSE_RELEASED 2] [MouseEvent/MOUSE_CLICKED 2]]
+              :let [down? (= MouseEvent/MOUSE_PRESSED type)]]
+        (Event/fireEvent node (MouseEvent. type x y (.getX at) (.getY at) MouseButton/PRIMARY n
+                                           false false false false down? false false true false true nil))))))
+
 (defn fire-drag!
   "Drags node by dx, dy with mouse events fired at it (:hold? returns before the
    release, as a fn), for a small handle a headless robot drag would leave."
@@ -1030,3 +1046,13 @@
    ellipsis when it is too narrow (its skin's text node)."
   [^Labeled node]
   (run-on-fx-thread! #(some-> ^Text (.lookup node ".text") .getText)))
+
+(defn panel-shown?
+  "Whether side panel id (state.panels) shows, as the app's state has it."
+  [id]
+  (panels/shown? (get-in (state/get-raw-state) [:config :window :panels]) id))
+
+(defn panel-size
+  "The size side panel id was left at, or nil."
+  [id]
+  (get-in (state/get-raw-state) [:config :window :panels id :size]))

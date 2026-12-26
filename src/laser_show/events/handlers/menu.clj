@@ -396,11 +396,6 @@
         (log/debug "Edit >" label ": No cell selected")
         {:state state}))))
 
-(defn- handle-view-toggle-preview
-  [{:keys [state]}]
-  (log/debug "View > Show Preview")
-  {:state (update-in state [:ui :preview-visible?] (fnil not true))})
-
 (defn- handle-view-fullscreen
   [{:keys [state]}]
   (log/debug "View > Fullscreen")
@@ -511,7 +506,6 @@
     :edit/redo (handle-edit-redo event)
     (:edit/copy :edit/paste :edit/clear-cell) (handle-edit-cell event)
     
-    :view/toggle-preview (handle-view-toggle-preview event)
     :view/fullscreen (handle-view-fullscreen event)
     :view/fullscreen-changed (handle-view-fullscreen-changed event)
     

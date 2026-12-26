@@ -7,7 +7,6 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
-            [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.timeline :as timeline-subs]
@@ -20,6 +19,7 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.side-panel :as side-panel]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
             [laser-show.views.components.visual-editors.timeline.canvas-input :as input]
@@ -32,7 +32,7 @@
             [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
             [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
-           [javafx.scene.input DragEvent KeyCode MouseEvent]
+           [javafx.scene.input DragEvent KeyCode]
            [javafx.scene.layout Region]
            [javafx.scene.text TextAlignment]))
 
@@ -392,39 +392,14 @@
           :user-data {:show-id show-id :view view :cursor-beat cursor-beat
                       :follow? follow? :swap-state swap-state}}})
 
-(defonce ^:private detail-drag
-  (atom nil))
-
 (defn- detail-panel
-  [{:keys [height lanes-height swap-state inspector-props target show-id]}]
-  (let [drag detail-drag
-        drag-height (fn [^MouseEvent e]
-                      (when-let [[y0 h0 lanes-h] @drag]
-                        (layout/detail-drag-height h0 y0 (.getScreenY e) lanes-h)))]
-    {:fx/type :v-box
-     :id "timeline-detail"
-     :style-class "tl-detail"
-     :min-height height :pref-height height :max-height height
-     :children
-     [{:fx/type :region
-       :id "timeline-detail-resize"
-       :style-class "tl-detail-resize"
-       :cursor :n-resize
-       :on-mouse-pressed (fn [^MouseEvent e]
-                           (reset! drag [(.getScreenY e) (double height) (double (or lanes-height 0.0))]))
-       :on-mouse-dragged (fn [e]
-                           (when-let [h (drag-height e)]
-                             (swap-state assoc :detail-h h)))
-       :on-mouse-released (fn [e]
-                            (when-let [h (drag-height e)]
-                              (swap-state assoc :detail-h h)
-                              (events/dispatch! {:event/type :timeline/set-detail-height :height h}))
-                            (reset! drag nil))}
-      {:fx/type :h-box
-       :v-box/vgrow :always
-       :children [(assoc inspector-props :fx/type inspector/inspector :target target)
-                  {:fx/type device-chain/device-chain :h-box/hgrow :always
-                   :show-id show-id :target target}]}]}))
+  [{:keys [inspector-props target show-id]}]
+  {:fx/type side-panel/side-panel
+   :id "timeline-detail"
+   :panel :timeline/inspector
+   :side :left
+   :desc (assoc inspector-props :fx/type inspector/inspector :target target)
+   :rest {:fx/type device-chain/device-chain :show-id show-id :target target}})
 
 (defn- selection-span-of
   [value]
@@ -461,9 +436,6 @@
         (and alt? shift? (not shortcut?) (= key-code KeyCode/F))
         (do (viewport/toggle-follow! viewport) {:consumed? true})
 
-        (and shortcut? alt? (= key-code KeyCode/B))
-        {:dispatch {:event/type :timeline/toggle-add-panel} :consumed? true}
-
         (and shortcut? (not shift?) (not alt?) (= key-code KeyCode/F))
         {:dispatch {:event/type :timeline/open-browser-search} :consumed? true}
 
@@ -484,10 +456,8 @@
   [{:keys [fx/context state swap-state show-id cue timeline-ui timeline-prefs title]}]
   (let [{:keys [selection cursor-beat]} timeline-ui
         snap (:snap timeline-prefs)
-        {drawer-open? :open? browser-cat :category browser-search :search
-         browser-width :width browser-selected :selected
+        {browser-cat :category browser-search :search browser-selected :selected
          search-focus-n :search-focus-n} (:add-panel timeline-prefs)
-        inspector-open? (:inspector-open? timeline-prefs)
         tracks (:tracks cue [])
         explain (fx/sub-ctx context routing-subs/target-explain (shows/play-key show-id))
         global-bpm (fx/sub-ctx context subs/bpm)
@@ -515,13 +485,12 @@
         target (inspector/selection-target cue selection selected-track-id)
         audition (takes/audible (model/takes-by-track tracks) (:audition timeline-ui))
         sel-range (:range timeline-ui)]
-    (cond->
-     {:fx/type :border-pane
+    {:fx/type :border-pane
      :style-class "tl-root"
      :top {:fx/type toolbar/toolbar
            :show-id show-id :title title :viewport viewport :zoom (:zoom view) :snap snap
            :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
-           :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
+           :follow? follow?
            :draw-mode? (boolean (:draw-mode? timeline-ui))
            :automation-mode? (boolean (:automation-mode? timeline-ui))
            :cursor-beat cursor-beat :swap-state swap-state
@@ -529,140 +498,139 @@
            :selection-count (count selection)
            :record-quantize (get-in timeline-prefs [:quantize :record])}
      :center
-     {:fx/type :border-pane
-      :center
-      {:fx/type :h-box
-       :children
-       [{:fx/type header/header-column
-         :rows rows :scroll-y (:scroll-y view) :viewport viewport :show-id show-id
-         :selected-track-id selected-track-id
-         :explain explain
-         :renaming-id (or (:renaming-id state) (:renaming-id timeline-ui)) :swap-state swap-state
-         :audition audition
-         :soloed soloed
-         :automation-mode? (boolean (:automation-mode? timeline-ui))
-         :folded-lanes (:folded-lanes timeline-ui)}
-        {:fx/type fx/ext-on-instance-lifecycle
-         :h-box/hgrow :always
-         :on-created (fn [^Region pane]
-                       (let [sync! (fn [] (swap-state update :view assoc
-                                                      :width (.getWidth pane) :height (.getHeight pane)))]
-                         (.addListener (.widthProperty pane) (reify javafx.beans.value.ChangeListener
-                                                               (changed [_ _ _ _] (sync!))))
-                         (.addListener (.heightProperty pane) (reify javafx.beans.value.ChangeListener
-                                                                (changed [_ _ _ _] (sync!))))))
-         :desc
-         {:fx/type :pane
-          :id "timeline-lanes"
-          :min-width 0 :min-height 0 :pref-width 400 :pref-height 200
-          :on-scroll #(viewport/on-wheel! viewport %)
-          :children
-          [{:fx/type fx/ext-on-instance-lifecycle
-            :on-created (fn [^javafx.scene.Node c]
-                          (javafx.application.Platform/runLater #(.requestFocus c)))
-            :desc
-            {:fx/type ci/interactive-canvas
-             :id "timeline-canvas"
-             :style-class ["timeline-canvas"]
-             :managed false
-             :width (:width view)
-             :height (:height view)
-             :cursor "default"
-             :history-transaction? false
-             :value (merge
-                     (select-keys timeline-ui layout/lane-view-keys)
-                     {:show-id show-id
-                      :cue cue
-                      :rows rows
-                      :view view
-                      :colors (layout/track-colors tracks)
-                      :selection selection
-                      :selected-track-id selected-track-id
-                      :insert-track-id insert-track-id
-                      :muted-track-ids (model/effective-muted-track-ids tracks soloed)
-                      :cursor-beat cursor-beat
-                      :ruler-opts ruler-opts
-                      :snap snap
-                      :audition audition
-                      :range sel-range
-                      :time-selection (:time-selection timeline-ui)
-                      :automation-edit automation-edit
-                      :auto-selection (:auto-selection timeline-ui)
-                      :draw-mode? (boolean (:draw-mode? timeline-ui))
-                      :track-heights (:track-heights timeline-ui)
-                      :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)})
-             :render! render-lanes!
-             :on-press input/on-press
-             :on-drag input/on-drag
-             :on-release input/on-release
-             :on-hover input/on-hover
-             :on-context-menu input/on-context-menu
-             :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :a :digit0 :numpad0
-                             :digit1 :digit2 :digit3 :digit4 :digit5
-                             :s :u :c :d :e :f :g :h :i :j :l :r :t :v :w :x :z
-                             :home :equals :plus :add :minus :subtract}
-             :on-key (make-on-key viewport)
-             :on-drag-over on-drop-over
-             :on-drag-exited on-drop-exit
-             :on-drag-dropped on-drop}}
-           {:fx/type rec-view/recording-overlay :show-id show-id :view view :rows rows}
-           {:fx/type overlay-canvas
-            :show-id show-id :view view :cursor-beat cursor-beat
-            :follow? follow? :swap-state swap-state}]}}
-        {:fx/type :scroll-bar
-         :id "timeline-vscroll"
-         :style-class ["scroll-bar" "tl-scroll-bar"]
-         :orientation :vertical
-         :min 0.0
-         :max (max 0.0 (- content-height lanes-h))
-         :visible-amount (max 1.0 lanes-h)
-         :unit-increment 36.0
-         :block-increment (max 1.0 lanes-h)
-         :value (:scroll-y view)
-         :on-value-changed (fn [v]
-                             (when (> (Math/abs (- (double v) (double (:scroll-y view)))) 1e-6)
-                               (viewport/scroll-view! viewport assoc :scroll-y (double v))))}]}
-      :bottom
-      {:fx/type :h-box
-       :children [{:fx/type :region :min-width (:header-w m) :pref-width (:header-w m)}
-                  {:fx/type :scroll-bar
-                   :id "timeline-hscroll"
-                   :style-class ["scroll-bar" "tl-scroll-bar"]
-                   :h-box/hgrow :always
-                   :max-width Double/MAX_VALUE
-                   :orientation :horizontal
-                   :min 0.0
-                   :max (max 0.0 (- content-beats visible))
-                   :visible-amount (max 0.01 visible)
-                   :unit-increment 1.0
-                   :block-increment (max 1.0 visible)
-                   :value (:scroll-beat view)
-                   :on-value-changed (fn [v]
-                                       (when (> (Math/abs (- (double v) (double (:scroll-beat view)))) 1e-6)
-                                         (viewport/scroll-view! viewport assoc :scroll-beat (double v))))}]}}
-     }
-      drawer-open?
-      (assoc :left {:fx/type browser/browser
-                    :show-id show-id
-                    :category browser-cat
-                    :search browser-search
-                    :search-focus-n search-focus-n
-                    :width (or (:browser-w state) browser-width)
-                    :selected browser-selected
-                    :resize-drag (:browser-resize state)
-                    :swap-state swap-state
-                    :cursor-label (toolbar/bar-beat-sub cursor-beat)
-                    :insert-track-id insert-track-id
-                    :insert-track-name (:name (model/find-track tracks insert-track-id))
-                    :target target})
-      inspector-open?
-      (assoc :bottom {:fx/type detail-panel
-                      :show-id show-id :target target
-                      :height (or (:detail-h state) (:detail-height timeline-prefs))
-                      :lanes-height (:height view)
-                      :swap-state swap-state
-                      :inspector-props {:show-id show-id :cue cue :tracks tracks
-                                        :explain explain :global-bpm global-bpm}}))))
+     {:fx/type side-panel/side-panel
+      :panel :timeline/detail
+      :side :bottom
+      :desc {:fx/type detail-panel
+             :show-id show-id :target target
+             :inspector-props {:show-id show-id :cue cue :tracks tracks
+                               :explain explain :global-bpm global-bpm}}
+      :rest
+      {:fx/type side-panel/side-panel
+       :panel :timeline/browser
+       :side :left
+       :desc {:fx/type browser/browser
+              :show-id show-id
+              :category browser-cat
+              :search browser-search
+              :search-focus-n search-focus-n
+              :selected browser-selected
+              :cursor-label (toolbar/bar-beat-sub cursor-beat)
+              :insert-track-id insert-track-id
+              :insert-track-name (:name (model/find-track tracks insert-track-id))
+              :target target}
+       :rest
+       {:fx/type :border-pane
+        :center
+        {:fx/type :h-box
+         :children
+         [{:fx/type header/header-column
+           :rows rows :scroll-y (:scroll-y view) :viewport viewport :show-id show-id
+           :selected-track-id selected-track-id
+           :explain explain
+           :renaming-id (or (:renaming-id state) (:renaming-id timeline-ui)) :swap-state swap-state
+           :audition audition
+           :soloed soloed
+           :automation-mode? (boolean (:automation-mode? timeline-ui))
+           :folded-lanes (:folded-lanes timeline-ui)}
+          {:fx/type fx/ext-on-instance-lifecycle
+           :h-box/hgrow :always
+           :on-created (fn [^Region pane]
+                         (let [sync! (fn [] (swap-state update :view assoc
+                                                        :width (.getWidth pane) :height (.getHeight pane)))]
+                           (.addListener (.widthProperty pane) (reify javafx.beans.value.ChangeListener
+                                                                 (changed [_ _ _ _] (sync!))))
+                           (.addListener (.heightProperty pane) (reify javafx.beans.value.ChangeListener
+                                                                  (changed [_ _ _ _] (sync!))))))
+           :desc
+           {:fx/type :pane
+            :id "timeline-lanes"
+            :min-width 0 :min-height 0 :pref-width 400 :pref-height 200
+            :on-scroll #(viewport/on-wheel! viewport %)
+            :children
+            [{:fx/type fx/ext-on-instance-lifecycle
+              :on-created (fn [^javafx.scene.Node c]
+                            (javafx.application.Platform/runLater #(.requestFocus c)))
+              :desc
+              {:fx/type ci/interactive-canvas
+               :id "timeline-canvas"
+               :style-class ["timeline-canvas"]
+               :managed false
+               :width (:width view)
+               :height (:height view)
+               :cursor "default"
+               :history-transaction? false
+               :value (merge
+                       (select-keys timeline-ui layout/lane-view-keys)
+                       {:show-id show-id
+                        :cue cue
+                        :rows rows
+                        :view view
+                        :colors (layout/track-colors tracks)
+                        :selection selection
+                        :selected-track-id selected-track-id
+                        :insert-track-id insert-track-id
+                        :muted-track-ids (model/effective-muted-track-ids tracks soloed)
+                        :cursor-beat cursor-beat
+                        :ruler-opts ruler-opts
+                        :snap snap
+                        :audition audition
+                        :range sel-range
+                        :time-selection (:time-selection timeline-ui)
+                        :automation-edit automation-edit
+                        :auto-selection (:auto-selection timeline-ui)
+                        :draw-mode? (boolean (:draw-mode? timeline-ui))
+                        :track-heights (:track-heights timeline-ui)
+                        :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)})
+               :render! render-lanes!
+               :on-press input/on-press
+               :on-drag input/on-drag
+               :on-release input/on-release
+               :on-hover input/on-hover
+               :on-context-menu input/on-context-menu
+               :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :a :digit0 :numpad0
+                               :digit1 :digit2 :digit3 :digit4 :digit5
+                               :s :u :c :d :e :f :g :h :i :j :l :r :t :v :w :x :z
+                               :home :equals :plus :add :minus :subtract}
+               :on-key (make-on-key viewport)
+               :on-drag-over on-drop-over
+               :on-drag-exited on-drop-exit
+               :on-drag-dropped on-drop}}
+             {:fx/type rec-view/recording-overlay :show-id show-id :view view :rows rows}
+             {:fx/type overlay-canvas
+              :show-id show-id :view view :cursor-beat cursor-beat
+              :follow? follow? :swap-state swap-state}]}}
+          {:fx/type :scroll-bar
+           :id "timeline-vscroll"
+           :style-class ["scroll-bar" "tl-scroll-bar"]
+           :orientation :vertical
+           :min 0.0
+           :max (max 0.0 (- content-height lanes-h))
+           :visible-amount (max 1.0 lanes-h)
+           :unit-increment 36.0
+           :block-increment (max 1.0 lanes-h)
+           :value (:scroll-y view)
+           :on-value-changed (fn [v]
+                               (when (> (Math/abs (- (double v) (double (:scroll-y view)))) 1e-6)
+                                 (viewport/scroll-view! viewport assoc :scroll-y (double v))))}]}
+        :bottom
+        {:fx/type :h-box
+         :children [{:fx/type :region :min-width (:header-w m) :pref-width (:header-w m)}
+                    {:fx/type :scroll-bar
+                     :id "timeline-hscroll"
+                     :style-class ["scroll-bar" "tl-scroll-bar"]
+                     :h-box/hgrow :always
+                     :max-width Double/MAX_VALUE
+                     :orientation :horizontal
+                     :min 0.0
+                     :max (max 0.0 (- content-beats visible))
+                     :visible-amount (max 0.01 visible)
+                     :unit-increment 1.0
+                     :block-increment (max 1.0 visible)
+                     :value (:scroll-beat view)
+                     :on-value-changed (fn [v]
+                                         (when (> (Math/abs (- (double v) (double (:scroll-beat view)))) 1e-6)
+                                           (viewport/scroll-view! viewport assoc :scroll-beat (double v))))}]}}}}}))
 
 (defn timeline-editor
   "The timeline editor of :show-id; its local state (viewport, follow, renaming) resets

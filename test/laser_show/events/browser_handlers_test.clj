@@ -5,9 +5,11 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.handlers.browser :as browser]
             [laser-show.events.handlers.timing :as timing-handlers]
+            [laser-show.events.helpers :as h]
             [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.pipeline :as pipeline]
             [laser-show.timeline.shows :as shows]))
 
 (def ^:private base (domains/build-initial-state))
@@ -132,7 +134,7 @@
         (is (not (on-lasers? state)))
         (is (false? (get-in state [:playback :playing?])))))
     (testing "closing the browser, or its Stop, stops it"
-      (is (not (on-lasers? (:state (handle state {:event/type :browser/toggle})))))
+      (is (not (on-lasers? (:state (pipeline/event-effects (h/show-panel state :main/files) {:event/type :ui/toggle-panel :place :main :slot :left})))))
       (is (not (on-lasers? (:state (handle state {:event/type :browser/stop}))))))
     (testing "another item stops the first at once"
       (is (not (on-lasers? (:state (handle state {:event/type :browser/play-live :item ring}))))))
