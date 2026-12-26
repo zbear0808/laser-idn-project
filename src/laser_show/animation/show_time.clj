@@ -434,8 +434,8 @@
                                    (let [playing (when cue (model/playing-items cue opts))]
                                      {:cue cue :playing pk :owner owner :pass-n pass-n
                                       :cfg (when cue (delay (playback/timeline-cfg cue)))
-                                      :index (when cue (replay/index cue playing))
-                                      :params (when cue (replay/param-index cue playing))})))))
+                                      :index (when cue (replay/index cue playing (:slots q)))
+                                      :params (when cue (replay/param-index cue))})))))
                 {}
                 (show-owners runtime))
         overridden (get-in runtime [:automation :overridden])

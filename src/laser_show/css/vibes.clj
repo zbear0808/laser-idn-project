@@ -10,7 +10,7 @@
 (def vibes
   "Perform and Vibes tab styles."
   (css/register ::vibes
-    (let [{:keys [bg-interactive text-primary text-secondary text-muted border-default]} theme/semantic-colors
+    (let [{:keys [bg-interactive text-primary text-secondary text-muted border-default state-lock]} theme/semantic-colors
           {:keys [bg-base blue orange red green]} theme/base-colors
           header-button {:-fx-background-color bg-interactive
                          :-fx-background-radius 4
@@ -75,7 +75,7 @@
        header-button
 
        ".toggle-button.vibe-show-lock:selected"
-       {:-fx-background-color red}
+       {:-fx-background-color state-lock}
 
        ".vibe-lock-notice"
        {:-fx-text-fill text-primary

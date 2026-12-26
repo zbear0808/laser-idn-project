@@ -142,6 +142,8 @@
                 :doc "currently active tab (views/root.clj main-tabs): :grid :vibes :perform :shows :effects :projectors :zones :settings"}
    :notice {:default nil
             :doc "the notice at the left of the status bar, {:id uuid :text :level (:error :warning :info)}, or nil; set by failure handlers (common.notice/show-notice), cleared by :ui/clear-notice after 6 s or on a click"}
+   :problems {:default {:stored []}
+              :doc "the failures that stay in the status band's list until dismissed or put right, newest first, at most 20 rows (status.problems/add-stored); about this machine, so kept across New and Open, never saved or undone. What is wrong now is derived (subs.status/live-problems)"}
    :dialogs {:default {:cue-chain-editor {:open? false
                                           :cue nil
                                           :col nil
@@ -179,7 +181,8 @@
                        :about {:open? false}
                        :hazard {:open? false}
                        :ilda-export {:open? false :key nil :title nil :lasers [] :projector nil
-                                     :format (first ilda/export-formats) :beats 4.0}}
+                                     :format (first ilda/export-formats) :beats 4.0}
+                       :export {:open? false}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key). An effect editor's holds its :ui-modes and :selected-keyframes, {effect-id the keyframe it edits, by index} (the timeline's under :effect-ui, by :items and :tracks): for the session, reset on New and Open"}
    :preview-visible? {:default true
                       :doc "whether the View menu shows the preview on tabs that support it"}
@@ -204,8 +207,8 @@
                 :doc "the Perform tab's show lock (events/show_lock.clj): while true, the edits that would move or remove what the show is built from are refused; for the session, never saved"}
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
-   :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0}
-             :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped"}})
+   :browser {:default {:open? false :expanded #{} :listings {} :pending {} :request 0 :playing nil :live nil}
+             :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :open?, shown (closed at start: the grid needs the width on a small screen); :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped; :playing, the item playing on screen, and :live, the one playing on the lasers (its cue plays under timeline.shows/browser-key), each nil or {:key (services.audition/item-key) :name :request}, with :cue once it is read and, for :live, :restart, the transport's restart request when it was pressed"}})
 
 (defstate list-ui
   "The hierarchical lists' UI state, {component-id {:selected-ids
@@ -373,10 +376,11 @@
                          :cue-warnings nil}
                :doc "IDN output. :running? is the operator's intent (Stream/Stop); :status is what actually streams, pure data from backend/output_runtime.clj (the engines live there), each laser's fit-guard :load and :low? too; :cue-warnings {cell {:projector :points :fps :min-fps :scan-rate :item}}, the playing cues too heavy for a laser (the show clock's status), nil when none"}
    :output {:default {:drivers {}
+                      :exporters {}
                       :addons []
                       :dir nil
                       :pending-installs []}
-            :doc "The output drivers (laser-show.output.driver), as pure data: :drivers {id {:id :name :transport :fields :capabilities :discover? :addon}}, a copy of every registered driver's descriptor; :addons, a status per add-on the loader tried; :dir, the add-ons folder's path as the OS writes it. Written by :addons/loaded at startup. :pending-installs [{:id :name :version :file :replaced?}], the jars Install add-on… copied in since (each a <name>.jar.new that loads at the next start), written by :addons/installed. Never saved, never undone (the drivers themselves live in the registry)"}
+            :doc "The output drivers (laser-show.output.driver), as pure data: :drivers {id {:id :name :transport :fields :capabilities :discover? :addon}}, a copy of every registered driver's descriptor; :exporters {id {:id :name :extension :kinds :fields :addon}}, the same of every exporter (laser-show.output.exporter); :addons, a status per add-on the loader tried; :dir, the add-ons folder's path as the OS writes it. Written by :addons/loaded at startup. :pending-installs [{:id :name :version :file :replaced?}], the jars Install add-on… copied in since (each a <name>.jar.new that loads at the next start), written by :addons/installed. Never saved, never undone (the drivers themselves live in the registry)"}
    :registries {:default {:effects {}
                           :modulators {}}
                 :doc "The effect and modulator registries (laser-show.animation.registries), as pure data: :effects {id descriptor}, :modulators {type descriptor}, each a registration without its functions. Written by :registries/published at startup and after a code reload; the effect banks and the tap reactions' selectors read them. Never saved, never undone (the registries themselves live in their namespaces)"}
@@ -420,7 +424,7 @@
                       :mixer? false
                       :session nil
                       :simulated? false}
-            :doc "The CDJ network connection, for the session: :state :offline, :starting, :online or :error, with :error (a sentence for Settings) and :warning (more than one network interface sees the players); :player-number, the one this app joined as (5 or up); :devices [{:number :name}] announced; :decks {player deck} (laser-show.djlink.decks: :model :loaded? :track (identity, nil when not identified) :bpm :playing? :on-air? :master? :started-at :caps {:precise? :metadata? :beats?}, plus :show-id); :driving, the player whose show plays (decks/driving); :mixer?, a mixer on the network. :session is the running connection's id, made by events/handlers/djlink.clj, which ignores what an earlier one reports; :simulated?, the simulated decks (laser-show.input.djlink-sim) feed it. Plain data: beat-link belongs to its owner (laser-show.input.djlink), which reports back as events; positions live in its runtime atom. Never saved or undone"}})
+            :doc "The CDJ network connection, for the session: :state :offline, :starting, :online or :error, with :error (a sentence for Settings) and :warning (more than one network interface sees the players); :player-number, the one this app joined as (5 or up); :devices [{:number :name}] announced; :decks {player deck} (laser-show.djlink.decks: :model :loaded? :track (identity, nil when not identified) :bpm (the tempo it plays at) :playing? :on-air? :master? :started-at :caps {:precise? :metadata? :beats?}, plus :show-id); :driving, the player whose show plays (decks/driving); :mixer?, a mixer on the network. :session is the running connection's id, made by events/handlers/djlink.clj, which ignores what an earlier one reports; :simulated?, the simulated decks (laser-show.input.djlink-sim) feed it. Plain data: beat-link belongs to its owner (laser-show.input.djlink), which reports back as events; positions live in its runtime atom. Never saved or undone"}})
 
 (defstate history
   "Undo and redo history management.

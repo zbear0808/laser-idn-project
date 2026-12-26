@@ -231,13 +231,16 @@
 
 (defn- automation-lanes
   [state show-id]
-  (let [items (get-in state [:chains :shows show-id :items])]
+  (let [show (get-in state [:chains :shows show-id])
+        items (:items show)
+        tracks (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)})]
     (into {}
           (concat
-           (keep (fn [i] (when (and (:param i) (seq (:points i)))
-                           [[:curve (:id i)] {:param [(get-in i [:param :effect]) (get-in i [:param :key])]
-                                              :origin (takes/origin i) :points (:points i)}]))
-                 items)
+           (for [t tracks
+                 fx (:effects t)
+                 [k pts] (:automation fx)
+                 :when (seq pts)]
+             [[:track-envelope (:id t) (:id fx) k] {:param [(:id fx) k] :origin 0.0 :points pts}])
            (for [c items
                  fx (:effects c)
                  [k pts] (:automation fx)

@@ -9,7 +9,7 @@
   "Strobe's metadata as djlink's metadata->map makes it, keyed to the track
    status gives player (:source)."
   [player]
-  {:title "Strobe" :artist "deadmau5" :duration-ms 637000 :bpm 128.0 :source [player "USB_SLOT" 41]})
+  {:title "Strobe" :artist "deadmau5" :duration-ms 637000 :source [player "USB_SLOT" 41]})
 
 (def strobe
   "Strobe's identity, as a deck's :track."
@@ -17,10 +17,10 @@
 
 (defn status
   "A player's status map (djlink's status->map of a CdjStatus): a
-   CDJ-3000 with a track loaded, paused, kvs over it."
+   CDJ-3000 with a 128 BPM track loaded, no pitch, paused, kvs over it."
   [player & {:as kvs}]
   (merge {:player player :model "CDJ-3000" :loaded? true :source [player "USB_SLOT" 41]
-          :playing? false :on-air? false :master? false}
+          :bpm 128.0 :pitch 1.0 :playing? false :on-air? false :master? false}
          kvs))
 
 (defn position

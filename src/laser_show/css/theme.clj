@@ -25,6 +25,8 @@
    :blue    "#4992db"
    :orange  "#FF9800"
    :red     "#fd3636"
+   :vermillion "#D55E00"
+   :violet     "#7B5CD6"
    
    :cat-blue   "#4A7B9D"
    :cat-purple "#6B5B8C"
@@ -38,7 +40,7 @@
 (def semantic-colors
   "Colors with semantic meaning - use these in your code.
    Maps meaningful UI concepts to base color values."
-  (let [{:keys [bg-base interactive border hover text-muted green blue orange red
+  (let [{:keys [bg-base interactive border hover text-muted green blue orange red vermillion violet
                 inset panel raised panel-line raised-line ring shadow]} base-colors]
     {:bg-primary     bg-base
      :bg-surface     bg-base
@@ -63,6 +65,13 @@
      :accent-info    blue
      :accent-warning orange
      :accent-danger  red
+
+     :state-live      green
+     :state-attention orange
+     :state-fault     red
+     :state-dark      vermillion
+     :state-lock      violet
+     :state-off       text-muted
      
      :selection-bg   blue
 
@@ -147,6 +156,16 @@
      
      :cell-content          border
      :cell-content-hover    (colors/lighten border 0.12)}))
+
+(def band-colors
+  "The status band's colours by its :tone: {:line :bg :word}, :line the state's own
+   colour, :bg a dark of it, :word a light of it."
+  (into {}
+        (map (fn [[tone k]]
+               (let [c (semantic-colors k)]
+                 [tone {:line c :bg (colors/darken c 0.75) :word (colors/lighten c 0.5)}])))
+        {:live :state-live :attention :state-attention :fault :state-fault
+         :dark :state-dark :lock :state-lock :off :state-off}))
 
 (def category-colors
   "Colors for visual differentiation of categories/types.

@@ -772,6 +772,27 @@
         (is (= "Circle" (label-text "#grid-cell-4-3 .grid-cell-label")))
         (ui/wait-for! #(= 5 (row-count)))))))
 
+(deftest cue-group-menu-test
+  (let [group-menu #(ui/menu-item (holder "#grid-cell-0-0") {:id "cue-group-menu"})
+        group #(:group (tg/cue-at (state/get-raw-state) [0 0]))]
+    (ui/assert-visible! "#grid-cell-0-0")
+    (ui/wait-for! #(= "Group: Blank (auto)" (cell-tooltip "#grid-cell-0-0")))
+    (is (= ["✓ Auto (Blank)" "   Blank" "   Shapes" "   Rings" "   Lines" "   Graphics"] (ui/menu-texts (group-menu))))
+    (is (nil? (ui/menu-item (holder "#grid-cell-0-1") {:id "cue-group-menu"})) "an empty cell has no group")
+    (testing "filed under another group"
+      (ui/fire-menu-item! (group-menu) {:id "cue-group-rings"})
+      (ui/wait-for! #(= :rings (group)))
+      (ui/wait-for! #(= "Group: Rings" (cell-tooltip "#grid-cell-0-0")))
+      (is (= ["   Auto (Blank)" "   Blank" "   Shapes" "✓ Rings"] (take 4 (ui/menu-texts (group-menu))))))
+    (testing "Undo, then filed again and back to Auto"
+      (events/dispatch! {:event/type :edit/undo})
+      (ui/wait-for! #(= "Group: Blank (auto)" (cell-tooltip "#grid-cell-0-0")))
+      (ui/fire-menu-item! (group-menu) {:id "cue-group-lines"})
+      (ui/wait-for! #(= :lines (group)))
+      (ui/fire-menu-item! (group-menu) {:id "cue-group-auto"})
+      (ui/wait-for! #(= "Group: Blank (auto)" (cell-tooltip "#grid-cell-0-0")))
+      (is (nil? (group))))))
+
 (defn- one-at-a-time-lit? [cell] (ui/has-style-class? cell "grid-cell-active"))
 
 (deftest one-at-a-time-column-swaps-on-click-test

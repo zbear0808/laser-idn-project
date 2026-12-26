@@ -1,16 +1,15 @@
 (ns laser-show.animation.param-curves
-  "A parameter automation curve's points,
-   [beat v] or [beat v shape], v from 0 to 1 of the parameter's declared
-   range: what they are worth at a beat and the values they stand for. Pure,
-   and value-at allocates nothing: effects read it every frame."
+  "An automation curve's points, [beat v] or [beat v shape], v from 0 to 1
+   of the declared range: what they are worth at a beat, the values they
+   stand for, and thinning them. Pure, and value-at allocates nothing: a
+   show reads it every frame."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn finite-point?
-  "Is p a [beat value] point of an :automation item's :points (or a
-   recorded sample) of two finite numbers? A ##NaN would skip the dimmer
+  "Is p a [beat value] point (or a recorded sample) of two finite numbers? A ##NaN would skip the dimmer
    (NaN < 1.0 is false) and reach the show's content."
   [p]
   (and (sequential? p)
@@ -65,6 +64,16 @@
                       (apply-curve t (nth p0 2))
                       t)]
               (+ v0 (* (- v1 v0) u))))))
+
+(defn value-before
+  "What pts (normal form, at least one point) come to at beat from before
+   it: value-at, but the first of the points at a jump there."
+  ^double [pts ^double beat]
+  (let [n (count pts)]
+    (loop [i (dec (index-after pts beat)) at nil]
+      (if (and (< -1 i n) (== beat (double (nth (nth pts i) 0))))
+        (recur (dec i) (nth pts i))
+        (if at (double (nth at 1)) (value-at pts beat))))))
 
 (defn- choice-val [o]
   (if (map? o) (:value o) o))
@@ -127,3 +136,90 @@
                   (= :boolean type) [key (assoc spec :step? true)]
                   (and (= :choice type) (seq choices)) [key (assoc spec :step? true)])))
         (:parameters effect-def)))
+
+(def ^:private ^:const thin-chunk
+  1024)
+
+(defn- thin-run
+  [pts epsilon]
+  (let [pts (vec pts)
+        n (count pts)
+        eps (double epsilon)]
+    (if (<= n 2)
+      pts
+      (let [keep? (boolean-array n)]
+        (aset keep? 0 true)
+        (aset keep? (dec n) true)
+        (loop [stack (list [0 (dec n)])]
+          (when-let [[i j] (first stack)]
+            (let [i (long i) j (long j)
+                  [xi vi] (nth pts i) [xj vj] (nth pts j)
+                  xi (double xi) vi (double vi) dx (- (double xj) xi) dv (- (double vj) vi)
+                  [far d] (loop [k (inc i) far -1 d 0.0]
+                            (if (< k j)
+                              (let [[xk vk] (nth pts k)
+                                    line (if (pos? dx) (+ vi (* dv (/ (- (double xk) xi) dx))) vi)
+                                    dk (Math/abs (- (double vk) line))]
+                                (if (> dk d) (recur (inc k) k dk) (recur (inc k) far d)))
+                              [far d]))
+                  far (long far)]
+              (if (and (>= far 0) (> (double d) eps))
+                (do (aset keep? far true)
+                    (recur (conj (rest stack) [i far] [far j])))
+                (recur (rest stack))))))
+        (into [] (keep-indexed (fn [i p] (when (aget keep? (long i)) p))) pts)))))
+
+(defn thin
+  "samples ([beat value], ascending) thinned to the points a line needs within
+   epsilon (Ramer–Douglas–Peucker on value, in chunks with their ends kept)."
+  [samples epsilon]
+  (let [pts (vec samples)
+        n (count pts)]
+    (if (<= n thin-chunk)
+      (thin-run pts epsilon)
+      (loop [i 0 out []]
+        (let [j (min (dec n) (+ i (dec thin-chunk)))
+              part (thin-run (subvec pts i (inc j)) epsilon)
+              out (into out (if (seq out) (rest part) part))]
+          (if (>= j (dec n)) out (recur j out)))))))
+
+(def thin-epsilon
+  "How far, in value (0 to 1), a thinned point may sit off the line
+   between the points thin keeps: a recorded fader's, and a drawn curve's."
+  0.004)
+
+(def ^:private ^:const bend-samples 64)
+
+(defn- rest-of-bend
+  [p0 p1 ^double beat]
+  (let [x0 (double (nth p0 0))
+        x1 (double (nth p1 0))
+        t0 (/ (- beat x0) (- x1 x0))
+        n (double bend-samples)
+        steps (range 1 bend-samples)
+        ts (into (sorted-set)
+                 (concat (map #(+ t0 (* (- 1.0 t0) (/ (double %) n))) steps)
+                         (map #(Math/pow t0 (- 1.0 (/ (double %) n))) steps)))
+        at (fn [t] (let [b (+ x0 (* (double t) (- x1 x0)))]
+                     (when (< beat b x1) [b (value-at [p0 p1] b)])))]
+    (pop (thin (-> [[beat (value-at [p0 p1] beat)]]
+                   (into (keep at) ts)
+                   (conj [x1 (double (nth p1 1))]))
+               thin-epsilon))))
+
+(defn onward
+  "pts (normal form, at least one point) from beat on, the first at beat:
+   what plays after beat is unchanged, but the rest of a segment bent by a
+   tension becomes straight pieces within thin-epsilon of it."
+  [pts ^double beat]
+  (let [pts (vec pts)
+        k (index-after pts beat)
+        p0 (when (< 0 k (count pts)) (nth pts (dec k)))
+        shape (when p0 (nth p0 2 nil))
+        v (value-at pts beat)]
+    (into (cond
+            (nil? shape) [[beat v]]
+            (or (= :step shape) (== beat (double (nth p0 0)))) [[beat v shape]]
+            :else (rest-of-bend p0 (nth pts k) beat))
+          (subvec pts k))))
+

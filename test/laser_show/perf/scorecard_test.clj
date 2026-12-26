@@ -180,21 +180,14 @@
 (defn- param-curves-show
   []
   (let [show (plain-show)
-        [t0 t1 t2] (map :id (:tracks show))
-        scale {:id (java.util.UUID. 6 1) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}
-        curve-track (java.util.UUID. 6 2)
+        [t0 t1] (map :id (:tracks show))
+        scale {:id (java.util.UUID. 6 1) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
+               :automation {:x-scale (mapv (fn [i] [(double i) (+ 0.6 (* 0.05 (Math/sin (double i))))]) (range 51))}}
         envelope {:angle [[0.0 0.25] [0.5 0.75] [1.0 0.25]]}]
     (-> show
-        (update :tracks (fn [ts] (-> (assoc-in ts [2 :effects] [scale])
-                                     (conj {:id curve-track :type :track :name "Scale · X Scale" :collapsed? false
-                                            :curve-of {:effect (:id scale) :key :x-scale}}))))
+        (update :tracks (fn [ts] (assoc-in ts [2 :effects] [scale])))
         (update :items (fn [items]
-                         (conj (mapv #(cond-> % (#{t0 t1} (:track-id %)) (assoc-in [:effects 0 :automation] envelope)) items)
-                               {:id (java.util.UUID. 6 3) :type :automation :name "Scale · X Scale"
-                                :param {:effect (:id scale) :key :x-scale} :track-id curve-track
-                                :points (mapv (fn [i] [(double i) (+ 0.6 (* 0.05 (Math/sin (double i))))]) (range 51))
-                                :timeline/start 0.0 :timeline/duration 50.0})))
-        (assoc-in [:tracks 2 :id] t2))))
+                         (mapv #(cond-> % (#{t0 t1} (:track-id %)) (assoc-in [:effects 0 :automation] envelope)) items))))))
 
 (defn- tick-show
   [show]
@@ -224,6 +217,8 @@
     {:name "Replay" :editor-type :timeline
      :loop {:enabled? true :start 0.0 :duration 64.0}
      :tracks [{:id track :type :track :name "Track" :collapsed? false}]
+     :master {:automation {:slider-1 (mapv (fn [i] [(* 0.25 i) (+ 0.5 (* 0.25 (Math/sin (* 0.1 i))))]) (range 256))
+                           :slider-2 [[0.0 0.2] [32.0 0.9] [64.0 0.2]]}}
      :items (into [(assoc (get-in (cue 0) [:items 0]) :track-id track :timeline/start 0.0 :timeline/duration 64.0)
                    {:id (java.util.UUID. 7 3) :type :fx :name "Punch" :fx/cell (tg/fk 1 1) :fx/beat-offset 0.0 :track-id track
                     :effects [(effect 7 :scale {:x-scale {:type :envelope :active? true :source :hit :min 1.0 :max 1.25
@@ -232,13 +227,7 @@
                     :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}
                    {:id (java.util.UUID. 7 4) :type :fx :name "Hue" :fx/cell (tg/fk 2 1) :fx/beat-offset 0.0 :track-id track
                     :effects [(effect 8 :hue-shift {:degrees 30.0})]
-                    :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}
-                   {:id (java.util.UUID. 7 5) :type :automation :name "Intensity" :slot :slider-1 :track-id track
-                    :points (mapv (fn [i] [(* 0.25 i) (+ 0.5 (* 0.25 (Math/sin (* 0.1 i))))]) (range 256))
-                    :timeline/start 0.0 :timeline/duration 64.0 :recorded rec}
-                   {:id (java.util.UUID. 7 6) :type :automation :name "Morph" :slot :slider-2 :track-id track
-                    :points [[0.0 0.2] [32.0 0.9] [64.0 0.2]]
-                    :timeline/start 0.0 :timeline/duration 64.0 :recorded rec}]
+                    :timeline/start 0.0 :timeline/duration 64.0 :recorded (assoc rec :vibe :v :by :set)}]
                   (for [i (range 64)]
                     {:id (java.util.UUID. 8 i) :type :press :role :hit :track-id track :press {:src :input}
                      :timeline/start (double i) :timeline/duration 0.25 :recorded rec}))}))

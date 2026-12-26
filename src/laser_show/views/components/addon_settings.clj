@@ -27,7 +27,7 @@
    :style-class ["label" style-class]})
 
 (defn- addon-row
-  [{:keys [id title state state-text drivers file]}]
+  [{:keys [id title state state-text drivers exporters file]}]
   {:fx/type :h-box
    :id id
    :spacing 10
@@ -53,6 +53,9 @@
                                               (:class (state-look state)))
                                    (when drivers
                                      (row-label (str id "-drivers") (str "Drivers: " drivers)
+                                                "label-secondary"))
+                                   (when exporters
+                                     (row-label (str id "-exporters") (str "Exporters: " exporters)
                                                 "label-secondary"))])}]})
 
 (defn addon-settings-section
@@ -74,7 +77,7 @@
      [{:fx/type :v-box
        :spacing 2
        :children [{:fx/type :label
-                   :text "Output drivers from add-on jars in this folder load when Laser Show starts."
+                   :text "Add-on jars in this folder load when Laser Show starts."
                    :wrap-text true
                    :style-class ["label" "text-secondary"]}
                   {:fx/type :label

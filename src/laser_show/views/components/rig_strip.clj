@@ -47,12 +47,6 @@
     :starting "Starting…"
     nil))
 
-(defn- error-tooltip
-  [{:keys [text fix raw]}]
-  (str text "."
-       (when fix (str " " fix))
-       (when-not (str/includes? (str/lower-case text) (str/lower-case raw)) (str " (" raw ")"))))
-
 (defn card-status-text
   "{:text :tooltip :tone} of a card's status, :tone :fault, :attention or nil: an
    error in words (status.words/laser-error), the stream's line (with
@@ -62,7 +56,7 @@
         line (words/host-line reach shared-host)
         note (when (= :streaming state) (words/host-note reach shared-host))]
     (if-let [error (words/laser-error status card)]
-      {:text (:short error) :tooltip (error-tooltip error) :tone (if busy? :attention :fault)}
+      {:text (:short error) :tooltip (words/full-text error) :tone (if busy? :attention :fault)}
       (cond
         text {:text (cond-> text note (str " · " note))
               :tooltip (cond-> (or detail text) line (str "\n" (:tooltip line)))

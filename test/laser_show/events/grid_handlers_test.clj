@@ -236,6 +236,19 @@
       (is (nil? (get-in (:state result) (tg/cue-path (:state result) [0 0]))))
       (is (history/derive-dirty (:state event) (:state result))))))
 
+(deftest set-cue-group-undoes-test
+  (let [s0 (history/mark-clean sample-state-with-content)
+        run (fn [s col row group] (pipeline/run-event s {:event/type :grid/set-cue-group :col col :row row :group group}))
+        group #(:group (tg/cue-at % [0 0]))
+        filed (run s0 0 0 :lines)]
+    (is (= :lines (group filed)))
+    (is (= "Set Cue Group" (history/undo-label (:history filed))))
+    (is (true? (get-in filed [:project :dirty?])))
+    (is (= (tg/cue-at s0 [0 0]) (tg/cue-at (pipeline/run-event filed {:event/type :edit/undo}) [0 0])))
+    (is (= (tg/cue-at s0 [0 0]) (tg/cue-at (run filed 0 0 nil) [0 0])) "nil: back to worked out, the key gone")
+    (is (= s0 (run s0 0 0 :gone)) "no such group")
+    (is (= s0 (run s0 5 5 :lines)) "no cue there")))
+
 (deftest set-column-target-test
   (let [set-target #(grid/handle (merge {:event/type :grid/set-column-target :state sample-state-with-content} %))
         targets #(get-in % [:state :grid :column-targets])]

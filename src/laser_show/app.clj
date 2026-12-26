@@ -35,6 +35,7 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
+            [laser-show.output.exporter :as exporter]
             [laser-show.input.mapper :as input-mapper]
             [laser-show.input.devices :as devices]
             [laser-show.input.djlink :as djlink]
@@ -122,6 +123,7 @@
   (events/dispatch! {:event/type :addons/loaded
                      :addons (vec addons)
                      :drivers (driver/descriptors)
+                     :exporters (exporter/descriptors)
                      :dir dir}))
 
 (defn- dispatch-registries-published!

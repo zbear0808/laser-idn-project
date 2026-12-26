@@ -442,6 +442,13 @@
   [context]
   (boolean (fx/sub-val context get-in [:ui :browser :open?])))
 
+(defn browser-live-key
+  "The item-key (services.audition) of the file browser's item playing on the lasers, or
+   nil: stopping every cue stops it too."
+  [context]
+  (when (contains? (fx/sub-val context ex/active-cues) shows/browser-key)
+    (fx/sub-val context get-in [:ui :browser :live :key])))
+
 (defn pinned-folders
   "The folders pinned in the file browser's Places, in pin order."
   [context]

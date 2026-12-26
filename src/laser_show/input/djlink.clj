@@ -14,10 +14,12 @@
            [java.util.concurrent Executors ScheduledExecutorService ScheduledFuture TimeUnit]
            [org.deepsymmetry.beatlink Beat BeatFinder BeatListener CdjStatus DeviceAnnouncement
             DeviceAnnouncementListener DeviceFinder DeviceUpdateListener LifecycleListener
-            MixerStatus PrecisePosition PrecisePositionListener VirtualCdj]
+            MixerStatus PrecisePosition PrecisePositionListener Util VirtualCdj]
            [org.deepsymmetry.beatlink.data BeatGridFinder CrateDigger DataReference MetadataFinder SearchableItem
             SignatureFinder SignatureListener SignatureUpdate TimeFinder TrackMetadata TrackMetadataListener
             TrackMetadataUpdate TrackPositionListener TrackPositionUpdate WaveformFinder]))
+
+(def ^:private unknown-bpm 0xffff) ; Pro DJ Link CDJ Status Packets: BPM is ffff when no track or tempo is known
 
 (def device-wait-ms
   "How long :start waits for a device on the network before it gives up."
@@ -228,6 +230,8 @@
    :model (.getDeviceName s)
    :loaded? (.isTrackLoaded s)
    :source [(.getTrackSourcePlayer s) (str (.getTrackSourceSlot s)) (.getRekordboxId s)]
+   :bpm (when (not= unknown-bpm (.getBpm s)) (/ (.getBpm s) 100.0))
+   :pitch (Util/pitchToMultiplier (.getPitch s))
    :playing? (.isPlaying s)
    :on-air? (.isOnAir s)
    :master? (.isTempoMaster s)})
@@ -237,12 +241,11 @@
 
 (defn- metadata->map
   [^TrackMetadata md]
-  (cond-> {:title (.getTitle md)
-           :artist (label (.getArtist md))
-           :duration-ms (* 1000 (.getDuration md))
-           :source (let [^DataReference r (.-trackReference md)]
-                     [(.-player r) (str (.-slot r)) (.-rekordboxId r)])}
-    (pos? (.getTempo md)) (assoc :bpm (/ (.getTempo md) 100.0))))
+  {:title (.getTitle md)
+   :artist (label (.getArtist md))
+   :duration-ms (* 1000 (.getDuration md))
+   :source (let [^DataReference r (.-trackReference md)]
+             [(.-player r) (str (.-slot r)) (.-rekordboxId r)])})
 
 (defn- position->map
   [^TrackPositionUpdate u]
