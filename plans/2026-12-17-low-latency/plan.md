@@ -21,7 +21,7 @@ There are two changes, in this order:
 
 Nothing else is needed: no extra ticks for presses, no sending frames in pieces, no cutting shapes, no device flush (§9).
 
-**Next is** the owner's answers to §11, then P1.
+**Next is** the [Pangolin decision review's measurement gate](../2026-12-19-playback-latency-review/00-overview.md). Its 60/120 Hz × 30/8 ms control used the unmodified drivers: 8 ms improved median response but starved the FB3 mock and ideal FB4 FIFO. This does not test corrected accounting, establish an 8 ms default, or justify deleting the previously approved held tail. Instrument playable vs held work and the render/refill cutoff before deciding D1/D2 or implementing P2. Neither the 2 ms sharing rule nor a per-scanner timestamp is in itself a CPU budget or a guarantee of fresh input.
 
 ## 1. Current behaviour
 
