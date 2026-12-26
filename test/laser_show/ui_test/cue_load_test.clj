@@ -36,7 +36,7 @@
     (fn [_]
       (ui/wait-for! #(ui/visible? "#grid-cell-warning-7-3"))
       (is (= "⚠" (ui/node-text "#grid-cell-warning-7-3")))
-      (is (= "Too heavy for Laser A: about 8 fps (minimum 20)" (cell-tooltip 7 3)))
+      (is (= "Too heavy for Laser A: about 8 fps (minimum 20)\nGroup: Blank (auto)" (cell-tooltip 7 3)))
       (testing "a light cue gets none"
         (fixtures/play! [6 3] {:items [(assoc ring :id (random-uuid) :params {:num-points 99})]})
         (ui/wait-for! #(some? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings (tg/key-at (state/get-raw-state) [7 3])])))
@@ -55,7 +55,7 @@
       (fn [_]
         (let [advice "Laser A's Decimate keeps ~830 points: set its scan rate to Laser A's 12 kpps, or lower Laser A's minimum."]
           (ui/wait-for! #(ui/visible? "#grid-cell-warning-7-3"))
-          (is (= (str "Too heavy for Laser A: about 14 fps (minimum 20)\n" advice) (cell-tooltip 7 3)) "the cell's tooltip")
+          (is (= (str "Too heavy for Laser A: about 14 fps (minimum 20)\n" advice "\nGroup: Blank (auto)") (cell-tooltip 7 3)) "the cell's tooltip")
           (events/dispatch! {:event/type :cue-chain/open-editor :col 7 :row 3})
           (ui/wait-for! #(ui/visible? "#cue-load-warning"))
           (is (= (str "⚠ ~830 points: about 14 fps on Laser A (12 kpps). " advice) (ui/node-text "#cue-load-warning"))
