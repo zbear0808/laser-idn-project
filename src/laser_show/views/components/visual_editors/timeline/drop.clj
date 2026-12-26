@@ -20,34 +20,29 @@
           (or (nil? c) (keyword? c) (and (set? c) (every? keyword? c))))
         (or (not (contains? m :params)) (map? (:params m))))))
 
-(defn- on-curve-track?
-  [tracks track-id]
-  (model/curve-track? (model/find-track tracks track-id)))
-
 (defn- preset-target [base hit {:keys [tracks snap]}]
   (let [{:keys [type row beat track-id]} hit]
     (case type
       (:lane :clip)
-      (when (and (:id row) (number? beat) (not (:curve row)))
+      (when (and (:id row) (number? beat))
         (let [start (max 0.0 (model/snap (double beat) snap))]
           (if (= :take (:kind row))
-            (when-not (on-curve-track? tracks (:track-id row))
-              {:event (assoc base :track-id (:track-id row) :take-id (:take-id row) :start start)
-               :preview {:ghost {:row-id (:id row) :start start :length model/default-clip-length}}})
+            {:event (assoc base :track-id (:track-id row) :take-id (:take-id row) :start start)
+             :preview {:ghost {:row-id (:id row) :start start :length model/default-clip-length}}}
             (when-let [leaf (if (= :folder (:kind row)) (model/insert-track tracks (:id row)) (:id row))]
               {:event (assoc base :track-id (:id row) :start start)
                :preview {:ghost {:row-id leaf :start start :length model/default-clip-length}}}))))
 
       :header
-      (when (and track-id (not (on-curve-track? tracks track-id)))
+      (when track-id
         {:event (assoc base :track-id track-id)})
 
       nil)))
 
-(defn- effect-target [base payload hit {:keys [tracks]}]
+(defn- effect-target [base payload hit]
   (let [{:keys [type row clip track-id index target]} hit
         zone? (effects/zone-effect? payload)
-        on-track (fn [id] (when (and id (not zone?) (not (on-curve-track? tracks id)))
+        on-track (fn [id] (when (and id (not zone?))
                             {:event (assoc base :target-track-id id :select-target? true)
                              :preview {:highlight-row id}}))]
     (case type
@@ -60,15 +55,15 @@
       :header (on-track track-id)
       :chain (let [{:keys [kind entity]} target
                    id (:id entity)]
-               (when (and id (nat-int? index) (not (model/curve-track? entity))
+               (when (and id (nat-int? index)
                           (or (= :clip kind) (and (= :track kind) (not zone?))))
                  {:event (assoc base (if (= :clip kind) :target-item-id :target-track-id) id :index index)}))
       nil)))
 
 (defn drop-target
   "{:event :preview} of dropping payload on hit (a layout/hit-test result with :beat, a
-   header or a chain position), or nil where it can't land (never a curve track or
-   envelope row). Never throws."
+   header or a chain position), or nil where it can't land (never an
+   automation lane). Never throws."
   [payload hit {:keys [show-id] :as opts}]
   (try
     (when (and (valid-payload? payload) (map? hit))
@@ -78,7 +73,7 @@
                                    (contains? payload :params) (assoc :params (:params payload)))
                                  hit opts)
           :grid (preset-target (assoc base :event/type :timeline/add-grid-cue-to-track) hit opts)
-          :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit opts))))
+          :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit))))
     (catch Exception _ nil)))
 
 (defn chain-insert-index

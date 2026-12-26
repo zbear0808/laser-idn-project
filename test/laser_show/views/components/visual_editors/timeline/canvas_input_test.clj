@@ -421,6 +421,14 @@
   (is (= {:dispatch (ev :timeline/delete-selection) :consumed? true} (key-result KeyCode/DELETE {} (env-value)))
       "without one: the clips, as today"))
 
+(deftest copy-and-paste-act-on-the-automation-selection-test
+  (doseq [[code automation region] [[KeyCode/C :timeline/copy-automation :timeline/copy-region]
+                                    [KeyCode/V :timeline/paste-automation :timeline/paste-region]]]
+    (is (= {:dispatch (ev automation) :consumed? true}
+           (key-result code {:shortcut? true} (env-value :auto-selection time-selection)))
+        "with a time selection on a lane: what the lane's menu names the key for")
+    (is (= {:dispatch (ev region) :consumed? true} (key-result code {:shortcut? true} (env-value))) "without one: the clips")))
+
 (deftest escape-clears-the-time-selection-first-test
   (is (= {:dispatch (ev :timeline/clear-automation-selection) :consumed? true}
          (key-result KeyCode/ESCAPE {} (env-value :auto-selection time-selection))))
@@ -450,26 +458,27 @@
 
 (def ^:private curve-cue
   {:editor-type :timeline
-   :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :scale :enabled? true :params {:x-scale 1.0}}]}
-            {:id :t2 :type :track :curve-of {:effect :e7 :key :x-scale}}]
-   :items [{:id :a3 :type :automation :param {:effect :e7 :key :x-scale} :points [[0.0 0.0] [8.0 1.0]] :track-id :t2
-            :timeline/start 0.0 :timeline/duration 16.0}]})
+   :tracks [{:id :t1 :type :track
+             :effects [{:id :e7 :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                        :automation {:x-scale [[0.0 0.0] [8.0 1.0]]}}]}]
+   :items []})
 
 (defn- curve-value
   [selection]
-  {:show-id show-id :cue curve-cue :rows (layout/rows (:tracks curve-cue) (:items curve-cue))
+  {:show-id show-id :cue curve-cue
+   :rows (layout/with-track-automation-rows
+           (layout/rows (:tracks curve-cue) (:items curve-cue))
+           curve-cue {:automation-mode? true :shown-lanes {:t1 [[:e7 :x-scale]]} :folded-lanes #{}})
    :view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000.0 :height 400.0}
    :selection selection :cursor-beat 0.0 :snap {:enabled? true :value 1.0}})
 
 (defn- curve-y [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))
 
-(deftest a-press-on-a-curve-row-selects-its-track-test
-  (doseq [[why selection x y] [["its item's point" #{:a3} 160 (curve-y 1.0)]
-                               ["its item's body, away from the line" #{:a3} 120 (curve-y 0.1)]
-                               ["on its line" #{:a3} 120 (curve-y 0.75)]
-                               ["its background, nothing of it selected" #{} 400 (curve-y 0.1)]]]
-    (let [r (input/on-press x y MouseButton/PRIMARY (curve-value selection) {:modifiers {}})]
-      (is (= [(ev :timeline/select-track :track-id :t2)] (:dispatch r)) why)
+(deftest a-press-on-an-inline-track-envelope-row-starts-a-gesture-test
+  (doseq [[why x y] [["its point" 160 (curve-y 1.0)]
+                     ["on its line" 120 (curve-y 0.75)]
+                     ["its background" 400 (curve-y 0.1)]]]
+    (let [r (input/on-press x y MouseButton/PRIMARY (curve-value #{}) {:modifiers {}})]
       (is (:drag-start r) why))))
 
 (deftest the-second-click-of-an-edit-does-nothing-test

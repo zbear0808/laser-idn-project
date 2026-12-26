@@ -9,8 +9,7 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
-[laser-show.timeline.takes :as takes]
-            [laser-show.timeline.replay :as replay]))
+            [laser-show.timeline.takes :as takes]))
 
 (def drag-threshold-px
   "Movement below this is a click, not a drag."
@@ -36,8 +35,8 @@
            :anchor (max 0.0 (layout/x->beat view (:x pointer))))))
 
 (defn- lane-target
-  [cue row hit]
-  (automation/lane-target cue (layout/lane-id row) (:item-id hit)))
+  [cue row]
+  (automation/lane-target cue (layout/lane-id row)))
 
 (defn- snapped
   [view beat no-snap?]
@@ -70,7 +69,7 @@
 
 (defn- draw-start
   [base hit cue row {:keys [y shortcut?]} view]
-  (let [{:keys [op origin] :as target} (lane-target cue row hit)
+  (let [{:keys [op origin] :as target} (lane-target cue row)
         i (:point hit)
         b0 (- (layout/x->beat view (:x (:origin base))) origin)
         common (assoc (lane-common base row target view)
@@ -82,7 +81,7 @@
 
 (defn- point-press
   [base hit cue row view]
-  (let [{:keys [op origin points] :as target} (lane-target cue row hit)
+  (let [{:keys [op origin points] :as target} (lane-target cue row)
         i (long (:point hit))
         [b v] (nth points i)
         beat (+ (double origin) (double b))
@@ -97,8 +96,8 @@
       (assoc g :others (show-beats origin (into (subvec (vec points) 0 i) (subvec (vec points) (inc i))))))))
 
 (defn- add-press
-  [base hit cue row beat v view]
-  (let [{:keys [op origin points] :as target} (lane-target cue row hit)]
+  [base cue row beat v view]
+  (let [{:keys [op origin points] :as target} (lane-target cue row)]
     (assoc (lane-common base row target view)
            :kind :add-point :point [(double beat) (double v)] :value (double v)
            :others (show-beats origin points)
@@ -115,7 +114,7 @@
 
 (defn- segment-press
   [base hit cue row {:keys [x alt? click-count]} view]
-  (let [{:keys [origin points] :as target} (lane-target cue row hit)
+  (let [{:keys [origin points] :as target} (lane-target cue row)
         i (long (:segment hit))
         n (count points)
         beat (layout/x->beat view x)
@@ -169,18 +168,18 @@
       (and alt? (some? (:segment hit))) (segment-press base hit cue row pointer view)
       on-line?
       (when-not double?
-        (let [{:keys [origin points]} (lane-target cue row hit)
+        (let [{:keys [origin points]} (lane-target cue row)
               b (snapped view beat (:shortcut? pointer))
               v (if (seq points) (curves/value-at points (- b (double origin))) (:static row))]
-          (add-press base hit cue row b v view)))
-      double? (add-press base hit cue row (snapped view beat (:shortcut? pointer)) (layout/y-value view row (:y pointer)) view)
+          (add-press base cue row b v view)))
+      double? (add-press base cue row (snapped view beat (:shortcut? pointer)) (layout/y-value view row (:y pointer)) view)
       (some? (:segment hit)) (segment-press base hit cue row pointer view)
       :else (time-select-start base hit row view false))))
 
 (defn- clip-lane-ref
   [row]
   (case (:kind row)
-    :track (when-not (:curve row) {:track (:id row)})
+    :track {:track (:id row)}
     :take {:track (:track-id row) :take (:take-id row)}
     nil))
 
@@ -210,15 +209,12 @@
       (= :envelope (:type hit))
       nil
 
-      (and (= :lane (:type hit)) (:curve row))
-      (time-select-start base hit row view (not (or shift? shortcut?)))
-
       (and (= :lane (:type hit)) (= :take row-kind))
       (if (or alt? (:range view))
         (range-start base hit pointer view)
         (clip-time-select-start base hit row pointer view))
 
-      (and alt? (#{:lane} (:type hit)) (= :track row-kind) (not (:curve row)))
+      (and alt? (#{:lane} (:type hit)) (= :track row-kind))
       (range-start base hit pointer view)
 
       :else
@@ -228,8 +224,7 @@
               item clip
               id (:id item)
               selected? (contains? selection id)
-              body? (and (= :center edge) (= :body part)
-                         (not (:curve row)) (not= :folder row-kind))]
+              body? (and (= :center edge) (= :body part) (not= :folder row-kind))]
           (if body?
             (merge base
                    (clip-time-select-start base hit row pointer view)
@@ -379,7 +374,7 @@
   (let [b (- (layout/x->beat view (:x pointer)) (double (:curve-origin g)))
         samples (swept (:samples g) (:last-beat g) b (layout/y-value view (:row g) (:y pointer)))]
     (assoc g :samples samples :last-beat b
-           :op (assoc (:target g) :edit :draw :points (replay/thin (mapv vec samples) replay/thin-epsilon)))))
+           :op (assoc (:target g) :edit :draw :points (curves/thin (mapv vec samples) curves/thin-epsilon)))))
 
 (defn- clip-time-select-step
   [g {:keys [x y shortcut?]} view]
@@ -410,12 +405,9 @@
         (case (:kind g)
           (:move :copy-move)
           (let [[row-idx row] (row-at view (:y pointer))
-                from (nth (:rows view) (:origin-row g) nil)
                 land (when (and (= 1 (count (:clip-ids g)))
                                 (some? row-idx)
-                                (not= row-idx (:origin-row g))
-                                (not (:curve row))
-                                (not (:curve from)))
+                                (not= row-idx (:origin-row g)))
                        (case (:kind row)
                          :track {:to-track (:id row)}
                          :take {:to-track (:track-id row) :to-take (:take-id row)}
