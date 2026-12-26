@@ -392,6 +392,14 @@ On a real display, start and stop the app many times from its REPL (20 or more),
 
 **If not:** report it against JDK-8395377 with the pipeline and the figures. JavaFX holds those images, not the app.
 
+## H8 · Side panels on a real display
+
+**Why:** the slide was measured on the headless renderer only: gaps between frames were as at rest on the Grid, Zone Groups and Vibes tabs, and a little longer (1 in 10 over 25 ms) in the timeline editor.
+
+Hide and show the preview on a full Grid (Ctrl+Alt+B, ⌥⌘B on a Mac), then the timeline editor's browser and detail panel, with a show playing. Each slides without a visible stutter, and the edges are easy to grab. With the OS set to reduce motion, they appear at once.
+
+**If not:** give the panel `:rest-jumps?` in `state/panels.clj`, so what it sits beside is laid out once instead of at every step.
+
 ## Done since the follow-ups list
 
 - **H7 · CI cache keys:** confirmed on CI run 45714179659 (2026-11-25). Each job restored its own key, for example `Linux-clojure-test-ui-dev-…` and `Linux-clojure-test-build-…`.

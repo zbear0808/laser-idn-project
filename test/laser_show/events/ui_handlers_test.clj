@@ -10,6 +10,7 @@
    [laser-show.state.domains :refer [build-initial-state]]
    [laser-show.state.grid :as grid-layout]
    [laser-show.state.history :as history]
+   [laser-show.state.panels :as panels]
    [laser-show.state.persistent :as persistent]
    [laser-show.subs :as subs]
    [laser-show.test-support.pipeline :as pipeline]))
@@ -140,29 +141,69 @@
             later (notice/show-notice clicked "Could not save b.zip" :error)]
         (is (= {} (clear (:state later) first-id)))))))
 
-(defn- grid-split [state]
-  (subs/grid-split (fx/create-context state state/cache-factory)))
+(defn- panel-of [state id]
+  (subs/panel (fx/create-context state state/cache-factory) id))
 
-(deftest grid-split-is-this-machines-setting-test
+(defn- run-panel [state event]
+  (:state (events/handle-event-pipeline (assoc event :state state))))
+
+(deftest panel-size-is-this-machines-setting-test
   (let [clean (history/mark-clean base-state)
-        moved (:state (events/handle-event-pipeline {:event/type :ui/set-grid-split
-                                                     :position 0.42
-                                                     :state clean}))]
-    (testing "a project that never had the divider moved shows it at 0.65"
-      (is (= 0.65 (grid-split clean))))
-    (testing "where the user left it is remembered"
-      (is (= 0.42 (get-in moved [:config :window :grid-split])))
-      (is (= 0.42 (grid-split moved))))
+        moved (-> clean
+                  (run-panel {:event/type :ui/set-panel-size :panel :zones/groups :size 310.0})
+                  (run-panel {:event/type :ui/hide-panel :panel :main/preview}))]
+    (testing "untouched, a panel has its default size and shows, but the timeline's browser"
+      (is (= {:size nil :hidden? false} (panel-of clean :zones/groups)))
+      (is (= {:size nil :hidden? true} (panel-of clean :timeline/browser))))
+    (testing "what the user did is remembered"
+      (is (= {:size 310.0 :hidden? false} (panel-of moved :zones/groups)))
+      (is (= {:size nil :hidden? true} (panel-of moved :main/preview))))
     (testing "this computer's setting: settings.edn's, never the show's, nothing to save or undo"
       (is (false? (get-in moved [:project :dirty?])))
       (is (empty? (get-in moved [:history :undo-stack])))
-      (is (= 0.42 (get-in (persistent/settings-document moved) [:window :grid-split])))
-      (is (nil? (get-in (persistent/project-files moved) ["project-metadata.edn" :config :window]))))))
+      (is (= {:zones/groups {:size 310.0} :main/preview {:hidden? true}}
+             (get-in (persistent/settings-document moved) [:window :panels])))
+      (is (nil? (get-in (persistent/project-files moved) ["project-metadata.edn" :config :window]))))
+    (testing "a reset gives the default size back, and a hidden panel stays hidden"
+      (is (= {:main/preview {:hidden? true}}
+             (get-in (run-panel moved {:event/type :ui/reset-panel-size :panel :zones/groups}) [:config :window :panels]))))))
 
-(deftest grid-split-refuses-a-bad-number-test
-  (doseq [bad [##NaN ##Inf "0.5" nil]]
-    (is (= {} (ui-handlers/handle {:event/type :ui/set-grid-split :position bad :state base-state}))
-        (pr-str bad))))
+(deftest panel-events-refuse-what-is-none-test
+  (doseq [bad [##NaN ##Inf "310" nil -4]]
+    (is (identical? base-state (:state (ui-handlers/handle {:event/type :ui/set-panel-size :panel :zones/groups :size bad :state base-state})))
+        (pr-str bad)))
+  (is (= {} (ui-handlers/handle {:event/type :ui/set-panel-size :panel :zones/none :size 300.0 :state base-state})))
+  (is (= {} (ui-handlers/handle {:event/type :ui/toggle-panel :place :main :slot :bottom :state base-state}))
+      "the Grid tab has no bottom panel")
+  (is (identical? base-state (:state (ui-handlers/handle {:event/type :ui/hide-panel :panel :projectors/calibration :state base-state})))
+      "one that can't be hidden"))
+
+(deftest toggle-panel-finds-the-windows-panel-test
+  (let [toggle (fn [state place slot] (run-panel state {:event/type :ui/toggle-panel :place place :slot slot}))
+        shown? (fn [state id] (panels/shown? (get-in state [:config :window :panels]) id))]
+    (testing "every panel of every tab and editor hides and shows again"
+      (doseq [[place sides] panels/places
+              [slot id] sides
+              :let [tab? (some #{place} [:grid :perform :shows :effects :vibes :projectors :zones])
+                    s (cond-> base-state tab? (assoc-in [:ui :active-tab] place))
+                    place (if tab? :main place)
+                    was (shown? s id)
+                    once (toggle s place slot)]]
+        (is (= (not was) (shown? once id)) (pr-str id))
+        (is (= was (shown? (toggle once place slot) id)) (pr-str id))))
+    (testing "a panel inside a hidden one comes back with it"
+      (let [s (-> base-state (assoc-in [:ui :active-tab] :projectors) (toggle :main :bottom))]
+        (is (false? (shown? s :projectors/settings)))
+        (let [s (toggle s :main :left)]
+          (is (true? (shown? s :projectors/settings)))
+          (is (true? (shown? s :projectors/inspector))))))
+    (testing "hiding the timeline's browser stops what it plays"
+      (let [s (-> base-state (toggle :timeline-cue-editor :left) (assoc-in [:ui :browser :playing] {:key 1}))]
+        (is (nil? (get-in (toggle s :timeline-cue-editor :left) [:ui :browser :playing])))))
+    (testing "selecting a laser shows the inspector"
+      (let [s (-> base-state (assoc-in [:ui :active-tab] :projectors) (toggle :main :bottom)
+                  (run-panel {:event/type :projectors/select-projector :projector-id :a}))]
+        (is (true? (shown? s :projectors/inspector)))))))
 
 (deftest ui-confirm-continues-with-its-event-test
   (let [asking (update-in base-state [:ui :dialogs :confirm] merge

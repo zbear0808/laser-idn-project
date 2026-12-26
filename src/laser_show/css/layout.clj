@@ -1,5 +1,6 @@
 (ns laser-show.css.layout
-  "Layout styles: the toolbar, status indicators, a rig card's load meter and badges."
+  "Layout styles: the toolbar, side panels' edges and buttons, status indicators, a rig
+   card's load meter and badges."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 
@@ -101,5 +102,30 @@
        ".beat-square.beat-active.beat-downbeat"
        {:-fx-background-color accent-info}
        
+       ".panel-edge"
+       {:-fx-background-color border-default}
+       ".panel-edge-upright"
+       {:-fx-background-insets [0 3.5 0 3.5]
+        ":hover" {:-fx-background-color accent-info :-fx-background-insets [0 3 0 3]}
+        ":pressed" {:-fx-background-color accent-info :-fx-background-insets [0 3 0 3]}}
+       ".panel-edge-across"
+       {:-fx-background-insets [3.5 0 3.5 0]
+        ":hover" {:-fx-background-color accent-info :-fx-background-insets [3 0 3 0]}
+        ":pressed" {:-fx-background-color accent-info :-fx-background-insets [3 0 3 0]}}
+
+       ".panel-button"
+       {:-fx-padding ["4px" "5px"]}
+       ".panel-icon"
+       {:-fx-border-color text-secondary
+        :-fx-border-width 1
+        :-fx-border-radius 2}
+       ".panel-icon-part"
+       {:-fx-border-color text-secondary
+        :-fx-background-color "transparent"}
+       ".panel-icon-left" {:-fx-border-width [0 1 0 0]}
+       ".panel-icon-right" {:-fx-border-width [0 0 0 1]}
+       ".panel-icon-bottom" {:-fx-border-width [1 0 0 0]}
+       ".panel-icon-part.panel-icon-shown" {:-fx-background-color text-secondary}
+
        ".container-primary"
        {:-fx-background-color bg-primary}})))

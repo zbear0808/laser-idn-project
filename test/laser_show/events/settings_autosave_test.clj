@@ -37,7 +37,8 @@
                      {:event/type :input/osc-load-default-mappings}
                      {:event/type :djlink/set-enabled :enabled? true}
                      {:event/type :djlink/set-latency :ms 40}
-                     {:event/type :ui/set-grid-split :position 0.4}]]
+                     {:event/type :ui/set-panel-size :panel :zones/groups :size 300.0}
+                     {:event/type :ui/toggle-panel :place :main :slot :right}]]
         (let [effects (pipeline/event-effects (sa-state) event)]
           (is (some? (:settings/write effects)) (str (:event/type event)))
           (is (false? (get-in effects [:state :project :dirty?])) (str (:event/type event))))))))

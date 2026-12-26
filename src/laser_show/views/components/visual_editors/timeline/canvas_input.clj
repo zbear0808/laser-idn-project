@@ -363,19 +363,19 @@
       (and (= key-code KeyCode/C) (not (or shortcut? shift? alt?)))
       {:dispatch {:event/type :timeline/toggle-arm-track :show-id show-id} :consumed? true}
 
-      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT1))
+      (and shortcut? (not (or shift? alt?)) (= key-code KeyCode/DIGIT1))
       {:dispatch {:event/type :timeline/set-grid :action :narrow} :consumed? true}
 
-      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT2))
+      (and shortcut? (not (or shift? alt?)) (= key-code KeyCode/DIGIT2))
       {:dispatch {:event/type :timeline/set-grid :action :widen} :consumed? true}
 
-      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT3))
+      (and shortcut? (not (or shift? alt?)) (= key-code KeyCode/DIGIT3))
       {:dispatch {:event/type :timeline/set-grid :action :toggle-triplet} :consumed? true}
 
-      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT4))
+      (and shortcut? (not (or shift? alt?)) (= key-code KeyCode/DIGIT4))
       {:dispatch {:event/type :timeline/set-grid :action :toggle-snap} :consumed? true}
 
-      (and shortcut? (not shift?) (= key-code KeyCode/DIGIT5))
+      (and shortcut? (not (or shift? alt?)) (= key-code KeyCode/DIGIT5))
       {:dispatch {:event/type :timeline/set-grid :action :toggle-adaptive} :consumed? true}
 
       (and shortcut? (= key-code KeyCode/L))

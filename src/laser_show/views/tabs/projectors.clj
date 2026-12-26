@@ -1,11 +1,10 @@
 (ns laser-show.views.tabs.projectors
   "The Projectors tab, for every output driver: the rig strip (cards in rig order,
-   dragged into hanging order), the selected card's inspector (its settings, test
-   pattern, calibration chain, safety zone, each column scrolling), and a divider
-   between them kept for the session."
+   dragged into hanging order) over the selected card's inspector (its settings, test
+   pattern, calibration chain, safety zone, each column scrolling), a side
+   panel, as two of its columns are."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.animation.chain-paths :as chain-paths]
@@ -30,16 +29,8 @@
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.components.rig-file-status :as rig-file-status]
             [laser-show.views.components.rig-strip :as rig-strip]
-            [laser-show.views.components.text :as text]
-            [laser-show.views.keys :as keys])
-  (:import [javafx.application Platform]
-           [javafx.beans.value ChangeListener]
-           [javafx.collections MapChangeListener]
-           [javafx.event Event]
-           [javafx.scene Node]
-           [javafx.scene.control SplitPane]
-           [javafx.scene.input MouseEvent]
-           [javafx.scene.layout Region]))
+            [laser-show.views.components.side-panel :as side-panel]
+            [laser-show.views.components.text :as text]))
 
 (defn- parse-scan-rate
   [text]
@@ -578,19 +569,18 @@
                                  :style-class ["label" "hint"]}]}])))}))
 
 (defn- inspector-column
-  [{:keys [id width spacing children]}]
-  (cond-> {:fx/type :scroll-pane
-           :id id
-           :fit-to-width true
-           :hbar-policy :never
-           :vbar-policy :as-needed
-           :style-class ["scroll-pane" "scroll-pane-base"]
-           :content {:fx/type :v-box
-                     :spacing spacing
-                     :padding {:top 8 :right 12 :bottom 12 :left 12}
-                     :style-class ["container-primary" "dense"]
-                     :children children}}
-    width (assoc :min-width width :pref-width width :max-width width)))
+  [{:keys [id spacing children]}]
+  {:fx/type :scroll-pane
+   :id id
+   :fit-to-width true
+   :hbar-policy :never
+   :vbar-policy :as-needed
+   :style-class ["scroll-pane" "scroll-pane-base"]
+   :content {:fx/type :v-box
+             :spacing spacing
+             :padding {:top 8 :right 12 :bottom 12 :left 12}
+             :style-class ["container-primary" "dense"]
+             :children children}})
 
 (defn- projector-config-panel
   [{:keys [fx/context]}]
@@ -627,46 +617,48 @@
                                          :text "Remove this projector and its calibration"}
                                :on-action {:event/type :projectors/request-remove
                                            :projector-id projector-id}}]}
-                  {:fx/type :h-box
+                  {:fx/type side-panel/side-panel
                    :v-box/vgrow :always
-                   :children [{:fx/type inspector-column
-                               :id "projector-column-left"
-                               :width 348
-                               :spacing 4
-                               :children [{:fx/type projector-basic-settings
-                                           :projector projector}
-                                          {:fx/type identity-label
-                                           :projector projector}
-                                          {:fx/type :separator}
-                                          {:fx/type projector-rig-settings
-                                           :projector projector}
-                                          {:fx/type :separator}
-                                          {:fx/type fit-guard-section
-                                           :projector projector}]}
-                              {:fx/type inspector-column
-                               :id "projector-column-middle"
-                               :width 296
-                               :spacing 8
-                               :children [{:fx/type calibration-controls
-                                           :projector-id projector-id}
-                                          {:fx/type :separator}
-                                          {:fx/type projector-effects-sidebar
-                                           :fx/key projector-id
-                                           :projector-id projector-id}]}
-                              {:fx/type inspector-column
-                               :id "projector-column-right"
-                               :h-box/hgrow :always
-                               :spacing 16
-                               :children (cond-> []
-                                           selected-effect
-                                           (conj {:fx/type effect-parameter-editor
-                                                  :projector-id projector-id
-                                                  :effect-path selected-effect-path
-                                                  :effect selected-effect
-                                                  :ui-state effect-ui-state})
-                                           true
-                                           (conj {:fx/type safety-editor/safety-section
-                                                  :projector-id projector-id}))}]}]}
+                   :panel :projectors/settings
+                   :side :left
+                   :desc {:fx/type inspector-column
+                          :id "projector-column-left"
+                          :spacing 4
+                          :children [{:fx/type projector-basic-settings
+                                      :projector projector}
+                                     {:fx/type identity-label
+                                      :projector projector}
+                                     {:fx/type :separator}
+                                     {:fx/type projector-rig-settings
+                                      :projector projector}
+                                     {:fx/type :separator}
+                                     {:fx/type fit-guard-section
+                                      :projector projector}]}
+                   :rest {:fx/type side-panel/side-panel
+                          :panel :projectors/calibration
+                          :side :left
+                          :desc {:fx/type inspector-column
+                                 :id "projector-column-middle"
+                                 :spacing 8
+                                 :children [{:fx/type calibration-controls
+                                             :projector-id projector-id}
+                                            {:fx/type :separator}
+                                            {:fx/type projector-effects-sidebar
+                                             :fx/key projector-id
+                                             :projector-id projector-id}]}
+                          :rest {:fx/type inspector-column
+                                 :id "projector-column-right"
+                                 :spacing 16
+                                 :children (cond-> []
+                                             selected-effect
+                                             (conj {:fx/type effect-parameter-editor
+                                                    :projector-id projector-id
+                                                    :effect-path selected-effect-path
+                                                    :effect selected-effect
+                                                    :ui-state effect-ui-state})
+                                             true
+                                             (conj {:fx/type safety-editor/safety-section
+                                                    :projector-id projector-id}))}}}]}
       {:fx/type :v-box
        :min-height 80
        :padding 16
@@ -679,90 +671,46 @@
 (def ^:private inspector-room
   (+ safety-editor/canvas-size 170.0))
 
-(defn- default-divider
-  [^SplitPane split]
-  (let [[^Region strip ^Region inspector] (.getItems split)
-        thick (or (some-> ^Node (.lookup split ".split-pane-divider") (.prefWidth -1)) 6.0)
-        insets (.getInsets split)
-        size (- (.getHeight split) (.getTop insets) (.getBottom insets))
-        room (if (or (:card-selected? (.getUserData split) true) (nil? inspector))
-               inspector-room
-               (.minHeight inspector -1.0))]
-    (when (and strip (pos? size))
-      (let [strip-height (max (.getMinHeight strip) (min (.getMaxHeight strip) (- size thick room)))]
-        (/ (+ strip-height (/ thick 2.0)) size)))))
-
-(defn- moved?
-  [^SplitPane split]
-  (true? (.get (.getProperties split) ::moved)))
-
-(defn- follow-default-divider!
-  [^SplitPane split]
-  (let [follow! (fn []
-                  (when-not (moved? split)
-                    (when-let [position (default-divider split)]
-                      (.setDividerPositions split (double-array [position])))))
-        on-height (reify ChangeListener (changed [_ _ _ _] (follow!)))
-        on-strip (reify ChangeListener (changed [_ _ _ _] (Platform/runLater follow!)))
-        on-user-data (reify MapChangeListener (onChanged [_ _] (follow!)))]
-    (.addListener (.heightProperty split) on-height)
-    (.addListener (.getProperties split) on-user-data)
-    (when-let [^Region strip (first (.getItems split))]
-      (.addListener (.minHeightProperty strip) on-strip)
-      (.addListener (.maxHeightProperty strip) on-strip))))
-
-(defn- remember-divider
-  [^Event e]
-  (when (= MouseEvent/MOUSE_RELEASED (.getEventType e))
-    (let [^SplitPane split (.getSource e)]
-      (when (keys/on-divider? split (.getTarget e))
-        (.put (.getProperties split) ::moved true)
-        (events/dispatch! {:event/type :rig/set-divider
-                           :position (first (.getDividerPositions split))})))))
+(def ^:private hint-room 80.0)
 
 (defn- card-selected?
   [context]
   (some? (fx/sub-ctx context projector-subs/active-projector)))
 
 (defn projectors-tab
-  "The rig strip over the inspector, its divider kept for the session at [:rig-ui
-   :divider] once moved (before that, default-divider's); or, with no laser in the rig,
-   rig-strip/empty-rig-panel."
+  "The rig strip over the inspector, which by default has the room its safety zone needs
+   and leaves the strip the rest; or, with no laser in the rig, rig-strip/empty-rig-panel."
   [{:keys [fx/context]}]
-  (let [divider (fx/sub-val context get-in [:rig-ui :divider])
-        selected? (fx/sub-ctx context card-selected?)]
-    {:fx/type :v-box
-     :style-class ["container-primary"]
-     :padding 16
-     :spacing 6
-     :children [{:fx/type :h-box
-                 :spacing 12
-                 :alignment :center-left
-                 :children [{:fx/type :label
-                             :text "Projectors"
-                             :min-width :use-pref-size
-                             :style-class ["header-primary"]}
-                            {:fx/type :label
-                             :id "projectors-subtitle"
-                             :text "Put your lasers in order, left to right. The groups follow the order."
-                             :style-class ["label" "hint"]}
-                            {:fx/type rig-file-status/rig-file-status
-                             :h-box/hgrow :always}]}
-                {:fx/type rig-strip/rig-header}
-                {:fx/type rig-strip/rig-check-panel}
-                (if (empty? (fx/sub-ctx context projector-subs/projectors-list))
-                  {:fx/type rig-strip/empty-rig-panel
-                   :fx/key :empty
-                   :v-box/vgrow :always}
-                  {:fx/type fx/ext-on-instance-lifecycle
-                   :fx/key :rig
-                   :v-box/vgrow :always
-                   :on-created (fn [split] (when-not divider (follow-default-divider! split)))
-                   :desc (cond-> {:fx/type :split-pane
-                                  :id "projectors-split"
-                                  :orientation :vertical
-                                  :user-data {:card-selected? selected?}
-                                  :event-filter remember-divider
-                                  :items [{:fx/type rig-strip/rig-strip}
-                                          {:fx/type projector-config-panel}]}
-                           divider (assoc :divider-positions [divider]))})]}))
+  {:fx/type :v-box
+   :style-class ["container-primary"]
+   :padding 16
+   :spacing 6
+   :children [{:fx/type :h-box
+               :spacing 12
+               :alignment :center-left
+               :children [{:fx/type :label
+                           :text "Projectors"
+                           :min-width :use-pref-size
+                           :style-class ["header-primary"]}
+                          {:fx/type :label
+                           :id "projectors-subtitle"
+                           :text "Put your lasers in order, left to right. The groups follow the order."
+                           :style-class ["label" "hint"]}
+                          {:fx/type rig-file-status/rig-file-status
+                           :h-box/hgrow :always}]}
+              {:fx/type rig-strip/rig-header}
+              {:fx/type rig-strip/rig-check-panel}
+              (if (empty? (fx/sub-ctx context projector-subs/projectors-list))
+                {:fx/type rig-strip/empty-rig-panel
+                 :fx/key :empty
+                 :v-box/vgrow :always}
+                {:fx/type side-panel/side-panel
+                 :fx/key :rig
+                 :v-box/vgrow :always
+                 :id "projectors-split"
+                 :panel :projectors/inspector
+                 :side :bottom
+                 :default (if (fx/sub-ctx context card-selected?) inspector-room hint-room)
+                 :keep-rest-limits? true
+                 :desc {:fx/type projector-config-panel}
+                 :rest {:fx/type rig-strip/rig-strip}})]})

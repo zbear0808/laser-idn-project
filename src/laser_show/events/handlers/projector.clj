@@ -373,7 +373,8 @@
   [{:keys [projector-id state]}]
   {:state (-> state
               (assoc-in [:projector-ui :active-projector] projector-id)
-              (assoc-in [:projector-ui :active-virtual-projector] nil))})
+              (assoc-in [:projector-ui :active-virtual-projector] nil)
+              (h/show-panel :projectors/inspector))})
 
 (defn- clamp-scan-rate-update
   [updates descriptor]

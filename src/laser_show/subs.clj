@@ -18,6 +18,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
+            [laser-show.state.panels :as panels]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]))
 
@@ -97,17 +98,15 @@
 (defn window-config [context]
   (fx/sub-val context ex/window-config))
 
-(defn grid-split
-  "Where the divider between a tab and the preview sits, 0-1: where the
-   user left it ([:config :window :grid-split]), or 0.65."
-  [context]
-  (fx/sub-val context get-in [:config :window :grid-split] 0.65))
+(defn panel
+  "Side panel id as the user left it: {:size n-or-nil :hidden? bool} (state.panels)."
+  [context id]
+  (panels/panel (fx/sub-val context get-in [:config :window :panels]) id))
 
-(defn preview-visible?
-  "Is the preview panel on (View > Show Preview, [:ui :preview-visible?];
-   unset means on)? The tabs that never show it still don't (root)."
-  [context]
-  (not (false? (fx/sub-val context get-in [:ui :preview-visible?]))))
+(defn panel-shown?
+  "Whether side panel id shows."
+  [context id]
+  (panels/shown? (fx/sub-val context get-in [:config :window :panels]) id))
 
 (defn global-trigger-mode
   "The global trigger mode: :default (each cue's own), :toggle or

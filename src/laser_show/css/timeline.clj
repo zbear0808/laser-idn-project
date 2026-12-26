@@ -184,22 +184,14 @@
        ".tl-record.tl-record-on:count-in:blink"
        {:-fx-text-fill text-muted}
 
-       ".tl-detail"
-       {:-fx-background-color bg-panel
-        :-fx-border-color [border-panel "transparent" "transparent" "transparent"]}
-       ".tl-detail-resize"
-       {:-fx-min-height 5 :-fx-pref-height 5 :-fx-max-height 5
-        :-fx-background-color bg-raised}
        ".tl-inspector"
        {:-fx-background-color bg-panel
-        :-fx-min-width 300 :-fx-pref-width 300 :-fx-max-width 300
         :-fx-padding 10
         :-fx-spacing 8}
        ".tl-device-chain"
        {:-fx-background-color bg-base
         :-fx-padding [8 8 8 10]
-        :-fx-spacing 6
-        :-fx-border-color ["transparent" "transparent" "transparent" border-panel]}
+        :-fx-spacing 6}
        ".tl-device"
        {:-fx-background-color bg-raised
         :-fx-border-color border-raised
@@ -225,12 +217,7 @@
         :-fx-font-weight "bold"}
 
        ".tl-browser"
-       {:-fx-background-color bg-panel
-        :-fx-border-color ["transparent" border-panel "transparent" "transparent"]}
-       ".tl-browser-resize"
-       {:-fx-min-width 4 :-fx-pref-width 4 :-fx-max-width 4
-        :-fx-background-color "transparent"
-        ":hover" {:-fx-background-color blue}}
+       {:-fx-background-color bg-panel}
        ".tl-browser-cats"
        {:-fx-min-width 74 :-fx-pref-width 74
         :-fx-padding 4

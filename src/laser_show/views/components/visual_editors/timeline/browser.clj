@@ -1,7 +1,6 @@
 (ns laser-show.views.components.visual-editors.timeline.browser
   "The timeline editor's left browser sidebar: search, categories (All, Presets,
-   Effects, ILDA, Text, Grid), a draggable result list, and a draggable resize
-   edge. A click or the arrows select an item, a double-click or Enter adds it; its buttons
+   Effects, ILDA, Text, Grid), a draggable result list. A click or the arrows select an item, a double-click or Enter adds it; its buttons
    play it on screen or on the lasers (audition-view), Shift+Enter on screen, and Esc stops."
   (:require [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
@@ -11,7 +10,6 @@
             [laser-show.services.audition :as audition]
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
-            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.views.components.audition-view :as audition-view]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.shortcuts :as shortcuts]
@@ -122,15 +120,12 @@
    {:focus-token (prop/make (mutator/setter apply-search-focus!) lifecycle/scalar)}))
 
 (defn browser
-  "Props: :show-id :category :search :search-focus-n :width :selected
-   :cursor-label :insert-track-id :insert-track-name :target :resize-drag
-   :swap-state."
-  [{:keys [fx/context show-id category search search-focus-n width selected
-           cursor-label insert-track-id insert-track-name target resize-drag
-           swap-state]}]
+  "Props: :show-id :category :search :search-focus-n :selected :cursor-label
+   :insert-track-id :insert-track-name :target."
+  [{:keys [fx/context show-id category search search-focus-n selected
+           cursor-label insert-track-id insert-track-name target]}]
   (let [cat (if (some? category) category :all)
         q (if (string? search) search "")
-        w (editor-defaults/clamp-browser-width width)
         items (fx/sub-ctx context timeline-subs/browser-items cat q)
         selected-id (when selected (item-dom-id selected))
         {:keys [playing live]} (fx/sub-ctx context subs/browser)
@@ -138,108 +133,86 @@
         outputting? (true? (fx/sub-val context get-in [:backend :streaming :running?]))
         {:keys [kind]} target
         effect-target? (#{:clip :track} kind)]
-    {:fx/type :h-box
+    {:fx/type :v-box
      :id "timeline-browser"
      :style-class "tl-browser"
-     :min-width w :pref-width w :max-width w
+     :spacing 4
      :children
-     [{:fx/type :v-box
-       :h-box/hgrow :always
-       :spacing 4
-       :children
-       (filterv some?
-                [{:fx/type :v-box
-                  :spacing 4
-                  :padding {:top 6 :left 6 :right 6 :bottom 2}
-                  :children
-                  [{:fx/type ext-search-focus
-                    :props {:focus-token search-focus-n}
-                    :desc {:fx/type :text-field
-                           :id "timeline-browser-search"
-                           :prompt-text (str "Search (" (shortcuts/shortcut-text :f) ")…")
-                           :text q
-                           :on-text-changed {:event/type :timeline/set-browser-search}}}
-                   {:fx/type :label
-                    :id "timeline-drawer-hint"
-                    :style-class "hint"
-                    :wrap-text true
-                    :text (if insert-track-id
-                            (str "Double-click: adds at " cursor-label " on " insert-track-name " · or drag into a lane")
-                            "Add a track first")}
-                   {:fx/type :label
-                    :id "timeline-browser-effect-hint"
-                    :style-class "hint"
-                    :wrap-text true
-                    :text (if effect-target?
-                            (str "Adds to " (inspector/target-name target) " · or drag onto a clip or track")
-                            "Drag onto a clip, track or folder, or select one first")}]}
-                 {:fx/type :h-box
-                  :v-box/vgrow :always
-                  :children
-                  [{:fx/type :v-box
-                    :style-class "tl-browser-cats"
-                    :children (mapv (fn [{:keys [id label]}]
-                                      {:fx/type :button
-                                       :id (str "timeline-browser-cat-" (name id))
-                                       :text label
-                                       :max-width Double/MAX_VALUE
-                                       :style-class (cond-> ["button" "quiet" "tl-browser-cat"]
-                                                      (= id cat) (conj "tl-browser-cat-active"))
-                                       :on-action {:event/type :timeline/set-browser-category :category id}})
-                                    categories)}
-                   {:fx/type :scroll-pane
-                    :id "timeline-browser-results"
-                    :h-box/hgrow :always
-                    :fit-to-width true
-                    :style-class ["scroll-pane" "scroll-pane-base"]
-                    :content {:fx/type :v-box
-                              :spacing 2
-                              :padding 4
-                              :children (cond-> []
-                                          (and (= cat :ilda) (some? insert-track-id))
-                                          (conj {:fx/type :button
-                                                 :id "ilda-import"
-                                                 :text "Import ILDA or SVG…"
-                                                 :style-class ["button" "compact" "bank-item-btn"]
-                                                 :on-action {:event/type :ilda/import
-                                                             :then {:event/type :timeline/add-preset-to-track
-                                                                    :show-id show-id
-                                                                    :track-id insert-track-id}}})
-                                          (seq items)
-                                          (into (mapv (fn [item]
-                                                        {:fx/type result-row
-                                                         :fx/key (item-dom-id item)
-                                                         :show-id show-id
-                                                         :insert-track-id insert-track-id
-                                                         :target target
-                                                         :item item
-                                                         :selected-id selected-id
-                                                         :playing-key (:key playing)
-                                                         :live-key live-key
-                                                         :outputting? outputting?})
-                                                      items))
-                                          (empty? items)
-                                          (conj {:fx/type :label :style-class "hint" :text "No matches"}))}}]}
-                 (when (or playing live-key)
-                   {:fx/type audition-view/player-pane
-                    :id "timeline-browser-player"
-                    :playing playing
-                    :live-name (when live-key (:name live))})])}
-      {:fx/type :region
-       :id "timeline-browser-resize"
-       :style-class "tl-browser-resize"
-       :cursor :e-resize
-       :on-mouse-pressed (fn [^MouseEvent e]
-                           (when swap-state
-                             (swap-state assoc :browser-resize [(.getScreenX e) w])))
-       :on-mouse-dragged (fn [^MouseEvent e]
-                           (when-let [[x0 w0] resize-drag]
-                             (let [nw (editor-defaults/clamp-browser-width
-                                       (+ (double w0) (- (.getScreenX e) (double x0))))]
-                               (when swap-state (swap-state assoc :browser-w nw)))))
-       :on-mouse-released (fn [^MouseEvent e]
-                            (when-let [[x0 w0] resize-drag]
-                              (let [nw (editor-defaults/clamp-browser-width
-                                        (+ (double w0) (- (.getScreenX e) (double x0))))]
-                                (events/dispatch! {:event/type :timeline/set-browser-width :width nw})))
-                            (when swap-state (swap-state dissoc :browser-resize)))}]}))
+     (filterv some?
+               [{:fx/type :v-box
+                 :spacing 4
+                 :padding {:top 6 :left 6 :right 6 :bottom 2}
+                 :children
+                 [{:fx/type ext-search-focus
+                   :props {:focus-token search-focus-n}
+                   :desc {:fx/type :text-field
+                          :id "timeline-browser-search"
+                          :prompt-text (str "Search (" (shortcuts/shortcut-text :f) ")…")
+                          :text q
+                          :on-text-changed {:event/type :timeline/set-browser-search}}}
+                  {:fx/type :label
+                   :id "timeline-drawer-hint"
+                   :style-class "hint"
+                   :wrap-text true
+                   :text (if insert-track-id
+                           (str "Double-click: adds at " cursor-label " on " insert-track-name " · or drag into a lane")
+                           "Add a track first")}
+                  {:fx/type :label
+                   :id "timeline-browser-effect-hint"
+                   :style-class "hint"
+                   :wrap-text true
+                   :text (if effect-target?
+                           (str "Adds to " (inspector/target-name target) " · or drag onto a clip or track")
+                           "Drag onto a clip, track or folder, or select one first")}]}
+                {:fx/type :h-box
+                 :v-box/vgrow :always
+                 :children
+                 [{:fx/type :v-box
+                   :style-class "tl-browser-cats"
+                   :children (mapv (fn [{:keys [id label]}]
+                                     {:fx/type :button
+                                      :id (str "timeline-browser-cat-" (name id))
+                                      :text label
+                                      :max-width Double/MAX_VALUE
+                                      :style-class (cond-> ["button" "quiet" "tl-browser-cat"]
+                                                     (= id cat) (conj "tl-browser-cat-active"))
+                                      :on-action {:event/type :timeline/set-browser-category :category id}})
+                                   categories)}
+                  {:fx/type :scroll-pane
+                   :id "timeline-browser-results"
+                   :h-box/hgrow :always
+                   :fit-to-width true
+                   :style-class ["scroll-pane" "scroll-pane-base"]
+                   :content {:fx/type :v-box
+                             :spacing 2
+                             :padding 4
+                             :children (cond-> []
+                                         (and (= cat :ilda) (some? insert-track-id))
+                                         (conj {:fx/type :button
+                                                :id "ilda-import"
+                                                :text "Import ILDA or SVG…"
+                                                :style-class ["button" "compact" "bank-item-btn"]
+                                                :on-action {:event/type :ilda/import
+                                                            :then {:event/type :timeline/add-preset-to-track
+                                                                   :show-id show-id
+                                                                   :track-id insert-track-id}}})
+                                         (seq items)
+                                         (into (mapv (fn [item]
+                                                       {:fx/type result-row
+                                                        :fx/key (item-dom-id item)
+                                                        :show-id show-id
+                                                        :insert-track-id insert-track-id
+                                                        :target target
+                                                        :item item
+                                                        :selected-id selected-id
+                                                        :playing-key (:key playing)
+                                                        :live-key live-key
+                                                        :outputting? outputting?})
+                                                     items))
+                                         (empty? items)
+                                         (conj {:fx/type :label :style-class "hint" :text "No matches"}))}}]}
+                (when (or playing live-key)
+                  {:fx/type audition-view/player-pane
+                   :id "timeline-browser-player"
+                   :playing playing
+                   :live-name (when live-key (:name live))})])}))

@@ -12,15 +12,15 @@
 (defn shortcut-text
   "The shortcut key and key as platform (:mac or :other) writes them: \"⌘C\" or
    \"Ctrl+C\"; key a letter or a word (\"⌘Click\"); {:shift? true} adds Shift (\"⇧⌘U\",
-   \"Ctrl+Shift+U\")."
+   \"Ctrl+Shift+U\"), {:alt? true} Alt (\"⌥⌘B\", \"Ctrl+Alt+B\")."
   ([key] (shortcut-text this-platform key nil))
   ([platform key] (shortcut-text platform key nil))
-  ([platform key {:keys [shift?]}]
+  ([platform key {:keys [shift? alt?]}]
    (let [k (name key)
          k (if (= 1 (count k)) (str/upper-case k) k)]
      (if (= :mac platform)
-       (str (when shift? "⇧") "⌘" k)
-       (str "Ctrl+" (when shift? "Shift+") k)))))
+       (str (when alt? "⌥") (when shift? "⇧") "⌘" k)
+       (str "Ctrl+" (when alt? "Alt+") (when shift? "Shift+") k)))))
 
 (defn alt-click-text
   "An Alt-click as platform (:mac or :other) writes it: \"⌥-click\" or \"Alt-click\"."

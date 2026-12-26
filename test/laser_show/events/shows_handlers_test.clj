@@ -95,12 +95,11 @@
         (is (= {:open? true :show-id u :editing-name? false}
                (select-keys (get-in opened [:ui :dialogs :timeline-cue-editor]) [:open? :show-id :editing-name?])))))
     (testing "a show with clips leaves the browser as it was"
-      (is (not (true? (get-in result [:state :ui :timeline-prefs :add-panel :open?]))))))
+      (is (nil? (get-in result [:state :config :window :panels])))))
   (testing "an empty show opens with the browser"
-    (let [s (-> (with-shows (base) {u (shows/new-show {:name "Empty"})})
-                (assoc-in [:ui :timeline-prefs :add-panel :open?] false))]
-      (is (true? (get-in (handle s {:event/type :shows/open-editor :show-id u})
-                         [:state :ui :timeline-prefs :add-panel :open?])))))
+    (let [s (with-shows (base) {u (shows/new-show {:name "Empty"})})]
+      (is (false? (get-in (handle s {:event/type :shows/open-editor :show-id u})
+                          [:state :config :window :panels :timeline/browser :hidden?])))))
   (testing "the effect UI goes when it opens on another show, and stays for the same one"
     (let [ui {:items {:ui-modes {[0] :numeric}}}
           s (-> (with-shows (base) {u a-show v a-show})
