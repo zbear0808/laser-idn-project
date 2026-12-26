@@ -155,6 +155,12 @@
         :-fx-text-fill text-muted
         :-fx-cursor "hand"}
 
+       ".menu-button.tl-mute > .label" {:-fx-padding 0
+                                        :-fx-alignment "center"}
+       ".menu-button.tl-mute > .arrow-button"
+       {:-fx-padding 0 :-fx-min-width 0 :-fx-pref-width 0 :-fx-max-width 0}
+       ".menu-button.tl-mute > .arrow-button > .arrow" {:-fx-padding 0}
+
        ".toggle-button.tl-mute:selected" mute-on
        ".toggle-button.tl-mute:selected:hover" mute-on
        ".toggle-button.tl-mute.tl-arm:selected" arm-on
