@@ -1,11 +1,10 @@
 (ns laser-show.backend.output-runtime
-  "Owns every streaming engine; app state never holds one. The registry maps projector-id
-   to {:engine :fingerprint :started-ms}; an engine enters before its thread starts and
-   leaves after its close pair is sent. The output-lifecycle thread runs queued syncs and
-   stops one at a time (a newer sync replaces a queued one, a stop drops it); output-status
-   publishes :output/status. drain! closes it until open!; before either, a submit opens it."
-  (:require [clojure.string :as str]
-            [clojure.tools.logging :as log]
+  "Owns every streaming engine; app state never holds one. The registry maps projector-id to
+   {:engine :fingerprint :started-ms}; an engine enters and starts under the fair lock drain!
+   closes it under, and leaves after its close pair is sent. The output-lifecycle thread runs
+   queued syncs and stops one at a time (a newer sync replaces a queued one, a stop drops it);
+   output-status publishes :output/status. drain! closes it until open!; before either, a submit opens it."
+  (:require [clojure.tools.logging :as log]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -16,7 +15,11 @@
             [laser-show.state.core :as state])
   (:import [java.lang Thread$State]
            [java.util.concurrent ExecutorService Executors ScheduledExecutorService
-            TimeUnit]))
+            TimeUnit]
+           [java.util.concurrent.locks ReentrantLock]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def STATUS_INTERVAL_MS 250)
 
@@ -24,6 +27,12 @@
   "A running engine whose driver's :open has taken this long, or whose
    streaming thread hasn't tried a frame for this long, is \"not responding\"."
   1000)
+
+(def OPEN_STAGGER_MS
+  "How far apart the opens of projectors started by one sync are: the k-th
+   opens k times this after the sync, so a rig's opens and first frames
+   don't all compete for the CPU at once."
+  50)
 
 (def status-path [:backend :streaming :status])
 
@@ -61,7 +70,13 @@
   !intent
   (atom {:wanted nil :failed {} :busy? false}))
 
-(defonce ^:private lock (Object.))
+(defonce ^:private ^ReentrantLock lock (ReentrantLock. true))
+
+(defmacro ^:private with-lock
+  [& body]
+  `(do (.lock lock)
+       (try ~@body
+            (finally (.unlock lock)))))
 
 (defn- closed? []
   (= :closed (:state @!runtime)))
@@ -99,11 +114,12 @@
                                    r entries)))
         (log/info "Output: stopped" (mapv key entries))))))
 
-(defn- register!
-  [id entry]
-  (locking lock
+(defn- register-and-start!
+  [id entry open-after-ms]
+  (with-lock
     (when-not (closed?)
       (swap! !registry assoc id entry)
+      (se/start! (:engine entry) open-after-ms)
       true)))
 
 (defn- create-engine
@@ -117,18 +133,10 @@
       (swap! !intent assoc-in [:failed id] (output-errors/message t))
       nil)))
 
-(defn- start-engine! [id projector fp]
+(defn- start-engine! [id projector fp open-after-ms]
   (when-let [e (create-engine id projector)]
-    (when (register! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)})
-      (try
-        (se/start! e)
-        (swap! !intent update :failed dissoc id)
-        (when (closed?) (stop-engines! [id]))
-        (catch Throwable t
-          (log/error t "Output: could not start" id)
-          (se/stop-all! [e])
-          (swap! !registry #(if (identical? e (get-in % [id :engine])) (dissoc % id) %))
-          (swap! !intent assoc-in [:failed id] (output-errors/message t)))))))
+    (when (register-and-start! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)} open-after-ms)
+      (swap! !intent update :failed dissoc id))))
 
 (defn- sync!
   [projectors]
@@ -138,9 +146,9 @@
         fresh (filter (fn [[id fp]] (not= fp (get-in have [id :fingerprint]))) want)]
     (stop-engines! stale)
     (swap! !intent update :failed select-keys (keys want))
-    (doseq [[id fp] fresh]
+    (doseq [[k [id fp]] (map-indexed vector fresh)]
       (when-not (closed?)
-        (start-engine! id (get projectors id) fp)))
+        (start-engine! id (get projectors id) fp (* (long k) (long OPEN_STAGGER_MS)))))
     (when (or (seq stale) (seq fresh))
       (log/info (format "Output: sync stopped %d, started %d; %d engine(s)"
                         (count stale) (count fresh) (count @!registry))))))
@@ -207,16 +215,11 @@
                (and engine-error busy?) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
        (and running? (= :ended thread)) {:state :error :error "The streaming thread ended"}
-       (zero? frames-sent) {:state :starting}
-       :else (let [skipped (:message (get errors [:calibration id]))
-                   warnings (cond-> []
-                              skipped (conj skipped)
-                              (= :warning driver-level)
-                              (conj (or driver-message "The output driver reports a warning")))]
-               (cond-> {:state :streaming :fps (/ (Math/round (* 10.0 (double draw-fps))) 10.0)}
-                 scan-limited? (assoc :scan-limited? true)
-                 (seq warnings) (assoc :warning (str/join "; " warnings))
-                 fit (assoc :low? (boolean (:low? fit)) :load (load-of fit)))))
+       (zero? (long frames-sent)) {:state :starting}
+       :else (cond-> {:state :streaming :fps (/ (Math/round (* 10.0 (double draw-fps))) 10.0)}
+               scan-limited? (assoc :scan-limited? true)
+               (= :warning driver-level) (assoc :warning (or driver-message "The output driver reports a warning"))
+               fit (assoc :low? (boolean (:low? fit)) :load (load-of fit))))
       driver-info (assoc :driver-info driver-info))))
 
 (defn- thread-state
@@ -246,7 +249,7 @@
    that key, so the laser reads as an error whether or not a frame is drawn."
   [state errors id]
   (merge (me/config-errors (get-in state [:projectors id :safety])
-                           (get-in state [:chains :projector-effects id :items])
+                           (get-in state [:chains :projector-effects id])
                            id)
          errors))
 
@@ -310,7 +313,7 @@
 
 (defn- submit!
   [cmd dispatch]
-  (locking lock
+  (with-lock
     (if (closed?)
       (do (log/warn "Output runtime is closed (app stopped); dropping" (first cmd))
           false)
@@ -336,7 +339,7 @@
   "Allow submits again after drain! (app/start!). The threads start on the
    next submit."
   []
-  (locking lock
+  (with-lock
     (when (closed?)
       (reset! !runtime {:state :idle}))))
 
@@ -365,7 +368,7 @@
    interrupt ends the wait, never the closing, and stays set. Idempotent."
   [timeout-ms]
   (let [{:keys [^ExecutorService executor ^ScheduledExecutorService ticker]}
-        (locking lock
+        (with-lock
           (let [old @!runtime]
             (reset! !queue [])
             (reset! !runtime {:state :closed})

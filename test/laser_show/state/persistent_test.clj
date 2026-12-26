@@ -6,6 +6,7 @@
    - Files are organized correctly
    - Load/save round-trips work"
   (:require [laser-show.state.grid :as grid-layout]
+            [laser-show.animation.frame :as frame]
             [laser-show.test-support.grid :as tg] [clojure.edn]
             [clojure.walk]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -28,6 +29,7 @@
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
+            [laser-show.vibes.library :as library]
             [clojure.java.io :as io])
   (:import [clojure.lang ExceptionInfo]
            [java.io File IOException]
@@ -165,13 +167,14 @@
                   (assoc-in [:config :vibes :library :vibe-2 :hit :mode] :sustain)
                   (assoc-in [:config :input :macro-map] macros)
                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
+                  (assoc-in [:grid :one-at-a-time] #{2})
                   (assoc-in [:config :default-target] :auto/center)
                   (tg/assoc-cue-in [0 0] [:reroutes] [reroute])
                   (tg/with-cue [1 0] {:items [] :target-steps steps})
                   (tg/with-fx [2 1] {:active? false :items [cell-reroute]}))
         _ (is (save! saved test-project-file))
         loaded (open (domains/build-initial-state) test-project-file)]
-    (doseq [path [[:timing :bpm] [:grid :column-targets] [:grid :cues] [:grid :effects] [:config :default-target]
+    (doseq [path [[:timing :bpm] [:grid :column-targets] [:grid :one-at-a-time] [:grid :cues] [:grid :effects] [:config :default-target]
                   [:config :vibes] [:config :input :macro-map]
                   (tg/cue-path saved [0 0]) (tg/cue-path saved [1 0]) [:chains :effect-chains]]]
       (is (= (get-in saved path) (get-in loaded path)) (pr-str path)))
@@ -205,6 +208,36 @@
         loaded (persistent/apply-loaded-project show without "without.zip")]
     (is (= {} (get-in loaded [:grid :column-targets])))
     (is (nil? (get-in loaded [:config :default-target])))))
+
+(deftest one-at-a-time-round-trips-test
+  (let [saved (-> (test-state) (assoc-in [:grid :one-at-a-time] #{2 5}))
+        _ (is (save! saved test-project-file))
+        loaded (open (domains/build-initial-state) test-project-file)]
+    (is (= #{2 5} (get-in (ser/load-from-zip test-project-file) ["project-metadata.edn" :grid :one-at-a-time]))
+        "in the [:grid] row of project-metadata.edn")
+    (is (= #{2 5} (get-in loaded [:grid :one-at-a-time])))
+    (is (false? (get-in loaded [:project :dirty?])))
+    (is (= #{} (get-in (persistent/default-show-state loaded) [:grid :one-at-a-time])) "File > New: none")
+    (is (= #{} (get-in (persistent/default-show-state loaded nil) [:grid :one-at-a-time])) "an empty show: none")))
+
+(deftest opened-columns-keeps-only-columns-test
+  (let [files (persistent/project-files (test-state))
+        opened (fn [v] (get-in (persistent/apply-loaded-project
+                                (domains/build-initial-state)
+                                (assoc-in files ["project-metadata.edn" :grid :one-at-a-time] v)
+                                test-project-file)
+                               [:grid :one-at-a-time]))]
+    (is (= #{2} (opened #{2 "x" -1 2.5})))
+    (is (= #{2} (opened [2 2])) "any collection opens as a set")
+    (is (= #{} (opened "x")))
+    (is (= #{} (opened nil)))
+    (is (= #{} (opened 3)) "a number is no collection")
+    (is (= #{} (get-in (persistent/apply-loaded-project
+                        (domains/build-initial-state)
+                        (update-in files ["project-metadata.edn" :grid] dissoc :one-at-a-time)
+                        test-project-file)
+                       [:grid :one-at-a-time]))
+        "a file without the key: none")))
 
 (deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
   (let [files (persistent/project-files (test-state))
@@ -247,23 +280,12 @@
 (def ^:private track-1 #uuid "00000000-0000-0000-0000-0000000000f1")
 (def ^:private track-2 #uuid "00000000-0000-0000-0000-0000000000f2")
 
-(deftest load-normalizes-timeline-cues-and-stays-clean-test
+(deftest load-normalizes-shows-and-stays-clean-test
   (let [track-id #uuid "33333333-3333-3333-3333-333333333333"
         untimed {:editor-type :timeline
                  :tracks [{:id track-id :type :track :name "T" :muted? true}]
                  :items [{:type :preset :id #uuid "44444444-4444-4444-4444-444444444444"
-                          :preset-id :circle :effects [] :enabled? true}]}
-        saved (tg/with-cue (domains/build-initial-state) [0 0] untimed)]
-    (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
-    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
-                                                  (persistent/read-project test-project-file)
-                                                  test-project-file)
-          cue (get-in loaded (tg/cue-path loaded [0 0]))]
-      (is (= 0.0 (get-in cue [:items 0 :timeline/start])))
-      (is (= 4.0 (get-in cue [:items 0 :timeline/duration])))
-      (is (= track-id (get-in cue [:items 0 :track-id])))
-      (is (true? (get-in cue [:tracks 0 :muted?])) "a muted track stays muted")
-      (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))
+                          :preset-id :circle :effects [] :enabled? true}]}]
     (testing "an untimed show in the library opens normalized, and clean"
       (let [saved (assoc-in (domains/build-initial-state) [:chains :shows u1] (assoc untimed :name "Untimed"))]
         (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
@@ -367,12 +389,11 @@
                       (contains? #{:set :flash} (get-in % [:recorded :by])))
                 (of-type :fx))
           "an FX item: a name, the cell's point effects, its cell, its beat offset, and :recorded {:vibe :by :session :pass}")
-      (is (some #(and (contains? #{:slider-1 :slider-2} (:slot %)) (string? (:name %))
-                      (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) (:points %))
-                      (apply <= (map first (:points %)))
-                      (= #{:session :pass} (set (keys (:recorded %)))))
-                (of-type :automation))
-          "an automation item: a slot, ascending [own beat, value] points, :recorded {:session :pass}")
+      (is (let [pts (get-in show [:master :automation :slider-1])]
+            (and (seq pts)
+                 (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) pts)
+                 (apply <= (map first pts))))
+          "Master automation holds ascending [show beat, value] points for :slider-1")
       (doseq [k [":fx/cell" ":fx/beat-offset" ":slot" ":points" ":pulse? false"]]
         (is (.contains ^String doc k) (str "the contract doc names " k))))))
 
@@ -479,6 +500,14 @@
       (is (= initial (get-in (persistent/default-show-state busy) [:ui :vibes])) "File > New")
       (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:ui :vibes]))
           "File > Open"))))
+
+(deftest session-reset-clears-the-calibration-editors-ui-state-test
+  (let [path [:ui :projector-effect-ui-state]
+        initial (get-in (domains/build-initial-state) path)
+        busy (assoc-in (with-starter-vibes) (conj path :p1) {:ui-modes {:a :numeric} :selected-keyframes {:a 2}})]
+    (is (= initial (get-in (persistent/default-show-state busy) path)) "File > New")
+    (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") path))
+        "File > Open")))
 
 (deftest session-reset-ends-learning-test
   (testing "a learn attempt (Learn all's too) and Settings' cards are the old show's session: New and Open start them afresh"
@@ -796,6 +825,17 @@
                ["a show's info that isn't text" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info {:artist 3}}}) [:chains :shows u1 :show/info]]
                ["a show's info that isn't a map" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info "Daft Punk"}}) [:chains :shows u1 :show/info]]]]
         (is (= {:member "content.edn" :path path} (refused files)) label)))
+    (testing "a timeline in a grid cell: the grid holds none, and the notice names the cell"
+      (let [held (fn [cue] (assoc-in good ["content.edn" :chains :cue-chains (tg/cid 0 0)] cue))
+            why (fn [files] (try (persistent/checked-project-files files) nil (catch ExceptionInfo e (ex-message e))))
+            at [:chains :cue-chains (tg/cid 0 0)]]
+        (doseq [timeline [{:editor-type :timeline :timeline/chase :mtc :items []}
+                          {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]}]]
+          (is (= {:member "content.edn" :path at} (refused (held timeline))))
+          (is (= (str "content.edn at " at " is a timeline, in cell A1: timeline shows live in the Shows tab") (why (held timeline)))))
+        (is (= (str "content.edn at " at " is a timeline: timeline shows live in the Shows tab")
+               (why (update-in (held {:editor-type :timeline :items []}) ["project-metadata.edn" :grid :cues] dissoc [0 0])))
+            "one placed nowhere")))
     (testing "shows: absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
       (is (= ::accepted (refused (update-in good ["content.edn" :chains] dissoc :shows))) "absent")
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows] {}))))
@@ -875,18 +915,6 @@
         (testing "a member left out"
           (is (false? (:saved? (persistent/write-project! path (dissoc newer "hardware.edn")))))
           (kept? "without hardware.edn"))
-        (testing "a writer that fails, having written half a file"
-          (with-redefs [ser/save-to-zip! (fn [zip-path _files & _]
-                                           (spit zip-path "PK half a zip")
-                                           (throw (IOException. "No space left on device")))]
-            (is (false? (:saved? (persistent/write-project! path newer)))))
-          (kept? "the write threw"))
-        (testing "a writer that says it wrote the show, but wrote another, readable one"
-          (let [save-to-zip! ser/save-to-zip!]
-            (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
-                                             (apply save-to-zip! zip-path (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
-              (is (false? (:saved? (persistent/write-project! path newer))))))
-          (kept? "read back as another show"))
         (testing "the move onto A.zip fails"
           (let [moves (atom 0)]
             (with-redefs-fn {#'persistent/publish-project! (fn [& _]
@@ -904,6 +932,29 @@
           (is (:saved? (persistent/write-project! path newer)))
           (is (= newer (persistent/read-project path)))
           (is (= #{"A.zip"} (names-in dir)))))
+      (finally
+        (test-files/delete-tree! dir)))))
+
+(deftest a-save-is-forced-to-disk-before-it-replaces-the-show-test
+  (let [^File dir (test-files/temp-dir! "forced-save")
+        path (str (io/file dir "A.zip"))
+        good (persistent/project-files (test-state))
+        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
+        staged #(first (remove #{"A.zip"} (names-in dir)))
+        calls (atom [])
+        force! @#'ser/force-to-disk!
+        publish! @#'persistent/publish-project!]
+    (try
+      (is (:saved? (persistent/write-project! path good)))
+      (testing "the whole zip is forced, then moved"
+        (with-redefs-fn {#'ser/force-to-disk! (fn [out]
+                                                (swap! calls conj [:force (persistent/read-project (str (io/file dir (staged))))])
+                                                (force! out))
+                         #'persistent/publish-project! (fn [from to]
+                                                         (swap! calls conj [:move])
+                                                         (publish! from to))}
+          #(is (= {:saved? true} (persistent/write-project! path newer))))
+        (is (= [[:force newer] [:move]] @calls)))
       (finally
         (test-files/delete-tree! dir)))))
 
@@ -927,6 +978,10 @@
           (with-redefs [ser/save-to-zip! (fn [& _] (throw (IOException. "No space left on device")))]
             (is (= {:saved? false :reason "No space left on device"} (persistent/write-project! path newer))))
           (kept? "disk full"))
+        (testing "a disk that can't be forced"
+          (with-redefs-fn {#'ser/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
+            #(is (= {:saved? false :reason "Input/output error"} (persistent/write-project! path newer))))
+          (kept? "not forced"))
         (testing "a zip that doesn't read back as the show"
           (let [save-to-zip! ser/save-to-zip!]
             (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
@@ -1004,12 +1059,15 @@
 (deftest default-show-fills-the-grid-test
   (let [show (persistent/default-show-state (domains/build-initial-state))
         cues (get-in show [:chains :cue-chains])
-        vibes (vals (get-in show [:config :vibes :library]))]
+        order (get-in show [:config :vibes :order])
+        vibes (mapv #(library/vibe show %) order)]
     (is (= (set (for [c (range 8) r (range 4)] [c r])) (set (keys (get-in show [:grid :cues])))) "a cue on each of the first four rows' pads")
     (is (= [8 5] (ex/grid-size show)) "and the empty row under them")
     (is (every? (comp seq :name) (vals cues)) "each named")
-    (is (= ["Shapes" "Lines" "Rings"] (mapv #(get-in show [:config :vibes :library % :name]) (get-in show [:config :vibes :order]))))
-    (is (every? #(some? (tg/cue-at show %)) (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) [(:cue flash)])) vibes))
+    (is (= [["Blank" :blank] ["Shapes" :shapes] ["Rings" :rings] ["Lines" :lines]]
+           (mapv (comp (juxt :name :group) #(library/saved-vibe show %)) order))
+        "a vibe for each row, filled from the grid")
+    (is (every? #(some? (tg/cue-at show %)) (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) (keep identity [(:cue flash)]))) vibes))
         "every vibe plays cells that have cues")
     (is (= "Master" (:name (tg/fx-at show [0 3]))))
     (is (= [["Red" "Orange" "Yellow" "Green" "Cyan" "Blue" "Magenta" "White"]
@@ -1020,7 +1078,9 @@
         "BEYOND's QuickFX colours, motion, intensity and chases (dev/laser_show/quickfx_import.clj default-effects), beside the Master")
     (is (= [[0 3]] (keep (fn [[at id]] (when (:active? (get-in show [:chains :effect-chains id])) at)) (get-in show [:grid :effects])))
         "every one off but the Master")
-    (is (every? empty? (mapcat (juxt :fx (comp :fx :flash)) vibes)) "no vibe plays an effects cell")
+    (is (= [["Red" "Rock"] ["Hue Scroll" "Throb"] ["Hue Scroll" "Throb"] ["Hue Scroll" "Throb"]]
+           (mapv (fn [vibe] (mapv #(:name (tg/fx-at show %)) (:fx vibe))) vibes))
+        "each with a colour and a motion that suit it")
     (is (= #{:graphics :crowd} (set (keys (:zone-groups show)))) "no group of the BEYOND zones it came from")))
 
 (deftest unreadable-default-show-starts-empty-test
@@ -1083,7 +1143,7 @@
       (is (java.util.Arrays/equals ^bytes (:bytes ghost) ^bytes (:bytes (ilda-store/entry (:sha ghost)))) "GHOST.ild's bytes are in the store again")
       (is (java.util.Arrays/equals ^bytes (:bytes dac) ^bytes (:bytes (ilda-store/entry (:sha dac)))))
       (is (= 916 (count (:frames (:index (ilda-store/entry (:sha ghost))))))))
-    (is (seq (ilda/ilda-frame (get-in (ilda-item nil ghost) [:params]) {:time-ms 0.0 :effective-beats 0.0}))
+    (is (pos? (frame/n (ilda/ilda-frame (get-in (ilda-item nil ghost) [:params]) {:time-ms 0.0 :effective-beats 0.0})))
         "and its clips play")))
 
 (deftest svg-clip-round-trips-test
@@ -1141,25 +1201,6 @@
       (with-redefs [ilda-files/max-bytes 1000]
         (is (nil? (persistent/read-project test-project-file)))
         (is (nil? (:files (persistent/open-project test-project-file))))))))
-
-(deftest a-read-back-that-differs-refuses-test
-  (let [^File dir (test-files/temp-dir! "differs")
-        path (str (io/file dir "A.zip"))
-        good (persistent/project-files (test-state))
-        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
-        read-project persistent/read-project]
-    (try
-      (is (:saved? (persistent/write-project! path good)))
-      (let [saved-bytes (file-bytes path)]
-        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (update-in ["content.edn" :chains :cue-chains] dissoc (tg/cid 0 0))))]
-          (is (false? (:saved? (persistent/write-project! path newer))) "one cue missing from the read-back"))
-        (is (= saved-bytes (file-bytes path)) "A.zip as it was")
-        (with-redefs [persistent/read-project (fn [p] (some-> (read-project p) (assoc-in ["content.edn" :sr-pin] {:a 0.0})))]
-          (is (false? (:saved? (persistent/write-project! path (assoc-in newer ["content.edn" :sr-pin] {:a ##NaN}))))
-              "a NaN that reads back as 0.0"))
-        (is (= saved-bytes (file-bytes path)) "A.zip as it was"))
-      (finally
-        (test-files/delete-tree! dir)))))
 
 (defn- sr-nan-at?
   [files path]

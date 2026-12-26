@@ -4,12 +4,12 @@
    most one edit op (timeline.model/apply-op) or a selection change, nothing sent while
    dragging. Automation lanes, take lanes and draw mode have rules of their own."
   (:refer-clojure :exclude [update])
-  (:require [laser-show.animation.param-curves :as curves]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
-[laser-show.timeline.takes :as takes]
-            [laser-show.timeline.replay :as replay]))
+            [laser-show.timeline.takes :as takes]))
 
 (def drag-threshold-px
   "Movement below this is a click, not a drag."
@@ -35,8 +35,8 @@
            :anchor (max 0.0 (layout/x->beat view (:x pointer))))))
 
 (defn- lane-target
-  [cue row hit]
-  (automation/lane-target cue (layout/lane-id row) (:item-id hit)))
+  [cue row]
+  (automation/lane-target cue (layout/lane-id row)))
 
 (defn- snapped
   [view beat no-snap?]
@@ -69,7 +69,7 @@
 
 (defn- draw-start
   [base hit cue row {:keys [y shortcut?]} view]
-  (let [{:keys [op origin] :as target} (lane-target cue row hit)
+  (let [{:keys [op origin] :as target} (lane-target cue row)
         i (:point hit)
         b0 (- (layout/x->beat view (:x (:origin base))) origin)
         common (assoc (lane-common base row target view)
@@ -81,7 +81,7 @@
 
 (defn- point-press
   [base hit cue row view]
-  (let [{:keys [op origin points] :as target} (lane-target cue row hit)
+  (let [{:keys [op origin points] :as target} (lane-target cue row)
         i (long (:point hit))
         [b v] (nth points i)
         beat (+ (double origin) (double b))
@@ -96,8 +96,8 @@
       (assoc g :others (show-beats origin (into (subvec (vec points) 0 i) (subvec (vec points) (inc i))))))))
 
 (defn- add-press
-  [base hit cue row beat v view]
-  (let [{:keys [op origin points] :as target} (lane-target cue row hit)]
+  [base cue row beat v view]
+  (let [{:keys [op origin points] :as target} (lane-target cue row)]
     (assoc (lane-common base row target view)
            :kind :add-point :point [(double beat) (double v)] :value (double v)
            :others (show-beats origin points)
@@ -113,8 +113,8 @@
      (if (>= (inc i) n) (double (second lit)) (at (inc i)))]))
 
 (defn- segment-press
-  [base hit cue row {:keys [x]} view]
-  (let [{:keys [origin points] :as target} (lane-target cue row hit)
+  [base hit cue row {:keys [x alt? click-count]} view]
+  (let [{:keys [origin points] :as target} (lane-target cue row)
         i (long (:segment hit))
         n (count points)
         beat (layout/x->beat view x)
@@ -128,6 +128,14 @@
                  nearest (assoc :value (double (nth (nth points nearest) 1))
                                 :value-beat (+ (double origin) (double (nth (nth points nearest) 0)))))]
     (cond
+      (and alt? (>= i 0) (< (inc i) n))
+      (let [double? (and (some? click-count) (>= (long click-count) 2))
+            base-tension (if-let [s (when (>= (count (nth points i)) 3) (nth (nth points i) 2))]
+                           (double (or (cue-timing/finite s) 0.0))
+                           0.0)]
+        (cond-> (assoc common :kind :curve-segment :curve-index i :base-tension base-tension)
+          double? (assoc :click-op (assoc (:target common) :edit :curve :segment i :tension 0.0))))
+
       (layout/in-selection? row sel beat)
       (let [{:keys [start end]} sel]
         (assoc common :span-targets (selection-targets cue view) :anchor (double start) :edges? true
@@ -150,26 +158,45 @@
          :clear-selection? clear-selection?))
 
 (defn- lane-start
-  [base hit cue row {:keys [shift? click-count] :as pointer} view]
+  [base hit cue row {:keys [shift? alt? click-count] :as pointer} view]
   (let [double? (and (some? click-count) (>= (long click-count) 2))
         beat (layout/x->beat view (:x pointer))
-        on-line? (and (some? (:segment hit)) (not (:near? hit)) (not shift?))]
+        on-line? (and (some? (:segment hit)) (not (:near? hit)) (not shift?) (not alt?))]
     (cond
       (:draw-mode? view) (draw-start base hit cue row pointer view)
       (some? (:point hit)) (when-not double? (point-press base hit cue row view))
+      (and alt? (some? (:segment hit))) (segment-press base hit cue row pointer view)
       on-line?
       (when-not double?
-        (let [{:keys [origin points]} (lane-target cue row hit)
+        (let [{:keys [origin points]} (lane-target cue row)
               b (snapped view beat (:shortcut? pointer))
               v (if (seq points) (curves/value-at points (- b (double origin))) (:static row))]
-          (add-press base hit cue row b v view)))
-      double? (add-press base hit cue row (snapped view beat (:shortcut? pointer)) (layout/y-value view row (:y pointer)) view)
+          (add-press base cue row b v view)))
+      double? (add-press base cue row (snapped view beat (:shortcut? pointer)) (layout/y-value view row (:y pointer)) view)
       (some? (:segment hit)) (segment-press base hit cue row pointer view)
       :else (time-select-start base hit row view false))))
 
+(defn- clip-lane-ref
+  [row]
+  (case (:kind row)
+    :track {:track (:id row)}
+    :take {:track (:track-id row) :take (:take-id row)}
+    nil))
+
+(defn- clip-time-select-start
+  [base hit row {:keys [shift? shortcut?]} view]
+  (assoc base :kind :clip-time-select
+         :anchor (max 0.0 (double (layout/x->beat view (:x (:origin base)))))
+         :origin-row (:row-idx hit)
+         :lane (clip-lane-ref row)
+         :track-id (if (= :take (:kind row)) (:track-id row) (:id row))
+         :extend? (boolean shift?)
+         :snap? (not shortcut?)))
+
 (defn start
-  "The gesture a press on hit starts, or nil. A press on a selected clip keeps the
-   selection for a multi-drag; otherwise :press-select applies at once."
+  "The gesture a press on hit starts, or nil. A clip's title bar moves it (Alt copies);
+   its edges trim it; its body or a lane sets the insert marker or selects time across
+   tracks. Cmd/Ctrl bypasses snap."
   [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
         selection (:selection view)
@@ -182,40 +209,44 @@
       (= :envelope (:type hit))
       nil
 
-      (and (= :lane (:type hit)) (:curve row))
-      (time-select-start base hit row view (not (or shift? shortcut?)))
-
       (and (= :lane (:type hit)) (= :take row-kind))
-      (range-start base hit pointer view)
+      (if (or alt? (:range view))
+        (range-start base hit pointer view)
+        (clip-time-select-start base hit row pointer view))
 
-      (and alt? (#{:lane :clip} (:type hit)) (#{:track :take} row-kind) (not (:curve row)))
+      (and alt? (#{:lane} (:type hit)) (= :track row-kind))
       (range-start base hit pointer view)
 
       :else
       (case (:type hit)
         :clip
-        (let [{:keys [clip edge row-idx]} hit
+        (let [{:keys [clip edge row-idx part]} hit
               item clip
               id (:id item)
-              selected? (contains? selection id)]
-          (merge base
-                 (when (= :take row-kind)
-                   {:lane {:track-id (:track-id row) :take-id (:take-id row)}})
-                 {:clip-id id
-                  :origin-row row-idx
-                  :press-select (cond
-                                  shortcut? {:ids [id] :mode :toggle}
-                                  shift? {:ids [id] :mode :add}
-                                  selected? nil
-                                  :else {:ids [id] :mode :replace})
-                  :collapse-on-click? (and selected? (not shift?) (not shortcut?))}
-                 (case edge
-                   :left {:kind :trim-start :original (model/clip-start item)}
-                   :right {:kind :trim-end :original (model/clip-end item)}
-                   {:kind :move
-                    :clip-ids (if (or selected? shift? shortcut?)
-                                (conj selection id)
-                                #{id})})))
+              selected? (contains? selection id)
+              body? (and (= :center edge) (= :body part) (not= :folder row-kind))]
+          (if body?
+            (merge base
+                   (clip-time-select-start base hit row pointer view)
+                   {:body-clip-id id})
+            (merge base
+                   (when (= :take row-kind)
+                     {:lane {:track-id (:track-id row) :take-id (:take-id row)}})
+                   {:clip-id id
+                    :origin-row row-idx
+                    :press-select (cond
+                                    shortcut? {:ids [id] :mode :toggle}
+                                    shift? {:ids [id] :mode :add}
+                                    selected? nil
+                                    :else {:ids [id] :mode :replace})
+                    :collapse-on-click? (and selected? (not shift?) (not shortcut?))}
+                   (case edge
+                     :left {:kind :trim-start :original (model/clip-start item)}
+                     :right {:kind :trim-end :original (model/clip-end item)}
+                     {:kind (if alt? :copy-move :move)
+                      :clip-ids (if (or selected? shift? shortcut?)
+                                  (conj selection id)
+                                  #{id})}))))
 
         :loop
         (let [[ls le] (model/loop-brace cue)]
@@ -225,7 +256,12 @@
                    :right {:kind :loop-trim-end :original le}
                    {:kind :loop-move :original ls})))
 
-        (:lane :empty)
+        :lane
+        (if (clip-lane-ref row)
+          (clip-time-select-start base hit row pointer view)
+          (assoc base :kind :marquee :additive? (boolean (or shift? shortcut?))))
+
+        :empty
         (assoc base :kind :marquee :additive? (boolean (or shift? shortcut?)))
 
         :ruler
@@ -338,39 +374,49 @@
   (let [b (- (layout/x->beat view (:x pointer)) (double (:curve-origin g)))
         samples (swept (:samples g) (:last-beat g) b (layout/y-value view (:row g) (:y pointer)))]
     (assoc g :samples samples :last-beat b
-           :op (assoc (:target g) :edit :draw :points (replay/thin (mapv vec samples) replay/thin-epsilon)))))
+           :op (assoc (:target g) :edit :draw :points (curves/thin (mapv vec samples) curves/thin-epsilon)))))
+
+(defn- clip-time-select-step
+  [g {:keys [x y shortcut?]} view]
+  (let [rows (:rows view)
+        snap? (not shortcut?)
+        b (max 0.0 (double (snapped view (layout/x->beat view x) shortcut?)))
+        a (max 0.0 (double (snapped view (:anchor g) shortcut?)))
+        i0 (long (:origin-row g))
+        i1 (long (or (first (row-at view y)) (if (< (double y) (double (:ruler-h layout/metrics))) 0 (dec (count rows)))))
+        lanes (into [] (keep clip-lane-ref) (subvec (vec rows) (min i0 i1) (inc (max i0 i1))))]
+    (assoc g :selecting-time {:from (min a b) :to (max a b) :lanes lanes :snap? snap?})))
 
 (defn update
   "Follow the pointer. Sets :moved? once past the drag threshold and :op to
-   the edit releasing now would commit. Shift held means no snapping, but
-   on an automation lane, where start's docstring says what it does."
-  [gesture {:keys [x shift?] :as pointer} _cue view]
+   the edit releasing now would commit. Cmd/Ctrl held bypasses snapping on
+   clips and automation lanes alike."
+  [gesture {:keys [x shortcut?] :as pointer} _cue view]
   (when gesture
     (if (= :scrub (:kind gesture))
       (assoc gesture :pointer pointer :moved? true
              :beat (max 0.0 (layout/x->beat view x)))
     (let [moved (or (:moved? gesture) (moved? gesture pointer))
           delta (/ (- (double x) (double (get-in gesture [:origin :x]))) (double (:zoom view)))
-          snap? (not shift?)
+          snap? (not shortcut?)
           g (assoc gesture :pointer pointer :moved? moved)]
       (if-not moved
         g
         (case (:kind g)
-          :move
+          (:move :copy-move)
           (let [[row-idx row] (row-at view (:y pointer))
-                from (nth (:rows view) (:origin-row g) nil)
                 land (when (and (= 1 (count (:clip-ids g)))
                                 (some? row-idx)
-                                (not= row-idx (:origin-row g))
-                                (not (:curve row))
-                                (not (:curve from)))
+                                (not= row-idx (:origin-row g)))
                        (case (:kind row)
                          :track {:to-track (:id row)}
                          :take {:to-track (:track-id row) :to-take (:take-id row)}
                          nil))]
-            (assoc g :op (merge {:op :move-clips :clip-ids (:clip-ids g) :anchor-id (:clip-id g)
-                                 :delta delta :snap? snap?}
-                                land)))
+            (if (= :copy-move (:kind g))
+              (assoc g :copy-move (merge {:clip-ids (:clip-ids g) :delta delta :snap? snap?} land))
+              (assoc g :op (merge {:op :move-clips :clip-ids (:clip-ids g) :anchor-id (:clip-id g)
+                                   :delta delta :snap? snap?}
+                                  land))))
           :trim-start (assoc g :op {:op :trim-start :clip-id (:clip-id g) :to (+ (:original g) delta) :snap? snap?})
           :trim-end (assoc g :op {:op :trim-end :clip-id (:clip-id g) :to (+ (:original g) delta) :snap? snap?})
           :loop-move (assoc g :op {:op :move-loop :delta delta :snap? snap?})
@@ -379,7 +425,11 @@
           :end (assoc g :op {:op :set-length :beats (max takes/min-clip-length (+ (:original g) delta)) :snap? snap?})
           (:point :add-point) (if (:samples g) (draw-step g pointer view) (point-step g pointer view))
           :segment (segment-step g pointer view)
+          :curve-segment (let [dy (- (double (get-in g [:origin :y])) (double (:y pointer)))
+                               tension (Math/clamp (+ (double (:base-tension g)) (/ dy (double (:axis g)))) -1.0 1.0)]
+                           (assoc g :op (assoc (:target g) :edit :curve :segment (:curve-index g) :tension tension)))
           :time-select (time-select-step g pointer view)
+          :clip-time-select (clip-time-select-step g pointer view)
           :marquee (assoc g :marquee-ids (marquee-ids g pointer view))
           :range (let [b (max 0.0 (layout/x->beat view x))
                        a (double (:anchor g))]
@@ -400,14 +450,14 @@
       (= :range (:kind gesture))
       (cond
         (and (:moved? gesture) (:range gesture))
-        {:select-range (assoc (:range gesture) :snap? (not (get-in gesture [:pointer :shift?])))}
+        {:select-range (assoc (:range gesture) :snap? (not (get-in gesture [:pointer :shortcut?])))}
 
         (:take-id gesture)
         {:lane-click {:track-id (:track-id gesture) :take-id (:take-id gesture) :beat (:anchor gesture)}}
 
         :else nil)
 
-      (and (#{:point :add-point :segment} (:kind gesture)) (:moved? gesture) (:op gesture))
+      (and (#{:point :add-point :segment :curve-segment} (:kind gesture)) (:moved? gesture) (:op gesture))
       (cond-> {:op (:op gesture)}
         (and (:carries-selection? gesture) (not (zero? (double (:db gesture)))))
         (assoc :move-selection (:db gesture)))
@@ -426,6 +476,29 @@
           (:moved? gesture) (when-let [sel (:selecting gesture)] {:select-automation (assoc sel :snap? (not shortcut?))})
           shift? {:select-automation {:lanes [(:lane gesture)] :start a :end a :snap? (not shortcut?) :extend? true}}
           :else {:auto-click {:beat a :clear-selection? (:clear-selection? gesture)}}))
+
+      (= :clip-time-select (:kind gesture))
+      (let [{:keys [shift? shortcut?]} (:pointer gesture)
+            a (:anchor gesture)
+            lane (:lane gesture)]
+        (cond
+          (:moved? gesture)
+          (when-let [ts (:selecting-time gesture)]
+            (when (seq (:lanes ts))
+              {:select-time (assoc ts :extend? (boolean shift?))}))
+
+          (and lane (not shift?))
+          (cond-> {:set-cursor {:beat a :snap? (not shortcut?) :track-id (:track-id gesture)}}
+            (:take lane) (assoc :lane-click {:track-id (:track lane) :take-id (:take lane) :beat a})
+            (not (:take lane)) (assoc :clear-selection? true))
+
+          shift?
+          (when lane {:select-time {:from a :to a :lanes [lane] :extend? true :snap? (not shortcut?)}})
+
+          :else nil))
+
+      (and (= :copy-move (:kind gesture)) (:moved? gesture) (:copy-move gesture))
+      {:copy-move (:copy-move gesture)}
 
       (and (not (:moved? gesture)) (:click-op gesture))
       {:op (:click-op gesture)}

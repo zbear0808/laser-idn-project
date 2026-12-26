@@ -64,6 +64,13 @@
         :-fx-padding ["4px" "1px"]
         :-fx-effect (str "dropshadow(gaussian, " popup-shadow ", 10, 0, 0, 3)")}
 
+       ".popup-panel"
+       {:-fx-background-color (str border-popup ", " bg-popup)
+        :-fx-background-insets "0, 1"
+        :-fx-background-radius 2
+        :-fx-padding 4
+        :-fx-effect (str "dropshadow(gaussian, " popup-shadow ", 8, 0, 0, 2)")}
+
        ".menu-item"
        {:-fx-background-color "transparent"
         :-fx-text-fill text-primary

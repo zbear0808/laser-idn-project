@@ -1,13 +1,14 @@
 (ns laser-show.backend.output-runtime-walk-test
-  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable, port and depth edits,
-   failing or blocking opens, sends and closes, drain! on an interrupted thread, clock pauses) through
-   the real output runtime, to recording drivers and fake IDN DACs, checking invariants (inv 1-8) and
-   rd/violations after each settle, and the status every millisecond (inv 9).
-   OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
+  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable, port and depth edits, failing
+   or blocking opens, sends, :buffer-state calls and closes, slow :on-error calls, drain! on an interrupted
+   thread, clock pauses) through the real output runtime, to recording drivers and fake IDN DACs, checking
+   invariants (inv 1-8) and rd/violations after each settle, the status every millisecond (inv 9), and that
+   a stop ends a wait for a tick before its deadline (inv 10). OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -16,9 +17,11 @@
             [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.fake-dac :as fake-dac]
+            [laser-show.test-support.walk :as walk]
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
+            [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains])
@@ -27,11 +30,7 @@
 
 (def ^:private steps 15)
 
-(def ^:private seeds
-  (cond
-    (System/getenv "OUTPUT_WALK_SEED") [(parse-long (System/getenv "OUTPUT_WALK_SEED"))]
-    (System/getenv "OUTPUT_WALK_SEEDS") (range 1 (inc (parse-long (System/getenv "OUTPUT_WALK_SEEDS"))))
-    :else (range 1 11)))
+(def ^:private seeds (walk/seeds "OUTPUT_WALK" (range 1 11)))
 
 (def ^:private ^:const SETTLE_MS
   10000)
@@ -72,7 +71,7 @@
 
 (defn- b-check-cut!
   [world id frame]
-  (when (and (= :b id) (= B_MAX_POINTS (count frame)) (b-lit? (peek frame)))
+  (when (and (= :b id) (= B_MAX_POINTS (count frame)) (b-lit? (frame/point frame (dec B_MAX_POINTS))))
     (problem! world (str "inv 8: :b was sent " B_MAX_POINTS " points ending lit: its frames are longer than its limit,"
                          " so this one was cut, and a cut ends dark (C-12)"))))
 
@@ -82,8 +81,10 @@
     (swap! asks inc)
     (when-let [kind (take-fault! world :c :buffer-throw)]
       (throw (ex-info "test: buffer-state threw" (fault-data kind))))
-    (when-let [ms (take-fault! world :c :buffer-block)]
-      (block! world ms nil))
+    (when-let [{:keys [ms then]} (take-fault! world :c :buffer-block)]
+      (block! world ms nil)
+      (when then
+        (throw (ex-info "test: buffer-state threw after its block" (fault-data then)))))
     (if (take-fault! world :c :buffer-nan)
       (assoc answer :queued-points ##NaN)
       answer)))
@@ -110,7 +111,7 @@
                                          (take-fault! world id :send-throw)))}
                (= :c id) (assoc :fifo {:capacity 4096 :scan-rate 30000}
                                 :buffer-state (c-buffer-state world asks))))
-        {:keys [send-frame! close!]} (:driver rec)
+        {:keys [send-frame! close! on-error]} (:driver rec)
         lit-at (atom {})]
     (assoc rec
            :b-lit-at lit-at
@@ -120,9 +121,13 @@
                           :send-frame! (fn [session frame ctx]
                                          (b-check-cut! world id frame)
                                          (let [result (send-frame! session frame ctx)]
-                                           (when (some b-lit? frame)
+                                           (when (some b-lit? (frame/->vectors frame))
                                              (swap! lit-at assoc (:session (meta session)) (System/nanoTime)))
                                            result))
+                          :on-error (fn [session e]
+                                      (on-error session e)
+                                      (when-let [ms (take-fault! world id :on-error-slow)]
+                                        (block! world ms nil)))
                           :close! (fn [session]
                                     (close! session)
                                     (when-let [ms (take-fault! world id :close-block)]
@@ -141,10 +146,10 @@
 
 (defn- tracking-start!
   [world start!]
-  (fn [engine]
+  (fn [engine open-after-ms]
     (when (some (fn [{e :engine}] (and (= (:id e) (:id engine)) (se/running? e))) @(:engines world))
       (problem! world (str "one engine each: " (:id engine) " started while another of it runs")))
-    (let [started (start! engine)]
+    (let [started (start! engine open-after-ms)]
       (swap! (:engines world) conj {:engine engine :thread @(:thread engine)})
       started)))
 
@@ -167,6 +172,39 @@
         (problem! world (str "inv 6: stop-all! of " (count stopped) " engine(s) took " (long ms) " ms")))
       stopped)))
 
+(def ^:private ^:const D_WAKE_MARGIN_MS
+  40)
+
+(defn- d-watched-engine
+  [world engine]
+  (let [stopped-at (atom nil)
+        woken-at (atom nil)
+        {:keys [await wake!] :as signal} (:frame-signal engine)]
+    (add-watch (:running? engine) ::d-stop
+               (fn [_ _ was now]
+                 (when (and was (not now))
+                   (reset! stopped-at (System/nanoTime)))))
+    (assoc engine :frame-signal
+           (assoc signal
+                  :wake! (when wake!
+                           (fn []
+                             (reset! woken-at (System/nanoTime))
+                             (wake!)))
+                  :await
+                  (fn [seen deadline-ns keep-waiting?]
+                    (let [entered (System/nanoTime)
+                          result (await seen deadline-ns keep-waiting?)
+                          returned (System/nanoTime)
+                          stopped (when-let [s @stopped-at] (max (long s) (long (or @woken-at s))))]
+                      (when (and stopped
+                                 (< entered (long stopped))
+                                 (< (+ (long stopped) (* D_WAKE_MARGIN_MS 1000000)) (long deadline-ns))
+                                 (<= (long deadline-ns) returned))
+                        (problem! world (str "inv 10: " (:id engine) " was waiting for a tick at its stop, and waited "
+                                             (quot (- returned (long stopped)) 1000000) " ms to its deadline:"
+                                             " the stop's wake didn't end the wait")))
+                      result))))))
+
 (defn- walk-setup
   [seed]
   (let [r (SplittableRandom. (long seed))]
@@ -174,7 +212,7 @@
      :clock? (.nextBoolean r)}))
 
 (def ^:private b-lit-line
-  (mapv (fn [i] [(- (/ i 49.0) 0.5) 0.0 1.0 1.0 1.0]) (range 50)))
+  (frame/from-vectors (map (fn [i] [(- (/ i 49.0) 0.5) 0.0 1.0 1.0 1.0]) (range 50))))
 
 (defn- b-lit-tick
   [cache]
@@ -260,9 +298,12 @@
                                (assoc :projectors (projectors (:port (first dacs))))
                                (assoc-in [:backend :output :drivers] (driver/descriptors))))
         (with-redefs [se/create-driver-engine (fn [driver config provider & opts]
-                                                (let [id (:id (apply hash-map opts))]
-                                                  (apply create-driver-engine driver config provider
-                                                         :fps (get-in setup [:fps id] se/DEFAULT_FPS) opts)))
+                                                (let [id (:id (apply hash-map opts))
+                                                      engine (apply create-driver-engine driver config provider
+                                                                    :fps (get-in setup [:fps id] se/DEFAULT_FPS) opts)]
+                                                  (if (:frame-signal engine)
+                                                    (d-watched-engine world engine)
+                                                    engine)))
                       se/start! (tracking-start! world start!)
                       se/stop-all! (if timing? (timed-stop-all! world stop-all!) stop-all!)
                       output-errors/report! (fn [k e]
@@ -294,7 +335,8 @@
         ms #(+ 100 (.nextInt rng 1400))]
     (cond
       (< r 12) {:step :stream}
-      (< r 21) {:step :stop}
+      (< r 18) {:step :stop}
+      (< r 21) {:step :stop-while-waiting}
       (< r 27) {:step :enable :id (pick [:a :b :c :i])}
       (< r 33) {:step :disable :id (pick [:a :b :c :i])}
       (< r 38) {:step :edit-port}
@@ -304,13 +346,14 @@
       (< r 61) {:step :throw-send :id (rec-id) :kind (pick [:plain :reopen :busy])}
       (< r 68) {:step :block-send :id (rec-id) :ms (ms) :then (pick [nil nil :plain :reopen :busy])
                     :ignores-close? (.nextBoolean rng)}
-      (< r 74) {:step :block-close :id (rec-id) :ms (ms)}
+      (< r 72) {:step :block-close :id (rec-id) :ms (ms)}
+      (< r 74) {:step :slow-on-error :id (rec-id) :ms (pick [300 1100 1500])}
       (< r 79) {:step :drain :timeout-ms (pick [0 50 250 2000]) :interrupt (pick [nil :before :during])}
       (< r 82) {:step :pause-ticks :ms (+ 50 (.nextInt rng 181))}
       (< r 88) {:step :clock}
       (< r 92) {:step :color-depth}
       (< r 94) {:step :throw-buffer-state :kind (pick [:plain :reopen :busy])}
-      (< r 96) {:step :block-buffer-state :ms (ms)}
+      (< r 96) {:step :block-buffer-state :ms (ms) :then (pick [nil :plain :reopen])}
       (< r 98) {:step :nan-buffer-state}
       (< r 99) {:step :edit-lead :value (+ 5 (.nextInt rng 246))}
       :else {:step :wait})))
@@ -323,6 +366,13 @@
   (case step
     :stream (dispatch! {:event/type :idn/start-multi-streaming})
     :stop (dispatch! {:event/type :idn/stop-multi-streaming})
+    :stop-while-waiting (do (when-not @(:clock-on? world)
+                              (set-walk-clock! world true))
+                            (dispatch! {:event/type :idn/start-multi-streaming})
+                            (dac/wait-for! #(not (:pending? (output-runtime/status))) 2000)
+                            (reset! (:paused-until world) (+ (System/nanoTime) (* 400 1000000)))
+                            (Thread/sleep 60)
+                            (dispatch! {:event/type :idn/stop-multi-streaming}))
     :enable (dispatch! {:event/type :projectors/set-enabled :projector-id id :enabled? true})
     :disable (dispatch! {:event/type :projectors/set-enabled :projector-id id :enabled? false})
     :edit-port (let [port (get-in (state/get-raw-state) [:projectors :i :port])]
@@ -338,8 +388,9 @@
     :throw-send (swap! (:faults world) assoc [id :send-throw] (fault-data kind))
     :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then :ignores-close?]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
+    :slow-on-error (swap! (:faults world) assoc [id :on-error-slow] ms)
     :throw-buffer-state (swap! (:faults world) assoc [:c :buffer-throw] kind)
-    :block-buffer-state (swap! (:faults world) assoc [:c :buffer-block] ms)
+    :block-buffer-state (swap! (:faults world) assoc [:c :buffer-block] (select-keys s [:ms :then]))
     :nan-buffer-state (swap! (:faults world) assoc [:c :buffer-nan] true)
     :edit-lead (let [settled? #(not (:pending? (output-runtime/status)))
                      before (when (settled?) (:engine (get (output-runtime/registry) :c)))]
@@ -433,13 +484,19 @@
   (let [sent #(into (mapv (fn [rec] [(count (filter (fn [[kind]] (= :send kind)) @(:calls rec))) @(:c-asks rec)])
                           (vals (:recs world)))
                     (map (comp count deref :received) (:dacs world)))
-        before (sent)]
+        ids (set (keys (:projectors (state/get-raw-state))))
+        timed #(set (keep (fn [{:keys [projector-id samples]}] (when (ids projector-id) (:sent-ns (peek samples))))
+                          (profiler/send-samples)))
+        before (sent)
+        timed-before (timed)]
     (Thread/sleep 300)
     (concat
      (when-let [ids (seq (keys (output-runtime/registry)))]
        [(str "inv 1: streaming is off, but the registry holds " (vec ids))])
      (when (not= before (sent))
        [(str "inv 1: streaming is off, but sends or datagrams went from " before " to " (sent) " in 300 ms")])
+     (when (not= timed-before (timed))
+       ["inv 1: streaming is off, but a send was timed in the profiler in 300 ms"])
      (for [[n ports] (unclosed world)]
        (str "inv 1: streaming is off, but fake DAC " n "'s senders " ports " sent no close pair")))))
 

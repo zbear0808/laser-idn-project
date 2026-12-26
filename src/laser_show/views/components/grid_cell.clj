@@ -4,14 +4,16 @@
    Stop holds, Play resumes), never inline."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [clojure.tools.logging :as log]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
             [laser-show.subs.routing :as routing-subs]
+            [laser-show.subs.vibes :as vibe-subs]
             [laser-show.events.core :as events]
             [laser-show.routing.reroute :as reroute]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.reactions :as reactions]
+            [laser-show.views.components.export-menu :as export-menu]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.trigger-bank :as trigger-bank]
@@ -46,11 +48,13 @@
     (= effect-count 1) (effect-text first-effect-id)
     :else (str (effect-text first-effect-id) " +" (dec effect-count))))
 
+(def ^:private master-line
+  "A click doesn't switch the Master off: the Active box in its editor does.")
+
 (defn- effects-tooltip
-  [{:keys [effect-ids effect-lines]}]
-  (cond
-    (seq effect-lines) (str/join "\n" effect-lines)
-    (seq effect-ids) (str/join "\n" (map effect-text effect-ids))))
+  [{:keys [effect-ids effect-lines master?]}]
+  (when-let [lines (or (seq effect-lines) (seq (map effect-text effect-ids)))]
+    (str/join "\n" (cond-> (vec lines) master? (conj master-line)))))
 
 (def ^:private file-drops
   {:grid {:drag-type dd/file-drag-type :valid? dd/file-payload? :event :grid/drop-file}
@@ -76,11 +80,26 @@
           (.consume e))
       (cell-dropped e))))
 
+(defn click-action
+  "What a mouse click on a cell sends: :click, :edit, :right-click or nil. On a cell
+   that :edits?, an Alt-click edits and a double-click's second click does nothing, or
+   edits an empty cell; on any other cell each click counts."
+  [{:keys [button click-count alt? edits? has-content?]}]
+  (condp = button
+    MouseButton/PRIMARY (let [first? (< (long click-count) 2)]
+                          (cond
+                            (not edits?) :click
+                            (and first? alt?) :edit
+                            first? :click
+                            (not has-content?) :edit))
+    MouseButton/SECONDARY :right-click
+    nil))
+
 (defn generic-grid-cell
-  "A grid cell. :on-click, :on-right-click, :on-pointer (presses and releases) and
-   :on-drag-end (its drag ended) get only :col and :row (the handler reads the cell);
-   without :drag-config no drag handlers; :context-menu-items show only while it is empty."
-  [{:keys [col row cell-type display-data on-click on-right-click on-pointer on-drag-end
+  "A grid cell. :on-click, :on-edit, :on-right-click (click-action), :on-pointer (presses,
+   releases) and :on-drag-end get only :col and :row (the handler reads the cell); no
+   :drag-config, no drag handlers; :context-menu-items take the right-click."
+  [{:keys [col row cell-type display-data on-click on-edit on-right-click on-pointer on-drag-end
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data
         [width height] (or size [80 60])
@@ -100,25 +119,17 @@
               :style-class style-classes
 
               :on-mouse-clicked (fn [^MouseEvent e]
-                                  (let [button (.getButton e)
-                                        click-count (.getClickCount e)]
-                                    (cond
-                                      (and (= button MouseButton/PRIMARY) (>= click-count 2))
-                                      (events/dispatch! (assoc on-right-click
-                                                               :col col :row row))
-
-                                      (and (= button MouseButton/SECONDARY) (not has-context-menu?))
-                                      (do
-                                        (log/debug "Grid cell right-click"
-                                                   {:cell-type cell-type
-                                                    :col col
-                                                    :row row
-                                                    :event-type (:event/type on-right-click)})
-                                        (events/dispatch! (assoc on-right-click
-                                                                 :col col :row row)))
-
-                                      (= button MouseButton/PRIMARY)
-                                      (events/dispatch! (assoc on-click :col col :row row)))))
+                                  (some-> (case (click-action {:button (.getButton e)
+                                                               :click-count (.getClickCount e)
+                                                               :alt? (.isAltDown e)
+                                                               :edits? (some? on-edit)
+                                                               :has-content? has-content?})
+                                            :click on-click
+                                            :edit on-edit
+                                            :right-click (when-not has-context-menu? on-right-click)
+                                            nil)
+                                          (assoc :col col :row row)
+                                          events/dispatch!))
 
               :children (filterv some?
                                  [{:fx/type :v-box
@@ -191,8 +202,8 @@
       node)))
 
 (defn- cue-tooltip
-  [{:keys [warning badge-line steps-line]}]
-  (some->> [(load-warning/cue-warning-text warning) badge-line steps-line]
+  [{:keys [warning badge-line steps-line group-line]}]
+  (some->> [(load-warning/cue-warning-text warning) badge-line steps-line group-line]
            (remove str/blank?)
            seq
            (str/join "\n")))
@@ -243,10 +254,28 @@
       :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
       :clear {:event/type :input/clear-cell-triggers :target-action target}})))
 
+(defn- group-line
+  [{:keys [group chosen?]}]
+  (str "Group: " (groups/group-names group) (when-not chosen? " (auto)")))
+
+(defn- group-menu
+  [col row {:keys [group auto chosen?]}]
+  (let [item (fn [id checked? text g]
+               {:fx/type :menu-item
+                :id (str "cue-group-" id)
+                :text (str (if checked? "✓ " "   ") text)
+                :on-action {:event/type :grid/set-cue-group :col col :row row :group g}})]
+    {:fx/type :menu
+     :id "cue-group-menu"
+     :text "Group"
+     :items (into [(item "auto" (not chosen?) (str "Auto (" (groups/group-names auto) ")") nil)]
+                  (map #(item (name %) (and chosen? (= % group)) (groups/group-names %) %))
+                  groups/groups)}))
+
 (defn grid-cell
   "A cue cell: a click plays it (or selects it when empty), a While-held cue from the
-   press to its release; a double-click opens its cue chain editor, a right-click its
-   menu; it drags and drops its content."
+   press to its release; an Alt-click opens its cue chain editor, as a double-click on an
+   empty one does, a right-click its menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
         cue-key (fx/sub-ctx context subs/cue-key-at col row)
@@ -257,6 +286,7 @@
         warning (fx/sub-ctx context subs/cue-warning col row)
         badge (fx/sub-ctx context routing-subs/cell-target-badge col row)
         steps-text (when cue-key (fx/sub-ctx context routing-subs/cue-steps-text cue-key))
+        group (when has-content? (fx/sub-ctx context vibe-subs/cue-group col row))
         cell-display-data (assoc display-data
                                  :active? (and (:active? display-data) (not held?))
                                  :held? held?
@@ -264,33 +294,36 @@
                                  :learning? learning?
                                  :warning warning
                                  :badge-line (when badge (fx/sub-ctx context routing-subs/cell-target-tooltip col row))
-                                 :steps-line (when steps-text (str steps-text ". Click ⇄ to edit them")))
+                                 :steps-line (when steps-text (str steps-text ". Click ⇄ to edit them"))
+                                 :group-line (when group (group-line group)))
         open-editor-event {:event/type :cue-chain/open-editor}
         paste-off? (not (fx/sub-ctx context subs/can-paste? :cue-chain))
         base-menu-items (if has-content?
-                          [{:fx/type :menu-item
-                            :text (str "Copy Cue (" (shortcuts/shortcut-text :c) ")")
-                            :on-action {:event/type :grid/copy-cell :col col :row row}}
-                           {:fx/type :menu-item
-                            :text (str "Paste Cue (" (shortcuts/shortcut-text :v) ")")
-                            :disable paste-off?
-                            :on-action {:event/type :grid/paste-cell :col col :row row}}
-                           {:fx/type :menu-item
-                            :text "Edit Cue..."
-                            :on-action (assoc open-editor-event :col col :row row)}
-                           {:fx/type :menu-item
-                            :id "export-ild-menu-item"
-                            :text "Export .ild…"
-                            :on-action {:event/type :ilda/export :key cue-key}}
-                           {:fx/type :menu-item
-                            :id "save-cue-to-project-menu-item"
-                            :text "Save to Project Folder"
-                            :disable (nil? (fx/sub-ctx context subs/project-folder))
-                            :on-action {:event/type :grid/save-cue-to-project :col col :row row}}
-                           {:fx/type :separator-menu-item}
-                           {:fx/type :menu-item
-                            :text "Clear Cell"
-                            :on-action {:event/type :grid/clear-cell :col col :row row}}]
+                          (-> [{:fx/type :menu-item
+                                :text "Edit Cue..."
+                                :on-action (assoc open-editor-event :col col :row row)}
+                               {:fx/type :menu-item
+                                :text (str "Copy Cue (" (shortcuts/shortcut-text :c) ")")
+                                :on-action {:event/type :grid/copy-cell :col col :row row}}
+                               {:fx/type :menu-item
+                                :text (str "Paste Cue (" (shortcuts/shortcut-text :v) ")")
+                                :disable paste-off?
+                                :on-action {:event/type :grid/paste-cell :col col :row row}}
+                               {:fx/type :menu-item
+                                :id "export-ild-menu-item"
+                                :text "Export .ild…"
+                                :on-action {:event/type :ilda/export :key cue-key}}]
+                              (into (export-menu/menu-items context :cue cue-key))
+                              (into [{:fx/type :menu-item
+                                      :id "save-cue-to-project-menu-item"
+                                      :text "Save to Project Folder"
+                                      :disable (nil? (fx/sub-ctx context subs/project-folder))
+                                      :on-action {:event/type :grid/save-cue-to-project :col col :row row}}
+                                     (group-menu col row group)
+                                     {:fx/type :separator-menu-item}
+                                     {:fx/type :menu-item
+                                      :text "Clear Cell"
+                                      :on-action {:event/type :grid/clear-cell :col col :row row}}]))
                           [{:fx/type :menu-item
                             :text "Create Cue"
                             :on-action {:event/type :cue-chain/open-editor :col col :row row}}
@@ -318,7 +351,7 @@
      :on-click {:event/type :grid/trigger-cell}
      :on-pointer {:event/type :grid/pointer}
      :on-drag-end {:event/type :grid/pad-release}
-     :on-right-click open-editor-event
+     :on-edit open-editor-event
      :drag-config {:drag-type :grid-cell
                    :file-drop? true
                    :on-drop {:event/type :grid/move-cell}}
@@ -368,8 +401,9 @@
               effects)))))
 
 (defn effects-cell
-  "An effects cell: a click toggles it, a double-click opens its effect chain editor, a
-   right-click its menu; it drags and drops its effects."
+  "An effects cell: a click toggles it (a Master only on), an Alt-click opens its effect
+   chain editor, as a double-click on an empty one does, a right-click its menu; it drags
+   and drops its effects."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)
         has-effects? (:has-effects? display-data)
@@ -382,22 +416,23 @@
                       :effect-count (:effect-count display-data)
                       :first-effect-id (:first-effect-id display-data)
                       :effect-ids (:effect-ids display-data)
-                      :effect-lines (when has-effects? (effect-lines context col row))
+                      :effect-lines (when has-effects? (fx/sub-ctx context effect-lines col row))
                       :has-effects? has-effects?
+                      :master? (and has-effects? (fx/sub-ctx context subs/effect-cell-holds-master? col row))
                       :name (:name display-data)
                       :has-trigger? has-trigger?
                       :learning? learning?}
         context-menu-items (into (filterv some?
                                           [{:fx/type :menu-item
+                                            :text "Edit Effect Chain..."
+                                            :on-action {:event/type :effect-chain/open-editor :col col :row row}}
+                                           {:fx/type :menu-item
                                             :text (str "Copy Effects (" (shortcuts/shortcut-text :c) ")")
                                             :on-action {:event/type :effects/copy-cell :col col :row row}}
                                            {:fx/type :menu-item
                                             :text (str "Paste Effects (" (shortcuts/shortcut-text :v) ")")
                                             :disable (not (fx/sub-ctx context subs/can-paste? :effects-cell))
                                             :on-action {:event/type :effects/paste-cell :col col :row row}}
-                                           {:fx/type :menu-item
-                                            :text "Edit Effect Chain..."
-                                            :on-action {:event/type :effect-chain/open-editor :col col :row row}}
                                            (when has-content?
                                              {:fx/type :menu-item
                                               :id "save-effects-to-project-menu-item"
@@ -409,7 +444,9 @@
                                            (when-not has-content?
                                              (new-reroute-item col row))
                                            {:fx/type :separator-menu-item}])
-                                 (concat (cell-learn-items context :effects :trigger-effect col row)
+                                 (concat (when has-content?
+                                           (export-menu/menu-items context :effects (fx/sub-ctx context subs/fx-key-at col row)))
+                                         (cell-learn-items context :effects :trigger-effect col row)
                                          [{:fx/type :menu-item
                                            :text "Configure Controls…"
                                            :on-action {:event/type :ui/open-dialog
@@ -429,7 +466,7 @@
      :cell-type :effects
      :display-data adapted-data
      :on-click {:event/type :effects/toggle-cell}
-     :on-right-click {:event/type :effect-chain/open-editor}
+     :on-edit {:event/type :effect-chain/open-editor}
      :drag-config {:drag-type :effects-cell
                    :file-drop? true
                    :on-drop {:event/type :effects/move-cell}}

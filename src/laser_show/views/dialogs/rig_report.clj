@@ -6,7 +6,6 @@
             [clojure.string :as str]
             [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
-            [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.subs :as subs]
@@ -47,7 +46,7 @@
      (filterv some?
               [(text-line "rig-setup-title" (str "Set up your rig from " file "?") "header-primary")
                (text-line "rig-setup-intro" (str "No laser on this rig is turned on yet. " file " was made with " (count lasers) ":"))
-               (assoc (text-line "rig-setup-lasers" (str/join " · " lasers) "label-bold") :style "-fx-padding: 0 0 0 16;")
+               (assoc (text-line "rig-setup-lasers" (str/join " · " lasers) "label-bold") :padding {:left 16})
                (text-line "rig-setup-what" "Their order, groups, safety zones and calibration become your rig.")
                (text-line "rig-setup-off" "They come in off. Turn each on from its card once its safety zone is right for this room.")
                (text-line "rig-setup-addresses" "Lasers found on this network keep their addresses.")
@@ -56,7 +55,7 @@
                                                    (str/join ", " (map #(str (:name %) " (" (:host %) ")") matched-by-ip)))))
                (when (seq unreadable)
                  (assoc (text-line "rig-setup-unreadable" (unreadable-text unreadable file))
-                        :style (str "-fx-text-fill: " (css/orange) ";")))
+                        :style-class ["label" "text-warning"]))
                {:fx/type :h-box
                 :alignment :center-right
                 :spacing 8
@@ -64,13 +63,13 @@
                             :id "rig-setup-not-now"
                             :text "Not now"
                             :cancel-button true
-                            :style-class ["button-secondary"]
+                            :style-class ["button"]
                             :on-action {:event/type :ui/close-dialog :dialog-id :rig-report}}
                            {:fx/type :button
                             :id "rig-setup-button"
                             :text "Set up rig"
                             :default-button true
-                            :style-class ["button-primary"]
+                            :style-class ["button" "primary"]
                             :on-action {:event/type :rig/set-up-from-show}}]}])}))
 
 (defn- report-inputs
@@ -103,7 +102,7 @@
         (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
 
 (defn- button [id text event]
-  {:fx/type :button :id id :text text :min-width :use-pref-size :style-class ["button-secondary"] :on-action event})
+  {:fx/type :button :id id :text text :min-width :use-pref-size :style-class ["button"] :on-action event})
 
 (defn- report-row
   [id mark text buttons]
@@ -114,7 +113,7 @@
                        :text (str mark " " text)
                        :wrap-text true
                        :min-height :use-pref-size
-                       :style (if (= "⚠" mark) (str "-fx-text-fill: " (css/orange) ";") "-fx-text-fill: #C8C8C8;")}]
+                       :style-class ["label" (if (= "⚠" mark) "text-warning" "text-secondary")]}]
                (seq buttons) (conj {:fx/type :h-box :spacing 8 :padding {:left 18} :children buttons}))})
 
 (defn- group-row [{:keys [group-id cues effect-cells shows same-name] group-name :name}]
@@ -146,7 +145,7 @@
                   :id (str "rig-report-pin-to-" l)
                   :text (str "Pin " them " to…")
                   :disable (empty? lasers)
-                  :style-class ["button-secondary"]
+                  :style-class ["menu-button"]
                   :items (mapv (fn [{:keys [id audience?] n :name}]
                                  (cond-> {:fx/type :menu-item
                                           :id (str "rig-report-pin-" l "-to-" (text/id-text id))
@@ -209,7 +208,7 @@
                 {:fx/type :scroll-pane
                  :fit-to-width true
                  :max-height 420
-                 :style "-fx-background-color: transparent; -fx-background: transparent;"
+                 :style-class ["scroll-pane" "scroll-pane-base"]
                  :content {:fx/type :v-box
                            :spacing 10
                            :children (if (seq rows)
@@ -229,7 +228,7 @@
                                          :text "Close"
                                          :cancel-button true
                                          :default-button true
-                                         :style-class ["button-primary"]
+                                         :style-class ["button"]
                                          :on-action {:event/type :ui/close-dialog :dialog-id :rig-report}}))}]}))
 
 (defn rig-report-dialog

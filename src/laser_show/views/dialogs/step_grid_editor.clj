@@ -69,7 +69,7 @@
          :children [{:fx/type :label
                      :id "step-grid-missing"
                      :text "This cue has no steps."
-                     :style-class "dialog-placeholder-text"}]})
+                     :style-class "hint"}]})
       {:fx/type :h-box
        :alignment :center-left
        :spacing 12
@@ -81,7 +81,7 @@
                                    :id "step-grid-close"
                                    :text "Close"
                                    :min-width :use-pref-size
-                                   :style-class "button-primary"
+                                   :style-class ["button"]
                                    :on-action close}]))}]}))
 
 (defn- close-request

@@ -20,6 +20,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
 | P2 | [H17 · LTC from a real source](#h17--ltc-from-a-real-source-p2) | A USB audio interface, an LTC generator (ShowKontrol, Reaper, a timecode WAV), a projector; macOS for the permission step | ☐ |
 | P2 | [H18 · MIDI Clock and MMC from a DAW](#h18--midi-clock-and-mmc-from-a-daw-p2) | Ableton Live or Logic sending MIDI Clock and MMC, on macOS and Windows | ☐ |
+| P2 | [H31 · A MIDI cable pulled mid-press](#h31--a-midi-cable-pulled-mid-press-p2) | A USB MIDI pad controller, better two, on macOS and Windows | ☐ |
 | P2 | [H30 · Performance recording on a controller and lasers](#h30--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
@@ -48,6 +49,8 @@ H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the sa
    - Quit the app, and separately kill the JVM, while streaming: the projector goes dark within 1 s (Hello §7.2).
    - Two shapes in one frame: the jump between them stays dark, with no line along it. Each jump gets 2 blank points (`concatenate-frames` in `animation/frames.clj`).
    - Record the DAC model and firmware here.
+   - **Scan** (`plans/2026-12-22-improvement-review/as-built-w2-discovery.md`): with the DAC on Ethernet and the laptop also on Wi-Fi, Scan lists each DAC once, with all its outputs, in about 3 s. A DAC of several outputs doesn't come back as one "default output" card (its service map arrived).
+   - **A broadcast address** (`plans/2026-12-22-improvement-review/as-built-w4-hosts.md`), on each OS, at low power: with the laptop and a DAC on `10.0.0.x/24`, set an enabled laser's host to `10.0.0.255`, then to `255.255.255.255`, then to `239.255.0.1`, and Stream a small cue (under 150 points). The DAC draws it for the two broadcast addresses (a multicast one only if the DAC joined it), and the card says "broadcast address" after the fps. Then stream a cue of 1,000 points: on macOS the card is expected to say "Frame too big", since macOS doesn't fragment a broadcast. Note what Windows and Linux do.
 2. **Hidden window** (no DAC needed; `plans/2026-11-16-output-runtime/05-phase5-frame-timing.md@17e72eab` §8, "Hidden-window check, before a show"): stream for a minute with the app hidden and watch each projector's fps on its status line. On Windows, minimize the app, then cover it with a full-screen app; on macOS, put a full-screen app in front. The fps stays as it was with the app in front. Every pacing number so far is from macOS with the app in front, and two things may lower it:
    - on Windows, `LockSupport/parkNanos` rounds to whole milliseconds and depends on the process's timer resolution. JavaFX raises that to 1 ms, but Windows 11 may not honour it for a hidden window;
    - on macOS, App Nap throttles the timers of background apps.
@@ -114,6 +117,7 @@ Bars don't need to line up, only beats (bar sync is parked, below).
 4. **Failure modes (k6):** rekordbox open on the same Mac gives Settings' sentence, not a stack trace; Wi-Fi only finds no players; two interfaces warn. The packaged app (`clj -T:build`) asks for macOS Local Network permission.
 5. **OneLibrary-only players** (CDJ-3000X, XDJ-AZ, Opus Quad), if at hand: the deck table says "track not identified" and nothing drives.
 6. **Instant double:** with two CDJs, load a track that's already on the other deck (an instant double) and check the new deck shows its title in Settings (metadata vs status ordering; real-peers lane A).
+7. **Deck BPM:** Settings → CDJ network's **BPM** reads what the player's own display does (to 0.1), on a CDJ-3000 and an older player: at 0 %, at ±8 % on the fader, synced to a master at another tempo, and paused. It follows a moving fader within about half a second and the window stays smooth. A track rekordbox hasn't analysed, an empty deck, and the fader at −100 % in Wide read "—". If not: `playing-bpm` in `djlink/decks.clj`, `status->map` in `input/djlink.clj` (Pitch1 of the status packet).
 
 ## H12 · A USB DAC through an add-on (P2)
 
@@ -199,6 +203,21 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 
 **If not:** `views/components/visual_editors/timeline/recording.clj` (the overlay, the ●), `timeline/recording.clj` (stamps, passes, Capture), `events/handlers/recording.clj`, `timeline/replay.clj` and `cue-render` in `services/frame_service.clj` (replay), `animation/show_time.clj` (the recording and replay steps).
 
+## H31 · A MIDI cable pulled mid-press (P2)
+
+**Why:** while a MIDI input is connected, the device worker lists the inputs every 3 s and lets go of what a missing one held (`plans/2026-12-22-improvement-review/as-built-w2-inputs.md`, 1.17). The tests pull a fake input. On macOS a probe removed a virtual CoreMIDI source from the real start path and put it back: noticed after 4 s, connected again after 3 s, because the first listing is on the FX thread. Still *unverified*: a real USB cable on macOS, anything on Windows (whether Java's list, `MidiSystem`, drops a pulled input there while the app runs), and whether listing every 3 s disturbs MIDI that is playing.
+
+On macOS and on Windows, with a controller connected in **Settings → MIDI Configuration** and one of its pads learned to a cue as **While held (momentary)**:
+
+1. Hold the pad, and pull the USB cable while holding it. Within about 6 s the cue switches off, the status bar says "MIDI input … is gone", and its row says "Unplugged: connects when it is back".
+2. Plug it in again. Within about 6 s it is connected, and the pad plays the cue.
+3. With a second controller holding another While-held cue during step 1: that cue stays on.
+4. Hold a pad for over 60 s with the cable in: the cue switches off at 60 s and the status bar says so, letting go does nothing, and the next press plays it.
+5. Play fast notes and send MIDI Clock for a minute: no note is late or lost, and the BPM is steady.
+6. Known limits, to note rather than fix: pull and replug within 3 s, and see whether the pad still plays; with two controllers of the same name, pull the connected one (its name stays listed, so nothing is let go of before 60 s).
+
+**If not:** in step 1, a cue that goes off only at 60 s means the OS or Java keeps the pulled input listed: the 60 s limit is then the only guard on that OS. Note which, and look at `check-plugs!` in `input/devices.clj`. In step 5, raise `plug-check-ms` there.
+
 ## H14 · ILDA test patterns on a projector (P2)
 
 **Why:** an ILDA clip draws a file's points as they are (`animation/ilda.clj`). Each file is made for a scan rate, and the ILDA test patterns are made to show a scanner's overshoot and its blanking at theirs. Loopback can't show either. From the ILDA import (`plans/2026-12-07-ilda-import.md@ea98ff56`, §7b).
@@ -241,7 +260,7 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 2. Set the offset to +40 ms, then −40 ms, against a flash cue at a known frame: the flash moves earlier, then later, by about a frame.
 3. Pull the cable mid-show: the show carries on for the freewheel time, then goes dark; the readout says Stopped and the meter No signal; nothing hangs, and plugging back in and pressing Refresh, then picking the input again, locks again.
 4. On macOS, the first open asks for the microphone. Refuse it: the meter reads No signal and nothing hangs. Allow it in System Settings and reopen: it locks.
-5. Note the lag between the generator's frame and the laser's (the decoder stamps each frame by its sample, but the interface's own buffer is *unverified*); set the offset to cancel it.
+5. Note the lag between the generator's frame and the laser's (the decoder stamps each frame by its sample, less the audio Java still has queued; the interface's own buffer is *unverified*), over several minutes and with the machine busy: the lag stays the same, and the show never jumps back a frame; set the offset to cancel it.
 
 Art-Net timecode from a console joins this check once the app listens for Art-Net (P3).
 
@@ -254,6 +273,7 @@ Art-Net timecode from a console joins this check once the app listens for Art-Ne
 1. Send MIDI Clock from Ableton Live or Logic to a connected input; tick **Settings → MIDI Clock → Follow MIDI Clock**. The BPM follows the DAW's tempo to 0.1 BPM within a beat of each change, and doesn't wobble by more than 0.2 BPM at a steady tempo. Link sync turns off.
 2. Tick **MIDI Clock transport**: the DAW's Play starts the lasers on its first beat, Stop stops them, Continue resumes.
 3. Tick **MIDI Machine Control** and send MMC Play, Stop and Pause (Logic's MMC transmit, or Live with an MMC device): each does what its name says. Repeat on Windows.
+4. With Follow and transport on, play a click at 127.95 BPM from the song's start for ten minutes, with a beat-synced strobe: it is still on the click at the end (within about 10 ms, plus the output's own delay). Then stop, move the song to the middle of a bar, and play on: the strobe is on the click again within four bars. Note whether the DAW sends a Song Position Pointer first (Live and Logic, *unverified*).
 
 **If not:** a tempo that never comes is a channel filter or a device the clock doesn't come from; MMC that never arrives on macOS is Java Sound's SysEx (try another interface or the IAC bus).
 
@@ -317,9 +337,9 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 
 **Why:** the Abstract preset (`animation/generators.clj` `abstract-frame`, `plans/2026-12-15-abstract-preset/@bd98dd76`) draws Lissajous, rose and harmonograph figures with no corner dwell, and its phases drift every tick. Loopback can't show whether a real scanner draws a dense rose cleanly, or whether the drift looks smooth.
 
-1. At 30 kpps, play the default Abstract, then a figure eight (X 1, Y 2), a 3-petal rose (X 4, Y 4, X2 −2, Y2 −2, Mix 0.5) and a harmonograph (Decay 0.7), each at 256 and then 512 points.
+1. At 30 kpps, play the default Loops (the Abstract preset's name in the app), then its looks Figure eight and Clover, and one with Spiral in 0.7, each at 256 and then 512 points.
 2. Each draws cleanly, without tails at its tight turns, and the laser's card stays at or above its minimum frame rate.
-3. The drift (Phase speed 0.0625) moves smoothly at the show's tempo, with no visible step at a loop.
+3. The drift (Twist speed 0.0625) moves smoothly at the show's tempo, with no visible step at a loop.
 
 **If not:** check the preview first. A clean preview and a messy laser points at scanner tuning (`plans/2026-12-15-scanner-tuning/`, whose P4 adds check H25); a step in the drift points at `abstract-frame`'s phase.
 
@@ -351,6 +371,19 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 
 **If not:** look at the cut point in `reveal` in `shape.clj`, and at whether scanner tuning's line-end hold (`plans/2026-12-15-scanner-tuning/`, not built yet) fixes it.
 
+## H32 · A browser item on the lasers (P2)
+
+**Why:** the browsers' laser button is checked only against app state and the show clock, never a projector.
+
+With a laser streaming, open the Grid tab's Browser and press an example's laser button (the laser warning sign), then its stop.
+
+- The cue plays on the show's default target only, inside the safety zone, and stops at once.
+- The play button beside it lights nothing.
+- E-STOP, BLACKOUT, the toolbar's Stop and closing the browser each end it.
+- Scrolling a folder of 100 or more cues while a cue plays leaves the output's fps steady.
+
+**If not:** press E-STOP, and report which of these failed, with the log.
+
 ## H6 · GPU memory after start/stop (P3)
 
 **Why:** each app start/stop cycle leaves about 15 MB of JavaFX ScrollPane viewport-cache images held softly. On the heap they are freed under memory pressure, so they aren't an app leak. On the GPU pipelines they may be textures that heap pressure never frees (OpenJFX JDK-8395377).
@@ -371,7 +404,7 @@ On a real display, start and stop the app many times from its REPL (20 or more),
 
 - **Taps and typed BPMs while following Link's tempo** (Link on with Sync BPM): they do nothing, from the TAP button and the BPM field (both disabled then), a tap key, a mapped MIDI/OSC control or HIT. The tempo and the beats are Link's (`events/handlers/timing.clj`, `views/toolbar.clj`).
 - **Undo of a cue move while the cue plays:** the cue stops playing. A rare edge case.
-- **An Exit queued behind the unsaved-changes question** does nothing if the answer replaced the show (New or Open); a queued Open still opens its file.
+- **An Exit or Open that comes back while the unsaved-changes question is up** (after a slow rig write, or a file picked under it) is dropped: the question on screen stays, and it is pressed again (the owner, 2026-12-23).
 - **Whole-grid selectors left on purpose:** `vibe-meter`'s effects side, `vibe-reactions`, `checklist-world`, `effect-ref-inputs`, `vibe-fader-actions`. They were measured, and narrowing them would need a second copy of their rules.
 - **UI tests can't start a real Carabiner:** the shared `with-app` fixture refuses `bc/connect`, and a stand-in with no port opens no query connection. Tests that need Link use the fakes in `test/laser_show/input/fixtures.clj`.
 - **`new-tick-goes-out-without-the-minimum-gap-test` is a timing test** (`^:timing`): the normal unit run skips it, `clj -M:mac-arm:test-timing new-tick-goes-out` runs it, and CI doesn't.

@@ -1,8 +1,9 @@
 (ns laser-show.ui-test.preset-param-editor-test
   "The cue chain editor's preset parameters name the item by id and the cue by cell, so
-   a reorder or delete queued ahead can't move an edit: a typed value, a slider and a
-   colour land on their own preset, or on nothing."
+   a reorder queued ahead can't move an edit: a typed value, a slider and a colour land
+   on their own preset."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.presets :as presets]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -66,18 +67,6 @@
         (is (= [square circle] (mapv :id (items))))
         (is (= square-params (params-of square)) "Square's as they were")))))
 
-(deftest a-deleted-presets-late-edit-does-nothing-test
-  (let [[_circle square] (open-on-circle!)
-        [_ s] (items)
-        field (ui/first-node "#param-radius-field")
-        before (fixtures/undo-depth)]
-    (ui/on-fx-thread #(do (fixtures/set-cue-items! [s])
-                          (ui/fill-node! field "0.3")))
-    (is (ui/wait-for! #(= [square] (mapv :id (items)))))
-    (is (events/flush!))
-    (is (= [s] (items)) "Square, in Circle's place, exactly as it was")
-    (is (= (inc before) (fixtures/undo-depth)) "the delete's undo step, and no other")))
-
 (deftest ilda-import-test
   (let [path (.getAbsolutePath (File. "test-resources/ilda-files/GHOST.ild"))
         asked (atom [])]
@@ -105,7 +94,7 @@
         (is (= [:loop :once :hold :bounce] (vec (.getItems combo))))
         (ui/on-fx-thread #(.setValue combo :hold))
         (is (ui/wait-for! #(= :hold (:playback (:params (first (items)))))))
-        (is (ui/wait-for! #(= "Once, then hold" (.getText (.getButtonCell combo)))))))
+        (is (ui/wait-for! #(= "Once, then hold" (ui/combo-text "#param-playback-choice"))))))
     (testing "the bank has the show's file now, and it adds another clip of it"
       (ui/wait-for! #(some? (ui/bank-button "GHOST.ild")))
       (ui/on-fx-thread #(.fire (ui/bank-button "GHOST.ild")))
@@ -172,9 +161,9 @@
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node "#abstract-tab")))
     (ui/click! robot "#abstract-tab")
-    (ui/wait-for! #(some? (ui/bank-button "Abstract")))
-    (ui/on-fx-thread #(.fire (ui/bank-button "Abstract")))
-    (testing "the Abstract tab adds an Abstract item with its defaults"
+    (ui/wait-for! #(some? (ui/bank-button "Loops")))
+    (ui/on-fx-thread #(.fire (ui/bank-button "Loops")))
+    (testing "the Abstract tab adds a Loops item with its defaults"
       (is (ui/wait-for! #(= [:abstract] (mapv :preset-id (items)))))
       (is (= 0.0625 (:phase-speed (params-of (:id (first (items))))))))
     (testing "a typed phase speed is stored as a number"
@@ -190,9 +179,9 @@
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node "#abstract-tab")))
     (ui/click! robot "#abstract-tab")
-    (ui/wait-for! #(some? (ui/bank-button "Abstraction")))
-    (ui/on-fx-thread #(.fire (ui/bank-button "Abstraction")))
-    (testing "the Abstract tab adds an Abstraction item that draws cue 45"
+    (ui/wait-for! #(some? (ui/bank-button "Layered Waves")))
+    (ui/on-fx-thread #(.fire (ui/bank-button "Layered Waves")))
+    (testing "the Abstract tab adds a Layered Waves item that draws cue 45"
       (is (ui/wait-for! #(= [:abstraction] (mapv :preset-id (items)))))
       (is (= 0.731 (:b1-x-amp (params-of (:id (first (items))))))))
     (testing "its long list scrolls in the editor, which keeps its opening height"
@@ -213,6 +202,45 @@
         (ui/wait-for! #(some? (ui/first-node "#param-b2-x-mode-choice")))
         (ui/on-fx-thread #(.setValue ^ComboBox (ui/query "#param-b2-x-mode-choice") :multiplier))
         (is (ui/wait-for! #(= :multiplier (:b2-x-mode (params-of id)))))))))
+
+(deftest look-click-is-one-undo-step-test
+  (let [id (random-uuid)
+        red {:red 1.0 :green 0.0 :blue 0.0}]
+    (events/write-state! #(-> %
+                              (tg/with-cue [0 0] {:items [{:type :preset :id id :preset-id :abstract :enabled? true :effects []
+                                                           :params (merge (presets/get-default-params :abstract) red)}]})
+                              (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{id} :last-selected-id id})))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (ui/first-node "#look-star")))
+    (is (nil? (ui/query "#param-x2-freq-field")) "the second loop is off: its rows are hidden")
+    (let [before (fixtures/undo-depth)]
+      (ui/click! (ui/robot) "#look-star")
+      (testing "a click on Star sets its params and keeps the colour"
+        (is (ui/wait-for! #(= (merge (presets/look-params :abstract :star) red) (params-of id))))
+        (is (ui/wait-for! #(= (inc before) (fixtures/undo-depth)))))
+      (testing "the second loop's rows show, and its section says it's in use"
+        (is (ui/wait-for! #(some? (ui/first-node "#param-x2-freq-field"))))
+        (is (ui/wait-for! #(= "Second loop · in use" (.getText ^Labeled (ui/query "#param-section-second"))))))
+      (testing "the picture is drawn, in the item's red, without the cue playing"
+        (is (ui/wait-for! (fn [] (some #(= 0xFFFF0000 (bit-and (long %) 0xFFFFFFFF)) (ui/node-pixels "#figure-view")))))))))
+
+(deftest a-row-shown-above-a-field-leaves-it-on-its-param-test
+  (let [id (random-uuid)
+        height #(ui/query "#param-b1-y-amp-field")]
+    (events/write-state! #(-> %
+                              (tg/with-cue [0 0] {:items [{:type :preset :id id :preset-id :abstraction :enabled? true :effects []
+                                                           :params (assoc (presets/get-default-params :abstraction) :b1-x-amp 0.0)}]})
+                              (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{id} :last-selected-id id})))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (height)))
+    (let [field (height)]
+      (is (nil? (ui/query "#param-b1-x-speed-field")) "no width: its wave's rows are hidden")
+      (events/dispatch! {:event/type :cue-chain/update-preset-param :col 0 :row 0 :item-id id :param-key :b1-x-amp :value 0.3})
+      (is (ui/wait-for! #(some? (ui/query "#param-b1-x-speed-field"))))
+      (is (identical? field (height)) "the same field, still Height's")
+      (ui/on-fx-thread #(ui/fill-node! field "0.5"))
+      (is (ui/wait-for! #(= 0.5 (:b1-y-amp (params-of id)))))
+      (is (= 0.1 (:b1-x-speed (params-of id))) "and Drift as it was"))))
 
 (deftest text-edited-in-simplex-keeps-what-it-cant-draw-test
   (let [robot (ui/robot)

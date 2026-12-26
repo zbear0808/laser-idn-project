@@ -144,7 +144,6 @@
    :items [clip-a
            {:id :la :type :preset :preset-id :square :track-id :t2 :take-id :k1 :timeline/start 0.0 :timeline/duration 2.0}
            {:id :p :type :press :track-id :t2 :timeline/start 3.0 :timeline/duration 0.4}
-           {:id :c :type :automation :track-id :t2 :timeline/start 6.0 :timeline/duration 2.0}
            {:id :b :type :blackout :track-id :t2 :timeline/start 10.0 :timeline/duration 2.0}
            {:id :x :type :fx :track-id :t2 :effects [] :timeline/start 14.0 :timeline/duration 2.0}]})
 
@@ -155,18 +154,25 @@
                     (assoc (layout/hit-test lane-rows lane-cue view x y #{}) :beat (layout/x->beat view x))
                     (assoc opts :tracks (:tracks lane-cue))))
 
+(defn- lane-row-y [pred]
+  (let [r (first (filter pred lane-rows))]
+    (+ (layout/row-y view r) (/ (double (:h r)) 2.0))))
+
+(def ^:private t2-y (lane-row-y #(= :t2 (:id %))))
+(def ^:private k1-y (lane-row-y #(= :take (:kind %))))
+
 (deftest preset-drop-on-a-lane-row-test
   (is (= {:event (assoc add-clip :track-id :t2 :take-id :k1 :start 8.0)
           :preview {:ghost {:row-id [:t2 :k1] :start 8.0 :length 4.0}}}
-         (lane-drop square 400 150)))
-  (is (= [:t2 :k1] ((juxt :track-id :take-id) (:event (lane-drop square 50 150)))) "on a lane item too"))
+         (lane-drop square 400 k1-y)))
+  (is (= [:t2 :k1] ((juxt :track-id :take-id) (:event (lane-drop square 50 k1-y)))) "on a lane item too"))
 
 (deftest effect-drop-on-a-no-light-item-is-refused-test
-  (doseq [[what x] [["a press" 150] ["a curve" 350] ["a blackout" 550]]]
-    (is (nil? (lane-drop scale x 118)) what))
-  (is (= :x (get-in (lane-drop scale 750 118) [:event :target-item-id])) "an :fx item takes it")
-  (is (nil? (lane-drop scale 400 150)) "a lane row's background")
-  (is (= :la (get-in (lane-drop scale 50 150) [:event :target-item-id])) "a lane item takes it"))
+  (doseq [[what x] [["a press" 150] ["a blackout" 550]]]
+    (is (nil? (lane-drop scale x t2-y)) what))
+  (is (= :x (get-in (lane-drop scale 750 t2-y) [:event :target-item-id])) "an :fx item takes it")
+  (is (nil? (lane-drop scale 400 k1-y)) "a lane row's background")
+  (is (= :la (get-in (lane-drop scale 50 k1-y) [:event :target-item-id])) "a lane item takes it"))
 
 (deftest preset-drop-carries-params-test
   (let [file {:sha "g" :name "GHOST.ild" :frames 916}
@@ -176,19 +182,13 @@
     (is (= {:file file} (get-in (drop-at ilda 413 118) [:event :params])))
     (is (not (contains? (:event (drop-at square 413 118)) :params)))))
 
-(deftest nothing-lands-on-a-curve-track-or-an-envelope-row-test
-  (let [curve-row {:id :t9 :kind :track :curve {:effect :e7 :key :hue}}
-        curve-opts (assoc opts :tracks [{:id :t9 :type :track :curve-of {:effect :e7 :key :hue}}])]
-    (is (nil? (drop/drop-target square {:type :lane :row curve-row :beat 2.0} curve-opts)) "a preset on a curve track")
-    (is (nil? (drop/drop-target scale {:type :lane :row curve-row :beat 2.0} curve-opts)) "an effect on it")
-    (is (nil? (drop/drop-target square {:type :header :track-id :t9} curve-opts)) "on its header")
-    (is (nil? (drop/drop-target square {:type :lane :row {:id [:t9 :k1] :kind :take :track-id :t9 :take-id :k1} :beat 2.0}
-                                curve-opts))
-        "on a take row of it (a hand-made one)")
-    (is (nil? (drop/drop-target scale {:type :chain :index 0
-                                       :target {:kind :track :entity {:id :t9 :type :track :curve-of {:effect :e7 :key :hue}}}}
-                                curve-opts))
-        "an effect onto its device chain")
-    (is (nil? (drop/drop-target square {:type :envelope :row {:id [:envelope :a :e0 :x-scale] :kind :envelope} :beat 2.0 :lit? true}
-                                opts))
-        "on an envelope row")))
+(deftest nothing-lands-on-an-envelope-row-test
+  (is (nil? (drop/drop-target square {:type :envelope :row {:id [:envelope :a :e0 :x-scale] :kind :envelope} :beat 2.0 :lit? true}
+                              opts))
+      "on a clip envelope row")
+  (is (nil? (drop/drop-target square {:type :envelope :row {:id [:track-envelope :t1 :e7 :hue] :kind :envelope :track-envelope? true} :beat 2.0 :lit? true}
+                              opts))
+      "on a track envelope row")
+  (is (nil? (drop/drop-target square {:type :envelope :row {:id [:master-envelope :slider-1] :kind :envelope :master-envelope? true} :beat 2.0 :lit? true}
+                              opts))
+      "on a master envelope row"))

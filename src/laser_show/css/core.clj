@@ -5,7 +5,7 @@
             [laser-show.css.theme :as theme]
             [laser-show.css.typography :as typography]
             [laser-show.css.components :as components]
-            [laser-show.css.buttons :as buttons]
+            [laser-show.css.controls :as controls]
             [laser-show.css.forms :as forms]
             [laser-show.css.grid-cells :as grid-cells]
             [laser-show.css.layout :as layout]
@@ -17,15 +17,16 @@
             [laser-show.css.vibes :as vibes]
             [laser-show.css.zones :as zones]
             [laser-show.css.shows :as shows]
+            [laser-show.css.status-band :as status-band]
             [laser-show.css.rekordbox-import :as rekordbox-import]))
 
 (defn all-stylesheet-urls
   "Every CSS stylesheet's URL, for a scene's :stylesheets."
   []
   [(::css/url theme/theme)
+   (::css/url controls/controls)
    (::css/url typography/typography)
    (::css/url components/components)
-   (::css/url buttons/buttons)
    (::css/url forms/forms)
    (::css/url grid-cells/grid-cells)
    (::css/url layout/layout)
@@ -37,6 +38,7 @@
    (::css/url vibes/vibes)
    (::css/url zones/zones)
    (::css/url shows/shows)
+   (::css/url status-band/status-band)
    (::css/url rekordbox-import/rekordbox-import)])
 
 (defn bg-primary
@@ -46,10 +48,6 @@
 (defn bg-surface
   "Panel background color."
   [] (:bg-surface theme/semantic-colors))
-
-(defn bg-elevated
-  "Elevated surfaces (cards, dialogs)."
-  [] (:bg-elevated theme/semantic-colors))
 
 (defn text-primary
   "Primary text color for main content."
@@ -86,10 +84,6 @@
 (defn blue
   "Selection/active state color."
   [] (:blue theme/base-colors))
-
-(defn border
-  "Border and hover state color."
-  [] (:border theme/base-colors))
 
 (defn orange
   "Warning accent color."

@@ -288,29 +288,36 @@
                                              :stable-id [:unit unit-l 1]}}]
       (is (= {:moves {:projector-10-0-0-5-1 {:host "10.0.0.57" :port 7255}} :upgrades {} :new []
               :notices ["Laser L moved to 10.0.0.57 (same unit)."]}
-             (rig/match-discovered projectors [(device "10.0.0.57" unit-l 1)])))
+             (rig/match-discovered projectors [(device "10.0.0.57" unit-l 1)] (constantly false))))
       (is (= {:moves {} :upgrades {} :new [] :notices []}
-             (rig/match-discovered projectors [(device "10.0.0.5" unit-l 1)]))
+             (rig/match-discovered projectors [(device "10.0.0.5" unit-l 1)] (constantly false)))
           "found where it was: nothing to do")))
+  (testing "a laser that keeps its host is claimed, with no notice"
+    (let [projectors {:l {:name "Laser L" :host "10.0.0.255" :service-id 1 :stable-id [:unit unit-l 1]}
+                      :r {:name "Laser R" :host "10.0.0.7" :service-id 1 :stable-id [:unit unit-r 1]}}]
+      (is (= {:moves {:l {:host "10.0.0.5" :port 7255} :r {:host "10.0.0.71" :port 7255}} :upgrades {} :new []
+              :notices ["Laser R moved to 10.0.0.71 (same unit)."]}
+             (rig/match-discovered projectors [(device "10.0.0.5" unit-l 1) (device "10.0.0.71" unit-r 1)]
+                                   (fn [_ p] (= "10.0.0.255" (:host p))))))))
   (testing "two moves, one notice"
     (let [projectors {:l {:name "Laser L" :host "10.0.0.5" :service-id 1 :stable-id [:unit unit-l 1]}
                       :r {:name "Laser R" :host "10.0.0.7" :service-id 1 :stable-id [:unit unit-r 1]}}]
       (is (= ["2 lasers have new addresses: Laser L, Laser R."]
-             (:notices (rig/match-discovered projectors [(device "10.0.0.51" unit-l 1) (device "10.0.0.71" unit-r 1)]))))))
+             (:notices (rig/match-discovered projectors [(device "10.0.0.51" unit-l 1) (device "10.0.0.71" unit-r 1)] (constantly false)))))))
   (testing "an upgrade: a laser added by hand, then found by a scan"
     (let [projectors {:projector-1700000000000 {:name "Stage" :host "10.0.0.5" :port 7255 :enabled? true}}]
       (is (= {:moves {} :upgrades {:projector-1700000000000 [:unit unit-l 1]} :new [] :notices []}
-             (rig/match-discovered projectors [(device "10.0.0.5" unit-l 1)])))
+             (rig/match-discovered projectors [(device "10.0.0.5" unit-l 1)] (constantly false))))
       (is (= {:projector-1700000000000 [:unit unit-l 0]}
-             (:upgrades (rig/match-discovered projectors [(device "10.0.0.5" unit-l)])))
+             (:upgrades (rig/match-discovered projectors [(device "10.0.0.5" unit-l)] (constantly false))))
           "a device with no outputs")
-      (let [{:keys [upgrades new]} (rig/match-discovered projectors [(device "10.0.0.5" unit-l 1 2)])]
+      (let [{:keys [upgrades new]} (rig/match-discovered projectors [(device "10.0.0.5" unit-l 1 2)] (constantly false))]
         (is (= {:projector-1700000000000 [:host "10.0.0.5" 0]} upgrades)
             "with two outputs it can't tell which one: only its own identity is written")
         (is (= [:projector-10-0-0-5-1 :projector-10-0-0-5-2] (mapv :id new))))))
   (testing "a new laser gets a free id, its stable id, and never a moved laser's id"
     (let [projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.57" :service-id 1 :stable-id [:unit unit-l 1]}}
-          {:keys [moves upgrades new]} (rig/match-discovered projectors [(device "10.0.0.5" unit-r 1)])]
+          {:keys [moves upgrades new]} (rig/match-discovered projectors [(device "10.0.0.5" unit-r 1)] (constantly false))]
       (is (= [{:id :projector-10-0-0-5-1-2 :stable-id [:unit unit-r 1]}] (mapv #(select-keys % [:id :stable-id]) new)))
       (is (= ["10.0.0.5" {:service-id 1 :name "Out 1"}] ((juxt (comp :address :device) :service) (first new))))
       (is (= {} moves))
@@ -318,11 +325,11 @@
     (testing "ids are free of each other in one scan too"
       (is (= [:projector-a-1-2 :projector-a-1-2-2]
              (mapv :id (:new (rig/match-discovered {:projector-a-1 {:host "zzz" :stable-id [:unit "ZZ" 1]}}
-                                                   [(device "a" "AA" 1) (device "a-1" "BB" 2)])))))))
+                                                   [(device "a" "AA" 1) (device "a-1" "BB" 2)] (constantly false))))))))
   (testing "two devices in one scan with one unit id are matched by IP"
     (let [projectors {:a {:name "A" :host "10.0.0.5" :service-id 1 :stable-id [:host "10.0.0.5" 1]}}
           {:keys [moves upgrades new notices]} (rig/match-discovered projectors [(device "10.0.0.6" unit-l 1)
-                                                                                 (device "10.0.0.5" unit-l 1)])]
+                                                                                 (device "10.0.0.5" unit-l 1)] (constantly false))]
       (is (= ["Two devices report the same unit id (10.0.0.5, 10.0.0.6): matched by IP."] notices))
       (is (= {} moves))
       (is (= {} upgrades) ":a is found by its address")
@@ -335,7 +342,7 @@
           "the enabled one keeps it, the other falls back to its address")
       (is (= {:moves {} :new [] :notices []
               :upgrades {:projector-10-0-0-6-1 [:unit unit-l 1] :projector-10-0-0-5-1 [:host "10.0.0.5" 1]}}
-             (rig/match-discovered projectors [(device "10.0.0.6" unit-l 1)]))
+             (rig/match-discovered projectors [(device "10.0.0.6" unit-l 1)] (constantly false)))
           "both get their identity written; the other stays where it is")
       (is (= {:projector-10-0-0-5-1 [:unit unit-l 1] :projector-10-0-0-6-1 [:host "10.0.0.6" 1]}
              (rig/settled-ids (assoc-in projectors [:projector-10-0-0-6-1 :enabled?] false)))
@@ -343,14 +350,14 @@
 
 (deftest match-discovered-ipv6-test
   (testing "a new laser at an IPv6 address gets an id that reads back"
-    (let [{:keys [new]} (rig/match-discovered {} [(device "fe80::1" unit-l 1) (device "2001:db8::5" nil 0)])]
+    (let [{:keys [new]} (rig/match-discovered {} [(device "fe80::1" unit-l 1) (device "2001:db8::5" nil 0)] (constantly false))]
       (is (= [:projector-fe80--1-1 :projector-2001-db8--5-0] (mapv :id new)))
       (is (every? reads-back-from-edn? (map :id new)))))
   (testing "a known unit that moves to another IPv6 address keeps its projector"
     (let [projectors {:projector-fe80--1-1 {:name "Laser L" :host "fe80::1" :service-id 1 :stable-id [:unit unit-l 1]}}]
       (is (= {:moves {:projector-fe80--1-1 {:host "fe80::2" :port 7255}} :upgrades {} :new []
               :notices ["Laser L moved to fe80::2 (same unit)."]}
-             (rig/match-discovered projectors [(device "fe80::2" unit-l 1)]))))))
+             (rig/match-discovered projectors [(device "fe80::2" unit-l 1)] (constantly false)))))))
 
 (defn- driver-device [driver key & outputs]
   {:driver driver :device-key key :name (str "Nova " key)
@@ -375,7 +382,7 @@
                :hand {:name "Hand" :driver :acme/nova :driver-config {:serial "NV-1"}
                       :stable-id [:manual :acme/nova :hand]}}]
     (testing "new: each output its stable id and a free id"
-      (let [{:keys [moves upgrades new notices]} (rig/match-discovered {} [(driver-device :acme/nova "NV-1" 0 {:serial "NV-1"} 1 {:serial "NV-1" :o 1})])]
+      (let [{:keys [moves upgrades new notices]} (rig/match-discovered {} [(driver-device :acme/nova "NV-1" 0 {:serial "NV-1"} 1 {:serial "NV-1" :o 1})] (constantly false))]
         (is (= [{:id :projector-acme-nova-NV-1-0 :stable-id [:device :acme/nova "NV-1" 0]}
                 {:id :projector-acme-nova-NV-1-1 :stable-id [:device :acme/nova "NV-1" 1]}]
                (mapv #(select-keys % [:id :stable-id]) new)))
@@ -384,26 +391,26 @@
         (is (= [{} {} []] [moves upgrades notices]))))
     (testing "known, with the same settings: nothing to do; one added by hand is never matched"
       (is (= {:moves {} :upgrades {} :new [] :notices []}
-             (rig/match-discovered known [(driver-device :acme/nova "NV-1" 0 {:serial "NV-1" :host "10.0.0.9"})]))))
+             (rig/match-discovered known [(driver-device :acme/nova "NV-1" 0 {:serial "NV-1" :host "10.0.0.9"})] (constantly false)))))
     (testing "moved: the complete new config from the output, including a key's removal"
       (is (= {:moves {:stage {:driver-config {:host "10.0.0.20"}}} :upgrades {} :new []
               :notices ["Stage moved (same device)."]}
-             (rig/match-discovered known [(driver-device :acme/nova "NV-1" 0 {:host "10.0.0.20"})])))
+             (rig/match-discovered known [(driver-device :acme/nova "NV-1" 0 {:host "10.0.0.20"})] (constantly false))))
       (is (= ["2 lasers moved (same devices): Stage, Two."]
              (:notices (rig/match-discovered (assoc known :two {:name "Two" :driver :acme/nova :driver-config {:host "a"}
                                                                 :stable-id [:device :acme/nova "NV-2" 0]})
                                              [(driver-device :acme/nova "NV-1" 0 {:host "b"})
-                                              (driver-device :acme/nova "NV-2" 0 {:host "b"})])))))
+                                              (driver-device :acme/nova "NV-2" 0 {:host "b"})] (constantly false))))))
     (testing "an id that is taken, and another driver's device with the same key"
       (let [{:keys [new]} (rig/match-discovered {:projector-acme-nova-NV-1-0 {:name "Old" :driver :acme/nova
                                                                               :stable-id [:manual :acme/nova :projector-acme-nova-NV-1-0]}}
                                                 [(driver-device :acme/nova "NV-1" 0 {})
                                                  (driver-device :acme/nova "NV.1" 0 {})
-                                                 (driver-device :zeta/beam "NV-1" 0 {})])]
+                                                 (driver-device :zeta/beam "NV-1" 0 {})] (constantly false))]
         (is (= [:projector-acme-nova-NV-1-0-2 :projector-acme-nova-NV-1-0-3 :projector-zeta-beam-NV-1-0]
                (mapv :id new)))))
     (testing "IDN devices and driver devices in one scan"
-      (let [{:keys [new]} (rig/match-discovered {} [(device "10.0.0.5" unit-l 1) (driver-device :acme/nova "NV-1" 0 {})])]
+      (let [{:keys [new]} (rig/match-discovered {} [(device "10.0.0.5" unit-l 1) (driver-device :acme/nova "NV-1" 0 {})] (constantly false))]
         (is (= [:projector-10-0-0-5-1 :projector-acme-nova-NV-1-0] (mapv :id new)))
         (is (= [[:unit unit-l 1] [:device :acme/nova "NV-1" 0]] (mapv :stable-id new)))))))
 
@@ -760,4 +767,4 @@
                                   :groups groups :disabled disabled :excluded excluded)
                 g (:groups-of (rigs/routing-on s))]
             (doseq [p (conj (keys (:projectors s)) :unknown)]
-              (is (= (rig/refs-for s p) (get g p))))))))))
+              (is (= (rig/refs-for s p) (get g p)) (str "ROUTING_FUZZ_SEED=" seed " " p)))))))))

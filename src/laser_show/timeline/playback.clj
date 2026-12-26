@@ -1,22 +1,28 @@
 (ns laser-show.timeline.playback
-  "Playback of timeline cues for the show clock and the render, and how a
-   press starts any cue (start-cue). Pure. A timeline locks its own tempo or
-   follows the global BPM; each clip renders in its own time from its own
-   beat 0; one with :timeline/chase follows MIDI timecode or the driving CDJ."
+  "Playback of timeline cues for the show clock and the render, how a press
+   starts any cue (start-cue) and a grid press its cue (press-cue). Pure. A
+   timeline locks its own tempo or follows the global BPM; each clip renders in
+   its own time from its own beat 0; one with :timeline/chase follows MIDI
+   timecode or the driving CDJ."
   (:require [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.djlink.decks :as decks]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (defn cue-bpm
   "Tempo a cue plays at, a fallback chain: a timeline's locked tempo when it
    is usable (cue-timing/tempo), else global-bpm, so a hand-edited or
    foreign file's text, 0 or ##Inf plays at the global BPM (review 03 #4)."
   [cue global-bpm]
-  (or (when (cue-chains/timeline-cue? cue) (cue-timing/tempo (:timeline/tempo-bpm cue)))
+  (or (when-some [t (:timeline/tempo-bpm cue)]
+        (when (cue-chains/timeline-cue? cue) (cue-timing/tempo t)))
       global-bpm))
 
 (defn timeline-cfg
@@ -38,14 +44,14 @@
   (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0))))
 
 (defn clip-timing-ctx
-  "The cue's timing context local to a clip: beats and ms its own time (beats
-   − start + offset, below 0 before its content), :clip-own-beats for its
-   envelopes, :window-beats the absolute position."
+  "The cue's timing context local to a clip: its beats (− start + offset, below
+   0 before its content), the ms they took (cue-timing/played-ms),
+   :clip-own-beats for its envelopes, :window-beats the absolute position."
   [timing-ctx clip bpm]
   (let [absolute (window-beats timing-ctx)
         local (+ (- absolute (double (or (model/clip-start clip) 0.0)))
                  (takes/clip-offset clip))
-        ms (* local (/ 60000.0 (double bpm)))]
+        ms (cue-timing/played-ms (:tempos timing-ctx) bpm absolute local)]
     (assoc timing-ctx
            :window-beats absolute
            :clip-own-beats local
@@ -57,22 +63,19 @@
            :bpm bpm)))
 
 (defn chases-mtc?
-  "Does this cue follow incoming MIDI timecode?"
+  "shows/chases-mtc?: does this cue follow incoming MIDI timecode?"
   [cue]
-  (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
+  (shows/chases-mtc? cue))
 
 (defn chases-djlink?
-  "Does this cue follow the CDJs: the driving deck's
-   track position when that deck plays its track?"
+  "shows/chases-djlink?: does this cue follow the CDJs?"
   [cue]
-  (and (cue-chains/timeline-cue? cue) (= :djlink (:timeline/chase cue))))
+  (shows/chases-djlink? cue))
 
 (defn chases?
-  "Does this cue follow a chase source, timecode or the CDJs, so the
-   source drives it: it isn't played by hand and the transport leaves it
-   alone?"
+  "shows/chases?: does a chase source, timecode or the CDJs, drive this cue?"
   [cue]
-  (and (cue-chains/timeline-cue? cue) (contains? #{:mtc :djlink} (:timeline/chase cue))))
+  (shows/chases? cue))
 
 (defn start-cue
   "active-cues with the cue under playback key k started as a new run (opts as
@@ -87,6 +90,20 @@
                        {:timeline? (cue-chains/timeline-cue? cue) :start-beat 0.0
                         :decay-beats decay-beats :hold? hold? :dark? dark? :resume? resume?})
          (not dark?) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))))
+
+(defn- column-mates
+  [state k]
+  (let [col (grid/column state k)]
+    (when (and (grid/cue-key? k) (grid/one-at-a-time? state col))
+      (remove #{k} (grid/column-cues state col)))))
+
+(defn press-cue
+  "A grid press's start-cue of key k: in a one-at-a-time column it first lets go
+   of every other cue there, lit or held (cue-timing/let-go). A show key is in
+   no column."
+  [state k opts]
+  (let [mates (column-mates state k)]
+    (start-cue (cond-> state (seq mates) (update :playback cue-timing/let-go mates)) k opts)))
 
 (defn source-version
   "The version of the cue at playback key k that follows a chase source
@@ -126,7 +143,7 @@
                        (assoc :timeline? true
                               :chasing? true
                               :paused? false
-                              :accumulated-ms (* beat (/ 60000.0 (double bpm)))
+                              :accumulated-ms (* (double beat) (/ 60000.0 (double bpm)))
                               :last-frame-time now-ms))))))
 
 (defn- inside?
@@ -157,7 +174,7 @@
    global-bpm; a bad latency-ms is 0. nil without a position."
   [cue pos-ms latency-ms global-bpm]
   (when (some? pos-ms)
-    (let [ms (- (+ (double pos-ms) (or (cue-timing/finite latency-ms) 0.0))
+    (let [ms (- (+ (double pos-ms) (cue-timing/finite-or latency-ms 0.0))
                 (model/anchor-ms cue))]
       (* ms (/ (double (cue-bpm cue global-bpm)) 60000.0)))))
 

@@ -2,7 +2,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
-            [laser-show.test-support.grid :as tg]))
+            [laser-show.test-support.grid :as tg]
+            [laser-show.test-support.retained :as retained]))
 
 (def item-id #uuid "11111111-1111-1111-1111-111111111111")
 (def group-id #uuid "22222222-2222-2222-2222-222222222222")
@@ -124,11 +125,8 @@
       (is (true? (changed? #(assoc-in % [:projectors :proj-1 :enabled?] false))))
       (is (true? (changed? #(assoc-in % [:config :input :trigger-map] {{:note 1} {:type :trigger-cue}}))))
       (is (true? (changed? #(update-in % [:chains :cue-chains] dissoc (tg/cid 0 0))))))
-    (testing "selected keyframe is live once a keyframe modulator exists"
-      (let [with-mod (tg/assoc-cue-in sample-state [0 0] [:items 0 :keyframe-modulator] {:enabled? true :selected-keyframe 0 :keyframes []})]
-        (is (false? (history/undoable-changed?
-                     (doc with-mod)
-                     (doc (tg/assoc-cue-in with-mod [0 0] [:items 0 :keyframe-modulator :selected-keyframe] 2)))))
+    (testing "all of an effect's keyframe animation is content"
+      (let [with-mod (tg/assoc-cue-in sample-state [0 0] [:items 0 :keyframe-modulator] {:enabled? true :keyframes []})]
         (is (true? (history/undoable-changed?
                     (doc with-mod)
                     (doc (tg/assoc-cue-in with-mod [0 0] [:items 0 :keyframe-modulator :enabled?] false)))))))))
@@ -287,6 +285,17 @@
                                        (history/push-undo-snapshot (snap "a"))
                                        (history/push-undo-snapshot (snap "b"))))))))))
 
+(deftest a-capped-stack-forgets-the-steps-it-drops-test
+  (let [snap #(history/make-snapshot {:state sample-state :description (str %)})
+        pushed (reduce #(history/push-undo-snapshot %1 (snap %2) 5) {:undo-stack [] :redo-stack []} (range 40))
+        redone (reduce (fn [h i] (:history (history/pop-redo (assoc h :redo-stack [(snap i)]) sample-state nil 5)))
+                       pushed
+                       (range 40 60))]
+    (is (= ["35" "36" "37" "38" "39"] (mapv :description (:undo-stack pushed))))
+    (is (= 5 (retained/held (:undo-stack pushed))) "the 35 before them can be collected")
+    (is (= ["55" "56" "57" "58" "59"] (mapv :description (:undo-stack redone))))
+    (is (= 5 (retained/held (:undo-stack redone))) "Redo's push too")))
+
 (def ^:private press-a #uuid "00000000-0000-0000-0000-0000000016a1")
 (def ^:private press-b #uuid "00000000-0000-0000-0000-0000000016b2")
 
@@ -369,7 +378,7 @@
     (testing "a cell's on or off alone is no undoable change"
       (is (false? (history/undoable-changed? (doc base) (doc (tg/assoc-fx-in base [1 0] [:active?] true))))))))
 
-(deftest effect-cell-sources-are-where-restore-takes-on-off-test
+(deftest kept-effect-cells-are-where-restore-takes-on-off-test
   (let [x {:id #uuid "55555555-5555-5555-5555-5555555555a1" :effect-id :scale}
         y {:id #uuid "55555555-5555-5555-5555-5555555555b1" :effect-id :hue-shift}
         z {:id #uuid "55555555-5555-5555-5555-5555555555c1" :effect-id :rotation}
@@ -383,7 +392,7 @@
                     (tg/without-fx [1 0])
                     (tg/assoc-fx-in [2 0] [:items] [y z])
                     (tg/assoc-fx-in [2 0] [:active?] true))]
-    (is (= {(tg/fk 0 0) (tg/fk 0 0) (tg/fk 2 0) (tg/fk 2 0)} (history/effect-cell-sources current snapshot-doc))
+    (is (= #{(tg/fk 0 0) (tg/fk 2 0)} (history/kept-effect-cells current snapshot-doc))
         "moved or edited: from itself, wherever it is; cleared: none")
     (is (= {(tg/fid 0 0) true (tg/fid 1 0) false (tg/fid 2 0) true}
            (update-vals (get-in (history/restore-document current snapshot-doc) [:chains :effect-chains]) :active?))
@@ -396,7 +405,7 @@
         moved (grid/move before :effects [0 0] [1 0])
         undone (history/restore-document moved (doc before))
         on-at (fn [state slot] (get-in state (tg/fx-path state slot :active?)))]
-    (is (= {(tg/fk 0 0) (tg/fk 0 0)} (history/effect-cell-sources moved (doc before)))
+    (is (= #{(tg/fk 0 0)} (history/kept-effect-cells moved (doc before)))
         "the moved cell from itself; the replaced one from none")
     (is (= #{(tg/fk 1 0)} (history/replaced-effect-cells moved (doc before))))
     (is (= [true false] [(on-at undone [0 0]) (on-at undone [1 0])])
@@ -405,7 +414,7 @@
       (is (true? (on-at (history/restore-document (grid/move was-on :effects [0 0] [1 0]) (doc was-on)) [1 0]))
           "on, when it was"))
     (testing "Redo: the moved cell from itself, nothing replaced"
-      (is (= {(tg/fk 0 0) (tg/fk 0 0)} (history/effect-cell-sources undone (doc moved))))
+      (is (= #{(tg/fk 0 0)} (history/kept-effect-cells undone (doc moved))))
       (is (= #{} (history/replaced-effect-cells undone (doc moved)))))
     (testing "a cell cleared and its slot left empty isn't replaced: it comes back off"
       (is (= #{} (history/replaced-effect-cells (tg/without-fx before [1 0]) (doc before)))))
@@ -413,7 +422,7 @@
       (let [z {:id #uuid "55555555-5555-5555-5555-5555555555c2" :effect-id :rotation}
             edited (-> before (tg/assoc-fx-in [1 0] [:items] [y z]) (tg/assoc-fx-in [1 0] [:active?] true))]
         (is (= #{} (history/replaced-effect-cells edited (doc before))))
-        (is (= (tg/fk 1 0) (get (history/effect-cell-sources edited (doc before)) (tg/fk 1 0))))))))
+        (is (contains? (history/kept-effect-cells edited (doc before)) (tg/fk 1 0)))))))
 
 (deftest snapshot-keeps-who-owns-the-effect-cells-test
   (let [owned (assoc sample-state
@@ -428,22 +437,6 @@
     (is (not (contains? (history/make-snapshot {:state sample-state}) :effect-owners)) "none, nothing owned")
     (testing "during E-STOP the FX set has no look to come back to"
       (is (nil? (:look (:effect-owners (history/make-snapshot {:state (assoc-in owned [:vibe-runtime :estop?] true)}))))))))
-
-(deftest restore-clamps-selected-keyframe-test
-  (let [kf (fn [n sel] {:enabled? true :selected-keyframe sel
-                        :keyframes (vec (for [i (range n)] {:position (/ i 4.0) :params {}}))})
-        with-kf (fn [s m] (tg/assoc-cue-in s [0 0] [:items 0 :keyframe-modulator] m))
-        snapshot-doc (doc (with-kf sample-state (kf 2 0)))]
-    (testing "when the keyframes changed, the snapshot's own selection is used"
-      (let [restored (history/restore-document (with-kf sample-state (kf 4 3)) snapshot-doc)]
-        (is (= 0 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))
-    (testing "an out-of-range selection is clamped"
-      (let [restored (history/restore-document (with-kf sample-state (kf 4 3))
-                                               (doc (with-kf sample-state (kf 2 5))))]
-        (is (= 1 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))
-    (testing "current selection is kept when the keyframes are unchanged"
-      (let [restored (history/restore-document (with-kf sample-state (kf 2 1)) snapshot-doc)]
-        (is (= 1 (get-in restored (tg/cue-path restored [0 0] :items 0 :keyframe-modulator :selected-keyframe))))))))
 
 (deftest duplicate-ids-keep-snapshot-live-fields-test
   (let [dup [{:id group-id :type :group :collapsed? true :items []}
@@ -475,9 +468,10 @@
       (is (history/document-roots-identical? s (assoc-in s [:vibe-runtime :current] :vibe-1))))))
 
 (deftest column-targets-are-undoable-test
-  (testing "a grid column's default target and the show's are show content"
+  (testing "a grid column's default target, its one-at-a-time switch and the show's default target are show content"
     (let [clean (history/mark-clean sample-state)]
       (doseq [[label edit] [["a column's default" #(assoc-in % [:grid :column-targets] {2 :auto/left})]
+                            ["a one-at-a-time column" #(assoc-in % [:grid :one-at-a-time] #{2})]
                             ["the show default" #(assoc-in % [:config :default-target] :auto/right)]]]
         (testing label
           (is (true? (history/undoable-changed? (doc clean) (doc (edit clean)))) "undoable")
@@ -485,12 +479,17 @@
           (is (true? (history/derive-dirty clean (edit clean))))))
       (testing "the column defaults sit in the document, and undo puts them back"
         (let [edited (assoc-in clean [:grid :column-targets] {2 :auto/left})]
-          (is (= {:column-targets {2 :auto/left} :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc edited))))
-          (is (= {:column-targets {} :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc clean))) "none is {}")
+          (is (= {:column-targets {2 :auto/left} :one-at-a-time nil :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc edited))))
+          (is (= {:column-targets {} :one-at-a-time nil :cues {[0 0] (tg/cid 0 0)} :effects {[1 0] (tg/fid 1 0)}} (:grid (doc clean))) "none is {}")
           (is (= {} (get-in (history/restore-document edited (doc clean)) [:grid :column-targets])))
           (is (= {2 :auto/left} (get-in (history/restore-document clean (doc edited)) [:grid :column-targets])))
           (is (= [0 0] (get-in (history/restore-document edited (doc clean)) [:grid :selected-cell]))
-              "the selection isn't the document's"))))))
+              "the selection isn't the document's")))
+      (testing "undo puts the one-at-a-time columns back"
+        (let [edited (assoc-in clean [:grid :one-at-a-time] #{2})]
+          (is (= #{2} (:one-at-a-time (:grid (doc edited)))))
+          (is (nil? (get-in (history/restore-document edited (doc clean)) [:grid :one-at-a-time])))
+          (is (= #{2} (get-in (history/restore-document clean (doc edited)) [:grid :one-at-a-time]))))))))
 
 (deftest zone-step-press-is-not-undoable-test
   (testing "the Zone step key's presses are live"

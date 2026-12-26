@@ -5,8 +5,8 @@
    cards' thumbnails (output-thumbnail). Points are [x y r g b], x y in -1..1, r g b in
    0..1."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.animation.types :as t]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
             [laser-show.css.core :as css]
@@ -14,6 +14,7 @@
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.common.util :as u]
+            [laser-show.profiling.latency :as latency]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.zone-chips :as zone-chips]
@@ -26,15 +27,15 @@
            [javafx.scene.paint Color]
            [javafx.scene.text Font]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:private grid-color (Color/rgb 40 40 40))
 
 (def ^:private message-color (Color/rgb 80 80 80))
 
 (def ^:private message-font
   (delay (Font. "System" 14.0)))
-
-(defn- as-vector [points]
-  (if (vector? points) points (vec points)))
 
 (defn- draw-background
   [^GraphicsContext gc ^double width ^double height]
@@ -48,16 +49,18 @@
 (defn- draw-lines!
   [^GraphicsContext gc points ^double w ^double h]
   (.setLineWidth gc 2.0)
-  (let [n (count points)]
+  (let [n (frame/n points)
+        a (frame/array points)]
     (loop [i 0
            before? false
            x0 0.0 y0 0.0
            r0 0.0 g0 0.0 b0 0.0
            sr -1.0 sg -1.0 sb -1.0]
       (when (< i n)
-        (let [p (nth points i)
-              x (t/channel p t/X) y (t/channel p t/Y) r (t/channel p t/R) g (t/channel p t/G) b (t/channel p t/B)
-              drawn? (t/drawn? p)
+        (let [at (* 5 i)
+              x (aget a at) y (aget a (+ at 1))
+              r (aget a (+ at 2)) g (aget a (+ at 3)) b (aget a (+ at 4))
+              drawn? (frame/drawn? x y r g b)
               cx (* (+ x 1.0) 0.5 w)
               cy (* (- 1.0 y) 0.5 h)]
           (if (and drawn? before?)
@@ -71,13 +74,15 @@
 
 (defn- draw-dots!
   [^GraphicsContext gc points ^double w ^double h]
-  (let [n (count points)]
+  (let [n (frame/n points)
+        a (frame/array points)]
     (loop [i 0
            fr -1.0 fg -1.0 fb -1.0]
       (when (< i n)
-        (let [p (nth points i)
-              x (t/channel p t/X) y (t/channel p t/Y) r (t/channel p t/R) g (t/channel p t/G) b (t/channel p t/B)]
-          (if (t/drawn? p)
+        (let [at (* 5 i)
+              x (aget a at) y (aget a (+ at 1))
+              r (aget a (+ at 2)) g (aget a (+ at 3)) b (aget a (+ at 4))]
+          (if (frame/drawn? x y r g b)
             (let [same? (and (== r fr) (== g fg) (== b fb))]
               (when-not same?
                 (.setFill gc (Color/color (Math/clamp r 0.0 1.0) (Math/clamp g 0.0 1.0) (Math/clamp b 0.0 1.0))))
@@ -99,10 +104,9 @@
         width (.getWidth canvas)
         height (.getHeight canvas)]
     (draw-background gc width height)
-    (if (seq points)
-      (let [points (as-vector points)]
-        (draw-lines! gc points width height)
-        (draw-dots! gc points width height))
+    (if (frame/any-points? points)
+      (do (draw-lines! gc points width height)
+          (draw-dots! gc points width height))
       (draw-message gc width height message))))
 
 (defn cell-points
@@ -130,13 +134,13 @@
   (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis))))
         preview (when-not stale? (some-> snapshot :preview deref))
         points (cell-points preview {:target target})
-        message (empty-message {:stale? stale? :playing? (boolean (seq (:points preview))) :target-name target-name})
-        drawn [(not-empty points) message width height]
+        message (empty-message {:stale? stale? :playing? (frame/any-points? (:points preview)) :target-name target-name})
+        drawn [(when (frame/any-points? points) points) message width height]
         props (.getProperties canvas)]
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (draw-preview canvas points message)
-      (clock-view/set-accessible-text! canvas (if (seq points) "Laser preview" message)))))
+      (clock-view/set-accessible-text! canvas (if (frame/any-points? points) "Laser preview" message)))))
 
 (def ^:private limit-color
   (Color/rgb 70 70 70))
@@ -148,7 +152,9 @@
     (.strokeRect gc (* (+ (double x0) 1.0) 0.5 w) (* (- 1.0 (double y1)) 0.5 h)
                  (* (- (double x1) (double x0)) 0.5 w) (* (- (double y1) (double y0)) 0.5 h))))
 
-(defn- draw-thumbnail!
+(defn draw-thumbnail!
+  "Draw points' lit lines on black, over the safety outline limit and the blocked
+   areas ([x0 y0 x1 y1] each; nil for none)."
   [^Canvas canvas points limit blocked]
   (let [gc (.getGraphicsContext2D canvas)
         w (.getWidth canvas)
@@ -161,8 +167,8 @@
       (stroke-area! gc w h limit)
       (doseq [area blocked]
         (stroke-area! gc w h area)))
-    (when (seq points)
-      (draw-lines! gc (as-vector points) w h))))
+    (when (frame/any-points? points)
+      (draw-lines! gc points w h))))
 
 (def ^:const RETURN_FRESH_MS
   "How long a driver call's normal return keeps a thumbnail fresh: from this
@@ -190,9 +196,9 @@
         age (when (and (int? at-ns) (int? now-ns)) (- (long now-ns) (long at-ns)))
         kind (cond
                (= :off observation) :off
-               (or (not= :returned knowledge) (nil? age) (neg? age)) :unknown
-               (>= age (* RETURN_FRESH_MS 1000000)) :stale
-               (seq frame) :frame
+               (or (not= :returned knowledge) (nil? age) (neg? (long age))) :unknown
+               (>= (long age) (* RETURN_FRESH_MS 1000000)) :stale
+               (frame/any-points? frame) :frame
                (= :recovery source) :empty-retry
                :else :empty)]
     (assoc (thumbnail-looks kind)
@@ -247,7 +253,7 @@
                         :spacing 3
                         :children [{:fx/type :label
                                     :id (str "rig-card-return-" id)
-                                    :style-class ["text-small" "label-hint"]
+                                    :style-class ["text-small" "hint"]
                                     :tooltip {:fx/type :tooltip :text thumbnail-tooltip}}
                                    {:fx/type :v-box
                                     :id (str "rig-card-meter-" id)
@@ -263,9 +269,7 @@
    :id (str "preview-zone-option-" cell-index "-" (zone-id-text zone-id))
    :spacing 6
    :alignment :center-left
-   :padding {:left 8 :right 8 :top 6 :bottom 6}
-   :style (str "-fx-cursor: hand;"
-               (when selected? " -fx-background-color: #404040;"))
+   :style-class (cond-> ["row" "plain"] selected? (conj "selected"))
    :on-mouse-clicked {:event/type :preview/set-cell-zone
                       :cell-index cell-index
                       :target zone-id}
@@ -275,18 +279,19 @@
                         :fill zone-color}
                        {:fx/type :label
                         :text zone-name
-                        :style "-fx-text-fill: white; -fx-font-size: 11;"}
+                        :style-class ["label" "label-small"]}
                        (when locked?
                          (zone-chips/lock-graphic {:kind :auto}))
                        (when selected?
                          {:fx/type :label
                           :text "✓"
-                          :style "-fx-text-fill: #4AD94A; -fx-font-size: 11;"})])})
+                          :style-class ["label" "text-info"]})])})
 
 (defn- popup-header [text]
   {:fx/type :label
    :text text
-   :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 9; -fx-font-weight: bold; -fx-padding: 4 8 2 8;")})
+   :style-class ["label" "section-title"]
+   :padding {:top 4 :right 8 :bottom 2 :left 8}})
 
 (defn- zone-selector-popup
   [{:keys [fx/context cell-index]}]
@@ -304,7 +309,8 @@
                 :selected? (= target current)
                 :locked? locked?})]
     {:fx/type :v-box
-     :style "-fx-background-color: #2D2D2D; -fx-padding: 4; -fx-background-radius: 4; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 8, 0, 0, 2); -fx-translate-y: 22;"
+     :style-class ["popup-panel"]
+     :translate-y 22
      :on-mouse-exited {:event/type :preview/close-zone-selector}
      :children (into []
                      (keep (fn [{:keys [kind text target]}]
@@ -331,10 +337,10 @@
                :fill zone-color}
               {:fx/type :label
                :text zone-name
-               :style "-fx-text-fill: white; -fx-font-size: 10;"}
+               :style-class ["label" "label-small"]}
               {:fx/type :label
                :text "▼"
-               :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 8;")}]})
+               :style-class ["label" "hint"]}]})
 
 (def ^:private zone-label-height 20)
 
@@ -348,12 +354,14 @@
   "The px side of each square preview canvas for a cols × rows layout in width × height,
    label-height above each; as if 400×400 before layout."
   [cols rows width height label-height]
-  (let [inner-w (if width (- width (* 2 grid-padding)) 400)
-        inner-h (if height (- height (* 2 grid-padding)) 400)
-        cell-w (/ (- inner-w (* cell-spacing (dec cols))) cols)
-        cell-h (/ (- inner-h (* cell-spacing (dec rows))) rows)]
-    (max 0 (long (Math/floor (double (min (- cell-w (* 2 cell-border))
-                                          (- cell-h label-height (* 2 cell-border)))))))))
+  (let [cols (long cols)
+        rows (long rows)
+        inner-w (if width (- (double width) (* 2 (long grid-padding))) 400.0)
+        inner-h (if height (- (double height) (* 2 (long grid-padding))) 400.0)
+        cell-w (/ (- inner-w (* (long cell-spacing) (dec cols))) cols)
+        cell-h (/ (- inner-h (* (long cell-spacing) (dec rows))) rows)]
+    (max 0 (long (Math/floor (min (- cell-w (* 2 (long cell-border)))
+                                  (- cell-h (long label-height) (* 2 (long cell-border)))))))))
 
 (defn- preview-cell
   [{:keys [fx/context cell-index width height]}]
@@ -370,8 +378,8 @@
         popup-open-cell (fx/sub-ctx context subs/preview-zone-selector-open)
         popup-open? (= popup-open-cell cell-index)
         label-height (if show-labels? zone-label-height 0)
-        canvas-width (- width (* 2 cell-border))
-        canvas-height (- height label-height (* 2 cell-border))]
+        canvas-width (- (long width) (* 2 (long cell-border)))
+        canvas-height (- (long height) (long label-height) (* 2 (long cell-border)))]
     {:fx/type :v-box
      :style (str "-fx-border-color: " zone-color "; -fx-border-width: 2; -fx-background-color: #121212;")
      :children (filterv some?
@@ -412,54 +420,56 @@
                    :alignment :center
                    :children (vec
                               (for [col (range cols)]
-                                (let [idx (+ col (* row cols))]
+                                (let [idx (+ (long col) (* (long row) (long cols)))]
                                   {:fx/type preview-cell
                                    :fx/key idx
                                    :cell-index idx
-                                   :width (+ side (* 2 cell-border))
-                                   :height (+ side label-height (* 2 cell-border))})))}))}))
+                                   :width (+ (long side) (* 2 (long cell-border)))
+                                   :height (+ (long side) (long label-height) (* 2 (long cell-border)))})))}))}))
 
 (defn frame-stats-label
-  "Header text for the preview frame stats.
-   Frame stats carry generation latency, not a frame rate, so show that."
-  [{:keys [avg-latency-us]}]
-  (if avg-latency-us
-    (format "%dµs/frame" (long avg-latency-us))
-    ""))
+  "Header text for the preview's frame time: the slowest output driver's
+   total a frame (\"3.6 ms/frame · FB3\"), else the render's while nothing
+   sends; blank without stats."
+  [{:keys [render outputs]}]
+  (if-let [{:keys [label total]} (when (seq outputs) (apply max-key (comp :avg-us :total) outputs))]
+    (str (latency/ms-text (:avg-us total)) " ms/frame · " label)
+    (if render
+      (str (latency/ms-text (:avg-us render)) " ms/frame")
+      "")))
 
 (defn- redraw-frame-stats-label!
   [^Labeled label snapshot _]
   (clock-view/set-text! label (frame-stats-label (:frame-stats snapshot))))
 
 (defn preview-grid-header
-  "Header for the preview grid panel with layout selector, and in dev mode
-   the frame time, drawn from the show clock's newest tick (its
-   :frame-stats) at most every show-time/frame-stats-interval-ms."
+  "Header for the preview grid panel with layout selector and the frame
+   time, drawn from the show clock's newest tick (its :frame-stats) at most
+   every show-time/frame-stats-interval-ms."
   [{:keys [fx/context]}]
-  (let [dev-mode? (fx/sub-ctx context subs/dev-mode?)
-        [cols rows] (fx/sub-ctx context subs/preview-grid-layout)]
+  (let [[cols rows] (fx/sub-ctx context subs/preview-grid-layout)]
     {:fx/type :h-box
      :alignment :center-left
      :spacing 8
      :padding {:left 8 :right 8 :top 4 :bottom 4}
-     :children (cond-> [{:fx/type :label
-                         :text "Preview Grid"
-                         :style "-fx-text-fill: white; -fx-font-size: 12; -fx-font-weight: bold;"}
-                        {:fx/type :region :h-box/hgrow :always}
-                        {:fx/type :combo-box
-                         :id "preview-layout-selector"
-                         :value (str cols "x" rows)
-                         :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
-                         :on-value-changed {:event/type :preview/set-grid-layout}
-                         :pref-width 80
-                         :style "-fx-font-size: 10;"}]
-                 dev-mode? (conj {:fx/type clock-view/ext-clock-redraw
-                                  :redraw! #'redraw-frame-stats-label!
-                                  :every-ms show-time/frame-stats-interval-ms
-                                  :desc {:fx/type :label
-                                         :id "preview-frame-stats"
-                                         :text ""
-                                         :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}}))}))
+     :children [{:fx/type :label
+                 :text "Preview Grid"
+                 :style-class ["label" "label-bold"]}
+                {:fx/type :region :h-box/hgrow :always}
+                (text/combo {:fx/type :combo-box
+                             :id "preview-layout-selector"
+                             :value (str cols "x" rows)
+                             :items ["1x1" "2x1" "1x2" "2x2" "3x2"]
+                             :on-value-changed {:event/type :preview/set-grid-layout}
+                             :pref-width 80}
+                            identity)
+                {:fx/type clock-view/ext-clock-redraw
+                 :redraw! #'redraw-frame-stats-label!
+                 :every-ms show-time/frame-stats-interval-ms
+                 :desc {:fx/type :label
+                        :id "preview-frame-stats"
+                        :text ""
+                        :style-class ["label" "hint"]}}]}))
 
 (defn preview-grid-panel
   "Complete preview panel with grid header and cells, which fill the space
@@ -467,7 +477,7 @@
   [{:keys [fx/context]}]
   {:fx/type :v-box
    :id "preview-panel"
-   :style "-fx-background-color: #121212;"
+   :style-class ["container-primary"]
    :children [{:fx/type preview-grid-header}
               {:fx/type measured/measured
                :v-box/vgrow :always

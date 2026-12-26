@@ -4,6 +4,9 @@
    both; standard-config is ISP-DB25's 8-bit colour, 16-bit XY."
   (:require [laser-show.animation.types :as t]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:const BIT_DEPTH_8 8)
 (def ^:const BIT_DEPTH_16 16)
 
@@ -36,42 +39,46 @@
 
 (defn bytes-per-color
   "Get the number of bytes per color channel for the given config."
-  [{:keys [color-bit-depth]}]
+  ^long [{:keys [color-bit-depth]}]
   (if (= color-bit-depth BIT_DEPTH_16) 2 1))
 
 (defn bytes-per-xy
   "Get the number of bytes per XY coordinate for the given config."
-  [{:keys [xy-bit-depth]}]
+  ^long [{:keys [xy-bit-depth]}]
   (if (= xy-bit-depth BIT_DEPTH_16) 2 1))
 
 (defn bytes-per-sample
   "Bytes per sample for config: X + Y + R + G + B, each 1 or 2 bytes, padded
    to an even count so the tag array keeps 32-bit alignment (IDN-Stream
    §3.4.2)."
-  [config]
+  ^long [config]
   (let [raw (+ (* 2 (bytes-per-xy config))
                (* 3 (bytes-per-color config)))]
     (if (odd? raw) (inc raw) raw)))
 
-(defn normalized->output-xy
-  "A normalized coordinate (-1..1) as a signed output value (IDN-Stream §3.4.7):
-   ±32767 at 16 bits, ±127 at 8. NaN gives 0. Primitive in and out, so the
-   encoder boxes nothing."
-  ^long [^double value bit-depth]
-  (let [clamped (t/clamp-coord value)]
-    (if (= bit-depth BIT_DEPTH_16)
-      (long (* clamped 32767))
-      (long (Math/rint (* clamped 127.0))))))
+(defn xy->16
+  "A normalized coordinate as a 16-bit signed output value: clamped to
+   -1..1, scaled to ±32767 and truncated. NaN gives 0."
+  ^long [^double value]
+  (long (* (t/clamp-coord value) 32767.0)))
 
-(defn normalized->output-color
-  "A normalized colour (0..1) as an output value: 0-65535 at 16 bits,
-   0-255 at 8. NaN gives 0. Primitive in and out, so the encoder boxes
-   nothing."
-  ^long [^double value bit-depth]
-  (let [clamped (t/clamp-unit value)]
-    (if (= bit-depth BIT_DEPTH_16)
-      (long (* clamped 65535))
-      (long (* clamped 255)))))
+(defn xy->8
+  "A normalized coordinate as an 8-bit signed output value: clamped to
+   -1..1, scaled to ±127 and rounded half to even. NaN gives 0."
+  ^long [^double value]
+  (long (Math/rint (* (t/clamp-coord value) 127.0))))
+
+(defn color->16
+  "A normalized colour as a 16-bit output value: clamped to 0..1, scaled
+   to 0-65535 and truncated. NaN gives 0."
+  ^long [^double value]
+  (long (* (t/clamp-unit value) 65535.0)))
+
+(defn color->8
+  "A normalized colour as an 8-bit output value: clamped to 0..1, scaled
+   to 0-255 and truncated. NaN gives 0."
+  ^long [^double value]
+  (long (* (t/clamp-unit value) 255.0)))
 
 (defn config-name
   "Get a human-readable name for the configuration."

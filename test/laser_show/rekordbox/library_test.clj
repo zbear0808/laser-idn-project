@@ -77,3 +77,8 @@
       (is (= pdb (library/merge-libraries pdb nil)))
       (is (= onelib (library/merge-libraries nil onelib)))
       (is (nil? (library/merge-libraries nil nil))))))
+
+(deftest whole-numbers-outside-a-long-are-nil-test
+  (is (= [Long/MAX_VALUE Long/MIN_VALUE 2 -2] (map library/->long [Long/MAX_VALUE Long/MIN_VALUE 2.9 -2.9])))
+  (doseq [x [(inc (bigint Long/MAX_VALUE)) (dec (bigint Long/MIN_VALUE)) 1e30 -1e30 ##NaN ##Inf ##-Inf]]
+    (is (nil? (library/->long x)) (pr-str x))))

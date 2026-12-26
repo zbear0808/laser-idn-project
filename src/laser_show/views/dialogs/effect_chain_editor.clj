@@ -31,7 +31,7 @@
    :scope :global})
 
 (defn- parameter-editor
-  [{:keys [fx/context cell-key selected-effect-path selected-effect dialog-data]}]
+  [{:keys [fx/context cell-key selected-effect-path selected-effect]}]
   (let [effect-def (when selected-effect
                      (fx/sub-ctx context subs/effect-descriptor (:effect-id selected-effect)))]
     (if selected-effect
@@ -41,16 +41,16 @@
        :effect-path selected-effect-path
        :effect selected-effect
        :effect-def effect-def
-       :dialog-data dialog-data}
+       :effect-ui (fx/sub-ctx context subs/effect-editor-ui :effect-chain-editor)}
       {:fx/type :v-box
        :spacing 8
        :style-class "dialog-section"
        :children [{:fx/type :label
                    :text "PARAMETERS"
-                   :style-class "header-section"}
+                   :style-class "section-title"}
                   {:fx/type :label
                    :text "Select an effect from the chain"
-                   :style-class "dialog-placeholder-text"}]})))
+                   :style-class "hint"}]})))
 
 (defn- effect-chain-editor-content
   [{:keys [fx/context]}]
@@ -112,8 +112,7 @@
                                          :v-box/vgrow :always
                                          :cell-key cell-key
                                          :selected-effect-path first-selected-path
-                                         :selected-effect selected-effect
-                                         :dialog-data dialog-data}])}]}
+                                         :selected-effect selected-effect}])}]}
                
                {:fx/type :h-box
                 :alignment :center-left

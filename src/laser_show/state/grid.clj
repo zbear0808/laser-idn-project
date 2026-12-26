@@ -140,6 +140,19 @@
   [state k]
   (first (slot-of state k)))
 
+(defn one-at-a-time?
+  "Is grid column col one at a time ([:grid :one-at-a-time])? A press on a cue
+   there lets go of the others there (timeline.playback/press-cue)."
+  [state col]
+  (contains? (get-in state [:grid :one-at-a-time]) col))
+
+(defn column-cues
+  "The cue keys in [:playback :active-cues] whose cue sits in grid column col,
+   lit or held."
+  [state col]
+  (filterv #(and (cue-key? %) (= col (column state %)))
+           (keys (get-in state [:playback :active-cues]))))
+
 (defn- reading-compare
   ^long [a b]
   (let [[ca ra] (key a)

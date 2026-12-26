@@ -145,13 +145,13 @@
   (if-let [{:keys [count beats ms]} (get (:pulses context) source)]
     (assoc context
            :accumulated-beats beats :effective-beats beats
-           :accumulated-ms ms :time-ms ms
+           :accumulated-ms ms
            :phase-offset 0.0 :pulse-count count)
     (if loop?
       context
       (assoc context
              :accumulated-beats long-ago :effective-beats long-ago
-             :accumulated-ms long-ago :time-ms long-ago
+             :accumulated-ms long-ago
              :phase-offset 0.0 :pulse-count 0))))
 
 (defn envelope

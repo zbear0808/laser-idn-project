@@ -1,0 +1,1895 @@
+;; {case [points hash-of-bits metadata reports]} of the test pattern (laser-show.animation.test-pattern-pin-test).
+{:arch "aarch64",
+ :cases
+ {[:brightness "##Inf" :curves-and-pin :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##Inf" :curves-and-pin :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##Inf" :default :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##Inf" :default :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##Inf" :none :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##Inf" :none :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##Inf" :warps :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##Inf" :warps :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##NaN" :curves-and-pin :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##NaN" :curves-and-pin :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##NaN" :default :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##NaN" :default :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##NaN" :none :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##NaN" :none :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##NaN" :warps :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "##NaN" :warps :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "-1.0" :curves-and-pin :blocked]
+  [871 2137804045 {:tick 4, :at-ns 17} []],
+  [:brightness "-1.0" :curves-and-pin :none]
+  [537 -28674329 {:tick 4, :at-ns 17} []],
+  [:brightness "-1.0" :default :blocked]
+  [873 -1184013890 {:tick 4, :at-ns 17} []],
+  [:brightness "-1.0" :default :none]
+  [537 -1905238650 {:tick 4, :at-ns 17} []],
+  [:brightness "-1.0" :none :blocked]
+  [873 -1184013890 {:tick 4, :at-ns 17} []],
+  [:brightness "-1.0" :none :none]
+  [537 -1905238650 {:tick 4, :at-ns 17} []],
+  [:brightness "-1.0" :warps :blocked]
+  [874 -145345159 {:tick 4, :at-ns 17} []],
+  [:brightness "-1.0" :warps :none]
+  [537 -680286929 {:tick 4, :at-ns 17} []],
+  [:brightness "0.0" :curves-and-pin :blocked]
+  [871 2137804045 {:tick 4, :at-ns 17} []],
+  [:brightness "0.0" :curves-and-pin :none]
+  [537 -28674329 {:tick 4, :at-ns 17} []],
+  [:brightness "0.0" :default :blocked]
+  [873 -1184013890 {:tick 4, :at-ns 17} []],
+  [:brightness "0.0" :default :none]
+  [537 -1905238650 {:tick 4, :at-ns 17} []],
+  [:brightness "0.0" :none :blocked]
+  [873 -1184013890 {:tick 4, :at-ns 17} []],
+  [:brightness "0.0" :none :none]
+  [537 -1905238650 {:tick 4, :at-ns 17} []],
+  [:brightness "0.0" :warps :blocked]
+  [874 -145345159 {:tick 4, :at-ns 17} []],
+  [:brightness "0.0" :warps :none]
+  [537 -680286929 {:tick 4, :at-ns 17} []],
+  [:brightness "0.049999999999999996" :curves-and-pin :blocked]
+  [871 2137804045 {:tick 4, :at-ns 17} []],
+  [:brightness "0.049999999999999996" :curves-and-pin :none]
+  [537 -28674329 {:tick 4, :at-ns 17} []],
+  [:brightness "0.049999999999999996" :default :blocked]
+  [873 -1184013890 {:tick 4, :at-ns 17} []],
+  [:brightness "0.049999999999999996" :default :none]
+  [537 -1905238650 {:tick 4, :at-ns 17} []],
+  [:brightness "0.049999999999999996" :none :blocked]
+  [873 -1184013890 {:tick 4, :at-ns 17} []],
+  [:brightness "0.049999999999999996" :none :none]
+  [537 -1905238650 {:tick 4, :at-ns 17} []],
+  [:brightness "0.049999999999999996" :warps :blocked]
+  [874 -145345159 {:tick 4, :at-ns 17} []],
+  [:brightness "0.049999999999999996" :warps :none]
+  [537 -680286929 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05" :curves-and-pin :blocked]
+  [871 2137804045 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05" :curves-and-pin :none]
+  [537 -28674329 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05" :default :blocked]
+  [873 -1184013890 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05" :default :none]
+  [537 -1905238650 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05" :none :blocked]
+  [873 -1184013890 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05" :none :none]
+  [537 -1905238650 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05" :warps :blocked]
+  [874 -145345159 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05" :warps :none]
+  [537 -680286929 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05000000000000001" :curves-and-pin :blocked]
+  [871 1777938037 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05000000000000001" :curves-and-pin :none]
+  [537 -1136223270 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05000000000000001" :default :blocked]
+  [873 -1413183908 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05000000000000001" :default :none]
+  [537 1692450487 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05000000000000001" :none :blocked]
+  [873 -1413183908 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05000000000000001" :none :none]
+  [537 1692450487 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05000000000000001" :warps :blocked]
+  [874 -783613172 {:tick 4, :at-ns 17} []],
+  [:brightness "0.05000000000000001" :warps :none]
+  [537 304904493 {:tick 4, :at-ns 17} []],
+  [:brightness "0.2" :curves-and-pin :blocked]
+  [871 1674923093 {:tick 4, :at-ns 17} []],
+  [:brightness "0.2" :curves-and-pin :none]
+  [537 1709188863 {:tick 4, :at-ns 17} []],
+  [:brightness "0.2" :default :blocked]
+  [873 -477503138 {:tick 4, :at-ns 17} []],
+  [:brightness "0.2" :default :none]
+  [537 -1062462493 {:tick 4, :at-ns 17} []],
+  [:brightness "0.2" :none :blocked]
+  [873 -477503138 {:tick 4, :at-ns 17} []],
+  [:brightness "0.2" :none :none]
+  [537 -1062462493 {:tick 4, :at-ns 17} []],
+  [:brightness "0.2" :warps :blocked]
+  [874 1238197029 {:tick 4, :at-ns 17} []],
+  [:brightness "0.2" :warps :none]
+  [537 -529206330 {:tick 4, :at-ns 17} []],
+  [:brightness "0.3" :curves-and-pin :blocked]
+  [871 -512501562 {:tick 4, :at-ns 17} []],
+  [:brightness "0.3" :curves-and-pin :none]
+  [537 -1535775029 {:tick 4, :at-ns 17} []],
+  [:brightness "0.3" :default :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:brightness "0.3" :default :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:brightness "0.3" :none :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:brightness "0.3" :none :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:brightness "0.3" :warps :blocked]
+  [874 -242061351 {:tick 4, :at-ns 17} []],
+  [:brightness "0.3" :warps :none]
+  [537 -2138467541 {:tick 4, :at-ns 17} []],
+  [:brightness "0.49999999999999994" :curves-and-pin :blocked]
+  [871 -1878213593 {:tick 4, :at-ns 17} []],
+  [:brightness "0.49999999999999994" :curves-and-pin :none]
+  [537 953038998 {:tick 4, :at-ns 17} []],
+  [:brightness "0.49999999999999994" :default :blocked]
+  [873 960703258 {:tick 4, :at-ns 17} []],
+  [:brightness "0.49999999999999994" :default :none]
+  [537 107065096 {:tick 4, :at-ns 17} []],
+  [:brightness "0.49999999999999994" :none :blocked]
+  [873 960703258 {:tick 4, :at-ns 17} []],
+  [:brightness "0.49999999999999994" :none :none]
+  [537 107065096 {:tick 4, :at-ns 17} []],
+  [:brightness "0.49999999999999994" :warps :blocked]
+  [874 1388186852 {:tick 4, :at-ns 17} []],
+  [:brightness "0.49999999999999994" :warps :none]
+  [537 759692854 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5" :curves-and-pin :blocked]
+  [871 289427165 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5" :curves-and-pin :none]
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5" :default :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5" :default :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5" :none :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5" :none :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5" :warps :blocked]
+  [874 -1314191046 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5" :warps :none]
+  [537 -839841277 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5000000000000001" :curves-and-pin :blocked]
+  [871 289427165 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5000000000000001" :curves-and-pin :none]
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5000000000000001" :default :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5000000000000001" :default :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5000000000000001" :none :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5000000000000001" :none :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5000000000000001" :warps :blocked]
+  [874 -1314191046 {:tick 4, :at-ns 17} []],
+  [:brightness "0.5000000000000001" :warps :none]
+  [537 -839841277 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0" :curves-and-pin :blocked]
+  [871 289427165 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0" :curves-and-pin :none]
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0" :default :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0" :default :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0" :none :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0" :none :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0" :warps :blocked]
+  [874 -1314191046 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0" :warps :none]
+  [537 -839841277 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0E9" :curves-and-pin :blocked]
+  [871 289427165 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0E9" :curves-and-pin :none]
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0E9" :default :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0E9" :default :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0E9" :none :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0E9" :none :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0E9" :warps :blocked]
+  [874 -1314191046 {:tick 4, :at-ns 17} []],
+  [:brightness "1.0E9" :warps :none]
+  [537 -839841277 {:tick 4, :at-ns 17} []],
+  [:brightness "1/4" :curves-and-pin :blocked]
+  [871 2130885818 {:tick 4, :at-ns 17} []],
+  [:brightness "1/4" :curves-and-pin :none]
+  [537 -287724979 {:tick 4, :at-ns 17} []],
+  [:brightness "1/4" :default :blocked]
+  [873 210045347 {:tick 4, :at-ns 17} []],
+  [:brightness "1/4" :default :none]
+  [537 222800795 {:tick 4, :at-ns 17} []],
+  [:brightness "1/4" :none :blocked]
+  [873 210045347 {:tick 4, :at-ns 17} []],
+  [:brightness "1/4" :none :none]
+  [537 222800795 {:tick 4, :at-ns 17} []],
+  [:brightness "1/4" :warps :blocked]
+  [874 -410680033 {:tick 4, :at-ns 17} []],
+  [:brightness "1/4" :warps :none]
+  [537 899139895 {:tick 4, :at-ns 17} []],
+  [:brightness "3" :curves-and-pin :blocked]
+  [871 289427165 {:tick 4, :at-ns 17} []],
+  [:brightness "3" :curves-and-pin :none]
+  [537 -2078338599 {:tick 4, :at-ns 17} []],
+  [:brightness "3" :default :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "3" :default :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "3" :none :blocked]
+  [873 -1570070299 {:tick 4, :at-ns 17} []],
+  [:brightness "3" :none :none]
+  [537 1074330348 {:tick 4, :at-ns 17} []],
+  [:brightness "3" :warps :blocked]
+  [874 -1314191046 {:tick 4, :at-ns 17} []],
+  [:brightness "3" :warps :none]
+  [537 -839841277 {:tick 4, :at-ns 17} []],
+  [:brightness "\"0.4\"" :curves-and-pin :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "\"0.4\"" :curves-and-pin :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "\"0.4\"" :default :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "\"0.4\"" :default :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "\"0.4\"" :none :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "\"0.4\"" :none :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "\"0.4\"" :warps :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "\"0.4\"" :warps :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:brightness "nil" :curves-and-pin :blocked]
+  [871 623337068 {:tick 4, :at-ns 17} []],
+  [:brightness "nil" :curves-and-pin :none]
+  [537 -951401872 {:tick 4, :at-ns 17} []],
+  [:brightness "nil" :default :blocked]
+  [873 1414182750 {:tick 4, :at-ns 17} []],
+  [:brightness "nil" :default :none]
+  [537 684749991 {:tick 4, :at-ns 17} []],
+  [:brightness "nil" :none :blocked]
+  [873 1414182750 {:tick 4, :at-ns 17} []],
+  [:brightness "nil" :none :none]
+  [537 684749991 {:tick 4, :at-ns 17} []],
+  [:brightness "nil" :warps :blocked]
+  [874 681753290 {:tick 4, :at-ns 17} []],
+  [:brightness "nil" :warps :none]
+  [537 422662223 {:tick 4, :at-ns 17} []],
+  [:content 0.049999999999999996] [390 -1321965251 nil],
+  [:content 0.05000000000000001] [390 969577321 nil],
+  [:content 0.05] [390 -1321965251 nil],
+  [:content 0.0] [390 -1321965251 nil],
+  [:content 0.2] [390 382762758 nil],
+  [:content 0.3] [390 -1422764107 nil],
+  [:content 0.49999999999999994] [390 1234856219 nil],
+  [:content 0.5000000000000001] [390 -1551661151 nil],
+  [:content 0.5] [390 -1551661151 nil],
+  [:content 1.0] [390 -1551661151 nil],
+  [:projector :calibrate :axis-at-rest :blocked-centre]
+  [697 1222762041 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-at-rest :blocked-edge]
+  [861 1857322587 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-at-rest :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-at-rest :default]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-at-rest :inside-grid]
+  [549 -285785280 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-at-rest :limit]
+  [550 -1798151945 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-at-rest :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-at-rest :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :axis-deferred :blocked-centre]
+  [697 167825648 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-deferred :blocked-edge]
+  [861 -148803529 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-deferred :blocked]
+  [867 -364755687 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-deferred :default]
+  [537 2008554624 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-deferred :inside-grid]
+  [549 -1983812364 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-deferred :limit]
+  [550 -382492389 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-deferred :none]
+  [537 2008554624 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :axis-deferred :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :curves-and-pin :blocked-centre]
+  [705 -2035979944 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :curves-and-pin :blocked-edge]
+  [845 -1251441084 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :curves-and-pin :blocked]
+  [871 -512501562 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :curves-and-pin :default]
+  [537 -1535775029 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :curves-and-pin :inside-grid]
+  [549 -1039280771 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :curves-and-pin :limit]
+  [550 2001074230 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :curves-and-pin :none]
+  [537 -1535775029 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :curves-and-pin :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :decimate :blocked-centre]
+  [340 1309463811 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :decimate :blocked-edge]
+  [504 1877261243 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :decimate :blocked]
+  [516 1848287751 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :decimate :default]
+  [180 -1344375643 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :decimate :inside-grid]
+  [192 -1614443657 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :decimate :limit]
+  [193 -1148506799 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :decimate :none]
+  [180 -1344375643 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :decimate :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :default :blocked-centre]
+  [697 1222762041 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :default :blocked-edge]
+  [861 1857322587 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :default :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :default :default]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :default :inside-grid]
+  [549 -285785280 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :default :limit]
+  [550 -1798151945 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :default :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :default :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :dim-blue :blocked-centre]
+  [697 782747740 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :dim-blue :blocked-edge]
+  [861 -1788143879 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :dim-blue :blocked]
+  [873 -591185705 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :dim-blue :default]
+  [537 -2040506318 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :dim-blue :inside-grid]
+  [549 -985956913 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :dim-blue :limit]
+  [550 1368308914 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :dim-blue :none]
+  [537 -2040506318 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :dim-blue :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :disabled-unknown :blocked-centre]
+  [697 -55012603 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :disabled-unknown :blocked-edge]
+  [861 813535064 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :disabled-unknown :blocked]
+  [869 1984534904 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :disabled-unknown :default]
+  [537 -968180564 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :disabled-unknown :inside-grid]
+  [549 -856828976 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :disabled-unknown :limit]
+  [550 -100398882 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :disabled-unknown :none]
+  [537 -968180564 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :disabled-unknown :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :every-flag :blocked-centre]
+  [697 637784626 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :every-flag :blocked-edge]
+  [859 769301557 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :every-flag :blocked]
+  [873 1045830564 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :every-flag :default]
+  [537 1565376764 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :every-flag :inside-grid]
+  [549 -980121363 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :every-flag :limit]
+  [550 -129190045 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :every-flag :none]
+  [537 1565376764 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :every-flag :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :grow :blocked-centre]
+  [697 -485663936 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :grow :blocked-edge]
+  [861 -841319189 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :grow :blocked]
+  [872 1108798302 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :grow :default]
+  [537 2112851693 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :grow :inside-grid]
+  [541 1583616720 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :grow :limit]
+  [551 565682638 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :grow :none]
+  [537 2112851693 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :grow :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :mirror-x :blocked-centre]
+  [697 167825648 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-x :blocked-edge]
+  [861 -148803529 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-x :blocked]
+  [867 -364755687 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-x :default]
+  [537 2008554624 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-x :inside-grid]
+  [549 -1983812364 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-x :limit]
+  [550 -382492389 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-x :none]
+  [537 2008554624 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-x :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :mirror-y :blocked-centre]
+  [697 -55012603 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-y :blocked-edge]
+  [861 813535064 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-y :blocked]
+  [869 1984534904 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-y :default]
+  [537 -968180564 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-y :inside-grid]
+  [549 -856828976 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-y :limit]
+  [550 -100398882 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-y :none]
+  [537 -968180564 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :mirror-y :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :none :blocked-centre]
+  [697 1222762041 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :none :blocked-edge]
+  [861 1857322587 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :none :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :none :default]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :none :inside-grid]
+  [549 -285785280 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :none :limit]
+  [550 -1798151945 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :none :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :none :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :rotate :blocked-centre]
+  [697 -1304225638 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :rotate :blocked-edge]
+  [862 450804274 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :rotate :blocked]
+  [868 -1704995552 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :rotate :default]
+  [537 -1684961404 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :rotate :inside-grid]
+  [549 -1171081946 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :rotate :limit]
+  [555 470386175 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :rotate :none]
+  [537 -1684961404 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :rotate :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :shift :blocked-centre]
+  [693 1316412777 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :shift :blocked-edge]
+  [855 1926267207 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :shift :blocked]
+  [856 -249013203 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :shift :default]
+  [537 112723981 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :shift :inside-grid]
+  [545 857786740 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :shift :limit]
+  [543 -462217200 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :shift :none]
+  [537 112723981 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :shift :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :swap-axes :blocked-centre]
+  [697 -185718190 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :swap-axes :blocked-edge]
+  [861 -2012235792 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :swap-axes :blocked]
+  [871 380310733 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :swap-axes :default]
+  [537 -1606813596 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :swap-axes :inside-grid]
+  [549 -283264316 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :swap-axes :limit]
+  [550 1311977580 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :swap-axes :none]
+  [537 -1606813596 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :swap-axes :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :unknown :blocked-centre]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :calibrate :unknown :blocked-edge]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :calibrate :unknown :blocked]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :calibrate :unknown :default]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :calibrate :unknown :inside-grid]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :calibrate :unknown :limit]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :calibrate :unknown :none]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :calibrate :unknown :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :warps :blocked-centre]
+  [697 448969635 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps :blocked-edge]
+  [853 722031873 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps :blocked]
+  [874 -242061351 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps :default]
+  [537 -2138467541 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps :inside-grid]
+  [549 -1584180403 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps :limit]
+  [549 798802813 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps :none]
+  [537 -2138467541 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate :warps-at-rest :blocked-centre]
+  [697 1222762041 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps-at-rest :blocked-edge]
+  [861 1857322587 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps-at-rest :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps-at-rest :default]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps-at-rest :inside-grid]
+  [549 -285785280 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps-at-rest :limit]
+  [550 -1798151945 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps-at-rest :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate :warps-at-rest :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :calibrate-estop :axis-at-rest :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-at-rest :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-at-rest :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-at-rest :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-at-rest :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-at-rest :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-at-rest :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-at-rest :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-deferred :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-deferred :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-deferred :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-deferred :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-deferred :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-deferred :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-deferred :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :axis-deferred :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :curves-and-pin :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :curves-and-pin :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :curves-and-pin :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :curves-and-pin :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :curves-and-pin :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :curves-and-pin :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :curves-and-pin :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :curves-and-pin :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :decimate :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :decimate :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :decimate :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :decimate :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :decimate :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :decimate :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :decimate :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :decimate :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :default :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :default :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :default :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :default :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :default :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :default :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :default :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :default :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :dim-blue :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :dim-blue :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :dim-blue :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :dim-blue :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :dim-blue :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :dim-blue :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :dim-blue :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :dim-blue :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :disabled-unknown :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :disabled-unknown :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :disabled-unknown :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :disabled-unknown :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :disabled-unknown :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :disabled-unknown :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :disabled-unknown :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :disabled-unknown :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :every-flag :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :every-flag :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :every-flag :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :every-flag :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :every-flag :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :every-flag :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :every-flag :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :every-flag :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :grow :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :grow :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :grow :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :grow :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :grow :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :grow :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :grow :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :grow :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-x :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-x :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-x :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-x :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-x :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-x :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-x :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-x :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-y :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-y :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-y :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-y :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-y :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-y :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-y :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :mirror-y :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :none :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :none :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :none :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :none :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :none :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :none :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :none :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :none :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :rotate :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :rotate :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :rotate :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :rotate :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :rotate :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :rotate :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :rotate :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :rotate :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :shift :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :shift :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :shift :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :shift :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :shift :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :shift :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :shift :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :shift :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :swap-axes :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :swap-axes :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :swap-axes :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :swap-axes :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :swap-axes :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :swap-axes :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :swap-axes :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :swap-axes :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :unknown :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :unknown :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :unknown :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :unknown :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :unknown :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :unknown :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :unknown :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :unknown :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps-at-rest :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps-at-rest :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps-at-rest :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps-at-rest :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps-at-rest :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps-at-rest :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps-at-rest :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrate-estop :warps-at-rest :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :calibrating-another :axis-at-rest :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :axis-at-rest :blocked-edge]
+  [:nil []],
+  [:projector :calibrating-another :axis-at-rest :blocked] [:nil []],
+  [:projector :calibrating-another :axis-at-rest :default] [:nil []],
+  [:projector :calibrating-another :axis-at-rest :inside-grid]
+  [:nil []],
+  [:projector :calibrating-another :axis-at-rest :limit] [:nil []],
+  [:projector :calibrating-another :axis-at-rest :none] [:nil []],
+  [:projector :calibrating-another :axis-at-rest :unreadable]
+  [:nil []],
+  [:projector :calibrating-another :axis-deferred :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :axis-deferred :blocked-edge]
+  [:nil []],
+  [:projector :calibrating-another :axis-deferred :blocked] [:nil []],
+  [:projector :calibrating-another :axis-deferred :default] [:nil []],
+  [:projector :calibrating-another :axis-deferred :inside-grid]
+  [:nil []],
+  [:projector :calibrating-another :axis-deferred :limit] [:nil []],
+  [:projector :calibrating-another :axis-deferred :none] [:nil []],
+  [:projector :calibrating-another :axis-deferred :unreadable]
+  [:nil []],
+  [:projector :calibrating-another :curves-and-pin :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :curves-and-pin :blocked-edge]
+  [:nil []],
+  [:projector :calibrating-another :curves-and-pin :blocked] [:nil []],
+  [:projector :calibrating-another :curves-and-pin :default] [:nil []],
+  [:projector :calibrating-another :curves-and-pin :inside-grid]
+  [:nil []],
+  [:projector :calibrating-another :curves-and-pin :limit] [:nil []],
+  [:projector :calibrating-another :curves-and-pin :none] [:nil []],
+  [:projector :calibrating-another :curves-and-pin :unreadable]
+  [:nil []],
+  [:projector :calibrating-another :decimate :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :decimate :blocked-edge] [:nil []],
+  [:projector :calibrating-another :decimate :blocked] [:nil []],
+  [:projector :calibrating-another :decimate :default] [:nil []],
+  [:projector :calibrating-another :decimate :inside-grid] [:nil []],
+  [:projector :calibrating-another :decimate :limit] [:nil []],
+  [:projector :calibrating-another :decimate :none] [:nil []],
+  [:projector :calibrating-another :decimate :unreadable] [:nil []],
+  [:projector :calibrating-another :default :blocked-centre] [:nil []],
+  [:projector :calibrating-another :default :blocked-edge] [:nil []],
+  [:projector :calibrating-another :default :blocked] [:nil []],
+  [:projector :calibrating-another :default :default] [:nil []],
+  [:projector :calibrating-another :default :inside-grid] [:nil []],
+  [:projector :calibrating-another :default :limit] [:nil []],
+  [:projector :calibrating-another :default :none] [:nil []],
+  [:projector :calibrating-another :default :unreadable] [:nil []],
+  [:projector :calibrating-another :dim-blue :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :dim-blue :blocked-edge] [:nil []],
+  [:projector :calibrating-another :dim-blue :blocked] [:nil []],
+  [:projector :calibrating-another :dim-blue :default] [:nil []],
+  [:projector :calibrating-another :dim-blue :inside-grid] [:nil []],
+  [:projector :calibrating-another :dim-blue :limit] [:nil []],
+  [:projector :calibrating-another :dim-blue :none] [:nil []],
+  [:projector :calibrating-another :dim-blue :unreadable] [:nil []],
+  [:projector :calibrating-another :disabled-unknown :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :disabled-unknown :blocked-edge]
+  [:nil []],
+  [:projector :calibrating-another :disabled-unknown :blocked]
+  [:nil []],
+  [:projector :calibrating-another :disabled-unknown :default]
+  [:nil []],
+  [:projector :calibrating-another :disabled-unknown :inside-grid]
+  [:nil []],
+  [:projector :calibrating-another :disabled-unknown :limit] [:nil []],
+  [:projector :calibrating-another :disabled-unknown :none] [:nil []],
+  [:projector :calibrating-another :disabled-unknown :unreadable]
+  [:nil []],
+  [:projector :calibrating-another :every-flag :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :every-flag :blocked-edge]
+  [:nil []],
+  [:projector :calibrating-another :every-flag :blocked] [:nil []],
+  [:projector :calibrating-another :every-flag :default] [:nil []],
+  [:projector :calibrating-another :every-flag :inside-grid] [:nil []],
+  [:projector :calibrating-another :every-flag :limit] [:nil []],
+  [:projector :calibrating-another :every-flag :none] [:nil []],
+  [:projector :calibrating-another :every-flag :unreadable] [:nil []],
+  [:projector :calibrating-another :grow :blocked-centre] [:nil []],
+  [:projector :calibrating-another :grow :blocked-edge] [:nil []],
+  [:projector :calibrating-another :grow :blocked] [:nil []],
+  [:projector :calibrating-another :grow :default] [:nil []],
+  [:projector :calibrating-another :grow :inside-grid] [:nil []],
+  [:projector :calibrating-another :grow :limit] [:nil []],
+  [:projector :calibrating-another :grow :none] [:nil []],
+  [:projector :calibrating-another :grow :unreadable] [:nil []],
+  [:projector :calibrating-another :mirror-x :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :mirror-x :blocked-edge] [:nil []],
+  [:projector :calibrating-another :mirror-x :blocked] [:nil []],
+  [:projector :calibrating-another :mirror-x :default] [:nil []],
+  [:projector :calibrating-another :mirror-x :inside-grid] [:nil []],
+  [:projector :calibrating-another :mirror-x :limit] [:nil []],
+  [:projector :calibrating-another :mirror-x :none] [:nil []],
+  [:projector :calibrating-another :mirror-x :unreadable] [:nil []],
+  [:projector :calibrating-another :mirror-y :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :mirror-y :blocked-edge] [:nil []],
+  [:projector :calibrating-another :mirror-y :blocked] [:nil []],
+  [:projector :calibrating-another :mirror-y :default] [:nil []],
+  [:projector :calibrating-another :mirror-y :inside-grid] [:nil []],
+  [:projector :calibrating-another :mirror-y :limit] [:nil []],
+  [:projector :calibrating-another :mirror-y :none] [:nil []],
+  [:projector :calibrating-another :mirror-y :unreadable] [:nil []],
+  [:projector :calibrating-another :none :blocked-centre] [:nil []],
+  [:projector :calibrating-another :none :blocked-edge] [:nil []],
+  [:projector :calibrating-another :none :blocked] [:nil []],
+  [:projector :calibrating-another :none :default] [:nil []],
+  [:projector :calibrating-another :none :inside-grid] [:nil []],
+  [:projector :calibrating-another :none :limit] [:nil []],
+  [:projector :calibrating-another :none :none] [:nil []],
+  [:projector :calibrating-another :none :unreadable] [:nil []],
+  [:projector :calibrating-another :rotate :blocked-centre] [:nil []],
+  [:projector :calibrating-another :rotate :blocked-edge] [:nil []],
+  [:projector :calibrating-another :rotate :blocked] [:nil []],
+  [:projector :calibrating-another :rotate :default] [:nil []],
+  [:projector :calibrating-another :rotate :inside-grid] [:nil []],
+  [:projector :calibrating-another :rotate :limit] [:nil []],
+  [:projector :calibrating-another :rotate :none] [:nil []],
+  [:projector :calibrating-another :rotate :unreadable] [:nil []],
+  [:projector :calibrating-another :shift :blocked-centre] [:nil []],
+  [:projector :calibrating-another :shift :blocked-edge] [:nil []],
+  [:projector :calibrating-another :shift :blocked] [:nil []],
+  [:projector :calibrating-another :shift :default] [:nil []],
+  [:projector :calibrating-another :shift :inside-grid] [:nil []],
+  [:projector :calibrating-another :shift :limit] [:nil []],
+  [:projector :calibrating-another :shift :none] [:nil []],
+  [:projector :calibrating-another :shift :unreadable] [:nil []],
+  [:projector :calibrating-another :swap-axes :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :swap-axes :blocked-edge] [:nil []],
+  [:projector :calibrating-another :swap-axes :blocked] [:nil []],
+  [:projector :calibrating-another :swap-axes :default] [:nil []],
+  [:projector :calibrating-another :swap-axes :inside-grid] [:nil []],
+  [:projector :calibrating-another :swap-axes :limit] [:nil []],
+  [:projector :calibrating-another :swap-axes :none] [:nil []],
+  [:projector :calibrating-another :swap-axes :unreadable] [:nil []],
+  [:projector :calibrating-another :unknown :blocked-centre] [:nil []],
+  [:projector :calibrating-another :unknown :blocked-edge] [:nil []],
+  [:projector :calibrating-another :unknown :blocked] [:nil []],
+  [:projector :calibrating-another :unknown :default] [:nil []],
+  [:projector :calibrating-another :unknown :inside-grid] [:nil []],
+  [:projector :calibrating-another :unknown :limit] [:nil []],
+  [:projector :calibrating-another :unknown :none] [:nil []],
+  [:projector :calibrating-another :unknown :unreadable] [:nil []],
+  [:projector :calibrating-another :warps :blocked-centre] [:nil []],
+  [:projector :calibrating-another :warps :blocked-edge] [:nil []],
+  [:projector :calibrating-another :warps :blocked] [:nil []],
+  [:projector :calibrating-another :warps :default] [:nil []],
+  [:projector :calibrating-another :warps :inside-grid] [:nil []],
+  [:projector :calibrating-another :warps :limit] [:nil []],
+  [:projector :calibrating-another :warps :none] [:nil []],
+  [:projector :calibrating-another :warps :unreadable] [:nil []],
+  [:projector :calibrating-another :warps-at-rest :blocked-centre]
+  [:nil []],
+  [:projector :calibrating-another :warps-at-rest :blocked-edge]
+  [:nil []],
+  [:projector :calibrating-another :warps-at-rest :blocked] [:nil []],
+  [:projector :calibrating-another :warps-at-rest :default] [:nil []],
+  [:projector :calibrating-another :warps-at-rest :inside-grid]
+  [:nil []],
+  [:projector :calibrating-another :warps-at-rest :limit] [:nil []],
+  [:projector :calibrating-another :warps-at-rest :none] [:nil []],
+  [:projector :calibrating-another :warps-at-rest :unreadable]
+  [:nil []],
+  [:projector :identify-off :axis-at-rest :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-at-rest :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-at-rest :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-at-rest :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-at-rest :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-at-rest :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-at-rest :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-at-rest :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-deferred :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-deferred :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-deferred :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-deferred :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-deferred :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-deferred :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-deferred :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :axis-deferred :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :curves-and-pin :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :curves-and-pin :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :curves-and-pin :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :curves-and-pin :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :curves-and-pin :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :curves-and-pin :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :curves-and-pin :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :curves-and-pin :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :decimate :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :decimate :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :decimate :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :decimate :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :decimate :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :decimate :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :decimate :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :decimate :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :default :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :default :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :default :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :default :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :default :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :default :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :default :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :default :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :dim-blue :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :dim-blue :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :dim-blue :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :dim-blue :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :dim-blue :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :dim-blue :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :dim-blue :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :dim-blue :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :disabled-unknown :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :disabled-unknown :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :disabled-unknown :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :disabled-unknown :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :disabled-unknown :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :disabled-unknown :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :disabled-unknown :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :disabled-unknown :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :every-flag :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :every-flag :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :every-flag :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :every-flag :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :every-flag :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :every-flag :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :every-flag :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :every-flag :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :grow :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :grow :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :grow :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :grow :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :grow :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :grow :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :grow :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :grow :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-x :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-x :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-x :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-x :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-x :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-x :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-x :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-x :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-y :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-y :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-y :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-y :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-y :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-y :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-y :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :mirror-y :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :none :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :none :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :none :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :none :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :none :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :none :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :none :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :none :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :rotate :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :rotate :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :rotate :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :rotate :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :rotate :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :rotate :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :rotate :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :rotate :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :shift :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :shift :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :shift :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :shift :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :shift :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :shift :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :shift :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :shift :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :swap-axes :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :swap-axes :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :swap-axes :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :swap-axes :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :swap-axes :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :swap-axes :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :swap-axes :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :swap-axes :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :unknown :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :unknown :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :unknown :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :unknown :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :unknown :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :unknown :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :unknown :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :unknown :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps-at-rest :blocked-centre]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps-at-rest :blocked-edge]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps-at-rest :blocked]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps-at-rest :default]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps-at-rest :inside-grid]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps-at-rest :limit]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps-at-rest :none]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-off :warps-at-rest :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-at-rest :blocked-centre]
+  [697 1222762041 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-at-rest :blocked-edge]
+  [861 1857322587 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-at-rest :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-at-rest :default]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-at-rest :inside-grid]
+  [549 -285785280 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-at-rest :limit]
+  [550 -1798151945 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-at-rest :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-at-rest :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :axis-deferred :blocked-centre]
+  [697 167825648 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-deferred :blocked-edge]
+  [861 -148803529 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-deferred :blocked]
+  [867 -364755687 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-deferred :default]
+  [537 2008554624 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-deferred :inside-grid]
+  [549 -1983812364 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-deferred :limit]
+  [550 -382492389 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-deferred :none]
+  [537 2008554624 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :axis-deferred :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :curves-and-pin :blocked-centre]
+  [705 -2035979944 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :curves-and-pin :blocked-edge]
+  [845 -1251441084 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :curves-and-pin :blocked]
+  [871 -512501562 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :curves-and-pin :default]
+  [537 -1535775029 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :curves-and-pin :inside-grid]
+  [549 -1039280771 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :curves-and-pin :limit]
+  [550 2001074230 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :curves-and-pin :none]
+  [537 -1535775029 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :curves-and-pin :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :decimate :blocked-centre]
+  [340 1309463811 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :decimate :blocked-edge]
+  [504 1877261243 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :decimate :blocked]
+  [516 1848287751 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :decimate :default]
+  [180 -1344375643 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :decimate :inside-grid]
+  [192 -1614443657 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :decimate :limit]
+  [193 -1148506799 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :decimate :none]
+  [180 -1344375643 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :decimate :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :default :blocked-centre]
+  [697 1222762041 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :default :blocked-edge]
+  [861 1857322587 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :default :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :default :default]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :default :inside-grid]
+  [549 -285785280 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :default :limit]
+  [550 -1798151945 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :default :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :default :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :dim-blue :blocked-centre]
+  [697 782747740 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :dim-blue :blocked-edge]
+  [861 -1788143879 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :dim-blue :blocked]
+  [873 -591185705 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :dim-blue :default]
+  [537 -2040506318 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :dim-blue :inside-grid]
+  [549 -985956913 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :dim-blue :limit]
+  [550 1368308914 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :dim-blue :none]
+  [537 -2040506318 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :dim-blue :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :disabled-unknown :blocked-centre]
+  [697 -55012603 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :disabled-unknown :blocked-edge]
+  [861 813535064 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :disabled-unknown :blocked]
+  [869 1984534904 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :disabled-unknown :default]
+  [537 -968180564 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :disabled-unknown :inside-grid]
+  [549 -856828976 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :disabled-unknown :limit]
+  [550 -100398882 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :disabled-unknown :none]
+  [537 -968180564 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :disabled-unknown :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :every-flag :blocked-centre]
+  [697 637784626 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :every-flag :blocked-edge]
+  [859 769301557 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :every-flag :blocked]
+  [873 1045830564 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :every-flag :default]
+  [537 1565376764 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :every-flag :inside-grid]
+  [549 -980121363 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :every-flag :limit]
+  [550 -129190045 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :every-flag :none]
+  [537 1565376764 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :every-flag :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :grow :blocked-centre]
+  [697 -485663936 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :grow :blocked-edge]
+  [861 -841319189 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :grow :blocked]
+  [872 1108798302 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :grow :default]
+  [537 2112851693 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :grow :inside-grid]
+  [541 1583616720 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :grow :limit]
+  [551 565682638 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :grow :none]
+  [537 2112851693 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :grow :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :mirror-x :blocked-centre]
+  [697 167825648 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-x :blocked-edge]
+  [861 -148803529 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-x :blocked]
+  [867 -364755687 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-x :default]
+  [537 2008554624 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-x :inside-grid]
+  [549 -1983812364 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-x :limit]
+  [550 -382492389 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-x :none]
+  [537 2008554624 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-x :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :mirror-y :blocked-centre]
+  [697 -55012603 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-y :blocked-edge]
+  [861 813535064 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-y :blocked]
+  [869 1984534904 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-y :default]
+  [537 -968180564 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-y :inside-grid]
+  [549 -856828976 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-y :limit]
+  [550 -100398882 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-y :none]
+  [537 -968180564 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :mirror-y :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :none :blocked-centre]
+  [697 1222762041 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :none :blocked-edge]
+  [861 1857322587 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :none :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :none :default]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :none :inside-grid]
+  [549 -285785280 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :none :limit]
+  [550 -1798151945 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :none :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :none :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :rotate :blocked-centre]
+  [697 -1304225638 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :rotate :blocked-edge]
+  [862 450804274 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :rotate :blocked]
+  [868 -1704995552 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :rotate :default]
+  [537 -1684961404 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :rotate :inside-grid]
+  [549 -1171081946 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :rotate :limit]
+  [555 470386175 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :rotate :none]
+  [537 -1684961404 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :rotate :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :shift :blocked-centre]
+  [693 1316412777 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :shift :blocked-edge]
+  [855 1926267207 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :shift :blocked]
+  [856 -249013203 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :shift :default]
+  [537 112723981 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :shift :inside-grid]
+  [545 857786740 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :shift :limit]
+  [543 -462217200 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :shift :none]
+  [537 112723981 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :shift :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :swap-axes :blocked-centre]
+  [697 -185718190 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :swap-axes :blocked-edge]
+  [861 -2012235792 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :swap-axes :blocked]
+  [871 380310733 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :swap-axes :default]
+  [537 -1606813596 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :swap-axes :inside-grid]
+  [549 -283264316 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :swap-axes :limit]
+  [550 1311977580 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :swap-axes :none]
+  [537 -1606813596 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :swap-axes :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :unknown :blocked-centre]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :identify-on :unknown :blocked-edge]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :identify-on :unknown :blocked]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :identify-on :unknown :default]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :identify-on :unknown :inside-grid]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :identify-on :unknown :limit]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :identify-on :unknown :none]
+  [0
+   -2017569654
+   {:tick 4, :at-ns 17}
+   [[:effect #uuid "00000000-0000-000d-0000-00000000002f"]]],
+  [:projector :identify-on :unknown :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :warps :blocked-centre]
+  [697 448969635 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps :blocked-edge]
+  [853 722031873 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps :blocked]
+  [874 -242061351 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps :default]
+  [537 -2138467541 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps :inside-grid]
+  [549 -1584180403 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps :limit]
+  [549 798802813 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps :none]
+  [537 -2138467541 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-on :warps-at-rest :blocked-centre]
+  [697 1222762041 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps-at-rest :blocked-edge]
+  [861 1857322587 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps-at-rest :blocked]
+  [873 -111593130 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps-at-rest :default]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps-at-rest :inside-grid]
+  [549 -285785280 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps-at-rest :limit]
+  [550 -1798151945 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps-at-rest :none]
+  [537 -692962365 {:tick 4, :at-ns 17} []],
+  [:projector :identify-on :warps-at-rest :unreadable]
+  [0 -2017569654 {:tick 4, :at-ns 17} [[:safety :p]]],
+  [:projector :identify-over :axis-at-rest :blocked-centre] [:nil []],
+  [:projector :identify-over :axis-at-rest :blocked-edge] [:nil []],
+  [:projector :identify-over :axis-at-rest :blocked] [:nil []],
+  [:projector :identify-over :axis-at-rest :default] [:nil []],
+  [:projector :identify-over :axis-at-rest :inside-grid] [:nil []],
+  [:projector :identify-over :axis-at-rest :limit] [:nil []],
+  [:projector :identify-over :axis-at-rest :none] [:nil []],
+  [:projector :identify-over :axis-at-rest :unreadable] [:nil []],
+  [:projector :identify-over :axis-deferred :blocked-centre] [:nil []],
+  [:projector :identify-over :axis-deferred :blocked-edge] [:nil []],
+  [:projector :identify-over :axis-deferred :blocked] [:nil []],
+  [:projector :identify-over :axis-deferred :default] [:nil []],
+  [:projector :identify-over :axis-deferred :inside-grid] [:nil []],
+  [:projector :identify-over :axis-deferred :limit] [:nil []],
+  [:projector :identify-over :axis-deferred :none] [:nil []],
+  [:projector :identify-over :axis-deferred :unreadable] [:nil []],
+  [:projector :identify-over :curves-and-pin :blocked-centre]
+  [:nil []],
+  [:projector :identify-over :curves-and-pin :blocked-edge] [:nil []],
+  [:projector :identify-over :curves-and-pin :blocked] [:nil []],
+  [:projector :identify-over :curves-and-pin :default] [:nil []],
+  [:projector :identify-over :curves-and-pin :inside-grid] [:nil []],
+  [:projector :identify-over :curves-and-pin :limit] [:nil []],
+  [:projector :identify-over :curves-and-pin :none] [:nil []],
+  [:projector :identify-over :curves-and-pin :unreadable] [:nil []],
+  [:projector :identify-over :decimate :blocked-centre] [:nil []],
+  [:projector :identify-over :decimate :blocked-edge] [:nil []],
+  [:projector :identify-over :decimate :blocked] [:nil []],
+  [:projector :identify-over :decimate :default] [:nil []],
+  [:projector :identify-over :decimate :inside-grid] [:nil []],
+  [:projector :identify-over :decimate :limit] [:nil []],
+  [:projector :identify-over :decimate :none] [:nil []],
+  [:projector :identify-over :decimate :unreadable] [:nil []],
+  [:projector :identify-over :default :blocked-centre] [:nil []],
+  [:projector :identify-over :default :blocked-edge] [:nil []],
+  [:projector :identify-over :default :blocked] [:nil []],
+  [:projector :identify-over :default :default] [:nil []],
+  [:projector :identify-over :default :inside-grid] [:nil []],
+  [:projector :identify-over :default :limit] [:nil []],
+  [:projector :identify-over :default :none] [:nil []],
+  [:projector :identify-over :default :unreadable] [:nil []],
+  [:projector :identify-over :dim-blue :blocked-centre] [:nil []],
+  [:projector :identify-over :dim-blue :blocked-edge] [:nil []],
+  [:projector :identify-over :dim-blue :blocked] [:nil []],
+  [:projector :identify-over :dim-blue :default] [:nil []],
+  [:projector :identify-over :dim-blue :inside-grid] [:nil []],
+  [:projector :identify-over :dim-blue :limit] [:nil []],
+  [:projector :identify-over :dim-blue :none] [:nil []],
+  [:projector :identify-over :dim-blue :unreadable] [:nil []],
+  [:projector :identify-over :disabled-unknown :blocked-centre]
+  [:nil []],
+  [:projector :identify-over :disabled-unknown :blocked-edge]
+  [:nil []],
+  [:projector :identify-over :disabled-unknown :blocked] [:nil []],
+  [:projector :identify-over :disabled-unknown :default] [:nil []],
+  [:projector :identify-over :disabled-unknown :inside-grid] [:nil []],
+  [:projector :identify-over :disabled-unknown :limit] [:nil []],
+  [:projector :identify-over :disabled-unknown :none] [:nil []],
+  [:projector :identify-over :disabled-unknown :unreadable] [:nil []],
+  [:projector :identify-over :every-flag :blocked-centre] [:nil []],
+  [:projector :identify-over :every-flag :blocked-edge] [:nil []],
+  [:projector :identify-over :every-flag :blocked] [:nil []],
+  [:projector :identify-over :every-flag :default] [:nil []],
+  [:projector :identify-over :every-flag :inside-grid] [:nil []],
+  [:projector :identify-over :every-flag :limit] [:nil []],
+  [:projector :identify-over :every-flag :none] [:nil []],
+  [:projector :identify-over :every-flag :unreadable] [:nil []],
+  [:projector :identify-over :grow :blocked-centre] [:nil []],
+  [:projector :identify-over :grow :blocked-edge] [:nil []],
+  [:projector :identify-over :grow :blocked] [:nil []],
+  [:projector :identify-over :grow :default] [:nil []],
+  [:projector :identify-over :grow :inside-grid] [:nil []],
+  [:projector :identify-over :grow :limit] [:nil []],
+  [:projector :identify-over :grow :none] [:nil []],
+  [:projector :identify-over :grow :unreadable] [:nil []],
+  [:projector :identify-over :mirror-x :blocked-centre] [:nil []],
+  [:projector :identify-over :mirror-x :blocked-edge] [:nil []],
+  [:projector :identify-over :mirror-x :blocked] [:nil []],
+  [:projector :identify-over :mirror-x :default] [:nil []],
+  [:projector :identify-over :mirror-x :inside-grid] [:nil []],
+  [:projector :identify-over :mirror-x :limit] [:nil []],
+  [:projector :identify-over :mirror-x :none] [:nil []],
+  [:projector :identify-over :mirror-x :unreadable] [:nil []],
+  [:projector :identify-over :mirror-y :blocked-centre] [:nil []],
+  [:projector :identify-over :mirror-y :blocked-edge] [:nil []],
+  [:projector :identify-over :mirror-y :blocked] [:nil []],
+  [:projector :identify-over :mirror-y :default] [:nil []],
+  [:projector :identify-over :mirror-y :inside-grid] [:nil []],
+  [:projector :identify-over :mirror-y :limit] [:nil []],
+  [:projector :identify-over :mirror-y :none] [:nil []],
+  [:projector :identify-over :mirror-y :unreadable] [:nil []],
+  [:projector :identify-over :none :blocked-centre] [:nil []],
+  [:projector :identify-over :none :blocked-edge] [:nil []],
+  [:projector :identify-over :none :blocked] [:nil []],
+  [:projector :identify-over :none :default] [:nil []],
+  [:projector :identify-over :none :inside-grid] [:nil []],
+  [:projector :identify-over :none :limit] [:nil []],
+  [:projector :identify-over :none :none] [:nil []],
+  [:projector :identify-over :none :unreadable] [:nil []],
+  [:projector :identify-over :rotate :blocked-centre] [:nil []],
+  [:projector :identify-over :rotate :blocked-edge] [:nil []],
+  [:projector :identify-over :rotate :blocked] [:nil []],
+  [:projector :identify-over :rotate :default] [:nil []],
+  [:projector :identify-over :rotate :inside-grid] [:nil []],
+  [:projector :identify-over :rotate :limit] [:nil []],
+  [:projector :identify-over :rotate :none] [:nil []],
+  [:projector :identify-over :rotate :unreadable] [:nil []],
+  [:projector :identify-over :shift :blocked-centre] [:nil []],
+  [:projector :identify-over :shift :blocked-edge] [:nil []],
+  [:projector :identify-over :shift :blocked] [:nil []],
+  [:projector :identify-over :shift :default] [:nil []],
+  [:projector :identify-over :shift :inside-grid] [:nil []],
+  [:projector :identify-over :shift :limit] [:nil []],
+  [:projector :identify-over :shift :none] [:nil []],
+  [:projector :identify-over :shift :unreadable] [:nil []],
+  [:projector :identify-over :swap-axes :blocked-centre] [:nil []],
+  [:projector :identify-over :swap-axes :blocked-edge] [:nil []],
+  [:projector :identify-over :swap-axes :blocked] [:nil []],
+  [:projector :identify-over :swap-axes :default] [:nil []],
+  [:projector :identify-over :swap-axes :inside-grid] [:nil []],
+  [:projector :identify-over :swap-axes :limit] [:nil []],
+  [:projector :identify-over :swap-axes :none] [:nil []],
+  [:projector :identify-over :swap-axes :unreadable] [:nil []],
+  [:projector :identify-over :unknown :blocked-centre] [:nil []],
+  [:projector :identify-over :unknown :blocked-edge] [:nil []],
+  [:projector :identify-over :unknown :blocked] [:nil []],
+  [:projector :identify-over :unknown :default] [:nil []],
+  [:projector :identify-over :unknown :inside-grid] [:nil []],
+  [:projector :identify-over :unknown :limit] [:nil []],
+  [:projector :identify-over :unknown :none] [:nil []],
+  [:projector :identify-over :unknown :unreadable] [:nil []],
+  [:projector :identify-over :warps :blocked-centre] [:nil []],
+  [:projector :identify-over :warps :blocked-edge] [:nil []],
+  [:projector :identify-over :warps :blocked] [:nil []],
+  [:projector :identify-over :warps :default] [:nil []],
+  [:projector :identify-over :warps :inside-grid] [:nil []],
+  [:projector :identify-over :warps :limit] [:nil []],
+  [:projector :identify-over :warps :none] [:nil []],
+  [:projector :identify-over :warps :unreadable] [:nil []],
+  [:projector :identify-over :warps-at-rest :blocked-centre] [:nil []],
+  [:projector :identify-over :warps-at-rest :blocked-edge] [:nil []],
+  [:projector :identify-over :warps-at-rest :blocked] [:nil []],
+  [:projector :identify-over :warps-at-rest :default] [:nil []],
+  [:projector :identify-over :warps-at-rest :inside-grid] [:nil []],
+  [:projector :identify-over :warps-at-rest :limit] [:nil []],
+  [:projector :identify-over :warps-at-rest :none] [:nil []],
+  [:projector :identify-over :warps-at-rest :unreadable] [:nil []],
+  [:request :default]
+  [2613
+   2124041332
+   {:tick 4, :at-ns 17, :present-at-ns 99, :point-budget 2000}
+   []],
+  [:request :none]
+  [2613
+   2124041332
+   {:tick 4, :at-ns 17, :present-at-ns 99, :point-budget 2000}
+   []],
+  [:safety :blocked 0.049999999999999996] [435 -1927566548 nil],
+  [:safety :blocked 0.05000000000000001] [435 -830728397 nil],
+  [:safety :blocked 0.05] [435 -1927566548 nil],
+  [:safety :blocked 0.0] [435 -1927566548 nil],
+  [:safety :blocked 0.2] [435 -378831546 nil],
+  [:safety :blocked 0.3] [435 -595502033 nil],
+  [:safety :blocked 0.49999999999999994] [435 -2039678226 nil],
+  [:safety :blocked 0.5000000000000001] [435 -977646873 nil],
+  [:safety :blocked 0.5] [435 -977646873 nil],
+  [:safety :blocked 1.0] [435 -977646873 nil],
+  [:safety :blocked-centre 0.049999999999999996] [290 -1560841311 nil],
+  [:safety :blocked-centre 0.05000000000000001] [290 -555544359 nil],
+  [:safety :blocked-centre 0.05] [290 -1560841311 nil],
+  [:safety :blocked-centre 0.0] [290 -1560841311 nil],
+  [:safety :blocked-centre 0.2] [290 -361515173 nil],
+  [:safety :blocked-centre 0.3] [290 -285682548 nil],
+  [:safety :blocked-centre 0.49999999999999994] [290 414698209 nil],
+  [:safety :blocked-centre 0.5000000000000001] [290 -794010128 nil],
+  [:safety :blocked-centre 0.5] [290 -794010128 nil],
+  [:safety :blocked-centre 1.0] [290 -794010128 nil],
+  [:safety :blocked-edge 0.049999999999999996] [435 -65072604 nil],
+  [:safety :blocked-edge 0.05000000000000001] [435 1030172754 nil],
+  [:safety :blocked-edge 0.05] [435 -65072604 nil],
+  [:safety :blocked-edge 0.0] [435 -65072604 nil],
+  [:safety :blocked-edge 0.2] [435 -1346452574 nil],
+  [:safety :blocked-edge 0.3] [435 -306632564 nil],
+  [:safety :blocked-edge 0.49999999999999994] [435 1744448080 nil],
+  [:safety :blocked-edge 0.5000000000000001] [435 1904448581 nil],
+  [:safety :blocked-edge 0.5] [435 1904448581 nil],
+  [:safety :blocked-edge 1.0] [435 1904448581 nil],
+  [:safety :default 0.049999999999999996] [145 -1576948983 nil],
+  [:safety :default 0.05000000000000001] [145 414754322 nil],
+  [:safety :default 0.05] [145 -1576948983 nil],
+  [:safety :default 0.0] [145 -1576948983 nil],
+  [:safety :default 0.2] [145 2081477380 nil],
+  [:safety :default 0.3] [145 13063703 nil],
+  [:safety :default 0.49999999999999994] [145 -629323130 nil],
+  [:safety :default 0.5000000000000001] [145 2133268632 nil],
+  [:safety :default 0.5] [145 2133268632 nil],
+  [:safety :default 1.0] [145 2133268632 nil],
+  [:safety :inside-grid 0.049999999999999996] [145 1421649637 nil],
+  [:safety :inside-grid 0.05000000000000001] [145 1417549951 nil],
+  [:safety :inside-grid 0.05] [145 1421649637 nil],
+  [:safety :inside-grid 0.0] [145 1421649637 nil],
+  [:safety :inside-grid 0.2] [145 -827936430 nil],
+  [:safety :inside-grid 0.3] [145 1160066349 nil],
+  [:safety :inside-grid 0.49999999999999994] [145 -1802377968 nil],
+  [:safety :inside-grid 0.5000000000000001] [145 -876982994 nil],
+  [:safety :inside-grid 0.5] [145 -876982994 nil],
+  [:safety :inside-grid 1.0] [145 -876982994 nil],
+  [:safety :limit 0.049999999999999996] [145 -2145991207 nil],
+  [:safety :limit 0.05000000000000001] [145 1705966509 nil],
+  [:safety :limit 0.05] [145 -2145991207 nil],
+  [:safety :limit 0.0] [145 -2145991207 nil],
+  [:safety :limit 0.2] [145 181423840 nil],
+  [:safety :limit 0.3] [145 -1422644637 nil],
+  [:safety :limit 0.49999999999999994] [145 457615065 nil],
+  [:safety :limit 0.5000000000000001] [145 -811226038 nil],
+  [:safety :limit 0.5] [145 -811226038 nil],
+  [:safety :limit 1.0] [145 -811226038 nil],
+  [:safety :none 0.049999999999999996] [145 -1576948983 nil],
+  [:safety :none 0.05000000000000001] [145 414754322 nil],
+  [:safety :none 0.05] [145 -1576948983 nil],
+  [:safety :none 0.0] [145 -1576948983 nil],
+  [:safety :none 0.2] [145 2081477380 nil],
+  [:safety :none 0.3] [145 13063703 nil],
+  [:safety :none 0.49999999999999994] [145 -629323130 nil],
+  [:safety :none 0.5000000000000001] [145 2133268632 nil],
+  [:safety :none 0.5] [145 2133268632 nil],
+  [:safety :none 1.0] [145 2133268632 nil]}}

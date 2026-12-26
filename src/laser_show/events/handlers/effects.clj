@@ -1,9 +1,8 @@
 (ns laser-show.events.handlers.effects
-  "Effects grid cell events (:effects/*): toggle, clear, copy, paste and
-   move a cell, make an empty one a tap reaction, and effect files
-   (state.cell-file): a cell saved to one, one loaded into a cell, off. A
-   cell is placed by state.grid; effect-level edits are :chain/* events with
-   {:domain :effect-chains} and the cell's id."
+  "Effects grid cell events (:effects/*): toggle (a click never switches a Master off,
+   its editor's Active box does), clear, copy, paste, move, a tap reaction in an empty
+   cell, and effect files (state.cell-file), loaded off. state.grid places a cell;
+   effect-level edits are :chain/* events with {:domain :effect-chains} and its id."
  (:require [laser-show.animation.chains :as chains]
            [laser-show.animation.effects :as effects]
            [laser-show.common.notice :as notice]
@@ -13,6 +12,7 @@
            [laser-show.state.domains :as domains]
            [laser-show.state.extractors :as ex]
            [laser-show.state.grid :as grid]
+           [laser-show.vibes.faders :as faders]
            [laser-show.vibes.reactions :as reactions]))
 
 (defn- toggled
@@ -21,10 +21,21 @@
     (assoc-in state (grid/path k :active?) (if (some? explicit) explicit (not (:active? cell false))))
     state))
 
+(defn- clicked
+  [state k]
+  (let [cell (grid/chain state k)]
+    (if (and (:active? cell) (faders/holds-master? cell))
+      state
+      (toggled state k nil))))
+
 (defn- handle-effects-toggle-cell
   [{:keys [col row state] :as event}]
-  (let [k (grid/key-at state :effects [col row])]
-    {:state (-> (cond-> state k (toggled k (get event :fx/event)))
+  (let [k (grid/key-at state :effects [col row])
+        explicit (get event :fx/event)]
+    {:state (-> (cond
+                  (nil? k) state
+                  (some? explicit) (toggled state k explicit)
+                  :else (clicked state k))
                 (assoc-in [:effects :selected-cell] [col row]))}))
 
 (defn- handle-effects-toggle-key

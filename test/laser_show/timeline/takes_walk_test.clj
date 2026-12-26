@@ -6,6 +6,7 @@
    TAKES_FUZZ_SEED=<n> for one seed, TAKES_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.test :refer [deftest is]]
             [clojure.walk :as cwalk]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.presets :as presets]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.test-support.grid :as tg]
@@ -35,7 +36,7 @@
         dur (+ 0.1 (* 0.01 (.nextInt rnd 400)))
         base {:id (fresh-id rnd) :timeline/start start :timeline/duration dur}
         rec {:session :rec-1 :pass pass}]
-    (case (.nextInt rnd 6)
+    (case (.nextInt rnd 5)
       0 (assoc base :type :preset :preset-id :circle :enabled? true :effects [] :target (pick rnd targets-pool)
                :recorded (assoc rec :role :hit :voice :hit))
       1 (assoc base :type :group :enabled? true :target (pick rnd targets-pool) :recorded (assoc rec :role :accent :voice :accent)
@@ -46,8 +47,7 @@
       3 (assoc base :type :fx :effects [{:id (fresh-id rnd) :effect-id :scale :enabled? true :params {:x-scale 0.9 :y-scale 0.9}}]
                :fx/cell (tg/fk 4 1) :fx/beat-offset 0.0 :recorded (assoc rec :vibe :v :by (pick rnd [:set :flash]))
                :timeline/start (if (.nextBoolean rnd) (double s) start))
-      4 (assoc base :type :automation :slot (pick rnd [:slider-1 :slider-2]) :points [[0.0 1.0] [2.0 0.5]] :recorded rec)
-      5 (assoc base :type :blackout :recorded rec))))
+      4 (assoc base :type :blackout :recorded rec))))
 
 (defn- envelope [^Random rnd]
   {:x-scale [[0.0 (* 0.01 (.nextInt rnd 100))] [4.0 (* 0.01 (.nextInt rnd 100))]]})
@@ -83,7 +83,7 @@
       (0 1 2 3) {:op :add-take :track-id t
                  :take {:id (if (and k (.nextBoolean rnd)) k (fresh-id rnd)) :span span
                         :mode (pick rnd [:replace :overdub]) :recorded {:session :rec-1 :pass pass}
-                        :quiet (pick rnd [nil nil {:tracks #{t}} {:tracks #{t} :fx? true :bed? true :blackout? true :slots #{:slider-1}}])
+                        :quiet (pick rnd [nil nil {:tracks #{t}} {:tracks #{t} :fx? true :bed? true :blackout? true}])
                         :items (vec (repeatedly (.nextInt rnd 4) #(gen-item rnd (first span) (second span) pass)))}}
       (4 5) {:op :comp :track-id t :take-id k :start (first span) :end (second span)}
       6 {:op :comp :track-id t :take-id k}
@@ -315,7 +315,7 @@
            :when (and src (not= (:target src) (:target n)))]
        (str "a copy's target isn't its source's: " (:id n))))))
 
-(def ^:private point [[0.1 0.2 1.0 1.0 1.0]])
+(def ^:private point (frame/from-vectors [[0.1 0.2 1.0 1.0 1.0]]))
 
 (defn- render [cue b]
   (frame-service/generate-frames-by-zone

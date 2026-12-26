@@ -8,13 +8,15 @@
    [laser-show.animation.effects.points]
    [laser-show.animation.effects.shape]
    [laser-show.animation.effects.zone]
+   [laser-show.events.core :as events]
    [laser-show.output.driver]
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]
    [laser-show.subs.projectors :as projector-subs]
    [laser-show.test-support.grid :as tg]
    [laser-show.test-support.starter :as starter]
-   [laser-show.test-support.subs :refer [base-state context runs-per-edit]]))
+   [laser-show.test-support.subs :refer [base-state context runs-per-edit]]
+   [laser-show.views.components.rig-strip :as rig-strip]))
 
 (deftest connection-status-says-why-nothing-streams-test
   (let [said-at (fn [running? status]
@@ -75,7 +77,7 @@
              ["B failed before it was registered" (sample 1 2 false {:a starting :b failed})
               [:error "0 of 2 streaming · 1 starting · 1 error"] ["Laser R: open failed"]]
              ["both failed, with no engine" (sample 0 2 false {:b failed :a (assoc failed :error "No host")})
-              [:error "0 of 2 streaming · 2 errors"] ["Laser L: No host" "Laser R: open failed"]]
+              [:error "0 of 2 streaming · 2 errors"] ["Laser L has no host address" "Laser R: open failed"]]
              ["recovered: the errors go" (sample 2 2 false {:a streams :b streams})
               [:streaming "Streaming to 2 of 2"] []]
              ["two of three still start" (sample 3 3 false {:a streams :b starting :c starting})
@@ -99,6 +101,7 @@
           (is (= expected [state status-text]))
           (is (= errors (:errors said)) "the tooltip: a line for each error, by id")
           (is (= (boolean retiring?) (:retiring? said)))
+          (is (= (= why "both failed, with no engine") (:all-failing? said)))
           (is (true? running?) "the intent, so the button stays Stop"))))))
 
 (deftest a-blank-projector-name-labels-its-error-by-id-test
@@ -194,24 +197,15 @@
     (let [m (matrix {:a {:host "10.0.0.1"} :b {:host "10.0.0.2"} :c {:host "10.0.0.3"}} :middle :both)]
       (is (= [:whole :whole] ((juxt :auto/left :auto/right) (column m :b)))))))
 
-(deftest low-fps-projectors-test
-  (let [load (fn [guard-fps reduced] {:points-in 3000 :points 1800 :budget 1250 :min-fps 20 :scan-rate 25000
-                                      :est-fps 8 :guard-fps guard-fps :reduced-pct reduced :dim-pct 0 :regions 0})
-        state (-> (domains/build-initial-state)
-                  (assoc :projectors {:p1 {:name "Laser L"} :p2 {:name "Laser C"} :p3 {} :p4 {:name "Laser X"}})
-                  (assoc-in [:backend :streaming :status :projectors]
-                            {:p1 {:state :streaming :fps 19.9 :low? true :load (load 16 40)}
-                             :p2 {:state :streaming :fps 30.0 :low? false :load (load 25 0)}
-                             :p3 {:state :streaming :fps 13.9 :low? true :load (load 14 40)}
-                             :p4 {:state :error :error "gone"}}))
-        ctx (context state)]
-    (is (= [{:id :p3 :name "p3" :fps 14 :min-fps 20 :reduced-pct 40}
-            {:id :p1 :name "Laser L" :fps 16 :min-fps 20 :reduced-pct 40}]
-           (fx/sub-ctx ctx projector-subs/low-fps-projectors))
-        "the lasers still low after the guard, the lowest first, named (by id without a name)")
-    (is (= {:load (load 16 40) :low? true} (fx/sub-ctx ctx projector-subs/projector-load :p1)))
-    (is (nil? (fx/sub-ctx ctx projector-subs/projector-load :p4)) "not streaming: no load")
-    (is (= [] (fx/sub-ctx (context (domains/build-initial-state)) projector-subs/low-fps-projectors)) "nothing streaming")))
+(deftest projector-load-test
+  (let [load {:points-in 3000 :points 1800 :budget 1250 :min-fps 20 :scan-rate 25000
+              :est-fps 8 :guard-fps 16 :reduced-pct 40 :dim-pct 0 :regions 0}
+        ctx (context (-> (domains/build-initial-state)
+                         (assoc-in [:backend :streaming :status :projectors]
+                                   {:p1 {:state :streaming :fps 19.9 :low? true :load load}
+                                    :p4 {:state :error :error "gone"}})))]
+    (is (= {:load load :low? true} (fx/sub-ctx ctx projector-subs/projector-load :p1)))
+    (is (nil? (fx/sub-ctx ctx projector-subs/projector-load :p4)) "not streaming: no load")))
 
 (def ^:private bridge
   {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266}
@@ -253,6 +247,19 @@
     (is (= [:idn :lsps] (mapv :id (fx/sub-ctx (context (with-drivers base-state)) projector-subs/add-manual-types))) "IDN first")
     (is (= {:driver :idn :can-add? false} (form {:open? true})))
     (is (= {:driver :idn :can-add? true} (form {:open? true :host "10.0.0.5"})))
+    (testing "an IDN host more than one unit takes: the form warns, and Add stays on"
+      (let [lan [{:name "en0" :up? true :loopback? false :networks [{:address "10.0.0.176" :prefix 24}]}]
+            form-on (fn [rig-ui host]
+                      (fx/sub-ctx (context (-> (with-drivers base-state)
+                                               (assoc :rig-ui rig-ui)
+                                               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :host host})))
+                                  projector-subs/add-manual-form))]
+        (is (= {:driver :idn :can-add? true
+                :host-warning "10.0.0.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."}
+               (form-on {:last-scan {:at-ms 1 :networks lan}} "10.0.0.255")))
+        (is (= {:driver :idn :can-add? true} (form-on {:last-scan {:at-ms 1 :networks lan}} "10.0.0.25")))
+        (is (= {:driver :idn :can-add? true} (form-on {} "10.0.0.255")) "no interface list read")
+        (is (= [true true] ((juxt :can-add? (comp some? :host-warning)) (form-on {} "239.0.0.1"))))))
     (let [{:keys [can-add? errors config fields]} (form {:open? true :driver :lsps})]
       (is (false? can-add?))
       (is (= {:host "Host is required"} errors))
@@ -336,14 +343,14 @@
                                    [{:id :acme/nova :name "Acme Nova" :version "0.3.0" :file "/Users/zoë/LaserShowProjects/addons/acme.jar.new" :replaced? false}
                                     {:id :acme/x :file "C:\\addons\\x.jar.new" :replaced? true}])))]
     (is (= [{:title "Sample add-on 1.0.0" :state :loaded :state-text "Loaded"
-             :drivers "Sample add-on stream (:test/sample-stream), :test/gone" :file "sample.jar"}
+             :drivers "Sample add-on stream (:test/sample-stream), :test/gone" :exporters nil :file "sample.jar"}
             {:title "Broken add-on 1.0.0" :state :failed :state-text "Failed: Could not load acme.driver: boom"
-             :drivers nil :file "broken.jar"}
+             :drivers nil :exporters nil :file "broken.jar"}
             {:title "garbage.jar" :state :failed :state-text "Failed: Can't read garbage.jar: zip END header not found"
-             :drivers nil :file "garbage.jar"}
+             :drivers nil :exporters nil :file "garbage.jar"}
             {:title ":test/windows-only 2.0" :state :skipped
-             :state-text "Skipped: Not available on macOS (aarch64); it supports Windows" :drivers nil :file "win.jar"}
-            {:title "Nova (dev)" :state :loaded :state-text "Loaded" :drivers nil :file "nova.jar"}]
+             :state-text "Skipped: Not available on macOS (aarch64); it supports Windows" :drivers nil :exporters nil :file "win.jar"}
+            {:title "Nova (dev)" :state :loaded :state-text "Loaded" :drivers nil :exporters nil :file "nova.jar"}]
            (fx/sub-ctx ctx projector-subs/addon-rows)))
     (is (= [{:title "Acme Nova 0.3.0" :state-text "Installed, loads at next start" :file "acme.jar.new"}
             {:title ":acme/x" :state-text "Installed, loads at next start" :file "x.jar.new"}]
@@ -415,14 +422,40 @@
                   (assoc-in [:projector-ui :discovered-devices] []))
         card #(first (projector-subs/rig-cards (fx/create-context % state/cache-factory)))]
     (is (false? (:found? (card state))) "not in the last scan")
-    (is (true? (:found? (card (assoc-in state [:rig-ui :reach :p] {:state :answering :address "10.0.0.5" :outputs []}))))
+    (is (true? (:found? (card (assoc-in state [:rig-ui :reach :p] {:state :answering :host "10.0.0.5" :address "10.0.0.5" :outputs []}))))
         "but it answers when asked directly")
-    (is (= {:state :silent} (:reach (card (assoc-in state [:rig-ui :reach :p] {:state :silent})))))
-    (is (= {:p {:state :silent}}
-           (projector-subs/projector-reach (fx/create-context (-> state (assoc-in [:rig-ui :reach :p] {:state :silent})
-                                                        (assoc-in [:rig-ui :reach :gone] {:state :silent}))
+    (is (= {:p {:state :silent :host "10.0.0.5"}}
+           (projector-subs/projector-reach (fx/create-context (-> state (assoc-in [:rig-ui :reach :p] {:state :silent :host "10.0.0.5"})
+                                                        (assoc-in [:rig-ui :reach :gone] {:state :silent :host "10.0.0.5"}))
                                                     state/cache-factory)))
         "only the lasers that exist")))
+
+(deftest a-card-warns-of-the-host-it-has-now-test
+  (let [lan [{:name "en0" :up? true :loopback? false :networks [{:address "10.0.0.176" :prefix 24}]}]
+        pipeline #(:state (events/handle-event-pipeline (assoc %2 :state %1)))
+        typed (fn [state host]
+                (let [s (pipeline state {:event/type :projectors/update-settings :projector-id :p :updates {:host host}})]
+                  (pipeline s {:event/type :projectors/check-result :projector-id :p :networks lan
+                               :check-id (get-in s [:rig-ui :reach :p :check-id]) :reach {:state :silent :address host}})))
+        card #(first (fx/sub-ctx (context %) projector-subs/rig-cards))
+        said (fn [state] [(:text (rig-strip/card-status-text nil (card state)))
+                          (:text (rig-strip/card-status-text {:state :streaming :fps 60.0} (card state)))])
+        start (assoc (domains/build-initial-state)
+                     :projectors {:p {:name "Truss" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true}})
+        warned ["10.0.0.255 is a broadcast address" "Streaming · 60.0 fps · broadcast address"]]
+    (testing "typed, then undone: the check of the other host says nothing of this one"
+      (is (= warned (said (typed start "10.0.0.255"))))
+      (is (= [nil "Streaming · 60.0 fps"] (said (pipeline (typed start "10.0.0.255") {:event/type :edit/undo})))))
+    (testing "typed over, then undone back to it: the warning is there again, with no check of it"
+      (is (= warned (said (pipeline (typed (typed start "10.0.0.255") "10.0.0.6") {:event/type :edit/undo})))))
+    (testing "an unanswered check of another host says nothing either"
+      (is (= ["No answer from 10.0.0.6" "Streaming · 60.0 fps · no answer"] (said (typed start "10.0.0.6"))))
+      (is (= [nil "Streaming · 60.0 fps"] (said (pipeline (typed start "10.0.0.6") {:event/type :edit/undo})))))
+    (testing "a scan can't find a broadcast host by its address, so it isn't called missing"
+      (let [scanned #(-> % (assoc-in [:rig-ui :scanned?] true) (assoc-in [:projector-ui :discovered-devices] []))]
+        (is (= [true false] (map (comp :found? card scanned #(typed start %)) ["10.0.0.255" "10.0.0.6"])))))
+    (testing "another driver's laser has no warning"
+      (is (nil? (:shared-host (card (update-in start [:projectors :p] assoc :driver :lsps :host "255.255.255.255"))))))))
 
 (deftest rig-cards-carry-audience-and-zone-test
   (let [zone {:limit [-0.5 -0.5 0.5 0.5] :blocked [[-0.1 -0.1 0.1 0.1] [0.2 0.2 0.3 0.3]]}
@@ -450,4 +483,9 @@
       (is (identical? before (fx/sub-ctx (fx/swap-context ctx assoc-in [:grid :selected-cell] [1 0]) projector-subs/rig-problems))))
     (testing "a zone drawn: the row goes"
       (is (= [] (fx/sub-ctx (fx/swap-context ctx assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
-                            projector-subs/rig-problems))))))
+                            projector-subs/rig-problems))))
+    (testing "an address check that found its host to be a broadcast address"
+      (is (= [:shared-address :zone-never-set]
+             (sort (map :kind (fx/sub-ctx (fx/swap-context ctx assoc-in [:rig-ui :reach :a]
+                                                           {:state :silent :host "10.0.0.1" :address "255.255.255.255"})
+                                          projector-subs/rig-problems))))))))

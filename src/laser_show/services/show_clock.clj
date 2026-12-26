@@ -16,6 +16,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.input.djlink :as djlink]
+            [laser-show.input.link :as link]
             [laser-show.input.ltc :as ltc]
             [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
@@ -35,6 +36,9 @@
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.rotation :as rotation]
             [laser-show.vibes.watchdog :as watchdog]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def ^:const TICK_HZ 60)
 
@@ -67,10 +71,9 @@
 
 (defn- record-render!
   [cues render-ns global-effects]
-  (let [base-time-us (timing/nanos->micros (long render-ns))
-        effect-count (count (:effects global-effects))]
-    (profiler/record-frame-timing! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count})
-    (jfr/emit-frame-event! {:base-time-us base-time-us :effects-time-us 0 :effect-count effect-count
+  (when (jfr/recording?)
+    (jfr/emit-frame-event! {:base-time-us (timing/nanos->micros (long render-ns)) :effects-time-us 0
+                            :effect-count (count (:effects global-effects))
                             :point-count (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues)})))
 
 (defn- edited-cells
@@ -82,23 +85,30 @@
       (and timeline-open? (some? show-id)) (conj (shows/play-key show-id)))))
 
 (defn- render
-  [state input-values global-clock runs pulses zone-ctx rec]
+  [state input-values global-clock runs pulses zone-ctx rec {:keys [preset-frames chain-frames]}]
   (if (empty? runs)
     {:cues [] :projector-ctx nil :render-us 0.0}
     (let [bpm (ex/bpm state)
           t0 (System/nanoTime)
-          render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
+          memo (frame-service/preset-memo preset-frames)
+          chains (frame-service/chain-memo chain-frames)
+          render-ctx (assoc (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
+                            :preset-memo memo
+                            :chain-memo chains)
           edited (edited-cells state)
           recorded (recording/recorded-run state rec)
           cues (mapv (fn [run]
-                       (let [audition (shows/audition-at state (:cell run))]
+                       (let [{:keys [audition soloed]} (shows/play-opts state (:cell run))]
                          (render-cue run bpm (cond-> (recording/with-recorded-run render-ctx recorded (:cell run))
                                                (contains? edited (:cell run)) (assoc :item-points? true)
-                                               audition (assoc :audition audition)))))
+                                               audition (assoc :audition audition)
+                                               soloed (assoc :soloed soloed)))))
                      runs)
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
       {:cues cues
+       :preset-frames (frame-service/preset-frames memo)
+       :chain-frames (frame-service/chain-frames chains)
        :automation (show-automation state cues)
        :projector-ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
                              :input-values (:input-values render-ctx))
@@ -106,18 +116,12 @@
 
 (defn- frame-stats
   []
-  (when-let [recent (profiler/get-recent-stats TICK_HZ)]
-    (cond-> {:avg-latency-us (:avg-total-us recent)
-             :p95-latency-us (:p95-total-us recent)
-             :max-latency-us (:max-total-us recent)
-             :avg-base-us (:avg-base-us recent)
-             :avg-effects-us (:avg-effects-us recent)}
-      (:avg-idn-us recent) (merge (select-keys recent [:avg-idn-us :p95-idn-us :max-idn-us])))))
+  (profiler/recent-stats (System/nanoTime)))
 
 (defn- cue-warnings
   [snapshot]
   (not-empty
-   (update-vals (compose/cue-warnings (:cues snapshot) (:routing snapshot))
+   (update-vals (compose/cue-warnings (:cues snapshot) @(:pictures snapshot) (:routing snapshot))
                 (fn [w] (cond-> (-> w
                                     (update :points fit-guard/tens)
                                     (update :fps fit-guard/whole)
@@ -147,7 +151,7 @@
                   :midi-clock (midi-clock/mirror-status (:midi-clock value) clock now-ms)
                   :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
-          send? (and (not= value' held)
+          send? (and (or (not= value' held) (some? (midi-clock/new-tempo state (:midi-clock value'))))
                      (or (not= value' sent)
                          (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]
       (output-errors/ok! [:show-clock-status])
@@ -178,13 +182,51 @@
   [runtime state pulses now-ms wall-ms]
   (try
     (let [report (rotation/due state wall-ms (ex/bpm state))
+          held-since (watchdog/held-since (:held-since runtime) state now-ms)
           stuck (watchdog/due state wall-ms pulses)
-          [vibe-sent reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (or stuck []) report (conj report)) now-ms)]
+          held-long (watchdog/due-holds state held-since now-ms)
+          [vibe-sent reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (or stuck []) held-long (into held-long) report (conj report)) now-ms)]
       (output-errors/ok! [:vibe-step])
-      [(assoc runtime :vibe-sent vibe-sent) reports])
+      [(assoc runtime :vibe-sent vibe-sent :held-since held-since) reports])
     (catch Throwable e
       (output-errors/report! [:vibe-step] e)
       [runtime []])))
+
+(defn- on-clock-beat
+  [runtime {:keys [downbeat? beats]} {:keys [settled] :as app} kept grid now-ms]
+  (let [beats (double beats)
+        kept-offset (cond
+                      downbeat? 0.0
+                      kept (:offset kept)
+                      :else (- (double settled) beats))
+        correction (link/beat-correction (+ beats (double kept-offset)) app)]
+    (cond-> (assoc runtime :midi-beat {:grid grid :offset kept-offset :checked-ms now-ms})
+      correction (show-time/shift-beats correction))))
+
+(defn- followed-beat
+  [{was :midi-beat :as runtime} state decoder now-ns now-ms]
+  (let [grid (:grid decoder)
+        kept (when (= grid (:grid was)) was)
+        checked-ms (:checked-ms kept)]
+    (if (and checked-ms (< (- (double now-ms) (double checked-ms)) (double link/alignment-interval-ms)))
+      runtime
+      (let [beat (midi-clock/beat decoder now-ns)
+            app (show-time/global-beats-at runtime (ex/bpm state) now-ns)]
+        (if (and beat app)
+          (on-clock-beat runtime beat app kept grid now-ms)
+          (dissoc runtime :midi-beat))))))
+
+(defn- midi-beat-step
+  [runtime state decoder now-ns now-ms]
+  (if-not (midi-clock/followed? state)
+    (dissoc runtime :midi-beat)
+    (try
+      (let [result (followed-beat runtime state decoder now-ns now-ms)]
+        (output-errors/ok! [:midi-beat])
+        result)
+      (catch Throwable e
+        (output-errors/report! [:midi-beat] e)
+        runtime))))
 
 (defn- live-state
   [state wall-ms]
@@ -196,12 +238,13 @@
     live))
 
 (defn tick!
-  "One tick at now-ns: step show time, route, render, publish, release [:vibe-runtime :latch-gen] unless
-   E-STOP is on, then dispatch the step's reports, vibe mode's and the status. now-ms is ms
-   since the first tick after a reset; wall-ms the tick's one wall clock."
+  "One tick at now-ns: step show time (on a followed MIDI Clock's beat), route, render, publish, release
+   [:vibe-runtime :latch-gen] unless E-STOP is on, then dispatch the step's reports, vibe mode's and the
+   status. now-ms is ms since the first tick after a reset; wall-ms the tick's one wall clock."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
-   (let [state (state/get-raw-state)
+   (let [started (System/nanoTime)
+         state (state/get-raw-state)
          inputs (faders/tick-inputs (store/get-all-continuous-values)
                                     (get-in state [:config :input :macro-map]))
          input-values (:input-values inputs)
@@ -223,16 +266,18 @@
          beats (show-time/global-beats runtime)
          [routing-cache routing] (routing-step (:routing-cache runtime) state)
          zone-ctx (zone-remap/routing-ctx routing)
-         runtime (assoc runtime :routing-cache routing-cache)
+         clock (midi-clock/decoder)
+         runtime (midi-beat-step (assoc runtime :routing-cache routing-cache) state clock now-ns now-ms)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
-         {:keys [cues] :as rendered} (render live input-values (:global runtime)
-                                             (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
-                                             (:recording runtime))
-         composed (frame-service/laser-frames cues routing)
-         [runtime stats-due?] (stats-step runtime now-ms)
+         {:keys [cues preset-frames chain-frames] :as rendered} (render live input-values (:global runtime)
+                                                                        (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
+                                                                        (:recording runtime) runtime)
+         runtime (assoc runtime :preset-frames preset-frames :chain-frames chain-frames)
+         pictures (delay (compose/cue-pictures cues routing))
+         composed (frame-service/laser-frames cues pictures routing)
          target-steps (cue-steps cues)
-         snapshot (show-time/publish! (cond-> (assoc rendered
+         snapshot (show-time/publish! (cond-> (assoc (dissoc rendered :preset-frames :chain-frames)
                                                      :at-ns (System/nanoTime)
                                                      :now-ns now-ns
                                                      :beat-index (int (mod beats 4.0))
@@ -246,11 +291,14 @@
                                                      :recording (:recording runtime)
                                                      :routing routing
                                                      :engine-inputs (me/engine-inputs state wall-ms)
+                                                     :pictures pictures
                                                      :composed composed
                                                      :preview (delay (frame-service/preview-data cues composed)))
                                         (seq target-steps) (assoc :target-steps target-steps)))
+         _ (profiler/record-tick! (:tick snapshot) started (:at-ns snapshot))
+         [runtime stats-due?] (stats-step runtime now-ms)
          [runtime status] (status-step runtime state snapshot timecode
-                                       (midi-clock/position (midi-clock/decoder) now-ns) now-ms stats-due?)
+                                       (midi-clock/position clock now-ns) now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
      (when-some [gen (get-in state [:vibe-runtime :latch-gen])]
        (when-not (ex/estop? state)
@@ -289,7 +337,7 @@
     :else
     {:tick? true}))
 
-(def ^:private waiting-log-ms 1000)
+(def ^:private ^:const waiting-log-ms 1000)
 
 (defn- step!
   [prev]
@@ -330,20 +378,12 @@
   []
   (some? @!loop))
 
-(defn- forget-run-errors!
-  []
-  (doseq [k (keys (output-errors/snapshot))
-          :when (and (vector? k) (= :run (first k)))]
-    (output-errors/forget! k)))
-
 (defn start!
-  "Start the clock thread with show time reset and the runs' output errors
-   forgotten; nothing if it runs. It doesn't wait for a tick the last stop!
-   left running."
+  "Start the clock thread with show time reset; nothing if it runs. It
+   doesn't wait for a tick the last stop! left running."
   []
   (locking lock
     (when-not @!loop
-      (forget-run-errors!)
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
             thread (worker/daemon-thread "show-clock" #(run-clock running?))]

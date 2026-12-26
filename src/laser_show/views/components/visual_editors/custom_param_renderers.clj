@@ -1,6 +1,6 @@
 (ns laser-show.views.components.visual-editors.custom-param-renderers
   "The visual editors of effects with their own UI: translate, corner pin, clip, grid warp,
-   rotation, scale, bend, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
+   rotation, scale, warp, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
    the values; the single-value ones have a ∿ toggle. :size :compact draws smaller,
    drops the hint and puts readouts beside."
   (:require [laser-show.animation.cue-timing :as cue-timing]
@@ -9,7 +9,6 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.warp :as warp]
             [laser-show.css.core :as css]
-            [laser-show.views.components.visual-editors.bend-canvas :as bend-canvas]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
@@ -18,6 +17,7 @@
             [laser-show.views.components.visual-editors.hue-canvas :as hue-canvas]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.visual-editors.sizing :as sizing]
+            [laser-show.views.components.visual-editors.warp-canvas :as warp-canvas]
             [laser-show.views.components.tabs :as tabs]
             [laser-show.views.components.modulator-param-control :as mod-param] 
             [laser-show.views.components.parameter-controls :as param-controls]
@@ -97,10 +97,6 @@
 
 (defn- scale-y-text [{:keys [y]}] (format "Y: %.2f" (double y)))
 
-(defn- amount-text [{:keys [amount]}] (format "Amount: %.2f" (double amount)))
-
-(defn- squareness-text [{:keys [squareness]}] (format "Squareness: %.2f" (double squareness)))
-
 (defn- hue-text [hue] (format "Hue: %.1f°" (double hue)))
 
 (defn- shift-text [degrees] (format "Shift: %.1f°" (double degrees)))
@@ -157,7 +153,7 @@
                    :style-class ["text-monospace"]}]]
     (editor-box
      dims (:translate-box-class dims)
-     (into [(hint-line dims hint "label-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -222,12 +218,12 @@
         reset-button (when reset-event
                        {:fx/type :button
                         :text (if (:short-labels? dims) "Reset" "Reset to Defaults")
-                        :style-class ["visual-editor-reset-btn"]
+                        :style-class ["button" "compact"]
                         :on-action reset-event})]
 
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint-text "visual-editor-hint")]
+     (into [(hint-line dims hint-text "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint-text
@@ -278,14 +274,14 @@
                {:fx/type :button
                 :id (str "clip-mode-" (name k))
                 :text text
-                :style-class [(if (= k mode) "chip-selected" "chip")]
+                :style-class (cond-> ["button" "quiet" "compact"] (= k mode) (conj "on"))
                 :on-action (assoc on-change-event :param-key :mode :value k)})
         chips (if (:short-labels? dims)
                 [(chip :inside "Inside") (chip :outside "Outside")]
                 [(chip :inside "Keep inside") (chip :outside "Keep outside")])]
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -342,7 +338,7 @@
     (assoc
      (editor-box
       dims (:box-class dims)
-      [(hint-line dims hint "visual-editor-hint")
+      [(hint-line dims hint "hint")
        (with-hint dims hint
          {:fx/type spatial-canvas/spatial-canvas
           :fx/key fx-key
@@ -361,7 +357,7 @@
                    {:fx/type :button
                     :id "grid-warp-reset"
                     :text "Reset"
-                    :style-class ["visual-editor-reset-btn"]
+                    :style-class ["button" "compact"]
                     :on-action reset-event}]}])
      :id "grid-warp-editor")))
 
@@ -396,7 +392,7 @@
        [header
         params
         (when-not modulated?
-          (hint-line dims hint "visual-editor-hint"))
+          (hint-line dims hint "hint"))
         canvas
         (readout-row dims [readout])]))))
 
@@ -439,7 +435,7 @@
 
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
@@ -460,47 +456,35 @@
               [(readout-row dims [x-label y-label])
                (readout-row dims [uniform smart])]))))))
 
-(defn bend-visual-editor
-  "Bend's editor: its line on the field, the middle dragged for Amount and a shoulder
-   for Squareness; drags, arrows and right-click (both to their defaults) send the
-   spatial-params :event-template. A value that isn't finite shows its :default."
-  [{:keys [current-params param-specs event-template fx-key size]}]
-  {:pre [(some? event-template)]}
+(defn warp-visual-editor
+  "Warp's editor: its 4 × 4 handles to drag (the spatial-params :event-template), each
+   where the effect plays it (finite-in-spec), and Reset (the :on-reset event)."
+  [{:keys [current-params param-specs event-template on-reset fx-key size]}]
+  {:pre [(some? event-template) (some? on-reset)]}
   (let [dims (sizing/dims size)
-        spec (fn [k] (u/seek #(= k (:key %)) param-specs))
-        [amount-spec squareness-spec] (map spec [:amount :squareness])
-        amount (param-controls/static-value amount-spec (:amount current-params))
-        squareness (param-controls/static-value squareness-spec (:squareness current-params))
-        on-bend-change (assoc event-template :point-id :bend :param-map {:bend {:x :squareness :y :amount}})
-        hint "Drag the middle to bend, a shoulder for squareness • Right-click to reset"
-        readout (fn [text-fn]
-                  {:fx/type ci/live-readout
-                   :readout-key (readout-key event-template fx-key)
-                   :value {:amount amount :squareness squareness}
-                   :text-fn text-fn
-                   :style-class ["text-monospace"]})
-        readouts [(readout #'amount-text) (readout #'squareness-text)]]
+        handles (into {} (map (fn [{:keys [key] :as spec}]
+                                [key (cue-timing/finite-in-spec
+                                      (param-controls/static-value spec (get current-params key)) spec)]))
+                      param-specs)
+        hint "Drag a handle to warp • Right-click a handle to put it back"]
     (editor-box
      dims (:box-class dims)
-     (into [(hint-line dims hint "visual-editor-hint")]
+     (into [(hint-line dims hint "hint")]
            (canvas-and-readouts
             dims
             (with-hint dims hint
-              {:fx/type bend-canvas/bend-canvas
+              {:fx/type warp-canvas/warp-canvas
                :fx/key fx-key
-               :width (:square dims)
-               :height (:square dims)
+               :side (:square dims)
                :pick-radius (:scale-pick-radius dims)
-               :amount amount
-               :squareness squareness
-               :bounds {:amount [(:min amount-spec) (:max amount-spec)]
-                        :squareness [(:min squareness-spec) (:max squareness-spec)]}
-               :readout-key (readout-key event-template fx-key)
-               :on-bend-change on-bend-change
-               :on-reset (assoc on-bend-change :x (:default squareness-spec) :y (:default amount-spec))})
-            (if (:readouts-beside? dims)
-              readouts
-              [(readout-row dims readouts)]))))))
+               :handles handles
+               :bounds ((juxt :min :max) (first param-specs))
+               :on-handle-change (assoc event-template :param-map warp-canvas/param-map)})
+            [{:fx/type :button
+              :id "warp-reset"
+              :text (if (:short-labels? dims) "Reset" "Reset to Defaults")
+              :style-class ["button" "compact"]
+              :on-action on-reset}])))))
 
 (def ^:private curve-tab-definitions
   [{:id :r :label "Red"}
@@ -545,18 +529,12 @@
          :on-add-point add-event
          :on-update-point update-event
          :on-remove-point remove-event})
-      (hint-line dims hint "visual-editor-hint")])))
+      (hint-line dims hint "hint")])))
 
 (defn rgb-curves-visual-editor
-  "RGB curves' editor with R/G/B tabs; :dialog-data holds the effect's active channel
-   under its id (events.handlers.chain.params/ui-mode-key)."
-  [{:keys [current-params event-template dialog-data size]}]
-  (let [{:keys [effect-path effect-instance-id]} event-template
-
-        active-channel (get-in dialog-data [:ui-modes (if (some? effect-instance-id) effect-instance-id effect-path)
-                                            :active-curve-channel]
-                               :r)
-
+  "RGB curves' editor with R/G/B tabs; :ui-mode holds the one that is open."
+  [{:keys [current-params event-template ui-mode size]}]
+  (let [active-channel (:active-curve-channel ui-mode :r)
         r-points (get current-params :r-curve-points curves/identity-points)
         g-points (get current-params :g-curve-points curves/identity-points)
         b-points (get current-params :b-curve-points curves/identity-points)
@@ -601,7 +579,7 @@
      [header
       params
       (when-not modulated?
-        (hint-line dims hint "visual-editor-hint"))
+        (hint-line dims hint "hint"))
       (with-hint dims hint
         {:fx/type hue-canvas/hue-canvas
          :fx/key fx-key
@@ -615,7 +593,7 @@
 (defn hue-shift-strip-visual-editor
   "Hue shift's editor: the input hue strip over the shifted output strip; a drag left or
    right shifts -180° to +180°."
-  [{:keys [current-params event-template color-fn gradient-key fx-key size
+  [{:keys [current-params event-template gradient-key fx-key size
            enable-modulator? param-spec modulator-event-base]}]
   (let [dims (sizing/dims size)
         degrees-value (get current-params :degrees 0.0)
@@ -631,12 +609,11 @@
      dims (:box-class dims)
      [header
       (when-not modulated?
-        (hint-line dims hint "visual-editor-hint"))
+        (hint-line dims hint "hint"))
       (with-hint dims hint
         {:fx/type hue-shift-canvas/hue-shift-canvas
          :fx/key fx-key
          :degrees static-degrees
-         :color-fn color-fn
          :gradient-key gradient-key
          :size size
          :readout-key (readout-key event-template fx-key)
@@ -695,6 +672,6 @@
                                                      :style-class ["text-monospace" "text-small"]}]}])}]
     (editor-box
      dims (:box-class dims)
-     [(hint-line dims hint "visual-editor-hint")
+     [(hint-line dims hint "hint")
       swatch-row
       (when-not (:readouts-beside? dims) picker)])))

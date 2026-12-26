@@ -4,7 +4,8 @@
    discovery is redefined where its devices are read."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.idn.hello :as hello]
-            [laser-show.output.discovery :as discovery]))
+            [laser-show.output.discovery :as discovery]
+            [laser-show.output.networks :as networks]))
 
 (defn- iface [name & {:keys [up? loopback? broadcasts] :or {up? true loopback? false broadcasts []}}]
   {:name name :up? up? :loopback? loopback? :broadcasts broadcasts})
@@ -32,7 +33,7 @@
         "one usable IPv4 broadcast per interface, each address once")))
 
 (deftest interfaces-are-data-test
-  (let [found (discovery/interfaces)]
+  (let [found (networks/interfaces)]
     (is (vector? found))
     (is (every? #(and (string? (:name %)) (boolean? (:up? %)) (boolean? (:loopback? %)) (vector? (:broadcasts %)))
                 found)
@@ -66,10 +67,11 @@
 
 (deftest idn-scans-every-interface-test
   (let [asked (atom nil)]
-    (with-redefs [hello/discover-devices-with-services (fn [addresses & _] (reset! asked addresses) [])]
-      (#'discovery/idn-devices {:broadcast-address "255.255.255.255" :timeout-ms 100
+    (with-redefs [hello/discover-devices-with-services (fn [& args] (reset! asked (vec args)) [])]
+      (#'discovery/idn-devices {:broadcast-address "255.255.255.255" :timeout-ms 3000
                                 :broadcast-addresses ["192.168.1.255" "10.0.0.255"]})
-      (is (= ["255.255.255.255" "192.168.1.255" "10.0.0.255"] @asked)
-          "the limited broadcast, then each network's (a laptop on Wi-Fi with the DAC on Ethernet)")
+      (is (= [["255.255.255.255" "192.168.1.255" "10.0.0.255"] 2800] @asked)
+          "the limited broadcast, then each network's (a laptop on Wi-Fi with the DAC on Ethernet),
+           ending 200 ms before the scan drops a late discoverer")
       (#'discovery/idn-devices {:broadcast-address "255.255.255.255" :timeout-ms 100 :broadcast-addresses []})
-      (is (= ["255.255.255.255"] @asked) "no network up: the limited broadcast alone"))))
+      (is (= [["255.255.255.255"] 0] @asked) "no network up: the limited broadcast alone"))))

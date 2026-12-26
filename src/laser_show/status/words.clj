@@ -1,10 +1,13 @@
 (ns laser-show.status.words
   "Sentences for what went wrong, from plain data: a laser's error on its card
-   (laser-error) and a scan's result (scan-summary). Each keeps the raw text
-   for the tooltip. Pure."
-  (:require [clojure.string :as str])
-  (:import [java.time Instant ZoneId]
-           [java.time.format DateTimeFormatter]))
+   and in the status band (laser-error) and a scan's result (scan-summary, empty-rig).
+   Each keeps the raw text for the tooltip (full-text). Pure."
+  (:require [clojure.string :as str]
+            [laser-show.idn.host :as idn-host])
+  (:import [java.net BindException]
+           [java.time Instant ZoneId]
+           [java.time.format DateTimeFormatter]
+           [java.util Locale]))
 
 (defn- class-and-message
   [raw]
@@ -33,9 +36,27 @@
       (and (is? "SocketException") (says? "network is unreachable"))
       {:short "Can't reach it" :text (named card-name (str "no network on this computer reaches " host))
        :fix "Check the cable or Wi-Fi."}
-      (and (is? "SocketException") (says? "permission denied"))
+      (and (or (is? "SocketException") (is? "BindException")) (says? "permission denied"))
       {:short "Not allowed" :text (named card-name (str "this computer won't send to " host))
-       :fix (if port (str "A firewall may block UDP port " port ".") "A firewall may block it.")})))
+       :fix (str "A firewall may block " (if port (str "UDP port " port) "it") ".")}
+      (and (is? "SocketException") (says? "message too long"))
+      {:short "Frame too big" :text (named card-name (str "a frame is too big to send to " host " in one packet"))
+       :fix "Draw fewer points. A broadcast address takes smaller packets than the laser's own."})))
+
+(defn shared-host-text
+  "The warning about a host more than one unit takes, idn.host/typed-shared's
+   {:kind :address}."
+  [{:keys [kind address]}]
+  (str address " is " (idn-host/shared-text kind "this laser")))
+
+(defn stream-on-text
+  "The notice of the lasers that gave no answer at Stream on, [{:laser :host}]."
+  [silent]
+  (if (= 1 (count silent))
+    (let [{:keys [laser host]} (first silent)]
+      (str laser " (" host ") didn't answer at Stream on. It may not get the show: check its cable, or a firewall."))
+    (str (count silent) " lasers didn't answer at Stream on: " (str/join ", " (map :laser silent))
+         ". They may not get the show: check their cables, or a firewall.")))
 
 (defn laser-error
   "{:short :text :fix :raw} for a projector's :error status on card {:name :host
@@ -62,8 +83,24 @@
                              :fix nil}))]
       (assoc words :raw (if (= :safety kind) (str detail) raw)))))
 
+(defn listen-failure
+  "Why OSC doesn't listen on port, from the throwable t opening it gave: another
+   program has the port, or just that it couldn't."
+  [port t]
+  (str "Could not listen for OSC on port " port
+       (when (some #(instance? BindException %) (take-while some? (iterate ex-cause t)))
+         ": another program is using it. Pick another port in Settings")))
+
+(defn full-text
+  "The whole of {:text :fix :raw}, for a tooltip: the sentence, what to do, and
+   the raw text unless the sentence has it."
+  [{:keys [text fix raw]}]
+  (str text "."
+       (when fix (str " " fix))
+       (when-not (str/includes? (str/lower-case text) (str/lower-case (str raw))) (str " (" raw ")"))))
+
 (def ^:private clock-format
-  (DateTimeFormatter/ofPattern "HH:mm"))
+  (DateTimeFormatter/ofPattern "HH:mm" Locale/ENGLISH))
 
 (defn clock-text
   "at-ms as this computer's wall clock shows it: \"14:02\"."
@@ -71,7 +108,7 @@
   (.format ^DateTimeFormatter clock-format (.atZone (Instant/ofEpochMilli (long at-ms)) (ZoneId/systemDefault))))
 
 (defn network-names
-  "The names of interfaces (output.discovery/interfaces' maps) a scan can reach:
+  "The names of interfaces (output.networks/interfaces' maps) a scan can reach:
    up, not loopback, with an IPv4 broadcast address."
   [interfaces]
   (into [] (comp (filter :up?) (remove :loopback?) (filter (comp seq :broadcasts)) (map :name)) interfaces))
@@ -97,14 +134,43 @@
     :macos "If macOS asked about the local network, allow it in System Settings → Privacy & Security → Local Network."
     "A firewall can block UDP port 7255."))
 
-(defn- empty-scan-text
-  [{:keys [timeout-ms networks os]}]
-  (let [names (network-names networks)]
-    (str "no laser answered within " (quot (long timeout-ms) 1000) " s. Is it on, with IDN output on? "
-         (if (seq names)
-           (str "Is it on a network this computer is on (" (str/join ", " names) ")? ")
-           "This computer isn't on a network. ")
-         (firewall-text os) " Or add it by its address: Add Manual...")))
+(defn empty-rig-title
+  "What the last scan ([:rig-ui :last-scan]) says of a rig with no laser: that it failed,
+   or that none answered; nil before any, and after one that found some."
+  [{:keys [at-ms failed? found] :as last-scan}]
+  (cond
+    (nil? last-scan) nil
+    failed? (str "The scan at " (clock-text at-ms) " failed")
+    (zero? found) (str "No laser answered the scan at " (clock-text at-ms))))
+
+(defn empty-rig
+  "What the Projectors tab says while the rig has no laser, after last-scan
+   ([:rig-ui :last-scan], nil before any): {:title :lines}, each line one thing to do."
+  [{:keys [failed? error timeout-ms networks os] :as last-scan}]
+  (let [by-hand "Or add it by its address with Add Manual..."
+        title (empty-rig-title last-scan)]
+    (cond
+      (nil? title)
+      {:title "No lasers yet"
+       :lines ["Scan finds the lasers on this computer's networks."
+               "Or add one by its address with Add Manual..."]}
+
+      failed?
+      {:title title
+       :lines (cond
+                (and (= :macos os) (no-route? error nil)) [macos-local-network by-hand]
+                (str/blank? error) [by-hand]
+                :else [(str error) by-hand])}
+
+      :else
+      (let [names (network-names networks)]
+        {:title title
+         :lines [(str "Is the laser on, with its IDN output on? It has " (quot (long timeout-ms) 1000) " s to answer.")
+                 (if (seq names)
+                   (str "Is it on a network this computer is on (" (str/join ", " names) ")?")
+                   "This computer isn't on a network: check its cable or Wi-Fi.")
+                 (firewall-text os)
+                 by-hand]}))))
 
 (defn- answers-directly-text
   [cards]
@@ -113,8 +179,8 @@
          "a firewall is probably dropping the scan's answers.")))
 
 (defn scan-summary
-  "What the last scan found, in words, for the Projectors header: last-scan is
-   [:rig-ui :last-scan] ({:at-ms :failed? :error :found :new :timeout-ms :networks
+  "What the last scan found, in words, for the Projectors header of a rig with
+   lasers (empty-rig says it for one without): last-scan is [:rig-ui :last-scan] ({:at-ms :failed? :error :found :new :timeout-ms :networks
    :os}), cards subs/rig-cards' maps (their :reach too). nil before any scan."
   [{:keys [at-ms failed? error found new os] :as last-scan} cards]
   (when last-scan
@@ -124,7 +190,6 @@
       (cond
         (and failed? (= :macos os) (no-route? error nil)) (str at " failed: " macos-local-network)
         failed? (str at " failed" (when-not (str/blank? error) (str ": " error)) ".")
-        (and (zero? found) (empty? cards)) (str at ": " (empty-scan-text last-scan))
         (zero? found) (str at " found no laser: "
                            (if (= 1 (count cards)) "the one in the rig didn't answer." (str "none of the " (count cards) " in the rig answered."))
                            " " (or direct (firewall-text os)))
@@ -136,18 +201,6 @@
                    (when (pos? missing)
                      (str " " missing (if (= 1 missing) " laser in the rig wasn't found." " lasers in the rig weren't found."))))))))
 
-(defn- ipv4-bits
-  [ip]
-  (when-let [octets (some->> (re-matches #"(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})" (str ip)) rest (map parse-long))]
-    (when (every? #(<= 0 % 255) octets)
-      (reduce (fn [acc o] (+ (* acc 256) o)) 0 octets))))
-
-(defn- same-network?
-  [ip-bits {:keys [address prefix]}]
-  (when-let [own (ipv4-bits address)]
-    (let [shift (- 32 (long prefix))]
-      (= (bit-shift-right (long ip-bits) shift) (bit-shift-right (long own) shift)))))
-
 (defn- lan-networks
   [interfaces]
   (for [{:keys [up? loopback? networks] iface :name} interfaces
@@ -156,13 +209,13 @@
     (assoc n :interface iface)))
 
 (defn on-networks?
-  "Is IPv4 address ip on one of interfaces' networks (output.discovery/interfaces'
+  "Is IPv4 address ip on one of interfaces' networks (output.networks/interfaces'
    :networks, up and not loopback)? nil when ip isn't IPv4 or no network is known."
   [ip interfaces]
-  (let [bits (ipv4-bits ip)
+  (let [bits (idn-host/ipv4-bits ip)
         lans (lan-networks interfaces)]
     (when (and bits (seq lans))
-      (boolean (some #(same-network? bits %) lans)))))
+      (boolean (some #(idn-host/on-network? bits %) lans)))))
 
 (defn- off-networks-text
   [host interfaces]
@@ -183,23 +236,38 @@
   [outputs]
   (str/join ", " (map #(str/trim (str (:service-id %) " " (:name %))) outputs)))
 
+(def ^:private unit-problems
+  [[:malfunction "reports a malfunction" "it reports a permanent malfunction, such as a blown fuse"]
+   [:offline "isn't ready" "it says it is unavailable: it may be starting up, too hot, or stopped by its E-Stop"]
+   [:excluded "is set to refuse this app" "it is set to refuse client group 0, which this app sends in"]
+   [:occupied "every connection it takes is in use" "another controller may be using it"]])
+
+(defn- unit-problem
+  [status]
+  (first (filter #(true? (get status (first %))) unit-problems)))
+
 (defn reach-line
   "{:text :tooltip :tone} of an address check ([:rig-ui :reach id], hello/check-unit's
    result), :tone :attention when it needs a look, else nil; nil before any check.
    It never says the laser receives nothing."
-  [{:keys [state host address unit-name outputs missing-output at-ms networks] :as reach}]
+  [{:keys [state host address unit-name status outputs missing-output at-ms networks] :as reach}]
   (case state
     :checking {:text (str "Checking " host "…") :tooltip (str "Asking " host " whether it answers IDN-Hello") :tone nil}
-    :answering (if missing-output
-                 {:text (str "Answers, but has no output " missing-output)
-                  :tooltip (str "Its laser outputs: " (outputs-list outputs)) :tone :attention}
-                 {:text (str "Answers · " (if (str/blank? unit-name) address unit-name))
-                  :tooltip (str address " answered an IDN-Hello check at " (clock-text at-ms) ": "
-                                (case (count outputs)
-                                  0 "it listed no laser outputs"
-                                  1 "1 laser output"
-                                  (str (count outputs) " laser outputs")))
-                  :tone nil})
+    :answering (let [[_ problem detail] (unit-problem status)
+                     answered (str address " answered an IDN-Hello check at " (clock-text at-ms) ": ")]
+                 (cond
+                   problem {:text (str "Answers, but " problem) :tooltip (str answered detail) :tone :attention}
+                   missing-output {:text (str "Answers, but has no output " missing-output)
+                                   :tooltip (str "Its laser outputs: " (outputs-list outputs)) :tone :attention}
+                   :else {:text (str "Answers · " (if (str/blank? unit-name) address unit-name))
+                          :tooltip (str answered
+                                        (case (count outputs)
+                                          0 "it listed no laser outputs"
+                                          1 "1 laser output"
+                                          (str (count outputs) " laser outputs"))
+                                        (when (= :streaming (:occupied status))
+                                          ". Every connection it takes is in use, by this app's stream or by another controller"))
+                          :tone nil}))
     :silent {:text (str "No answer from " host)
              :tooltip (if (false? (on-networks? address networks))
                         (off-networks-text address networks)
@@ -208,3 +276,23 @@
              :tone :attention}
     :failed {:text (str "Couldn't check " host) :tooltip (failed-check-text reach) :tone :attention}
     nil))
+
+(defn host-line
+  "What a card says of its laser's host: reach-line of its check, or that the
+   host is a broadcast address (shared, idn.host/shared-host's) unless a unit answered."
+  [reach {:keys [kind address] :as shared}]
+  (if (and shared (not (#{:checking :answering} (:state reach))))
+    {:text (str address " is a " (name kind) " address")
+     :tooltip (cond-> (shared-host-text shared)
+                (= :failed (:state reach)) (str " Couldn't check it: " (failed-check-text reach)))
+     :tone :attention}
+    (reach-line reach)))
+
+(defn host-note
+  "What the stream's line adds: \"broadcast address\" for a shared host, unless a
+   unit answered, \"no answer\" after a check that got none; else nil."
+  [{:keys [state]} {:keys [kind] :as shared}]
+  (cond
+    (= :answering state) nil
+    shared (str (name kind) " address")
+    (#{:silent :failed} state) "no answer"))

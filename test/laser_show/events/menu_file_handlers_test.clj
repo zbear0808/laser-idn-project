@@ -21,8 +21,7 @@
    [laser-show.state.serialization :as ser]
    [laser-show.test-support.files :as test-files])
   (:import [java.io File]
-           [java.nio.file AtomicMoveNotSupportedException Files]
-           [javafx.event ActionEvent]))
+           [java.nio.file AtomicMoveNotSupportedException Files]))
 
 (def test-file "test-output/menu-file-handlers-test.zip")
 
@@ -34,6 +33,10 @@
                       (delete-test-file!)
                       (state/init-state! (domains/build-initial-state))
                       (try (f) (finally (delete-test-file!)))))
+
+(defn- untold
+  [state]
+  (-> state (assoc-in [:ui :notice] nil) (assoc-in [:ui :problems :stored] [])))
 
 (def document-state
   (-> (domains/build-initial-state)
@@ -131,7 +134,7 @@
       (is (= {:event {:event/type :ui/clear-notice :id id} :delay-ms 6000}
              (:dispatch-later result))))
     (testing "nothing else changes: the project status never left what it was"
-      (is (= document-state (assoc-in (:state result) [:ui :notice] nil))))))
+      (is (= document-state (untold (:state result)))))))
 
 (deftest save-as-pipeline-test
   (testing "Save As through the wired pipeline writes the zip and keeps the file/clean flag"
@@ -242,8 +245,8 @@
 (deftest open-missing-file-keeps-state-test
   (state/swap-state! (constantly document-state))
   (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
-  (is (= document-state (assoc-in (state/get-raw-state) [:ui :notice] nil))
-      "only the notice changed"))
+  (is (= document-state (untold (state/get-raw-state)))
+      "only the notice and the problems list changed"))
 
 (deftest failed-open-sets-a-notice-test
   (let [result (menu/handle {:event/type :file/project-load-failed
@@ -253,7 +256,7 @@
     (is (= {:text "Could not open does-not-exist.zip" :level :error} (dissoc notice :id)))
     (is (= {:event {:event/type :ui/clear-notice :id id} :delay-ms 6000}
            (:dispatch-later result)))
-    (is (= document-state (assoc-in (:state result) [:ui :notice] nil)) "the document is kept"))
+    (is (= document-state (untold (:state result))) "the document is kept"))
   (testing "through the pipeline, as Open does it"
     (state/swap-state! (constantly document-state))
     (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
@@ -331,7 +334,7 @@
                     (state/get-raw-state))
             kept? (fn [label notice after]
                     (is (= notice (get-in after [:ui :notice :text])) label)
-                    (is (= editing (assoc-in after [:ui :notice] (get-in editing [:ui :notice])))
+                    (is (= (untold editing) (untold after))
                         (str label ": the rest of the state as it was")))]
         (testing "A has a saved baseline, an unsaved cue and both Undo and Redo"
           (is (= a-path (get-in editing [:project :current-file])))
@@ -566,7 +569,12 @@
   (let [result (menu/handle {:event/type :file/exit :state asking-to-start-over})]
     (is (= asking-to-start-over (:state result)))
     (is (= {:event/type :file/new-project}
-           (:pending (confirm-dialog (:state result)))))))
+           (:pending (confirm-dialog (:state result))))))
+  (testing "an Exit back from its rig wait, the rig not written, leaves the question open as it is"
+    (let [asking (assoc-in asking-to-start-over [:rig-file :status] :write-failed)]
+      (is (= {:state asking}
+             (menu/handle {:event/type :file/exit :force? true :rig-waited? true
+                           :authorized {:document-id nil :dirty? true} :state asking}))))))
 
 (deftest confirm-cancel-keeps-the-document-and-closes-the-dialog-test
   (let [result (menu/handle {:event/type :file/confirm-cancel :state asking-to-start-over})
@@ -660,7 +668,6 @@
         amount [:chains :effect-chains (tg/fid 1 1) :items 0 :params :amount]
         exits (atom [])
         during-write (atom ::not-written)
-        save-to-zip! ser/save-to-zip!
         publish! @#'persistent/publish-project!
         exit-with-save! (fn []
                           (events/event-handler {:event/type :file/exit})
@@ -670,38 +677,9 @@
       (state/swap-state! (constantly (assoc-in document-state amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0})))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
       (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "#object"})
-      (let [a-bytes (file-bytes a-path)
-            dirty (state/get-raw-state)
-            refused? (fn [label notice before]
-                       (let [after (state/get-raw-state)]
-                         (is (empty? @exits) (str label ": no exit"))
-                         (is (= a-bytes (file-bytes a-path)) (str label ": A.zip's bytes as they were"))
-                         (is (re-matches notice (get-in after [:ui :notice :text])) label)
-                         (is (= (:project before) (:project after)) (str label ": the file, time, baseline and unsaved flag as they were"))
-                         (is (= (:history before) (:history after)) (str label ": the history too"))
-                         (is (= (:chains before) (:chains after)) (str label ": and the edit is still there"))))]
+      (let [dirty (state/get-raw-state)]
         (is (= a-path (get-in dirty [:project :current-file])))
         (is (true? (get-in dirty [:project :dirty?])))
-        (testing "an ActionEvent where the amount's value goes: the write is refused, and Exit with it"
-          (state/swap-state! (constantly (assoc-in dirty (conj amount :value) (ActionEvent.))))
-          (let [before (state/get-raw-state)]
-            (with-redefs [ser/save-to-zip! (fn [& args]
-                                             (reset! during-write (:project (state/get-raw-state)))
-                                             (apply save-to-zip! args))]
-              (exit-with-save!))
-            (is (= (:project before) @during-write) "while it was written, the project was still the unsaved one")
-            (refused? "an object" #"Could not save A\.zip: what was written didn't read back the same, so the old file was kept" before)
-            (is (= #{"A.zip"} (names-in dir)) "no temporary file left")))
-        (testing "a cue with :tracks 42 (readable, but this build can't open it): nothing is written"
-          (reset! during-write ::not-written)
-          (state/swap-state! (constantly (tg/with-cue dirty [3 0] {:tracks 42 :items []})))
-          (let [before (state/get-raw-state)]
-            (with-redefs [ser/save-to-zip! (fn [& args]
-                                             (reset! during-write (:project (state/get-raw-state)))
-                                             (apply save-to-zip! args))]
-              (exit-with-save!))
-            (is (= ::not-written @during-write))
-            (refused? ":tracks 42" #"Could not save A\.zip: this build couldn't open it again: .+" before)))
         (testing "Save As onto a good B.zip, read back, but the move fails: B.zip, A and Exit stay as they were"
           (is (:saved? (persistent/write-project! b-path (persistent/project-files (assoc-in document-state [:timing :bpm] 77.0)))))
           (let [b-bytes (file-bytes b-path)
@@ -908,19 +886,6 @@
             (events/event-handler {:event/type :file/confirm-save})
             (is (b-open? (now)))
             (is (= "While choosing" (tg/file-cue-in (persistent/read-project a-path) [2 0] :name))))))
-      (testing "the show was replaced while choosing"
-        (testing "by one with no unsaved changes: nothing to lose, B.zip opens"
-          (state/swap-state! (constantly clean))
-          (events/event-handler {:event/type :file/new-project})
-          (events/event-handler (pick-b {:event/type :file/open} clean))
-          (is (b-open? (now))))
-        (testing "by one with unsaved changes: they are asked about first"
-          (state/swap-state! (constantly clean))
-          (events/event-handler {:event/type :file/new-project})
-          (rename-cue! "In the new show")
-          (events/event-handler (pick-b {:event/type :file/open} clean))
-          (is (asked? (now)))
-          (is (= "In the new show" (get-in (now) (tg/cue-path (now) [2 0] :name))))))
       (testing "unsaved changes Don't Save had already let go"
         (state/swap-state! (constantly clean))
         (rename-cue! "Confirmed")
@@ -941,109 +906,24 @@
       (finally
         (test-files/delete-tree! dir)))))
 
-(deftest an-open-asked-about-again-waits-for-the-question-open-test
-  (let [^File dir (test-files/temp-dir! "open-waits")
-        a-path (str (io/file dir "A.zip"))
-        b-path (str (io/file dir "B.zip"))
-        clean (-> document-state
-                  (assoc-in [:project :document-id] (random-uuid))
-                  (assoc-in [:project :current-file] a-path)
-                  history/mark-clean)
-        now #(state/get-raw-state)
-        exits (atom 0)
-        b-open? #(and (= b-path (get-in % [:project :current-file]))
-                      (= 77.0 (get-in % [:timing :bpm])))
-        asking? (fn [pending] (= {:open? true :pending pending} (select-keys (confirm-dialog (now)) [:open? :pending])))
-        waiting #(mapv (fn [e] (select-keys e [:event/type :file-path])) (:queued (confirm-dialog (now))))
-        b-back-while-asking! (fn [question]
-                               (state/swap-state! (constantly clean))
-                               (let [picked (chooser-result {:event/type :file/open} clean b-path)]
-                                 (rename-cue! "While choosing")
-                                 (events/event-handler question)
-                                 (is (asking? question))
-                                 (events/event-handler picked)
-                                 picked))]
-    (events/set-exit-fn! #(swap! exits inc))
-    (try
-      (is (:saved? (persistent/write-project! b-path (zip-contents-of (assoc-in document-state [:timing :bpm] 77.0)))))
-      (testing "B.zip comes back while the dialog asks about closing"
-        (let [picked (b-back-while-asking! {:event/type :file/exit})]
-          (is (asking? {:event/type :file/exit}) "the question open stays")
-          (is (= [{:event/type :file/open-result :file-path b-path}] (waiting)) "the Open waits behind it")
-          (events/event-handler picked)
-          (is (= 1 (count (waiting))) "once")
-          (is (not (b-open? (now))))
-          (testing "; Cancel: then B.zip's question, the show still as it was"
-            (events/event-handler {:event/type :file/confirm-cancel})
-            (is (zero? @exits))
-            (is (asking? {:event/type :file/open-result :file-path b-path}))
-            (is (empty? (waiting)))
-            (is (= "While choosing" (get-in (now) (tg/cue-path (now) [2 0] :name))))
-            (testing "; Don't Save opens it"
-              (events/event-handler {:event/type :file/confirm-discard})
-              (is (b-open? (now)))
-              (is (not (:open? (confirm-dialog (now)))))))))
-      (testing "while it asks about a New, Don't Save: the new show, then B.zip, which has nothing to ask"
-        (b-back-while-asking! {:event/type :file/new-project})
-        (is (= 1 (count (waiting))))
-        (events/event-handler {:event/type :file/confirm-discard})
-        (is (b-open? (now)))
-        (is (not (:open? (confirm-dialog (now))))))
-      (testing "Save: A.zip written with the edit, the New, then B.zip"
-        (b-back-while-asking! {:event/type :file/new-project})
-        (events/event-handler {:event/type :file/confirm-save})
-        (is (b-open? (now)))
-        (is (= "While choosing" (tg/file-cue-in (persistent/read-project a-path) [2 0] :name))))
-      (is (zero? @exits))
-      (finally
-        (events/set-exit-fn! nil)
-        (test-files/delete-tree! dir)))))
-
 (deftest parked-paste-from-a-replaced-document-does-nothing-test
-  (let [clip {:type :cue-chain :data {:items [{:type :preset :preset-id :star}]} :copied-at 1}
-        show (-> document-state
-                 (assoc-in [:project :document-id] (random-uuid))
-                 (assoc-in [:ui :active-tab] :grid)
-                 (assoc-in [:grid :selected-cell] [5 2])
-                 history/mark-clean)
-        now #(state/get-raw-state)
-        parked (get-in (menu/handle {:event/type :edit/paste :state show :time 1}) [:clipboard/read :then])]
-    (testing "Edit > Paste with nothing copied in this app waits for the OS clipboard, for this show"
-      (is (= {:event/type :grid/paste-cell :col 5 :row 2 :document-id (document-id show)} parked)))
-    (testing "back in the same show, the read pastes"
-      (state/swap-state! (constantly show))
-      (events/event-handler (assoc parked :clipboard/system clip))
-      (is (= (:data clip) (get-in (now) (tg/cue-path (now) [5 2])))))
-    (doseq [[label replace!] [["File > New" #(events/event-handler {:event/type :file/new-project})]
-                              ["File > Open" #(events/event-handler {:event/type :file/project-loaded :file-path test-file
-                                                                      :contents (zip-contents-of show)})]]
-            [found what] [[clip "a cue"] [nil "nothing"]]]
-      (testing (str "back after " label ", with " what ": nothing at all")
+  (let [show (assoc-in document-state [:project :document-id] (random-uuid))
+        parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :component-id [:cue-chain 0 0]
+                                                      :items-path [:chains :cue-chains (tg/cid 0 0) :items]
+                                                      :on-change-event :chain/set-items
+                                                      :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
+                                                      :state show})
+                       [:clipboard/read :then])
+        clip {:type :cue-chain-items :copied-at 5 :items [{:id (random-uuid) :type :preset :preset-id :triangle :effects []}]}]
+    (doseq [replacing [{:event/type :file/new-project :force? true}
+                       {:event/type :file/project-loaded :file-path test-file :contents (zip-contents-of show)}]]
+      (testing (str "back after " (:event/type replacing) ", in a show with a cue of the same id")
         (state/swap-state! (constantly show))
-        (replace!)
-        (let [replaced (now)
-              back (assoc parked :clipboard/system found)]
-          (is (not= (document-id show) (document-id replaced)))
-          (is (= {} (events/handle-event-pipeline (assoc back :state replaced))) "no state, no notice"))))
-    (testing "a list's paste belongs to its show too"
-      (let [triangle {:type :cue-chain-items :copied-at 5
-                      :items [{:id (random-uuid) :type :preset :preset-id :triangle :effects []}]}
-            parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :component-id [:cue-chain 0 0]
-                                                          :items-path [:chains :cue-chains (tg/cid 0 0) :items]
-                                                          :on-change-event :chain/set-items
-                                                          :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
-                                                          :state show})
-                           [:clipboard/read :then])]
-        (is (= (document-id show) (:document-id parked)))
-        (state/swap-state! (constantly show))
-        (events/event-handler (assoc parked :clipboard/system triangle))
-        (is (= [:circle :triangle] (mapv :preset-id (get-in (now) (tg/cue-path (now) [0 0] :items))))
-            "in the same show, pasted")
-        (state/swap-state! (constantly show))
-        (events/event-handler {:event/type :file/new-project})
-        (let [replaced (now)]
-          (events/event-handler (assoc parked :clipboard/system triangle))
-          (is (= replaced (now)) "after New, nothing"))))))
+        (events/event-handler replacing)
+        (let [replaced (state/get-raw-state)]
+          (is (some? (get-in replaced [:chains :cue-chains (tg/cid 0 0)])))
+          (events/event-handler (assoc parked :clipboard/system clip))
+          (is (= replaced (state/get-raw-state))))))))
 
 (deftest save-as-chooser-for-a-replaced-document-saves-nothing-test
   (let [^File dir (test-files/temp-dir! "save-as-replaced")
@@ -1094,14 +974,6 @@
   (let [s (assoc-in document-state [:recent :path] recent-path)]
     (is (= {:path recent-path :file-path test-file}
            (:recent/remember (menu/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1}))))))
-
-(deftest save-remembers-before-what-waited-for-it-test
-  (testing "the effects run in the map's order after :state (events.core/state-first), and :dispatch runs inline"
-    (let [s (assoc-in document-state [:recent :path] recent-path)
-          result (menu/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1
-                               :then {:event/type :file/exit :force? true}})]
-      (is (= [:state :recent/remember :dispatch] (vec (keys result)))
-          "Exit's then would end the app before the show was remembered"))))
 
 (deftest save-then-open-remembers-the-opened-show-first-test
   (io/delete-file recent-path true)

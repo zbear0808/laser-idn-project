@@ -4,8 +4,8 @@
    Auto-connect, and the latency (how far aligned beats run ahead)."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
+            [laser-show.input.status :as input-status]
             [laser-show.subs.input :as input-subs]
-            [laser-show.css.core :as css]
             [laser-show.views.components.status-dot :as status-dot]))
 
 (defn- dual-status-row
@@ -13,8 +13,6 @@
   {:fx/type :v-box
    :spacing 8
    :padding {:left 8 :right 8 :top 8 :bottom 8}
-   :style (str "-fx-background-color: " (css/bg-elevated) "; "
-               "-fx-background-radius: 4;")
    :children
    [{:fx/type :h-box
      :spacing 8
@@ -24,18 +22,17 @@
                          :size 10}
                         {:fx/type :label
                          :text "Carabiner:"
-                         :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                         :style-class ["label" "text-secondary"]}
                         {:fx/type :label
                          :id "carabiner-status"
-                         :text (if carabiner-connected? "Connected" "Disconnected")
-                         :style (str "-fx-text-fill: " (css/text-primary) ";")}]
+                         :text (if carabiner-connected? "Connected" "Disconnected")}]
                  (not carabiner-connected?)
                  (into [{:fx/type :region :h-box/hgrow :always}
                         {:fx/type :button
                          :id "carabiner-connect-button"
                          :text (if connecting "Connecting…" "Connect Carabiner")
                          :disable (some? connecting)
-                         :style-class ["button-primary"]
+                         :style-class ["button" "primary"]
                          :tooltip {:fx/type :tooltip :text "Connect to the Carabiner daemon (or start the embedded one)"}
                          :on-action {:event/type :timing/carabiner-connect}}]))}
     
@@ -51,22 +48,20 @@
                    :size 10}
                   {:fx/type :label
                    :text "Link:"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type :label
                    :text (cond
                            (not carabiner-connected?) "Unavailable"
                            link-enabled? (format "Enabled (%d peer%s)" 
                                                  link-peers 
                                                  (if (= link-peers 1) "" "s"))
-                           :else "Disabled")
-                   :style (str "-fx-text-fill: " (css/text-primary) ";")}
+                           :else "Disabled")}
                   (when (and link-enabled? link-bpm)
                     {:fx/type :region :h-box/hgrow :always})
                   (when (and link-enabled? link-bpm)
                     {:fx/type :label
                      :text (format "%.1f BPM" (double link-bpm))
-                     :style (str "-fx-text-fill: " (css/selection-bg) "; "
-                                 "-fx-font-weight: bold;")})])}]})
+                     :style-class ["label" "text-info"]})])}]})
 
 (defn- setting-row
   [{:keys [id label description checked? disabled? on-change]}]
@@ -77,15 +72,13 @@
                          :text label
                          :selected (boolean checked?)
                          :disable (boolean disabled?)
-                         :style (str "-fx-text-fill: " (css/text-primary) ";")
                          :on-selected-changed on-change}
                   id (assoc :id id))
                 (when description
                   {:fx/type :label
                    :text description
-                   :style (str "-fx-text-fill: " (css/text-muted) "; "
-                               "-fx-font-size: 10; "
-                               "-fx-padding: 0 0 0 24;")})])})
+                   :style-class ["label" "hint"]
+                   :padding {:left 24}})])})
 
 (defn- latency-input
   [{:keys [latency-ms disabled?]}]
@@ -94,20 +87,20 @@
    :alignment :center-left
    :children [{:fx/type :label
                :text "Latency compensation:"
-               :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+               :style-class ["label" "text-secondary"]}
               {:fx/type :spinner
                :disable (boolean disabled?)
                :pref-width 100
                :style-class ["spinner"]
                :value-factory {:fx/type :integer-spinner-value-factory
-                               :min -500
-                               :max 500
+                               :min (:lo input-status/link-latency-range)
+                               :max (:hi input-status/link-latency-range)
                                :value latency-ms
                                :amount-to-step-by 5}
                :on-value-changed {:event/type :timing/link-set-latency}}
               {:fx/type :label
                :text "ms"
-               :style (str "-fx-text-fill: " (css/text-muted) ";")}]})
+               :style-class ["label" "text-muted"]}]})
 
 (defn link-settings-section
   "Ableton Link configuration section for settings tab."
@@ -119,7 +112,7 @@
      [{:fx/type :button
        :text (if link-enabled? "Disable Link" "Enable Link")
        :disable (not carabiner-connected?)
-       :style-class [(if link-enabled? "button-warning" "button-primary")]
+       :style-class ["button" (if link-enabled? "warning" "primary")]
        :on-action {:event/type :timing/link-toggle}}]
      [{:fx/type dual-status-row
        :carabiner-connected? carabiner-connected?
@@ -132,7 +125,7 @@
        :spacing 8
        :children [{:fx/type :label
                    :text "Sync Settings"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   
                   {:fx/type setting-row
                    :id "link-sync-bpm"
@@ -154,9 +147,10 @@
        :spacing 8
        :children [{:fx/type :label
                    :text "Startup"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   
                   {:fx/type setting-row
+                   :id "link-auto-connect"
                    :label "Auto-connect Carabiner on startup"
                    :description "Automatically connect to Carabiner daemon when the app starts"
                    :checked? auto-connect?
@@ -167,7 +161,7 @@
        :spacing 8
        :children [{:fx/type :label
                    :text "Advanced"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   
                   {:fx/type latency-input
                    :latency-ms latency-ms
@@ -175,6 +169,5 @@
                   
                   {:fx/type :label
                    :text "Positive values = packets arrive late, negative = early: the aligned beats run that far ahead of Link"
-                   :style (str "-fx-text-fill: " (css/text-muted) "; "
-                               "-fx-font-size: 10; "
-                               "-fx-padding: 0 0 0 8;")}]}])))
+                   :style-class ["label" "hint"]
+                   :padding {:left 8}}]}])))

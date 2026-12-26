@@ -7,10 +7,11 @@
   (:require [laser-show.state.core :as state]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.frames :as frames]
-            [laser-show.animation.types :as t]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
@@ -36,7 +37,11 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.points]
-            [laser-show.animation.effects.zone]))
+            [laser-show.animation.effects.zone])
+  (:import [java.util HashMap IdentityHashMap]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (defn- lit-cells
   [state]
@@ -51,15 +56,15 @@
     (let [active-effects (effects/point-effects
                           (into []
                                 (comp (remove (fn [[k]] (contains? except k)))
-                                      (mapcat (comp :items second)))
+                                      (mapcat (fn [[_ chain]] (chains/flatten-chain (:items chain)))))
                                 lit))]
       (when (seq active-effects)
-        {:effects active-effects}))))
+        {:effects (faders/masters-last active-effects)}))))
 
 (defn get-active-global-effects
-  "The effects grid's active point effects in state as one chain, in reading
-   order (row, then column), or nil; without the cell keys in the set except.
-   Reroutes aren't point effects (get-active-zone-effects)."
+  "The effects grid's active point effects (no Reroutes) as one flat chain, or
+   nil: in reading order (row, then column), but the Masters last
+   (faders/masters-last); without the cell keys in the set except."
   ([state] (get-active-global-effects state nil))
   ([state except]
    (global-effects (lit-cells state) except)))
@@ -133,6 +138,48 @@
       (presets/generate-frame-with-params preset-id params timing-ctx)
       (presets/generate-frame preset-id timing-ctx))))
 
+(defn preset-memo
+  "A tick's memo of :generator presets' frames over prev (the last tick's preset-frames,
+   or nil), by [cell item-id preset-id params], params bit for bit. No two slots share a
+   frame: one drawn from another's gets its own, a cached :timed-generator's a twin. One thread."
+  [prev]
+  {:prev prev :next (HashMap.) :drawn (IdentityHashMap.)})
+
+(defn preset-frames
+  "The frames memo kept this tick, the next tick's prev: what this tick drew,
+   so it holds at most two ticks' frames."
+  [memo]
+  (:next memo))
+
+(defn- memo-frame
+  [{:keys [^HashMap prev ^HashMap next]} k make]
+  (if (.containsKey next k)
+    (make)
+    (let [frame (if-some [f (when prev (.get prev k))] f (make))]
+      (.put next k frame)
+      frame)))
+
+(defn- own-frame
+  [{:keys [^HashMap prev ^HashMap next ^IdentityHashMap drawn]} k frame]
+  (cond
+    (not (frame/any-points? frame)) frame
+    (nil? (.putIfAbsent drawn frame k)) frame
+    (.containsKey next k) (frame/twin frame)
+    :else (let [was (when prev (.get prev k))
+                kept (if (identical? frame (:of was)) was {:of frame :twin (frame/twin frame)})]
+            (.put next k kept)
+            (:twin kept))))
+
+(defn- preset-renderer
+  [memo cell]
+  (if memo
+    (fn [item timing-ctx]
+      (let [{:keys [id preset-id params]} item]
+        (if (:generator (presets/presets-by-id preset-id))
+          (memo-frame memo [cell id preset-id params] #(render-preset-instance item timing-ctx))
+          (own-frame memo [cell id preset-id params] (render-preset-instance item timing-ctx)))))
+    render-preset-instance))
+
 (defn- guarded-chain
   [k frame chain ctx]
   (try
@@ -143,14 +190,65 @@
       (output-errors/report! k e)
       frame)))
 
+(defn chain-memo
+  "A tick's memo of clean static-chain? runs over prev (the last chain-frames, or
+   nil), by [cell item-id zone]; a hit needs the very input, effects equal bit for
+   bit, the same registry. A slot seen twice a tick runs its own. One thread."
+  [prev]
+  {:prev prev :next (HashMap.)})
+
+(defn chain-frames
+  "The chain memo kept this tick, the next tick's prev: what this tick ran,
+   so it holds at most two ticks' frames."
+  [memo]
+  (:next memo))
+
+(defn- chain-hit
+  [^HashMap prev slot frame effects registry]
+  (when-let [entry (when prev (.get prev slot))]
+    (when (and (identical? frame (:in entry))
+               (identical? registry (:registry entry))
+               (.equals ^Object (:effects entry) effects))
+      entry)))
+
+(defn- cached-chain
+  [{:keys [^HashMap prev ^HashMap next]} slot k frame effects timing-ctx]
+  (if (or (.containsKey next slot) (not (effects/static-chain? effects timing-ctx)))
+    (guarded-chain k frame {:effects effects} timing-ctx)
+    (let [registry @effects/!effect-registry]
+      (try
+        (let [out (if-let [entry (chain-hit prev slot frame effects registry)]
+                    (let [run (:run entry)]
+                      (.put next slot entry)
+                      (effects/replay-reports! run)
+                      (when (:deferred? run) ((:defer-final-xy! timing-ctx)))
+                      (:out run))
+                    (let [run (effects/chain-run frame {:effects effects} timing-ctx)]
+                      (when (:clean? run)
+                        (.put next slot {:in frame :effects effects :registry registry :run run}))
+                      (:out run)))]
+          (output-errors/ok! k)
+          out)
+        (catch Throwable e
+          (output-errors/report! k e)
+          frame)))))
+
+(defn- active-effects
+  [effects current-beats]
+  (if (every? #(model/active-at? % current-beats) effects)
+    effects
+    (filterv #(model/active-at? % current-beats) effects)))
+
+(defn- clamp-xy [f]
+  (kr/run-kernel f kr/clamp-xy-kernel :xy))
+
 (defn- apply-item-effects
-  [frame item timing-ctx]
-  (let [current-beats (playback/window-beats timing-ctx)
-        item-effects (->> (:effects item [])
-                          (filterv #(model/active-at? % current-beats)))]
-    (if (seq item-effects)
-      (guarded-chain [:item-effects (:id item)] frame {:effects item-effects} timing-ctx)
-      frame)))
+  [frame item timing-ctx memo cell zone]
+  (let [item-effects (active-effects (:effects item []) (playback/window-beats timing-ctx))]
+    (cond
+      (empty? item-effects) frame
+      memo (cached-chain memo [cell (:id item) zone] [:item-effects (:id item)] frame item-effects timing-ctx)
+      :else (guarded-chain [:item-effects (:id item)] frame {:effects item-effects} timing-ctx))))
 
 (defn- merge-key-frames
   [frame-maps]
@@ -169,7 +267,7 @@
    frame-maps))
 
 (defn- render-item-tree-by-zone
-  [item parent timing-ctx by-track fallback]
+  [render-preset {:keys [chain-memo cell] :as cache} item parent timing-ctx by-track fallback]
   (let [current-beats (playback/window-beats timing-ctx)]
     (if-not (and (:enabled? item true)
                  (model/active-at? item current-beats))
@@ -182,9 +280,9 @@
                        (format "[zone-debug] resolve-item: id=%s target=%s" (:id item) target))
           (if (:rest? res)
             {}
-            (if-let [frame (render-preset-instance item timing-ctx)]
-              (let [frame-with-fx (apply-item-effects frame item timing-ctx)]
-                (if (seq frame-with-fx)
+            (if-let [frame (render-preset item timing-ctx)]
+              (let [frame-with-fx (apply-item-effects frame item timing-ctx chain-memo cell target)]
+                (if (frame/any-points? frame-with-fx)
                   {target frame-with-fx}
                   {}))
               {})))
@@ -194,13 +292,13 @@
               inherited (targets/inherited res (:id item))
               children (:items item [])
               child-key-frames (u/keepv
-                               #(render-item-tree-by-zone % inherited timing-ctx by-track fallback)
+                               #(render-item-tree-by-zone render-preset cache % inherited timing-ctx by-track fallback)
                                children)
               merged-child-frames (merge-key-frames child-key-frames)]
           (reduce-kv
            (fn [acc zone-id sub-frame]
-             (let [processed-frame (apply-item-effects sub-frame item timing-ctx)]
-               (if (seq processed-frame)
+             (let [processed-frame (apply-item-effects sub-frame item timing-ctx chain-memo cell zone-id)]
+               (if (frame/any-points? processed-frame)
                  (assoc acc zone-id processed-frame)
                  acc)))
            {}
@@ -208,18 +306,12 @@
 
         :else {}))))
 
-(defn- apply-global-effects-to-frame
-  [frame global-effects global-ctx]
-  (if global-effects
-    (guarded-chain [:global-effects] frame global-effects global-ctx)
-    frame))
-
 (defn- map-frames-once
   [frames-by-key f]
-  (let [done (java.util.IdentityHashMap.)]
+  (let [done (IdentityHashMap.)]
     (reduce-kv
      (fn [acc zone-id zone-frame]
-       (if (seq zone-frame)
+       (if (frame/any-points? zone-frame)
          (assoc acc zone-id (if (.containsKey done zone-frame)
                               (.get done zone-frame)
                               (let [out (f zone-frame)]
@@ -229,10 +321,19 @@
      {}
      frames-by-key)))
 
+(defn- without-empty
+  [frames-by-key]
+  (if (reduce-kv (fn [_ _ frame] (if (frame/any-points? frame) true (reduced false))) true frames-by-key)
+    frames-by-key
+    (into {} (filter (comp frame/any-points? val)) frames-by-key)))
+
 (defn apply-global-effects-once
-  "Apply the effects grid's chain once per distinct picture in this cue."
+  "This cue's pictures without its empty ones, each distinct picture through
+   the effects grid's chain once; with no chain, the frames as they are."
   [frames-by-key global-effects global-ctx]
-  (map-frames-once frames-by-key #(apply-global-effects-to-frame % global-effects global-ctx)))
+  (if global-effects
+    (map-frames-once frames-by-key #(guarded-chain [:global-effects] % global-effects global-ctx))
+    (without-empty frames-by-key)))
 
 (defn- render-track-tree
   [tracks clip-maps-by-track timing-ctx]
@@ -243,8 +344,8 @@
                          (merge-key-frames (get clip-maps-by-track (:id track))))]
              (if (seq (:effects track))
                (reduce-kv (fn [acc zone-id frame]
-                            (let [f (apply-item-effects frame track timing-ctx)]
-                              (if (seq f) (assoc acc zone-id f) acc)))
+                            (let [f (apply-item-effects frame track timing-ctx nil nil nil)]
+                              (if (frame/any-points? f) (assoc acc zone-id f) acc)))
                           {} inner)
                inner)))
          tracks)))
@@ -291,13 +392,12 @@
 (defn- dimmer
   [v]
   (when (< (double v) 1.0)
-    {:offset 0.0 :cells [:dimmer]
-     :effects [{:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}}]}))
+    (effects/made-each-tick {:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}})))
 
 (defn cue-render
-  "One playing cue's render in a tick, {:ctx :render-ctx}: its timing
-   context with the tick's inputs and presses, the render context with its
-   column's target, and a replaying show's own presses, look and automation."
+  "One playing cue's render in a tick, {:ctx :render-ctx}: its timing context, and
+   the render context with its :cell and column's target. A replaying show has its own
+   presses, look and curves; fader 1's dims after the grid's effects, Master included."
   [{:keys [cell cue-chain cue-timing replay params]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
@@ -310,13 +410,14 @@
               driven (assoc :param-automation driven)
               touch (assoc :automation-touch touch))
         col (when (grid/cue-key? cell) (first (grid/slot-in (:cue-layout render-ctx) (nth cell 1))))
-        rc (assoc render-ctx :column-target (when (some? col) (get (:column-targets render-ctx) col)))]
+        rc (assoc render-ctx :cell cell :column-target (when (some? col) (get (:column-targets render-ctx) col)))]
     (if-let [index (:index replay)]
       (let [beat (:effective-beats timing-ctx)
             window (model/window-beat beat cue-chain)]
         (if (replay/dark? index window)
           {:ctx ctx :render-ctx (assoc rc :dark? true)}
-          (let [own (replay/pulses-at index beat {:bpm cue-bpm :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
+          (let [own (replay/pulses-at index beat {:bpm cue-bpm :tempos (:tempos cue-timing)
+                                                  :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
                 joined (pulses/join-views (:pulses render-ctx) own)
                 overridden (:overridden replay)
                 grid (when (and (replay/look? index) (not (contains? overridden :look)))
@@ -324,12 +425,7 @@
                 curves (when (seq (:slots index))
                          (not-empty (reduce dissoc (replay/automation-at index window) overridden)))
                 dim (some-> (:slider-1 curves) dimmer)
-                chains (when grid (replay/look-at index window (:live-cells grid)))
-                look (cond
-                       (nil? dim) chains
-                       (seq chains) (update chains (dec (count chains)) update :effects
-                                            #(conj (vec %) (first (:effects dim))))
-                       :else [dim])
+                look (when grid (replay/look-at index window (:live-cells grid)))
                 rc (if (identical? joined (:pulses render-ctx))
                      rc
                      (assoc rc :global-ctx (assoc (:global-ctx rc) :pulses joined)))]
@@ -337,6 +433,7 @@
                             curves (assoc :input-values (show-input-values (:input-values render-ctx) curves)))
                      :render-ctx (cond-> rc
                                    grid (assoc :global-effects (:global-effects grid))
+                                   dim (update-in [:global-effects :effects] (fnil conj []) dim)
                                    look (assoc :show-look look))}
               curves (assoc :automation curves)))))
       {:ctx ctx :render-ctx rc})))
@@ -365,9 +462,9 @@
 (declare render-frames)
 
 (defn generate-frames-by-zone
-  "A cue's frames, {target frame}: items as targets/resolve-item sends them
-   (the cue's own target at its step), the zone stage, the global point
-   effects. Meta :target-step k from steps."
+  "A cue's frames, {target frame}: items as targets/resolve-item sends them, the
+   zone stage, the global point effects; render-ctx's :preset-memo and
+   :chain-memo keep untimed presets and static chains. Meta :target-step."
   ([cue-chain timing-ctx]
    (generate-frames-by-zone cue-chain timing-ctx
                             (render-context (state/get-raw-state)
@@ -379,7 +476,8 @@
      (render-frames cue-chain timing-ctx render-ctx))))
 
 (defn- render-frames
-  [cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition pass show-look]}]
+  [cue-chain timing-ctx {:keys [global-effects global-ctx item-points? column-target show-target zone-effects zone-ctx audition soloed pass show-look
+                                preset-memo chain-memo cell]}]
    (ze/log-once :frame-service-generate
                 (format "[zone-debug] generate-frames-by-zone: target=%s effective-beats=%.2f item-count=%d"
                         (pr-str (:target cue-chain))
@@ -390,7 +488,7 @@
          timing-ctx (assoc timing-ctx :defer-final-xy! defer-final!)
          bpm (:bpm timing-ctx)
          tracks (:tracks cue-chain)
-         items (let [playing (model/playing-items cue-chain {:audition audition :pass pass})]
+         items (let [playing (model/playing-items cue-chain {:audition audition :soloed soloed :pass pass})]
                  (if (reduce #(if (no-light? %2) (reduced true) false) false playing)
                    (u/removev no-light? playing)
                    playing))
@@ -403,6 +501,8 @@
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target nil
                                         (when ts (target-steps/target-at ts target-step)))
          timeline? (cue-chains/timeline-cue? cue-chain)
+         render-preset (preset-renderer preset-memo cell)
+         cache {:chain-memo chain-memo :cell cell}
          item-key-frames (u/keepv
                          (fn [item]
                            (if timeline?
@@ -411,8 +511,8 @@
                                (let [ctx (playback/clip-timing-ctx timing-ctx item bpm)]
                                  (if (neg? (double (:effective-beats ctx)))
                                    {}
-                                   (render-item-tree-by-zone item nil ctx by-track fallback))))
-                             (render-item-tree-by-zone item nil timing-ctx by-track fallback)))
+                                   (render-item-tree-by-zone render-preset cache item nil ctx by-track fallback))))
+                             (render-item-tree-by-zone render-preset cache item nil timing-ctx by-track fallback)))
                          items)
          combined-by-zone (if (and timeline? (model/track-effects? tracks))
                             (let [clips-by-track (update-vals (group-by :track-id (map (fn [item m] {:track-id (:track-id item) :m m})
@@ -425,7 +525,7 @@
                                      clips-by-track)))
                             (merge-key-frames item-key-frames))
          grid-ctx (when (or global-effects (seq zone-effects))
-                    (assoc global-ctx :bpm bpm :defer-final-xy! defer-final!))
+                    (assoc global-ctx :defer-final-xy! defer-final!))
          stage-fx (stage-effects cue-chain timing-ctx zone-effects grid-ctx)
          stage (when (seq stage-fx)
                  (run-zone-stage combined-by-zone stage-fx zone-ctx))
@@ -433,7 +533,7 @@
          looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation :automation-touch)) staged)
          pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
-       @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
+       @needs-xy-clamp? (map-frames-once clamp-xy)
        (or item-points? ts)
        (with-meta (cond-> {}
                     item-points? (assoc :item-points (reduce zone-remap/rekey-item-points
@@ -476,14 +576,15 @@
          no-room? (assoc :no-room? true))))))
 
 (defn laser-frames
-  "{pid (delay (laser-frame cues pictures routing pid))} per laser of
-   routing ({} with no cues): the tick's :composed. All lasers share one
-   delayed cue-pictures, so a cue fans out once; a throw rethrows to each."
-  [cues routing]
-  (if (seq cues)
-    (let [pictures (delay (compose/cue-pictures cues routing))]
-      (into {} (map (fn [pid] [pid (delay (laser-frame cues @pictures routing pid))])) (keys (:outputs routing))))
-    {}))
+  "{pid (delay (laser-frame cues @pictures routing pid))} per laser of routing ({} with
+   no cues): the tick's :composed. All lasers share pictures, one delayed cue-pictures
+   (the 2-arity's own), so a cue fans out once; a throw rethrows to each."
+  ([cues routing]
+   (laser-frames cues (delay (compose/cue-pictures cues routing)) routing))
+  ([cues pictures routing]
+   (if (seq cues)
+     (into {} (map (fn [pid] [pid (delay (laser-frame cues @pictures routing pid))])) (keys (:outputs routing)))
+     {})))
 
 (defn preview-data
   "What the preview shows for one tick, or nil when nothing rendered:

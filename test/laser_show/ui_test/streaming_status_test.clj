@@ -1,11 +1,12 @@
 (ns laser-show.ui-test.streaming-status-test
-  "The toolbar's streaming status and the projector dot show what the output
+  "The status band's streaming status and the projector dot show what the output
    runtime reports is actually streaming, against the fake DAC (and with no
    projector enabled, that, with a link to the Projectors tab); the Host,
    Port and Scan rate fields apply on Enter or focus loss, not per keystroke."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
+            [laser-show.animation.frame :as frame]
             [laser-show.app :as app]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-runtime :as output-runtime]
@@ -81,7 +82,7 @@
         (ui/assert-text! "#streaming-status-label" "Not streaming")))))
 
 (deftest ^:os-specific status-bar-labels-are-never-cut-off-test
-  (with-redefs [dev-config/dev-mode? (constantly true)]
+  (with-redefs [dev-config/dev-mode? (constantly false)]
     (app/start-test!)
     (ui/sync-fx!)
     (ui/set-size! (ui/main-window) 1200 800)
@@ -101,26 +102,38 @@
                                     :c {:state :streaming :fps 60.7}
                                     :d {:state :streaming :fps 60.4}
                                     :e {:state :error :kind :stuck :error "The output driver is not responding"}}}))))
-    (with-redefs [profiler/get-recent-stats (constantly {:avg-base-us 346 :avg-effects-us 0 :avg-total-us 346
-                                                         :p95-total-us 1043 :max-total-us 2221
-                                                         :avg-idn-us 597 :p95-idn-us 1483 :max-idn-us 10230})]
+    (with-redefs [profiler/recent-stats (constantly {:render {:avg-us 346.0 :p95-us 1043.0 :max-us 2221.0}
+                                                     :outputs [{:driver-id :idn :label "IDN" :projectors 4 :sends-per-s 240.0
+                                                                :total {:avg-us 943.0 :p95-us 2526.0 :max-us 12451.0}
+                                                                :render-us 346.0 :frame-us 300.0 :send-us 297.0
+                                                                :wait-us 150.0 :queued-us nil}
+                                                               {:driver-id :pangolin/fb3 :label "FB3" :projectors 1 :sends-per-s 61.0
+                                                                :total {:avg-us 3600.0 :p95-us 5200.0 :max-us 9000.0}
+                                                                :render-us 346.0 :frame-us 700.0 :send-us 2554.0
+                                                                :wait-us 8100.0 :queued-us 29400.0}]})]
+      (show-clock/tick! (System/nanoTime))
       (show-clock/tick! (System/nanoTime)))
-    (ui/wait-for! #(= "  346µs" (ui/node-text "#status-frame-total")))
+    (ui/wait-for! #(= "0.3 ms (p95 1.0, max 2.2)" (ui/node-text "#status-frame-render")))
     (ui/wait-for! #(= "60.4–60.7 fps · 3 errors" (ui/node-text "#status-output-health")))
     (let [labels (ui/on-fx-thread
                   #(vec (filter (fn [n] (and (instance? Labeled n) (.isVisible ^Node n) (seq (.getText ^Labeled n))))
                                 (tree-seq (fn [n] (instance? Parent n))
                                           (fn [^Parent n] (seq (.getChildrenUnmodifiable n)))
                                           (ui/query "#status-bar")))))
-          summary (ui/query "#status-output-health")]
-      (is (<= 12 (count labels)) "Playing, the frame times and Output, each a label and a value")
-      (doseq [^Labeled l labels :when (not= summary l)]
+          summary (ui/query "#status-output-health")
+          outputs (ui/query "#status-frame-outputs")]
+      (is (<= 8 (count labels)) "Playing, the render, the outputs and Output, each a label and a value, for every user")
+      (doseq [^Labeled l labels :when (not (#{summary outputs} l))]
         (is (= (.getText l) (ui/shown-text l)) (str "\"" (.getText l) "\" isn't cut off")))
-      (testing "the output summary gives way first, all of it in its tooltip"
+      (testing "the latency gives way too, each driver's whole line in its tooltip"
+        (is (= "IDN 0.9 ms · FB3 3.6 ms +29 ms queued" (ui/node-text "#status-frame-outputs")))
+        (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled outputs) .getText)))
+                           "FB3, 1 laser, 61 sends/s: 3.6 ms (p95 5.2, max 9.0) = render 0.3 + frame 0.7 + send 2.6")))
+      (testing "the output summary gives way, all of it in its tooltip"
         (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled summary) .getText)))
                            "60.4–60.7 fps · 3 errors"))
         (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled summary) .getText)))
-                           "Stuck one: The output driver is not responding")
+                           "Stuck one: its driver isn't responding")
             "and the errors")))))
 
 (deftest no-projectors-enabled-links-to-the-projectors-tab-test
@@ -219,7 +232,7 @@
 
 (deftest projector-status-says-when-the-scan-rate-limits-the-fps-test
   (let [robot (ui/robot)
-        lit (vec (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
+        lit (frame/from-vectors (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
     (with-redefs-fn {#'me/projector-frame (constantly lit)}
       (fn []
         (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
@@ -231,30 +244,28 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))))))
 
-(deftest low-fps-chip-names-the-laser-and-opens-its-card-test
+(deftest band-names-the-laser-below-its-minimum-and-opens-its-card-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :name "Laser L" :scan-rate 25000)
                                             :b (assoc (projector 2 "127.0.0.1") :name "Laser R" :scan-rate 25000)})
     (fixtures/play! [7 3] (fixtures/circle-cue 3000 :target :auto.laser/b))
-    (is (not (ui/visible? "#low-fps-chip")))
     (fixtures/with-clock
       (fn [_]
         (ui/click! robot "#stream-btn")
-        (ui/assert-text! "#low-fps-chip" "LOW FPS · Laser R 14 fps")
-        (is (= "Laser R: 14 fps (minimum 20) · −40% pts\nClick to see it."
-               (ui/on-fx-thread #(.getText (.getTooltip ^javafx.scene.control.Label (ui/query "#low-fps-chip"))))))
+        (ui/assert-text! "#status-band-text" "Laser R draws 14 fps (its minimum is 20)")
+        (ui/assert-text! "#status-band-word" "DEGRADED")
         (testing "a click opens its card"
-          (ui/click! robot "#low-fps-chip")
+          (ui/click! robot "#status-band-text")
           (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab])))
-          (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser R"))
-        (testing "both low: the lowest, and +1"
+          (ui/assert-text! "#projector-config-title" "Laser R"))
+        (testing "both low: the first in rig order, and +1"
           (events/write-state! tg/assoc-cue-in [7 3] [:items 0 :target] :all)
-          (ui/wait-for! #(= "LOW FPS · Laser L 14 fps +1" (ui/node-text "#low-fps-chip"))))
+          (ui/wait-for! #(= "Laser L draws 14 fps (its minimum is 20) (+1)" (ui/node-text "#status-band-text"))))
         (ui/click! robot "#stream-btn")))
     (testing "gone when nothing streams"
-      (ui/wait-for! #(not (ui/visible? "#low-fps-chip"))))))
+      (ui/wait-for! #(= "NO OUTPUT" (ui/node-text "#status-band-word"))))))
 
-(deftest light-laser-shows-no-chip-test
+(deftest light-laser-is-live-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
     (fixtures/play! [7 3] (fixtures/circle-cue 400 :target :all))
@@ -263,6 +274,6 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(get-in (state/get-raw-state) [:backend :streaming :status :projectors :a :load]))
         (ui/sync-fx!)
-        (is (not (ui/visible? "#low-fps-chip")) "400 points at 25,000 pts/s: 62 fps")
+        (is (= "LIVE" (ui/node-text "#status-band-word")) "400 points at 25,000 pts/s: 62 fps")
         (is (false? (get-in (state/get-raw-state) [:backend :streaming :status :projectors :a :low?])))
         (ui/click! robot "#stream-btn")))))

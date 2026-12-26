@@ -12,6 +12,7 @@
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.rotation :as rotation]
             [laser-show.vibes.watchdog :as watchdog])
@@ -254,7 +255,7 @@
         state (-> (forget-stale state)
                   (update-in [:vibe-runtime :held] dissoc role))
         {:keys [cell mode] :as voice} (get-in state [:vibe-runtime :voices role])
-        tap? (and (not cut?) (< (- t at) (:quick-tap-ms (library/settings state))))]
+        tap? (and (not cut?) (< (- t at) (library/hold-ms state :quick-tap-ms)))]
     (cond
       (nil? voice)
       (cond-> state
@@ -350,7 +351,7 @@
   [state t]
   (let [{:keys [at]} (get-in state [:vibe-runtime :held :vibe])
         state (update-in state [:vibe-runtime :held] dissoc :vibe)]
-    (if (< (- t at) (:lock-hold-ms (library/settings state)))
+    (if (< (- t at) (library/hold-ms state :lock-hold-ms))
       (if-let [id (library/next-id state (library/current-id state))]
         (change-vibe (forget-stale state) id t)
         (problem state {:why :no-vibes}))
@@ -495,7 +496,7 @@
   "Make the vibe with id current (:vibe/select). During E-STOP it becomes
    current and its look doesn't start."
   [state {:keys [vibe] :as event}]
-  {:state (if (and (library/vibe state vibe) (not= vibe (get-in state [:vibe-runtime :current])))
+  {:state (if (and (library/saved-vibe state vibe) (not= vibe (get-in state [:vibe-runtime :current])))
             (change-vibe (forget-stale state) vibe (timing/event-time event))
             state)})
 
@@ -603,7 +604,7 @@
    takes its FX set only); during E-STOP nothing follows. Pools, flash and options wait for the next press."
   [state was t]
   (let [{:keys [current estop? blackout?]} (:vibe-runtime state)
-        old (get-in was [:library current])
+        old (groups/fill state (get-in was [:library current]))
         vibe (library/vibe state current)
         gone? (not (and old vibe))]
     (cond

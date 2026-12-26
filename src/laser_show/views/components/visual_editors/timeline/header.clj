@@ -4,7 +4,9 @@
    (double-click renames), Target chip, mute; a right-click menu; rows drag to reorder
    (:timeline/update-tracks), and bank items drop on them (timeline.drop)."
   (:require [cljfx.api :as fx]
+            [cljfx.fx.node :as fx.node]
             [clj-font-awesome.core :as fa]
+            [laser-show.animation.effects :as effects]
             [laser-show.events.core :as events]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.automation :as automation]
@@ -16,7 +18,8 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.components.target-control :as target-control]
-            [laser-show.views.components.visual-editors.timeline.drop :as drop])
+            [laser-show.views.components.visual-editors.timeline.drop :as drop]
+            [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.css PseudoClass]
@@ -103,22 +106,17 @@
    :text (if (= :folder (:kind r)) "Delete Folder" "Delete Track")
    :on-action (op-event show-id {:op :delete-tracks :track-ids #{(:id r)}})})
 
-(defn- curve-context-menu [show-id r]
-  {:fx/type :context-menu
-   :items [(mute-item show-id r) (colour-menu show-id r) {:fx/type :separator-menu-item} (delete-item show-id r)]})
-
-(defn- fader-curve-items
-  [show-id fader-curves r]
+(defn- master-lane-items
+  [show-id]
   (into [{:fx/type :separator-menu-item}]
         (map (fn [[slot label]]
                {:fx/type :menu-item
-                :id (str "timeline-track-add-curve-" (name slot))
-                :text (str "Add " label " Curve")
-                :disable (contains? fader-curves slot)
-                :on-action (op-event show-id {:op :add-fader-curve :track-id (:id r) :slot slot})}))
+                :id (str "timeline-track-show-master-" (name slot))
+                :text (str "Show Master " label " Lane")
+                :on-action {:event/type :timeline/show-master-lane :show-id show-id :slot slot}}))
         (sort automation/fader-slots)))
 
-(defn- context-menu [{:keys [show-id swap-state fader-curves] :as props} idx r]
+(defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))]
     {:fx/type :context-menu
      :items (cond-> [{:fx/type :menu-item
@@ -135,7 +133,7 @@
               (not folder?)
               (into (take-menu-items show-id r))
               (not folder?)
-              (into (fader-curve-items show-id fader-curves r))
+              (into (master-lane-items show-id))
               folder?
               (conj {:fx/type :menu-item
                      :text "Add Track Inside"
@@ -184,7 +182,7 @@
    :desc {:fx/type :text-field
           :id id
           :text text
-          :style-class ["text-field" "tl-header-name-input"]
+          :style-class ["text-input" "text-field" "tl-header-name-input"]
           :user-data {:text text :commit! commit! :close! #(swap-state assoc :renaming-id nil)}
           :on-action (fn [^javafx.event.ActionEvent e]
                        (rename-commit! (.getSource e)))
@@ -320,7 +318,7 @@
   (let [on? (boolean (:automation-arm? (fx/sub-ctx context timeline-subs/recording-settings)))]
     {:fx/type :toggle-button
      :id "timeline-automation-arm"
-     :style-class ["toggle-button" "tl-toggle" "tl-automation-arm"]
+     :style-class ["toggle-button" "quiet" "tl-automation-arm"]
      :focus-traversable false
      :min-width :use-pref-size
      :selected on?
@@ -334,6 +332,22 @@
     (re-enable-button {:id id :lit? true :style-class ["button" "tl-mute"] :size 10
                        :tooltip "Overridden by hand: click to play the automation again"
                        :on-action (op-event show-id {:op :re-enable-automation :effect-instance-id effect-id :param-key k})})))
+
+(defn- add-lane-menu
+  [show-id track]
+  (let [items (for [fx (layout/track-effects track)
+                    :let [fx-def (effects/get-effect (:effect-id fx))
+                          fx-name (or (:name fx-def) (name (:effect-id fx)))]
+                    [k spec] (effects/automatable-specs (:effect-id fx))]
+                {:fx/type :menu-item
+                 :text (str fx-name " · " (:label spec))
+                 :on-action {:event/type :timeline/show-lane
+                             :show-id show-id
+                             :track-id (:id track)
+                             :effect-id (:id fx)
+                             :param-key k}})]
+    (when (seq items)
+      {:fx/type :context-menu :items (vec items)})))
 
 (defn- header-row
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
@@ -356,7 +370,7 @@
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
       :max-width (:header-w layout/metrics)
-      :context-menu (if (:curve r) (curve-context-menu show-id r) (context-menu props idx r))
+      :context-menu (context-menu props idx r)
       :graphic
       {:fx/type :h-box
       :style-class (cond-> ["tl-header-row"]
@@ -391,13 +405,38 @@
                                 (apply-op! show-id {:op :set-collapsed :track-id track-id
                                                     :collapsed? (not (get-in r [:track :collapsed?]))}))}
                   {:fx/type :region :min-width 6 :pref-width 6})
-                (if (:curve r)
-                  (lane-kind-label (str "timeline-lane-kind-" idx) "tl-lane-kind-track" (:label r))
-                  (name-node props r))
-                (when (:off? r)
-                  (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) r))
-                (when-not (:curve r)
-                  (target-chip props idx r))
+                (name-node props r)
+                (when (:has-automation? r)
+                  {:fx/type :label
+                   :id (str "timeline-track-auto-dot-" idx)
+                   :min-width :use-pref-size
+                   :text "●"
+                   :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
+                   :tooltip {:fx/type :tooltip :text (if folder? "This folder has automation" "This track has automation")}})
+                (when (and (:automation-mode? props) (seq (get-in r [:track :effects])))
+                  (let [folded? (contains? (:folded-lanes props) track-id)]
+                    {:fx/type :h-box
+                     :alignment :center-left
+                     :spacing 2
+                     :children
+                     (filterv some?
+                              [(when-let [menu (add-lane-menu show-id (:track r))]
+                                 {:fx/type :menu-button
+                                  :id (str "timeline-track-add-lane-" idx)
+                                  :text "+"
+                                  :style-class ["menu-button" "tl-mute"]
+                                  :focus-traversable false
+                                  :tooltip {:fx/type :tooltip :text "Add automation lane"}
+                                  :items (:items menu)})
+                               {:fx/type :toggle-button
+                                :id (str "timeline-track-fold-lanes-" idx)
+                                :text (if folded? "▸" "▾")
+                                :style-class ["toggle-button" "tl-mute"]
+                                :focus-traversable false
+                                :selected folded?
+                                :tooltip {:fx/type :tooltip :text (if folded? "Show automation lanes" "Hide automation lanes")}
+                                :on-action {:event/type :timeline/toggle-fold-lanes :show-id show-id :track-id track-id}}])}))
+                (target-chip props idx r)
                 (when (and (not folder?) (seq (get-in r [:track :takes])))
                   (let [shown? (true? (get-in r [:track :takes-shown?]))]
                     {:fx/type :toggle-button
@@ -408,8 +447,16 @@
                      :selected shown?
                      :tooltip {:fx/type :tooltip :text (if shown? "Hide take lanes" "Show take lanes")}
                      :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})}))
-                (when-not (or folder? (:curve r))
+                (when-not folder?
                   (arm-button props idx r))
+                {:fx/type :toggle-button
+                 :text "S"
+                 :id (str "timeline-track-solo-" idx)
+                 :style-class ["toggle-button" "tl-mute" "tl-solo"]
+                 :focus-traversable false
+                 :selected (contains? (:soloed props) track-id)
+                 :tooltip {:fx/type :tooltip :text "Solo (S)"}
+                 :on-action {:event/type :timeline/toggle-solo :show-id show-id :track-id track-id}}
                 {:fx/type :toggle-button
                  :text "M"
                  :id (str "timeline-track-mute-" idx)
@@ -514,82 +561,104 @@
 
 (defn- envelope-header-row
   [{:keys [show-id]} r]
-  {:fx/type :h-box
-   :fx/key (:id r)
-   :style-class ["tl-header-row" "tl-header-row-envelope"]
-   :min-height (:h r) :pref-height (:h r) :max-height (:h r)
-   :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
-   :max-width (:header-w layout/metrics)
-   :children
-   (filterv some?
-   [{:fx/type :region
-     :min-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))
-     :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
-    (lane-kind-label "timeline-lane-kind-envelope" "tl-lane-kind-clip" (:label r))
-    (when (:off? r)
-      (lane-re-enable show-id "timeline-lane-re-enable" r))
-    {:fx/type :button
-     :id "timeline-envelope-close"
-     :text "×"
-     :style-class ["button" "tl-mute"]
-     :focus-traversable false
-     :tooltip {:fx/type :tooltip :text "Close this automation lane"}
-     :on-action {:event/type :timeline/close-envelope :show-id show-id}}])})
+  (let [master? (:master-envelope? r)
+        track-env? (:track-envelope? r)
+        suffix (cond
+                 track-env? (str "-" (:index r) "-" (:effect-id r) "-" (name (:key r)))
+                 master? (str "-master-" (name (:slot r)))
+                 :else nil)]
+    {:fx/type :h-box
+     :fx/key (:id r)
+     :style-class ["tl-header-row" "tl-header-row-envelope"]
+     :min-height (:h r) :pref-height (:h r) :max-height (:h r)
+     :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+     :max-width (:header-w layout/metrics)
+     :children
+     (filterv some?
+              [{:fx/type :region
+                :min-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))
+                :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
+               (lane-kind-label (if suffix (str "timeline-lane-kind-envelope" suffix) "timeline-lane-kind-envelope")
+                                (if master? "tl-lane-kind-track" "tl-lane-kind-clip") (:label r))
+               (when (:off? r)
+                 (lane-re-enable show-id (if suffix (str "timeline-lane-re-enable" suffix) "timeline-lane-re-enable") r))
+               {:fx/type :button
+                :id (cond
+                      track-env? (str "timeline-track-lane-hide" suffix)
+                      master? (str "timeline-master-lane-hide-" (name (:slot r)))
+                      :else "timeline-envelope-close")
+                :text (if (or track-env? master?) "−" "×")
+                :style-class ["button" "tl-mute"]
+                :focus-traversable false
+                :tooltip {:fx/type :tooltip :text (if (or track-env? master?) "Hide this automation lane" "Close this automation lane")}
+                :on-action (cond
+                             track-env? {:event/type :timeline/hide-lane :show-id show-id :track-id (:track-id r)
+                                         :effect-id (:effect-id r) :param-key (:key r)}
+                             master? {:event/type :timeline/hide-master-lane :show-id show-id :slot (:slot r)}
+                             :else {:event/type :timeline/close-envelope :show-id show-id})}])}))
 
-(defn header-column
-  "The header column: track, folder and take rows (ids by :index), curve tracks' lane
-   labels, an envelope row's label and close, a lit Re-Enable on an overridden lane, and
-   Automation Arm with the show's Re-Enable Automation."
-  [{:keys [fx/context rows view show-id on-scroll] :as props}]
+(def ^:private ext-scrolled
+  (fx/make-ext-with-props (select-keys fx.node/props [:translate-y])))
+
+(defn- header-rows
+  [{:keys [fx/context rows show-id] :as props}]
   (let [props (assoc props
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
-                     :fader-curves (into #{} (keep #(get-in % [:curve :slot])) rows)
                      :menu-ctx (target-control/menu-context context)
                      :armed (fx/sub-ctx context timeline-subs/armed-tracks show-id)
                      :recording? (= show-id (:show-id (fx/sub-ctx context timeline-subs/recording-status))))]
     {:fx/type :v-box
-     :style-class "tl-header-column"
-     :children
-     [{:fx/type :h-box
-       :style-class "tl-header-corner"
-       :children [{:fx/type :label :text "TRACKS" :style-class "tl-section-label"}
-                  {:fx/type :region :h-box/hgrow :always}
-                  {:fx/type automation-arm-toggle}
-                  (let [overridden? (boolean (seq (fx/sub-ctx context timeline-subs/overridden-params show-id)))]
-                    (re-enable-button
-                     {:id "timeline-re-enable-automation" :lit? overridden?
-                      :style-class ["button" "tl-icon-button"] :size 11
-                      :tooltip (if overridden?
-                                 "Re-Enable Automation: play every curve you overrode by hand again"
-                                 "Re-Enable Automation: nothing is overridden")
-                      :on-action (op-event show-id {:op :re-enable-all-automation})}))
-                  {:fx/type :button
-                   :id "timeline-header-add-track"
-                   :style-class ["button" "tl-icon-button"]
-                   :focus-traversable false
-                   :tooltip {:fx/type :tooltip :text "Add track"}
-                   :graphic {:fx/type fa/icon :name :plus :size 11}
-                   :on-action {:event/type :timeline/add-track :show-id show-id}}]}
-      {:fx/type fx/ext-on-instance-lifecycle
-       :v-box/vgrow :always
-       :on-created (fn [^Region pane]
-                     (let [clip (Rectangle.)]
-                       (.bind (.widthProperty clip) (.widthProperty pane))
-                       (.bind (.heightProperty clip) (.heightProperty pane))
-                       (.setClip pane clip))
-                     (list-dnd/setup-container-drop-target! pane #(track-list pane)))
-       :desc {:fx/type :pane
-              :min-height 0
-              :pref-height 0
-              :user-data {:show-id show-id}
-              :on-scroll on-scroll
-              :children [{:fx/type :v-box
-                          :spacing (:row-gap layout/metrics)
-                          :translate-y (- (double (:scroll-y view)))
-                          :pref-width (:header-w layout/metrics)
-                          :children (mapv (fn [r]
-                                            (case (:kind r)
-                                              :take (take-header-row props r)
-                                              :envelope (envelope-header-row props r)
-                                              (header-row props (:index r) r)))
-                                          rows)}]}}]}))
+     :spacing (:row-gap layout/metrics)
+     :pref-width (:header-w layout/metrics)
+     :children (mapv (fn [r]
+                       (case (:kind r)
+                         :take (take-header-row props r)
+                         :envelope (envelope-header-row props r)
+                         (header-row props (:index r) r)))
+                     rows)}))
+
+(defn header-column
+  "The header column: Automation Arm with the show's Re-Enable Automation, then, scrolled
+   to :scroll-y, track, folder and take rows (ids by :index), and each automation lane's
+   label, its close or hide button and a lit Re-Enable while it is overridden."
+  [{:keys [fx/context show-id scroll-y viewport] :as props}]
+  {:fx/type :v-box
+   :style-class "tl-header-column"
+   :children
+   [{:fx/type :h-box
+     :style-class "tl-header-corner"
+     :children [{:fx/type :label :text "TRACKS" :style-class "section-title"}
+                {:fx/type :region :h-box/hgrow :always}
+                {:fx/type automation-arm-toggle}
+                (let [overridden? (boolean (or (seq (fx/sub-ctx context timeline-subs/overridden-params show-id))
+                                               (fx/sub-ctx context timeline-subs/automation-overridden?)))]
+                  (re-enable-button
+                   {:id "timeline-re-enable-automation" :lit? overridden?
+                    :style-class ["button" "quiet"] :size 11
+                    :tooltip (if overridden?
+                               "Re-Enable Automation: play every curve and fader you overrode by hand again"
+                               "Re-Enable Automation: nothing is overridden")
+                    :on-action {:event/type :timeline/re-enable-all :show-id show-id}}))
+                {:fx/type :button
+                 :id "timeline-header-add-track"
+                 :style-class ["button" "quiet"]
+                 :focus-traversable false
+                 :tooltip {:fx/type :tooltip :text "Add track"}
+                 :graphic {:fx/type fa/icon :name :plus :size 11}
+                 :on-action {:event/type :timeline/add-track :show-id show-id}}]}
+    {:fx/type fx/ext-on-instance-lifecycle
+     :v-box/vgrow :always
+     :on-created (fn [^Region pane]
+                   (let [clip (Rectangle.)]
+                     (.bind (.widthProperty clip) (.widthProperty pane))
+                     (.bind (.heightProperty clip) (.heightProperty pane))
+                     (.setClip pane clip))
+                   (list-dnd/setup-container-drop-target! pane #(track-list pane)))
+     :desc {:fx/type :pane
+            :min-height 0
+            :pref-height 0
+            :user-data {:show-id show-id}
+            :on-scroll #(viewport/on-wheel! viewport %)
+            :children [{:fx/type ext-scrolled
+                        :props {:translate-y (- (double scroll-y))}
+                        :desc (assoc (dissoc props :fx/context :scroll-y :viewport) :fx/type header-rows)}]}}]})

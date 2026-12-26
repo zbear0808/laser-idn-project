@@ -17,6 +17,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -54,32 +55,6 @@
                        :open? true
                        :pending (parked-request event))}))
 
-(defn- ask-again
-  ([state event] (ask-again state event ask-first))
-  ([state event ask]
-   (let [{:keys [open? pending queued]} (get-in state confirm-path)
-         parked (parked-request event)]
-     (cond
-       (not open?) (ask state event)
-       (or (= parked (parked-request pending)) (some #(= parked (parked-request %)) queued)) {:state state}
-       :else (let [waiting (cond-> (assoc parked :authorized {:document-id (h/document-id state) :dirty? false})
-                             (= :file/exit (:event/type parked)) (-> (assoc :queued? true) (h/for-document state)))]
-               (log/info "Asking about" parked "once the question open now is answered")
-               {:state (update-in state (conj confirm-path :queued) (fnil conj []) waiting)})))))
-
-(defn- stale-exit?
-  [state {:keys [queued?] :as event}]
-  (and queued? (not (h/same-document? state event))))
-
-(defn- then-queued
-  [effects state]
-  (if-let [queued (seq (get-in state (conj confirm-path :queued)))]
-    (let [{answer :dispatch} effects]
-      (-> effects
-          (dissoc :dispatch)
-          (assoc :dispatch-n (into (if answer [answer] []) queued))))
-    effects))
-
 (defn- discard-authorization
   [state]
   {:document-id (h/document-id state)
@@ -102,7 +77,7 @@
                                  :authorized (or authorized (discard-authorization state))})}))
 
 (defn- close-confirm [state]
-  (update-in state confirm-path #(-> % (assoc :open? false :pending nil) (dissoc :reason :error :queued))))
+  (update-in state confirm-path #(-> % (assoc :open? false :pending nil) (dissoc :reason :error))))
 
 (defn- recording-waits?
   [state]
@@ -237,12 +212,12 @@
     (recording-waits? state) (wait-for-recording state)
 
     (and authorized (not (may-discard? state authorized)))
-    (do (log/info "The show changed while" (file-name file-path) "was being chosen: asking before opening it")
-        (ask-again state {:event/type :file/open-result :file-path file-path}))
+    (do (log/info "The show changed while" (file-name file-path) "was being chosen: not opened without asking")
+        (ask-first state {:event/type :file/open-result :file-path file-path}))
 
     :else
     (let [{:keys [opened reason]} (try
-                                    {:opened (prepare-open state contents file-path)}
+                                    {:opened (h/resolve-problem (prepare-open state contents file-path) [:open file-path])}
                                     (catch Exception e
                                       (log/error "Project can't be opened:" file-path "-" (ex-message e))
                                       {:reason (u/error-text e)}))]
@@ -259,9 +234,11 @@
   (str text (when (string? reason) (str ": " reason))))
 
 (defn- handle-file-project-load-failed
-  [{:keys [file-path reason state]}]
+  [{:keys [file-path reason state] :as event}]
   (log/error "Failed to open project:" file-path)
-  (notice/show-notice state (with-reason (str "Could not open " (file-name file-path)) reason) :error))
+  (h/report-problem state
+                    (problems/open-failed file-path (with-reason (str "Could not open " (file-name file-path)) reason))
+                    (timing/current-time-ms event)))
 
 (defn- save-to
   [{:keys [state then]} file-path]
@@ -283,13 +260,16 @@
        :dispatch {:event/type :file/save-failed :file-path file-path :reason reason}})))
 
 (defn- handle-file-save-failed
-  [{:keys [state file-path reason]}]
+  [{:keys [state file-path reason] :as event}]
   (log/error "Failed to save project:" file-path)
-  (notice/show-notice state (with-reason (str "Could not save " (file-name file-path)) reason) :error))
+  (h/report-problem state
+                    (problems/save-failed file-path (with-reason (str "Could not save " (file-name file-path)) reason))
+                    (timing/current-time-ms event)))
 
 (defn- handle-project-mark-clean
   [{:keys [state file-path then] :as event}]
-  (cond-> (h/remember-recent {:state (persistent/mark-saved state file-path (timing/current-time-ms event))}
+  (cond-> (h/remember-recent {:state (-> (persistent/mark-saved state file-path (timing/current-time-ms event))
+                                         (h/resolve-problem [:save file-path]))}
                              state file-path)
     then (assoc :dispatch then)))
 
@@ -339,13 +319,9 @@
   (log/debug "File > Exit")
   (cond
     (recording-waits? state) (wait-for-recording state)
-    (stale-exit? state event) (do (log/info "Not closing: the show this Exit waited for is no longer open")
-                                  {})
-    (and authorized (not (may-discard? state authorized))) (ask-again state {:event/type :file/exit})
+    (and authorized (not (may-discard? state authorized))) (ask-first state {:event/type :file/exit})
     (guard-needed? state event) (ask-first state event)
-    (rig-guard-needed? state event) (if authorized
-                                      (ask-again state event ask-about-the-rig)
-                                      (ask-about-the-rig state event))
+    (rig-guard-needed? state event) (ask-about-the-rig state event)
     (rig-wait-needed? state event) (wait-for-the-rig state event)
     :else (if-let [request (settings-autosave/write-request state)]
             (array-map :settings/write request :system/exit true)
@@ -356,32 +332,29 @@
 
 (defn- handle-file-confirm-cancel
   [{:keys [state]}]
-  (then-queued {:state (close-confirm state)} state))
+  {:state (close-confirm state)})
 
 (defn- handle-file-confirm-discard
   [{:keys [state]}]
   (let [pending (pending-action state)]
-    (then-queued (cond-> {:state (close-confirm state)}
-                   pending (assoc :dispatch (assoc pending :force? true)))
-                 state)))
+    (cond-> {:state (close-confirm state)}
+      pending (assoc :dispatch (assoc pending :force? true)))))
 
 (defn- handle-file-confirm-save
   [{:keys [state] :as event}]
   (let [pending (pending-action state)
         closed (close-confirm state)]
-    (then-queued (if pending
-                   (handle-file-save (assoc event
-                                            :state closed
-                                            :then (assoc pending :force? true)))
-                   {:state closed})
-                 state)))
+    (if pending
+      (handle-file-save (assoc event
+                               :state closed
+                               :then (assoc pending :force? true)))
+      {:state closed})))
 
 (defn- handle-file-confirm-retry
   [{:keys [state]}]
   (let [pending (pending-action state)]
-    (then-queued (cond-> {:state (close-confirm state)}
-                   pending (assoc :dispatch {:event/type :rig/retry-write :then (assoc pending :force? true)}))
-                 state)))
+    (cond-> {:state (close-confirm state)}
+      pending (assoc :dispatch {:event/type :rig/retry-write :then (assoc pending :force? true)}))))
 
 (defn- handle-edit-undo
   [event]

@@ -161,7 +161,12 @@
    {:id :ilda-export
     :before #(events/write-state! assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :service-id 0 :enabled? true}})
     :open {:event/type :ilda/export :key (tg/ck 0 0)}
-    :title "Export ILDA File"}])
+    :title "Export ILDA File"}
+   {:id :export
+    :before #(events/write-state! assoc-in [:backend :output :exporters :acme/points]
+                                  {:id :acme/points :name "Points" :extension "txt" :kinds #{:cue} :fields []})
+    :open {:event/type :export/open :exporter :acme/points :kind :cue :key (tg/ck 0 0)}
+    :title "Export"}])
 
 (deftest each-dialog-opens-with-its-expected-title-test
   (a1-reroute-and-steps!)
@@ -261,7 +266,7 @@
     (ui/press! robot KeyCode/SPACE)
     (ui/wait-for! #(and (some? (timing)) (not (:paused? (timing)))))
     (ui/press! robot KeyCode/SPACE)
-    (ui/wait-for! #(true? (:paused? (timing))))
+    (ui/wait-for! #(nil? (timing)))
     (testing "but Space typed into the show's name is a space, and doesn't play"
       (let [stage (ui/stage-titled "Timeline Editor")
             label (in-stage stage ".dialog-name-label")]
@@ -273,7 +278,7 @@
           (ui/press! robot KeyCode/SPACE)
           (ui/wait-for! #(str/includes? (ui/on-fx-thread (fn [] (.getText field))) " "))
           (events/flush!)
-          (is (true? (:paused? (timing))) "still paused")
+          (is (nil? (timing)) "still stopped")
           (ui/press! robot KeyCode/ESCAPE)
           (ui/wait-for! #(nil? (in-stage stage ".dialog-name-field"))))))))
 

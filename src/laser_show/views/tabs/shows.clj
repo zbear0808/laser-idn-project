@@ -44,8 +44,6 @@
   {:all "All columns" :name "Title" :artist "Artist" :album "Album" :key "Key"
    :genre "Genre" :bpm "BPM" :duration "Duration"})
 
-(defn- scope-cell [scope] {:text (get scope-labels scope "")})
-
 (defn- scope-change [scope] {:event/type :shows/set-scope :scope scope})
 
 (defn- summary-text
@@ -60,7 +58,8 @@
   (let [{:keys [state text tooltip]} (fx/sub-ctx context timeline-subs/timecode-chip)]
     {:fx/type :label
      :id "shows-mtc-chip"
-     :style-class ["label" "shows-tc-chip" (str "shows-tc-" (name state))]
+     :min-width :use-pref-size
+     :style-class ["label" "chip" "mono" (name state)]
      :text text
      :tooltip {:fx/type :tooltip :text tooltip}}))
 
@@ -75,7 +74,8 @@
      :children [{:fx/type :button
                  :id "shows-new"
                  :text "+ New Show"
-                 :style-class "button-primary"
+                 :min-width :use-pref-size
+                 :style-class ["button" "primary"]
                  :focus-traversable false
                  :on-action {:event/type :shows/create}}
                 {:fx/type ext-with-query-text
@@ -83,15 +83,16 @@
                  :desc {:fx/type :text-field
                         :id "shows-search"
                         :prompt-text "Search shows…"
+                        :min-width 80
                         :pref-width 260
-                        :style-class (cond-> ["text-field" "text-field-dark" "shows-search"]
+                        :style-class (cond-> ["text-input" "text-field" "shows-search"]
                                        (:query-problem status) (conj "text-field-invalid"))
                         :event-filter search-key-filter
                         :on-text-changed {:event/type :shows/set-query}}}
                 {:fx/type :button
                  :id "shows-search-clear"
                  :text "✕"
-                 :style-class "button-icon"
+                 :style-class ["button" "quiet"]
                  :focus-traversable false
                  :visible (not (str/blank? query))
                  :managed (not (str/blank? query))
@@ -102,11 +103,11 @@
                  :address [:ui :shows :scope]
                  :value scope
                  :on-change scope-change
-                 :desc (text/cells {:fx/type :combo-box
+                 :desc (text/combo {:fx/type :combo-box
                                     :id "shows-scope"
                                     :focus-traversable false
                                     :items [:all :name :artist :album :key :genre :bpm :duration]}
-                                   scope-cell)}
+                                   scope-labels)}
                 {:fx/type :region :h-box/hgrow :always}
                 {:fx/type :label
                  :id "shows-count"

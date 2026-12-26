@@ -4,6 +4,7 @@
    edits, and an effect's UI mode."
   (:require
    [clojure.tools.logging :as log]
+   [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.curves :as curves]
@@ -61,13 +62,11 @@
       state
       (assoc-in state path (u/remove-at points point-idx)))))
 
-(declare ui-mode-key)
-
 (defn handle-set-active-curve-channel
   "Sets the curve editor's active channel (:tab-id, :r :g or :b) in config's
-   UI state, under the effect's ui-mode-key."
+   UI state, under the effect's chain-paths/ui-key."
   [state config {:keys [tab-id] :as event}]
-  (assoc-in state (conj (:ui-path config) :ui-modes (ui-mode-key event) :active-curve-channel) tab-id))
+  (assoc-in state (conj (:ui-path config) :ui-modes (chain-paths/ui-key event) :active-curve-channel) tab-id))
 
 (defn handle-update-spatial-params
   "Sets the x and y params param-map names for point-id ({point-id {:x k :y
@@ -238,15 +237,9 @@
     (write-color state config path (color-value event))
     state))
 
-(defn ui-mode-key
-  "The key an effect's UI modes are kept under: its :effect-instance-id, so
-   a mode follows its effect through a reorder; else its :effect-path."
-  [{:keys [effect-instance-id effect-path]}]
-  (if (some? effect-instance-id) effect-instance-id effect-path))
-
 (defn handle-set-ui-mode
   "Set visual/numeric mode for effect parameter UI.
-   k is the key the effect's modes are kept under (ui-mode-key), mode
+   k is the key the effect's modes are kept under (chain-paths/ui-key), mode
    :visual or :numeric."
   [state config k mode]
   (assoc-in state (conj (:ui-path config) :ui-modes k) mode))

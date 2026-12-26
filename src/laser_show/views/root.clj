@@ -1,16 +1,15 @@
 (ns laser-show.views.root
-  "The root view: the main window, its layout (toolbar, tabs, the tab content beside the
-   preview, status bar), the open dialogs in registry order, and the theme through
-   fx/ext-set-env."
+  "The root view: the main window, its layout (toolbar, status band, tabs, the tab content beside the
+   preview, status bar), and the open dialogs in registry order."
   (:require
    [cljfx.api :as fx]
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.subs :as subs]
    [laser-show.subs.vibes :as vibe-subs]
-   [laser-show.css.core :as css]
    [laser-show.views.components.title-bar :as title-bar]
    [laser-show.views.components.preview :as preview]
+   [laser-show.views.components.status-band :as status-band]
    [laser-show.views.components.tabs :as tabs]
    [laser-show.views.key-triggers :as key-triggers]
    [laser-show.views.keys :as keys]
@@ -26,6 +25,7 @@
    [laser-show.views.dialogs.unsaved-confirm :as unsaved-confirm]
    [laser-show.views.dialogs.recovery-offer :as recovery-offer]
    [laser-show.views.dialogs.rig-report :as rig-report]
+   [laser-show.views.dialogs.export :as export]
    [laser-show.views.dialogs.ilda-export :as ilda-export]
    [laser-show.views.dialogs.rekordbox-import :as rekordbox-import]
    [laser-show.views.dialogs.confirm :as confirm]
@@ -43,13 +43,6 @@
    [laser-show.views.toolbar :as toolbar])
   (:import [javafx.scene.input KeyCombination]
            [javafx.stage WindowEvent]))
-
-(def layout-config
-  "Layout spacing and font configuration.
-   For colors, use laser-show.css.core accessor functions."
-  {:spacing {:xs 4 :sm 8 :md 16 :lg 24 :xl 32}
-   :fonts {:default "System"
-           :mono "Consolas"}})
 
 (def main-tabs
   "The main window's tabs, in order: each one's id, label, view, and
@@ -92,23 +85,20 @@
   [{:keys [fx/context]}]
   (let [active-tab (fx/sub-ctx context subs/active-tab)
         show-preview? (and (fx/sub-ctx context subs/preview-visible?)
-                           (:preview? (tabs-by-id active-tab)))
-        bg-primary (css/bg-primary)
-        bg-elevated (css/bg-elevated)]
+                           (:preview? (tabs-by-id active-tab)))]
     (if show-preview?
       {:fx/type :split-pane
        :id "main-split"
-       :style (str "-fx-background-color: " bg-primary ";")
        :divider-positions [(fx/sub-ctx context subs/grid-split)]
        :event-filter remember-split
        :items [{:fx/type :border-pane
-                :style (str "-fx-background-color: " bg-primary ";")
+                :style-class ["container-primary"]
                 :center {:fx/type tab-content}}
                {:fx/type :border-pane
-                :style (str "-fx-background-color: " bg-elevated ";")
+                :style-class ["container-primary"]
                 :center {:fx/type preview/preview-grid-panel}}]}
       {:fx/type :border-pane
-       :style (str "-fx-background-color: " bg-primary ";")
+       :style-class ["container-primary"]
        :center {:fx/type tab-content}})))
 
 (defn- leave-text-field-on-click
@@ -154,11 +144,12 @@
                        (report-fullscreen-changes! node))))
    :desc {:fx/type :border-pane
           :id "main-layout"
-          :style (str "-fx-background-color: " (css/bg-primary) ";")
+          :style-class ["container-primary"]
           :event-filter leave-text-field-on-click
           :top {:fx/type :v-box
                 :children [{:fx/type title-bar/header-view}
                            {:fx/type toolbar/toolbar}
+                           {:fx/type status-band/status-band}
                            {:fx/type tab-bar}]}
           :center {:fx/type main-content}
           :bottom {:fx/type status-bar/status-bar}}})
@@ -181,6 +172,7 @@
    [:recovery-offer #'recovery-offer/recovery-offer-dialog]
    [:rekordbox-import #'rekordbox-import/rekordbox-import-dialog]
    [:ilda-export #'ilda-export/ilda-export-dialog]
+   [:export #'export/export-dialog]
    [:confirm #'confirm/confirm-dialog]
    [:about #'about/about-dialog]
    [:hazard #'hazard/hazard-dialog]])
@@ -194,29 +186,27 @@
   (let [{:keys [title]} (fx/sub-ctx context subs/project-status)
         window-config (fx/sub-ctx context subs/window-config)
         stylesheets (fx/sub-ctx context subs/stylesheet-urls)]
-    {:fx/type fx/ext-set-env
-     :env {::layout-config layout-config}
-     :desc {:fx/type fx/ext-many
-            :desc (into
-                   [{:fx/type :stage
-                     :fx/key :main-window
-                     :title title
-                     :style :extended
-                     :width (:width window-config)
-                     :height (:height window-config)
-                     :on-width-changed {:event/type :ui/window-resized :dimension :width}
-                     :on-height-changed {:event/type :ui/window-resized :dimension :height}
-                     :showing true
-                     :full-screen-exit-key-combination KeyCombination/NO_MATCH
-                     :full-screen-exit-hint "Press F11 to leave fullscreen"
-                     :on-focused-changed {:event/type :trigger/window-focus}
-                     :on-close-request (fn [^WindowEvent e]
-                                         (.consume e)
-                                         (events/dispatch! {:event/type :file/exit}))
-                     :scene (key-triggers/wrap-scene {:fx/type :scene
-                                                      :stylesheets stylesheets
-                                                      :root {:fx/type main-layout}} #{})}]
-                   (keep (fn [[id component]]
-                           (when (fx/sub-ctx context subs/dialog-open? id)
-                             {:fx/type @component :fx/key id})))
-                   dialog-registry)}}))
+    {:fx/type fx/ext-many
+     :desc (into
+            [{:fx/type :stage
+              :fx/key :main-window
+              :title title
+              :style :extended
+              :width (:width window-config)
+              :height (:height window-config)
+              :on-width-changed {:event/type :ui/window-resized :dimension :width}
+              :on-height-changed {:event/type :ui/window-resized :dimension :height}
+              :showing true
+              :full-screen-exit-key-combination KeyCombination/NO_MATCH
+              :full-screen-exit-hint "Press F11 to leave fullscreen"
+              :on-focused-changed {:event/type :trigger/window-focus}
+              :on-close-request (fn [^WindowEvent e]
+                                  (.consume e)
+                                  (events/dispatch! {:event/type :file/exit}))
+              :scene (key-triggers/wrap-scene {:fx/type :scene
+                                               :stylesheets stylesheets
+                                               :root {:fx/type main-layout}} #{})}]
+            (keep (fn [[id component]]
+                    (when (fx/sub-ctx context subs/dialog-open? id)
+                      {:fx/type @component :fx/key id})))
+            dialog-registry)}))

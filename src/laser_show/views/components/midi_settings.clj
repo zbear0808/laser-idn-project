@@ -4,7 +4,6 @@
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
             [laser-show.subs.input :as input-subs]
-            [laser-show.css.core :as css]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.identify-input :as identify-input]
@@ -12,27 +11,45 @@
             [clojure.string :as str]))
 
 (defn- midi-device-row
-  [{:keys [device-name connected?]}]
+  [{:keys [device-name connected? waiting]}]
   {:fx/type :h-box
    :spacing 10
    :alignment :center-left
    :padding {:left 8 :right 8 :top 4 :bottom 4}
-   :style (str "-fx-background-color: " (css/bg-elevated) "; "
-               "-fx-background-radius: 4;")
-   :children [{:fx/type status-dot/status-indicator
-               :status (if connected? :connected :disconnected)
-               :size 8}
-              {:fx/type :label
-               :text device-name
-               :style (str "-fx-text-fill: " (css/text-primary) ";")
-               :h-box/hgrow :always}
-              {:fx/type :button
-               :text (if connected? "Disconnect" "Connect")
-               :style-class [(if connected? "button-warning" "button-primary")]
-               :on-action {:event/type (if connected?
-                                         :input/midi-disconnect-device
-                                         :input/midi-connect-device)
-                           :device-name device-name}}]})
+   :children (cond-> [{:fx/type status-dot/status-indicator
+                       :status (cond connected? :connected waiting :partial :else :disconnected)
+                       :size 8}
+                      {:fx/type :label
+                       :text device-name
+                       :h-box/hgrow :always}]
+               waiting (conj {:fx/type :label
+                              :text waiting
+                              :style-class ["label" "text-muted"]})
+               true (conj {:fx/type :button
+                           :id (str "midi-input-button-" device-name)
+                           :text (if (or connected? waiting) "Disconnect" "Connect")
+                           :style-class ["button" (if (or connected? waiting) "warning" "primary")]
+                           :on-action {:event/type (if (or connected? waiting)
+                                                     :input/midi-disconnect-device
+                                                     :input/midi-connect-device)
+                                       :device-name device-name}}))})
+
+(defn- device-rows
+  [{:keys [available-devices connected-devices pulled-devices]} saved]
+  (let [listed (set available-devices)
+        pulled? (set pulled-devices)]
+    (mapv (fn [device-name]
+            {:fx/type midi-device-row
+             :fx/key device-name
+             :device-name device-name
+             :connected? (contains? connected-devices device-name)
+             :waiting (cond
+                        (contains? connected-devices device-name) nil
+                        (and (pulled? device-name) (listed device-name)) "Couldn't open it: trying again"
+                        (pulled? device-name) "Unplugged: connects when it is back"
+                        (listed device-name) nil
+                        :else "Not found or in use: tried again at each start")})
+          (into (vec available-devices) (remove listed) (sort (into saved (concat connected-devices pulled-devices)))))))
 
 (defn- channel-filter-event
   [typed]
@@ -50,8 +67,8 @@
   [{:keys [fx/context]}]
   (let [midi-config (fx/sub-ctx context input-subs/midi-config)
         enabled? (:enabled? midi-config)
-        connected-devices (:connected-devices midi-config #{})
-        available-devices (:available-devices midi-config [])
+        saved (fx/sub-ctx context input-subs/midi-saved-inputs)
+        rows (device-rows midi-config saved)
         channel-filter (:channel-filter midi-config)]
     (settings-card/card {} "MIDI Configuration"
      [{:fx/type applied-value/applied-control
@@ -62,7 +79,7 @@
        :desc {:fx/type :check-box
               :id "midi-enabled"
               :text "Enabled"
-              :style (str "-fx-text-fill: " (css/text-secondary) ";")}}]
+              :style-class ["check-box" "text-secondary"]}}]
      [{:fx/type :v-box
        :spacing 8
        :children [{:fx/type :h-box
@@ -70,33 +87,27 @@
                    :alignment :center-left
                    :children [{:fx/type :label
                                :text "Available Devices"
-                               :style (str "-fx-text-fill: " (css/text-secondary) ";")
+                               :style-class ["label" "text-secondary"]
                                :h-box/hgrow :always}
                               {:fx/type :button
                                :text "Refresh"
-                               :style-class ["button-secondary"]
+                               :style-class ["button"]
                                :on-action {:event/type :input/midi-refresh-devices}}]}
                   
                   {:fx/type :v-box
                    :spacing 4
-                   :children (if (seq available-devices)
-                               (mapv (fn [device-name]
-                                       {:fx/type midi-device-row
-                                        :fx/key device-name
-                                        :device-name device-name
-                                        :connected? (contains? connected-devices device-name)})
-                                     available-devices)
+                   :children (if (seq rows)
+                               rows
                                [{:fx/type :label
                                  :text "No MIDI devices found. Click 'Refresh' to scan."
-                                 :style (str "-fx-text-fill: " (css/text-muted) "; "
-                                             "-fx-font-style: italic; "
-                                             "-fx-padding: 8;")}])}]}
+                                 :style-class ["label" "hint"]
+                                 :padding 8}])}]}
       
       {:fx/type :v-box
        :spacing 4
        :children [{:fx/type :label
                    :text "Channel Filter"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type :h-box
                    :spacing 8
                    :alignment :center-left
@@ -108,14 +119,13 @@
                                :on-commit channel-filter-event}
                               {:fx/type :label
                                :text "(comma-separated, 1-16)"
-                               :style (str "-fx-text-fill: " (css/text-muted) "; "
-                                           "-fx-font-size: 10;")}]}]}
+                               :style-class ["label" "hint"]}]}]}
       
       {:fx/type :v-box
        :spacing 4
        :children [{:fx/type :label
                    :text "Identify"
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                   :style-class ["label" "text-secondary"]}
                   {:fx/type identify-input/identify-input
                    :source :midi}]}
       
@@ -124,11 +134,11 @@
        :children [{:fx/type :region :h-box/hgrow :always}
                   {:fx/type :button
                    :text "Auto-Connect"
-                   :style-class ["button-secondary"]
+                   :style-class ["button"]
                    :on-action {:event/type :input/midi-auto-connect}}
                   {:fx/type :button
                    :id "midi-disconnect-all-button"
                    :text "Disconnect All"
-                   :style-class ["button-secondary"]
-                   :disable (empty? connected-devices)
+                   :style-class ["button"]
+                   :disable (every? empty? [(:connected-devices midi-config) (:pulled-devices midi-config) saved])
                    :on-action {:event/type :input/midi-disconnect-all}}]}])))

@@ -1,6 +1,6 @@
 (ns laser-show.views.toolbar
   "Toolbar component with Retrigger, E-STOP and BLACKOUT, BPM, beat indicator, and
-   connection status."
+   Stream."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -9,7 +9,6 @@
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
-            [laser-show.views.components.load-warning :as load-warning]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
             [laser-show.common.util :as u]
@@ -24,7 +23,7 @@
    :graphic {:fx/type fa/icon
              :name :rotate-right
              :size 12}
-   :style-class "transport-btn"
+   :style-class ["button" "large"]
    :tooltip {:fx/type :tooltip :text "Retrigger · R"}
    :focus-traversable false
    :on-action {:event/type :transport/retrigger}})
@@ -46,6 +45,7 @@
                  :id "estop-btn"
                  :text (if on? "E-STOP ON · hold 1 s" "E-STOP")
                  :focus-traversable false
+                 :min-width :use-pref-size
                  :max-height Double/MAX_VALUE
                  :style-class (cond-> ["estop-btn"]
                                 on? (conj "estop-btn-on")
@@ -80,6 +80,7 @@
      :id "blackout-btn"
      :text "BLACKOUT"
      :focus-traversable false
+     :min-width :use-pref-size
      :style-class (cond-> ["blackout-btn"]
                     (fx/sub-ctx context subs/blackout-on?) (conj "blackout-btn-on"))
      :tooltip {:fx/type :tooltip
@@ -112,14 +113,14 @@
      :children [{:fx/type :label
                  :text "Trigger:"
                  :style-class "label-secondary"}
-                (text/cells {:fx/type :combo-box
+                (text/combo {:fx/type :combo-box
                              :id "trigger-mode-selector"
                              :value current-option
                              :pref-width 90
                              :focus-traversable false
                              :items trigger-mode-options
                              :on-value-changed {:event/type :timing/set-global-trigger-mode}}
-                            (fn [mode] {:text (or (:name mode) "Default")}))]}))
+                            :name)]}))
 
 (defn parse-bpm
   "The BPM typed into the BPM field, or nil unless it is a finite tempo
@@ -142,7 +143,7 @@
                  :text (format "%.1f" (double bpm))
                  :disable followed?
                  :pref-width 60
-                 :style-class "text-field-dark-sm"
+                 :style-class ["text-input" "text-field" "compact"]
                  :on-commit (fn [typed]
                               (when-let [new-bpm (parse-bpm typed)]
                                 {:event/type :timing/set-bpm
@@ -153,12 +154,12 @@
   {:fx/type :button
    :id "tap-tempo-btn"
    :disable (boolean (fx/sub-ctx context input-subs/tempo-followed?))
-   :pref-width 50
+   :min-width :use-pref-size
    :text "TAP"
    :graphic {:fx/type fa/icon
              :name :drum
              :size 16}
-   :style-class "transport-btn"
+   :style-class ["button" "large"]
    :focus-traversable false
    :tooltip {:fx/type :tooltip :text "Tap to set BPM"}
    :on-action {:event/type :timing/tap-tempo}})
@@ -167,8 +168,8 @@
   [{:keys [index downbeat?]}]
   {:fx/type :region
    :id (str "beat-square-" index)
-   :pref-width 12
-   :pref-height 12
+   :min-width 12 :pref-width 12 :max-width 12
+   :min-height 12 :pref-height 12 :max-height 12
    :style-class (cond-> ["beat-square"]
                   downbeat? (conj "beat-downbeat"))})
 
@@ -223,23 +224,10 @@
      :disable disable?
      :pref-width 50
      :graphic {:fx/type svg/icon :src "ableton.svg" :color :white :size 36}
-     :style-class (if active? "transport-btn-active" "transport-btn")
+     :style-class (cond-> ["button" "large"] active? (conj "on"))
      :focus-traversable false
      :tooltip {:fx/type :tooltip :text tooltip}
      :on-action event}))
-
-(defn- connection-indicator
-  [{:keys [state]}]
-  {:fx/type :region
-   :id "streaming-indicator"
-   :pref-width 10
-   :pref-height 10
-   :style-class ["status-indicator"
-                 (case state
-                   :streaming "status-indicator-connected"
-                   (:starting :mixed :stopping) "status-indicator-connecting"
-                   (:stopped :idle) "status-indicator-off"
-                   "status-indicator-disconnected")]})
 
 (defn- output-held-chip
   [{:keys [fx/context]}]
@@ -248,59 +236,31 @@
     {:fx/type :label
      :id "output-held-chip"
      :text (str chip)
-     :style-class "output-held-chip"
+     :style-class ["label" "chip" "warning"]
      :tooltip {:fx/type :tooltip :text (str tooltip)}
      :visible shown?
      :managed shown?}))
 
-(defn- low-fps-chip
+(defn- stream-button
   [{:keys [fx/context]}]
-  (let [lows (fx/sub-ctx context projector-subs/low-fps-projectors)
-        text (load-warning/low-fps-text lows)]
-    (text/optional-label text {:id "low-fps-chip"
-                               :style-class "low-fps-chip"
-                               :tooltip {:fx/type :tooltip :text (load-warning/low-fps-tooltip lows)}
-                               :on-mouse-clicked {:event/type :ui/reveal-projector :projector-id (:id (first lows))}})))
-
-(defn- connection-status
-  [{:keys [fx/context]}]
-  (let [{:keys [running? state status-text errors]} (fx/sub-ctx context projector-subs/connection-status)]
-    {:fx/type :h-box
-     :spacing 8
-     :alignment :center-left
-     :children (filterv
-                some?
-                [{:fx/type connection-indicator
-                  :state state}
-                 (cond-> {:fx/type :label
-                          :id "streaming-status-label"
-                          :text status-text
-                          :style-class "label-secondary"}
-                   (seq errors) (assoc :tooltip {:fx/type :tooltip
-                                                 :text (str/join "\n" errors)}))
-                 (when (= :idle state)
-                   {:fx/type :hyperlink
-                    :id "streaming-projectors-link"
-                    :text "Projectors…"
-                    :style-class "toolbar-link"
-                    :focus-traversable false
-                    :on-action {:event/type :ui/set-active-tab :tab-id :projectors}})
-                 {:fx/type :button
-                  :id "stream-btn"
-                  :text (if running? "Stop streaming" "Stream")
-                  :tooltip {:fx/type :tooltip
-                            :text (if running?
-                                    (str "Close every laser's stream. They go dark, and Stream opens them again. "
-                                         "E-STOP (Esc) goes dark at once and keeps the streams open.")
-                                    "Open a stream to every laser that is on.")}
-                  :graphic {:fx/type fa/icon
-                            :name :network-wired
-                            :size 12}
-                  :style-class "btn-sm"
-                  :focus-traversable false
-                  :on-action {:event/type (if running?
-                                            :idn/stop-multi-streaming
-                                            :idn/start-multi-streaming)}}])}))
+  (let [running? (fx/sub-ctx context projector-subs/stream-on?)]
+    {:fx/type :button
+     :id "stream-btn"
+     :text (if running? "Stop streaming" "Stream")
+     :min-width :use-pref-size
+     :tooltip {:fx/type :tooltip
+               :text (if running?
+                       (str "Close every laser's stream. They go dark, and Stream opens them again. "
+                            "E-STOP (Esc) goes dark at once and keeps the streams open.")
+                       "Open a stream to every laser that is on.")}
+     :graphic {:fx/type fa/icon
+               :name :network-wired
+               :size 12}
+     :style-class ["button" "compact"]
+     :focus-traversable false
+     :on-action {:event/type (if running?
+                               :idn/stop-multi-streaming
+                               :idn/start-multi-streaming)}}))
 
 (defn toolbar
   [{:keys [fx/context]}]
@@ -308,9 +268,9 @@
    :style-class "toolbar"
    :alignment :center-left
    :children [{:fx/type retrigger-button}
-              {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
+              {:fx/type :separator :orientation :vertical}
               {:fx/type dark-controls}
-              {:fx/type :separator :orientation :vertical :padding {:left 12 :right 12}}
+              {:fx/type :separator :orientation :vertical}
               {:fx/type trigger-mode-selector}
               {:fx/type :separator :orientation :vertical}
               {:fx/type bpm-controls}
@@ -318,5 +278,4 @@
               {:fx/type :separator :orientation :vertical}
               {:fx/type :region :h-box/hgrow :always}
               {:fx/type output-held-chip}
-              {:fx/type low-fps-chip}
-              {:fx/type connection-status}]})
+              {:fx/type stream-button}]})

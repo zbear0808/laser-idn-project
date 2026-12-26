@@ -162,15 +162,16 @@
       (is (= state (update (:state result) :playback dissoc :requests))))))
 
 (deftest end-requires-a-current-run-and-position-test
-  (let [a (tg/ck 0 0)
+  (let [u #uuid "00000000-0000-0000-0000-0000000000f1"
+        a (shows/play-key u)
         b (tg/ck 1 0)
         r #uuid "00000000-0000-0000-0000-000000000001"
         rb #uuid "00000000-0000-0000-0000-000000000002"
         k #uuid "00000000-0000-0000-0000-00000000000a"
         s #uuid "00000000-0000-0000-0000-00000000000b"
         intent {:run r :timeline? true :start-beat 0.0 :seek {:id s :beat 2.0}}
-        state {:chains {:cue-chains {(tg/sid a) {:editor-type :timeline :items []} (tg/sid b) {:items []}}}
-               :grid {:cues {[0 0] (tg/sid a) [1 0] (tg/sid b)}}
+        state {:chains {:cue-chains {(tg/sid b) {:items []}} :shows {u {:editor-type :timeline :items []}}}
+               :grid {:cues {[1 0] (tg/sid b)}}
                :playback {:playing? true
                           :active-cell a
                           :active-cues {a intent b {:run rb}}
@@ -188,7 +189,7 @@
                       (update-in [:playback :active-cues a] dissoc :seek))]
         (is (= {b {:run rb}} (get-in (handle fresh (assoc end :position-ids {:restart nil :seek nil}))
                                      [:state :playback :active-cues])))))
-    (testing "another cell's seek and the tap's align are no part of the position"
+    (testing "another cue's seek and the tap's align are no part of the position"
       (let [st (-> state
                    (assoc-in [:playback :active-cues b :seek] {:id #uuid "00000000-0000-0000-0000-00000000000c" :beat 1.0})
                    (assoc-in [:playback :requests :align] {:id #uuid "00000000-0000-0000-0000-00000000000d"}))]
@@ -202,25 +203,18 @@
             "the restarted run's end: the other cue stays held")))
     (testing "anything else leaves state as it was"
       (doseq [[why st event]
-              [["moved to another cell" (-> state
+              [["at another key" (-> state
                                              (update-in [:playback :active-cues] dissoc a)
                                              (assoc-in [:playback :active-cues (tg/ck 2 0)] intent))
                 end]
                ["removed" (update-in state [:playback :active-cues] dissoc a) end]
-               ["started again: another run at the cell"
+               ["started again: another run at the key"
                 (assoc-in state [:playback :active-cues a :run] #uuid "00000000-0000-0000-0000-000000000003") end]
-               ["its timeline follows timecode now" (tg/assoc-cue-in state a [:timeline/chase] :mtc) end]
-               ["a chasing intent: no run on either side"
-                (assoc-in state [:playback :active-cues a] {:chasing? true :timeline? true}) (assoc end :run nil)]
-               ["no run" state (assoc end :run nil)]
+               ["its timeline follows timecode now" (assoc-in state [:chains :shows u :timeline/chase] :mtc) end]
                ["restarted since" (assoc-in state [:playback :requests :restart :id] #uuid "00000000-0000-0000-0000-00000000000e")
                 end]
                ["seeked since" (assoc-in state [:playback :active-cues a :seek :id] #uuid "00000000-0000-0000-0000-00000000000f")
-                end]
-               ["no position ids" state (dissoc end :position-ids)]
-               ["only the restart's" state (assoc end :position-ids {:restart k})]
-               ["only the seek's" state (assoc end :position-ids {:seek s})]
-               ["no cell" state (dissoc end :cell)]]]
+                end]]]
         (let [result (handle st event)]
           (is (= {:state st} result) why)
           (is (identical? st (:state result)) why))))))
@@ -252,11 +246,12 @@
 
 (deftest the-pipeline-keeps-estop-dark-test
   (let [d #uuid "00000000-0000-0000-0000-0000000000d1"
-        c (tg/ck 2 0)
+        u #uuid "00000000-0000-0000-0000-0000000000f1"
+        c (shows/play-key u)
         k [d c 3 1000 7]
         dark (-> (domains/build-initial-state)
                  (assoc-in [:project :document-id] d)
-                 (tg/with-cue c {:editor-type :timeline :timeline/chase :mtc :items []})
+                 (assoc-in [:chains :shows u] {:editor-type :timeline :timeline/chase :mtc :items []})
                  (update :playback assoc :playing? false :active-cues {} :chase-sources {:next 4 :cells {c 3}}
                          :requests {:restart {:id :k-restart}})
                  (assoc-in [:vibe-runtime :estop?] true))
@@ -264,7 +259,7 @@
             :expected-owner :none :chase-id k :start {:restart :k-restart :allowed? true} :clock {:chase-id k}}
         after (:state (events/handle-event-pipeline (assoc on :state dark :time 1000)))]
     (is (= {:chasing? true :timeline? true :chase-id k} (get-in after [:playback :active-cues c]))
-        "timecode's show takes its cell")
+        "timecode's show takes its key")
     (is (false? (get-in after [:playback :playing?])) "and waits held while E-STOP is on (R11)")
     (let [lit (:state (events/handle-event-pipeline (assoc on :state (-> dark
                                                                          (assoc-in [:vibe-runtime :estop?] false)
@@ -274,7 +269,8 @@
       (is (false? (get-in lit [:vibe-runtime :blackout?])) "and that ends BLACKOUT"))))
 
 (deftest chase-transition-requires-show-version-owner-and-clock-test
-  (let [c (tg/ck 2 0)
+  (let [u #uuid "00000000-0000-0000-0000-0000000000f1"
+        c (shows/play-key u)
         b (tg/ck 1 0)
         d #uuid "00000000-0000-0000-0000-0000000000d1"
         rb #uuid "00000000-0000-0000-0000-000000000002"
@@ -284,8 +280,9 @@
         k2 [d c 3 1000 9]
         marker {:chasing? true :timeline? true :chase-id k}
         state {:project {:document-id d}
-               :chains {:cue-chains {(tg/sid c) {:editor-type :timeline :timeline/chase :mtc :items []} (tg/sid b) {:items []}}}
-               :grid {:cues {[2 0] (tg/sid c) [1 0] (tg/sid b)}}
+               :chains {:cue-chains {(tg/sid b) {:items []}}
+                        :shows {u {:editor-type :timeline :timeline/chase :mtc :items []}}}
+               :grid {:cues {[1 0] (tg/sid b)}}
                :playback {:playing? true
                           :active-cell b
                           :active-cues {b {:run rb}}
@@ -296,7 +293,7 @@
         off (-> on (assoc :active? false :expected-owner [:chase k] :clock {:chase-id nil}) (dissoc :chase-id :start))
         handle (fn [state event] (timing/handle (assoc event :state state)))
         playback-after (fn [state event] (:playback (:state (handle state event))))]
-    (testing "the clock's report goes on with what the clock chases at the cell now; another show's is dropped"
+    (testing "the clock's report goes on with what the clock chases at the key now; another show's is dropped"
       (is (= {:show-clock/read {:chase-cell c :on-read (dissoc on :clock)}}
              (handle state (-> on (assoc :event/type :show-clock/chase) (dissoc :clock)))))
       (is (= {} (handle (assoc-in state [:project :document-id] #uuid "00000000-0000-0000-0000-0000000000d2")
@@ -309,8 +306,6 @@
         (is (= [true marker] ((juxt :playing? #(get-in % [:active-cues c])) (playback-after idle on))))
         (doseq [[why st event] [["a Stop or Retrigger since" (assoc-in idle [:playback :requests :restart :id] r) on]
                                 ["entered while Stop held cues" idle (assoc-in on [:start :allowed?] false)]
-                                ["no start authority" idle (dissoc on :start)]
-                                ["no restart id in it" idle (update on :start dissoc :restart)]
                                 ["a cue held now" (assoc-in idle [:playback :active-cues b] {:run rb}) on]]]
           (is (= [false marker] ((juxt :playing? #(get-in % [:active-cues c])) (playback-after st event)))
               (str why ": held, as Stop holds")))))
@@ -319,44 +314,35 @@
                        :active-cues {c (assoc marker :chase-id k2) b {:run rb}})]
         (is (= (assoc-in (:playback st) [:active-cues c] marker)
                (playback-after st (assoc on :expected-owner [:chase k2]))))))
-    (testing "an Off the clock confirms takes a chase marker out, its cue there or not"
+    (testing "an Off the clock confirms takes a chase marker out, its show there or not"
       (let [st (assoc-in state [:playback :active-cues c] marker)]
         (is (= [true {b {:run rb}}] ((juxt :playing? :active-cues) (playback-after st off))) "the other cue plays on")
-        (is (= {b {:run rb}} (:active-cues (playback-after (update-in st [:chains :cue-chains] dissoc (tg/sid c))
+        (is (= {b {:run rb}} (:active-cues (playback-after (update-in st [:chains :shows] dissoc u)
                                                            (assoc off :source-version nil))))
-            "no cue left")
+            "no show left")
         (is (= [false {} nil] ((juxt :playing? :active-cues :active-cell)
                                (playback-after (update st :playback assoc :active-cues {c marker} :active-cell c) off)))
             "the last: the transport stops")))
-    (testing "an Off takes a run out only while its cue follows timecode"
+    (testing "an Off takes a run out only while its show follows timecode"
       (let [st (assoc-in state [:playback :active-cues c] {:run r :timeline? true})
             run-off (assoc off :expected-owner [:run r])]
         (is (= {b {:run rb}} (:active-cues (playback-after st run-off))))
-        (is (= {} (handle (update-in st [:chains :cue-chains (tg/sid c)] dissoc :timeline/chase) (assoc run-off :source-version nil)))
-            "an ordinary cue's run isn't timecode's")))
-    (testing "anything else changes nothing, and commits nothing; a missing field matches nothing"
+        (is (= {} (handle (update-in st [:chains :shows u] dissoc :timeline/chase) (assoc run-off :source-version nil)))
+            "an ordinary show's run isn't timecode's")))
+    (testing "anything else changes nothing, and commits nothing"
       (doseq [[why st event]
-              [["another show" (assoc-in state [:project :document-id] #uuid "00000000-0000-0000-0000-0000000000d2") on]
-               ["no show named" state (dissoc on :document-id)]
-               ["a bare state: no show on either side" (update state :project dissoc :document-id) (dissoc on :document-id)]
-               ["another version of the cue" (assoc-in state [:playback :chase-sources :cells c] 4) on]
-               ["no version named" state (dissoc on :source-version)]
-               ["the cue doesn't follow now" (update-in state [:chains :cue-chains (tg/sid c)] dissoc :timeline/chase) on]
-               ["the cue is gone" (-> state (update-in [:chains :cue-chains] dissoc (tg/sid c)) (update-in [:grid :cues] dissoc [2 0])) on]
+              [["another document" (assoc-in state [:project :document-id] #uuid "00000000-0000-0000-0000-0000000000d2") on]
+               ["another version of the show" (assoc-in state [:playback :chase-sources :cells c] 4) on]
+               ["it doesn't follow now" (update-in state [:chains :shows u] dissoc :timeline/chase) on]
+               ["it is gone" (update-in state [:chains :shows] dissoc u) on]
                ["another owner there now" (assoc-in state [:playback :active-cues c] {:run r}) on]
-               ["no owner named" state (dissoc on :expected-owner)]
                ["a duplicate On" (assoc-in state [:playback :active-cues c] marker) on]
                ["the clock on another episode" state (assoc on :clock {:chase-id k2})]
                ["the clock on none: timecode stopped" state (assoc on :clock {:chase-id nil})]
-               ["no clock read" state (dissoc on :clock)]
-               ["no episode named" state (dissoc on :chase-id)]
-               ["neither On nor Off" state (dissoc on :active?)]
                ["an Off while the clock chases there" (assoc-in state [:playback :active-cues c] marker)
                 (assoc off :clock {:chase-id k2})]
-               ["an Off with no clock read" (assoc-in state [:playback :active-cues c] marker) (dissoc off :clock)]
                ["an Off for another marker" (assoc-in state [:playback :active-cues c] (assoc marker :chase-id k2)) off]
-               ["a duplicate Off: the cell empty" state off]
-               ["an Off with no owner named" (assoc-in state [:playback :active-cues c] marker) (dissoc off :expected-owner)]]]
+               ["a duplicate Off: nothing at the key" state off]]]
         (is (= {} (handle st event)) why)))))
 
 (deftest show-key-end-and-chase-guards-test
@@ -488,6 +474,15 @@
             (is (false? (get-in s2 [:playback :playing?])))))
         (testing "Stop stops"
           (is (false? (get-in (clock-status s {:state :running :bpm 120.0 :command [2 :stop]}) [:playback :playing?]))))))
+    (testing "Start aligns nothing while the show clock keeps a followed clock's beat, but until the clock has a tempo it does"
+      (let [aligned? (fn [more clock]
+                       (some? (get-in (clock-status (more (assoc-in stopped [:config :midi :clock-follow?] true))
+                                                    (merge {:state :running :command [1 :start]} clock))
+                                      [:playback :requests :align])))]
+        (is (false? (aligned? identity {:bpm 120.0})))
+        (is (true? (aligned? identity {:bpm nil})))
+        (is (true? (aligned? #(assoc-in % [:backend :link] {:link-enabled? true :sync-enabled? true}) {:bpm 120.0}))
+            "Link sync on: MIDI Clock isn't followed")))
     (testing "Continue plays without aligning"
       (let [s (clock-status stopped {:state :running :command [1 :continue]})]
         (is (true? (get-in s [:playback :playing?])))

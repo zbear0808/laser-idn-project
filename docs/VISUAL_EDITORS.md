@@ -1,6 +1,6 @@
 # Visual editors
 
-The drawn parameter editors (translate, corner pin, rotation, scale, bend, clip,
+The drawn parameter editors (translate, corner pin, rotation, scale, warp, clip,
 RGB curves, hue, hue shift, set colour, the keyframe timeline) are canvases
 built on `laser-show.views.components.visual-editors.canvas-interaction/interactive-canvas`,
 and sized by `laser-show.views.components.visual-editors.sizing/dims`.
@@ -98,6 +98,22 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   `:wrap-rows?`, `:titles?`, `:one-scroll?` (the keyframe panel scrolls
   with the parameters), `:strip-readouts?`, `:canvas-labels?`.
 
+## The warp canvas
+
+`laser-show.views.components.visual-editors.warp-canvas` draws Warp's 4 × 4
+handles and the lines through them, sampled through `warp/handles-xy`, so they
+curve as the effect does.
+
+- The view fits the furthest handle, and never less than ±1.1, so the resting
+  field fills the canvas and a handle at ±2 is still in it. It holds still
+  during a drag: a handle dragged past the edge stays drawn at the edge, its
+  value follows the pointer to ±2, and the release fits the view again.
+- The selected handle (the last pressed, or Tab's) has the yellow ring, and the
+  strip along the bottom reads out its column and row, from the bottom left,
+  and its x and y.
+- A right-click puts the handle under it at rest; on the empty field it does
+  nothing. `#warp-reset` puts them all at rest.
+
 ## The timeline canvas's gestures
 
 `laser-show.views.components.visual-editors.timeline.gesture` is pure:
@@ -114,14 +130,13 @@ Presses (`start`, and the canvas's `on-press`):
   several clips drag together; the click collapses it on release.
 - A take row's background starts a range on that lane, and so does Alt on
   a track row's background (its main lane) or on a clip of a track or take
-  row; a folder row or a curve track's row never does. A press on a take
+  row; a folder row or an automation lane never does. A press on a take
   row's clip carries `:lane {:track-id :take-id}`, for its click, and a
   press on a take lane or in a main-lane range keeps the selection, so the
   release can comp.
-- On an automation lane (an envelope row's lit span, a curve track's row
-  outside its items while one is the sole selection, and that item's body),
-  presses follow Ableton's breakpoint editing; `:click-count` 2 is a
-  double-click:
+- On an automation lane (a clip envelope row's lit span, or anywhere on a
+  track's, folder's or Master's lane), presses follow Ableton's
+  breakpoint editing; `:click-count` 2 is a double-click:
   - on a point, a click removes it and a drag moves it, or every point of
     the time selection when it is in it;
   - on the line, a click adds a point and a drag moves the point it adds;
@@ -141,7 +156,16 @@ Presses (`start`, and the canvas's `on-press`):
   point does nothing (drag-info's `:last-press-kind`).
 - In draw mode (B) a drag on a lane draws: the pointer's samples, a stroke
   going back over itself overwriting what it crosses, thinned
-  (`laser-show.timeline.replay/thin`) into one `:draw` edit.
+  (`laser-show.animation.param-curves/thin`) into one `:draw` edit.
+
+Lanes (`laser-show.timeline.layout/with-track-automation-rows`): Automation
+Mode (A) shows a lane under its track or folder for each effect parameter
+with points, effects in groups too, and one for each Master fader with
+points, last. "+", Automate and Show Master Lane show one with no points;
+"−" hides one, its points kept, until one of those shows it again
+(`:shown-lanes` and `:hidden-lanes` of the editor's view, session only).
+While a pass records, a fader's curve is drawn on its Master lane, or on the
+armed track while that lane isn't shown.
 
 Releases (`finish`, and the canvas's `on-release`): a click on a take lane
 comps it into the main lane's range on that track, or moves the cursor
@@ -152,9 +176,10 @@ Keys (the canvas's `on-key`): Space plays; Escape cancels a drag, else
 clears the time selection, else closes the open envelope, else clears the
 selection; the arrows nudge; Delete deletes the time selection's
 automation, else the selected clips; Enter comps a take's range; B alone
-switches draw mode. With the shortcut key, D duplicates, U quantizes
-(with Shift, its settings), E splits, Up and Down swap the take, and A
-selects what's shown.
+switches draw mode. With the shortcut key, C and V copy and paste the time
+selection's automation, else the clips, D duplicates, U quantizes (with
+Shift, its settings), E splits, Up and Down swap the take, and A selects
+what's shown.
 
 ## Clock widgets
 
@@ -174,6 +199,9 @@ stops when the node goes:
   `(redraw! node snapshot user-data pulse-ns prev)`, `prev` the snapshot
   before `snapshot`, for a widget that draws a position at the pulse
   (`position-at`, the timeline's playhead), which skips what it already drew.
+- `laser-show.views.components.figure-view/figure` samples this way (33 ms): a preset's
+  picture beside its params, on its own time at the show's tempo, so it moves while
+  the cue doesn't play and in test mode, with no show clock.
 - A `redraw!` that throws is logged once per node, and the timer goes on.
 
 Put what the drawing needs from props in the desc's `:user-data`, and pass

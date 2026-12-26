@@ -9,6 +9,7 @@
             [laser-show.app :as app]
             [laser-show.common.log-file :as log-file]
             [laser-show.backend.output-runtime :as output-runtime]
+            [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.input.devices :as devices]
             [laser-show.input.djlink :as djlink]
@@ -46,6 +47,12 @@
         (with-redefs [output-runtime/drain! (thrower e)]
           (#'app/stop-streaming!))
         (is (log-test/logged? 'laser-show.app :warn e #"Error stopping streaming engines")))))
+  (testing "the events still queued"
+    (let [e (InterruptedException. "flush")]
+      (log-test/with-log
+        (with-redefs [events/flush! (fn [_] (throw e))]
+          (#'app/finish-events!))
+        (is (log-test/logged? 'laser-show.app :warn e #"Error finishing the queued events")))))
   (testing "the MIDI inputs and OSC server, Carabiner and the CDJ network"
     (let [midi (RuntimeException. "midi")
           carabiner (RuntimeException. "carabiner")

@@ -220,6 +220,13 @@
     (is (= 1 (pipeline/undo-depth s)))
     (is (= 1.0 (size-of (pipeline/run-event s {:event/type :edit/undo}))))))
 
+(deftest a-handlers-history-keys-win-over-its-events-test
+  (let [widen (fn [s width t] (pipeline/run-event s {:event/type :rig/set-split-width :split-width width :time t
+                                                     :history/coalesce-key [:press t]}))
+        s (-> (test-state) (widen 0.6 1000) (widen 0.7 1200) (widen 0.8 1400))]
+    (is (= 0.8 (get-in s [:rig :split-width])))
+    (is (= 1 (pipeline/undo-depth s)) "the handler's key, the same each time, not the events'")))
+
 (deftest undo-emits-engine-refresh-when-projectors-change-test
   (let [streaming (assoc-in (test-state) [:backend :streaming :running?] true)
         s1 (-> (pipeline/run-event streaming {:event/type :projectors/add-manual :name "P" :host "10.0.0.9" :port 7255})
@@ -327,6 +334,8 @@
                      :cue-chain/update-preset-param-from-text (assoc preset :param-key :size :min 0.0 :max 10.0 :is-int? false
                                                                      :text "2.0")
                      :cue-chain/update-preset-color (assoc preset :color [0.5 0.5 0.5])
+                     :cue-chain/apply-look (assoc preset :look-id :star
+                                                  :state (tg/assoc-cue-in (test-state) [0 0] [:items 0 :preset-id] :abstract))
                      :cue-chain/add-effect-from-bank {:state (test-state) :col 0 :row 0 :owner-id item-id :item-id :scale}
                      :input/update-cell-trigger-action
                      (let [s (-> (persistent/begin-document (test-state))

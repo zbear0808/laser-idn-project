@@ -1,6 +1,7 @@
 (ns laser-show.input.router-test
   "Unit tests for the event router."
   (:require [clojure.test :refer [deftest testing is use-fixtures]]
+            [clojure.tools.logging :as log]
             [laser-show.input.events :as input-events]
             [laser-show.input.router :as router]))
 
@@ -64,3 +65,15 @@
       (router/register-global-handler! :good-handler #(reset! received %))
       (router/dispatch! (input-events/note-on :midi 0 60 1.0))
       (is (some? @received)))))
+
+(deftest a-failing-handler-is-logged-by-name-and-not-on-every-event-test
+  (let [logged (atom [])
+        failure (Exception. "stuck")]
+    (router/register-global-handler! ::fader-handler (fn [_] (throw failure)))
+    (router/register-global-handler! ::other-handler (fn [_] (throw failure)))
+    (with-redefs-fn {#'log/log* (fn [_ level throwable message] (swap! logged conj [level throwable message]))}
+      #(dotimes [_ 100] (router/dispatch! (input-events/control-change :midi 0 1 0.5))))
+    (is (= #{[:error failure (str "Input handler " ::fader-handler " failed")]
+             [:error failure (str "Input handler " ::other-handler " failed")]}
+           (set @logged)))
+    (is (= 2 (count @logged)) "a moving fader logs each once in the interval")))

@@ -52,7 +52,7 @@ To run from source, or to work on the code, see [`QUICKSTART.md`](QUICKSTART.md)
 From a fresh install to a beam, with the laser at low power and pointed somewhere safe (see [Laser safety](#laser-safety)):
 
 1. Connect the computer and the laser's DAC to one network: the same switch, or a cable between them.
-2. Open the **Projectors** tab and click **Scan**. Each laser output it finds becomes a card, and the header says what the scan found. Found nothing? Click **Add Manual...**, pick IDN and type the DAC's IP address (port 7255). The card then says **Answers · <its name>** or **No answer from <address>**; right-click a card for **Check address** to ask again.
+2. Open the **Projectors** tab and click **Scan**. Each laser output it finds becomes a card, and the header says what the scan found. Found nothing? Click **Add Manual...**, pick IDN and type the DAC's IP address (port 7255). A broadcast or multicast address (such as `192.168.1.255`) works too, with a warning that never blocks: every unit that takes the packets draws this laser's picture, whatever that unit's own zone says. The card then says **Answers · <its name>** or **No answer from <address>**; right-click a card for **Check address** to ask again. **Answers, but …** says why a laser that answers may stay dark: a malfunction, not ready, set to refuse this app, or every connection in use.
 3. Tick **On** on the card: a new laser comes in off.
 4. Click **Stream** in the toolbar. Stream on checks each laser that is on, and a notice names any that didn't answer.
 5. Click a cue on the **Grid**. Space stops the show, **BLACKOUT** goes dark until you start something, **E-STOP** (Esc) goes dark and stops every cue, and **Stop streaming** closes the streams.
@@ -75,19 +75,19 @@ The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projecto
 
 ### Grid
 
-The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, double-click or right-click it to edit, and drag it to move it. A new project starts with 32 cues converted from BEYOND's stock workspace (statics, moving shapes, rings and lines, a row each), and **File > Open Example** opens a whole converted BEYOND page (`resources/examples/SOURCES.md`). Column headers can give every cue in a column a default target.
+The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, right-click or Alt-click (⌥ on a Mac) it to edit, and drag it to move it. A new project starts with 32 cues converted from BEYOND's stock workspace (statics, moving shapes, rings and lines, a row each), and **File > Open Example** opens a whole converted BEYOND page (`resources/examples/SOURCES.md`). Column headers can give every cue in a column a default target.
 
 **Browser** (the header's toggle, on the Effects tab too) opens the file browser on the left: **This Project** (the saved show's folder), **Places** (folders you pin with **+**) and the examples. It lists cue files, effect files (✦), `.ild` files and shows. Drag a cue file or an `.ild` onto a cue cell, an effect file onto an effects cell, or a cell onto a folder to save it there (or its menu's **Save to Project Folder**). A cell is saved as a plain EDN file. **EXAMPLES** has each example show's cues, and **EXAMPLE EFFECTS** BEYOND's stock QuickFX effects, a folder per bank (`resources/examples/effects/SOURCES.md`).
 
 ### Cue chain editor
 
-**Edit Cue...** (or a double-click) opens the cue's chain: presets from the Geometric, Wave and Beam tabs, each with its own parameters, target and item effects. Items can be grouped, reordered, copied and pasted. **⚡ Controls…** binds a key, MIDI note or OSC address to the cue, and **New Show from Cue** copies it onto a new timeline.
+**Edit Cue...** (or an Alt-click, ⌥ on a Mac) opens the cue's chain: presets from the Geometric, Wave and Beam tabs, each with its own parameters, target and item effects. Items can be grouped, reordered, copied and pasted. **⚡ Controls…** binds a key, MIDI note or OSC address to the cue, and **New Show from Cue** copies it onto a new timeline.
 
 ![The cue chain editor: a spiral with a comet trail and a rotation](docs/images/cue-chain-editor.png)
 
 ### Effects
 
-Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
+Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. The Master runs last and dims what every effect cell does, its own cell's other effects included, so a Threshold cuts by the level before the dim. A click never switches a Master off; the Active box in its editor does. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
 
 ![The Effects tab: Hue drift, Wobble and Master on](docs/images/effects.png)
 
@@ -100,14 +100,14 @@ The effect chain editor (**Edit Effect Chain...**) has the effect bank in Shape,
 The laser show uses a frame-based animation system with the following core types:
 
 - **LaserPoint**: Individual point with X/Y coordinates [-1, 1] and RGB color [0, 1.0]
-- **LaserFrame**: Vector of points representing a single frame
+- **Frame**: a single frame's points packed in one array of doubles, read and built through `laser-show.animation.frame`
 
 What you can build a cue from:
 
-- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA or SVG…** plays an `.ild` file, or a logo's `.svg` drawn once into a one-frame `.ild`, looped, once or bounced, by frame rate or beats); Text (NewStroke, with accents, Greek and Cyrillic, or the Hershey Simplex, Script and Duplex faces); and Abstract (Lissajous, rose and harmonograph figures: two sines per axis, mixed, whose phases drift in turns per beat).
+- **Presets** ([`src/laser_show/animation/presets.clj`](src/laser_show/animation/presets.clj)): Circle, Square, Triangle, Spiral and Star (Geometric); Wave; Beam Fan and Horizontal Line (Beam); ILDA file (the ILDA tab's **Import ILDA or SVG…** plays an `.ild` file, or a logo's `.svg` drawn once into a one-frame `.ild`, looped, once or bounced, by frame rate or beats); Text (NewStroke, with accents, Greek and Cyrillic, or the Hershey Simplex, Script and Duplex faces); and two in the Abstract tab: Loops (one pen drawing a closed loop: circles, pretzels, petals, stars and spirals that twist with the beat) and Layered Waves (one line moved by up to three layers of waves, turned in 3D and copied in mirrors). Both start from a strip of looks, show the figure moving beside the sliders, and hide the sliders that would do nothing.
 - **ILDA export:** **Export .ild…** on a grid cell's menu, or on a show's row in the Shows tab, writes the cue or show to an `.ild` file.
 - **Effects** ([`src/laser_show/animation/effects/`](src/laser_show/animation/effects/)):
-  - Shape: Translate, Rotation, Scale (its Uniform Scale scales Y by X, its Smart Scale around the middle of what's drawn), Bend, Corner Pin, Decimate, Reveal (shows part of the drawn path: put End on a Sawtooth and the shape draws itself on).
+  - Shape: Translate, Rotation, Scale (its Uniform Scale scales Y by X, its Smart Scale around the middle of what's drawn), Warp (a 4 × 4 grid of handles to drag: arches, bulges, pinches and pulled corners, each handle's X and Y animatable), Corner Pin, Decimate, Reveal (shows part of the drawn path: put End on a Sawtooth and the shape draws itself on).
   - Color: Set Color, Set Hue, Hue Shift, Oklab Hue Shift, Saturation, Color Filter.
   - Intensity: Intensity, Blackout, Threshold, Trace Fade (Comet).
   - Zone: Reroute.
@@ -122,7 +122,7 @@ In a geometric effect’s **Advanced** section, **Clamp after this transform** i
 
 **Scan** finds the IDN projectors on your network (and the devices of any installed output driver); **Add Manual...** adds one by its address. Each output is a card, off until you tick **On** (a laser whose safety zone was never drawn asks first, and keeps the whole range if you turn it on); lasers that Set up rig or Import bring in come in off too. Drag the cards (or use ◀ ▶) into the order the lasers stand in, left to right. The automatic groups (Left, Right, Center, Odd, Even) follow that order, and **Middle laser** decides what happens to the one in the middle of an odd rig.
 
-Select a card to configure it: its name, address and scan rate, the **Graphics** and **Scans the audience** boxes (each the same switch as its group's row under the cards: ticking one puts the laser in Graphics or Crowd Scanning), **Exclude from All**, the **Fit guard** (draw fewer points, then dim, when the frame won't fit the scan rate at the minimum fps), **Show test pattern** and **Identify** (with Stream on), calibration effects, and its **Safety Zone**.
+Select a card to configure it: its name, address and scan rate, the **Graphics** and **Scans the audience** boxes (each the same switch as its group's row under the cards: ticking one puts the laser in Graphics or Crowd Scanning), **Exclude from All**, the **Fit guard** (draw fewer points, then dim, when the frame won't fit the scan rate at the minimum fps), **Show test pattern** and **Identify** (with Stream on; never above half power, whatever the calibration), calibration effects, and its **Safety Zone**.
 
 ![The Projectors tab: three lasers, with a safety zone and one blocked area on Stage Left](docs/images/projectors.png)
 
@@ -146,6 +146,8 @@ Frame streaming with X/Y coordinates (16-bit) and RGB color (16-bit each). See [
 
 Every projector sends through an output driver. Two are built in: IDN, and **LSPS** (Laser Show Point Stream), a one-way UDP stream (default port 7266) for writing a bridge to other hardware in any language; add one with **Add Manual...** → Type: LSPS. More drivers load as add-on jars from the `addons` folder in the app folder (see [Where your files are](#where-your-files-are); **Settings → Add-ons → Install add-on…**, then restart). The app keeps the pacing, blanking and safety zones for every driver. See [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
 
+An add-on can also bring **exporters**, which write a cue, a timeline show, the cue grid or an effects cell in another file format, from the **Export** menu on each. An exported file has no calibration or safety zone in it. See [`docs/EXPORTERS.md`](docs/EXPORTERS.md).
+
 ### Supported hardware
 
 | Hardware | How | Status |
@@ -162,15 +164,15 @@ No DAC is listed as working until someone has run it here. Third-party IDN adapt
 
 Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells, the vibe keys, and a show (**Learn Control…** on its Shows row: a press starts or stops it) can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
 
-- **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows), from any input or the one picked in **Settings → Timecode**.
-- **MIDI Clock** (**Settings → MIDI Clock**, all off by default): **Follow MIDI Clock** sets the BPM from a DAW's or drum machine's clock (the mean of its last 24 ticks, to 0.1 BPM; it and Link sync turn each other off, and the BPM field and TAP do nothing while it's on). **MIDI Clock transport**: Start and Continue play (Start also lines up the beat), Stop stops. **MIDI Machine Control**: MMC Play and Deferred Play play, Stop and Pause stop, for commands sent to all devices (127) or to the **MMC device ID** set there. **Clock and MMC input** takes them from one MIDI input only (Any input by default). None of them lights the lasers during E-STOP. Song Position Pointer and MMC Locate are ignored.
-- **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes. After 60 s the watchdog lets go of HIT, ACCENT, FLASH or VIBE, and of a hold on E-STOP, which then clears nothing, but not of the cue.
-- The MIDI and OSC setup (the switch, the inputs connected, the channel filter, the MIDI Clock switches, the OSC server, its port and mappings), the CDJ network switch and latency, the timecode source and the window's size are saved on this computer, not in the show (settings.edn in the app folder, see [Where your files are](#where-your-files-are)). A change in **Settings** saves itself and doesn't make the show unsaved. When the app starts, the inputs reconnect, the OSC server starts and the CDJ network joins as they were left; opening a show or **File → New** never changes them. The window opens at the size it had when you quit.
-- **Gamepad** (**Settings → Gamepad**): Xbox-style controllers (through Jamepad). Learn a button like any other control; **Enable gamepad input** turns them off for the session.
-- **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner.
+- **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. While one is connected the app looks every 3 s for an input that was pulled out: it lets go of what that input held and says so, and connects it again once it is back (**Disconnect** on its row stops the wait). An input you connected is looked for at each start, by its exact name; one that is missing keeps a row, whose **Disconnect** forgets it. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows), from any input or the one picked in **Settings → Timecode**.
+- **MIDI Clock** (**Settings → MIDI Clock**, all off by default): **Follow MIDI Clock** sets the BPM from a DAW's or drum machine's clock (the mean of its last 24 ticks, to 0.1 BPM; it and Link sync turn each other off, and the BPM field and TAP do nothing while it's on), and once a second puts the beat back on the clock's when it has drifted. After a Start, or a Continue from a Stop or Song Position the app heard, the beat is the song's. If the app joins mid-song there is no downbeat to find, so it keeps the beat it has: tap the beat first, then turn Follow on, or press Retrigger on a beat (Stop, BLACKOUT and E-STOP don't lose it). A clock from another input counts as joining mid-song until its next Start. Timeline shows take the tempo but aren't moved. **MIDI Clock transport**: Start and Continue play (Start also lines up the beat), Stop stops. **MIDI Machine Control**: MMC Play and Deferred Play play, Stop and Pause stop, for commands sent to all devices (127) or to the **MMC device ID** set there. **Clock and MMC input** takes them from one MIDI input only (Any input by default; with two clocks at once there's no tempo, so pick one). None of them lights the lasers during E-STOP. MMC Locate is ignored, and a Song Position Pointer only says where the next Continue starts.
+- **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes. The integers 0 and 1 are off and on, but once an address has sent a value above 1, its integer 1 is one step of 127. An address that has sent any value above 0 other than 1 is a fader: **Learn Control…** skips it, and without a mapping it presses only when it rises from 0. After 60 s the watchdog lets go of the key or the cue, and of a hold on E-STOP, which then clears nothing.
+- The MIDI and OSC setup (the switch, the inputs connected, the channel filter, the MIDI Clock switches, the OSC server, its port and mappings), the CDJ network switch and latency, the Ableton Link settings (**Sync BPM from Link**, **Align beats with Link**, **Auto-connect Carabiner on startup** and the latency), the gamepad and keyboard switches, the timecode source and the window's size are saved on this computer, not in the show (settings.edn in the app folder, see [Where your files are](#where-your-files-are)). A change in **Settings** saves itself and doesn't make the show unsaved. When the app starts, the inputs reconnect, the OSC server starts and the CDJ network joins as they were left; opening a show or **File → New** never changes them. The window opens at the size it had when you quit.
+- **Gamepad** (**Settings → Gamepad**): Xbox-style controllers (through Jamepad). Learn a button like any other control; **Enable gamepad input** turns them off.
+- **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner. Link itself starts off each time: turn it on there or with the button.
 - **Pro DJ Link**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
 
-To play a cue from your keyboard, right-click its cell, choose **Configure Controls…**, click **Learn Control…**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. A MIDI binding names its controller as your computer reports it ("APC40 mkII · Ch 1 Note 36"), so two controllers on one channel play their own bindings; on a computer where the controller has another name, learn it again. **Settings → Keyboard** turns keyboard controls on or off for the session.
+To play a cue from your keyboard, right-click its cell, choose **Configure Controls…**, click **Learn Control…**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. A MIDI binding names its controller as your computer reports it ("APC40 mkII · Ch 1 Note 36"), so two controllers on one channel play their own bindings; on a computer where the controller has another name, learn it again. **Settings → Keyboard** turns keyboard controls on or off.
 
 Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with: for example, Space still toggles a step in the step grid. Elsewhere a bound Space overrides Play/Stop. Escape cannot be bound: it is E-STOP (on, never off), and while a learn waits it only cancels the learn. Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
 
@@ -198,7 +200,7 @@ Play the vibe pads or your controller while a show plays, and record what you pl
 - **Takes and comping:** show a track's take lanes, drag a range on a take and press Enter to comp it into the main lane, or try the next and previous take with Ctrl/Cmd+↓ and Ctrl/Cmd+↑. Ctrl/Cmd+E splits a clip at the cursor. Nothing on the main lane is lost: what no take holds goes into a "Kept" take.
 - **Quantize:** Ctrl/Cmd+U quantizes the selection and Ctrl/Cmd+Shift+U opens its settings (grid, triplets, start and end, amount). **Record Quantization**, in the toolbar's Quantize menu, quantizes each pass as it's written.
 - **Capture:** keeps what you just played on the armed tracks as a take, even if you never pressed Record. It keeps the pads, not the look or the faders.
-- **Replay:** a recorded show plays back its presses, its look, its BLACKOUTs and its fader moves. Its look wins until a VIBE or FLASH press, a vibe pad or a vibe select hands it back to you; **Back to show** on the Perform tab returns it. Fader 1's curve only dims the show, and the live Master still applies after it.
+- **Replay:** a recorded show plays back its presses, its look, its BLACKOUTs and its fader moves. Its look wins until a VIBE or FLASH press, a vibe pad or a vibe select hands it back to you; **Back to show** on the Perform tab returns it. Fader 1's curve only dims the show, on top of the live Master, and no live effect cell undoes it.
 
 What a recorded show saves is in [`docs/RECORDED_SHOWS.md`](docs/RECORDED_SHOWS.md).
 
@@ -221,7 +223,7 @@ Shows can be matched to the songs in a DJ's rekordbox library and kept in sync w
 - **File → Import from rekordbox…** reads a CDJ USB stick (choose its top folder, the one holding `PIONEER`) or a rekordbox XML export (rekordbox: File → Export Collection in xml format). Pick a playlist: each track is matched to a show (by track fingerprint, ISRC, library ID, or title, artist and length), or gets a new show with its title, artist, BPM, key and length. Beat 0 lands on the track's first downbeat. Then choose how the shows sync:
   - **Timecode, one hour per track** (track 1 at 01:00:00:00) or **back to back**, for setups where another program sends timecode (ShowKontrol, Beat Link Trigger, TimecodeLink). **Copy offset list** gives the start of each track.
   - **Follow the CDJs**: no timecode at all.
-- **Settings → CDJ network (Pro DJ Link)** joins the players' network. Use a wired connection on the players' switch, and don't run rekordbox on the same computer (both need the same network port). The deck table shows each deck's track, whether its position is exact (CDJ-3000) or estimated from beats (older players), and the show it matched. Players that only read OneLibrary (CDJ-3000X, XDJ-AZ, Opus Quad) don't report their tracks yet: use timecode with those.
+- **Settings → CDJ network (Pro DJ Link)** joins the players' network. Use a wired connection on the players' switch, and don't run rekordbox on the same computer (both need the same network port). The deck table shows each deck's track, the BPM it is playing at (with pitch), whether its position is exact (CDJ-3000) or estimated from beats (older players), and the show it matched. Players that only read OneLibrary (CDJ-3000X, XDJ-AZ, Opus Quad) don't report their tracks yet: use timecode with those.
 - A show set to **Sync: CDJ** (Shows tab, or the timeline inspector) plays whenever the driving deck plays its track, at that track's position, through pitch changes (and, on CDJ-3000s, exactly through loops and cue jumps; older players catch up at the next beat). The driving deck is the tempo master, else the most recently started on-air deck. Paused means dark. Nudge a show's alignment by ±10 ms or ±1 beat from the now-playing bar while it plays.
 - No CDJs at hand? Simulated decks run from the REPL: see `laser-show.input.djlink-sim` and the helper in `dev/user.clj`.
 
@@ -244,7 +246,9 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 | **1 Intensity** | master brightness (the Master effect cell a new project has); full until moved |
 | **2 Morph** | whatever the vibe wires to it (**Add Morph to** in the Morph meter's right-click menu on the Perform tab: size, spin or colour); nothing until wired |
 
-**Setup:** make cues on the Grid tab → on the Vibes tab add vibes (**New vibe**, or **One vibe per grid row** under its arrow) and click cells into its **HIT**, **ACCENT**, **FLASH** and **BACKGROUND** tabs → on the Perform tab, **Learn all** and press your five keys in order, and right-click each fader's meter, **Learn Fader…**, and move it → play. The tab's checklist says what is left, its lint what to fix (the tab's label counts the errors).
+**Setup:** make cues on the Grid tab → on the Vibes tab add vibes (**New vibe**, or **One vibe per group** under its arrow) and click cells into its **HIT**, **ACCENT**, **FLASH** and **BACKGROUND** tabs → on the Perform tab, **Learn all** and press your five keys in order, and right-click each fader's meter, **Learn Fader…**, and move it → play. The tab's checklist says what is left, its lint what to fix (the tab's label counts the errors).
+
+**One vibe per group** needs no clicking: each cue has a group (Blank, Shapes, Rings, Lines or Graphics) worked out from what it draws, and a group's vibe picks its cues, and the effects that suit them, from the grids at every press. A new cue is on Perform at once. Right-click a cue, **Group**, to file it elsewhere; **Make Editable** on the Vibes tab keeps today's picks to change by hand. The default show's vibes are these.
 
 ![The Vibes tab: the Shapes vibe's HIT pool, four cues from row A](docs/images/vibes.png)
 
@@ -258,8 +262,8 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 - A cue that can reach the audience (one that can draw on a laser in Crowd Scanning or set to Scans the audience) is never picked unless the vibe ticks **Allow audience cues**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. A cue whose steps light such a group on any step counts as one on every step. Nor does a vibe switch on an effect cell whose Reroute can send pictures there (Perform says which).
 - **BLACKOUT** (Perform's pad, its learned key, the toolbar button) goes dark at once and holds what was playing; every press does it again, and nothing brings the light back by itself: not auto-advance, nor a vibe edit. The next thing you start (a cue, a vibe key, VIBE, Space or a show) brings the held cues and the bed back with it.
 - **E-STOP** (the red toolbar button, **Transport → E-STOP** and Esc) is the emergency stop. It goes dark at once and stops every cue. While it is on nothing lights: a cue you start waits, Play is refused, and a show that timecode or a CDJ takes over waits too. It clears only when its button is held for 1 s and let go, and then nothing comes back: the stage stays dark, as after BLACKOUT, until you start something. Esc and the menu only turn it on, and New and Open leave it on. It's a software control: keep the projector's own emergency stop in reach.
-- **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, and projector and zone group changes. The pads, BLACKOUT, E-STOP, Stop, Play, grid clicks, the tempo, streaming and learning a key always work, and Exit still asks about unsaved changes.
-- A key that holds HIT, ACCENT, FLASH or VIBE for 60 s is let go of as stuck, and its pad says so; the key's next press plays again. A hold on E-STOP is let go of too, and clears nothing. MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
+- **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, projector and zone group changes, a timeline show's tempo and timecode start, removing a cell's controls or changing their behavior, and showing the test pattern. The pads, BLACKOUT, E-STOP, Stop, Play, grid clicks, the global tempo, streaming, learning an unused control and hiding the test pattern always work, and Exit still asks about unsaved changes. A learn that would take a control from another cue, effect, show, pad or fader is refused, and the notice says whose it is.
+- A key that holds HIT, ACCENT, FLASH or VIBE for 60 s is let go of as stuck, and its pad says so; the key's next press plays again. A While-held cue switches off after 60 s too, whatever holds it, and the status bar says so; its later release does nothing. A While-held effect cell has no limit, since ending one that dims, such as the Master, would make more light. A hold on E-STOP is let go of as well, and clears nothing. MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
 - Playing while nothing streams shows **NO OUTPUT** on Perform.
 
 ### Vibe mode cheat sheet
@@ -354,8 +358,8 @@ has some of every namespace and the parts take about as long as each other.
 
 Tests tagged `^:flaky-mac`, `^:flaky-windows` or `^:flaky-linux` fail on
 that OS's CI runner, for the reason in the note above each one, so CI skips
-them there for now. They still run on the other OSes and locally. To list
-them: `clj -M:test-ui:win:test-ui-headless --list -i :flaky-mac`.
+them there. They still run on the other OSes and locally. None is tagged
+today; to list them: `clj -M:test-ui:win:test-ui-headless --list -i :flaky-mac`.
 
 Drop `:test-ui-headless` to watch the tests run in real windows (this moves
 your mouse). On macOS, visible runs need Accessibility permission for your
@@ -365,12 +369,7 @@ OS silently drops the robot's clicks.
 When a UI test fails, a screenshot is saved to
 `test-results/<namespace>/<test>.png`.
 
-**Test Suite is pretty bad**
-
-Decent coverage of IDN protocol implementation, packet logging
-
-ok coverage of everything else.
- See [`test/`](test/) directory for test files.
+The tests are in [`test/`](test/).
 
 ## Current Work
 general performance improvements for frame generation
@@ -413,7 +412,7 @@ For more help, see [`QUICKSTART.md`](QUICKSTART.md).
 Laser Show is free software under the [GNU General Public License version 3](LICENSE), with two additional permissions ([`LICENSE-EXCEPTIONS.md`](LICENSE-EXCEPTIONS.md)):
 
 - **Libraries:** it may be combined with Clojure, beat-link and the other libraries it uses, many of which are under the Eclipse Public License, a licence the GPL alone doesn't allow combining with.
-- **Add-ons:** an add-on that talks to Laser Show only through its add-on interface (`laser-show-addon.edn`, `laser-show.output.api` and the driver contract in [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md)) may use any licence, open or closed.
+- **Add-ons:** an add-on that talks to Laser Show only through its add-on interface (`laser-show-addon.edn`, `laser-show.output.api`, the driver contract in [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md) and the exporter contract in [`docs/EXPORTERS.md`](docs/EXPORTERS.md)) may use any licence, open or closed.
 
 The libraries and files it includes, and their licences, are listed in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 

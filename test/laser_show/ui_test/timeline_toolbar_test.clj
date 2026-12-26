@@ -6,12 +6,14 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
+            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control ButtonBase Labeled Menu MenuButton MenuItem SeparatorMenuItem]
+           [javafx.scene.control ButtonBase CheckMenuItem Labeled Menu MenuButton MenuItem SeparatorMenuItem ToggleButton]
            [javafx.scene.input MouseButton]
            [javafx.scene.text Text]
            [javafx.stage Stage Window]
@@ -35,7 +37,7 @@
    "timeline-toolbar-quantize" ["timeline-overflow-quantize-menu"]
    "timeline-toolbar-loop" ["timeline-overflow-loop"]
    "timeline-toolbar-follow" ["timeline-overflow-follow"]
-   "timeline-toolbar-automation" ["timeline-overflow-draw-mode"]
+   "timeline-toolbar-automation" ["timeline-overflow-automation-mode" "timeline-overflow-draw-mode"]
    "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
 
 (defn- toolbar-editor-stage ^Stage [] (ui/stage-titled "Timeline Editor"))
@@ -144,10 +146,10 @@
   (open-toolbar-editor-at! 960)
   (assert-bar-fits! 960)
   (assert-overflow-holds-the-tucked!)
-  (toolbar-size! 640)
-  (assert-bar-fits! 640)
+  (toolbar-size! 580)
+  (assert-bar-fits! 580)
   (assert-overflow-holds-the-tucked!)
-  (testing "at 640 px the loop toggle and the snap dropdown are tucked"
+  (testing "at 580 px the loop toggle and the snap dropdown are tucked"
     (is (contains? (tucked-units) "timeline-toolbar-loop"))
     (is (contains? (tucked-units) "timeline-toolbar-snap")))
   (let [robot (ui/robot)]
@@ -169,6 +171,41 @@
                                   (fn [] (first (.getValue ^javafx.scene.control.ComboBox
                                                            (in-editor "#timeline-snap-value")))))))))
     (ui/on-fx-thread #(.hide (overflow-button)))))
+
+(deftest a-little-too-narrow-only-zoom-is-in-the-menu-test
+  (open-toolbar-editor-at! 1280)
+  (loop [width 1260]
+    (toolbar-size! width)
+    (ui/sync-fx!)
+    (when (and (empty? (tucked-units)) (> width 960))
+      (recur (- width 20))))
+  (is (= #{"timeline-toolbar-zoom"} (tucked-units)))
+  (assert-overflow-holds-the-tucked!))
+
+(defn- tempo-lock-shown []
+  [(ui/on-fx-thread #(.isSelected ^ToggleButton (in-editor "#timeline-tempo-lock")))
+   (ui/on-fx-thread #(.isSelected ^CheckMenuItem (item-by-id (.getItems (overflow-button)) "timeline-overflow-tempo-lock")))])
+
+(deftest a-refused-tempo-lock-shows-what-applies-test
+  (open-toolbar-editor-at! 1400)
+  (let [robot (ui/robot)
+        tempo #(get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :timeline/tempo-bpm))
+        click! #(ui/click-node! robot (in-editor "#timeline-tempo-lock"))
+        choose! (fn []
+                  (let [^CheckMenuItem item (item-by-id (overflow-items) "timeline-overflow-tempo-lock")]
+                    (ui/on-fx-thread #(do (.setSelected item (not (.isSelected item)))
+                                          (.fire item)))))]
+    (doseq [locked? [false true]]
+      (when (not= locked? (some? (tempo)))
+        (click!))
+      (ui/wait-for! #(and (= locked? (some? (tempo))) (= [locked? locked?] (tempo-lock-shown))))
+      (show-lock/lock! true)
+      (doseq [[control act!] {"the bar's button" click! "the menu's item" choose!}]
+        (testing (str control ", the tempo " (if locked? "locked" "following"))
+          (show-lock/attempt! :timeline/apply-op act!)
+          (is (ui/wait-for! #(= [locked? locked?] (tempo-lock-shown))))
+          (is (= locked? (some? (tempo))))))
+      (show-lock/lock! false))))
 
 (defn- inspector-toggle-right []
   (nth (ui/scene-bounds (in-editor "#timeline-inspector-toggle")) 2))
@@ -229,6 +266,25 @@
 (defn- click-popup-item! [robot text]
   (ui/wait-for! #(some? (popup-item-node text)))
   (ui/click-node! robot (popup-item-node text)))
+
+(deftest a-snap-value-off-the-list-shows-itself-test
+  (show-editor/new-show-from-cue! 0 0)
+  (ui/wait-for! show-editor/editor-shown?)
+  (let [reads! (fn [text] (is (ui/wait-for! #(= text (ui/combo-text "#timeline-snap-value")))))
+        snap! (fn [beats] (events/write-state! assoc-in [:ui :timeline-prefs :snap :value] beats))]
+    (reads! "1/16")
+    (testing "one the ruler's new list doesn't have"
+      (events/dispatch! {:event/type :timeline/set-ruler-mode :mode :time})
+      (reads! "0.250")
+      (events/dispatch! {:event/type :timeline/set-ruler-mode :mode :bars})
+      (reads! "1/16"))
+    (testing "one set while the list stays, then another, then a listed one"
+      (snap! 0.3)
+      (reads! "0.300")
+      (snap! 0.7)
+      (reads! "0.700")
+      (snap! 1.0)
+      (reads! "1/4"))))
 
 (deftest timeline-overflow-radios-keep-their-mark-test
   (open-toolbar-editor-at! 640)
@@ -318,3 +374,18 @@
                               (str/ends-with? (str shown) "...")
                               (< 3 (count shown))
                               (<= 0 x0) (<= x1 640))))))))
+
+(deftest loop-selection-test
+  (open-toolbar-editor-at! 1280)
+  (let [robot (ui/robot)
+        sid (show-editor/dialog-show)
+        t1 (:id (model/first-leaf-track
+                 (get-in (state/get-raw-state) (conj (shows/show-path sid) :tracks))))]
+    (events/dispatch! {:event/type :timeline/select-time :show-id sid
+                       :from 2.0 :to 6.0 :lanes [{:track t1 :take nil}]})
+    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :timeline-editor sid :time-selection])))
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/L)
+    (ui/wait-for! #(= {:enabled? true :start 2.0 :duration 4.0}
+                      (select-keys (get-in (state/get-raw-state) (conj (shows/show-path sid) :loop))
+                                   [:enabled? :start :duration])))))

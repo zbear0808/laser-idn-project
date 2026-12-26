@@ -221,9 +221,7 @@
         (ui/assert-text! "#driver-field-host" "127.0.0.1")
         (ui/assert-text! "#driver-field-port" "")
         (ui/assert-disabled! "#add-projector-confirm-button")
-        (is (= ["UDP test stream"]
-               (ui/on-fx-thread #(vector (.getText (.getButtonCell ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo"))))))
-            "shown by its name")
+        (is (= "UDP test stream" (ui/combo-text "#add-projector-driver-combo")) "shown by its name")
         (ui/fill! robot "#driver-field-port" "9")
         (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button")))
       (finally
@@ -516,12 +514,12 @@
           (ui/click! robot "#projectors-tab")
           (ui/click! robot "#stream-btn")
           (ui/wait-for! #(str/starts-with? (str (status-text)) "Streaming"))
-          (reset! failing true)
-          (ui/wait-for! #(str/starts-with? (str (status-text)) "test: send "))
-          (is (re-matches #"test: send \d+ failed" (str (status-text)))
-              "the driver's own message, without the exception's class")
-          (assert-fits! "#projector-status-rec" :rec)
           (let [n (opens)]
+            (reset! failing true)
+            (ui/wait-for! #(str/starts-with? (str (status-text)) "test: send "))
+            (is (re-matches #"test: send \d+ failed" (str (status-text)))
+                "the driver's own message, without the exception's class")
+            (assert-fits! "#projector-status-rec" :rec)
             (reset! failing false)
             (ui/wait-for! 5000 #(str/starts-with? (str (status-text)) "Streaming"))
             (is (< n (opens)) "a new session was opened"))

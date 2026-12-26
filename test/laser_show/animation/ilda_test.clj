@@ -2,6 +2,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.presets :as presets]
@@ -66,7 +67,7 @@
     (.toByteArray out)))
 
 (defn- decode-all [^bytes data]
-  (mapv #(ilda/decode-frame data %) (:frames (ilda/index data))))
+  (mapv #(frame/->vectors (ilda/decode-frame data %)) (:frames (ilda/index data))))
 
 (defn- reason-of [^bytes data]
   (try (ilda/index data) nil
@@ -225,7 +226,7 @@
         data (ilda-file-bytes [{:fmt 5 :records [(pt 0)]} {:fmt 5 :records [(pt 100)]} {:fmt 5 :records [(pt 200)]}])]
     (store/put! "abc" "three.ild" data (ilda/index data))
     (is (= [(/ 100.0 32768.0)]
-           (mapv first (ilda/ilda-frame {:file {:sha "abc"} :fps 30.0} {:time-ms 40.0 :effective-beats 0.0}))))
+           (mapv first (frame/->vectors (ilda/ilda-frame {:file {:sha "abc"} :fps 30.0} {:time-ms 40.0 :effective-beats 0.0})))))
     (is (= [] (ilda/ilda-frame {:file {:sha "abc"} :playback :once :fps 30.0} {:time-ms 100.0 :effective-beats 0.0})))))
 
 (deftest hold-draws-the-last-frame-test
@@ -234,7 +235,7 @@
     (store/put! "abc" "three.ild" data (ilda/index data))
     (doseq [ms [100.0 1.0e6]]
       (is (= [(/ 200.0 32768.0)]
-             (mapv first (ilda/ilda-frame {:file {:sha "abc"} :playback :hold :fps 30.0} {:time-ms ms :effective-beats 0.0})))))))
+             (mapv first (frame/->vectors (ilda/ilda-frame {:file {:sha "abc"} :playback :hold :fps 30.0} {:time-ms ms :effective-beats 0.0}))))))))
 
 (defn- hold-export-frames [playback]
   (let [file (ilda-support/load-fixture! "GHOST.ild")

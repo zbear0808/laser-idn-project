@@ -9,6 +9,14 @@
 
 (def ^:private c #uuid "6f1c0000-0000-0000-0000-0000000000c1")
 
+(deftest play-key-of-edit-test
+  (is (= [:cue c] (chain-paths/play-key-of-edit :cue-chains c)) "a cue by its id")
+  (doseq [domain [:timeline-items :timeline-tracks :cue-reroutes]]
+    (is (= [:show u] (chain-paths/play-key-of-edit domain [:show u])))
+    (is (= [:cue c] (chain-paths/play-key-of-edit domain [:cue c]))))
+  (is (nil? (chain-paths/play-key-of-edit :effect-chains (tg/fid 0 0))) "on every cue")
+  (is (nil? (chain-paths/play-key-of-edit :projector-effects :p1)) "on every cue that laser draws"))
+
 (deftest chain-config-show-keys-test
   (testing "a show's items, tracks and Reroutes live under its entry in :shows"
     (is (= [:chains :shows u :items] (:items-path (chain-paths/chain-config :timeline-items [:show u]))))

@@ -41,6 +41,6 @@ These look like slop, but this repo requires them:
 
 ## Then
 
-1. kondo as CI runs it (`clj -M:kondo --lint src test scripts --parallel --fail-level warning`, and `--lint dev` in a run of its own), the focused tests of each touched namespace (UI code: the `targeted-ui-testing` skill), and the reflection check if hints moved.
+1. kondo as CI runs it (`clj -M:kondo --lint src test scripts --parallel --fail-level warning`, and `--lint dev` and `--lint .agents/skills` each in a run of its own), the focused tests of each touched namespace (UI code: the `targeted-ui-testing` skill), and the reflection check if hints moved.
 2. One commit, `refactor: deslop <branch>`, with no behaviour change.
 3. Reply with what you changed, by kind, and what you left alone and why.

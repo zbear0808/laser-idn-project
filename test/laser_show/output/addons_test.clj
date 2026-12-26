@@ -7,10 +7,12 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
+            [laser-show.output.exporter :as exporter]
             [laser-show.output.jar-builder :as jar]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.isolation :as isolation])
@@ -36,7 +38,8 @@
     (driver/unregister! (:id d))
     (when-let [loader (::driver/loader d)]
       (when (instance? URLClassLoader loader)
-        (.close ^URLClassLoader loader)))))
+        (.close ^URLClassLoader loader))))
+  (addons/unload-all!))
 
 (use-fixtures :once
   (fn [f]
@@ -141,10 +144,14 @@
              [(sample-descriptor {:id :sample}) "Bad laser-show-addon.edn in sample.jar: :id must be a qualified keyword"]
              [(sample-descriptor {:drivers []}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
              [(sample-descriptor {:drivers '[driver]}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
-             [(sample-descriptor {:platforms :macos}) "Bad laser-show-addon.edn in sample.jar: :platforms must be a vector of platforms"]]]
+             [(sample-descriptor {:platforms :macos}) "Bad laser-show-addon.edn in sample.jar: :platforms must be a vector of platforms"]
+             [(sample-descriptor {:name 'Acme}) "Bad laser-show-addon.edn in sample.jar: :name must be text, such as \"Acme DAC\""]
+             [(sample-descriptor {:version 1.2}) "Bad laser-show-addon.edn in sample.jar: :version must be text, such as \"1.2\""]]]
       (let [dir (temp-dir!)
-            built (jar/build! dir "sample" :descriptor descriptor)]
-        (is (= error (:error (first (load! dir)))) descriptor)
+            built (jar/build! dir "sample" :descriptor descriptor)
+            status (first (load! dir))]
+        (is (= error (:error status)) descriptor)
+        (is (string? (driver/addon-title status "sample.jar")) "Settings can still title its row")
         (is (not (loaded? built "sample.driver")))))))
 
 (deftest unreadable-jar-fails-test
@@ -233,13 +240,17 @@
     (is (= :test/broken (:id (first statuses))))
     (is (= :test/sample (::driver/addon (driver/lookup :test/sample-stream))))))
 
-(deftest broken-namespace-fails-the-same-after-a-restart-test
+(deftest a-fixed-version-loads-beside-the-broken-one-test
   (let [dir (temp-dir!)
-        broken (jar/build! dir "broken")
+        broken (jar/build! dir "broken" :file-name "addon-1.0.jar" :replace {":test/broken" ":test/sample"})
+        fixed (jar/build! dir "sample" :file-name "addon-1.1.jar" :ns-root (:ns-root broken)
+                          :replace {"\"1.0.0\"" "\"1.1.0\""})
         reason (str "Could not load " (jar/fixture-ns broken "sample.driver") ": This add-on is broken on purpose")]
-    (is (= [[:failed reason]] (mapv (juxt :state :error) (load! dir))))
-    (addons/unload-all!)
-    (is (= [[:failed reason]] (mapv (juxt :state :error) (load! dir))) "the same reason the second time")))
+    (is (= [{:id :test/sample :source (path broken) :state :failed :error reason}
+            {:id :test/sample :source (path fixed) :state :loaded}]
+           (mapv #(select-keys % [:id :source :state :error]) (load! dir)))
+        "the same namespaces in both jars")
+    (is (= :test/sample (::driver/addon (driver/lookup :test/sample-stream))))))
 
 (deftest bundled-clojure-is-refused-test
   (let [dir (temp-dir!)
@@ -350,7 +361,7 @@
         frames @(ns-resolve (jar/fixture-ns built "sample.driver") 'frames)
         calls @(ns-resolve (jar/fixture-ns built "sample.driver") 'calls)
         session ((:open d) {} {:id :p :scan-rate 30000 :fps 60})
-        frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]]
+        frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
         on-thread (fn [thread-name f]
                     (let [result (promise)
                           thread (Thread. ^Runnable #(deliver result (try (f) :sent (catch Throwable e e)))
@@ -378,7 +389,7 @@
           d (driver/lookup :test/sample-stream)
           frames @(ns-resolve (jar/fixture-ns built "sample.driver") 'frames)
           calls @(ns-resolve (jar/fixture-ns built "sample.driver") 'calls)
-          frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]]
+          frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
           engine (se/create-driver-engine d {:label "sample"} (constantly frame) :id :addon-test)]
       (is (= :loaded (:state status)))
       (is (not (loaded? built "sample.helper")) "its helper isn't loaded yet")
@@ -406,7 +417,7 @@
         buf (byte-array 512)
         packet (DatagramPacket. buf (alength buf))
         session ((:open d) {:host "127.0.0.1" :port (.getLocalPort receiver)} {:id :p :scan-rate 30000 :fps 60})
-        frame [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0] [0.6 0.5 0 0 0] [0.7 0.5 0.0 0.0 0.2]]]
+        frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0] [0.6 0.5 0 0 0] [0.7 0.5 0.0 0.0 0.2]])]
     (try
       (.setSoTimeout receiver 5000)
       (is (= :loaded (:state status)))
@@ -578,6 +589,50 @@
       (addons/unload-all!)
       (is (= [] (addons/unload-all!))))))
 
+(deftest an-add-on-may-bring-only-exporters-test
+  (let [dir (temp-dir!)
+        built (jar/build! dir "exporter")
+        status (first (load! dir))
+        found (exporter/lookup :test/points)
+        written (java.io.ByteArrayOutputStream.)]
+    (is (= {:id :test/exports :name "Sample exports" :version "1.0.0" :source (path built)
+            :state :loaded :exporters [:test/points]}
+           (dissoc status :load-ms)))
+    (is (= {:id :test/points :name "Point counts" :extension "txt" :kinds #{:cue :show :page :effects} :addon :test/exports}
+           (dissoc (get (exporter/descriptors) :test/points) :fields)))
+    (testing "with its own classloader it finds its namespaces while it exports"
+      (driver/with-loader found
+        #((:export! found) {:kind :cue :name "Tunnel" :config {:prefix "f"} :frames [(frame/from-vectors [[0.0 0.0 1.0 1.0 1.0]])]}
+                           (fn [^bytes piece] (.writeBytes written piece))))
+      (is (= "Tunnel\nf0 1\n" (str written))))
+    (testing "unloaded as a driver is"
+      (is (= [:test/points] (addons/unload-all!)))
+      (is (nil? (exporter/lookup :test/points)))
+      (is (nil? (.getResource ^URLClassLoader (::driver/loader found) "laser-show-addon.edn"))))))
+
+(deftest an-add-on-loads-whole-across-both-kinds-test
+  (let [both (pr-str {:id :test/both :name "Both" :version "1.0.0"
+                      :drivers ['laser-show-test-addon.sample.driver/driver]
+                      :exporters ['laser-show-test-addon.sample.exporter/exporter]})]
+    (testing "both good"
+      (let [dir (temp-dir!)]
+        (jar/build! dir "exporter" :descriptor both)
+        (is (= [[:loaded [:test/sample-stream] [:test/points]]] (mapv (juxt :state :drivers :exporters) (load! dir))))
+        (is (= [:test/sample-stream :test/points] (addons/unload-all!)))))
+    (testing "a bad exporter registers no driver"
+      (let [dir (temp-dir!)]
+        (jar/build! dir "exporter" :descriptor both :replace {":extension \"txt\"" ":extension \"*.txt\""})
+        (is (= [[:failed "Exporter :test/points: :extension must be 1 to 16 letters and digits"]] (mapv (juxt :state :error) (load! dir))))
+        (is (nil? (driver/lookup :test/sample-stream)))))))
+
+(deftest a-descriptor-needs-one-kind-test
+  (doseq [[extra error] [[{} "it needs :drivers or :exporters"]
+                         [{:exporters []} ":exporters must be a vector of qualified symbols, the vars holding its exporters"]
+                         [{:drivers [] :exporters ['a.b/c]} ":drivers must be a vector of qualified symbols, the vars holding its drivers"]]]
+    (let [dir (temp-dir!)]
+      (jar/build! dir "exporter" :descriptor (pr-str (merge {:id :test/exports} extra)))
+      (is (= [(str "Bad laser-show-addon.edn in exporter.jar: " error)] (mapv :error (load! dir)))))))
+
 (deftest install-writes-a-pending-jar-test
   (let [staging (temp-dir!)
         dir (io/file (temp-dir!) "not yet" "addons")
@@ -594,10 +649,12 @@
           dir (temp-dir!)
           notes (io/file staging "notes.txt")
           no-descriptor (jar/build! staging "sample" :file-name "empty.jar" :without ["laser-show-addon.edn"])
-          bundles-clojure (jar/build! staging "bundles-clojure")]
+          bundles-clojure (jar/build! staging "bundles-clojure")
+          bad-version (jar/build! staging "sample" :file-name "acme.jar" :descriptor (sample-descriptor {:version 1.2}))]
       (spit notes "x")
       (doseq [[src message] [[notes "notes.txt is not a .jar file"]
                              [(:file no-descriptor) "No laser-show-addon.edn in empty.jar"]
+                             [(:file bad-version) "Bad laser-show-addon.edn in acme.jar: :version must be text, such as \"1.2\""]
                              [(:file bundles-clojure)
                               "bundles-clojure.jar bundles Clojure; build it with Clojure as a provided dependency"]]]
         (is (thrown-with-msg? clojure.lang.ExceptionInfo (re-pattern (java.util.regex.Pattern/quote message))

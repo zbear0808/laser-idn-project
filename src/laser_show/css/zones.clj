@@ -1,9 +1,9 @@
 (ns laser-show.css.zones
   "Zones' styles: the Target chip and its menu, the grid cells' badges, the column
-   numbers, the Reroute chip and table, the steps window's notes, the STEP pad and the
-   step grid. cljfx.css writes
-   a map of more than eight rules in hash order, so a state rule has one class more than
-   the rule it overrides."
+   numbers and their one-at-a-time mark, the Reroute chip and table, the steps
+   window's notes, the STEP pad and the step grid. cljfx.css writes a map of more
+   than eight rules in hash order, so a state rule has one class more than the
+   rule it overrides."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))
@@ -11,7 +11,7 @@
 (def zones
   "Zone, target, Reroute and steps styles."
   (css/register ::zones
-    (let [{:keys [bg-interactive text-primary text-secondary text-muted]} theme/semantic-colors
+    (let [{:keys [bg-interactive text-primary text-secondary text-muted accent-success]} theme/semantic-colors
           {:keys [blue orange red border]} theme/base-colors]
       {".target-chip"
        {:-fx-background-radius 9
@@ -22,12 +22,17 @@
         :-fx-text-fill blue
         :-fx-cursor "hand"
         :-fx-mark-color "transparent"}
-       ".target-chip .label"
+       ".target-chip:hover"
+       {:-fx-background-color (str blue "66")}
+       ".target-chip:pressed"
+       {:-fx-background-color (str blue "66")}
+       ".menu-button.target-chip > .label"
        {:-fx-text-fill "inherit"}
-       ".target-chip .arrow-button"
+       ".menu-button.target-chip > .arrow-button"
        {:-fx-padding 0}
-       ".target-chip .arrow"
-       {:-fx-padding 0}
+       ".menu-button.target-chip > .arrow-button > .arrow"
+       {:-fx-padding 0
+        :-fx-background-color "transparent"}
        ".target-chip.target-chip-compact"
        {:-fx-font-size 10}
        ".target-chip.target-chip-inherited"
@@ -70,7 +75,8 @@
        {:-fx-background-color "transparent"
         :-fx-background-insets 0
         :-fx-background-radius 4
-        :-fx-border-width 0
+        :-fx-border-color "transparent"
+        :-fx-border-width [0 0 2 0]
         :-fx-padding 0
         :-fx-text-fill text-secondary
         :-fx-cursor "hand"}
@@ -80,10 +86,12 @@
        {:-fx-text-fill text-secondary}
        ".grid-column-header.grid-column-header-set .grid-column-header-text"
        {:-fx-text-fill blue}
-       ".grid-column-header .arrow-button"
+       ".grid-column-header.grid-column-header-one"
+       {:-fx-border-color ["transparent" "transparent" accent-success "transparent"]}
+       ".menu-button.grid-column-header > .arrow-button"
        {:-fx-padding 0
         :-fx-background-color "transparent"}
-       ".grid-column-header .arrow"
+       ".menu-button.grid-column-header > .arrow-button > .arrow"
        {:-fx-padding 0
         :-fx-background-color "transparent"}
 
@@ -97,9 +105,6 @@
         :-fx-padding [1 2 1 8]}
        ".reroute-arrow"
        {:-fx-text-fill text-secondary}
-       ".zone-hint"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 11}
        ".zone-now"
        {:-fx-text-fill text-primary
         :-fx-font-weight "bold"}
@@ -125,8 +130,8 @@
         :-fx-font-weight "bold"}
        ".step-pad"
        {:-fx-background-color bg-interactive
-        :-fx-background-radius 8
-        :-fx-border-radius 8
+        :-fx-background-radius 4
+        :-fx-border-radius 4
         :-fx-border-color border
         :-fx-border-width 1
         :-fx-text-fill text-primary
@@ -179,17 +184,4 @@
        {:-fx-text-fill text-secondary
         :-fx-font-weight "bold"}
        ".step-playhead"
-       {:-fx-background-color "transparent"}
-       ".button.step-grid-button"
-       {:-fx-background-color bg-interactive
-        :-fx-text-fill text-primary
-        :-fx-padding [3 9 3 9]
-        :-fx-font-size 11
-        :-fx-background-radius 4
-        :-fx-cursor "hand"}
-       ".button.step-grid-button:hover"
-       {:-fx-background-color (colors/with-alpha blue 0.35)}
-       ".button.step-grid-button.step-grid-button-selected"
-       {:-fx-background-color (colors/with-alpha blue 0.6)}
-       ".button.step-grid-button:disabled"
-       {:-fx-opacity 0.45}})))
+       {:-fx-background-color "transparent"}})))

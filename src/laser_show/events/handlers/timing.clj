@@ -8,8 +8,10 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
+            [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.status :as status]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.state.extractors :as ex]
@@ -84,7 +86,7 @@
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]
-  {:state (request state :restart)})
+  {:state (request state :restart {:new-beat? true})})
 
 (defn- follow-link-tempo [state bpm]
   (if (link/should-follow-bpm? state bpm)
@@ -94,24 +96,31 @@
 (defn- with-link-settings [state link-state]
   (follow-link-tempo (assoc-in state [:backend :link] link-state) (:link-bpm link-state)))
 
+(defn- set-link-setting [state k v]
+  (-> state
+      (assoc-in [:backend :link k] v)
+      (assoc-in [:config :link k] v)))
+
 (defn- set-link-bpm-sync [state enabled?]
-  (cond-> (with-link-settings state (assoc (get-in state [:backend :link]) :sync-enabled? enabled?))
-    enabled? (assoc-in [:config :midi :clock-follow?] false)))
+  (let [state (set-link-setting state :sync-enabled? enabled?)]
+    (cond-> (follow-link-tempo state (get-in state [:backend :link :link-bpm]))
+      enabled? (assoc-in [:config :midi :clock-follow?] false))))
 
 (def ^:private clock-switches #{:clock-follow? :clock-transport? :mmc?})
 
 (defn- follow-clock-tempo
   [state clock]
-  (let [bpm (cue-timing/tempo (:bpm clock))]
-    (if (and bpm (= :running (:state clock))
-             (ex/following-midi-clock? state) (not (ex/link-sync-enabled? state))
-             (not= bpm (get-in state [:timing :bpm])))
-      (assoc-in state [:timing :bpm] bpm)
-      state)))
+  (if-let [bpm (midi-clock/new-tempo state clock)]
+    (assoc-in state [:timing :bpm] bpm)
+    state))
 
 (def ^:private command-switch
   {:start :clock-transport? :continue :clock-transport? :stop :clock-transport?
    :mmc-play :mmc? :mmc-stop :mmc? :mmc-pause :mmc?})
+
+(defn- keeps-beat?
+  [state clock]
+  (and (some? (:bpm clock)) (midi-clock/followed? state)))
 
 (defn- apply-clock-command
   [state old-clock clock]
@@ -124,7 +133,7 @@
         (:start :continue :mmc-play) (if (or playing? (ex/estop? state))
                                        state
                                        (cond-> (:state (handle-transport-play {:state state}))
-                                         (= :start kind) (request :align)))
+                                         (and (= :start kind) (not (keeps-beat? state clock))) (request :align)))
         (:stop :mmc-stop :mmc-pause) (if playing?
                                        (:state (handle-transport-stop {:state state}))
                                        state))
@@ -155,7 +164,7 @@
     (let [on? (boolean enabled?)
           s (assoc-in state [:config :midi setting] on?)]
       {:state (if (and on? (= :clock-follow? setting))
-                (-> (with-link-settings s (assoc (get-in s [:backend :link]) :sync-enabled? false))
+                (-> (set-link-bpm-sync s false)
                     (follow-clock-tempo (get-in s [:backend :input :midi :clock])))
                 s)})
     {}))
@@ -263,25 +272,25 @@
   (let [link-enabled? (get-in state [:backend :link :link-enabled?])
         link-state (get-in state [:backend :link])
         new-link-state (if link-enabled?
-                         (link/disable-link! link-state)
-                         (link/enable-link! link-state))]
+                         (link/link-off link-state)
+                         (link/link-on link-state))]
     {:state (with-link-settings state new-link-state)}))
 
 (defn- handle-timing-link-set-sync-enabled
   [{:keys [state fx/event]}]
-  {:state (set-link-bpm-sync state event)})
+  {:state (set-link-bpm-sync state (boolean event))})
 
 (defn- handle-timing-link-set-beat-sync
   [{:keys [state fx/event]}]
-  {:state (assoc-in state [:backend :link :beat-sync?] (boolean event))})
+  {:state (set-link-setting state :beat-sync? (boolean event))})
 
 (defn- handle-timing-link-set-auto-connect
   [{:keys [state fx/event]}]
-  {:state (assoc-in state [:backend :link :auto-connect?] (boolean event))})
+  {:state (set-link-setting state :auto-connect? (boolean event))})
 
 (defn- handle-timing-link-set-latency
   [{:keys [state fx/event]}]
-  {:state (assoc-in state [:backend :link :latency-ms] (int (or event 0)))})
+  {:state (set-link-setting state :latency-ms (status/link-latency event))})
 
 (defn- handle-timing-link-peers-changed
   [{:keys [state peers]}]
@@ -300,15 +309,16 @@
    :link/connect {}})
 
 (defn- handle-timing-carabiner-connected
-  [{:keys [state connected?]}]
+  [{:keys [state connected?] :as event}]
   (let [asked (get-in state [:backend :link :connecting])
         state (cond-> (assoc-in state [:backend :link :connecting] nil)
-                connected? (assoc-in [:backend :link :carabiner-connected?] true)
+                connected? (-> (assoc-in [:backend :link :carabiner-connected?] true)
+                               (h/resolve-problem [:carabiner]))
                 (not connected?) (update-in [:backend :link] assoc
                                             :carabiner-connected? false :link-enabled? false
                                             :link-bpm nil :link-peers 0))]
     (if (and (not connected?) (= :manual asked))
-      (notice/show-notice state "Could not connect to Carabiner" :warning)
+      (h/report-problem state (problems/carabiner-failed "Could not connect to Carabiner") (timing/current-time-ms event))
       {:state state})))
 
 (defn- handle-timing-set-global-trigger-mode

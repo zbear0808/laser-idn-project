@@ -9,10 +9,10 @@
   (model/normalize-timeline-cue
    {:editor-type :timeline :timeline/length 16.0
     :loop {:enabled? true :start 8.0 :duration 8.0}
-    :tracks [{:id :t1 :type :track :effects [{:id :e8 :effect-id :saturation :enabled? true :params {:amount 1.0}}]}
-             {:id :tc :type :track :curve-of {:effect :e8 :key :amount}}]
-    :items [{:id :a3 :type :automation :param {:effect :e8 :key :amount} :points [[0.0 0.0] [16.0 1.0]]
-             :track-id :tc :timeline/start 0.0 :timeline/duration 16.0}]}))
+    :tracks [{:id :t1 :type :track
+              :effects [{:id :e8 :effect-id :saturation :enabled? true :params {:amount 1.0}
+                         :automation {:amount [[0.0 0.0] [16.0 1.0]]}}]}]
+    :items []}))
 
 (deftest readout-wraps-into-the-loop-as-the-frames-do-test
   (let [r {:cue looping :playing (model/playing-items looping {}) :play-key [:show :s]}
@@ -24,4 +24,4 @@
     (testing "stopped: the cursor, wrapped the same way"
       (is (= "● 1.50" (at nil 20.0))))
     (testing "nothing drives it at the beat"
-      (is (= "●" (readout/text-at (assoc r :playing []) {} 4.0 :e8 :amount spec))))))
+      (is (= "●" (readout/text-at (assoc r :cue (assoc looping :tracks [])) {} 4.0 :e8 :amount spec))))))

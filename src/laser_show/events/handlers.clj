@@ -33,6 +33,7 @@
    [laser-show.events.handlers.shows :as shows-handlers]
    [laser-show.events.handlers.history :as history-handlers]
    [laser-show.events.handlers.addons :as addons]
+   [laser-show.events.handlers.export :as export-handlers]
    [laser-show.events.handlers.registries :as registries]
    [laser-show.events.handlers.dev :as dev]
    [laser-show.events.handlers.browser :as browser]))
@@ -62,6 +63,7 @@
       "show-clock" (timing/handle event)
       "automation" (timing/handle event)
       "ui" (ui-handlers/handle event)
+      "problems" (ui-handlers/handle event)
       "preview" (ui-handlers/handle event)
       "project" (menu/handle event)
       "idn" (connection/handle event)
@@ -80,6 +82,7 @@
       "djlink" (djlink-handlers/handle event)
       "rekordbox-import" (rekordbox-import-handlers/handle event)
       "ilda" (ilda-handlers/handle event)
+      "export" (export-handlers/handle event)
       "trigger" (triggers/handle event)
       "vibe" (vibes/handle event)
       "timeline" (timeline-handlers/handle event)

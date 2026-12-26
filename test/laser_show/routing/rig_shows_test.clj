@@ -5,7 +5,9 @@
    offline-render/cue-ticks sees the same. A mismatch writes a contact sheet to
    test-results/rig-shows/<show>-<col>-<row>.png."
   (:require [clojure.edn :as edn]
+            [laser-show.animation.frame :as frame]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.backend.multi-engine :as me]
             [laser-show.routing.rig :as rig]
@@ -26,17 +28,24 @@
   [state snapshot]
   (assoc (rig-shows/golden-frames state snapshot) :sent (sent-frames snapshot)))
 
-(defn- cue-cells [state]
-  (sort (keys (get-in state [:grid :cues]))))
+(defn- cue-keys
+  [state]
+  (into (vec (sort (keys (get-in state [:grid :cues]))))
+        (map shows/play-key)
+        (sort (keys (get-in state [:chains :shows])))))
+
+(defn- cue-of
+  [state k]
+  (if (shows/play-key? k) (shows/cue-at state k) (tg/cue-at state k)))
 
 (defn routes
-  "{show {cell (digests (play …))}} for every fixture show and every one of
-   its cues."
+  "{show [[k (digests (play …))]]} for every fixture show and each cue it
+   plays: k a grid slot [col row] or a timeline show's play key."
   []
   (into (sorted-map)
         (for [show rig-shows/show-names
               :let [opened (rig-shows/open-show show)]]
-          [show (into (sorted-map) (for [cell (cue-cells opened)] [cell (rig-shows/digests (rig-shows/play opened cell))]))])))
+          [show (mapv (fn [k] [k (rig-shows/digests (rig-shows/play opened k))]) (cue-keys opened))])))
 
 (def ^:private golden-file "test/laser_show/routing/rig_shows/golden.edn")
 
@@ -67,8 +76,8 @@
   (edn/read-string (slurp (io/resource "laser_show/routing/rig_shows/golden.edn"))))
 
 (defn- sheet-file
-  [show [col row]]
-  (str "test-results/rig-shows/" show "-" col "-" row ".png"))
+  [show k]
+  (str "test-results/rig-shows/" show "-" (str/join "-" (map #(if (keyword? %) (name %) %) k)) ".png"))
 
 (defn- changed-sheet!
   [opened show cell played]
@@ -95,9 +104,9 @@
     (is (= (set rig-shows/show-names) (set (keys expected))) "every show was recorded")
     (doseq [show rig-shows/show-names
             :let [opened (rig-shows/open-show show)]]
-      (is (= (sort (keys (get expected show))) (cue-cells opened)) (str show ": the same cues"))
-      (doseq [cell (cue-cells opened)]
-        (testing (str show " " cell " " (get-in opened (tg/cue-path opened cell :name)))
+      (is (= (set (keys (get expected show))) (set (cue-keys opened))) (str show ": the same cues"))
+      (doseq [cell (cue-keys opened)]
+        (testing (str show " " cell " " (:name (cue-of opened cell)))
           (let [played (rig-shows/play opened cell golden-and-sent)
                 got (rig-shows/digests played)
                 sheet (when (some #(not= (get-in expected [show cell %]) (get got %)) rig-shows/beats)
@@ -125,35 +134,42 @@
           "the sent row what the engine sends")
       (is (not= (get frames "Laser 3\ncomposed") (get frames "Laser 3\nsent")) "which Laser 3's zone cuts"))))
 
-(def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
+(deftest rig-shows-route-as-recorded-from-packed-presets-test
+  (let [expected (golden)]
+    (rig-shows/with-packed-presets
+     (fn []
+       (doseq [show rig-shows/show-names
+               :let [opened (rig-shows/open-show show)]
+               cell (cue-keys opened)]
+         (testing (str show " " cell)
+           (let [got (rig-shows/digests (rig-shows/play opened cell))]
+             (doseq [b rig-shows/beats]
+               (is (= (get-in expected [show cell b :lasers]) (get-in got [b :lasers])) (str "every laser at beat " b))
+               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview])) (str "every preview cell at beat " b))))))))))
 
 (defn- beyond-the-fixtures
   []
-  (let [timeline (rig-shows/open-show "timeline")]
-    [["starter, Left in column 1, scaled, with a Reroute cell on"
-      (-> (rig-shows/open-show "starter")
-          (assoc-in [:grid :column-targets] {1 :auto/left})
-          (tg/with-fxs {[1 3] {:active? true
-                               :items [{:id "scale" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}
-                        [2 3] {:active? true
-                               :items [{:id "swap" :effect-id :reroute :enabled? true
-                                        :params {:table {:auto/left :auto/right :auto/right :auto/left}}}]}}))
-      [1 0]]
-     ["timeline's Beat as a show"
-      (assoc-in timeline [:chains :shows show-id] (get-in timeline (tg/cue-path timeline [0 0])))
-      (shows/play-key show-id)]
-     ["starter, Laser 1 calibrated on a sine, Laser 3 clipped"
-      (-> (rig-shows/open-show "starter")
-          (assoc-in [:chains :projector-effects :p1 :items]
-                    [{:id #uuid "00000000-0000-4000-8000-0000000000c1" :effect-id :scale :enabled? true
-                      :params {:x-scale {:type :sine :min 0.5 :max 1.5 :period 2.0} :y-scale 1.0}}])
-          (assoc-in [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked [[-0.1 -1.0 0.1 -0.2]]}))
-      [0 0]]]))
+  [["starter, Left in column 1, scaled, with a Reroute cell on"
+    (-> (rig-shows/open-show "starter")
+        (assoc-in [:grid :column-targets] {1 :auto/left})
+        (tg/with-fxs {[1 3] {:active? true
+                             :items [{:id "scale" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}
+                      [2 3] {:active? true
+                             :items [{:id "swap" :effect-id :reroute :enabled? true
+                                      :params {:table {:auto/left :auto/right :auto/right :auto/left}}}]}}))
+    [1 0]]
+   ["starter, Laser 1 calibrated on a sine, Laser 3 clipped"
+    (-> (rig-shows/open-show "starter")
+        (assoc-in [:chains :projector-effects :p1 :items]
+                  [{:id #uuid "00000000-0000-4000-8000-0000000000c1" :effect-id :scale :enabled? true
+                    :params {:x-scale {:type :sine :min 0.5 :max 1.5 :period 2.0} :y-scale 1.0}}])
+        (assoc-in [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked [[-0.1 -1.0 0.1 -0.2]]}))
+    [0 0]]])
 
 (deftest the-contact-sheet-plays-a-cue-as-the-show-clock-does-test
   (doseq [[what opened k] (concat (for [show rig-shows/show-names
                                         :let [opened (rig-shows/open-show show)]
-                                        cell (cue-cells opened)]
+                                        cell (cue-keys opened)]
                                     [show opened cell])
                                   (beyond-the-fixtures))]
     (testing (str what " " k)
@@ -162,7 +178,7 @@
           "what every laser draws, every preview cell shows and every laser is sent at each of beats"))))
 
 (deftest digest-is-the-same-on-every-platform-test
-  (let [digest rig-shows/digest
+  (let [digest (comp rig-shows/digest frame/from-vectors)
         mac [[0.1 0.2 1.0 1.0 1.0] [-0.49899692895349707 -0.0316554086212551 1.0 1.0 1.0]]
         linux [[0.1 0.2 1.0 1.0 1.0] [-0.498996928953497 -0.03165540862125513 1.0 1.0 1.0]]]
     (is (= (digest mac) (digest linux)) "a last-bit difference isn't a different frame")

@@ -3,6 +3,8 @@
    keyframe modulator panel, the parameters it edits (the keyframe's or the base ones)
    and the events they send, by domain."
   (:require
+   [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.animation.keyframes :as kf]
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
    [laser-show.views.components.effect-param-ui :as effect-param-ui]
@@ -19,17 +21,18 @@
 
 (defn effect-parameter-editor
   "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
-   effect) with the effect's :id is how each edit finds it when handled; :size :compact
-   drops the PARAMETERS title and shares one scroll pane."
+   effect) with the effect's :id is how each edit finds it; :effect-ui, its editor's
+   {:ui-modes :selected-keyframes} (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
   [{:keys [domain entity-key effect-path item-path owner-id
-           effect effect-def dialog-data current-phase size]}]
+           effect effect-def effect-ui size]}]
   (let [dims (sizing/dims size)
         full-effect-path (compute-full-effect-path domain item-path effect-path)
 
         keyframe-mod (:keyframe-modulator effect)
         keyframe-enabled? (:enabled? keyframe-mod false)
-        selected-kf-idx (:selected-keyframe keyframe-mod 0)
         keyframes (:keyframes keyframe-mod [])
+        ui-key (chain-paths/ui-key {:effect-instance-id (:id effect) :effect-path full-effect-path})
+        selected-kf-idx (kf/selected-index keyframes (get-in effect-ui [:selected-keyframes ui-key]))
 
         current-params (if (and keyframe-enabled? (seq keyframes))
                          (get-in keyframes [selected-kf-idx :params] {})
@@ -37,7 +40,7 @@
 
         params-map (param-controls/params-vector->map (:parameters effect-def []))
 
-        ui-mode (get-in dialog-data [:ui-modes (if (some? (:id effect)) (:id effect) full-effect-path)])
+        ui-mode (get-in effect-ui [:ui-modes ui-key])
 
         base-event-params (cond-> {:domain domain
                                    :entity-key entity-key
@@ -81,8 +84,8 @@
         keyframes-panel (when (and effect-def (not fixed-only?))
                           {:fx/type keyframe-panel/keyframe-modulator-panel
                            :keyframe-modulator keyframe-mod
+                           :selected-idx selected-kf-idx
                            :effect-keys base-event-params
-                           :current-phase current-phase
                            :effect-def effect-def
                            :size size})
         header (when (:titles? dims)
@@ -92,7 +95,7 @@
                                (when keyframe-enabled?
                                  (str " (Keyframe " (inc selected-kf-idx) ")")))
                           "PARAMETERS")
-                  :style-class "header-section"})
+                  :style-class "section-title"})
         params (when effect-def
                  (if (:ui-hints effect-def)
                    {:fx/type effect-param-ui/custom-param-renderer
@@ -100,7 +103,6 @@
                     :current-params current-params
                     :ui-mode ui-mode
                     :params-map params-map
-                    :dialog-data dialog-data
                     :enable-modulators? (not keyframe-enabled?)
                     :spatial-event-template spatial-event-template
                     :spatial-event-keys (assoc base-event-params :keyframe-idx (when keyframe-enabled? selected-kf-idx))
@@ -131,7 +133,7 @@
         advanced (transform-advanced/control effect-def effect base-event-params)
         placeholder {:fx/type :label
                      :text "Select an effect from the chain"
-                     :style-class "dialog-placeholder-text"}]
+                     :style-class "hint"}]
     {:fx/type :v-box
      :spacing (:spacing dims)
      :style-class "dialog-section"

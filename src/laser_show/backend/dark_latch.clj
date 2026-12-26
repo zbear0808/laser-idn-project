@@ -6,6 +6,9 @@
    the generation times two, plus one while engaged."
   (:import [java.util.concurrent.atomic AtomicLong]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defonce ^:private ^AtomicLong cell (AtomicLong. 0))
 
 (defn engaged?

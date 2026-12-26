@@ -7,6 +7,9 @@
   (:require [laser-show.dmx.bytes :as dmx-bytes]
             [laser-show.dmx.sacn :as sacn]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def empty-state
   "A merge that has seen no packet."
   {:universes {}})
@@ -17,8 +20,8 @@
 
 (def artnet-loss-timeout-ms
   "How long an Art-Net source may be silent before it has failed and
-   leaves the merge, and a universe with no source left is lost
-  : an unchanging input may re-send only every 4 seconds."
+   leaves the merge; a universe with no source left is lost. An unchanging
+   input may re-send only every 4 seconds."
   10000) ; Art-Net 4 Data Merging: the failed source is held in the merge buffer for 10 seconds
 
 (def ^:private ^:const artnet-max-sources 2) ; Art-Net 4 Data Merging: merging is limited to two sources

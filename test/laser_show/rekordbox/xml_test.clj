@@ -118,37 +118,22 @@
       (finally
         (test-files/delete-tree! dir)))))
 
-(deftest numbers-past-the-long-range-read-as-missing-test
-  (let [dir (test-files/temp-dir! "rekordbox-huge-numbers")
-        f (io/file dir "huge.xml")]
-    (try
-      (spit f (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                   "<DJ_PLAYLISTS Version=\"1.0.0\"><COLLECTION Entries=\"1\">"
-                   "<TRACK TrackID=\"1\" Name=\"x\" Location=\"file://localhost/a.mp3\""
-                   " AverageBpm=\"120\" TotalTime=\"200\" Size=\"1e300\">"
-                   "<TEMPO Inizio=\"0.1\" Bpm=\"120\" Metro=\"1e300/4\" Battito=\"1e300\"/>"
-                   "</TRACK></COLLECTION><PLAYLISTS/></DJ_PLAYLISTS>"))
-      (let [track (get-in (xml/read-xml f) [:tracks "x:/a.mp3"])]
-        (is (some? track) "read-xml reads the file rather than throw out of (long 1e300)")
-        (is (= {:file-size nil :first-beat-ms 100.0}
-               (select-keys track [:file-size :first-beat-ms]))
-            "no size; a bar of 4 and the section's own beat, as for a missing Metro and Battito"))
-      (finally
-        (test-files/delete-tree! dir)))))
-
-(deftest numbers-that-are-not-finite-read-as-missing-test
+(deftest bad-numbers-read-as-missing-test
   (let [dir (test-files/temp-dir! "rekordbox-bad-numbers")
         f (io/file dir "bad.xml")]
     (try
-      (spit f (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                   "<DJ_PLAYLISTS Version=\"1.0.0\"><COLLECTION Entries=\"1\">"
-                   "<TRACK TrackID=\"1\" Name=\"x\" Location=\"file://localhost/a.mp3\""
-                   " AverageBpm=\"Infinity\" TotalTime=\"Infinity\" Size=\"NaN\">"
-                   "<TEMPO Inizio=\"Infinity\" Bpm=\"NaN\" Metro=\"4/4\" Battito=\"1\"/>"
-                   "</TRACK></COLLECTION><PLAYLISTS/></DJ_PLAYLISTS>"))
-      (let [track (get-in (xml/read-xml f) [:tracks "x:/a.mp3"])]
-        (is (some? track))
-        (is (= {:bpm nil :duration-ms nil :file-size nil :first-beat-ms nil}
-               (select-keys track [:bpm :duration-ms :file-size :first-beat-ms]))))
+      (doseq [[label track-attrs tempo-attrs expected]
+              [["not finite" "AverageBpm=\"Infinity\" TotalTime=\"Infinity\" Size=\"NaN\""
+                "Inizio=\"Infinity\" Bpm=\"NaN\" Metro=\"4/4\" Battito=\"1\""
+                {:bpm nil :duration-ms nil :file-size nil :first-beat-ms nil}]
+               ["past a long, the bar and the beat as if left out" "AverageBpm=\"120\" TotalTime=\"200\" Size=\"1e300\""
+                "Inizio=\"0.1\" Bpm=\"120\" Metro=\"1e300/4\" Battito=\"1e300\""
+                {:bpm 120.0 :duration-ms 200000 :file-size nil :first-beat-ms 100.0}]]]
+        (spit f (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                     "<DJ_PLAYLISTS Version=\"1.0.0\"><COLLECTION Entries=\"1\">"
+                     "<TRACK TrackID=\"1\" Name=\"x\" Location=\"file://localhost/a.mp3\" " track-attrs ">"
+                     "<TEMPO " tempo-attrs "/>"
+                     "</TRACK></COLLECTION><PLAYLISTS/></DJ_PLAYLISTS>"))
+        (is (= expected (select-keys (get-in (xml/read-xml f) [:tracks "x:/a.mp3"]) (keys expected))) label))
       (finally
         (test-files/delete-tree! dir)))))

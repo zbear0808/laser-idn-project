@@ -1,6 +1,6 @@
 (ns laser-show.views.components.parameter-controls
   "The parameter controls of effects and presets, each sending an event template merged
-   with its :param-key: :float and :int sliders with a text field, :bool, :choice,
+   with its :param-key: :float and :int sliders with a text field, :boolean, :choice,
    :ref-table (a Reroute's), :ilda-file and :text. A colour is three float
    params, :red :green :blue, edited as one by param-color-picker."
   (:require [laser-show.views.components.text :as view-text]
@@ -32,13 +32,12 @@
   "The text field beside a numeric slider: on Enter or focus loss it dispatches event
    with the typed :text, which the handler parses and clamps; text that sets nothing is
    put back."
-  [{:keys [id text event pref-width style]}]
+  [{:keys [id text event pref-width]}]
   {:fx/type commit-field/commit-field
    :id id
    :text text
    :pref-width pref-width
-   :style-class ["text-field" "param-text-field"]
-   :style style
+   :style-class ["text-input" "text-field" "compact"]
    :on-commit (fn [typed] (assoc event :text typed))})
 
 (defn slider-source-id
@@ -77,6 +76,11 @@
                      :style-class ["label-secondary"]}]
                    controls)})
 
+(defn- hinted-row
+  [{:keys [hint]} text label-width & controls]
+  (cond-> (apply param-row text label-width controls)
+    hint (update-in [:children 0] assoc :wrap-text true :tooltip {:fx/type :tooltip :text hint})))
+
 (defn static-value
   "The number a param's slider and field show for its stored value v: v when
    it is a finite number, a modulator's static value when that is
@@ -104,7 +108,7 @@
         value (static-value param-spec current-value)
         is-int? (= :int (:type param-spec))
         display-label (param-label param-key param-spec)]
-    (param-row display-label label-width
+    (hinted-row param-spec display-label label-width
               {:fx/type applied-value/applied-control
                :property :value
                :address [on-change-event param-key]
@@ -114,6 +118,7 @@
                               :min min
                               :max max
                               :pref-width 150
+                              :min-width 60
                               :snap-to-ticks false
                               :major-tick-unit (/ (- max min) 10.0)
                               :gesture {:label (str "Adjust " display-label)
@@ -126,34 +131,33 @@
                         (int-text value)
                         (format "%.2f" (double value)))
                 :pref-width 55
-                :style "-fx-font-size: 11; -fx-padding: 2 4;"
                 :event (assoc on-text-event
                               :param-key param-key
                               :min min
                               :max max
                               :is-int? is-int?)})))
 
-(defn- choice-text
-  [param-spec item]
-  (if (some? item) (get (:labels param-spec) item (name item)) ""))
+(defn choice-text
+  "The text of a choice, a keyword: its label among labels, else its name."
+  [labels item]
+  (get labels item (name item)))
 
 (defn- param-choice
   [{:keys [param-key param-spec current-value on-change-event label-width id]}]
   (let [{:keys [choices labels]} param-spec
         value (if (keyword? current-value) current-value (:default param-spec))
-        display-label (param-label param-key param-spec)
-        text #(choice-text param-spec %)]
-    (param-row display-label label-width
+        display-label (param-label param-key param-spec)]
+    (hinted-row param-spec display-label label-width
               {:fx/type applied-value/applied-control
                :property :value
                :address [on-change-event param-key]
                :value value
                :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
-               :desc (view-text/cells {:fx/type :combo-box
+               :desc (view-text/combo {:fx/type :combo-box
                                        :id (or id (str "param-" (name param-key) "-choice"))
                                        :items (vec (or choices []))
                                        :pref-width (if labels 180 150)}
-                                      (fn [item] {:text (text item)}))})))
+                                      [choice-text labels])})))
 
 (defn- param-checkbox
   [{:keys [param-key param-spec current-value on-change-event]}]
@@ -167,9 +171,10 @@
                  :address [on-change-event param-key]
                  :value value
                  :on-change (fn [on?] (assoc on-change-event :param-key param-key :fx/event on?))
-                 :desc {:fx/type :check-box
-                        :id (str "param-" (str/replace (name param-key) "?" "") "-check")
-                        :text display-label}}]}))
+                 :desc (cond-> {:fx/type :check-box
+                                :id (str "param-" (str/replace (name param-key) "?" "") "-check")
+                                :text display-label}
+                         (:hint param-spec) (assoc :tooltip {:fx/type :tooltip :text (:hint param-spec)}))}]}))
 
 (defn color-channel
   "A colour channel as the colour controls show it, 0.0-1.0: a number, clamped; an off
@@ -290,21 +295,21 @@
                                                         :id (str "reroute-remove-" i)
                                                         :text "×"
                                                         :focus-traversable false
-                                                        :style-class ["button" "reroute-place-remove"]
+                                                        :style-class ["button" "quiet"]
                                                         :tooltip {:fx/type :tooltip :text (str "Stop moving " (text from))}
                                                         :on-action (edit-event {:op :remove :from from})}]
                                                 (not (contains? moves from))
                                                 (conj {:fx/type :label
                                                        :id (str "reroute-idle-" i)
                                                        :text "moves nothing"
-                                                       :style-class ["label" "zone-hint"]}))})
+                                                       :style-class ["label" "hint"]}))})
                                  (table-entries table order))
                                 {:fx/type :button
                                  :id "reroute-add-row"
                                  :text "+ Add"
                                  :disable (nil? free)
                                  :focus-traversable false
-                                 :style-class ["button-secondary"]
+                                 :style-class ["button"]
                                  :tooltip {:fx/type :tooltip :text "A new row: pick the place a picture is drawn into, then where it goes"}
                                  :on-action (edit-event {:op :add :refs candidates})})})))
 
@@ -327,7 +332,7 @@
                                     :id (str "param-" (name param-key) "-text")
                                     :text typed
                                     :pref-width 180
-                                    :style-class ["text-field" "param-text-field"]
+                                    :style-class ["text-input" "text-field" "compact"]
                                     :on-commit (fn [t] (assoc on-change-event :param-key param-key :value t))}]
                             (not= typed drawn)
                             (conj {:fx/type :label
@@ -365,11 +370,11 @@
                 :param-spec param-spec
                 :current-value (:current-value props)
                 :label-width (:label-width props)}
-    (:bool :boolean) {:fx/type param-checkbox
-                      :param-key (:param-key props)
-                      :param-spec param-spec
-                      :current-value (:current-value props)
-                      :on-change-event (:on-change-event props)}
+    :boolean {:fx/type param-checkbox
+              :param-key (:param-key props)
+              :param-spec param-spec
+              :current-value (:current-value props)
+              :on-change-event (:on-change-event props)}
     {:fx/type param-slider
      :param-key (:param-key props)
      :param-spec param-spec
@@ -380,17 +385,20 @@
 
 (defn preset-param-rows
   "A preset's param rows in order: its :color-group? :red :green :blue as one
-   param-color-picker (on-color-event), every other a param-control."
+   param-color-picker (on-color-event), every other a param-control. Each is keyed by
+   its param, so a row shown or hidden above a control leaves it on its own param."
   [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width]}]
   (vec
    (for [[param-key param-spec] params-map
          :when (not (and (:color-group? param-spec) (#{:green :blue} param-key)))]
      (if (and (:color-group? param-spec) (= :red param-key))
        {:fx/type param-color-picker
+        :fx/key param-key
         :current-params current-params
         :on-change-event on-color-event
         :label-width label-width}
        {:fx/type param-control
+        :fx/key param-key
         :param-key param-key
         :param-spec param-spec
         :current-value (get current-params param-key)
@@ -398,6 +406,57 @@
         :on-change-event on-change-event
         :on-text-event on-text-event
         :label-width label-width}))))
+
+(defn- in-use?
+  [params-map current-params]
+  (boolean (some (fn [[k {:keys [default type choices] :as spec}]]
+                   (let [v (get current-params k)]
+                     (case type
+                       :choice (contains? (disj (set choices) default :off) v)
+                       :boolean (and (boolean? v) (not= default v))
+                       (not (== (double default) (double (static-value spec v)))))))
+                 params-map)))
+
+(defn- section-text
+  [{:keys [label optional?]} params-map current-params]
+  (cond
+    (not optional?) label
+    (in-use? params-map current-params) (str label " · in use")
+    :else (str label " · off")))
+
+(defn- headed-rows
+  [params-map current-params opts]
+  (into []
+        (mapcat (fn [entries]
+                  (let [heading (:heading (val (first entries)))]
+                    (cond->> (preset-param-rows entries current-params opts)
+                      heading (cons {:fx/type :label
+                                     :fx/key [:heading heading]
+                                     :text heading
+                                     :style-class ["label" "section-title"]})))))
+        (partition-by (comp :heading val) params-map)))
+
+(defn preset-param-sections
+  "preset-def's params for current-params, without those its :idle-keys names: the rows
+   of no :section first, then a pane per one of its :sections, its rows under their
+   :heading. An :optional? pane's title says whether it is in use."
+  [{preset-id :id :keys [parameters sections idle-keys]} current-params opts]
+  (let [idle (if idle-keys (idle-keys current-params) #{})
+        by-section (group-by (comp :section val) (remove (comp idle key) (params-vector->map parameters)))]
+    (into (preset-param-rows (get by-section nil) current-params opts)
+          (map (fn [{:keys [id open?] :as section}]
+                 (let [entries (get by-section id)]
+                   {:fx/type :titled-pane
+                    :fx/key [preset-id id]
+                    :id (str "param-section-" (name id))
+                    :style-class ["titled-pane" "param-section"]
+                    :text (section-text section entries current-params)
+                    :expanded (boolean open?)
+                    :animated false
+                    :content {:fx/type :v-box
+                              :spacing 6
+                              :children (headed-rows entries current-params opts)}})))
+          sections)))
 
 (defn shown-params
   "params-map's [key spec] entries a parameter list shows: all but a spec whose

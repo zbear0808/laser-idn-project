@@ -6,6 +6,7 @@
   (:require [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
+            [laser-show.state.domains :as domains]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.text :as text]
             [laser-show.views.components.zone-chips :as zone-chips]))
@@ -22,8 +23,9 @@
    (routing.rig/region-fits), showing what applies after a refused change."
   [{:keys [settings]}]
   (let [{:keys [middle split-width middle-on? split-on?]} settings]
-    {:fx/type :v-box
-     :spacing 4
+    {:fx/type :h-box
+     :spacing 20
+     :alignment :center-right
      :children [{:fx/type :h-box
                  :spacing 6
                  :alignment :center-left
@@ -36,15 +38,15 @@
                                      :address [:rig :middle]
                                      :value middle
                                      :on-change (fn [m] {:event/type :rig/set-middle :middle m})
-                                     :desc (text/cells {:fx/type :combo-box
+                                     :desc (text/combo {:fx/type :combo-box
                                                         :id "rig-middle-choice"
                                                         :items [:split :both :left :right :none]
                                                         :disable (not middle-on?)}
-                                                       (fn [m] {:text (get middle-texts m "")}))}]
+                                                       middle-texts)}]
                             (not middle-on?) (conj {:fx/type :label
                                                     :id "rig-middle-hint"
                                                     :text "Used with 3, 5, 7… lasers"
-                                                    :style-class ["label-hint"]}))}
+                                                    :style-class ["hint"]}))}
                 {:fx/type :h-box
                  :spacing 6
                  :alignment :center-left
@@ -61,7 +63,7 @@
                                     :id "rig-split-width-slider"
                                     :min 0.5
                                     :max 1.0
-                                    :pref-width 140
+                                    :pref-width 110
                                     :disable (not split-on?)
                                     :tooltip {:fx/type :tooltip
                                               :text "How wide each half is when one laser draws Left and Right"}}}
@@ -71,9 +73,12 @@
                              :min-width :use-pref-size
                              :style-class ["label-secondary"]}]}]}))
 
+(defn- row-color [row]
+  (or (:color row) (:color domains/new-zone-group)))
+
 (defn- mark-color [row mark]
   (case mark
-    (:whole :left-half :right-half :member) (:color row)
+    (:whole :left-half :right-half :member) (row-color row)
     :excluded (css/red)
     "#707070"))
 
@@ -112,7 +117,7 @@
      :alignment :center-left
      :style "-fx-cursor: hand;"
      :on-mouse-clicked {:event/type :zone-groups/show :group-id show-group}
-     :children (cond-> [{:fx/type :circle :radius 5 :fill (:color row)}
+     :children (cond-> [{:fx/type :circle :radius 5 :fill (row-color row)}
                         (cond-> {:fx/type :label
                                  :text (:name row)
                                  :min-width :use-pref-size
@@ -154,6 +159,7 @@
                :text "+ Group"
                :grid-pane/column 0
                :grid-pane/row (inc (count (:rows matrix)))
-               :style-class ["button-secondary"]
+               :grid-pane/margin {:top 6}
+               :style-class ["button" "compact"]
                :tooltip {:fx/type :tooltip :text "A group of your own: tick the lasers in it"}
                :on-action {:event/type :zone-groups/add}}))))

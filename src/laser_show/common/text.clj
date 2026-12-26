@@ -1,10 +1,15 @@
 (ns laser-show.common.text
   "Text that views, subs and handlers share: counts with their noun, whole
-   numbers, a number for a label, and who refers to something. Pure, so any
-   layer may require it."
+   numbers, a number for a label, an item's own name, and who refers to
+   something. Pure, so any layer may require it."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]))
+
+(defn own-name
+  "The :name an item was given, or nil for none, a blank one or one that isn't text."
+  [{:keys [name]}]
+  (when (and (string? name) (not (str/blank? name))) name))
 
 (defn count-text
   "\"1 cue\", \"4 cues\": n and the noun one or many, as n takes."

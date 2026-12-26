@@ -173,6 +173,14 @@
   (let [i (long i)]
     (into (into [] (subvec v 0 i)) (subvec v (unchecked-inc i)))))
 
+(defn last-n
+  "The vector v's last n elements, or v itself when it has no more. A plain
+   vector, not a subvec view that would keep the dropped ones alive."
+  [v n]
+  (let [n (long n)
+        from (- (count v) n)]
+    (if (pos? from) (into [] (subvec v from)) v)))
+
 (defn and-list
   "xs (strings) joined for a sentence: \"a\", \"a and b\", \"a, b and c\";
    \"\" for none."
@@ -211,26 +219,6 @@
                    (if (identical? v v') acc (assoc acc k v'))))
                m m)
     m))
-
-(defn sliding
-  "Transducer that returns a sliding window of size n with step.
-   Similar to partition but as a transducer for better composition.
-   Avoids intermediate allocations when composed with other transducers."
-  ([^long n]
-   (sliding n 1))
-  ([^long n ^long step]
-   (fn [rf]
-     (let [a (java.util.ArrayDeque. n)]
-       (fn
-         ([] (rf))
-         ([result] (rf result))
-         ([result input]
-          (.add a input)
-          (if (= n (.size a))
-            (let [v (vec (.toArray a))]
-              (dotimes [_ step] (.removeFirst a))
-              (rf result v))
-            result)))))))
 
 (defn error-text
   "What a notice says of throwable t: its message, else its class's simple

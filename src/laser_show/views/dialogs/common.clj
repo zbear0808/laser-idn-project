@@ -43,7 +43,7 @@
   {:fx/type :button
    :text "Close"
    :min-width :use-pref-size
-   :style-class "button-primary"
+   :style-class ["button"]
    :on-action {:event/type :ui/close-dialog :dialog-id dialog-id}})
 
 (defn controls-button
@@ -53,7 +53,7 @@
   {:fx/type :button
    :text "⚡ Controls…"
    :min-width :use-pref-size
-   :style-class "button-secondary"
+   :style-class ["button"]
    :on-action {:event/type :ui/open-dialog
                :dialog-id :trigger-editor
                :data {:col col :row row :cell-mode cell-mode}}})
@@ -75,8 +75,8 @@
      :children [{:fx/type :label
                  :text "Trigger:"
                  :min-width :use-pref-size
-                 :style-class "zone-picker-label"}
-                (text/cells {:fx/type :combo-box
+                 :style-class "field-label"}
+                (text/combo {:fx/type :combo-box
                              :id "cue-trigger-mode"
                              :value current-option
                              :pref-width 120
@@ -90,7 +90,7 @@
                              :on-value-changed {:event/type :cue-chain/set-trigger-mode
                                                 :col col
                                                 :row row}}
-                            (fn [mode] {:text (or (:name mode) "Toggle")}))]}))
+                            :name)]}))
 
 (defn undo-redo-event
   "The event a key press in an editor window means: :edit/undo for

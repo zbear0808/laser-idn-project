@@ -23,19 +23,19 @@
 
 (defn position
   "Where decoder is at now-ns: {:state :running (heard within 100 ms)
-   |:freewheel|:stopped :seconds :fps :tc}; :seconds nil before a full value,
-   where it stopped once stopped."
-  [{:keys [synced? heard-ns anchor-ns anchor-seconds direction fps] :as decoder} now-ns
+   |:freewheel|:stopped :seconds :fps :tc}; :seconds nil before a full value, where
+   it stopped once stopped. A :located? decoder holds its anchor, with no freewheel."
+  [{:keys [synced? located? heard-ns anchor-ns anchor-seconds direction fps] :as decoder} now-ns
    {:keys [freewheel-ms]}]
   (let [age-ms (when heard-ns (/ (- (double now-ns) (double heard-ns)) 1e6))
         state (cond
                 (or (not synced?) (nil? age-ms)) :stopped
                 (< age-ms running-ms) :running
-                (< age-ms (double freewheel-ms)) :freewheel
+                (and (not located?) (< age-ms (double freewheel-ms))) :freewheel
                 :else :stopped)
         seconds (cond
                   (nil? anchor-seconds) nil
-                  (not synced?) (double anchor-seconds)
+                  (or located? (not synced?)) (double anchor-seconds)
                   (= :stopped state) (stopped-seconds decoder)
                   :else (max 0.0 (+ (double anchor-seconds)
                                     (* (if (= :reverse direction) -1.0 1.0)
@@ -132,9 +132,8 @@
 (defonce ^:private !artnet (atom initial-artnet))
 
 (defn on-artnet-tc!
-  "The Art-Net source's entry point: laser-show.input.dmx-node's receive
-   thread calls it with each ArtTimeCode's fields and its arrival
-   (System/nanoTime). See step-artnet."
+  "The Art-Net source's entry point, for the thread that receives it: each
+   ArtTimeCode's fields and its arrival (System/nanoTime). See step-artnet."
   [fields now-ns]
   (swap! !artnet step-artnet fields now-ns))
 

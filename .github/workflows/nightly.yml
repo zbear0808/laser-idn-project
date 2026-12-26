@@ -1,0 +1,160 @@
+name: Nightly
+
+# What's too slow or too noisy for a push: every seeded walk at 200 seeds,
+# which fails the run on a bad seed and prints it, and the timing tests,
+# which only report. On Linux, on master, at 07:17 UTC, and on demand on any
+# branch: gh workflow run nightly.yml --ref <branch>. A workflow of its own,
+# so scripts/ci-failures never reads it as a push's result; to read one, give
+# that script its run id (gh run list --workflow nightly.yml).
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # A scheduled run skips a commit that already has a green nightly. A red
+  # one runs again, so the newest run stays red until its seed is fixed.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.green.outputs.skip }}
+
+    steps:
+    - name: Look for a green nightly of this commit
+      id: green
+      if: ${{ github.event_name == 'schedule' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        green=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nightly.yml --commit "$GITHUB_SHA" --status success -L 1 --json databaseId -q '.[].databaseId') || green=''
+        if [ -n "$green" ]; then
+          echo "skip=yes" >> "$GITHUB_OUTPUT"
+          echo "$GITHUB_SHA passed in run $green: nothing to sweep" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+  # The parts are scripts/sweep-walks', which finds the walks itself; its
+  # test (build-and-test's lint job) fails if this list isn't the same. From
+  # each walk's time at its default seeds (run 51107854739), scaled to 200,
+  # the parts take about 15, 17, 14, 23 and 11 min: the limit leaves room
+  # for a slow runner and for a failing seed's shrink.
+  sweeps:
+    name: Sweep (${{ matrix.part }})
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.skip != 'yes' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [output, safety, safety-pins, frames, rest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '27'
+
+    - name: Setup Clojure
+      uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
+      with:
+        cli: '1.12.4.1582'
+
+    # One key for every job here: :test and :test-timing resolve the same
+    # dependencies.
+    - name: Cache Maven dependencies
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.gitlibs
+        key: ${{ runner.os }}-clojure-nightly-${{ hashFiles('**/deps.edn') }}
+        restore-keys: |
+          ${{ runner.os }}-clojure-nightly-
+
+    - name: Run the walks at 200 seeds
+      run: scripts/sweep-walks '${{ matrix.part }}'
+
+    # Also when cancelled, as a job is at its timeout-minutes: the log's last
+    # >>> line names the walk it was in.
+    - name: Upload the log and the times
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-results-sweep-${{ matrix.part }}
+        path: test-results/
+        if-no-files-found: ignore
+        retention-days: 14
+
+  # A shared runner's timings are a trend, not evidence, so a failing or
+  # slow timing test never fails the run: the run's summary page has what it
+  # printed.
+  timing:
+    name: Timing tests (report only)
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.skip != 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '27'
+
+    - name: Setup Clojure
+      uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
+      with:
+        cli: '1.12.4.1582'
+
+    - name: Cache Maven dependencies
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.gitlibs
+        key: ${{ runner.os }}-clojure-nightly-${{ hashFiles('**/deps.edn') }}
+        restore-keys: |
+          ${{ runner.os }}-clojure-nightly-
+
+    # Headless, unlike a run by hand: the runner has no display. shell: bash
+    # adds pipefail, so the step still shows a failure.
+    - name: Run the timing tests
+      continue-on-error: true
+      timeout-minutes: 30
+      shell: bash
+      run: clojure -M:linux:test-timing:test-ui-headless | tee timing.txt
+
+    - name: Put what they printed on the summary page
+      if: ${{ !cancelled() }}
+      run: |
+        {
+          echo '### Timing tests'
+          echo '```text'
+          grep -v '^>>>' timing.txt | tail -n 300 || true
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload the log and the times
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-results-timing
+        path: |
+          test-results/
+          timing.txt
+        if-no-files-found: ignore
+        retention-days: 14

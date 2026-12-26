@@ -35,33 +35,22 @@
 (def ^:private budget-ms (/ tick-ns 1e6))
 (def ^:private cores (.availableProcessors (Runtime/getRuntime)))
 
-(defn- stress-item
-  [n k]
-  (let [f (/ (double k) n)]
-    {:id (java.util.UUID. 9 k) :type :preset :preset-id :circle :enabled? true
-     :target (rigs/stress-group k)
-     :params {:num-points points :radius (+ 0.3 (* 0.4 f)) :red 1.0 :green f :blue (- 1.0 f)}
-     :effects [{:id (java.util.UUID. 10 k) :effect-id :rotation :enabled? true
-                :params {:angle {:type :sine :min 0.0 :max 360.0 :period (+ 1.0 (mod k 4)) :phase f
-                                 :time-unit :beats :loop-mode :loop}}}]}))
-
 (defn- stress-state
-  [n port]
-  (let [ks (range 1 (inc n))
-        rig (rigs/stress-rig n)]
+  [n port items]
+  (let [rig (rigs/stress-rig n)]
     (-> (domains/build-initial-state)
         (assoc :projectors (cond-> (:projectors rig)
                              port (update-vals #(assoc % :host "127.0.0.1" :port port)))
                :rig (:rig rig)
                :zone-groups (:zone-groups rig))
-        (tg/set-cues {[0 0] {:items (mapv #(stress-item n %) ks)}})
+        (tg/set-cues {[0 0] {:items items}})
         (assoc-in [:timing :bpm] domains/default-bpm))))
 
 (defn- pids [n] (mapv rigs/pid (range 1 (inc n))))
 
 (defn- play!
-  [n port]
-  (state/init-state! (stress-state n port))
+  [n port items]
+  (state/init-state! (stress-state n port items))
   (show-time/reset-runtime!)
   (output-errors/clear!)
   (store/clear-continuous-values!)
@@ -100,7 +89,8 @@
 (defn- stage-ticks
   [ps ticks]
   (let [qs (into {} (map (fn [k] [k (ConcurrentLinkedQueue.)])) [:tick :frames :sanitize :packet :total])
-        buf (stream/create-packet-buffer)]
+        enc (stream/encoder output-config/standard-config 0 stream/DEFAULT_SERVICE_ID stream/SERVICE_MODE_GRAPHIC_DISCRETE)
+        buf (stream/create-packet-buffer hello/HEADER_SIZE)]
     (dotimes [i ticks]
       (lap (:total qs)
            (fn []
@@ -108,16 +98,16 @@
                    frames (lap (:frames qs) #(frames-of snapshot ps))
                    clean (lap (:sanitize qs) #(mapv (fn [f] (frame-rules/sanitize-frame f)) frames))]
                (lap (:packet qs)
-                    #(run! (fn [f] (hello/wrap-channel-message
-                                    (stream/frame->packet buf f 0 1000 40040 :output-config output-config/standard-config)
-                                    {:sequence 1}))
+                    #(run! (fn [f]
+                             (stream/write-message! buf enc f hello/HEADER_SIZE 1000 40040 false false false)
+                             (hello/put-packet-header! buf hello/CMD_RT_CHANNEL_MESSAGE 0 1))
                            clean))))))
     (update-vals qs (comp ms-stats vec))))
 
 (defn- probe-stages!
-  [n]
+  [n items]
   (try
-    (play! n nil)
+    (play! n nil items)
     (with-redefs [events/dispatch! (fn [_])]
       (let [ps (pids n)
             first-frames (frames-of (show-clock/tick! 0) ps)
@@ -131,7 +121,7 @@
       (reset-all!))))
 
 (deftest ^:performance stage-times-at-200-lasers-test
-  (let [runs (into (sorted-map) (map (fn [n] [n (probe-stages! n)])) [50 100 lasers])
+  (let [runs (into (sorted-map) (map (fn [n] [n (probe-stages! n (rigs/stress-items n points))])) [50 100 lasers])
         {:keys [tick frames sanitize packet total first-frames later-frames errors]} (get runs lasers)
         engine-side (+ (:median frames) (:median sanitize) (:median packet))]
     (println (format "stress, stage probe on one thread: %d lasers, each its own group and item, %d-point circles turned by a sine (%s)"
@@ -153,6 +143,22 @@
       (is (every? #(< points (count %)) first-frames))
       (is (= lasers (count (distinct first-frames))))
       (is (every? true? (map not= first-frames later-frames))))
+    (is (empty? errors))))
+
+(deftest ^:performance stage-times-static-rotation-at-200-lasers-test
+  (let [{:keys [tick frames sanitize packet total first-frames later-frames errors]}
+        (probe-stages! lasers (rigs/static-stress-items lasers points 30.0))]
+    (println (format "stress, stage probe on one thread: %d lasers, each its own group and item, %d-point circles turned a still 30° (%s)"
+                     lasers points (machine/describe)))
+    (line "the show clock's tick" tick)
+    (line "every laser's frame" frames)
+    (line "every laser's sanitize" sanitize)
+    (line "every laser's IDN packet" packet)
+    (line "all of it, one tick" total)
+    (testing "every laser draws its own picture, and it stays still"
+      (is (every? #(< points (count %)) first-frames))
+      (is (= lasers (count (distinct first-frames))))
+      (is (= first-frames later-frames)))
     (is (empty? errors))))
 
 (defn- start-sink!
@@ -223,7 +229,7 @@
 
 (defn- report-live!
   [{:keys [secs tick-times gaps fps stats arrived senders cpu process-ns]}]
-  (let [{:keys [avg-idn-us p95-idn-us max-idn-us]} (profiler/get-recent-stats 1000)
+  (let [{:keys [frame-us send-us total]} (first (:outputs (profiler/recent-stats (System/nanoTime))))
         sends (spread fps)
         latency (spread (keep :tick-to-send-us stats))
         cores-of #(/ (double %) (* 1e9 secs))
@@ -237,8 +243,8 @@
                      (:min sends) (:median sends) (:max sends)))
     (println (format "  tick to send, smoothed per engine: min %.2f ms, median %.2f, max %.2f"
                      (/ (:min latency) 1e3) (/ (:median latency) 1e3) (/ (:max latency) 1e3)))
-    (println (format "  an engine's frame and send, last 1,000: mean %.0f µs, p95 %.0f, max %.0f"
-                     avg-idn-us p95-idn-us max-idn-us))
+    (println (format "  a send's render, frame and send, last second: mean %.0f µs (frame %.0f, send %.0f), p95 %.0f, max %.0f"
+                     (:avg-us total) frame-us send-us (:p95-us total) (:max-us total)))
     (println (format "  arrived: %.1f datagrams a laser a second, from %d senders" (/ arrived secs lasers) senders))
     (println (format "  CPU, in cores busy: the process %.2f of %d; show clock %.2f, engines %.2f, sink %.2f, other Java threads %.2f, the JVM's own (GC, JIT) %.2f"
                      (cores-of process-ns) cores (cores-of (:show-clock cpu 0)) (cores-of (:engines cpu 0))
@@ -273,7 +279,7 @@
         starts (ConcurrentLinkedQueue.)
         tick! show-clock/tick!]
     (try
-      (play! lasers (:port sink))
+      (play! lasers (:port sink) (rigs/stress-items lasers points))
       (with-redefs [events/dispatch! (fn [_])
                     show-clock/tick! (fn timed
                                        ([now-ns] (timed now-ns (System/currentTimeMillis)))

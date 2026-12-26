@@ -18,6 +18,7 @@
             [laser-show.subs.shows :as show-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
+            [laser-show.views.components.export-menu :as export-menu]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.keys :as keys])
@@ -242,7 +243,7 @@
                    :props {:draft-text (fx/sub-ctx context show-subs/show-edit-draft)}
                    :desc {:fx/type :text-field
                           :id "shows-edit-field"
-                          :style-class (cond-> ["text-field" "text-field-dark" "shows-edit-field"]
+                          :style-class (cond-> ["text-input" "text-field" "shows-edit-field"]
                                          invalid? (conj "text-field-invalid"))
                           :min-width 0
                           :max-width Double/MAX_VALUE
@@ -287,7 +288,7 @@
         chip (fn [text tip]
                {:fx/type :label :id (str "shows-status-" show-id) :text text
                 :min-width Region/USE_PREF_SIZE
-                :style-class ["label" "shows-tc-chip" "shows-tc-running"]
+                :style-class ["label" "chip" "mono" "running"]
                 :tooltip {:fx/type :tooltip :text tip}})]
     (cond
       (fx/sub-ctx context input-subs/learn-for-target (learn-target show-id))
@@ -381,16 +382,16 @@
 
 (def ^:private columns
   [[:status (column :status "▶" 64 status-cell-desc :min-width 64 :max-width 64 :resizable false)]
-   [:sync (column :sync "Sync" 112 sync-cell-desc :min-width 112 :max-width 112 :resizable false)]
+   [:sync (column :sync "Sync" 120 sync-cell-desc :min-width 120 :max-width 120 :resizable false)]
    [:title (column :title "Title" 220 (partial text-cell :title) :min-width 120)]
-   [:artist (column :artist "Artist" 160 (partial text-cell :artist))]
-   [:album (column :album "Album" 160 (partial text-cell :album))]
+   [:artist (column :artist "Artist" 140 (partial text-cell :artist))]
+   [:album (column :album "Album" 140 (partial text-cell :album))]
    [:bpm (column :bpm "BPM" 64 (partial text-cell :bpm))]
    [:key (column :key "Key" 56 (partial text-cell :key))]
    [:genre (column :genre "Genre" 100 (partial text-cell :genre))]
    [:duration (column :duration "Dur." 64 duration-cell)]
-   [:tc-start (column :tc-start "TC start" 110 (partial text-cell :tc-start))]
-   [:tc-end (column :tc-end "TC end" 110 (partial text-cell :tc-end))]])
+   [:tc-start (column :tc-start "TC start" 130 (partial text-cell :tc-start))]
+   [:tc-end (column :tc-end "TC end" 130 (partial text-cell :tc-end))]])
 
 (def column-descs
   "{ref description} of every column, for tests."
@@ -446,8 +447,8 @@
   (let [target (learn-target show-id)
         item (fn [text event] {:fx/type :menu-item :text text :on-action (assoc event :from-row show-id)})]
     {:fx/type :context-menu
-     :items (-> [(item "Play" {:event/type :shows/play})
-                 (item "Open in Editor" {:event/type :shows/open-editor})
+     :items (-> [(item "Open in Editor" {:event/type :shows/open-editor})
+                 (item "Play" {:event/type :shows/play})
                  {:fx/type :separator-menu-item}
                  (item "Sync: Off" {:event/type :shows/set-sync :sync nil})
                  (item "Sync: Timecode" {:event/type :shows/set-sync :sync :mtc})
@@ -463,8 +464,9 @@
                        {:fx/type :menu-item
                         :id (str "shows-row-" show-id "-export-ild")
                         :text "Export .ild…"
-                        :on-action {:event/type :ilda/export :key (shows/play-key show-id)}}
-                       (item "Delete…" {:event/type :shows/request-delete})]))}))
+                        :on-action {:event/type :ilda/export :key (shows/play-key show-id)}}])
+                (into (export-menu/menu-items context :show (shows/play-key show-id)))
+                (conj (item "Delete…" {:event/type :shows/request-delete})))}))
 
 (defn- row-desc
   [{:keys [id]}]
@@ -542,7 +544,7 @@
        :alignment :center
        :children [{:fx/type :label
                    :id "shows-empty"
-                   :style-class ["label" "label-hint"]
+                   :style-class ["label" "hint"]
                    :wrap-text true
                    :text "No shows yet. + New Show, or New Show from Cue in the cue editor."}]}
       {:fx/type :v-box
@@ -551,7 +553,7 @@
        :spacing 4
        :children [{:fx/type :label
                    :id "shows-no-match-text"
-                   :style-class ["label" "label-hint"]
+                   :style-class ["label" "hint"]
                    :text (str "No shows match '" (str/trim (str query)) "'")}
                   {:fx/type :hyperlink
                    :id "shows-clear-search"

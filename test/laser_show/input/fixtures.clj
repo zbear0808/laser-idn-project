@@ -66,6 +66,13 @@
   (midi-msg (doto (ShortMessage.)
               (.setMessage (int status)))))
 
+(defn song-position
+  "A Song Position Pointer (0xF2) as midi-clj delivers it, with its two data
+   bytes, the low 7 bits first."
+  [lsb msb]
+  (midi-msg (doto (ShortMessage.)
+              (.setMessage (int ShortMessage/SONG_POSITION_POINTER) (int lsb) (int msb)))))
+
 (defn sysex-msg
   "A SysEx message map as midi-clj's sysex handler receives it. bytes
    include the leading F0 (like the wire); :data is what getData returns."
@@ -223,7 +230,6 @@
         (when-let [line (.readLine reader)]
           (swap! server update :received conj line)
           (when-let [[_ t q] (re-matches #"phase-at-time (-?\d+) (\S+)" line)]
-            (some-> (:hold @server) (deref 5000 nil))
             (let [quantum (parse-double q)]
               (if-not (and quantum (<= 2.0 quantum 16.0))
                 (write! "bad-quantum\n")
@@ -238,13 +244,13 @@
       (try (.close socket) (catch Exception _ nil)))))
 
 (defn with-phase-server
-  "(f server) with a loopback Carabiner that greets, records :received lines and,
-   once :hold is delivered, answers phase-at-time with :phase-at's beats modulo
-   the quantum (bad-quantum outside 2 to 16); server an atom {:port :received :phase-at :hold :clients :closed}."
+  "(f server) with a loopback Carabiner that greets, records :received lines and
+   answers phase-at-time with :phase-at's beats modulo the quantum
+   (bad-quantum outside 2 to 16); server an atom {:port :received :phase-at :clients :closed}."
   [f]
   (let [listening (ServerSocket. 0 50 (InetAddress/getLoopbackAddress))
         server (atom {:port (.getLocalPort listening) :received [] :phase-at (constantly 0.0)
-                      :hold nil :clients 0 :closed 0 :sockets []})
+                      :clients 0 :closed 0 :sockets []})
         acceptor (doto (Thread. ^Runnable
                         (fn []
                           (try

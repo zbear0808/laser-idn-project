@@ -8,6 +8,9 @@
             [laser-show.common.util :as u]
             [laser-show.timeline.takes :as takes]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn normalize-target
   "A target in normal form: nil, a keyword, or 2 or more distinct keywords
    sorted by namespace and name (unnamespaced first); frame keys are these."
@@ -153,7 +156,7 @@
           (keep (fn [id] (when-let [r (track-target index id)] [id r])))
           (keys (:id->track index)))))
 
-(def ^:private track-cache-size 8)
+(def ^:private ^:const track-cache-size 8)
 
 (defonce ^:private !track-cache
   (atom []))
@@ -255,7 +258,7 @@
   [target-groups]
   {:groups (u/map-into :id target-groups)
    :order (mapv :id target-groups)
-   :places (into {} (map-indexed (fn [i g] [(:id g) (inc i)])) (filter #(= :laser (:kind %)) target-groups))})
+   :places (into {} (map-indexed (fn [i g] [(:id g) (inc (long i))])) (filter #(= :laser (:kind %)) target-groups))})
 
 (defn- capitalized [s]
   (if (str/blank? s) s (str (str/upper-case (subs s 0 1)) (subs s 1))))

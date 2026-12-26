@@ -12,6 +12,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.status.problems :as problems]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]))
 
@@ -20,6 +21,24 @@
    (e.g. an unchecked checkbox's :fx/event)."
   [& values]
   (reduce (fn [_ v] (when (some? v) (reduced v))) nil values))
+
+(def ^:private stored-problems [:ui :problems :stored])
+
+(defn keep-problem
+  "state with a failure's row (status.problems) kept in the problems list until it is
+   dismissed or put right."
+  [state row now]
+  (update-in state stored-problems problems/add-stored row now))
+
+(defn resolve-problem
+  "state without the kept problem of id: what failed went through."
+  [state id]
+  (update-in state stored-problems problems/without id))
+
+(defn report-problem
+  "A failure's effects: its row kept (keep-problem), and its text as the notice."
+  [state {:keys [text level] :as row} now]
+  (notice/show-notice (keep-problem state row now) text level))
 
 (defn event-show
   "The show an event acts on: its :show-id, else the one the timeline
@@ -35,6 +54,36 @@
   (let [t (if (contains? e :target) (:target e) (:id event))]
     (when-not (= :inherit t)
       (targets/normalize-target t))))
+
+(defn input-request
+  "[state id]: state waiting for id's answer to a new request of kind (:list,
+   :connections, :server, :line) to device (:midi, :osc, :ltc) of [:backend :input]."
+  [state device kind]
+  (let [id (random-uuid)]
+    [(assoc-in state [:backend :input device :requests kind] id) id]))
+
+(defn latest-request?
+  "Does event answer device's newest request of kind (input-request)? An older
+   one's answer is out of date."
+  [state device kind {:keys [request-id]}]
+  (and (some? request-id)
+       (= request-id (get-in state [:backend :input device :requests kind]))))
+
+(defn answered-request
+  "state no longer waiting for device's request of kind."
+  [state device kind]
+  (update-in state [:backend :input device :requests] dissoc kind))
+
+(defn sync-problem-words
+  "A show's sync problem (shows/sync-problem) in a few words, for a notice that
+   lists several shows of library."
+  [library {:keys [reason with]}]
+  (case reason
+    :no-track "needs a track"
+    :no-bpm "needs a BPM"
+    :bad-start "its timecode start can't be read"
+    :empty "empty"
+    :overlap (str "overlaps '" (shows/title (get library with)) "'")))
 
 (defn with-checks
   "result (a handler's {:state …}) with an address check of each of projector-ids
@@ -83,25 +132,17 @@
   [state event]
   (= (:document-id event) (document-id state)))
 
-(defn stale-paste?
-  "Is event a clipboard read's paste back (:clipboard/system) for a show
-   New or Open has replaced since? It then does nothing ({}), before the show
-   lock or with-clipboard look at it."
-  [state event]
-  (and (contains? event :clipboard/system)
-       (not (same-document? state event))))
-
 (defn with-clipboard
-  "A paste's one look at the clipboard: (f state clip), nil when the target
-   takes nothing. An empty slot asks the OS clipboard first ({:clipboard/read
-   {:then event}}); a read finding nothing says \"Nothing to paste here\"."
+  "A paste's one look at the clipboard: (f state clip), nil when the target takes nothing. An empty slot asks
+   the OS clipboard first ({:clipboard/read {:then event}}); a read finding nothing says \"Nothing to paste
+   here\", and one back after New or Open replaced its show does nothing ({})."
   [{:keys [state] :as event} f]
   (let [read? (contains? event :clipboard/system)]
     (cond
       (and (nil? (get-in state [:ui :clipboard])) (not read?))
       {:clipboard/read {:then (for-document (parked event) state)}}
 
-      (stale-paste? state event)
+      (and read? (not (same-document? state event)))
       {}
 
       :else
@@ -157,3 +198,15 @@
         (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:playback :chase-stopped k] (:chase-id intent)))
       (and (contains? (get-in state [:playback :chase-stopped]) k)
            (playback/chases? (shows/cue-at state k))) (update-in state [:playback :chase-stopped] dissoc k))))
+
+(defn stop-browser-live
+  "state with the browser item playing on the lasers stopped, or no longer being read."
+  [state]
+  (-> state
+      (assoc-in [:ui :browser :live] nil)
+      (update :playback cue-timing/deactivate-cue shows/browser-key)))
+
+(defn stop-browser-items
+  "state with no browser item playing, on screen or on the lasers: Stop, or its browser going."
+  [state]
+  (assoc-in (stop-browser-live state) [:ui :browser :playing] nil))

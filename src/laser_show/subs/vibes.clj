@@ -8,8 +8,8 @@
             [laser-show.state.grid :as grid]
             [laser-show.subs :as subs]
             [laser-show.subs.input :as input-subs]
-            [laser-show.subs.projectors :as projector-subs]
             [laser-show.vibes.faders :as faders]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]
             [laser-show.vibes.rotation :as rotation]))
@@ -17,6 +17,24 @@
 (defn- vibe-config
   [context]
   (fx/sub-val context get-in [:config :vibes]))
+
+(defn- grid-contents
+  [context]
+  {:chains {:cue-chains (fx/sub-val context get-in [:chains :cue-chains])
+            :effect-chains (update-vals (fx/sub-val context get-in [:chains :effect-chains]) #(select-keys % [:items]))}
+   :grid {:cues (fx/sub-val context grid/layout :cues)
+          :effects (fx/sub-val context grid/layout :effects)}})
+
+(defn- filled-vibes
+  [context]
+  (let [vibes (fx/sub-ctx context vibe-config)]
+    (if (some groups/chosen-group (vals (:library vibes)))
+      (library/filled-vibes vibes (fx/sub-ctx context grid-contents))
+      vibes)))
+
+(defn- filled-vibe
+  [context id]
+  (get-in (fx/sub-ctx context filled-vibes) [:library id]))
 
 (defn vibe-current-id
   "The vibe playing (vibes.library/current-id): the first of :order until a
@@ -125,6 +143,15 @@
   (let [{problem-role :role why :why} (get-in state [:vibe-runtime :problem])]
     (when (= role problem-role) why)))
 
+(defn cue-group
+  "The group of the cue at [col row]: {:group :auto (the one worked out)
+   :chosen? (the cue says its own)}."
+  [context col row]
+  (let [cue (fx/sub-ctx context subs/cue-cell-chain col row)]
+    {:group (groups/cue-group cue)
+     :auto (groups/drawn-group cue)
+     :chosen? (some? (groups/chosen-group cue))}))
+
 (defn- vibes? [state]
   (boolean (seq (get-in state [:config :vibes :order]))))
 
@@ -166,7 +193,7 @@
 (defn- vibe-reactions
   [context]
   (let [id (fx/sub-ctx context vibe-current-id)]
-    (if-let [vibe (fx/sub-val context library/vibe id)]
+    (if-let [vibe (fx/sub-ctx context filled-vibe id)]
       (reactions/reactions (with-modulators context
                              {:config {:vibes {:library {id vibe}}}
                               :grid {:effects (fx/sub-val context grid/layout :effects)}
@@ -181,7 +208,7 @@
 (defn- vibe-pad-cue-status
   [context role]
   (if-let [slot (cue-slot role)]
-    (let [vibe (fx/sub-val context library/vibe (fx/sub-ctx context vibe-current-id))
+    (let [vibe (fx/sub-ctx context filled-vibe (fx/sub-ctx context vibe-current-id))
           cells (library/slot-cells vibe slot)
           state (assoc (fx/sub-ctx context vibe-audience-routing) :chains {:cue-chains (slot-chains context cells)})
           playable (library/playable-cells state vibe cells)
@@ -233,25 +260,27 @@
    :slot (fx/sub-val context get-in [:ui :vibes :slot])})
 
 (defn vibe-editor
-  "The vibe the Vibes tab edits, as the library has it, with :slot; nil
-   without vibes."
+  "The vibe the Vibes tab edits, with :slot; nil without vibes. A group
+   vibe has its picks, and its group as :from-group."
   [context]
   (let [{:keys [vibe slot]} (fx/sub-ctx context vibe-edit-target)]
-    (when-let [v (get-in (fx/sub-ctx context vibe-config) [:library vibe])]
+    (when-let [v (fx/sub-ctx context filled-vibe vibe)]
       (assoc v :slot slot))))
 
 (defn vibe-list
   "The Vibes tab's list: vibe-strip's entries, with :selected? for the one
-   edited."
+   edited and :auto? for a group vibe."
   [context]
-  (let [edited (fx/sub-ctx context vibe-edited-id)]
-    (mapv #(assoc % :selected? (= edited (:id %))) (fx/sub-ctx context vibe-strip))))
+  (let [edited (fx/sub-ctx context vibe-edited-id)
+        library (:library (fx/sub-ctx context vibe-config))]
+    (mapv #(assoc % :selected? (= edited (:id %)) :auto? (some? (groups/chosen-group (get library (:id %))))) (fx/sub-ctx context vibe-strip))))
 
 (defn vibe-cell-index
   "Who names each cell of the cue grid (grid :cue) or the effects grid
-   (:fx), and as what (vibes.library/cell-index). Follows the vibes only."
+   (:fx), and as what (vibes.library/cell-index). Follows the vibes only, and
+   the grids while one is a group vibe."
   [context grid]
-  (library/cell-index (fx/sub-ctx context vibe-config) grid))
+  (library/cell-index (fx/sub-ctx context filled-vibes) grid))
 
 (defn- indexed-cell-vibes [context grid col row]
   (let [k (if (= :cue grid) (fx/sub-ctx context subs/cue-key-at col row) (fx/sub-ctx context subs/fx-key-at col row))]
@@ -265,18 +294,18 @@
   (fx/sub-ctx context indexed-cell-vibes grid col row))
 
 (defn- edited-allows-audience? [state]
-  (boolean (:allow-audience? (library/vibe state (library/edited-id state)))))
+  (boolean (:allow-audience? (library/saved-vibe state (library/edited-id state)))))
 
 (defn- cell-blocked [context col row]
   (let [groups (when-not (fx/sub-val context edited-allows-audience?)
                  (fx/sub-ctx context vibe-audience-groups))]
-    (#{:timecode :crowd} (library/unplayable (fx/sub-ctx context vibe-audience-routing) (fx/sub-ctx context subs/cue-key-at col row)
-                                             (fx/sub-ctx context subs/cue-cell-chain col row) groups))))
+    (#{:crowd} (library/unplayable (fx/sub-ctx context vibe-audience-routing) (fx/sub-ctx context subs/cue-key-at col row)
+                                   (fx/sub-ctx context subs/cue-cell-chain col row) groups))))
 
 (defn vibe-cell-blocked
-  "Why the vibe edited never plays the cue at [col row]: :timecode (it
-   follows MIDI timecode) or :crowd (it can reach the audience, which the
-   vibe doesn't allow); nil when it plays it, or the cell is empty."
+  "Why the vibe edited never plays the cue at [col row]: :crowd (it can
+   reach the audience, which the vibe doesn't allow); nil when it plays it,
+   or the cell is empty."
   [context col row]
   (fx/sub-ctx context cell-blocked col row))
 
@@ -344,7 +373,7 @@
 (defn- lint-vibe
   [vibe]
   (if (map? vibe)
-    (cond-> (select-keys vibe [:id :name :allow-audience? :bed :fx])
+    (cond-> (select-keys vibe [:id :name :allow-audience? :from-group :bed :fx])
       (contains? vibe :hit) (assoc :hit (select-keys (:hit vibe) [:cells]))
       (contains? vibe :accent) (assoc :accent (select-keys (:accent vibe) [:cells]))
       (contains? vibe :flash) (assoc :flash (select-keys (:flash vibe) [:cue :fx])))
@@ -352,7 +381,7 @@
 
 (defn- lint-vibes
   [context]
-  (let [{:keys [order library]} (fx/sub-ctx context vibe-config)]
+  (let [{:keys [order library]} (fx/sub-ctx context filled-vibes)]
     {:order order
      :library (some-> library (update-vals lint-vibe))}))
 
@@ -363,7 +392,7 @@
 
 (defn- vibe-owned-chains
   [context vibe-id]
-  (let [vibe (fx/sub-val context library/vibe vibe-id)
+  (let [vibe (fx/sub-ctx context filled-vibe vibe-id)
         cells (fn [slots] (into [] (comp (mapcat #(library/slot-cells vibe %)) (distinct)) slots))]
     {:cue-chains (slot-chains context (cells library/cue-slots))
      :effect-chains (into {} (keep (fn [k] (when-let [id (grid/key-id k)] [id (fx/sub-ctx context vibe-fx-content k)])))
@@ -434,11 +463,11 @@
      :free? (some? (reactions/first-empty-effect-cell cells))}))
 
 (defn vibe-meter
-  "A Perform meter and its menu: {:slot :label :wired? (vibes.faders/slot-wired? in
-   the playing vibe) :bindings (store keys) :learning? :master (its cell, or nil)
-   :free? (a free effect cell) :vibe :vibe-name (the playing vibe, for Add Morph)}."
+  "A Perform meter and its menu: {:slot :label :wired? (vibes.faders/slot-wired?) :bindings (store
+   keys) :learning? :master (its cell, or nil) :free? (a free effect cell) :vibe-name :vibe}, both the
+   playing vibe's, for Add Morph; a group vibe takes none, so its :vibe is nil."
   [context slot]
-  (let [{:keys [library]} (fx/sub-ctx context vibe-config)
+  (let [{:keys [library]} (fx/sub-ctx context filled-vibes)
         id (fx/sub-ctx context vibe-current-id)
         pool-cells (u/mapcatv #(library/slot-cells (get library id) %) library/cue-slots)
         state {:chains {:effect-chains (fx/sub-val context get-in [:chains :effect-chains])
@@ -449,7 +478,7 @@
             :wired? (faders/slot-wired? state id slot)
             :bindings (fx/sub-ctx context vibe-fader-bindings slot)
             :learning? (input-subs/learning? context {:type :macro :slot slot})
-            :vibe id
+            :vibe (when-not (get-in library [id :from-group]) id)
             :vibe-name (get-in library [id :name])}
            (fx/sub-ctx context fader-room))))
 
@@ -477,23 +506,6 @@
   [context]
   {:locked? (true? (fx/sub-val context get-in [:ui :show-lock?]))
    :notice (fx/sub-val context get-in [:ui :show-lock-notice :text])})
-
-(defn- vibe-played?
-  [state]
-  (let [pulses (get-in state [:playback :pulses])]
-    (boolean (or (get-in state [:vibe-runtime :current])
-                 (:hit pulses) (:accent pulses) (:flash pulses)))))
-
-(defn vibe-output-banner
-  "Perform's red banner once vibe mode has played and nothing reaches the
-   lasers: \"NO OUTPUT: press Stream\" or \"NO OUTPUT: no projectors enabled\"; nil
-   otherwise."
-  [context]
-  (when (fx/sub-val context vibe-played?)
-    (case (:state (fx/sub-ctx context projector-subs/connection-status))
-      (:stopped :stopping) "NO OUTPUT: press Stream"
-      :idle "NO OUTPUT: no projectors enabled"
-      nil)))
 
 (defn vibe-audience?
   "Does the vibe that plays allow audience cues (its picks may then reach the

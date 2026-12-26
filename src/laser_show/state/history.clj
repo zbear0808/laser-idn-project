@@ -4,6 +4,7 @@
    (one open baseline, owned by one press's :gesture-id), restores that keep
    live state and prefs, and the unsaved flag against the saved document."
   (:require [clojure.walk :as cwalk]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
@@ -34,10 +35,8 @@
    are none of the document."
   #{:preview :cue})
 
-(def live-item-paths
-  "Paths inside any chain map with an :id that hold view/live state.
-   They are neither undoable nor unsaved changes."
-  [[:collapsed?] [:muted?] [:takes-shown?] [:keyframe-modulator :selected-keyframe]])
+(def ^:private live-item-keys
+  #{:collapsed? :muted? :takes-shown?})
 
 (def ^:private document-roots
   (into [] (comp (filter :document) (map (comp first :path)) (distinct)) domains/document-paths))
@@ -71,23 +70,14 @@
 (defn- chain-item? [x]
   (and (map? x) (contains? x :id)))
 
-(def ^:private live-item-keys
-  (into #{} (comp (filter #(= 1 (count %))) (map first)) live-item-paths))
-(def ^:private live-keyframe-keys #{:selected-keyframe})
-
 (declare equiv-ignoring-live?)
 
 (defn- map-equiv?
   [a b ignore]
-  (let [item? (or (chain-item? a) (chain-item? b))
-        ignore (if item? (into ignore live-item-keys) ignore)
-        child-equiv? (fn [k x y]
-                       (if (and item? (= k :keyframe-modulator) (map? x) (map? y))
-                         (or (identical? x y) (map-equiv? x y live-keyframe-keys))
-                         (equiv-ignoring-live? x y)))]
+  (let [ignore (if (or (chain-item? a) (chain-item? b)) (into ignore live-item-keys) ignore)]
     (and (every? (fn [[k v]]
                    (or (contains? ignore k)
-                       (and (contains? b k) (child-equiv? k v (get b k)))))
+                       (and (contains? b k) (equiv-ignoring-live? v (get b k)))))
                  a)
          (every? (fn [k] (or (contains? ignore k) (contains? a k))) (keys b)))))
 
@@ -195,30 +185,12 @@
         counts (frequencies (map :id items))]
     (into {} (comp (filter #(= 1 (counts (:id %)))) (map (juxt :id identity))) items)))
 
-(defn- clamp-selected-keyframe [kf-mod]
-  (let [n (count (:keyframes kf-mod))
-        sel (:selected-keyframe kf-mod)]
-    (if (and (integer? sel) (or (neg? sel) (>= sel n)))
-      (assoc kf-mod :selected-keyframe (max 0 (dec n)))
-      kf-mod)))
-
 (defn- graft-live-item
   [restored current]
-  (let [item (reduce (fn [m k]
-                       (if (contains? current k) (assoc m k (get current k)) (dissoc m k)))
-                     restored
-                     live-item-keys)
-        r-kf (:keyframe-modulator item)
-        c-kf (:keyframe-modulator current)]
-    (if (map? r-kf)
-      (assoc item :keyframe-modulator
-             (clamp-selected-keyframe
-              (if (and (map? c-kf)
-                       (contains? c-kf :selected-keyframe)
-                       (= (:keyframes c-kf) (:keyframes r-kf)))
-                (assoc r-kf :selected-keyframe (:selected-keyframe c-kf))
-                r-kf)))
-      item)))
+  (reduce (fn [m k]
+            (if (contains? current k) (assoc m k (get current k)) (dissoc m k)))
+          restored
+          live-item-keys))
 
 (defn- graft-live-entry
   [current-entry restored-entry]
@@ -250,16 +222,16 @@
     (boolean (:active? here))
     (boolean (and (replaced? state document-state id) (:active? restored-entry)))))
 
-(defn effect-cell-sources
-  "{restored cell's key -> key of state's}: each effect cell of
-   document-state that state still has takes its own on/off; one without
-   comes back off, or its own way when a move replaced it."
+(defn kept-effect-cells
+  "The keys of document-state's effect cells that state still has: each keeps
+   its own on/off and its owner through the restore; one without comes back
+   off, or its own way when a move replaced it."
   [state document-state]
   (let [current (get-in state [:chains :effect-chains])]
-    (into {}
+    (into #{}
           (keep (fn [[id entry]]
                   (when (and (map? entry) (contains? current id))
-                    [(grid/fx-key id) (grid/fx-key id)])))
+                    (grid/fx-key id))))
           (get-in document-state [:chains :effect-chains]))))
 
 (defn replaced-effect-cells
@@ -300,6 +272,7 @@
     (-> state
         (assoc :config restored-config)
         (assoc-in [:grid :column-targets] (:column-targets grid))
+        (assoc-in [:grid :one-at-a-time] (:one-at-a-time grid))
         (assoc-in [:grid :cues] (:cues grid))
         (assoc-in [:grid :effects] (:effects grid))
         (assoc :projectors projectors)
@@ -309,13 +282,54 @@
         (assoc :chains (graft-live-chains state document-state))
         (grid/keep-empty state))))
 
+(def ^:private keyframe-picks
+  (into {}
+        (map (fn [[domain chains]]
+               [(conj (:ui-path (chain-paths/chain-config domain nil)) :selected-keyframes) chains]))
+        {:effect-chains [:effect-chains]
+         :cue-chains [:cue-chains]
+         :cue-reroutes [:cue-chains :shows]
+         :timeline-items [:shows]
+         :timeline-tracks [:shows]}))
+
+(defn- selected-keyframes
+  [state]
+  (into {}
+        (keep (fn [path] (when-let [picks (not-empty (get-in state path))] [path picks])))
+        (keys keyframe-picks)))
+
+(defn- keyframes-of
+  [document chains effect-id]
+  (into #{}
+        (comp (mapcat #(chain-items (get-in document [:chains %])))
+              (filter #(= effect-id (:id %)))
+              (map #(get-in % [:keyframe-modulator :keyframes])))
+        chains))
+
+(defn- restore-selected-keyframes
+  [restored state {:keys [document-state] :as snapshot}]
+  (reduce (fn [s [path effect-id chains]]
+            (let [pick (get-in snapshot [:selected-keyframes path effect-id])]
+              (cond
+                (= (keyframes-of state chains effect-id) (keyframes-of document-state chains effect-id)) s
+                (nil? pick) (update-in s path dissoc effect-id)
+                :else (assoc-in s (conj path effect-id) pick))))
+          restored
+          (for [[path chains] keyframe-picks
+                :let [now (get-in state path)
+                      then (get-in snapshot [:selected-keyframes path])]
+                effect-id (into (set (keys now)) (keys then))
+                :when (not= (get now effect-id) (get then effect-id))]
+            [path effect-id chains])))
+
 (defn restore-snapshot
-  "state with snapshot's document restored and the rig's group copy brought
-   to its membership, the snapshot's :rig-only-group-definitions the fallback.
-   No other [:rig-file] field changes."
+  "state with snapshot's document restored, the rig's group copy brought to its
+   membership (:rig-only-group-definitions the fallback), and the editors' selected
+   keyframe the snapshot's for each effect whose keyframes the restore changed."
   [state snapshot]
-  (rig-file/with-group-copy (restore-document state (:document-state snapshot))
-                            (:rig-only-group-definitions snapshot)))
+  (-> (restore-document state (:document-state snapshot))
+      (restore-selected-keyframes state snapshot)
+      (rig-file/with-group-copy (:rig-only-group-definitions snapshot))))
 
 (defn- backfill-snapshot [snapshot f]
   (if snapshot (update snapshot :document-state f) snapshot))
@@ -361,23 +375,23 @@
 
 (defn make-snapshot
   "A snapshot of state: its document, :rig-only-group-definitions and
-   :effect-owners (what a restore needs, restore-snapshot), :description
+   :effect-owners and :selected-keyframes (what a restore needs), :description
    (default-description's when none), :ui-context and :timestamp."
   [{:keys [state description ui-context timestamp]}]
   (let [document-state (extract-document-state state)
         rig-only-group-definitions (rig-only-definitions state)
         effect-owners (refs/fx-owners state)
+        selected (selected-keyframes state)
         description (or description default-description)
         snapshot-time (or timestamp (System/currentTimeMillis))]
     (cond-> (u/->map& document-state rig-only-group-definitions description ui-context
                       :timestamp snapshot-time)
-      effect-owners (assoc :effect-owners effect-owners))))
+      effect-owners (assoc :effect-owners effect-owners)
+      (seq selected) (assoc :selected-keyframes selected))))
 
 (defn- cap-stack
   [stack max-depth]
-  (if (>= (count stack) max-depth)
-    (subvec stack (- (count stack) (dec max-depth)))
-    stack))
+  (u/last-n stack (dec max-depth)))
 
 (defn push-undo-snapshot
   "history-state with snapshot pushed onto undo (capped at max-depth) and
@@ -500,6 +514,20 @@
   (if (and (some? id) (= id (gesture-id history-state)))
     (assoc-in history-state [:transaction :last-activity] now)
     history-state))
+
+(defn follow-selected-keyframes
+  "after's history: while the open press has changed nothing, its baseline takes
+   the keyframe an event selected since before, so its Undo selects the one the
+   press took hold of."
+  [before after]
+  (let [{:keys [transaction] :as history-state} (:history after)
+        selected (when transaction (selected-keyframes after))]
+    (if (and transaction
+             (not= selected (selected-keyframes before))
+             (not (undoable-changed? (get-in transaction [:baseline-snapshot :document-state])
+                                     (extract-document-state after))))
+      (assoc-in history-state [:transaction :baseline-snapshot :selected-keyframes] selected)
+      history-state)))
 
 (defn abort-transaction
   "{:history :baseline}: id's transaction dropped and its snapshot to

@@ -1,6 +1,7 @@
 (ns laser-show.views.components.preview-test
   "Unit tests for preview.clj helper functions."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.frame :as frame]
             [clojure.test :refer [deftest testing is]]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
@@ -30,16 +31,20 @@
     (is (= [] (preview/cell-points nil {:target :auto/left})) "no preview yet")))
 
 (deftest frame-stats-label-test
-  (testing "shows average frame latency from the stats the frame service provides"
-    (is (= "123µs/frame" (preview/frame-stats-label {:avg-latency-us 123.4
-                                                     :p95-latency-us 200}))))
+  (testing "the slowest output driver's total a frame"
+    (is (= "3.6 ms/frame · FB3"
+           (preview/frame-stats-label {:render {:avg-us 2100.0}
+                                       :outputs [{:label "IDN" :total {:avg-us 3050.0}}
+                                                 {:label "FB3" :total {:avg-us 3600.0}}]}))))
+  (testing "nothing sends: the render's"
+    (is (= "2.1 ms/frame" (preview/frame-stats-label {:render {:avg-us 2100.0} :outputs []}))))
   (testing "blank before any stats exist"
     (is (= "" (preview/frame-stats-label nil)))
     (is (= "" (preview/frame-stats-label {})))))
 
 (deftest thumbnail-freshness-boundary-test
-  (let [a [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
-        dark [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]]
+  (let [a (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+        dark (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]])
         returned (fn [frame at-ns & {:keys [source] :or {source :normal}}]
                    {:run-token 1 :session-token 2 :knowledge :returned
                     :last-ok {:frame frame :at-ns at-ns :source source}})
@@ -91,7 +96,7 @@
   (testing "never negative"
     (is (= 0 (preview/canvas-side 3 2 10 10 20)))))
 
-(deftest frame-stats-only-in-dev-mode-test
+(deftest frame-stats-for-everyone-test
   (let [header-ids (fn [dev?]
                      (with-redefs [dev-config/dev-mode? (constantly dev?)]
                        (->> (preview/preview-grid-header
@@ -99,6 +104,6 @@
                             :children
                             (keep #(or (:id %) (get-in % [:desc :id])))
                             set)))]
-    (is (contains? (header-ids true) "preview-frame-stats"))
-    (is (not (contains? (header-ids false) "preview-frame-stats")) "µs per frame is for developers")
-    (is (contains? (header-ids false) "preview-layout-selector"))))
+    (doseq [dev? [true false]]
+      (is (contains? (header-ids dev?) "preview-frame-stats"))
+      (is (contains? (header-ids dev?) "preview-layout-selector")))))

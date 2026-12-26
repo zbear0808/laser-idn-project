@@ -9,10 +9,10 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
             [laser-show.idn.hello :as hello]
-            [laser-show.output.discovery :as discovery]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps :as lsps]
             [laser-show.output.lsps-receiver :as rx]
+            [laser-show.output.networks :as networks]
             [laser-show.output.recording-driver :as rd]
             [laser-show.state.core :as state]
             [laser-show.test-support.grid :as tg]
@@ -50,7 +50,7 @@
   (reset! nova-devices [])
   (reset! fakes #{})
   (with-redefs [hello/discover-devices-with-services (fn [& args] (swap! idn-calls conj (vec args)) [])
-                discovery/interfaces (constantly [{:name "en0" :up? true :loopback? false :broadcasts ["192.0.2.255"]}])]
+                networks/interfaces (constantly [{:name "en0" :up? true :loopback? false :broadcasts ["192.0.2.255"]}])]
     (try
       (register-fake! nova)
       (f)
@@ -103,7 +103,7 @@
         id :projector-acme-nova-NV-00123-0]
     (reset! nova-devices [(device "NV-00123" 0)])
     (scan! robot)
-    (is (= [[["255.255.255.255" "192.0.2.255"] 3000 1000]] @idn-calls)
+    (is (= [[["255.255.255.255" "192.0.2.255"] 2800]] @idn-calls)
         "IDN's (replaced) discovery was asked, for the limited broadcast and each interface's")
     (ui/wait-for! #(some? (ui/query (card id))))
     (ui/assert-text! (str "#rig-card-name-" (name id)) "Nova NV-00123")

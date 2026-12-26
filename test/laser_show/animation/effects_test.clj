@@ -1,15 +1,18 @@
 (ns laser-show.animation.effects-test
   "Tests for effect chain groups functionality."
-  (:require [clojure.test :refer [deftest testing is]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest testing is]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.registries :as registries]
@@ -17,14 +20,15 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.routing.reroute :as reroute]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.test-support.points :as points])
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn make-test-frame
   "Create a test frame with points at specified x positions.
    All points start white (r=g=b=1.0)."
   [x-positions]
-  (t/make-frame
-   (mapv (fn [x] (t/make-point x 0.0 1.0 1.0 1.0)) x-positions)))
+  (mapv (fn [x] [x 0.0 1.0 1.0 1.0]) x-positions))
 
 (defn point-r [point] (point t/R))
 (defn point-g [point] (point t/G))
@@ -42,7 +46,7 @@
                                             :green 0.0
                                             :blue 0.0}}]}
           
-          result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
+          result-frame (points/run-chain frame effect-chain {:time-ms 0 :bpm 120.0})
           p0 (first result-frame)
           p1 (second result-frame)
           p2 (nth result-frame 2)]
@@ -59,15 +63,15 @@
 
 (deftest set-hue-with-position-modulator-test
   (testing "set-hue with pos-x modulator produces different hues"
-    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 0.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 1.0 0.0 1.0 0.0 0.0)])
+    (let [frame [[-1.0 0.0 1.0 0.0 0.0]
+                 [0.0 0.0 1.0 0.0 0.0]
+                 [1.0 0.0 1.0 0.0 0.0]]
           
           effect-chain {:effects [{:effect-id :set-hue
                                    :enabled? true
                                    :params {:hue {:type :pos-x :min 0 :max 240}}}]}
           
-          result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
+          result-frame (points/run-chain frame effect-chain {:time-ms 0 :bpm 120.0})
           p0 (first result-frame)
           p1 (second result-frame)
           p2 (nth result-frame 2)]
@@ -83,15 +87,15 @@
 
 (deftest hue-shift-with-position-modulator-test
   (testing "hue-shift with pos-x modulator shifts hues differently"
-    (let [frame (t/make-frame [(t/make-point -1.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 0.0 0.0 1.0 0.0 0.0)
-                               (t/make-point 1.0 0.0 1.0 0.0 0.0)])
+    (let [frame [[-1.0 0.0 1.0 0.0 0.0]
+                 [0.0 0.0 1.0 0.0 0.0]
+                 [1.0 0.0 1.0 0.0 0.0]]
           
           effect-chain {:effects [{:effect-id :hue-shift
                                    :enabled? true
                                    :params {:degrees {:type :pos-x :min 0 :max 180}}}]}
           
-          result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
+          result-frame (points/run-chain frame effect-chain {:time-ms 0 :bpm 120.0})
           p0 (first result-frame)
           p2 (nth result-frame 2)]
       
@@ -103,15 +107,15 @@
 
 (deftest simple-position-modulator-trace-test
   (testing "pos-x modulator on the red channel"
-    (let [point-left (t/make-point -1.0 0.0 1.0 1.0 1.0)
-          point-right (t/make-point 1.0 0.0 1.0 1.0 1.0)
-          frame (t/make-frame [point-left point-right])
+    (let [point-left [-1.0 0.0 1.0 1.0 1.0]
+          point-right [1.0 0.0 1.0 1.0 1.0]
+          frame [point-left point-right]
           effect-chain {:effects [{:effect-id :set-color
                                    :enabled? true
                                    :params {:red {:type :pos-x :min 0.0 :max 1.0}
                                             :green 0.0
                                             :blue 0.0}}]}
-          result-frame (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})
+          result-frame (points/run-chain frame effect-chain {:time-ms 0 :bpm 120.0})
           result-left (first result-frame)
           result-right (second result-frame)]
       (is (< (point-r result-left) 0.1)
@@ -124,81 +128,85 @@
 (deftest trace-modulator-evaluation-test
   (testing "raw modulator evaluation with x values"
     (let [modulator {:type :pos-x :min 0.0 :max 1.0}
-          left (mod/evaluate-modulator modulator (mod/make-context {:time-ms 0 :bpm 120 :x -1.0 :y 0.0 :point-index 0 :point-count 2}))
-          right (mod/evaluate-modulator modulator (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 0.0 :point-index 1 :point-count 2}))]
+          left (mod/evaluate-modulator modulator (mod/make-context {:x -1.0 :y 0.0 :point-index 0 :point-count 2}))
+          right (mod/evaluate-modulator modulator (mod/make-context {:x 1.0 :y 0.0 :point-index 1 :point-count 2}))]
       (is (< left 0.01) (str "At x=-1, modulator should return ~0.0, got " left))
       (is (> right 0.99) (str "At x=+1, modulator should return ~1.0, got " right)))))
 
 (deftest pos-y-modulator-test
   (testing ":pos-y modulator varies with y coordinate"
     (let [modulator {:type :pos-y :min 0 :max 100}]
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y -1.0})]
+      (let [ctx (mod/make-context {:x 0.0 :y -1.0})]
         (is (< (mod/evaluate-modulator modulator ctx) 1)
             "pos-y at y=-1 should return ~0"))
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 0.0})]
+      (let [ctx (mod/make-context {:x 0.0 :y 0.0})]
         (is (< 45 (mod/evaluate-modulator modulator ctx) 55)
             "pos-y at y=0 should return ~50"))
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 1.0})]
+      (let [ctx (mod/make-context {:x 0.0 :y 1.0})]
         (is (> (mod/evaluate-modulator modulator ctx) 99)
             "pos-y at y=+1 should return ~100")))))
 
 (deftest radial-modulator-test
   (testing ":radial modulator varies with distance from center"
     (let [modulator {:type :radial :min 0 :max 100 :normalize? true}]
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 0.0 :y 0.0})]
+      (let [ctx (mod/make-context {:x 0.0 :y 0.0})]
         (is (< (mod/evaluate-modulator modulator ctx) 1)
             "radial at center should return ~0"))
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 1.0})]
+      (let [ctx (mod/make-context {:x 1.0 :y 1.0})]
         (is (> (mod/evaluate-modulator modulator ctx) 99)
             "radial at corner (1,1) should return ~100"))
-      (let [ctx (mod/make-context {:time-ms 0 :bpm 120 :x 1.0 :y 0.0})
+      (let [ctx (mod/make-context {:x 1.0 :y 0.0})
             result (mod/evaluate-modulator modulator ctx)]
         (is (< 65 result 80)
             (str "radial at (1,0) should return ~71, got " result))))))
 
 (deftest all-position-modulators-integration-test
   (testing "all position modulators work with set-color effect"
-    (let [points [(t/make-point -1.0 -1.0 1.0 1.0 1.0)
-                  (t/make-point 0.0 0.0 1.0 1.0 1.0)
-                  (t/make-point 1.0 1.0 1.0 1.0 1.0)]
-          frame (t/make-frame points)]
+    (let [points [[-1.0 -1.0 1.0 1.0 1.0]
+                  [0.0 0.0 1.0 1.0 1.0]
+                  [1.0 1.0 1.0 1.0 1.0]]
+          frame points]
       
       (let [effect-chain {:effects [{:effect-id :set-color
                                      :enabled? true
                                      :params {:red 0.0 :green {:type :pos-y :min 0.0 :max 1.0} :blue 0.0}}]}
-            result (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})]
+            result (points/run-chain frame effect-chain {:time-ms 0 :bpm 120.0})]
         (is (< (point-g (first result)) 0.1) "Bottom point should have low green")
         (is (> (point-g (nth result 2)) 0.9) "Top point should have high green"))
       
       (let [effect-chain {:effects [{:effect-id :set-color
                                      :enabled? true
                                      :params {:red 0.0 :green 0.0 :blue {:type :radial :min 0.0 :max 1.0}}}]}
-            result (effects/apply-effect-chain frame effect-chain {:time-ms 0 :bpm 120.0})]
+            result (points/run-chain frame effect-chain {:time-ms 0 :bpm 120.0})]
         (is (< (point-b (second result)) 0.1) "Center point should have low blue (near origin)")
         (is (> (point-b (nth result 2)) 0.9) "Corner point should have high blue (far from origin)")))))
 
 (deftest blackout-effect-test
   (let [frame (make-test-frame [-0.5 0.0 0.5])]
     (testing "blackout with :enabled true zeroes all RGB and keeps positions"
-      (let [result (effects/apply-effect-chain
+      (let [result (points/run-chain
                     frame {:effects [{:effect-id :blackout :enabled? true
                                       :params {:enabled true}}]})]
         (is (every? #(= [0.0 0.0 0.0] [(point-r %) (point-g %) (point-b %)]) result))
         (is (= (mapv point-x frame) (mapv point-x result)))))
     (testing "blackout with default params (:enabled false) passes points through"
-      (let [result (effects/apply-effect-chain
+      (let [result (points/run-chain
                     frame {:effects [{:effect-id :blackout :enabled? true :params {}}]})]
         (is (= frame result))))))
 
 (def ^:private test-effects
-  [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [pt] (t/update-point-xy pt (+ (pt t/X) 0.25) (pt t/Y)))))}
-   {:id :test-halve-red :name "Test: halve red" :category :color :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [pt] (assoc pt t/R (* 0.5 (pt t/R))))))}
-   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (AssertionError. "test: per point")))))}
-   {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad params" {})))}])
+  [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _] (reify PointKernel
+                              (run [_ a base _]
+                                (k/set-xy! a base (+ (aget a base) 0.25) (aget a (inc base)) true))))}
+   {:id :test-halve-red :name "Test: halve red" :category :color :parameters [] :touches :rgb
+    :point-kernel (fn [_ _] (reify PointKernel
+                              (run [_ a base _] (aset a (+ base 2) (* 0.5 (aget a (+ base 2)))))))}
+   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _] (reify PointKernel
+                              (run [_ _a _base _idx] (throw (AssertionError. "test: per point")))))}
+   {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters [] :touches :xy
+    :point-kernel (fn [_ _] (throw (ex-info "test: bad params" {})))}])
 
 (defn- call-with-test-effects
   [f]
@@ -229,7 +237,7 @@
   (let [frame [[0.75 0.25 1.0 0.25 0.0] [-0.75 -0.25 0.0 0.0 0.0]]
         scale {:effect-id :scale :params {:x-scale 2.0}}
         half {:effect-id :scale :params {:x-scale 0.5}}
-        run (fn [& stages] (effects/apply-effect-chain frame {:effects (vec stages)}))
+        run (fn [& stages] (points/run-chain frame {:effects (vec stages)}))
         delayed (assoc scale :clamp-after? false)]
     (is (= [0.5 -0.5] (mapv point-x (run scale half))) "existing shows clamp at each transform")
     (is (= frame (run delayed {:effect-id :intensity :params {:amount 1.0}} half))
@@ -251,27 +259,27 @@
   (let [frame [[0.75 0.25 1.0 0.0 0.0]]]
     (doseq [value [##Inf ##-Inf ##NaN] clamp? [true false]]
       (let [stage {:effect-id :scale :clamp-after? clamp? :params {:x-scale value}}]
-        (is (empty? (frame-rules/sanitize-frame (effects/apply-effect-chain frame {:effects [stage]})))
+        (is (empty? (frame-rules/sanitize-frame (effects/apply-effect-chain (frame/from-vectors frame) {:effects [stage]})))
             (str "invalid coordinate " value ", clamp after transform: " clamp?))))))
 
 (deftest intermediate-clamp-on-other-xy-transforms-test
   (let [scale (fn [x] {:effect-id :scale :params {:x-scale x}})
         offset (fn [x] {:effect-id :translate :params {:x x}})
         run (fn [x y stages]
-              (let [pt (first (effects/apply-effect-chain [[x y 1.0 0.0 0.0]] {:effects stages}))]
+              (let [pt (first (points/run-chain [[x y 1.0 0.0 0.0]] {:effects stages}))]
                 (subvec pt 0 2)))]
     (doseq [[stage next-stage] [[(offset 0.75) (offset -0.75)]
                                 [{:effect-id :corner-pin :params {:tl-x -2.0 :tr-x 2.0 :bl-x -2.0 :br-x 2.0}}
                                  (scale 0.5)]]]
       (let [[x] (run 0.75 0.0 [(assoc stage :clamp-after? false) next-stage])]
         (is (> x (first (run 0.75 0.0 [stage next-stage]))) (str (:effect-id stage)))))
-    (let [bend {:effect-id :bend :params {:amount 1.0}}
+    (let [lift {:effect-id :translate :params {:y 1.0}}
           halve-y {:effect-id :scale :params {:y-scale 0.5}}]
-      (is (= [0.75 0.5] [(second (run 0.0 0.5 [(assoc bend :clamp-after? false) halve-y]))
-                         (second (run 0.0 0.5 [bend halve-y]))])
-          "a Bend past the top clamps at once unless asked not to")
+      (is (= [0.75 0.5] [(second (run 0.0 0.5 [(assoc lift :clamp-after? false) halve-y]))
+                         (second (run 0.0 0.5 [lift halve-y]))])
+          "a point moved past the top clamps at once unless asked not to")
       (let [stretch {:effect-id :scale :clamp-after? false :params {:y-scale 4.0}}
-            at-rest {:effect-id :bend :params {}}]
+            at-rest {:effect-id :warp :params {}}]
         (is (= [1.0 0.5] [(second (run 0.0 0.5 [stretch (assoc at-rest :clamp-after? false) halve-y]))
                           (second (run 0.0 0.5 [stretch at-rest halve-y]))])
             "and so does one at rest, which moves no point")))
@@ -290,10 +298,10 @@
     (log-test/with-log
       (let [chain {:effects [(instance :test-shift-x) (instance :test-fails-per-point) (instance :test-halve-red)]}]
         (dotimes [_ 5]
-          (is (= a-then-c (effects/apply-effect-chain error-frame chain))
+          (is (= a-then-c (points/run-chain error-frame chain))
               "a and c are applied, b is skipped"))
         (testing "inside a group"
-          (is (= a-then-c (effects/apply-effect-chain
+          (is (= a-then-c (points/run-chain
                            error-frame
                            {:effects [(instance :test-shift-x)
                                       {:type :group :id "g" :enabled? true
@@ -306,7 +314,7 @@
     (log-test/with-log
       (let [chain {:effects [(instance :test-shift-x) (instance :test-fails-to-build) (instance :test-halve-red)]}]
         (dotimes [_ 5]
-          (is (= a-then-c (effects/apply-effect-chain error-frame chain))))
+          (is (= a-then-c (points/run-chain error-frame chain))))
         (is (= 5 (get-in (output-errors/snapshot) [[:effect :test-fails-to-build-1] :count])))
         (is (= 1 (count (error-log-entries))) "logged once, not every frame")))))
 
@@ -318,20 +326,20 @@
     (log-test/with-log
       (let [frame (make-test-frame [-0.5 0.0 0.5])
             scale {:id :s :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}
-            scaled (effects/apply-effect-chain frame {:effects [scale]})]
+            scaled (points/run-chain frame {:effects [scale]})]
         (is (= [-0.25 0.0 0.25] (mapv point-x scaled)) "a chain of known effects: unchanged")
-        (is (= [] (effects/apply-effect-chain frame {:effects [scale unknown-mask]})) "with an unknown one: dark")
-        (is (= [] (effects/apply-effect-chain frame {:effects [unknown-mask scale]})) "wherever it is")
-        (is (= [] (effects/apply-effect-chain frame {:effects [{:type :group :id "g" :enabled? true
+        (is (= [] (points/run-chain frame {:effects [scale unknown-mask]})) "with an unknown one: dark")
+        (is (= [] (points/run-chain frame {:effects [unknown-mask scale]})) "wherever it is")
+        (is (= [] (points/run-chain frame {:effects [{:type :group :id "g" :enabled? true
                                                                :items [scale unknown-mask]}]}))
             "inside a group")
-        (is (= scaled (effects/apply-effect-chain frame {:effects [scale (assoc unknown-mask :enabled? false)]}))
+        (is (= scaled (points/run-chain frame {:effects [scale (assoc unknown-mask :enabled? false)]}))
             "a disabled one: as if it weren't there")
-        (is (= scaled (effects/apply-effect-chain frame {:effects [scale {:type :group :id "g" :enabled? false
+        (is (= scaled (points/run-chain frame {:effects [scale {:type :group :id "g" :enabled? false
                                                                         :items [unknown-mask]}]}))
             "in a disabled group: as if it weren't there")
         (let [deferred (atom 0)]
-          (is (= [] (effects/apply-effect-chain frame {:effects [(assoc scale :clamp-after? false) unknown-mask]}
+          (is (= [] (points/run-chain frame {:effects [(assoc scale :clamp-after? false) unknown-mask]}
                                                 {:defer-final-xy! #(swap! deferred inc)})))
           (is (zero? @deferred) "a dark chain leaves nothing for the cue to clamp"))))))
 
@@ -339,7 +347,7 @@
   (with-test-effects
     (log-test/with-log
       (dotimes [_ 5]
-        (effects/apply-effect-chain error-frame {:effects [(instance :test-shift-x) unknown-mask]}))
+        (points/run-chain error-frame {:effects [(instance :test-shift-x) unknown-mask]}))
       (is (= {:message "Unknown effect :acme/mask" :count 5}
              (select-keys (get (output-errors/snapshot) [:effect :mask-1]) [:message :count]))
           "under its instance's key, every frame")
@@ -367,7 +375,7 @@
     (log-test/with-log
       (let [frame [[0.0 0.0 1.0 1.0 1.0]]
             dim (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
-            chain! (fn [& fx] (effects/apply-effect-chain frame {:effects (vec fx)}))]
+            chain! (fn [& fx] (points/run-chain frame {:effects (vec fx)}))]
         (testing "review 03 #16: a NaN amount darkens the point, and [:effect-params id] says why"
           (is (Double/isNaN (double (nth (first (chain! (dim :a ##NaN))) 2))))
           (is (= #{[:effect-params :a]} (set (keys (output-errors/snapshot)))))
@@ -396,7 +404,7 @@
   (output-errors/clear!)
   (try
     (log-test/with-log
-      (effects/apply-effect-chain [[0.0 0.0 1.0 1.0 1.0]]
+      (points/run-chain [[0.0 0.0 1.0 1.0 1.0]]
                                   {:effects [{:id :k :effect-id :intensity :enabled? true
                                               :params {:amount {:type :sine :min 0.0 :period 1.0
                                                                 :max {:type :midi :channel 1 :cc 21 :min ##NaN :max 1.0}}}}]})
@@ -406,23 +414,27 @@
 
 (deftest chain-without-errors-is-unchanged-test
   (with-test-effects
-    (let [frame (make-test-frame [-0.8 -0.3 0.0 0.4 0.9])
-          chain {:effects [{:id :e1 :effect-id :set-hue :enabled? true
-                            :params {:hue {:type :pos-x :min 0.0 :max 360.0}}}
-                           {:type :group :id "g" :enabled? true
-                            :items [{:id :e2 :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}
-                                    {:id :e3 :effect-id :test-fails-per-point :enabled? false :params {}}]}
-                           {:id :e4 :effect-id :test-shift-x :enabled? true :params {}}
-                           {:id :e5 :effect-id :test-halve-red :enabled? true :params {}}]}
-          timing-ctx {:time-ms 250 :bpm 120.0}
-          composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
-                                    (fn [& _] (throw (ex-info "the single pass fell back" {})))}
-                     #(effects/apply-effect-chain frame chain timing-ctx))
-          one-by-one (with-redefs-fn {#'effects/compose-pairs
-                                      (fn [& _] (throw (ex-info "the composed pass fails" {})))}
-                       #(effects/apply-effect-chain frame chain timing-ctx))]
-      (is (= composed one-by-one)
-          "applying the effects one at a time gives the same frame"))))
+    (doseq [[label frame effects]
+            [["kernels" (make-test-frame [-0.8 -0.3 0.0 0.4 0.9])
+              [{:id :e1 :effect-id :set-hue :enabled? true
+                :params {:hue {:type :pos-x :min 0.0 :max 360.0}}}
+               {:type :group :id "g" :enabled? true
+                :items [{:id :e2 :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}
+                        {:id :e3 :effect-id :test-fails-per-point :enabled? false :params {}}]}
+               {:id :e4 :effect-id :test-shift-x :enabled? true :params {}}
+               {:id :e5 :effect-id :test-halve-red :enabled? true :params {}}]]
+             ["Decimate, which drops points, between two" (mapv (fn [i] [(Math/cos i) (Math/sin i) 1.0 1.0 1.0]) (range 0.0 6.28 0.0628))
+              [(instance :test-halve-red) (assoc (instance :decimate) :params {:kpps 1 :fps 60}) (instance :test-shift-x)]]]]
+      (let [chain {:effects effects}
+            timing-ctx {:time-ms 250 :bpm 120.0}
+            composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
+                                      (fn [& _] (throw (ex-info "the single pass fell back" {})))}
+                       #(points/run-chain frame chain timing-ctx))
+            one-by-one (with-redefs-fn {#'effects/chain-stages
+                                        (fn [& _] (throw (ex-info "the composed pass fails" {})))}
+                         #(points/run-chain frame chain timing-ctx))]
+        (is (= composed one-by-one)
+            (str label ": applying the effects one at a time gives the same frame"))))))
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
 
@@ -437,34 +449,21 @@
 
 (defn- contexts-built
   [f]
-  (let [calls (atom {:make-context 0 :make-base-context 0})
-        make-context mod/make-context
-        make-base-context mod/make-base-context]
-    (with-redefs [mod/make-context (fn [m] (swap! calls update :make-context inc) (make-context m))
-                  mod/make-base-context (fn [m] (swap! calls update :make-base-context inc) (make-base-context m))]
+  (let [calls (atom 0)
+        make-context mod/make-context]
+    (with-redefs [mod/make-context (fn [m] (swap! calls inc) (make-context m))]
       (f))
     @calls))
 
 (deftest one-context-per-chain-test
   (let [frame (make-test-frame [-0.5 0.0 0.5])]
     (testing "three modulated parameters share the chain's one context"
-      (is (= {:make-context 1 :make-base-context 0}
-             (contexts-built #(effects/apply-effect-chain frame three-modulated-params half-a-beat-in)))))
-    (testing "per-point parameters without a compiled form share one base context"
-      (with-redefs [mod/compile-per-point-modulator (constantly nil)]
-        (is (= {:make-context 0 :make-base-context 1}
-               (contexts-built
-                #(effects/apply-effect-chain
-                  frame
-                  {:effects [{:id :hue :effect-id :set-hue :enabled? true
-                              :params {:hue {:type :pos-x :min 0.0 :max 360.0}}}
-                             {:id :filter :effect-id :color-filter :enabled? true
-                              :params {:r-mult {:type :pos-y :min 0.0 :max 1.0} :g-mult 1.0 :b-mult 1.0}}]}
-                  half-a-beat-in))))))
+      (is (= 1
+             (contexts-built #(points/run-chain frame three-modulated-params (into {} half-a-beat-in))))))
     (testing "a chain whose parameters are all static builds none, also through resolve-params-global (blackout)"
-      (is (= {:make-context 0 :make-base-context 0}
+      (is (= 0
              (contexts-built
-              #(effects/apply-effect-chain
+              #(points/run-chain
                 frame
                 {:effects [{:id :hue :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}
                            {:id :off :effect-id :blackout :enabled? true :params {:enabled false}}]}
@@ -473,17 +472,44 @@
 (defn- each-param-its-own-context
   [frame chain timing-ctx]
   (reduce (fn [frame {:keys [effect-id params]}]
-            (into [] ((:apply-transducer (effects/get-effect effect-id))
-                      (:time-ms timing-ctx) (:bpm timing-ctx)
-                      (effects/merge-with-defaults effect-id params)
-                      {:point-count (count frame) :timing-ctx timing-ctx})
-                  frame))
+            (points/run-effect effect-id params frame timing-ctx))
           frame
           (:effects chain)))
 
+(deftest mod-context-is-built-once-per-timing-context-test
+  (let [frame (make-test-frame [-0.5 0.0 0.5])
+        timing-ctx (into {} half-a-beat-in)
+        later (assoc timing-ctx :accumulated-beats 0.75 :effective-beats 0.75)
+        items (fn [ctx] (mapv (fn [_] (points/run-chain frame three-modulated-params ctx)) (range 3)))]
+    (testing "three items' chains at one timing context share its one context"
+      (is (= 1 (contexts-built #(items timing-ctx)))))
+    (testing "what they draw is what a context per parameter draws"
+      (is (= (repeat 3 (each-param-its-own-context frame three-modulated-params timing-ctx)) (items timing-ctx))))
+    (testing "a changed timing context, though equal, gets a context of its own, never the last one"
+      (is (= 1 (contexts-built #(items (into {} timing-ctx))))))
+    (testing "a later timing context reads its own time"
+      (let [expected (repeat 3 (each-param-its-own-context frame three-modulated-params later))
+            drawn (atom nil)]
+        (is (= 1 (contexts-built #(reset! drawn (items later)))))
+        (is (= expected @drawn)))
+      (is (not= (items timing-ctx) (items later))))))
+
+(deftest a-spreading-wave-shares-the-timing-contexts-one-context-test
+  (let [spread {:effects [{:id :hue :effect-id :hue-shift :enabled? true
+                           :params {:degrees (assoc (sine 0.0 180.0 2.0) :spread 0.5)}}]}
+        timing-ctx (into {} half-a-beat-in)
+        items (fn [frame ctx] (mapv (fn [_] (points/run-chain frame spread ctx)) (range 3)))
+        three (make-test-frame [-0.5 0.0 0.5])
+        two (make-test-frame [-0.5 0.5])]
+    (testing "three items' spread chains at one timing context share its one context"
+      (is (= 1 (contexts-built #(items three timing-ctx)))))
+    (testing "so do frames of other point counts"
+      (let [ctx (into {} timing-ctx)]
+        (is (= 1 (contexts-built #(do (items three ctx) (items two ctx) (items three ctx)))))))))
+
 (deftest chain-takes-a-timing-context-test
   (let [frame [[-0.5 0.0 1.0 0.2 0.0] [0.0 0.0 0.0 1.0 0.3] [0.5 0.0 0.4 0.1 0.9]]
-        at (fn [timing-ctx] (effects/apply-effect-chain frame three-modulated-params timing-ctx))]
+        at (fn [timing-ctx] (points/run-chain frame three-modulated-params timing-ctx))]
     (testing "the chain's one context gives the frame a context per parameter gives"
       (is (= (each-param-its-own-context frame three-modulated-params half-a-beat-in)
              (at half-a-beat-in)))
@@ -493,12 +519,12 @@
       (let [fade {:effects [{:id :fade :effect-id :trace-fade :enabled? true
                              :params {:period 1.0 :tail-length 0.5}}]}]
         (is (= (each-param-its-own-context frame fade half-a-beat-in)
-               (effects/apply-effect-chain frame fade half-a-beat-in)))))
+               (points/run-chain frame fade half-a-beat-in)))))
     (testing "without a timing context, a static chain still applies"
       (let [shift {:effects [{:id :hue :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}]}]
         (is (= (each-param-its-own-context frame shift nil)
-               (effects/apply-effect-chain frame shift)))
-        (is (not= frame (effects/apply-effect-chain frame shift)))))))
+               (points/run-chain frame shift)))
+        (is (not= frame (points/run-chain frame shift)))))))
 
 (deftest resolve-effect-params-keyframes-then-params-test
   (let [scale {:effect-id :scale :enabled? true
@@ -550,7 +576,7 @@
 
 (defn- scaled-x
   [x-scale & {:keys [keyframes]}]
-  (ffirst (effects/apply-effect-chain [[0.1 0.0 1.0 1.0 1.0]]
+  (ffirst (points/run-chain [[0.1 0.0 1.0 1.0 1.0]]
                                       {:effects [(cond-> {:id :s :effect-id :scale :enabled? true
                                                           :params {:x-scale x-scale :y-scale 1.0}}
                                                    keyframes (assoc :keyframe-modulator keyframes))]}
@@ -565,10 +591,8 @@
     (is (close-to? -0.5 (scaled-x (cc-7 0.0 -10.0)))))
   (testing "inside the range, as it is"
     (is (close-to? 0.3 (scaled-x (cc-7 0.0 3.0)))))
-  (testing "per point, compiled and interpreted: pos-x from 0 to 10 is 5.5 at x 0.1, so 5"
-    (is (close-to? 0.5 (scaled-x {:type :pos-x :min 0.0 :max 10.0})))
-    (with-redefs [mod/compile-per-point-modulator (constantly nil)]
-      (is (close-to? 0.5 (scaled-x {:type :pos-x :min 0.0 :max 10.0})))))
+  (testing "per point: pos-x from 0 to 10 is 5.5 at x 0.1, so 5"
+    (is (close-to? 0.5 (scaled-x {:type :pos-x :min 0.0 :max 10.0}))))
   (testing "a switched-off modulator holding 8: 5"
     (is (close-to? 0.5 (scaled-x {:type :sine :active? false :min 0.0 :max 10.0 :value 8.0}))))
   (testing "a keyframe animation's 8, by time and per point: 5"
@@ -602,7 +626,7 @@
   (let [frame (mapv (fn [i] [(- (* i 0.2) 0.9) 0.0 1.0 1.0 1.0]) (range 10))]
     (output-errors/clear!)
     (vec (for [ms times]
-           (effects/apply-effect-chain frame
+           (points/run-chain frame
                                        {:effects [(cond-> {:id :tf :effect-id :trace-fade :enabled? true :params params}
                                                     keyframes (assoc :keyframe-modulator {:enabled? true :driver :point-index
                                                                                           :keyframes keyframes}))]}
@@ -664,7 +688,7 @@
         (doseq [driver [:point-index :time]
                 keyframes [[(kf 0.0 {}) (kf "1" {})] 5]]
           (output-errors/clear!)
-          (let [out (effects/apply-effect-chain frame
+          (let [out (points/run-chain frame
                                                 {:effects [{:id :tf :effect-id :trace-fade :enabled? true :params d-trace-params
                                                             :keyframe-modulator {:enabled? true :driver driver :keyframes keyframes}}
                                                            half]}
@@ -680,8 +704,8 @@
     (is (= :zone (:category reroute)))
     (is (= #{:global} (:scope reroute)) "offered on the effects grid only")
     (is (effects/zone-stage-effect? reroute))
-    (is (= frame (into [] ((:apply-transducer reroute) 0.0 120.0 {} {:point-count 2}) frame))
-        "as a point effect it is identity: nothing reads it there")
+    (is (let [f (frame/from-vectors frame)] (identical? f (effects/apply-effect-chain f {:effects [{:effect-id :reroute :params {}}]})))
+        "as a point effect it does nothing: nothing reads it there")
     (is (= reroute/parameters (:parameters reroute)))
     (is (= zone-remap/run-reroute (:run-zones reroute)) "the stage runs it")
     (is (= {:renderer :reroute} (:ui-hints reroute)))
@@ -699,31 +723,17 @@
     (is (not-any? :reach (remove effects/zone-stage-effect? (effects/list-effects))) "a point effect sends none anywhere")))
 
 (deftest at-reads-every-resolver-as-it-gives-test
-  (let [pt [0.25 -0.5 1.0 1.0 1.0]
-        ctx {:point-count 10}
-        resolvers {:number (effects/make-param-resolver :a {:a 3} 0 120 ctx)
-                   :global (effects/make-param-resolver :a {:a {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}} 0 120
+  (let [ctx {:point-count 10}
+        resolvers {:number (effects/make-param-resolver :a {:a 3} ctx)
+                   :global (effects/make-param-resolver :a {:a {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}}
                                                         {:timing-ctx {:input-values {[:midi 0 1] 0.5}}})
-                   :compiled (effects/make-param-resolver :a {:a (mod/bounded {:type :pos-x :min 0.0 :max 4.0} 0.0 3.0)} 0 120 ctx)
+                   :compiled (effects/make-param-resolver :a {:a (mod/bounded {:type :pos-x :min 0.0 :max 4.0} 0.0 3.0)} ctx)
                    :keyword (fn [_ _ _] 7)
-                   :wrapped (let [r (effects/make-param-resolver :a {:a 2.5} 0 120 ctx)] (fn [x y idx] (double (r x y idx))))}]
+                   :wrapped (let [r (effects/make-param-resolver :a {:a 2.5} ctx)] (fn [x y idx] (double (r x y idx))))}]
     (doseq [[k r] resolvers
             idx [0 9 1000]]
       (testing k
-        (is (= (double (r 0.25 -0.5 idx)) (effects/at r pt idx)))
-        (is (= (double (r 0.25 -0.5 idx)) (effects/at r 0.25 -0.5 idx)))))
-    (testing "a number's resolver doesn't read the point"
-      (is (== 3.0 (effects/at (:number resolvers) [:x nil 1.0 1.0 1.0] 0))))))
-
-(deftest map-points-counts-as-map-indexed-test
-  (let [frame (vec (for [i (range 300)] [(double i) 0.0 1.0 1.0 1.0]))
-        hinted (effects/map-points (fn [^long idx pt] (assoc pt 1 (double idx))))
-        boxed (effects/map-points (fn [idx pt] (assoc pt 1 (double idx))))
-        expected (into [] (map-indexed (fn [idx pt] (assoc pt 1 (double idx)))) frame)]
-    (is (= expected (into [] hinted frame)))
-    (is (= expected (into [] hinted frame)) "each use counts from 0")
-    (is (= expected (into [] boxed frame)))
-    (is (= (take 3 expected) (into [] (comp hinted (take 3)) frame)))))
+        (is (= (double (r 0.25 -0.5 idx)) (effects/at r 0.25 -0.5 idx)))))))
 
 (deftest defaults-are-cached-when-an-effect-registers-test
   (let [scale (effects/get-effect :scale)]
@@ -746,9 +756,11 @@
         registered (effects/get-effect id)]
     (with-redefs [effects/get-effect (fn [effect-id]
                                        (if (= effect-id id)
-                                         (assoc registered :apply-transducer (fn [_ _ params _] (reset! got params) (map identity)))
+                                         (-> registered
+                                             (dissoc :point-kernel)
+                                             (assoc :frame-op (fn [params _] (reset! got params) nil)))
                                          (get @effects/!effect-registry effect-id)))]
-      (effects/make-effect-transducer instance {:point-count 1 :timing-ctx timing-ctx}))
+      (effects/make-effect-stage instance {:point-count 1 :timing-ctx timing-ctx}))
     @got))
 
 (def ^:private e1 #uuid "00000000-0000-4000-8000-0000000b00e1")
@@ -788,8 +800,8 @@
                                   clip-ctx))]
       (is (= 48 kpps) "1 + 0.47 × 99 = 47.53, rounded")
       (is (instance? Long kpps)))
-    (is (false? (:uniform? (params-got (scale-fx {:x-scale 1.0 :uniform? false} (envelope :uniform? 1.0)) clip-ctx)))
-        "a flag has no number spec: unchanged")
+    (is (true? (:uniform? (params-got (scale-fx {:x-scale 1.0 :uniform? false} (envelope :uniform? 1.0)) clip-ctx)))
+        "a boolean flag is automatable as a stepped lane")
     (is (close? 180.0 (:hue (params-got {:id e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}
                                         {:effective-beats 2.0 :time-ms 1000.0 :bpm 120.0 :param-automation {e7 {:hue 0.5}}})))
         "a track effect's curve")
@@ -857,9 +869,110 @@
     (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7))
                                           (assoc clip-ctx :automation-touch {e7 #{:x-scale}})))))))
 
+(defn- setups-built
+  [f]
+  (let [calls (atom 0)
+        merge-with-defaults effects/merge-with-defaults]
+    (with-redefs [effects/merge-with-defaults (fn [id ps] (swap! calls inc) (merge-with-defaults id ps))]
+      (f))
+    @calls))
+
+(defn- x-of [frame] (mapv #(% t/X) frame))
+
+(deftest instance-setup-cache-misses-on-edit-test
+  (let [frame (make-test-frame [-0.5 0.0 0.5])
+        fx {:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 0.5}}
+        play (fn [fx] (points/run-chain frame {:effects [fx]} (into {} half-a-beat-in)))]
+    (testing "the same instance, tick after tick: set up once"
+      (is (= 1 (setups-built #(dotimes [_ 5] (play fx)))))
+      (is (= [-0.25 0.0 0.25] (x-of (play fx)))))
+    (testing "an edited instance misses, and plays its edit"
+      (let [edited (assoc-in fx [:params :x-scale] 2.0)]
+        (is (= 1 (setups-built #(dotimes [_ 5] (play edited)))))
+        (is (= [-1.0 0.0 1.0] (x-of (play edited))))))
+    (testing "an equal instance that isn't the same one misses too"
+      (is (= 1 (setups-built #(play (into {} fx))))))
+    (testing "an effect registered again misses, and plays its new defaults"
+      (let [scale (effects/get-effect :scale)
+            defaulted {:id (random-uuid) :effect-id :scale :enabled? true :params {}}]
+        (try
+          (play defaulted)
+          (effects/register-effect! (assoc-in scale [:parameters 0 :default] 0.5))
+          (is (= 1 (setups-built #(play defaulted))))
+          (is (= [-0.25 0.0 0.25] (x-of (play defaulted))))
+          (finally
+            (effects/register-effect! scale)))))
+    (testing "time keyframes are set up again each tick, at the tick's time"
+      (let [keyed (merge fx (time-keyframes :x-scale 2.0))]
+        (is (= 3 (setups-built #(dotimes [_ 3] (play keyed)))))
+        (is (= [-1.0 0.0 1.0] (x-of (play keyed))))))
+    (testing "an instance made each tick is set up each time, and never remembered"
+      (let [fresh (effects/made-each-tick fx)
+            ^java.util.Map setups @#'effects/setups]
+        (.clear setups)
+        (is (= 3 (setups-built #(dotimes [_ 3] (play fresh)))))
+        (is (zero? (.size setups)))
+        (is (= [-0.25 0.0 0.25] (x-of (play fresh))))))
+    (testing "spatial keyframes are set up once"
+      (let [spatial (merge fx (assoc-in (time-keyframes :x-scale 2.0) [:keyframe-modulator :driver] :pos-x))]
+        (is (= 1 (setups-built #(dotimes [_ 3] (play spatial)))))))))
+
+(deftest cached-setup-reports-a-nan-every-tick-test
+  (output-errors/clear!)
+  (try
+    (log-test/with-log
+      (let [fx {:id :nan-tick :effect-id :intensity :enabled? true :params {:amount ##NaN}}
+            play #(points/run-chain [[0.0 0.0 1.0 1.0 1.0]] {:effects [fx]})]
+        (is (= 1 (setups-built #(dotimes [_ 4] (play)))))
+        (is (= 4 (get-in (output-errors/snapshot) [[:effect-params :nan-tick] :count]))
+            "each tick it plays counts again, from the cached answer")
+        (output-errors/clear!)
+        (play)
+        (is (= #{[:effect-params :nan-tick]} (set (keys (output-errors/snapshot))))
+            "cleared, the next tick reports it again")))
+    (finally (output-errors/clear!))))
+
+(deftest automation-bypasses-the-setup-cache-test
+  (let [frame (make-test-frame [-0.5 0.0 0.5])
+        fx (scale-fx {:x-scale 1.0} {:automation {:x-scale [[0.0 0.55] [4.0 0.6]]}})
+        at-beat (fn [beat] (assoc clip-ctx :clip-own-beats beat))
+        play (fn [fx ctx] (points/run-chain frame {:effects [fx]} ctx))]
+    (testing "an envelope in a clip: set up each tick, at the clip's beat"
+      (is (= 3 (setups-built #(doseq [beat [0.0 2.0 4.0]] (play fx (at-beat beat))))))
+      (is (close? -0.25 (first (x-of (play fx (at-beat 0.0))))) "0.55 of -5..5: a scale of 0.5")
+      (is (close? -0.5 (first (x-of (play fx (at-beat 4.0))))) "0.6: a scale of 1"))
+    (testing "the same instance outside a clip plays its own params, cached"
+      (is (= 1 (setups-built #(dotimes [_ 3] (play fx (dissoc clip-ctx :clip-own-beats)))))))
+    (testing "a track's curve: set up each tick, at the curve's value"
+      (let [track (fn [v] (assoc clip-ctx :param-automation {e7 {:x-scale v}}))
+            tracked {:id e7 :effect-id :scale :enabled? true :params {:x-scale 1.0}}
+            cached (play tracked clip-ctx)]
+        (is (= 2 (setups-built #(doseq [v [0.5 0.6]] (play tracked (track v))))))
+        (is (not= (play tracked (track 0.5)) (play tracked (track 0.6))))
+        (is (= cached (play tracked clip-ctx)) "and without it, its own params again")))))
+
+(deftest every-effect-declares-whether-it-reads-time-test
+  (let [built-in (remove #(str/starts-with? (name (:id %)) "test-") (effects/list-effects))]
+    (is (seq built-in))
+    (doseq [effect-def built-in]
+      (is (boolean? (:reads-time? effect-def)) (str (:id effect-def) " declares :reads-time?")))
+    (is (= #{:trace-fade} (into #{} (comp (filter effects/reads-time?) (map :id)) built-in))
+        "trace fade reads the frame's time itself; the others only through their parameters"))
+  (testing "an effect without the key counts as reading time"
+    (is (true? (effects/reads-time? {:id :acme/mask})))
+    (is (false? (effects/reads-time? {:id :acme/mask :reads-time? false})))))
+
 (deftest constant-zero-resolvers-test
-  (let [r #(effects/make-param-resolver :a {:a %} 0.0 120.0 {:point-count 4})]
+  (let [r #(effects/make-param-resolver :a {:a %} {:point-count 4})]
     (is (every? effects/constant-zero? (map r [0 0.0 -0.0])) "a static 0")
     (is (effects/constant-zero? (r {:type :sine :min 0.0 :max 0.0 :period 1.0})) "a global modulator at 0")
     (is (not-any? effects/constant-zero? (map r [0.5 -1 ##NaN {:type :pos-x :min 0.0 :max 1.0}]))
         "a number that isn't 0, and a per-point modulator")))
+
+(deftest modulation-alone-runs-and-handles-bad-base-test
+  (let [fx (scale-fx {:x-scale 1.0} {:modulation {:x-scale [[0.0 1.0]]}})
+        bad-fx (scale-fx {:x-scale ##NaN} {:modulation {:x-scale [[0.0 1.0]]}})]
+    (is (close? 5.0 (:x-scale (params-got fx clip-ctx)))
+        "modulation alone applies without :automation")
+    (is (Double/isNaN (double (:x-scale (params-got bad-fx clip-ctx))))
+        "non-finite base is skipped without crashing")))

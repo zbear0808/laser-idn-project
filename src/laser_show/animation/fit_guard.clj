@@ -5,7 +5,9 @@
    A frame of N points at scan rate r draws r/N times a second; smooth
    averages the record for the laser's card and LOW flag."
   (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.frame :as frame])
+  (:import [java.util Arrays]
+           [laser_show.animation.frame Frame]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -57,7 +59,15 @@
   (max (long budget)
        (long (Math/ceil (- (* (double (:point-floor settings)) (double n)) 1e-9)))))
 
-(defn- lit? [p] (not (t/blanked? p)))
+(defn- lit-at? [frame ^long i] (not (frame/blanked-at? frame i)))
+
+(defn- any-lit? [frame]
+  (let [n (frame/n frame)]
+    (loop [i 0]
+      (cond
+        (== i n) false
+        (lit-at? frame i) true
+        :else (recur (inc i))))))
 
 (def ^:const same-place
   "How near two points' x and y are, each, to count as one place: a dwell."
@@ -67,46 +77,36 @@
   "A turn whose cosine is under this (sharper than 45°) is a corner."
   0.7071)
 
-(defn- same-place? [p q]
-  (and (< (Math/abs (- (double (nth p 0)) (double (nth q 0)))) same-place)
-       (< (Math/abs (- (double (nth p 1)) (double (nth q 1)))) same-place)))
+(defn- same-place? [frame ^long i ^long j]
+  (and (< (Math/abs (- (frame/x frame i) (frame/x frame j))) same-place)
+       (< (Math/abs (- (frame/y frame i) (frame/y frame j))) same-place)))
 
-(defn- corner? [prev p next]
-  (let [ax (- (double (nth p 0)) (double (nth prev 0)))
-        ay (- (double (nth p 1)) (double (nth prev 1)))
-        bx (- (double (nth next 0)) (double (nth p 0)))
-        by (- (double (nth next 1)) (double (nth p 1)))]
+(defn- corner? [frame ^long h ^long i ^long j]
+  (let [ax (- (frame/x frame i) (frame/x frame h))
+        ay (- (frame/y frame i) (frame/y frame h))
+        bx (- (frame/x frame j) (frame/x frame i))
+        by (- (frame/y frame j) (frame/y frame i))]
     (< (+ (* ax bx) (* ay by))
        (* corner-cos (Math/sqrt (+ (* ax ax) (* ay ay))) (Math/sqrt (+ (* bx bx) (* by by)))))))
 
 (defn- scan
   [frame]
-  (let [n (count frame)
+  (let [n (frame/n frame)
         lit (boolean-array n)
         kept (boolean-array n)
         last-i (dec n)]
-    (when (pos? n)
-      (let [it (.iterator ^java.util.List frame)
-            first-p (.next it)]
-        (loop [i 0
-               prev nil
-               p first-p
-               prev-lit? false
-               p-lit? (lit? first-p)]
-          (let [next (when (< i last-i) (.next it))
-                next-lit? (boolean (and (< i last-i) (lit? next)))]
-            (aset lit i (boolean p-lit?))
-            (aset kept i (boolean
-                          (or (not p-lit?)
-                              (zero? i)
-                              (= i last-i)
-                              (not prev-lit?)
-                              (not next-lit?)
-                              (same-place? p prev)
-                              (same-place? p next)
-                              (corner? prev p next))))
-            (when (< i last-i)
-              (recur (inc i) p next p-lit? next-lit?))))))
+    (dotimes [i n]
+      (when (lit-at? frame i) (aset lit i true)))
+    (dotimes [i n]
+      (aset kept i (boolean
+                    (or (not (aget lit i))
+                        (zero? i)
+                        (== i last-i)
+                        (not (aget lit (dec i)))
+                        (not (aget lit (inc i)))
+                        (same-place? frame i (dec i))
+                        (same-place? frame i (inc i))
+                        (corner? frame (dec i) i (inc i))))))
     [lit kept]))
 
 (defn keep-mask
@@ -114,7 +114,7 @@
    run's ends, dwell points (a neighbour's x and y to 1e-6) and corners that
    turn by more than 45°."
   ^booleans [frame]
-  (second (scan (vec frame))))
+  (second (scan frame)))
 
 (defn- removable-runs
   [^booleans lit ^booleans kept]
@@ -146,21 +146,17 @@
                          (sort-by (fn [i] [(- (long (rems i))) i]) (range (count counts)))))]
     (into [] (map-indexed (fn [i b] (if (extra i) (inc (long b)) b))) base)))
 
-(defn- thin-with
-  [frame k]
-  (let [frame (vec frame)
-        n (count frame)
-        [lit kept] (scan frame)
+(defn- gone-points
+  [frame ^long n k]
+  (let [[lit kept] (scan frame)
         [^ints idx ^ints ends] (removable-runs lit kept)
         runs (alength ends)
         total (if (pos? runs) (long (aget ends (dec runs))) 0)
         k (min (long k) total)]
-    (if (<= k 0)
-      frame
+    (when (pos? k)
       (let [gone (boolean-array n)
             qs (shares k (mapv (fn [r] (let [r (long r)] (- (aget ends r) (if (zero? r) 0 (long (aget ends (dec r)))))))
-                               (range runs)))
-            it (.iterator ^java.util.List frame)]
+                               (range runs)))]
         (loop [r 0 start 0]
           (when (< r runs)
             (let [end (long (aget ends r))
@@ -170,28 +166,47 @@
                 (when (> (quot (* (inc j) q) c) (quot (* j q) c))
                   (aset gone (aget idx (+ start j)) true)))
               (recur (inc r) end))))
-        (loop [i 0 out (transient [])]
+        [gone k]))))
+
+(defn- thin-packed
+  [^Frame frame k]
+  (let [n (.-n frame)]
+    (if-let [[^booleans gone k] (gone-points frame n k)]
+      (let [out (frame/builder (- n (long k)))]
+        (loop [i 0 start 0]
           (if (< i n)
-            (let [p (.next it)]
-              (recur (inc i) (if (aget gone i) out (conj! out p))))
-            (persistent! out)))))))
+            (if (aget gone i)
+              (do (.addPoints out frame start i)
+                  (recur (inc i) (inc i)))
+              (recur (inc i) start))
+            (.addPoints out frame start n)))
+        (.build out))
+      frame)))
 
 (defn thin
-  "frame with up to k of the points keep-mask doesn't keep taken out, spread
-   evenly along each lit run in proportion to its removable points: always a
-   subsequence of frame."
+  "frame, a Frame or [], with up to k of the points keep-mask doesn't keep
+   taken out, spread evenly along each lit run in proportion to its
+   removable points: always a subsequence of frame."
   [frame k]
-  (thin-with frame k))
+  (if (frame/any-points? frame)
+    (thin-packed frame k)
+    frame))
+
+(defn- dim-packed
+  [^Frame frame ^double f]
+  (let [n (.-n frame)
+        a (Arrays/copyOf ^doubles (.-a frame) (int (* 5 n)))]
+    (frame/do-points [_ at 0 n]
+      (aset a (+ at 2) (* f (aget a (+ at 2))))
+      (aset a (+ at 3) (* f (aget a (+ at 3))))
+      (aset a (+ at 4) (* f (aget a (+ at 4)))))
+    (frame/of-doubles a n)))
 
 (defn- dim
   [frame factor]
-  (let [f (double factor)]
-    (mapv (fn [p]
-            (let [r (* f (double (nth p 2))) g (* f (double (nth p 3))) b (* f (double (nth p 4)))]
-              (if (== 5 (count p))
-                [(nth p 0) (nth p 1) r g b]
-                (assoc p 2 r 3 g 4 b))))
-          frame)))
+  (if (frame/any-points? frame)
+    (dim-packed frame (double factor))
+    frame))
 
 (defn guard
   "{:frame :fit} of frame at scan-rate (pts/s): thinned to the budget (:reduce-points?), dimmed
@@ -200,7 +215,7 @@
   [frame scan-rate settings]
   (let [{:keys [min-fps reduce-points? dim? dim-floor]} settings
         r (double scan-rate)
-        n (count frame)
+        n (frame/n frame)
         b (budget r min-fps)
         fps (fn [^long k] (when (pos? k) (/ r k)))
         record (fn [points dim-pct]
@@ -208,7 +223,7 @@
                   :est-fps (fps n) :guard-fps (fps points)
                   :reduced-pct (if (pos? n) (* 100.0 (/ (- n (long points)) (double n))) 0.0)
                   :dim-pct dim-pct})
-        dark? (not-any? lit? frame)]
+        dark? (not (any-lit? frame))]
     (cond
       dark? {:frame frame :fit (assoc (record n 0.0) :dark? true)}
       (<= n b) {:frame frame :fit (record n 0.0)}
@@ -217,7 +232,7 @@
                       (let [k (- n (long (target-points n b settings)))]
                         (if (pos? k) (thin frame k) frame))
                       frame)
-            points (count thinned)
+            points (frame/n thinned)
             guard-fps (/ r points)
             factor (when (and dim? (< guard-fps (double min-fps)))
                      (max (double dim-floor) (/ guard-fps (double min-fps))))]

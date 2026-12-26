@@ -7,6 +7,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
+            [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
@@ -18,6 +19,7 @@
            [java.util.concurrent.locks ReentrantLock]))
 
 (set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def ^:const VERSION 1)
 (def ^:const HEADER_BYTES 24)
@@ -48,7 +50,7 @@
 
 (def ^:private reply-magic (vec (.getBytes "LSPR" "US-ASCII")))
 
-(def ^:private sent-kept 64)
+(def ^:private ^:const sent-kept 64)
 
 (def ^:private reply-join-ms 100)
 
@@ -143,13 +145,14 @@
 
 (defn- reply-loop
   [^DatagramSocket socket ^InetAddress address reply]
-  (let [data (byte-array REPLY_BYTES)
-        packet (DatagramPacket. data REPLY_BYTES)
+  (let [room (inc REPLY_BYTES)
+        data (byte-array room)
+        packet (DatagramPacket. data room)
         warned? (volatile! false)]
     (loop []
       (when-not (.isClosed socket)
         (try
-          (.setLength packet REPLY_BYTES)
+          (.setLength packet room)
           (.receive socket packet)
           (when (= address (.getAddress packet))
             (when-let [r (read-reply data (.getLength packet))]
@@ -210,9 +213,7 @@
     0))
 
 (defn- record-sent! [session frame-no n]
-  (swap! (:sent session) (fn [sent]
-                           (let [sent (conj sent [frame-no n])]
-                             (if (> (count sent) sent-kept) (subvec sent 1) sent)))))
+  (swap! (:sent session) #(u/last-n (conj % [frame-no n]) sent-kept)))
 
 (defn- send-frame!
   [session frame ctx]

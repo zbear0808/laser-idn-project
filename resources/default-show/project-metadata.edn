@@ -15,84 +15,41 @@
   :cue {:trigger-mode :default},
   :default-target nil,
   :vibes
-  {:order [:vibe-1 :vibe-2 :vibe-3],
-   :next-id 4,
+  {:order [:vibe-1 :vibe-2 :vibe-3 :vibe-4],
+   :next-id 5,
    :library
    {:vibe-1
-    {:color "#4A90D9",
-     :hit
-     {:cells
-      [[:cue #uuid "63756500-0000-0000-0000-000000000001"]
-       [:cue #uuid "63756500-0000-0000-0000-0000000003e9"]
-       [:cue #uuid "63756500-0000-0000-0000-0000000007d1"]
-       [:cue #uuid "63756500-0000-0000-0000-000000000bb9"]],
-      :select :shuffle,
-      :mode :decay,
-      :beats 1.0},
+    {:group :blank,
+     :color "#4A90D9",
+     :hit {:select :shuffle, :mode :decay, :beats 1.0},
+     :allow-audience? false,
+     :name "Blank",
+     :id :vibe-1,
+     :accent {:select :shuffle, :mode :decay, :beats 2.0}},
+    :vibe-2
+    {:group :shapes,
+     :color "#9B59B6",
+     :hit {:select :shuffle, :mode :decay, :beats 1.0},
      :allow-audience? false,
      :name "Shapes",
-     :flash
-     {:cue [:cue #uuid "63756500-0000-0000-0000-000000001388"],
-      :fx [],
-      :solo? true},
-     :id :vibe-1,
-     :bed nil,
-     :fx [],
-     :accent
-     {:cells [[:cue #uuid "63756500-0000-0000-0000-000000001389"]],
-      :select :shuffle,
-      :mode :decay,
-      :beats 2.0}},
-    :vibe-2
-    {:color "#9B59B6",
-     :hit
-     {:cells
-      [[:cue #uuid "63756500-0000-0000-0000-000000000003"]
-       [:cue #uuid "63756500-0000-0000-0000-0000000003eb"]
-       [:cue #uuid "63756500-0000-0000-0000-0000000007d3"]
-       [:cue #uuid "63756500-0000-0000-0000-000000001b5b"]],
-      :select :shuffle,
-      :mode :decay,
-      :beats 1.0},
-     :allow-audience? false,
-     :name "Lines",
-     :flash
-     {:cue [:cue #uuid "63756500-0000-0000-0000-000000001773"],
-      :fx [],
-      :solo? true},
      :id :vibe-2,
-     :bed nil,
-     :fx [],
-     :accent
-     {:cells [[:cue #uuid "63756500-0000-0000-0000-000000000fa3"]],
-      :select :shuffle,
-      :mode :decay,
-      :beats 2.0}},
+     :accent {:select :shuffle, :mode :decay, :beats 2.0}},
     :vibe-3
-    {:color "#E67E22",
-     :hit
-     {:cells
-      [[:cue #uuid "63756500-0000-0000-0000-000000000002"]
-       [:cue #uuid "63756500-0000-0000-0000-0000000003ea"]
-       [:cue #uuid "63756500-0000-0000-0000-0000000007d2"]
-       [:cue #uuid "63756500-0000-0000-0000-000000000bba"]],
-      :select :shuffle,
-      :mode :decay,
-      :beats 1.0},
+    {:group :rings,
+     :color "#E67E22",
+     :hit {:select :shuffle, :mode :decay, :beats 1.0},
      :allow-audience? false,
      :name "Rings",
-     :flash
-     {:cue [:cue #uuid "63756500-0000-0000-0000-000000001b5a"],
-      :fx [],
-      :solo? true},
      :id :vibe-3,
-     :bed nil,
-     :fx [],
-     :accent
-     {:cells [[:cue #uuid "63756500-0000-0000-0000-000000001772"]],
-      :select :shuffle,
-      :mode :decay,
-      :beats 2.0}}},
+     :accent {:select :shuffle, :mode :decay, :beats 2.0}},
+    :vibe-4
+    {:group :lines,
+     :color "#1ABC9C",
+     :hit {:select :shuffle, :mode :decay, :beats 1.0},
+     :allow-audience? false,
+     :name "Lines",
+     :id :vibe-4,
+     :accent {:select :shuffle, :mode :decay, :beats 2.0}}},
    :settings
    {:quick-tap-ms 150,
     :lock-hold-ms 600,
@@ -102,6 +59,7 @@
  :timing {:bpm 120.0},
  :grid
  {:column-targets {},
+  :one-at-a-time #{},
   :cues
   {[7 1] #uuid "63756500-0000-0000-0000-000000001b59",
    [4 3] #uuid "63756500-0000-0000-0000-000000000fa3",

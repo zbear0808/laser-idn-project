@@ -7,6 +7,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.points :as points]
@@ -35,9 +36,10 @@
   {:decimate "thins lit runs to a budget, never a blanked point (fit-guard/keep-mask)"})
 
 (def ^:private adds-lit-points
-  {:lens "adds points along long lit lines while it bends them (warp/subdivide)"
-   :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide)"
-   :grid-warp "adds points along long lit lines while it bends them (warp/subdivide)"})
+  {:lens "adds points along long lit lines while it bends them (warp/subdivide-moving)"
+   :scanner-geometry "adds points along long lit lines while it bends them (warp/subdivide-moving)"
+   :grid-warp "adds points along long lit lines while it bends them (warp/subdivide-moving)"
+   :warp "adds points along long lit lines while it bends them (warp/subdivide-moving)"})
 
 (def ^:private may-draw-nothing
   {:text "blank text, or a banner between passes"})
@@ -85,7 +87,7 @@
     :text (if max-length (random-text rng) default)
     :float (in-range rng min max)
     :int (+ (long min) (.nextInt rng (inc (- (long max) (long min)))))
-    (:bool :boolean) (.nextBoolean rng)
+    :boolean (.nextBoolean rng)
     :choice (one-of rng choices)
     :curve-points (curve-points rng)
     :number-list (vec (repeatedly (.nextInt rng 5) #(in-range rng -10.0 10.0)))
@@ -93,7 +95,7 @@
     default))
 
 (def ^:private generated-types
-  #{:float :int :bool :boolean :choice :curve-points :number-list :mesh})
+  #{:float :int :boolean :choice :curve-points :number-list :mesh})
 
 (defn- random-params [rng defs]
   (into {} (map (juxt :key #(param-value rng %))) defs))
@@ -136,7 +138,7 @@
   (let [xy #(case (.nextInt rng 10) 0 -1.0 1 1.0 (uniform rng -1.0 1.0))
         c #(case (.nextInt rng 6) 0 0.0 1 1.0 (uniform rng 0.0 1.0))]
     (if (zero? (.nextInt rng 3))
-      (t/blanked-point (xy) (xy))
+      [(xy) (xy) 0.0 0.0 0.0]
       [(xy) (xy) (c) (c) (c)])))
 
 (defn- random-frame [^SplittableRandom rng]
@@ -249,7 +251,7 @@
 (defn- chain-problem [{:keys [chain frame ctx]}]
   (output-errors/clear!)
   (try
-    (let [out (effects/apply-effect-chain frame {:effects chain} ctx)
+    (let [out (points/run-chain frame {:effects chain} ctx)
           p (frame-problem frame out (if (some (comp (merge point-count-exemptions adds-lit-points cuts-lit-lines) :effect-id) chain) :thinned-chain :kept))]
       (cond
         (output-errors/failing?) {:problem (str "an effect failed: " (pr-str (output-errors/snapshot)))}
@@ -259,9 +261,11 @@
 
 (defn- preset-problem [{:keys [preset-id params time-ms]}]
   (try
-    (let [frame (presets/generate-frame-with-params preset-id params {:time-ms time-ms :effective-beats (/ time-ms 500.0)})
+    (let [drawn (presets/generate-frame-with-params preset-id params {:time-ms time-ms :effective-beats (/ time-ms 500.0)})
+          frame (frame/->vectors drawn)
           black? (every? #(zero? (double (get params % 1.0))) [:red :green :blue])]
       (when-let [p (cond
+                     (not (or (frame/frame? drawn) (= [] drawn))) (str "drew " (pr-str (type drawn)) ", not a Frame")
                      (and (empty? frame) (not (may-draw-nothing preset-id))) "drew no points"
                      :else (or (points-problem frame)
                                (when (and black? (not-every? t/blanked? frame)) "drawn black, lit a point")))]
@@ -282,7 +286,7 @@
           v (mod/evaluate-modulator config (mod/make-context ctx))
           [lo hi] (value-range (merge (into {} (map (juxt :key :default)) (reg/get-params (:type config))) config))
           compiled (when (and point-count (pos? (long point-count)))
-                     (mod/compile-per-point-modulator config point-count (mod/make-base-context ctx)))
+                     (mod/compile-per-point-modulator config point-count (mod/make-context ctx)))
           cv (when compiled (compiled (double x) (double y) (long point-index)))]
       (when-let [p (cond
                      (not (finite? v)) (str "gave " v)
@@ -300,17 +304,13 @@
     (let [read (volatile! [])
           param-resolver effects/make-param-resolver
           resolve-global effects/resolve-params-global
-          global (fn [raw time-ms bpm c] (let [r (resolve-global raw time-ms bpm c)] (vswap! read into r) r))]
+          global (fn [raw c] (let [r (resolve-global raw c)] (vswap! read into r) r))]
       (try
-        (with-redefs [effects/make-param-resolver (fn [k ps time-ms bpm c]
-                                                    (let [f (param-resolver k ps time-ms bpm c)]
+        (with-redefs [effects/make-param-resolver (fn [k ps c]
+                                                    (let [f (param-resolver k ps c)]
                                                       (fn [x y idx] (let [v (f x y idx)] (vswap! read conj [k v]) v))))
-                      effects/resolve-params-global (fn
-                                                      ([raw time-ms bpm] (global raw time-ms bpm nil))
-                                                      ([raw time-ms bpm c] (global raw time-ms bpm c)))]
-          (when-let [xf (effects/make-effect-transducer {:effect-id effect-id :enabled? true :params params}
-                                                        {:point-count (count frame) :timing-ctx ctx})]
-            (into [] xf frame)))
+                      effects/resolve-params-global global]
+          (points/run-chain frame {:effects [{:effect-id effect-id :enabled? true :params params}]} ctx))
         (finally (output-errors/clear!)))
       @read)))
 
@@ -459,3 +459,14 @@
     (is (outside? 5.5 -5.0 5.0))
     (is (outside? -5.5 -5.0 nil))
     (is (not-any? #(outside? % -5.0 5.0) [5.0 -5.0 0.0 :chase]))))
+
+(deftest a-huge-number-adds-a-bounded-count-of-points-test
+  (let [frame [[-1.0 -1.0 0.0 0.0 0.0] [1.0 1.0 1.0 1.0 1.0] [-1.0 1.0 1.0 0.0 0.0] [0.5 -0.5 0.0 0.0 1.0]]
+        ctx (timing-ctx (SplittableRandom. 1) [])]
+    (doseq [{:keys [id parameters] :as effect} (effects/list-effects)
+            :when (not (effects/zone-stage-effect? effect))
+            {k :key} (filter modulatable? parameters)
+            huge [10000000 1000000000]]
+      (testing (str id " " k " " huge)
+        (is (<= (count (points/run-effect id {k huge} frame ctx)) (* 64 (count frame)))
+            "warp/subdivide-moving's most pieces a line")))))

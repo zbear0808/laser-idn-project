@@ -77,9 +77,11 @@
       (ui/wait-for! #(= "02:00:00:06" (ui/node-text "#rekordbox-row-1-sync")))
       (ui/assert-no-node! "#rekordbox-sync-gap"))
     (testing "a row set to Skip"
+      (is (= "New show" (ui/combo-text "#rekordbox-row-1-show")))
       (ui/select! robot "#rekordbox-row-1-show" "Skip")
       (ui/wait-for! #(= :skip (get-in (dialog) [:rows 1 :choice])))
-      (ui/wait-for! #(= "0 matched · 2 new · 1 skipped" (ui/node-text "#rekordbox-import-summary"))))
+      (ui/wait-for! #(= "0 matched · 2 new · 1 skipped" (ui/node-text "#rekordbox-import-summary")))
+      (is (ui/wait-for! #(= "Skip" (ui/combo-text "#rekordbox-row-1-show")))))
     (ui/click! robot "#rekordbox-import-apply")
     (ui/wait-for! #(not (:open? (dialog))))
     (ui/wait-for! #(= :shows (get-in (st) [:ui :active-tab])))
@@ -97,6 +99,12 @@
       (pick-playlist! robot "Friday")
       (ui/wait-for! #(= "Matched by library ID" (ui/node-text "#rekordbox-row-0-status")))
       (is (= "New" (ui/node-text "#rekordbox-row-1-status")) "the skipped track has no show")
+      (testing ": a row's show and its choices change together"
+        (is (ui/wait-for! #(= "Strobe (Original Mix)" (ui/combo-text "#rekordbox-row-0-show"))))
+        (let [other (some (fn [[id s]] (when (= "Brightest Lights (feat. POLIÇA)" (:name s)) id)) (get-in (st) [:chains :shows]))]
+          (events/write-state! update-in [:ui :dialogs :rekordbox-import :rows]
+                               #(-> % (assoc-in [2 :choice] :new) (assoc-in [1 :choice] {:show-id other})))
+          (is (ui/wait-for! #(= "Brightest Lights (feat. POLIÇA)" (ui/combo-text "#rekordbox-row-1-show"))))))
       (ui/click! robot "#rekordbox-import-cancel")
       (ui/wait-for! #(not (:open? (dialog)))))
     (testing "one undo removes the import"

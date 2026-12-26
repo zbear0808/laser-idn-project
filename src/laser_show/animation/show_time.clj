@@ -14,10 +14,13 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
-[laser-show.timeline.recording-capture :as recording-capture]
+            [laser-show.timeline.recording-capture :as recording-capture]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows])
   (:import [java.util.concurrent.atomic AtomicLong]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def initial-runtime
   "The runtime after a reset: no runs, the global clock and the pulse clock
@@ -48,15 +51,25 @@
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
                  :recording (recording/clock-step's runtime: the session's passes,
                  stamps and reports, nil without a session)
-                 :replay {show-key {:cue :playing :owner :pass-n :index :params}} (index-replays:
+                 :replay {show-key {:cue :playing :owner :pass-n :cfg :index :params}} (index-replays:
                  each playing show's replay index, timeline.replay/index, its param
                  index, timeline.replay/param-index, and what they were built from)
                  :automation {:refs {show-key {slot v}} :overridden {show-key
                  #{:look slot}}} (what an operator's input or a fader move
                  handed back to the live vibe and faders, and where each fader
                  was when its show began)
-                 :routing-cache {:inputs :routing}}, the last routing and what it
-                 was worked out from, routing.rig/cached-routing). Only the show
+                 :routing-cache {:inputs :routing} (the last routing and what it
+                 was worked out from, routing.rig/cached-routing)
+                 :preset-frames (services.frame-service/preset-frames: the
+                 untimed preset frames the last tick drew, the next tick's memo;
+                 never in the snapshot)
+                 :chain-frames (services.frame-service/chain-frames: the static
+                 item and group chains the last tick ran, kept as :preset-frames
+                 is)
+                 :midi-beat {:grid :offset :checked-ms} (while a MIDI Clock is
+                 followed: which of its grids the beat is kept on, the app's beats
+                 less the clock's, and the last check, none since a restart; a
+                 Retrigger forgets it all)}. Only the show
                  clock thread writes it (show-clock/tick! in tests)."}
   !runtime
   (atom initial-runtime))
@@ -80,13 +93,17 @@
    often."
   250)
 
-(def report-interval-ms
+(def ^:const report-interval-ms
   "The same report, or status, goes back to app state at most this often
    while app state still differs."
   250.0)
 
 (defn- effective-beats ^double [clock]
   (double (:effective-beats clock)))
+
+(defn- settled-beats
+  ^double [{:keys [phase-offset phase-offset-target] :as clock}]
+  (+ (effective-beats clock) (- (double phase-offset-target) (double phase-offset))))
 
 (def ^:private request-kinds [:restart :align :shift :look-touch :re-enable])
 
@@ -102,24 +119,33 @@
                      [kind id])))
         request-kinds))
 
-(defn- shift-target [offset timing]
-  (assoc timing :phase-offset-target (+ (double (:phase-offset timing)) offset)))
+(defn shift-beats
+  "runtime with the global clock's phase target offset beats from its phase
+   now (input.link/beat-correction), and every run's moved by as much, its own
+   glide to the beat kept; a timeline's isn't."
+  [runtime offset]
+  (let [{:keys [phase-offset phase-offset-target]} (:global runtime)
+        delta (- (+ (double phase-offset) (double offset)) (double phase-offset-target))
+        move (fn [timing] (update timing :phase-offset-target #(+ (double %) delta)))]
+    (-> runtime
+        (update :global move)
+        (update :runs update-vals #(if (:timeline? %) % (move %))))))
 
 (defn- apply-request
   [runtime kind request]
   (case kind
     :restart (if (= :all (:keep request))
                runtime
-               (-> runtime
+               (-> (cond
+                     (:new-beat? request) (dissoc runtime :midi-beat)
+                     (:midi-beat runtime) (update runtime :midi-beat dissoc :checked-ms)
+                     :else runtime)
                    (update :global cue-timing/reset-global-clock)
                    (update :runs update-vals cue-timing/reset-cue-timing)))
     :align (-> runtime
                (update :global cue-timing/align-global-clock-phase)
                (update :runs update-vals cue-timing/align-cue-timing-phase))
-    :shift (let [offset (double (or (:offset request) 0.0))]
-             (-> runtime
-                 (update :global #(shift-target offset %))
-                 (update :runs update-vals #(if (:timeline? %) % (shift-target offset %)))))
+    :shift (shift-beats runtime (:offset request))
     :re-enable (assoc runtime :automation {:refs {} :overridden {}})
     :look-touch (reduce-kv (fn [rt k {:keys [index]}]
                              (if (hands-back? index)
@@ -162,7 +188,7 @@
   [runs global k intent now-ms g]
   (let [G (:at-global-beat intent)
         run (or (get runs (:run intent))
-                (cue-timing/start-timing now-ms (effective-beats global)
+                (cue-timing/start-timing now-ms (settled-beats global)
                                          {:timeline? (:timeline? intent)
                                           :start-beat (cond-> (double (or (:start-beat intent) 0.0))
                                                         (number? G) (+ (- (double g) (double G))))}))
@@ -173,11 +199,12 @@
               (assoc :timeline? true :phase-offset 0.0 :phase-offset-target 0.0)
               (:decay-beats intent)
               (assoc :decay-beats (double (:decay-beats intent)) :hold? (boolean (:hold? intent))))
-        {:keys [id beat]} (:seek intent)]
+        {:keys [id beat restart?]} (:seek intent)]
     (if (and (some? id) (not= id (:seek-id run)))
-      (-> run
-          (cue-timing/seek beat)
-          (assoc :seek-id id))
+      (assoc (if restart?
+               (cue-timing/restart run (settled-beats global))
+               (cue-timing/seek run beat))
+             :seek-id id)
       run)))
 
 (defn- reconcile-runs
@@ -218,8 +245,14 @@
       (assoc out :accumulated-ms (+ (double before) (* (double speed) (- (double after) (double before)))))
       out)))
 
+(defn- show-cfg
+  [indexed cue]
+  (if (and indexed (identical? cue (:cue indexed)))
+    @(:cfg indexed)
+    (playback/timeline-cfg cue)))
+
 (defn- advance-run
-  [run state bpm resync-rate now-ms past-end input-values]
+  [run state indexed bpm resync-rate now-ms past-end input-values]
   (let [chain (shows/cue-at state (:cell run))
         speed (if (:timeline? run) 1.0 (cue-speed chain input-values))
         cue-bpm (playback/cue-bpm chain bpm)
@@ -228,7 +261,7 @@
                                           (when (and (:timeline? run) chain)
                                             (if (= past-end (:cell run))
                                               {:length nil}
-                                              (playback/timeline-cfg chain))))]
+                                              (show-cfg indexed chain))))]
     (if (== 1.0 speed) out (sped out run speed))))
 
 (defn- advance
@@ -239,7 +272,7 @@
         runs (update-vals (:runs runtime)
                           (fn [run]
                             (try
-                              (advance-run run state bpm resync-rate now-ms past-end input-values)
+                              (advance-run run state (get-in runtime [:replay (:cell run)]) bpm resync-rate now-ms past-end input-values)
                               (catch Throwable e
                                 (vswap! failed assoc (:cell run) (output-errors/message e))
                                 (assoc run :last-frame-time now-ms)))))
@@ -390,7 +423,7 @@
                 (fn [acc k owner]
                   (let [cue (shows/cue-at state k)
                         q (when (= k (:key rec)) pass)
-                        opts {:audition (shows/audition-at state k) :pass q}
+                        opts (assoc (shows/play-opts state k) :pass q)
                         pk (model/playing-key cue opts)
                         was (get old k)
                         pass-n (when (and q (or (:fx? q) (:bed? q))) (:current rec))]
@@ -400,8 +433,9 @@
                                      (assoc was :owner owner :pass-n pass-n))
                                    (let [playing (when cue (model/playing-items cue opts))]
                                      {:cue cue :playing pk :owner owner :pass-n pass-n
-                                      :index (when cue (replay/index cue playing))
-                                      :params (when cue (replay/param-index cue playing))})))))
+                                      :cfg (when cue (delay (playback/timeline-cfg cue)))
+                                      :index (when cue (replay/index cue playing (:slots q)))
+                                      :params (when cue (replay/param-index cue))})))))
                 {}
                 (show-owners runtime))
         overridden (get-in runtime [:automation :overridden])
@@ -697,9 +731,6 @@
 (defn- newest-tick ^long []
   (long (or (:tick @!snapshot) 0)))
 
-(def ^:private ^:const max-wait-ns
-  5000000)
-
 (defn- await-tick
   [seen deadline-ns keep-waiting?]
   (let [seen (long seen)
@@ -712,13 +743,19 @@
                      (pos? remaining)
                      (= running? @!clock-running?)
                      (keep-waiting?))
-            (let [wait-ns (min remaining max-wait-ns)]
-              (.wait ^Object monitor (quot wait-ns 1000000) (int (rem wait-ns 1000000))))
+            (.wait ^Object monitor (quot remaining 1000000) (int (rem remaining 1000000)))
             (recur)))))))
 
+(defn- wake-waiters!
+  []
+  (locking monitor
+    (.notifyAll ^Object monitor)))
+
 (def frame-signal
-  "What an engine paces itself by: :tick (the newest tick's number), :running?
-   and :await [seen deadline-ns keep-waiting?] (await-tick)."
+  "What an engine paces itself by: :tick (the newest tick's number), :running?, :wake!, and
+   :await [seen deadline-ns keep-waiting?], which returns at a newer tick, a clock start or stop,
+   the deadline, or a :wake! once keep-waiting? is false."
   {:tick (fn [] (newest-tick))
    :running? (fn [] @!clock-running?)
-   :await (fn [seen deadline-ns keep-waiting?] (await-tick seen deadline-ns keep-waiting?))})
+   :await (fn [seen deadline-ns keep-waiting?] (await-tick seen deadline-ns keep-waiting?))
+   :wake! (fn [] (wake-waiters!))})

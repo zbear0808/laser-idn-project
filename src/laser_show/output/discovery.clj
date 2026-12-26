@@ -1,41 +1,25 @@
 (ns laser-show.output.discovery
   "Scan: IDN's own discovery and every registered driver's :discover, all at
    once, each in its own future under the driver's classloader, sharing one
-   deadline. interfaces reads the network interfaces as data, and
-   broadcast-addresses picks one per interface that is up and not loopback."
+   deadline. broadcast-addresses picks one per interface that is up and not
+   loopback, of output.networks/interfaces."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.idn.hello :as hello]
-            [laser-show.output.driver :as driver])
-  (:import [java.net Inet4Address InterfaceAddress NetworkInterface SocketException]))
+            [laser-show.output.driver :as driver]
+            [laser-show.output.networks :as networks]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (def ^:const TIMEOUT_MS
-  "How long a scan's discoverers listen: IDN's scan time, and the
-   :timeout-ms every driver's :discover gets."
+  "A scan's deadline, and the :timeout-ms every driver's :discover gets. IDN's
+   own discovery stops listening IDN_MARGIN_MS before it."
   3000)
 
-(defn- interface-data [^NetworkInterface ni]
-  (try
-    (let [ipv4 (filterv (fn [^InterfaceAddress a] (instance? Inet4Address (.getAddress a))) (.getInterfaceAddresses ni))]
-      {:name (.getName ni) :up? (.isUp ni) :loopback? (.isLoopback ni)
-       :broadcasts (into [] (keep (fn [^InterfaceAddress a] (some-> (.getBroadcast a) .getHostAddress))) ipv4)
-       :networks (mapv (fn [^InterfaceAddress a]
-                         {:address (.getHostAddress (.getAddress a)) :prefix (long (.getNetworkPrefixLength a))})
-                       ipv4)})
-    (catch SocketException _ nil)))
-
-(defn interfaces
-  "This machine's network interfaces in order, as data: [{:name :up? :loopback?
-   :broadcasts [\"192.168.1.255\"] :networks [{:address \"192.168.1.20\" :prefix 24}]}],
-   IPv4 only. [] when the OS's list can't be read."
-  []
-  (try
-    (into [] (keep interface-data) (some-> (NetworkInterface/getNetworkInterfaces) enumeration-seq))
-    (catch Exception e
-      (log/warn "Could not list the network interfaces:" (.getMessage e))
-      [])))
+(def ^:private ^:const IDN_MARGIN_MS 200)
 
 (defn broadcast-addresses
   "One broadcast address per interface that is up and not loopback, from
@@ -61,7 +45,7 @@
                          :services (mapv #(cond-> % (str/blank? (:name %)) (dissoc :name)) (:services device))
                          :relays (vec (:relays device))
                          :driver :idn})
-                      (hello/discover-devices-with-services addresses timeout-ms 1000))]
+                      (hello/discover-devices-with-services addresses (max 0 (- (long timeout-ms) IDN_MARGIN_MS))))]
     (log/info (format "Found %d IDN device(s)" (count devices)))
     (doseq [device devices]
       (log/debug (format "  Device %s: %d service(s)" (:address device) (count (:services device)))))
@@ -88,7 +72,7 @@
     (some #(not (or (nil? (:name %)) (string? (:name %)))) outputs) "an output's :name isn't text"
     (not-every? #(and (map? (:driver-config %)) (plain? (:driver-config %))) outputs)
     "an output's :driver-config isn't a map of plain data"
-    :else (when-let [[id] (u/seek (fn [[_ n]] (< 1 n)) (frequencies (map :output-id outputs)))]
+    :else (when-let [[id] (u/seek (fn [[_ n]] (< 1 (long n))) (frequencies (map :output-id outputs)))]
             (str "two outputs have :output-id " id))))
 
 (defn- device-problem
@@ -138,8 +122,8 @@
 (defn no-answer-text
   "The warning for a discoverer that missed a scan's timeout-ms deadline: whole
    seconds as \"3 s\", the rest as \"0.2 s\"."
-  [timeout-ms]
-  (str "no answer within " (if (zero? (mod timeout-ms 1000))
+  [^long timeout-ms]
+  (str "no answer within " (if (zero? (rem timeout-ms 1000))
                               (quot timeout-ms 1000) (/ timeout-ms 1000.0)) " s"))
 
 (defn- collect-result [job deadline timeout-ms label]
@@ -156,13 +140,13 @@
    {:error <IDN's>} when all failed; both with :networks (the interfaces read)
    and :timeout-ms. A device of a shape the core can't use is left out, warned."
   [{:keys [broadcast-address timeout-ms] :or {timeout-ms TIMEOUT_MS}}]
-  (let [networks (interfaces)
+  (let [networks (networks/interfaces)
         opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
               :broadcast-addresses (broadcast-addresses networks)}
         idn (assoc (driver/lookup :idn) :id :idn :name "IDN" :discover idn-devices)
         discoverers (into [idn] (comp (remove #(= :idn (:id %))) (filter :discover))
                           (sort-by :id (driver/registered)))
-        deadline (+ (System/nanoTime) (* 1000000 timeout-ms))
+        deadline (+ (System/nanoTime) (* 1000000 (long timeout-ms)))
         jobs (mapv #(start-discoverer % opts deadline) discoverers)
         results (mapv #(collect-result %1 deadline timeout-ms (:name %2)) jobs discoverers)
         warnings (into [] (mapcat :warnings) results)]
