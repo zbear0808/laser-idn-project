@@ -158,3 +158,9 @@
                     {:cue circle-cue})]
       (is (not (on-lasers? (:state r))))
       (is (not (true? (get-in r [:state :playback :playing?])))))))
+
+(deftest a-new-show-drops-what-the-browser-was-starting-test
+  (let [asked (handle streaming {:event/type :browser/play-live :item tunnel})
+        fresh (persistent/default-show-state (:state asked))]
+    (is (nil? (get-in fresh [:ui :browser :live])))
+    (is (not (on-lasers? (:state (answer (assoc asked :state fresh) {:cue circle-cue})))))))

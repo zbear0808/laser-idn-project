@@ -265,6 +265,7 @@
       (assoc-in [:ui :dialogs] (get-in initial [:ui :dialogs]))
       (assoc-in [:ui :projector-effect-ui-state] (get-in initial [:ui :projector-effect-ui-state]))
       (assoc-in [:ui :notice] (get-in initial [:ui :notice]))
+      (update-in [:ui :browser] assoc :playing nil :live nil)
       (assoc-in [:ui :vibes] (get-in initial [:ui :vibes]))
       (assoc-in [:ui :shows] (merge (get-in initial [:ui :shows])
                                     (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
