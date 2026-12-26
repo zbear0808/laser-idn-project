@@ -56,7 +56,8 @@
 (deftest a-failed-event-never-throws-test
   (is (= [] (recorded #(jfr/emit! jfr/tick-event ["not a number" 1 2]))))
   (testing "an event that can't be made is off, so no send or tick meets its failure"
-    (let [broken (delay (#'jfr/factory "laser_show.Broken" [["not a field name" Long/TYPE]]))]
+    (let [broken (delay (#'jfr/kind "laser_show.Broken" [["not a field name" Long/TYPE]]))]
+      (is (nil? @broken))
       (is (= [] (recorded #(is (not (jfr/on? broken)))))))))
 
 (deftest a-packet-event-names-the-datagram-sent-test

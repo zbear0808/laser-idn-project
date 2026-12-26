@@ -56,7 +56,7 @@
       :else (recur more (inc n) fence (conj acc [n l fence])))))
 
 (def ^:private repo-paths
-  (delay (let [skip? #{".git" ".cpcache" "target" "classes" "node_modules"}]
+  (delay (let [skip? #{".git" ".cpcache" "target" "node_modules"}]
            (->> (tree-seq #(and (.isDirectory ^java.io.File %) (not (skip? (.getName ^java.io.File %))))
                           #(.listFiles ^java.io.File %)
                           (io/file "."))
