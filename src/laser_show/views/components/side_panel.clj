@@ -191,7 +191,7 @@
     (let [[^Node panel _ ^Node neighbour] (parts pane config)
           size (fn [^Node n] (if for-height? (.prefHeight n -1.0) (.prefWidth n -1.0)))]
       (if (= (boolean for-height?) (vertical? side))
-        (+ (double (:min (panels/specs (:panel config)))) panels/handle-px (size neighbour))
+        (+ (double (:min (panels/specs (:panel config)))) panels/edge-px (size neighbour))
         (max (size panel) (size neighbour))))
     0.0))
 
@@ -200,7 +200,7 @@
   (let [{:keys [side panel keep-rest-limits?] :as config} (.get (props-of pane) ::config)]
     (if (and keep-rest-limits? (= for-height? (vertical? side)))
       (let [[_ _ neighbour] (parts pane config)]
-        (+ (* (.get (shown-property pane)) (+ (double (:min (panels/specs panel))) panels/handle-px))
+        (+ (* (.get (shown-property pane)) (+ (double (:min (panels/specs panel))) panels/edge-px))
            (double (:rest-min (neighbour-limits config neighbour)))))
       0.0)))
 

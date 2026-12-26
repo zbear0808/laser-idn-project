@@ -4,8 +4,12 @@
    is {panel-id {:size n :hidden? bool}}, at [:config :window :panels]. Pure."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
-(def ^:const handle-px
-  "The width of a panel's edge, which the mouse grabs, px."
+(def ^:const edge-px
+  "The room a panel's edge takes between it and its neighbour, px."
+  2.0)
+
+(def ^:const grab-px
+  "How wide the edge is to the mouse, px: it lies over both sides."
   8.0)
 
 (def specs
@@ -15,9 +19,9 @@
   {:main/preview {:title "preview" :unit :fraction :default 0.35 :min 160.0 :max 4000.0 :leave 560.0}
    :main/files {:title "file browser" :unit :px :default 230.0 :min 180.0 :max 520.0 :leave 320.0 :hidden? true}
    :projectors/inspector {:title "inspector" :unit :px :default 430.0 :min 120.0 :max 2000.0 :leave 0.0}
-   :projectors/settings {:title "laser settings" :unit :px :default 348.0 :min 280.0 :max 520.0 :leave 540.0
+   :projectors/settings {:title "laser settings" :unit :px :default 346.0 :min 280.0 :max 520.0 :leave 540.0
                          :inside :projectors/inspector}
-   :projectors/calibration {:unit :px :default 296.0 :min 240.0 :max 480.0 :leave 290.0}
+   :projectors/calibration {:unit :px :default 294.0 :min 240.0 :max 480.0 :leave 290.0}
    :zones/groups {:title "groups" :unit :px :default 230.0 :min 160.0 :max 420.0 :leave 400.0}
    :zones/details {:title "details" :unit :px :default 260.0 :min 200.0 :max 480.0 :leave 200.0}
    :vibes/list {:title "vibe list" :unit :px :default 310.0 :min 220.0 :max 480.0 :leave 420.0}
@@ -117,7 +121,7 @@
 
 (defn- limits
   [{:keys [leave] lo :min hi :max} total {:keys [rest-min rest-max]}]
-  (let [room (- (double total) handle-px)
+  (let [room (- (double total) edge-px)
         lo (double lo)
         hi (max lo (min (double hi) (- room (max (double leave) (double rest-min)))))
         lo (max lo (- room (double rest-max)))]
@@ -141,14 +145,15 @@
    its neighbour making room for given of it: the start and size of :panel, :handle and
    :rest along the way it slides."
   [side px total shown given]
-  (let [whole (+ (double px) handle-px)
+  (let [handle (fn [line] [(- (double line) (/ (- grab-px edge-px) 2.0)) grab-px])
+        whole (+ (double px) edge-px)
         total (double total)
         in (* (double shown) whole)
         room (* (double given) whole)
         rest-size (max 0.0 (- total room))]
     (if (contains? #{:left :top} side)
-      {:panel [(- in whole) px] :handle [(- in handle-px) handle-px] :rest [room rest-size]}
-      {:panel [(+ (- total in) handle-px) px] :handle [(- total in) handle-px] :rest [0.0 rest-size]})))
+      {:panel [(- in whole) px] :handle (handle (- in edge-px)) :rest [room rest-size]}
+      {:panel [(+ (- total in) edge-px) px] :handle (handle (- total in)) :rest [0.0 rest-size]})))
 
 (defn drag
   "The px a panel start px big gets when its edge is dragged by delta px, towards its
