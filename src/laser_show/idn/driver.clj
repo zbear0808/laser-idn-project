@@ -10,7 +10,8 @@
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
-            [laser-show.output.fields :as fields])
+            [laser-show.output.fields :as fields]
+            [laser-show.profiling.jfr-profiler :as jfr])
   (:import [java.net DatagramPacket DatagramSocket InetAddress]
            [java.nio ByteBuffer]))
 
@@ -110,9 +111,19 @@
                        (:target-host session) (:target-port session) (:service-id session)
                        (:channel-id session) (count frame) length seq-num))))
 
+(defn- record-packet!
+  [session ctx seq-num encode-ns socket-ns]
+  (let [sent-ns (System/nanoTime)
+        id (:id session)]
+    (jfr/emit! jfr/idn-packet-event [(if (keyword? id) (name id) (str id)) (long (or (:tick ctx) -1))
+                                     (long (.getLocalPort ^DatagramSocket (:socket session))) (long (:target-port session))
+                                     (long seq-num) (long encode-ns) (long socket-ns) sent-ns])))
+
 (defn- send-frame!
-  [session frame]
-  (let [^ByteBuffer buf (:packet-buffer session)
+  [session frame ctx]
+  (let [traced? (jfr/on? jfr/idn-packet-event)
+        encode-ns (if traced? (System/nanoTime) 0)
+        ^ByteBuffer buf (:packet-buffer session)
         ^DatagramPacket packet (:packet session)
         now-ns (timing/nanotime)
         include-config? (config-due? @(:last-config-ns session) @(:last-send-ns session) now-ns
@@ -128,7 +139,10 @@
       (.setLength packet length)
       (when (dev-config/idn-stream-logging?)
         (log-send! session frame length seq-num))
-      (hello/send-packet-to (:socket session) packet address (:target-port session)))
+      (let [socket-ns (if traced? (System/nanoTime) 0)]
+        (hello/send-packet-to (:socket session) packet address (:target-port session))
+        (when traced?
+          (record-packet! session ctx seq-num encode-ns socket-ns))))
     (reset! (:last-send-ns session) now-ns)
     (when include-config?
       (reset! (:last-config-ns session) now-ns))
@@ -177,7 +191,7 @@
    :capabilities {:scan-rate stream/scan-rate-capabilities
                   :max-points-per-frame nil}
    :open (fn [config ctx] (open config ctx))
-   :send-frame! (fn [session frame _ctx] (send-frame! session frame))
+   :send-frame! (fn [session frame ctx] (send-frame! session frame ctx))
    :close! (fn [session] (close! session))
    :on-error (fn [session throwable] (on-error session throwable))
    :describe (fn [config] (describe config))})

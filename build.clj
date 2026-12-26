@@ -10,7 +10,6 @@
 (def lib 'laser-idn-project/laser-show)
 (def version (.trim ^String (slurp "VERSION")))
 (def class-dir "target/classes")
-(def jfr-class-dir "classes")
 (def uber-file (format "target/%s-%s-standalone.jar" (name lib) version))
 (def jpackage-input-dir "target/jpackage-input")
 (def legal-dir "target/legal")
@@ -44,7 +43,6 @@
    :mac-arm "resources/laser-warning-square.icns"
    :linux "resources/laser-warning-square.png"})
 
-(def basis (delay (b/create-basis {:project "deps.edn"})))
 
 (defn- check-platform!
   [platform]
@@ -126,28 +124,6 @@
 (defn clean [_]
   (b/delete {:path "target"}))
 
-(defn compile-java
-  "Compile java/'s JFR event classes into the classes dir on the dev
-   classpath: clj -T:build compile-java."
-  [_]
-  (println "Compiling Java JFR event classes...")
-  (let [java-src "java"
-        out-dir jfr-class-dir]
-    (.mkdirs (io/file out-dir))
-
-    (b/javac {:src-dirs [java-src]
-              :class-dir out-dir
-              :basis @basis
-              :javac-opts ["--release" "17"]})
-
-    (println (str "✅ Java classes compiled to " out-dir "/"))))
-
-(defn clean-java
-  "Clean compiled Java classes."
-  [_]
-  (b/delete {:path jfr-class-dir})
-  (println "✅ Cleaned Java classes"))
-
 (defn- copy-legal-files!
   [target-dir]
   (doseq [f legal-files]
@@ -177,12 +153,6 @@
   (clean nil)
 
   (let [platform-basis (make-platform-basis platform)]
-    (println "Compiling Java JFR event classes...")
-    (b/javac {:src-dirs ["java"]
-              :class-dir class-dir
-              :basis platform-basis
-              :javac-opts ["--release" "17"]})
-
     (b/copy-dir {:src-dirs ["src" "resources"]
                  :target-dir class-dir})
     (copy-legal-files! (str class-dir "/META-INF"))

@@ -20,7 +20,7 @@
   #"(?:^|/)(?:[A-Z]{2,}-)*[A-Z]{2,}(?:$|/|-[a-z])")
 
 (def ^:private roots
-  #{"src" "test" "dev" "docs" "plans" "prompts" "resources" "test-resources" "java"
+  #{"src" "test" "dev" "docs" "plans" "prompts" "resources" "test-resources"
     ".agents" ".github" ".opencode" ".clj-kondo" ".vscode"})
 
 (def ^:private file-ext
