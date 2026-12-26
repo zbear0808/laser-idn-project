@@ -15,6 +15,7 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
+            [laser-show.views.components.panel-buttons :as panel-buttons]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.text :as text]
             [laser-show.views.components.tuck-bar :as tuck-bar]
@@ -260,7 +261,7 @@
     (fx/sub-ctx context timeline-subs/timecode-tip)))
 
 (defn- toolbar-units
-  [{:keys [fx/context show-id title viewport zoom snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
+  [{:keys [fx/context show-id title viewport zoom snap loop-enabled? follow? draw-mode?
            automation-mode? cursor-beat swap-state cue global-bpm transport ruler-opts
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
@@ -442,13 +443,7 @@
                         :on-action zoom-fit}]}
               :separator
               {:unit :panels
-               :children [(toggle {:id "timeline-add-content" :icon :layer-group :tooltip "Browser (⌘⌥B)"
-                                   :selected drawer-open?
-                                   :on-action {:event/type :timeline/toggle-add-panel}})
-                          (toggle {:id "timeline-inspector-toggle" :icon :sliders
-                                   :tooltip "Detail panel (properties and effects)"
-                                   :selected inspector-open?
-                                   :on-action {:event/type :timeline/toggle-inspector}})]}])))
+               :children (panel-buttons/buttons :timeline-cue-editor :timeline-cue-editor "timeline-panel-toggle-")}])))
 
 (defn toolbar
   "The editor's top bar (a tuck-bar); each unit of toolbar-units names its children, its

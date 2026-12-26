@@ -21,7 +21,7 @@
             [laser-show.views.harness :as harness]
             [laser-show.views.tabs.projectors :as projectors-tab])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control Labeled MenuButton MenuItem ScrollPane SplitPane]))
+           [javafx.scene.control Labeled MenuButton MenuItem ScrollPane]))
 
 (defn- published
   [s]
@@ -31,7 +31,6 @@
   [^Node node]
   (cons node
         (concat (when (instance? ScrollPane node) (some-> ^ScrollPane node .getContent nodes))
-                (when (instance? SplitPane node) (mapcat nodes (.getItems ^SplitPane node)))
                 (when (instance? Labeled node) (some-> ^Labeled node .getGraphic nodes))
                 (when (instance? Parent node) (mapcat nodes (.getChildrenUnmodifiable ^Parent node))))))
 

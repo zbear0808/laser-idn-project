@@ -6,7 +6,6 @@
    
    Uses the generic grid-tab component for consistent grid layout."
   (:require
-   [cljfx.api :as fx]
    [laser-show.subs :as subs]
    [laser-show.views.components.file-browser :as file-browser]
    [laser-show.views.components.grid-tab :as grid-tab]
@@ -15,19 +14,18 @@
    [laser-show.views.components.target-control :as target-control]))
 
 (defn grid-tab
-  "The cue grid tab: the file browser on its left while open, a column's number sets its
+  "The cue grid tab: the file browser on its left, a column's number sets its
    default target."
-  [{:keys [fx/context]}]
-  (cond-> {:fx/type :border-pane
-           :center {:fx/type grid-tab/generic-grid-tab
-                    :size-sub subs/grid-size
-                    :max-rows subs/max-cue-rows
-                    :cell-component grid-cell/grid-cell
-                    :column-component target-control/column-target-header
-                    :header-extra {:fx/type :h-box
-                                   :alignment :center-right
-                                   :spacing 8
-                                   :children [{:fx/type file-browser/toggle-button}]}
-                    :header-text "Cue Grid"
-                    :hint-text (str "Click: play or stop · Right-click or " (shortcuts/alt-click-text) ": edit · Drag: move")}}
-    (fx/sub-ctx context subs/browser-open?) (assoc :left {:fx/type file-browser/file-browser})))
+  [_]
+  (file-browser/beside
+   {:fx/type grid-tab/generic-grid-tab
+    :size-sub subs/grid-size
+    :max-rows subs/max-cue-rows
+    :cell-component grid-cell/grid-cell
+    :column-component target-control/column-target-header
+    :header-extra {:fx/type :h-box
+                   :alignment :center-right
+                   :spacing 8
+                   :children [{:fx/type file-browser/toggle-button}]}
+    :header-text "Cue Grid"
+    :hint-text (str "Click: play or stop · Right-click or " (shortcuts/alt-click-text) ": edit · Drag: move")}))

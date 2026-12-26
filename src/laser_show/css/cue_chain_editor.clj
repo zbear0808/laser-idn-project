@@ -41,13 +41,4 @@
 
        ".dialog-placeholder"
        {:-fx-background-color bg-primary
-        :-fx-alignment "center"}
-
-       ".dialog-separator"
-       {:-fx-border-color border-subtle
-        :-fx-border-width ["1px" "0px" "0px" "0px"]}
-       
-       ".cue-chain-left-column"
-       {:-fx-pref-width 280
-        :-fx-max-width 280
-        :-fx-spacing 0}})))
+        :-fx-alignment "center"}})))

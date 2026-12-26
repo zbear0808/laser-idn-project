@@ -46,7 +46,7 @@
         another? (not= id (get-in state [:ui :dialogs :timeline-cue-editor :show-id]))]
     (cond-> {:state (cond-> state
                       changed? (assoc-in path show')
-                      (empty? (:items show')) (assoc-in [:ui :timeline-prefs :add-panel :open?] true)
+                      (empty? (:items show')) (h/show-panel :timeline/browser)
                       another? (update-in [:ui :dialogs :timeline-cue-editor] dissoc :effect-ui))
              :dispatch {:event/type :ui/open-dialog
                         :dialog-id :timeline-cue-editor

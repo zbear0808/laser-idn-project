@@ -10,6 +10,8 @@
             [laser-show.common.text :as phrases]
             [laser-show.events.core :as events]
             [laser-show.views.components.list :as list-view]
+            [laser-show.views.components.panel-buttons :as panel-buttons]
+            [laser-show.views.components.side-panel :as side-panel]
             [laser-show.views.components.inline-edit :as inline-edit]
             [laser-show.views.components.preset-bank :as preset-bank]
             [laser-show.views.components.preset-param-editor :as preset-param-editor]
@@ -229,78 +231,75 @@
                              :editing? editing-name?
                              :on-commit {:event/type :cue-chain/set-name
                                          :col col
-                                         :row row}}]}
-                {:fx/type :h-box
-                 :spacing 0
+                                         :row row}}
+                            {:fx/type :region :h-box/hgrow :always}
+                            {:fx/type panel-buttons/panel-button
+                             :id "cue-chain-panel-toggle-left"
+                             :place :cue-chain-editor
+                             :window :cue-chain-editor
+                             :slot :left}]}
+                {:fx/type side-panel/side-panel
                  :v-box/vgrow :always
-                 :children [{:fx/type :v-box
-                             :style-class "cue-chain-left-column"
-                             :children [{:fx/type :v-box
-                                         :pref-height 300
-                                         :children [{:fx/type list-view/list-editor
-                                                     :v-box/vgrow :always
-                                                     :items (:items cue-chain)
-                                                     :component-id [:cue-chain col row]
-                                                     :item-id-key :preset-id
-                                                     :item-registry-fn presets/presets-by-id
-                                                     :fallback-label "Unknown Preset"
-                                                     :get-item-label [cue-chain-item-label label-ctx]
-                                                     :get-item-name cue-chain-item-name
-                                                     :get-group-label [cue-chain-group-label label-ctx]
-                                                     :get-context-menu [cue-chain-context-menu col row]
-                                                     :on-change-event :chain/set-items
-                                                     :on-change-params {:domain :cue-chains :entity-key cue-id}
-                                                     :items-path (grid/path cue-key :items)
-                                                     :header-label "CUE CHAIN"
-                                                     :empty-text "No presets\nAdd from bank →"}]}
+                 :panel :cue-chain/chain
+                 :side :left
+                 :desc {:fx/type side-panel/side-panel
+                        :panel :cue-chain/items
+                        :side :top
+                        :desc {:fx/type list-view/list-editor
+                               :items (:items cue-chain)
+                               :component-id [:cue-chain col row]
+                               :item-id-key :preset-id
+                               :item-registry-fn presets/presets-by-id
+                               :fallback-label "Unknown Preset"
+                               :get-item-label [cue-chain-item-label label-ctx]
+                               :get-item-name cue-chain-item-name
+                               :get-group-label [cue-chain-group-label label-ctx]
+                               :get-context-menu [cue-chain-context-menu col row]
+                               :on-change-event :chain/set-items
+                               :on-change-params {:domain :cue-chains :entity-key cue-id}
+                               :items-path (grid/path cue-key :items)
+                               :header-label "CUE CHAIN"
+                               :empty-text "No presets\nAdd from bank →"}
+                        :rest (if has-item?
+                                {:fx/type list-view/list-editor
+                                 :items item-effects
+                                 :component-id [:item-effects col row]
+                                 :item-id-key :effect-id
+                                 :item-registry-fn [get effect-descriptors]
+                                 :fallback-label "Unknown Effect"
+                                 :on-change-event :cue-chain/set-item-effects
+                                 :on-change-params {:col col :row row :item-id first-selected-id}
+                                 :items-path {:domain :cue-chains :entity-key cue-id :owner-id first-selected-id}
+                                 :header-label "ITEM EFFECTS"
+                                 :empty-text "No effects\nAdd from bank →"
+                                 :allow-groups? true}
+                                {:fx/type :v-box
+                                 :style-class "dialog-placeholder"
+                                 :alignment :center
+                                 :children [{:fx/type :label
+                                             :text "Select an item above\nto edit its effects"
+                                             :style-class "hint"}]})}
+                 :rest {:fx/type :v-box
+                        :spacing 0
+                        :children (filterv some?
+                                           [{:fx/type middle-section
+                                             :col col :row row :cue-key cue-key
+                                             :active-preset-tab active-preset-tab
+                                             :selected-item selected-item}
 
-                                        {:fx/type :v-box
-                                         :v-box/vgrow :always
-                                         :style-class "dialog-separator"
-                                         :children (if has-item?
-                                                     [{:fx/type list-view/list-editor
-                                                       :v-box/vgrow :always
-                                                       :items item-effects
-                                                       :component-id [:item-effects col row]
-                                                       :item-id-key :effect-id
-                                                       :item-registry-fn [get effect-descriptors]
-                                                       :fallback-label "Unknown Effect"
-                                                       :on-change-event :cue-chain/set-item-effects
-                                                       :on-change-params {:col col :row row :item-id first-selected-id}
-                                                       :items-path {:domain :cue-chains :entity-key cue-id :owner-id first-selected-id}
-                                                       :header-label "ITEM EFFECTS"
-                                                       :empty-text "No effects\nAdd from bank →"
-                                                       :allow-groups? true}]
-                                                     [{:fx/type :v-box
-                                                       :v-box/vgrow :always
-                                                       :style-class "dialog-placeholder"
-                                                       :alignment :center
-                                                       :children [{:fx/type :label
-                                                                   :text "Select an item above\nto edit its effects"
-                                                                   :style-class "hint"}]}])}]}
+                                            (when has-item?
+                                              {:fx/type effect-bank-tabs
+                                               :col col :row row
+                                               :item-id first-selected-id
+                                               :active-effect-tab active-effect-tab})
 
-                            {:fx/type :v-box
-                             :h-box/hgrow :always
-                             :spacing 0
-                             :children (filterv some?
-                                                [{:fx/type middle-section
-                                                  :col col :row row :cue-key cue-key
-                                                  :active-preset-tab active-preset-tab
-                                                  :selected-item selected-item}
-
-                                                 (when has-item?
-                                                   {:fx/type effect-bank-tabs
-                                                    :col col :row row
-                                                    :item-id first-selected-id
-                                                    :active-effect-tab active-effect-tab})
-
-                                                 (when (and has-item? (seq selected-effect-ids))
-                                                   {:fx/type item-effect-parameter-editor
-                                                    :v-box/vgrow :always
-                                                    :cue-key cue-key
-                                                    :item-path first-selected-path
-                                                    :item selected-item
-                                                    :selected-effect-ids selected-effect-ids})])}]}
+                                            (when (and has-item? (seq selected-effect-ids))
+                                              {:fx/type item-effect-parameter-editor
+                                               :v-box/vgrow :always
+                                               :cue-key cue-key
+                                               :item-path first-selected-path
+                                               :item selected-item
+                                               :selected-effect-ids selected-effect-ids})])}}
 
                 {:fx/type load-warning/cue-load-warning
                  :cue-key cue-key}
@@ -362,4 +361,5 @@
      :title (common/window-title "Cue Chain Editor" chain-name col row)
      :min-width 960
      :min-height 640
+     :on-key-extra #(panel-buttons/on-key :cue-chain-editor %)
      :content {:fx/type cue-chain-editor-content}}))

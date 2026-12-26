@@ -208,7 +208,7 @@
       (show-lock/lock! false))))
 
 (defn- inspector-toggle-right []
-  (nth (ui/scene-bounds (in-editor "#timeline-inspector-toggle")) 2))
+  (nth (ui/scene-bounds (in-editor "#timeline-panel-toggle-bottom")) 2))
 
 (deftest timeline-toolbar-keeps-one-row-when-wide-test
   (open-toolbar-editor-at! 1400)

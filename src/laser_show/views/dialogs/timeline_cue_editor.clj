@@ -11,6 +11,7 @@
             [laser-show.views.components.inline-edit :as inline-edit]
             [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]
             [laser-show.views.components.load-warning :as load-warning]
+            [laser-show.views.components.panel-buttons :as panel-buttons]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.reroute-editor :as reroute-editor]
             [laser-show.views.dialogs.common :as common]
@@ -108,6 +109,9 @@
   [^KeyEvent e]
   (let [shortcut? (or (.isShortcutDown e) (.isControlDown e))]
     (cond
+      (panel-buttons/on-key :timeline-cue-editor e)
+      nil
+
       (and shortcut? (= KeyCode/S (.getCode e)))
       (do (.consume e)
           (events/dispatch! {:event/type (if (.isShiftDown e) :file/save-as :file/save)}))

@@ -423,14 +423,6 @@
           res (run s0 {:event/type :timeline/apply-op :op {:op :nope}})]
       (is (identical? s0 (:state res))))))
 
-(deftest set-snap-toggle-and-inspector-test
-  (let [s1 (:state (timeline-handlers/handle {:event/type :timeline/set-snap :toggle? true :state base-state}))
-        s2 (:state (timeline-handlers/handle {:event/type :timeline/set-snap :toggle? true :state s1}))]
-    (is (false? (get-in s1 [:ui :timeline-prefs :snap :enabled?])))
-    (is (true? (get-in s2 [:ui :timeline-prefs :snap :enabled?]))))
-  (let [s1 (:state (timeline-handlers/handle {:event/type :timeline/toggle-inspector :state base-state}))]
-    (is (false? (get-in s1 [:ui :timeline-prefs :inspector-open?])))))
-
 (def ^:private addressed-events
   [{:event/type :timeline/select-items :ids [:c1] :mode :replace}
    {:event/type :timeline/clear-selection}
@@ -720,28 +712,6 @@
         r (handlers/handle-event {:event/type :chain/update-param :domain :timeline-tracks :entity-key [:show u]
                                   :effect-path [0 :effects 0] :param-key :x-scale :fx/event 0.5 :state s0})]
     (is (= 0.5 (get-in (show-of (:state r)) [:tracks 0 :effects 0 :params :x-scale])))))
-
-(deftest set-detail-height-clamps-test
-  (let [height-after (fn [h]
-                       (get-in (timeline-handlers/handle {:event/type :timeline/set-detail-height
-                                                          :height h :state base-state})
-                               [:state :ui :timeline-prefs :detail-height]))]
-    (is (= 300.0 (get-in base-state [:ui :timeline-prefs :detail-height])) "the default")
-    (is (= 420.5 (height-after 420.5)))
-    (is (= 160.0 (height-after 50)))
-    (is (= 600.0 (height-after 9999)))
-    (is (= 300.0 (height-after nil))))
-  (testing "the height it has already, or one that clamps to it: state unchanged"
-    (let [s600 (assoc-in base-state [:ui :timeline-prefs :detail-height] 600.0)]
-      (doseq [[s h] [[base-state 300.0] [base-state 300] [s600 9999.0]]]
-        (is (identical? s (:state (timeline-handlers/handle {:event/type :timeline/set-detail-height
-                                                              :height h :state s})))
-            (pr-str h)))))
-  (testing "the other prefs are untouched"
-    (let [s (:state (timeline-handlers/handle {:event/type :timeline/set-detail-height
-                                               :height 420.5 :state base-state}))]
-      (is (= (dissoc (get-in base-state [:ui :timeline-prefs]) :detail-height)
-             (dissoc (get-in s [:ui :timeline-prefs]) :detail-height))))))
 
 (defn- drop-state
   []
@@ -1703,7 +1673,7 @@
         s1 (:state (run s0 {:event/type :timeline/set-browser-search :fx/event "hue"}))
         s2 (:state (run s1 {:event/type :timeline/open-browser-search}))]
     (is (= "hue" (get-in s1 [:ui :timeline-prefs :add-panel :search])))
-    (is (true? (get-in s2 [:ui :timeline-prefs :add-panel :open?])))
+    (is (false? (get-in s2 [:config :window :panels :timeline/browser :hidden?])))
     (is (pos? (get-in s2 [:ui :timeline-prefs :add-panel :search-focus-n])))))
 
 (deftest deleting-soloed-track-does-not-mute-show-test

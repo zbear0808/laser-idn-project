@@ -103,7 +103,7 @@
       (testing "; [0 0]'s second effect turned off runs its list and that row, no other"
         (is (= {:lists {[:effect-chain 0 0] 1} :sidebars {[:effect-chain 0 0] 1} :rows #{b} :cards #{b} :headers #{}}
                (dissoc (nth steps 3) :bodies)))
-        (is (= 5 (:bodies (nth steps 3))) "the editor, its list editor and sidebar, and B's row and card"))))
+        (is (= 7 (:bodies (nth steps 3))) "the editor, its side panel's two, its list editor and sidebar, and B's row and card"))))
   (testing "the Cue Chain Editor on [0 0]"
     (let [[p1 p2 p3] [(preset :circle "P1") (preset :square "P2") (preset :triangle "P3")]
           g (group (random-uuid) "G" [p3])
@@ -118,8 +118,8 @@
       (testing "; [0 0]'s second preset turned off runs its list and that row, no other"
         (is (= {:lists {[:cue-chain 0 0] 1} :sidebars {[:cue-chain 0 0] 1} :rows #{(:id p2)} :cards #{(:id p2)} :headers #{}}
                (dissoc (nth steps 3) :bodies)))
-        (is (= 5 (:bodies (nth steps 3)))
-            "the editor, its list editor and sidebar, and P2's row and card: no row's Target menu either")))))
+        (is (= 9 (:bodies (nth steps 3)))
+            "the editor, its two side panels' four, its list editor and sidebar, and P2's row and card: no row's Target menu either")))))
 
 (deftest the-editors-lists-take-equal-descriptions-test
   (testing "the Cue Chain Editor renders for its preset tab: its list doesn't"
