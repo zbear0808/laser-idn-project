@@ -4,6 +4,7 @@
    and the pane of the one playing, with its Stop (player-pane)."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
+            [cljfx-svg.core :as svg]
             [laser-show.common.timing :as timing]
             [laser-show.services.audition :as audition]
             [laser-show.subs :as subs]
@@ -69,12 +70,21 @@
           :height thumbnail-side
           :user-data item}})
 
+(defn- glyph [icon]
+  {:fx/type fa/icon :name icon :size 10})
+
+(def ^:private laser-sign
+  {:fx/type svg/icon :src "laser-warning.svg" :size 16})
+
+(def ^:private button-width 30)
+
 (defn- play-button
-  [{:keys [icon label on? disabled? style-class event]}]
+  [{:keys [graphic label on? disabled? style-class event]}]
   {:fx/type :button
-   :graphic {:fx/type fa/icon :name icon :size 10}
+   :graphic graphic
    :style-class (cond-> ["button" "quiet" "compact" style-class] on? (conj "on"))
-   :min-width :use-pref-size
+   :min-width button-width
+   :pref-width button-width
    :focus-traversable false
    :tooltip {:fx/type :tooltip :text label}
    :disable disabled?
@@ -88,14 +98,14 @@
    :alignment :center-right
    :min-width :use-pref-size
    :children [{:fx/type play-button
-               :icon (if playing? :stop :play)
+               :graphic (glyph (if playing? :stop :play))
                :label (if playing? "Stop" "Play on screen")
                :on? playing?
                :disabled? false
                :style-class "audition-play"
                :event {:event/type :browser/play :item item}}
               {:fx/type play-button
-               :icon (if live? :stop :bolt)
+               :graphic (if live? (glyph :stop) laser-sign)
                :label (if live? "Stop on the lasers" "Play on the lasers")
                :on? live?
                :disabled? (not (or live? outputting?))
