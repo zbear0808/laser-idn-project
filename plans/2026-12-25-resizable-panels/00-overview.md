@@ -1,6 +1,6 @@
 # Resizable panels that hide and show (RP)
 
-**Status:** Proposed (waiting on D1–D4)   **Last verified against:** 44fe6794d
+**Status:** In progress (D1–D4: all ★, the owner)   **Last verified against:** 44fe6794d
 **Depends on:** none for P1 and P2; P3 waits for `ableton-timeline/qa1-qa3` and its two fix lanes to land   **Supersedes:** none
 **Related findings:** 2026-12-14-cljfx-review 01 (`:100`, the Projectors divider stops following its default after a reset)
 
@@ -8,7 +8,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **
 
 ## Start here
 
-Next is the owner's answers to D1–D4, then P1. Tier 2, only because panel sizes are saved in `settings.edn`. No safety-stage file changes.
+Next is P1, then P2 and P3 on the same branch (the timeline branches have landed). Tier 2, only because panel sizes are saved in `settings.edn`. No safety-stage file changes.
 
 **Goal:** every side panel can be dragged wider or narrower by an edge that is easy to grab, double-click puts it back, and the app remembers it. Every side panel also hides and shows, with VS Code's shortcuts, small buttons and a short slide (the owner, 2026-12-25).
 
