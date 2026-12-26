@@ -375,7 +375,7 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 
 **Why:** the browsers' laser button is checked only against app state and the show clock, never a projector.
 
-With a laser streaming, open the Grid tab's Browser and press an example's bolt button, then its stop.
+With a laser streaming, open the Grid tab's Browser and press an example's laser button (the laser warning sign), then its stop.
 
 - The cue plays on the show's default target only, inside the safety zone, and stops at once.
 - The play button beside it lights nothing.
