@@ -279,7 +279,7 @@
         (ui/wait-for! #(not (.isDisabled ^Node (in-row "Ring.edn" ".audition-live"))))
         (ui/click-node! (ui/robot) (in-row "Ring.edn" ".audition-live"))
         (ui/wait-for! #(contains? (get-in (state/get-raw-state) [:playback :active-cues]) shows/browser-key))
-        (ui/wait-for! #(ui/visible? "#browser-live"))
+        (ui/wait-for! #(ui/visible? "#audition-live-name"))
         (ui/click-node! (ui/robot) (in-row "Ring.edn" ".audition-live"))
         (ui/wait-for! #(empty? (get-in (state/get-raw-state) [:playback :active-cues])))
         (events/write-state! assoc-in [:backend :streaming :running?] false)))))

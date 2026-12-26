@@ -3,8 +3,8 @@
    it, open folders in its tree and list them (:browser/list), pin and unpin Places
    ([:config :places], kept in settings.edn), open a show from it, play an item on screen or
    on the lasers, and say where a cell was saved. None changes the show; a cell dragged in or out is a :grid/* or :effects/* event."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.common.notice :as notice]
+  (:require [laser-show.common.notice :as notice]
+            [laser-show.events.helpers :as h]
             [laser-show.services.audition :as audition]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
@@ -31,19 +31,9 @@
                 (assoc-in [:ui :browser :listings path] (if (string? error) {:error error} {:entries (vec entries)})))}
     {:state state}))
 
-(defn- stop-live
-  [state]
-  (-> state
-      (assoc-in [:ui :browser :live] nil)
-      (update :playback cue-timing/deactivate-cue shows/browser-key)))
-
-(defn- stop-items
-  [state]
-  (assoc-in (stop-live state) [:ui :browser :playing] nil))
-
 (defn- handle-toggle
   [{:keys [state]}]
-  {:state (update-in (stop-items state) [:ui :browser :open?] not)})
+  {:state (update-in (h/stop-browser-items state) [:ui :browser :open?] not)})
 
 (defn- read-item
   [state slot item extra]
@@ -85,17 +75,17 @@
 (defn- handle-play-live
   [{:keys [state item]}]
   (if (live? state item)
-    {:state (stop-live state)}
+    {:state (h/stop-browser-live state)}
     (if-let [refusal (live-refusal state)]
       (notice/show-notice state refusal :info)
-      (read-item (stop-live state) :live item {:restart (restart-id state)}))))
+      (read-item (h/stop-browser-live state) :live item {:restart (restart-id state)}))))
 
 (defn- start-live
   [state cue]
   (let [refusal (live-refusal state)]
     (cond
-      refusal (notice/show-notice (stop-live state) refusal :info)
-      (not= (restart-id state) (get-in state [:ui :browser :live :restart])) {:state (stop-live state)}
+      refusal (notice/show-notice (h/stop-browser-live state) refusal :info)
+      (not= (restart-id state) (get-in state [:ui :browser :live :restart])) {:state (h/stop-browser-live state)}
       :else {:state (-> state
                         (assoc-in [:ui :browser :live :cue] cue)
                         (playback/start-cue shows/browser-key (ex/start-opts state)))})))
@@ -181,7 +171,7 @@
     :browser/toggle (handle-toggle event)
     :browser/play (handle-play event)
     :browser/play-live (handle-play-live event)
-    :browser/stop {:state (stop-items (:state event))}
+    :browser/stop {:state (h/stop-browser-items (:state event))}
     :browser/item-read (handle-item-read event)
     :browser/refresh (handle-refresh event)
     :browser/listed (handle-listed event)

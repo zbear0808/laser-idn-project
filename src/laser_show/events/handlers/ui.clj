@@ -1,7 +1,8 @@
 (ns laser-show.events.handlers.ui
   "UI state events: tabs, dialogs, clearing the notice, the preview divider,
    the window's size (which Save writes) and the preview grid's layout."
-  (:require [clojure.tools.logging :as log]
+  (:require [laser-show.events.helpers :as h]
+            [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
@@ -42,6 +43,7 @@
   (let [review (when (= :confirm dialog-id) (get-in state [:ui :dialogs :confirm :safety-review :id]))]
     {:state (cond
               (= :add-projector-manual dialog-id) (assoc-in state [:ui :dialogs dialog-id] {:open? false})
+              (= :timeline-cue-editor dialog-id) (assoc-in (h/stop-browser-items state) [:ui :dialogs dialog-id :open?] false)
               (= :step-grid-editor dialog-id) (step-grid-handlers/close-editor state editor-id)
               (and (= :confirm dialog-id) (or (some? review-id) (some? review)))
               (if (and (some? review-id) (= review-id review))

@@ -1,6 +1,6 @@
 (ns laser-show.services.audition
-  "What the file browser plays and draws of an item it lists: the item read as a cue
-   (read-item), the cue's picture at a moment, away from the show clock and the lasers
+  "What the file and timeline browsers play and draw of an item they list: the item read
+   as a cue (read-item), the cue's picture at a moment, away from the show clock and the lasers
    (picture), and small looping thumbnails of it (thumbnail), rendered once on one low-
    priority thread and kept."
   (:require [clojure.tools.logging :as log]
@@ -41,10 +41,42 @@
   #{:cue :example-cue :effect :example-effect :ilda :svg})
 
 (defn item-key
-  "What tells an entry of the file browser from every other, and from itself once its
-   file has changed."
-  [{:keys [kind path cell modified]}]
-  [kind path cell modified])
+  "What tells an item of a browser from every other, and a file from itself once it has
+   changed."
+  [{:keys [kind path cell modified id sha]}]
+  [kind path cell modified id sha])
+
+(defn library-item
+  "The item the timeline browser's entry {:kind :id :name :key :params :cue}
+   (subs.timeline/browser-items) plays: a preset, an effect or a grid cue."
+  [{:keys [kind id name params cue] sha :key}]
+  (case kind
+    :preset {:kind :library-preset :id id :sha sha :name name :params params}
+    :effect {:kind :library-effect :id id :name name}
+    :grid {:kind :grid-cue :id id :name name :cue cue}))
+
+(defn- wave
+  [type from to]
+  {:type type :min from :max to :period THUMBNAIL_BEATS :phase 0.0})
+
+(def effect-demos
+  "{effect-id params}: what shows an effect that changes nothing, or little, at its defaults,
+   over them. Only previews use it: an effect added starts at its defaults."
+  {:scale {:x-scale (wave :triangle 0.4 1.3) :uniform? true}
+   :translate {:x (wave :triangle -0.4 0.4)}
+   :rotation {:angle (wave :sawtooth 0.0 360.0)}
+   :corner-pin {:tl-x -0.4 :tr-x 0.4}
+   :warp {:x-2-2 0.8 :y-2-2 0.8}
+   :reveal {:end (wave :triangle 0.1 1.0)}
+   :clip {:x-max (wave :triangle -0.5 0.8)}
+   :hue-shift {:degrees (wave :sawtooth -180.0 180.0)}
+   :oklab-hue-shift {:degrees (wave :sawtooth -180.0 180.0)}
+   :set-hue {:hue (wave :sawtooth 0.0 360.0)}
+   :set-color {:red 1.0 :green 0.8 :blue 0.0}
+   :saturation {:amount (wave :triangle 0.0 1.0)}
+   :color-filter {:r-mult (wave :triangle 0.0 1.0)}
+   :intensity {:amount (wave :triangle 0.1 1.0)}
+   :threshold {:threshold 0.9}})
 
 (defn- preset
   [preset-id params effects]
@@ -56,8 +88,8 @@
             :id (random-uuid)
             :enabled? true
             :effects effect-items
-            :items [(preset :square {:red 1.0 :green 0.25 :blue 0.1 :size 0.7 :num-points 32} [])
-                    (preset :star {:red 0.1 :green 0.6 :blue 1.0 :outer-radius 0.5 :num-points 16} [])]}]})
+            :items [(preset :square {:red 1.0 :green 0.25 :blue 0.1 :size 1.0 :num-points 32} [])
+                    (preset :star {:red 0.1 :green 0.5 :blue 0.8 :outer-radius 0.38 :inner-radius 0.19 :num-points 16} [])]}]})
 
 (defn effects-cue
   "{:cue} of effects cell's effects on the sample picture (a red square round a blue
@@ -69,6 +101,12 @@
       {:cue (sample-cue (vec shown))}
       {:error (str item-name " only moves pictures between zones: there is nothing to preview.")})))
 
+(defn- library-effect-cue
+  [id item-name]
+  (effects-cue {:items [{:type :effect :id (random-uuid) :effect-id id :enabled? true
+                         :params (merge (effects/get-default-params id) (get effect-demos id))}]}
+               item-name))
+
 (defn- file-cue
   [{:keys [file error]}]
   (if error
@@ -76,11 +114,13 @@
     {:cue {:items [(preset :ilda (ilda/clip-params file) [])]}}))
 
 (defn read-item
-  "The cue that playing a file browser entry plays, {:cue}, or {:error text}: a cue as it is,
-   effects on the sample picture (effects-cue), an .ild or .svg as a clip. Reads files."
-  [{:keys [kind path cue] item-name :name item-effects :effects}]
+  "The cue that playing a browser's item plays, {:cue}, or {:error text}: a cue as it is,
+   effects on the sample picture (effects-cue), a preset, .ild or .svg as a clip. Reads files."
+  [{:keys [kind path cue id params] item-name :name item-effects :effects}]
   (case kind
-    :example-cue {:cue cue}
+    (:example-cue :grid-cue) {:cue cue}
+    :library-preset {:cue {:items [(preset id (if (map? params) params {}) [])]}}
+    :library-effect (library-effect-cue id item-name)
     :example-effect (effects-cue item-effects item-name)
     :cue (let [{:keys [cell error]} (cell-file/read-file :cue path)]
            (if error {:error error} {:cue cell}))
@@ -184,11 +224,11 @@
                                       (.setPriority Thread/MIN_PRIORITY))))))))
 
 (defn thumbnail
-  "The thumbnail (cue-thumbnail) of a file browser entry of playable-kinds: :pending while it
+  "The thumbnail (cue-thumbnail) of a browser's item, as it is now: :pending while it
    renders, which the first call starts, :none when it can't be. Past max-thumbnails all are
    dropped, and those asked for again render again. Any thread."
   [item]
-  (let [k (item-key item)
+  (let [k [(item-key item) (:cue item) (:params item)]
         [before after] (swap-vals! !thumbnails (fn [m]
                                                  (cond
                                                    (contains? m k) m

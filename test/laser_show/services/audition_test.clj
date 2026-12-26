@@ -1,7 +1,9 @@
 (ns laser-show.services.audition-test
   "The file browser's items read as cues, their pictures and their thumbnails."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.frame :as frame]
+            [laser-show.animation.presets :as presets]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.services.audition :as audition]
             [laser-show.state.cell-file :as cell-file]
@@ -70,3 +72,19 @@
         (is (= {:cue cue} (audition/read-item {:kind :cue :path cue-path :name "Ring.edn"})))
         (is (= [red] (get-in (audition/read-item {:kind :effect :path effect-path :name "Red.edn"}) [:cue :items 0 :effects])))
         (is (string? (:error (audition/read-item {:kind :cue :path (str dir "/gone.edn") :name "gone.edn"}))))))))
+
+(deftest every-library-item-plays-test
+  (testing "each effect shows its picture, and all but these change it"
+    (let [plain (:frames (audition/cue-thumbnail (:cue (audition/effects-cue {:items [(assoc red :enabled? false)]} "Off"))))
+          shown (fn [{:keys [id name]}]
+                  (:frames (audition/cue-thumbnail (:cue (audition/read-item (audition/library-item {:kind :effect :id id :name name}))))))
+          same (into #{} (comp (remove effects/zone-effect?) (filter #(= plain (shown %))) (map :id)) (effects/list-effects))]
+      (is (= #{:blackout :decimate :rgb-curves :axis-transform :lens :scanner-geometry :grid-warp} same))))
+  (testing "each preset draws"
+    (doseq [{:keys [id name]} (remove #(= :ilda (:category %)) presets/all-presets)
+            :let [{:keys [frames still]} (audition/cue-thumbnail (:cue (audition/read-item (audition/library-item {:kind :preset :id id :name name}))))]]
+      (is (frame/any-points? (nth frames still)) (str id)))))
+
+(deftest effect-demos-name-real-params-test
+  (doseq [[id params] audition/effect-demos]
+    (is (empty? (remove (set (keys (effects/get-default-params id))) (keys params))) (str id))))
