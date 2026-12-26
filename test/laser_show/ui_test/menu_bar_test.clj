@@ -166,7 +166,7 @@
   (is (= ["New Project" "Open..." "Open Recent" "Open Example" "Save" "Save As..." "Import from rekordbox…" "Exit"] (ui/menu-texts "#file-menu")))
   (is (not-any? #{"Check for Updates"} (ui/menu-texts "#help-menu")) "releases carry no binaries yet")
   (is (some #{"About"} (ui/menu-texts "#help-menu")) "About stays")
-  (is (= ["Left Panel" "Bottom Panel" "Right Panel: preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
+  (is (= ["Left Panel: file browser" "Bottom Panel" "Right Panel: preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
 
 (deftest help-menu-is-the-users-test
   (is (= ["Documentation" "Open Log Folder" "Laser safety…" "About"] (ui/menu-texts "#help-menu"))

@@ -195,6 +195,15 @@
         (max (size panel) (size neighbour))))
     0.0))
 
+(defn- smallest
+  ^double [^Pane pane for-height?]
+  (let [{:keys [side panel keep-rest-limits?] :as config} (.get (props-of pane) ::config)]
+    (if (and keep-rest-limits? (= for-height? (vertical? side)))
+      (let [[_ _ neighbour] (parts pane config)]
+        (+ (* (.get (shown-property pane)) (+ (double (:min (panels/specs panel))) panels/handle-px))
+           (double (:rest-min (neighbour-limits config neighbour)))))
+      0.0)))
+
 (def ^:private panel-pane
   (composite/lifecycle
    {:props (merge fx.pane/props
@@ -203,8 +212,8 @@
     :ctor (fn []
             (let [^Pane pane (proxy [Pane] []
                                (layoutChildren [] (layout! this))
-                               (computeMinWidth [_height] 0.0)
-                               (computeMinHeight [_width] 0.0)
+                               (computeMinWidth [_height] (smallest this false))
+                               (computeMinHeight [_width] (smallest this true))
                                (computePrefWidth [_height] (preferred this false))
                                (computePrefHeight [_width] (preferred this true)))
                   shown (SimpleDoubleProperty. 1.0)]

@@ -12,7 +12,8 @@
   "Each panel's :title, none for one that can't be hidden; its size, limits and the :leave
    its neighbour keeps, px, or with :unit :fraction a share of both; the panel it is :inside;
    and whether its neighbour, slow to draw, gets its final size as a slide starts."
-  {:main/preview {:title "preview" :unit :fraction :default 0.35 :min 220.0 :max 4000.0 :leave 560.0}
+  {:main/preview {:title "preview" :unit :fraction :default 0.35 :min 160.0 :max 4000.0 :leave 560.0}
+   :main/files {:title "file browser" :unit :px :default 230.0 :min 180.0 :max 520.0 :leave 320.0 :hidden? true}
    :projectors/inspector {:title "inspector" :unit :px :default 430.0 :min 120.0 :max 2000.0 :leave 0.0}
    :projectors/settings {:title "laser settings" :unit :px :default 348.0 :min 280.0 :max 520.0 :leave 540.0
                          :inside :projectors/inspector}
@@ -32,10 +33,10 @@
 (def places
   "The panels a shortcut or button hides, by the side they are on: each main tab's, by its
    tab id, and each editor window's, by its dialog id."
-  {:grid {:right :main/preview}
+  {:grid {:left :main/files :right :main/preview}
    :perform {:right :main/preview}
    :shows {:right :main/preview}
-   :effects {:right :main/preview}
+   :effects {:left :main/files :right :main/preview}
    :vibes {:left :vibes/list}
    :projectors {:left :projectors/settings :bottom :projectors/inspector}
    :zones {:left :zones/groups :right :zones/details}

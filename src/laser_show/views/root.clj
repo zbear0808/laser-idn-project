@@ -94,6 +94,7 @@
        :id "main-split"
        :panel :main/preview
        :side :right
+       :keep-rest-limits? true
        :desc {:fx/type :border-pane
               :style-class ["container-primary"]
               :center {:fx/type preview/preview-grid-panel}}

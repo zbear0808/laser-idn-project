@@ -152,7 +152,7 @@
         moved (-> clean
                   (run-panel {:event/type :ui/set-panel-size :panel :zones/groups :size 310.0})
                   (run-panel {:event/type :ui/hide-panel :panel :main/preview}))]
-    (testing "untouched, a panel has its default size and shows, but the timeline's browser"
+    (testing "untouched, a panel has its default size and shows, but the browsers"
       (is (= {:size nil :hidden? false} (panel-of clean :zones/groups)))
       (is (= {:size nil :hidden? true} (panel-of clean :timeline/browser))))
     (testing "what the user did is remembered"

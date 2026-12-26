@@ -95,6 +95,15 @@
   (ui/wait-for! #(near? 400 (px :zones/groups :left)))
   (is (near? 400 (ui/panel-size :zones/groups))))
 
+(deftest the-preview-makes-room-for-the-file-browser-test
+  (size-window! 1000 700)
+  (let [grid-right #(nth (ui/scene-bounds (ui/query "#browser-toggle")) 2)
+        preview-left #(first (ui/scene-bounds (ui/query "#resize-main-preview")))]
+    (events/dispatch! {:event/type :ui/toggle-panel :place :main :slot :left})
+    (ui/wait-for! #(and (ui/panel-shown? :main/files) (at-rest? :main/files) (ui/visible? "#browser")))
+    (ui/wait-for! #(<= (grid-right) (preview-left)))
+    (is (<= (grid-right) (preview-left)) "the grid isn't under the preview")))
+
 (deftest hide-and-show-test
   (let [robot (ui/robot)]
     (open-tab! :zones)
@@ -159,7 +168,9 @@
                                 [:projectors KeyCode/J false :projectors/inspector]
                                 [:projectors KeyCode/B false :projectors/settings]
                                 [:vibes KeyCode/B false :vibes/list]
-                                [:grid KeyCode/B true :main/preview]]]
+                                [:grid KeyCode/B true :main/preview]
+                                [:grid KeyCode/B false :main/files]
+                                [:effects KeyCode/B false :main/files]]]
       (testing (str tab " " id)
         (open-tab! tab)
         (toggles! main code alt? id)))

@@ -107,7 +107,7 @@
 (defn- hide-panel
   [state id]
   (cond-> (h/update-panels state panels/with-shown id false)
-    (= :timeline/browser id) h/stop-browser-items))
+    (#{:timeline/browser :main/files} id) h/stop-browser-items))
 
 (defn- handle-ui-panel
   [{:keys [event/type panel size state]}]
