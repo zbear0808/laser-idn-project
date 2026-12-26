@@ -1,112 +1,90 @@
 # Contract: exporters
 
-For [`00-plan.md`](00-plan.md). P3 turns §1–§5 into `docs/EXPORTERS.md`.
+For [`00-plan.md`](00-plan.md). P3 turns it into `docs/EXPORTERS.md`.
 
 ## 1. The descriptor and the exporter map
 
 ```clojure
 ;; laser-show-addon.edn: :drivers, :exporters or both
-{:id :acme/exports
- :name "Acme exports"
- :version "0.1.0"
- :exporters [acme.exports.json/exporter]}
+{:id :acme/exports :name "Acme exports" :version "0.1.0"
+ :exporters [acme.exports.points/exporter]}
 
 ;; the var
-{:id :acme/json                    ; a qualified keyword no other exporter has
- :name "JSON"                      ; the menu says "JSON…"
- :extension "json"                 ; no dot; added when the typed name lacks it
- :input :document                  ; or :frames
- :kinds #{:cue :effects :show}     ; what it can export
- :fields [{:key :indent? :label "Indent" :type :boolean :default true}]
+{:id :acme/points                  ; a qualified keyword no other exporter has
+ :name "Acme points"               ; the menu item
+ :extension "txt"                  ; no dot
+ :kinds #{:cue :show}              ; any of :cue :show :page :effects
+ :fields []                        ; a driver's field specs
+ :max-points 65535                 ; optional: frames are cut to it
  :export! (fn [request write!] …)}
 ```
 
-| Key | Rule | The problem, when it's broken |
-|---|---|---|
-| `:id` | a qualified keyword | ":id must be a qualified keyword" |
-| `:name` | text, not blank | ":name must be text" |
-| `:extension` | 1–16 letters and digits | ":extension must be letters and digits, such as \"json\"" |
-| `:input` | `:document` or `:frames` | ":input must be :document or :frames" |
-| `:kinds` | a non-empty set of `:cue :effects :show`; no `:effects` with `:frames` (effects alone draw nothing) | ":kinds …" |
-| `:fields` | a driver's field specs (`docs/OUTPUT_DRIVERS.md` §1.3), `[]` for none | as a driver's |
-| `:max-points` | `:frames` only, optional: a whole number from 1; 65535 when absent | ":max-points must be a whole number" |
-| `:export!` | a function | ":export! must be a function" |
+| Key | Rule |
+|---|---|
+| `:id` | a qualified keyword |
+| `:name` | text, not blank |
+| `:extension` | 1 to 16 letters and digits |
+| `:kinds` | a non-empty set of `:cue :show :page :effects` |
+| `:fields` | field specs as in `docs/OUTPUT_DRIVERS.md` §1.3, `[]` for none |
+| `:max-points` | absent (65535), or a whole number from 1 to 65535 |
+| `:export!` | a function |
 
-Loader messages: `Bad laser-show-addon.edn in x.jar: it needs :drivers or :exporters`; `Exporter :acme/json: :input must be …`; `Exporter id :acme/json is already taken by :other/addon`.
+## 2. Pictures
 
-## 2. The request, `:input :document`
+A picture is `{:fps 30.0 :bpm 120.0 :beats 4.0 :frame-count 60 :frames <reducible>}`.
 
-```clojure
-{:kind :cue                        ; or :effects, :show
- :name "Tunnel"
- :config {:indent? true}           ; its fields' values, checked, defaults filled in
- :document {:type :cue-chain :name "Tunnel" :data {…the cue…} :ilda-files {"9f2c…" "logo.ild"}}}
-```
+- `(reduce f init frames)` gives `:frame-count` frames in order, stopping early on `reduced`. Each is rendered when it is asked for. A second `reduce` throws.
+- A frame is read with `laser-show.output.api`, as a driver's is. It is the cue with its effects, **before** any laser's calibration and safety zone, and before it is fitted to a laser.
+- Every value is finite, and a frame has 1 to `:max-points` points. One with nothing lit is a single dark point. x and y can be outside −1..1: clamp them when encoding, as `api/scale-xy` does.
+- `:frame-count` is `max(1, round(beats × 60 / bpm × fps))`.
 
-- `:document` is what Save to Project Folder writes for a cue (`cue-doc`) or an effects cell (`effects-doc`). For a show it is `{:type :show :name "Intro" :data show :ilda-files {…}}`.
-- It holds only nil, booleans, strings, keywords, symbols, numbers, UUIDs, vectors, lists, sets and maps. A map's keys can be any of them. A number can be `##NaN`.
-- Its shape is the app's own, and any release can change it.
-- `:ilda-files` names the ILDA files it plays. Their bytes aren't given.
+## 3. The requests
 
-## 3. The request, `:input :frames`
+Each has `:kind`, `:name` and `:config` (the fields' checked values, defaults filled in).
 
 ```clojure
-{:kind :cue
- :name "Tunnel"
- :config {…}
- :fps 30.0  :bpm 120.0  :beats 4.0
- :frame-count 60
- :picture :sent                    ; or :drawn: before calibration and the safety zone
- :frames <reducible>}              ; (reduce f init (:frames request))
+;; :cue: one file, the whole cue's picture, as the preview draws it
+{:kind :cue :name "Tunnel" :config {} :fps 30.0 :bpm 120.0 :beats 4.0 :frame-count 60 :frames …}
+
+;; :show: called once per zone that is ever lit, a file each, all the same length
+{:kind :show :name "Intro" :zone "Left" :config {} :fps 30.0 :bpm 128.0 :beats 64.0 :frame-count 900 :frames …}
+
+;; :page: the cue grid, one file. No :frames of its own
+{:kind :page :name "My show" :config {} :columns 8
+ :cues [{:name "Tunnel" :col 0 :row 0 :fps 30.0 :bpm 120.0 :beats 4.0 :frame-count 60 :frames …}]}
+
+;; :effects: an effects cell
+{:kind :effects :name "Chase" :config {} :fps 30.0 :bpm 120.0 :beats 4.0 :frame-count 60
+ :effects [{:effect-id :scale :name "Scale"
+            :samples [{:x-scale 1.0 :y-scale 1.0 :uniform? false :smart? false} …]}   ; :frame-count of them
+           {:effect-id :set-color :name "Set Color"
+            :samples […]
+            :by-point {:driver :point-index        ; or :pos-x :pos-y :radial
+                       :repeats 1.0 :scroll 0.1    ; cycles per :time-unit
+                       :time-unit :beats           ; or :seconds
+                       :keyframes [{:position 0.0 :interpolation :linear :params {:red 1.0 :green 0.0 :blue 0.0}} …]}}
+           {:effect-id :translate :name "Translate" :samples […] :by-point-params [:x]}]}
 ```
 
-- Each frame is read with `laser-show.output.api`, as a driver's is.
-- `reduce` gives exactly `:frame-count` frames in order, unless `f` returns `reduced`. Each is rendered when it is asked for. A second `reduce` throws.
-- A frame with nothing lit is one dark point, never empty.
-- `:bpm` is the tempo the cue plays at, so frame i is at beat `i × bpm / (60 × fps)`.
-
-| Cue | fps | beats | `:frame-count` |
-|---|---|---|---|
-| 120 BPM | 30 | 4 | 60 |
-| 120 BPM | 25 | 4 | 50 |
-| 90 BPM | 30 | 1 | 20 |
-| 120 BPM | 30 | 0.001 | 1 |
+- `:effects` holds the enabled effects in order, groups opened.
+- `:samples` are the effect's parameters at frame i, i.e. beat `i × beats / frame-count`. Together they are one loop.
+- `:by-point` is there when the effect's keyframes run along the frame. Its `:params` replace those of the samples. A keyframe position is read at `frac(repeats × s + scroll × t)`, where s is the point's place, 0 to 1.
+- `:by-point-params` names parameters that vary by point some other way. Their samples are only the first point's.
 
 ## 4. `:export!`
 
-- Called once, on a background thread, with the add-on's classloader. It may block.
-- `(write! bytes)` adds a byte array to the file. It keeps no reference to it.
-- It returns `nil`, or `{:warning "One sentence."}` to say something was left out.
-- To refuse, throw an `ex-info` whose message is the sentence to show. Any other throw shows "Couldn't write Tunnel.json: …".
-- It writes nothing but through `write!`, and makes no light.
+- Called on a background thread with the add-on's classloader.
+- `(write! bytes)` adds a byte array to the file.
+- It returns `nil`, or `{:warning "One sentence."}` when something was left out.
+- To refuse, throw an `ex-info` whose message is the sentence to show.
+- Nothing is at the chosen path until `:export!` has returned.
 
 | What happens | The file | The notice |
 |---|---|---|
-| returns `nil` | written | "Exported Tunnel.json." |
-| returns a `:warning` | written | "Exported Tunnel.json. <the warning>" (a warning) |
-| every frame dark because calibration failed | written | "Exported Tunnel.ild, but every frame in it is dark. The laser's error: …" |
-| throws `ex-info "A cue holds at most 8192 points."` | as it was | that sentence (an error) |
-| writes nothing | as it was | "JSON wrote nothing." (an error) |
+| returns `nil` | written | "Exported Tunnel.ild." |
+| returns a `:warning` | written | "Exported Tunnel.ild. <the warning>" (warning) |
+| throws `ex-info "…"` | as it was | that sentence (error) |
+| throws anything else | as it was | "Couldn't write Tunnel.ild: …" (error) |
+| writes nothing | as it was | "<exporter> wrote nothing." (error) |
 
-## 5. An example
-
-```clojure
-(def exporter
-  {:id :acme/points :name "Point count" :extension "txt" :input :frames :kinds #{:cue :show} :fields []
-   :export! (fn [{:keys [frames]} write!]
-              (reduce (fn [i frame]
-                        (write! (.getBytes (str i " " (api/point-count frame) "\n") "UTF-8"))
-                        (inc i))
-                      0 frames)
-              nil)})
-```
-
-## 6. The dialog's state
-
-```clojure
-{:open? true :exporter :acme/json :kind :cue :key <playback key, or an effects cell's id> :title "Tunnel"
- :inputs {:indent? true}                                   ; its fields, as typed
- :lasers [:p1 :p2] :projector :p1 :picture :sent :beats 4.0 :fps 30.0}   ; :frames only
-```
-
-With `:input :frames` and no laser on: "No laser is on: turn one on to export what it is sent.", as today. With a bad field, Export… is off and the problem is under it.
+**A show** asks for a folder. The files go in a new folder there, named after the show ("Intro", or "Intro 2" when that is taken): `Intro - Left.ild`, `Intro - Right.ild`. The new folder is there only when every file was written.
