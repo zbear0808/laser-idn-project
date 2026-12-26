@@ -41,7 +41,7 @@
   (is (= #{:state :dispatch :dispatch-n :dispatch-later :history/gesture-alarm
            :link/connect :show-clock/read :input/sync-learn :example/load
            :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
-           :input/ltc-list :input/ltc-open :input/ltc-close :ilda/write
+           :input/ltc-list :input/ltc-open :input/ltc-close :ilda/write :export/write
            :cell-file/read :cell-file/write :browser/list :browser/read-item
            :djlink/start :djlink/stop
            :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error :output/release-dark-latch
