@@ -7,6 +7,7 @@
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
             [laser-show.output.addons :as addons]
+            [laser-show.output.exporter :as exporter]
             [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
             [laser-show.output.networks :as networks]
@@ -47,6 +48,7 @@
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.services.audition :as audition]
+            [laser-show.services.export :as export]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.ilda-files :as ilda-files]
@@ -616,6 +618,18 @@
                            :level :warn
                            :message (str "Couldn't export the ILDA file " path)}))
 
+(defn- effect-export-write
+  [{:keys [path state exporter export on-result]} dispatch]
+  (async/submit! dispatch {:task :export/write
+                           :on :pool
+                           :work #(if-let [found (exporter/lookup exporter)]
+                                    (export/export! state found export (offline-render/input-values state) path)
+                                    (throw (ex-info "The add-on that exports this is gone: nothing was written." {})))
+                           :done #(merge on-result %)
+                           :failed #(merge on-result (ilda-files/write-failure path %))
+                           :level :warn
+                           :message (str "Couldn't export to " path)}))
+
 (defn- effect-output-sync
   [{:keys [projectors]} dispatch]
   (output-runtime/submit-sync! projectors dispatch))
@@ -815,6 +829,7 @@
     :rekordbox/read effect-rekordbox-read
     :ilda/read effect-ilda-read
     :ilda/write effect-ilda-write
+    :export/write effect-export-write
     :cell-file/read effect-cell-file-read
     :cell-file/write effect-cell-file-write
     :browser/list effect-browser-list

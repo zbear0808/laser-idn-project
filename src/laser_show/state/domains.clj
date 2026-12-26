@@ -181,7 +181,8 @@
                        :about {:open? false}
                        :hazard {:open? false}
                        :ilda-export {:open? false :key nil :title nil :lasers [] :projector nil
-                                     :format (first ilda/export-formats) :beats 4.0}}
+                                     :format (first ilda/export-formats) :beats 4.0}
+                       :export {:open? false}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key). An effect editor's holds its :ui-modes and :selected-keyframes, {effect-id the keyframe it edits, by index} (the timeline's under :effect-ui, by :items and :tracks): for the session, reset on New and Open"}
    :preview-visible? {:default true
                       :doc "whether the View menu shows the preview on tabs that support it"}
@@ -375,10 +376,11 @@
                          :cue-warnings nil}
                :doc "IDN output. :running? is the operator's intent (Stream/Stop); :status is what actually streams, pure data from backend/output_runtime.clj (the engines live there), each laser's fit-guard :load and :low? too; :cue-warnings {cell {:projector :points :fps :min-fps :scan-rate :item}}, the playing cues too heavy for a laser (the show clock's status), nil when none"}
    :output {:default {:drivers {}
+                      :exporters {}
                       :addons []
                       :dir nil
                       :pending-installs []}
-            :doc "The output drivers (laser-show.output.driver), as pure data: :drivers {id {:id :name :transport :fields :capabilities :discover? :addon}}, a copy of every registered driver's descriptor; :addons, a status per add-on the loader tried; :dir, the add-ons folder's path as the OS writes it. Written by :addons/loaded at startup. :pending-installs [{:id :name :version :file :replaced?}], the jars Install add-on… copied in since (each a <name>.jar.new that loads at the next start), written by :addons/installed. Never saved, never undone (the drivers themselves live in the registry)"}
+            :doc "The output drivers (laser-show.output.driver), as pure data: :drivers {id {:id :name :transport :fields :capabilities :discover? :addon}}, a copy of every registered driver's descriptor; :exporters {id {:id :name :extension :kinds :fields :addon}}, the same of every exporter (laser-show.output.exporter); :addons, a status per add-on the loader tried; :dir, the add-ons folder's path as the OS writes it. Written by :addons/loaded at startup. :pending-installs [{:id :name :version :file :replaced?}], the jars Install add-on… copied in since (each a <name>.jar.new that loads at the next start), written by :addons/installed. Never saved, never undone (the drivers themselves live in the registry)"}
    :registries {:default {:effects {}
                           :modulators {}}
                 :doc "The effect and modulator registries (laser-show.animation.registries), as pure data: :effects {id descriptor}, :modulators {type descriptor}, each a registration without its functions. Written by :registries/published at startup and after a code reload; the effect banks and the tap reactions' selectors read them. Never saved, never undone (the registries themselves live in their namespaces)"}

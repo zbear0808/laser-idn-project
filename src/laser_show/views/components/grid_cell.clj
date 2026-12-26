@@ -13,6 +13,7 @@
             [laser-show.routing.reroute :as reroute]
             [laser-show.vibes.groups :as groups]
             [laser-show.vibes.reactions :as reactions]
+            [laser-show.views.components.export-menu :as export-menu]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.trigger-bank :as trigger-bank]
@@ -298,30 +299,31 @@
         open-editor-event {:event/type :cue-chain/open-editor}
         paste-off? (not (fx/sub-ctx context subs/can-paste? :cue-chain))
         base-menu-items (if has-content?
-                          [{:fx/type :menu-item
-                            :text "Edit Cue..."
-                            :on-action (assoc open-editor-event :col col :row row)}
-                           {:fx/type :menu-item
-                            :text (str "Copy Cue (" (shortcuts/shortcut-text :c) ")")
-                            :on-action {:event/type :grid/copy-cell :col col :row row}}
-                           {:fx/type :menu-item
-                            :text (str "Paste Cue (" (shortcuts/shortcut-text :v) ")")
-                            :disable paste-off?
-                            :on-action {:event/type :grid/paste-cell :col col :row row}}
-                           {:fx/type :menu-item
-                            :id "export-ild-menu-item"
-                            :text "Export .ild…"
-                            :on-action {:event/type :ilda/export :key cue-key}}
-                           {:fx/type :menu-item
-                            :id "save-cue-to-project-menu-item"
-                            :text "Save to Project Folder"
-                            :disable (nil? (fx/sub-ctx context subs/project-folder))
-                            :on-action {:event/type :grid/save-cue-to-project :col col :row row}}
-                           (group-menu col row group)
-                           {:fx/type :separator-menu-item}
-                           {:fx/type :menu-item
-                            :text "Clear Cell"
-                            :on-action {:event/type :grid/clear-cell :col col :row row}}]
+                          (-> [{:fx/type :menu-item
+                                :text "Edit Cue..."
+                                :on-action (assoc open-editor-event :col col :row row)}
+                               {:fx/type :menu-item
+                                :text (str "Copy Cue (" (shortcuts/shortcut-text :c) ")")
+                                :on-action {:event/type :grid/copy-cell :col col :row row}}
+                               {:fx/type :menu-item
+                                :text (str "Paste Cue (" (shortcuts/shortcut-text :v) ")")
+                                :disable paste-off?
+                                :on-action {:event/type :grid/paste-cell :col col :row row}}
+                               {:fx/type :menu-item
+                                :id "export-ild-menu-item"
+                                :text "Export .ild…"
+                                :on-action {:event/type :ilda/export :key cue-key}}]
+                              (into (export-menu/menu-items context :cue cue-key))
+                              (into [{:fx/type :menu-item
+                                      :id "save-cue-to-project-menu-item"
+                                      :text "Save to Project Folder"
+                                      :disable (nil? (fx/sub-ctx context subs/project-folder))
+                                      :on-action {:event/type :grid/save-cue-to-project :col col :row row}}
+                                     (group-menu col row group)
+                                     {:fx/type :separator-menu-item}
+                                     {:fx/type :menu-item
+                                      :text "Clear Cell"
+                                      :on-action {:event/type :grid/clear-cell :col col :row row}}]))
                           [{:fx/type :menu-item
                             :text "Create Cue"
                             :on-action {:event/type :cue-chain/open-editor :col col :row row}}
@@ -442,7 +444,9 @@
                                            (when-not has-content?
                                              (new-reroute-item col row))
                                            {:fx/type :separator-menu-item}])
-                                 (concat (cell-learn-items context :effects :trigger-effect col row)
+                                 (concat (when has-content?
+                                           (export-menu/menu-items context :effects (fx/sub-ctx context subs/fx-key-at col row)))
+                                         (cell-learn-items context :effects :trigger-effect col row)
                                          [{:fx/type :menu-item
                                            :text "Configure Controls…"
                                            :on-action {:event/type :ui/open-dialog

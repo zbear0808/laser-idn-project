@@ -15,7 +15,7 @@
   (.getName (File. (str path))))
 
 (defn- handle-loaded
-  [{:keys [addons drivers dir state] :as event}]
+  [{:keys [addons drivers exporters dir state] :as event}]
   {:state (reduce (fn [s {:keys [source error] :as addon}]
                     (h/keep-problem s
                                     (problems/addon-refused source (str "Add-on " (driver/addon-title addon (file-name source)) " didn't load: " error))
@@ -23,6 +23,7 @@
                   (update-in state [:backend :output] assoc
                              :addons (vec addons)
                              :drivers drivers
+                             :exporters exporters
                              :dir dir
                              :pending-installs [])
                   (filter #(= :failed (:state %)) addons))})

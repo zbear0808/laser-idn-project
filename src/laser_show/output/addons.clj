@@ -1,7 +1,7 @@
 (ns laser-show.output.addons
-  "Output drivers from add-on jars. load-all!
+  "Output drivers and exporters from add-on jars. load-all!
    loads them once at startup, each jar under its own parent-first
-   classloader, all of an add-on's drivers or none, and returns a status per
+   classloader, all an add-on brings or none, and returns a status per
    add-on as data; install! stages a jar as <name>.jar.new. Loading this
    loads output.api with the app's classloader. No app state or UI here."
   (:require [clojure.edn :as edn]
@@ -12,7 +12,8 @@
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
             [laser-show.output.api]
-            [laser-show.output.driver :as driver])
+            [laser-show.output.driver :as driver]
+            [laser-show.output.exporter :as exporter])
   (:import [clojure.lang DynamicClassLoader ExceptionInfo]
            [java.io File PushbackReader]
            [java.net URI URL URLClassLoader URLConnection URLStreamHandler URLStreamHandlerFactory]
@@ -106,10 +107,13 @@
                      "and laser-show must be a provided dependency, not bundled")
     nil))
 
+(defn- symbols? [x]
+  (and (vector? x) (seq x) (every? qualified-symbol? x)))
+
 (defn- jar-problem
   [d bundles label]
   (let [bad (str "Bad " descriptor-name " in " label ": ")
-        {:keys [id name version drivers platforms]} d]
+        {:keys [id name version drivers exporters platforms]} d]
     (cond
       (not (map? d))
       (str bad "it must be a map")
@@ -117,8 +121,14 @@
       (not (qualified-keyword? id))
       (str bad ":id must be a qualified keyword")
 
-      (not (and (vector? drivers) (seq drivers) (every? qualified-symbol? drivers)))
+      (not (or (contains? d :drivers) (contains? d :exporters)))
+      (str bad "it needs :drivers or :exporters")
+
+      (not (or (not (contains? d :drivers)) (symbols? drivers)))
       (str bad ":drivers must be a vector of qualified symbols, the vars holding its drivers")
+
+      (not (or (not (contains? d :exporters)) (symbols? exporters)))
+      (str bad ":exporters must be a vector of qualified symbols, the vars holding its exporters")
 
       (not (or (nil? name) (string? name)))
       (str bad ":name must be text, such as \"Acme DAC\"")
@@ -182,62 +192,81 @@
   (when-not (find-ns ns-sym)
     (dosync (commute @#'clojure.core/*loaded-libs* disj ns-sym))))
 
-(defn- resolve-drivers
-  [syms ^ClassLoader loader]
+(def ^:private kinds
+  [{:key :drivers :noun "Driver" :built-in "a built-in driver"
+    :lookup driver/lookup :problems driver/validate-addon-driver
+    :register! driver/register! :unregister! driver/unregister! :registered driver/registered}
+   {:key :exporters :noun "Exporter" :built-in "the app"
+    :lookup exporter/lookup :problems exporter/validate
+    :register! exporter/register! :unregister! exporter/unregister! :registered exporter/registered}])
+
+(defn- resolve-var
+  [{:keys [noun]} sym]
+  (let [ns-sym (symbol (namespace sym))]
+    (forget-failed-load! ns-sym)
+    (if-let [error (try (require ns-sym) nil
+                        (catch Throwable e
+                          (str "Could not load " ns-sym ": " (root-message e))))]
+      {:error error}
+      (if-let [v (find-var sym)]
+        {:value @v}
+        {:error (str noun " var " sym " is not defined")}))))
+
+(defn- resolve-vars
+  [descriptor ^ClassLoader loader]
   (driver/with-loader
     {::driver/loader loader}
     #(with-bindings {clojure.lang.Compiler/LOADER (DynamicClassLoader. loader)}
-       (reduce (fn [acc sym]
-                 (let [ns-sym (symbol (namespace sym))]
-                   (forget-failed-load! ns-sym)
-                   (if-let [error (try (require ns-sym) nil
-                                       (catch Throwable e
-                                         (str "Could not load " ns-sym ": " (root-message e))))]
+       (reduce (fn [acc [kind sym]]
+                 (let [{:keys [error value]} (resolve-var kind sym)]
+                   (if error
                      (reduced {:error error})
-                     (if-let [v (find-var sym)]
-                       (update acc :drivers conj [sym @v])
-                       (reduced {:error (str "Driver var " sym " is not defined")})))))
-               {:drivers []}
-               syms))))
+                     (update acc :found conj {:kind kind :sym sym :value value}))))
+               {:found []}
+               (for [kind kinds
+                     sym (get descriptor (:key kind))]
+                 [kind sym])))))
 
-(defn- driver-problem
-  [[sym d] ids-before]
-  (let [id (when (map? d) (:id d))
-        taken (when (keyword? id) (driver/lookup id))]
+(defn- value-problem
+  [{:keys [sym value] {:keys [noun built-in lookup problems]} :kind} ids-before]
+  (let [id (when (map? value) (:id value))
+        taken (when (keyword? id) (lookup id))]
     (cond
       taken
-      (str "Driver id " id " is already taken by "
-           (if-let [addon (::driver/addon taken)] (pr-str addon) "a built-in driver"))
+      (str noun " id " id " is already taken by "
+           (if-let [addon (::driver/addon taken)] (pr-str addon) built-in))
 
-      (and id (contains? ids-before id))
-      (str "Driver id " id " appears twice in this add-on")
+      (and id (contains? ids-before [noun id]))
+      (str noun " id " id " appears twice in this add-on")
 
       :else
-      (when-let [problems (seq (driver/validate-addon-driver d))]
-        (str "Driver " (if (keyword? id) id sym) ": " (str/join ", " problems))))))
+      (when-let [found (seq (problems value))]
+        (str noun " " (if (keyword? id) id sym) ": " (str/join ", " found))))))
 
-(defn- drivers-problem
-  [drivers]
-  (let [{:keys [problems]} (reduce (fn [{:keys [ids] :as acc} [_ d :as entry]]
-                                     (cond-> (update acc :ids conj (when (map? d) (:id d)))
-                                       (driver-problem entry ids) (update :problems conj (driver-problem entry ids))))
+(defn- values-problem
+  [found]
+  (let [{:keys [problems]} (reduce (fn [{:keys [ids] :as acc} {:keys [value] :as entry}]
+                                     (let [problem (value-problem entry ids)]
+                                       (cond-> (update acc :ids conj [(get-in entry [:kind :noun]) (when (map? value) (:id value))])
+                                         problem (update :problems conj problem))))
                                    {:ids #{} :problems []}
-                                   drivers)]
+                                   found)]
     (when (seq problems)
       (str/join "; " problems))))
 
 (defn- register-all!
-  [drivers]
-  (loop [[d & more] drivers done []]
-    (if-not d
-      {:ids done}
-      (let [error (try (driver/register! d) nil
+  [found]
+  (loop [[{:keys [kind value]} & more] found
+         done []]
+    (if-not kind
+      {:ids (update-vals (group-by (comp :key :kind) done) #(mapv :id %))}
+      (let [error (try ((:register! kind) value) nil
                        (catch ExceptionInfo e
-                         (str "Driver " (:id d) ": " (str/join ", " (:problems (ex-data e))))))]
+                         (str (:noun kind) " " (:id value) ": " (str/join ", " (:problems (ex-data e))))))]
         (if error
-          (do (run! driver/unregister! done)
+          (do (doseq [{:keys [kind id]} done] ((:unregister! kind) id))
               {:error error})
-          (recur more (conj done (:id d))))))))
+          (recur more (conj done {:kind kind :id (:id value)})))))))
 
 (defn- ms-since [start-ns]
   (timing/nanos->ms (- (System/nanoTime) (long start-ns))))
@@ -297,17 +326,18 @@
   [{:keys [source file loader parent]} descriptor]
   (let [loader (if file (jar-loader file parent) loader)
         status #(merge (descriptor-keys descriptor) {:source source :state %1 :error %2})
-        result (let [{:keys [drivers error]} (resolve-drivers (:drivers descriptor) loader)]
+        result (let [{:keys [found error]} (resolve-vars descriptor loader)]
                  (if error
                    {:error error}
-                   (or (when-let [problem (drivers-problem drivers)] {:error problem})
-                       (register-all! (for [[_ d] drivers]
-                                        (cond-> (assoc d ::driver/loader loader ::driver/addon (:id descriptor))
-                                          file (assoc ::jar-loader? true)))))))]
+                   (or (when-let [problem (values-problem found)] {:error problem})
+                       (register-all! (for [entry found]
+                                        (update entry :value
+                                                #(cond-> (assoc % ::driver/loader loader ::driver/addon (:id descriptor))
+                                                   file (assoc ::jar-loader? true))))))))]
     (if-let [error (:error result)]
       (do (when file (.close ^URLClassLoader loader))
           (status :failed error))
-      (merge (descriptor-keys descriptor) {:source source :state :loaded :drivers (:ids result)}))))
+      (merge (descriptor-keys descriptor) {:source source :state :loaded} (:ids result)))))
 
 (defn- load-one
   [source platform loaded]
@@ -321,7 +351,7 @@
         ms (ms-since start)]
     (case (:state status)
       :loaded (log/info "Add-on" (:id status) (:version status) "loaded from" (:source status)
-                        "in" ms "ms, drivers" (:drivers status))
+                        "in" ms "ms, drivers" (:drivers status) "exporters" (:exporters status))
       :skipped (log/info "Add-on" (:id status) "skipped:" (:error status) (str "(" (:source status) ")"))
       (log/warn "Add-on from" (:source status) "failed in" ms "ms:" (:error status)))
     (cond-> status
@@ -389,19 +419,21 @@
         {:file target :replaced? replaced? :descriptor (descriptor-keys descriptor)}))))
 
 (defn unload-all!
-  "Unregister every add-on driver and close each jar's classloader, once
-   no engine runs (app/stop!), so the next start loads them again. Their
+  "Unregister every add-on driver and exporter and close each jar's classloader,
+   once no engine runs (app/stop!), so the next start loads them again. Their
    namespaces stay loaded. Returns the ids unregistered."
   []
   (into []
-        (keep (fn [d]
-                (when (::driver/addon d)
-                  (driver/unregister! (:id d))
-                  (let [loader (::driver/loader d)]
-                    (when (and (::jar-loader? d) (instance? URLClassLoader loader))
-                      (try
-                        (.close ^URLClassLoader loader)
-                        (catch Exception e
-                          (log/warn "Could not close the classloader of add-on" (::driver/addon d) (ex-message e))))))
-                  (:id d))))
-        (sort-by (comp str :id) (driver/registered))))
+        (mapcat (fn [{:keys [registered unregister!]}]
+                  (for [entry (sort-by (comp str :id) (registered))
+                        :when (::driver/addon entry)
+                        :let [loader (::driver/loader entry)]]
+                    (do
+                      (unregister! (:id entry))
+                      (when (and (::jar-loader? entry) (instance? URLClassLoader loader))
+                        (try
+                          (.close ^URLClassLoader loader)
+                          (catch Exception e
+                            (log/warn "Could not close the classloader of add-on" (::driver/addon entry) (ex-message e)))))
+                      (:id entry)))))
+        kinds))
