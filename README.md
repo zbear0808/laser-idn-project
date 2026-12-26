@@ -146,6 +146,8 @@ Frame streaming with X/Y coordinates (16-bit) and RGB color (16-bit each). See [
 
 Every projector sends through an output driver. Two are built in: IDN, and **LSPS** (Laser Show Point Stream), a one-way UDP stream (default port 7266) for writing a bridge to other hardware in any language; add one with **Add Manual...** → Type: LSPS. More drivers load as add-on jars from the `addons` folder in the app folder (see [Where your files are](#where-your-files-are); **Settings → Add-ons → Install add-on…**, then restart). The app keeps the pacing, blanking and safety zones for every driver. See [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
 
+An add-on can also bring **exporters**, which write a cue, a timeline show, the cue grid or an effects cell in another file format, from the **Export** menu on each. An exported file has no calibration or safety zone in it. See [`docs/EXPORTERS.md`](docs/EXPORTERS.md).
+
 ### Supported hardware
 
 | Hardware | How | Status |
@@ -410,7 +412,7 @@ For more help, see [`QUICKSTART.md`](QUICKSTART.md).
 Laser Show is free software under the [GNU General Public License version 3](LICENSE), with two additional permissions ([`LICENSE-EXCEPTIONS.md`](LICENSE-EXCEPTIONS.md)):
 
 - **Libraries:** it may be combined with Clojure, beat-link and the other libraries it uses, many of which are under the Eclipse Public License, a licence the GPL alone doesn't allow combining with.
-- **Add-ons:** an add-on that talks to Laser Show only through its add-on interface (`laser-show-addon.edn`, `laser-show.output.api` and the driver contract in [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md)) may use any licence, open or closed.
+- **Add-ons:** an add-on that talks to Laser Show only through its add-on interface (`laser-show-addon.edn`, `laser-show.output.api`, the driver contract in [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md) and the exporter contract in [`docs/EXPORTERS.md`](docs/EXPORTERS.md)) may use any licence, open or closed.
 
 The libraries and files it includes, and their licences, are listed in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 

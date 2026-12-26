@@ -260,6 +260,13 @@
     {:file "dialog-ilda-export" :shot :dialog :dialog-id :ilda-export :from :populated
      :setup #(dispatch! {:event/type :ilda/export :key (a1)})
      :about "Export cue A1 as an .ild file"}
+    {:file "dialog-export" :shot :dialog :dialog-id :export :from :populated
+     :setup #(do (events/write-state! assoc-in [:backend :output :exporters :acme/points]
+                                      {:id :acme/points :name "Acme points" :extension "txt" :kinds #{:cue}
+                                       :fields [{:key :format :label "Format" :type :choice :options [[:short "Short"] [:long "Long"]] :default :short}
+                                                {:key :company :label "Company" :type :string :default "Laser Show"}]})
+                 (dispatch! {:event/type :export/open :exporter :acme/points :kind :cue :key (a1)}))
+     :about "Export cue A1 with an add-on's exporter"}
     {:file "dialog-about" :shot :dialog :dialog-id :about
      :setup #(dispatch! {:event/type :help/about})
      :about "Help > About"}

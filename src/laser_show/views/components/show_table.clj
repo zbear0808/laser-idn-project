@@ -18,6 +18,7 @@
             [laser-show.subs.shows :as show-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
+            [laser-show.views.components.export-menu :as export-menu]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.keys :as keys])
@@ -463,8 +464,9 @@
                        {:fx/type :menu-item
                         :id (str "shows-row-" show-id "-export-ild")
                         :text "Export .ild…"
-                        :on-action {:event/type :ilda/export :key (shows/play-key show-id)}}
-                       (item "Delete…" {:event/type :shows/request-delete})]))}))
+                        :on-action {:event/type :ilda/export :key (shows/play-key show-id)}}])
+                (into (export-menu/menu-items context :show (shows/play-key show-id)))
+                (conj (item "Delete…" {:event/type :shows/request-delete})))}))
 
 (defn- row-desc
   [{:keys [id]}]

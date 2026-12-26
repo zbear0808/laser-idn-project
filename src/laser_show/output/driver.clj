@@ -21,9 +21,6 @@
 (def ^:private transports
   #{:network :usb :other})
 
-(def ^:private field-types
-  #{:host :string :int :choice :boolean})
-
 (def ^:private required-keys
   [:id :name :transport :fields :open :send-frame! :close!])
 
@@ -35,31 +32,6 @@
 
 (defonce ^:private !drivers
   (atom {}))
-
-(defn- field-problems
-  [i spec]
-  (if-not (map? spec)
-    [(str "field " i " is not a map")]
-    (let [{:keys [key label type options min max]} spec
-          what (if (keyword? key) (str "field " key) (str "field " i))]
-      (cond-> []
-        (not (keyword? key)) (conj (str what ": :key must be a keyword"))
-        (not (string? label)) (conj (str what ": :label must be a string"))
-        (not (contains? field-types type)) (conj (str what ": :type must be one of :host :string :int :choice :boolean"))
-        (and (= :choice type) (not (and (sequential? options) (seq options))))
-        (conj (str what ": a :choice needs :options"))
-        (and (= :int type) (contains? spec :min) (nil? (cue-timing/finite min)))
-        (conj (str what ": :min must be a number"))
-        (and (= :int type) (contains? spec :max) (nil? (cue-timing/finite max)))
-        (conj (str what ": :max must be a number"))))))
-
-(defn- fields-problems [fields]
-  (if-not (vector? fields)
-    [":fields must be a vector of field specs"]
-    (let [ks (keep #(when (map? %) (:key %)) fields)]
-      (into (into [] (comp (map-indexed field-problems) cat) fields)
-            (for [[k n] (frequencies ks) :when (< 1 (long n))]
-              (str "field " k " appears " n " times"))))))
 
 (defn validate
   "What's wrong with driver against the driver contract: a vector
@@ -84,7 +56,7 @@
         (conj ":transport must be one of :network :usb :other")
 
         (has? :fields)
-        (into (fields-problems (:fields driver)))
+        (into (fields/problems (:fields driver)))
 
         (and (has? :ready?) (has? :buffer-state))
         (conj ":ready? and :buffer-state exclude each other")

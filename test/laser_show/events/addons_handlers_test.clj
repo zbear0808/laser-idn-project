@@ -23,7 +23,7 @@
 
 (deftest loaded-writes-descriptors-test
   (let [initial (history/mark-clean (domains/build-initial-state))]
-    (is (= {:drivers {} :addons [] :dir nil :pending-installs []} (get-in initial [:backend :output]))
+    (is (= {:drivers {} :exporters {} :addons [] :dir nil :pending-installs []} (get-in initial [:backend :output]))
         "nothing before startup says")
     (let [state (:state (handlers/handle-event {:event/type :addons/loaded :addons addons :drivers drivers
                                                 :state initial}))]
@@ -37,8 +37,8 @@
         (is (false? (get-in state [:project :dirty?])))))
     (testing "loaded again (no add-ons, no drivers), it replaces what was there"
       (let [once (:state (handlers/handle-event {:event/type :addons/loaded :addons addons :drivers drivers :state initial}))
-            twice (:state (handlers/handle-event {:event/type :addons/loaded :addons [] :drivers {} :state once}))]
-        (is (= {:drivers {} :addons [] :dir nil :pending-installs []} (get-in twice [:backend :output])))))
+            twice (:state (handlers/handle-event {:event/type :addons/loaded :addons [] :drivers {} :exporters {} :state once}))]
+        (is (= {:drivers {} :exporters {} :addons [] :dir nil :pending-installs []} (get-in twice [:backend :output])))))
     (testing "the folder it loaded from, and no pending install any more: startup swapped them in"
       (let [pending (assoc-in initial [:backend :output :pending-installs] [{:file "/addons/a.jar.new"}])
             state (:state (handlers/handle-event {:event/type :addons/loaded :addons addons :drivers drivers

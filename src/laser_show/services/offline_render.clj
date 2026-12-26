@@ -108,7 +108,10 @@
   ^double [state cue]
   (/ 60000.0 (double (playback/cue-bpm cue (ex/bpm state)))))
 
-(defn- play!
+(defn play!
+  "Play the cue at key k of state alone from its top and call (f beat tick) at each of
+   beats (finite, none negative), in order: what the show clock would publish there,
+   with the input values inputs. An f that returns a reduced stops it."
   [state k beats inputs f]
   (let [k (cue-key k)
         cue (cue-of state k)
@@ -126,10 +129,10 @@
           (if (contains? wanted b)
             (let [memo {:presets (frame-service/preset-memo (:presets kept))
                         :chains (frame-service/chain-memo (:chains kept))}]
-              (f b (tick playing runtime inputs now-ms memo))
-              (recur runtime {:presets (frame-service/preset-frames (:presets memo))
-                              :chains (frame-service/chain-frames (:chains memo))}
-                     more))
+              (when-not (reduced? (f b (tick playing runtime inputs now-ms memo)))
+                (recur runtime {:presets (frame-service/preset-frames (:presets memo))
+                                :chains (frame-service/chain-frames (:chains memo))}
+                       more)))
             (recur runtime kept more)))))))
 
 (defn cue-ticks
@@ -141,7 +144,8 @@
     (play! state k beats inputs (fn [b tick] (vswap! ticks assoc b tick)))
     @ticks))
 
-(def ^:private dark-frame
+(def dark-frame
+  "One blanked centre point: the frame of an export where nothing is drawn."
   (let [b (frame/builder 1)]
     (.add b 0.0 0.0 0.0 0.0 0.0)
     (.build b)))
@@ -164,7 +168,8 @@
         step (/ 1000.0 (* (double fps) ms))]
     (mapv #(* step (double %)) (range n))))
 
-(defn- lit?
+(defn lit?
+  "Is any point of frame lit?"
   [frame]
   (boolean (some #(not (frame/blanked-at? frame %)) (range (frame/n frame)))))
 
