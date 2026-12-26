@@ -17,7 +17,7 @@
   (zipmap (map #(str % suffix) selectors) (repeat style)))
 
 (def controls
-  "Buttons and their variants, split buttons, radio buttons, dividers and separators."
+  "Buttons and their variants, split buttons, radio buttons and separators."
   (css/register ::controls
     (let [{:keys [bg-primary bg-interactive bg-hover bg-active bg-field
                   text-primary text-secondary text-muted

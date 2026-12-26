@@ -131,7 +131,8 @@
       (.remove (props-of pane) ::dragged))
     (cond
       (nil? old) (.set (shown-property pane) shown)
-      (not= hidden? (:hidden? old)) (slide-to! pane shown))
+      (not= hidden? (:hidden? old)) (do (.remove (props-of pane) ::drag)
+                                        (slide-to! pane shown)))
     (.requestLayout pane)))
 
 (defn- along
@@ -241,10 +242,9 @@
      :children (if (panel-first? side) [holder handle neighbour] [neighbour handle holder])}))
 
 (defn side-panel
-  "Panel :panel (state.panels/specs), described by :desc, on :side (:left :right :top
-   :bottom) of :rest, which fills the space it leaves; the node takes :id. A hidden panel
-   has no content. :default, px, stands in for the spec's; with :keep-rest-limits?, :rest
-   keeps to its own smallest and biggest size."
+  "Panel :panel (state.panels/specs), :desc, on :side (:left :right :top :bottom) of :rest,
+   which fills the space left. A hidden one has no content. :default, px, replaces the
+   spec's; with :keep-rest-limits?, :rest keeps to its own smallest and biggest size."
   [props]
   {:fx/type fx/ext-state
    :initial-state {:content? false}
