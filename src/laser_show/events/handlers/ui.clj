@@ -1,8 +1,7 @@
 (ns laser-show.events.handlers.ui
   "UI state events: tabs, dialogs, clearing the notice and the problems, the preview divider,
    the window's size (which Save writes) and the preview grid's layout."
-  (:require [laser-show.events.helpers :as h]
-            [clojure.tools.logging :as log]
+  (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
