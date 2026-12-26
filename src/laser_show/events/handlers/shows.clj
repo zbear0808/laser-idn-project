@@ -365,7 +365,7 @@
       (assoc-in [:ui :shows :manual] nil)
 
       (= id (get-in state [:ui :dialogs :timeline-cue-editor :show-id]))
-      (assoc-in [:ui :dialogs :timeline-cue-editor :open?] false))))
+      (-> h/stop-browser-items (assoc-in [:ui :dialogs :timeline-cue-editor :open?] false)))))
 
 (defn- handle-delete
   [{:keys [state] :as event}]

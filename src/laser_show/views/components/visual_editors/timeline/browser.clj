@@ -1,21 +1,24 @@
 (ns laser-show.views.components.visual-editors.timeline.browser
   "The timeline editor's left browser sidebar: search, categories (All, Presets,
-   Effects, ILDA, Text, Grid), a draggable result list, an off-air preview of
-   the selected item, and a draggable resize edge."
+   Effects, ILDA, Text, Grid), a draggable result list, and a draggable resize
+   edge. A click or the arrows select an item, a double-click or Enter adds it; its buttons
+   play it on screen or on the lasers (audition-view), Shift+Enter on screen, and Esc stops."
   (:require [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
             [cljfx.mutator :as mutator]
             [cljfx.prop :as prop]
             [laser-show.events.core :as events]
+            [laser-show.services.audition :as audition]
+            [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.views.components.audition-view :as audition-view]
             [laser-show.views.components.drag-drop-cell :as dd]
-            [laser-show.views.components.figure-view :as figure-view]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector])
   (:import [javafx.application Platform]
            [javafx.scene.control TextField]
-           [javafx.scene.input MouseEvent TransferMode]))
+           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent TransferMode]))
 
 (def ^:private categories
   [{:id :all :label "All"}
@@ -56,56 +59,58 @@
 
 (defn- item-dom-id
   [item]
-  (str "timeline-browser-item-" (name (:kind item)) "-" (or (:key item) (:id item))))
+  (let [id (or (:key item) (:id item))]
+    (str "timeline-browser-item-" (name (:kind item)) "-" (if (keyword? id) (name id) id))))
+
+(defn- on-row-key
+  [item add! busy?]
+  (fn [^KeyEvent e]
+    (let [node (.getSource e)
+          code (.getCode e)]
+      (when (cond
+              (= KeyCode/UP code) (do (audition-view/move-focus! node ".tl-browser-item" -1) true)
+              (= KeyCode/DOWN code) (do (audition-view/move-focus! node ".tl-browser-item" 1) true)
+              (and (= KeyCode/ENTER code) (.isShiftDown e)) (do (events/dispatch! {:event/type :browser/play :item item}) true)
+              (= KeyCode/ENTER code) (do (add!) true)
+              (and (= KeyCode/ESCAPE code) busy?) (do (events/dispatch! {:event/type :browser/stop}) true))
+        (.consume e)))))
 
 (defn- result-row
-  [{:keys [show-id insert-track-id target item selected-id]}]
+  [{:keys [show-id insert-track-id target item selected-id playing-key live-key outputting?]}]
   (let [ev (add-event show-id insert-track-id target item)
+        add! #(when ev (events/dispatch! ev))
         payload (drag-payload item)
         row-id (item-dom-id item)
-        selected? (= row-id selected-id)]
-    {:fx/type :button
-     :fx/key row-id
-     :id row-id
-     :text (:name item)
-     :max-width Double/MAX_VALUE
-     :style-class (cond-> ["button" "compact" "bank-item-btn" "tl-browser-item"]
-                    selected? (conj "tl-browser-item-selected"))
-     :focus-traversable true
-     :disable (nil? ev)
-     :on-action (fn [_]
-                  (events/dispatch! {:event/type :timeline/browser-select :item (dissoc item :cue)})
-                  (when ev (events/dispatch! ev)))
-     :on-drag-detected (fn [^MouseEvent e]
-                         (when payload
-                           (dd/start-drag! (.getSource e) :bank-item payload [TransferMode/COPY])
-                           (.consume e)))
-     :on-drag-done (fn [^javafx.scene.input.DragEvent e]
-                     (dd/end-drag! (.getSource e)))}))
-
-(defn- preview-box
-  [selected]
-  (when selected
-    {:fx/type :v-box
-     :spacing 4
-     :padding {:top 6 :left 8 :right 8 :bottom 8}
-     :children (filterv some?
-                        [{:fx/type :label :style-class "section-title" :text "PREVIEW"}
-                         {:fx/type :label :style-class "tl-field-value" :text (str (:name selected))}
-                         (case (:kind selected)
-                           :preset {:fx/type figure-view/figure
-                                    :preset-id (:id selected)
-                                    :params (if (map? (:params selected)) (:params selected) {})
-                                    :side 72}
-                           :effect {:fx/type :label
-                                    :style-class "hint"
-                                    :wrap-text true
-                                    :text (str "Effect · " (:category-label selected))}
-                           :grid {:fx/type :label
-                                  :style-class "hint"
-                                  :wrap-text true
-                                  :text "Grid cue · click or drag to add"}
-                           nil)])}))
+        selected? (= row-id selected-id)
+        audition-item (audition/library-item item)
+        k (audition/item-key audition-item)]
+    {:fx/type :h-box
+     :alignment :center-left
+     :children [{:fx/type :button
+                 :id row-id
+                 :h-box/hgrow :always
+                 :text (:name item)
+                 :graphic {:fx/type audition-view/thumbnail :item audition-item}
+                 :max-width Double/MAX_VALUE
+                 :style-class (cond-> ["button" "compact" "bank-item-btn" "tl-browser-item"]
+                                selected? (conj "tl-browser-item-selected"))
+                 :focus-traversable true
+                 :on-action {:event/type :timeline/browser-select :item (dissoc item :cue)}
+                 :on-mouse-clicked (fn [^MouseEvent e]
+                                     (when (and (= MouseButton/PRIMARY (.getButton e)) (= 2 (.getClickCount e)))
+                                       (add!)))
+                 :on-key-pressed (on-row-key audition-item add! (boolean (or playing-key live-key)))
+                 :on-drag-detected (fn [^MouseEvent e]
+                                     (when payload
+                                       (dd/start-drag! (.getSource e) :bank-item payload [TransferMode/COPY])
+                                       (.consume e)))
+                 :on-drag-done (fn [^javafx.scene.input.DragEvent e]
+                                 (dd/end-drag! (.getSource e)))}
+                {:fx/type audition-view/play-buttons
+                 :item audition-item
+                 :playing? (= playing-key k)
+                 :live? (= live-key k)
+                 :outputting? outputting?}]}))
 
 (defn- apply-search-focus!
   [^TextField field token]
@@ -128,6 +133,9 @@
         w (editor-defaults/clamp-browser-width width)
         items (fx/sub-ctx context timeline-subs/browser-items cat q)
         selected-id (when selected (item-dom-id selected))
+        {:keys [playing live]} (fx/sub-ctx context subs/browser)
+        live-key (fx/sub-ctx context subs/browser-live-key)
+        outputting? (true? (fx/sub-val context get-in [:backend :streaming :running?]))
         {:keys [kind]} target
         effect-target? (#{:clip :track} kind)]
     {:fx/type :h-box
@@ -156,7 +164,7 @@
                     :style-class "hint"
                     :wrap-text true
                     :text (if insert-track-id
-                            (str "Click: adds at " cursor-label " on " insert-track-name " · or drag into a lane")
+                            (str "Double-click: adds at " cursor-label " on " insert-track-name " · or drag into a lane")
                             "Add a track first")}
                    {:fx/type :label
                     :id "timeline-browser-effect-hint"
@@ -199,15 +207,24 @@
                                                                     :track-id insert-track-id}}})
                                           (seq items)
                                           (into (mapv (fn [item]
-                                                        (result-row {:show-id show-id
-                                                                     :insert-track-id insert-track-id
-                                                                     :target target
-                                                                     :item item
-                                                                     :selected-id selected-id}))
+                                                        {:fx/type result-row
+                                                         :fx/key (item-dom-id item)
+                                                         :show-id show-id
+                                                         :insert-track-id insert-track-id
+                                                         :target target
+                                                         :item item
+                                                         :selected-id selected-id
+                                                         :playing-key (:key playing)
+                                                         :live-key live-key
+                                                         :outputting? outputting?})
                                                       items))
                                           (empty? items)
                                           (conj {:fx/type :label :style-class "hint" :text "No matches"}))}}]}
-                 (preview-box selected)])}
+                 (when (or playing live-key)
+                   {:fx/type audition-view/player-pane
+                    :id "timeline-browser-player"
+                    :playing playing
+                    :live-name (when live-key (:name live))})])}
       {:fx/type :region
        :id "timeline-browser-resize"
        :style-class "tl-browser-resize"
