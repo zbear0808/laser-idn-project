@@ -529,7 +529,7 @@
 
 (defn- click-bank-button! [robot text]
   (ui/wait-for! #(some? (ui/bank-button text)))
-  (ui/scroll-into-view! (ui/bank-button text))
+  (ui/scroll-into-view! (str "#" (.getId ^javafx.scene.Node (ui/bank-button text))))
   (.doubleClickOn ^FxRobotInterface robot ^javafx.scene.Node (ui/bank-button text) (into-array MouseButton [MouseButton/PRIMARY]))
   (ui/sync-fx!))
 
