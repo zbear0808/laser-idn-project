@@ -40,14 +40,20 @@
   (when (some? id)
     (get-in state (show-path id))))
 
+(def browser-key
+  "The playback key the file browser's cue plays on the lasers under: one at a
+   time, in no cell and no show."
+  [:browser :live])
+
 (defn cue-path
   "Where the cue a playback key plays lives: a show's under [:chains
-   :shows], a cue's [:cue id] under [:chains :cue-chains]; nil for any other
-   key."
+   :shows], a cue's [:cue id] under [:chains :cue-chains], the file browser's
+   (browser-key) in its session state; nil for any other key."
   [k]
-  (if (play-key? k)
-    (show-path (key-show-id k))
-    (when (grid/cue-key? k) (grid/path k))))
+  (cond
+    (play-key? k) (show-path (key-show-id k))
+    (= browser-key k) [:ui :browser :live :cue]
+    (grid/cue-key? k) (grid/path k)))
 
 (def untitled
   "The name of a show or track without one."
@@ -66,9 +72,10 @@
 (defn cue-at
   "The cue the playback key k plays in state, or nil."
   [state k]
-  (if (play-key? k)
-    (get (get-in state [:chains :shows]) (key-show-id k))
-    (grid/chain state k)))
+  (cond
+    (play-key? k) (get (get-in state [:chains :shows]) (key-show-id k))
+    (= browser-key k) (get-in state (cue-path k))
+    :else (grid/chain state k)))
 
 (defn- editor-session-at
   [state k field]

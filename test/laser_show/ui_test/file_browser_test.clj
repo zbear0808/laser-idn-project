@@ -6,6 +6,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.core :as state]
+            [laser-show.timeline.shows :as shows]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support]
@@ -16,7 +17,7 @@
            [java.nio.file Files OpenOption]
            [javafx.scene Node Parent]
            [javafx.scene.control Labeled MenuItem]
-           [javafx.scene.input TransferMode]))
+           [javafx.scene.input KeyCode TransferMode]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -235,3 +236,50 @@
           (events/dispatch! {:event/type :effects/drop-file :kind :effect :path (str (io/file dir "Red.edn")) :col 5 :row 2})
           (ui/wait-for! #(fb-effects-content? 5 2))
           (is (= ["Red" false] ((juxt :name :active?) (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [5 2]))))))))))
+
+(defn- in-row
+  ^Node [row-text selector]
+  (ui/on-fx-thread #(some-> (row-named row-text) (.lookup selector))))
+
+(defn- lit-pixels [^Node canvas]
+  (ui/on-fx-thread
+   #(let [image (.snapshot canvas nil nil)
+          reader (.getPixelReader image)]
+      (count (for [x (range 0 (int (.getWidth image))) y (range 0 (int (.getHeight image)))
+                   :when (> (.getBrightness (.getColor reader x y)) 0.3)]
+               1)))))
+
+(deftest ^:os-specific play-and-thumbnails-test
+  (with-project
+    (fn [^File dir]
+      (doseq [[n preset] [["Ring" :circle] ["Tunnel" :star]]]
+        (cell-file/write! :cue (str dir) {:name n :items [{:type :preset :id (random-uuid) :preset-id preset
+                                                           :params {} :effects [] :enabled? true}]}))
+      (open-browser!)
+      (ui/click-node! (ui/robot) (row-named (str "This Project · " (.getName dir))))
+      (ui/wait-for! #(some? (row-named "Ring.edn")))
+      (testing "each has a small picture"
+        (ui/wait-for! #(pos? (lit-pixels (in-row "Ring.edn" ".audition-thumbnail")))))
+      (testing "play shows it on screen, and lights nothing"
+        (ui/click-node! (ui/robot) (in-row "Ring.edn" ".audition-play"))
+        (ui/wait-for! #(ui/visible? "#audition-player"))
+        (ui/wait-for! #(pos? (lit-pixels (ui/first-node "#audition-player"))))
+        (is (empty? (get-in (state/get-raw-state) [:playback :active-cues]))))
+      (testing "the lasers' button is off while they are"
+        (is (ui/on-fx-thread #(.isDisabled ^Node (.lookup (row-named "Ring.edn") ".audition-live")))))
+      (testing "down moves to the next row, Shift+Enter plays it, Esc stops"
+        (ui/click-node! (ui/robot) (.lookup (row-named "Ring.edn") ".browser-name"))
+        (ui/press! (ui/robot) KeyCode/DOWN)
+        (ui/press! (ui/robot) KeyCode/SHIFT KeyCode/ENTER)
+        (ui/wait-for! #(= "Tunnel.edn" (get-in (state/get-raw-state) [:ui :browser :playing :name])))
+        (ui/press! (ui/robot) KeyCode/ESCAPE)
+        (ui/wait-for! #(not (ui/visible? "#browser-player"))))
+      (testing "while streaming, the lasers' button plays the cue and stops it"
+        (events/write-state! assoc-in [:backend :streaming :running?] true)
+        (ui/wait-for! #(not (.isDisabled ^Node (in-row "Ring.edn" ".audition-live"))))
+        (ui/click-node! (ui/robot) (in-row "Ring.edn" ".audition-live"))
+        (ui/wait-for! #(contains? (get-in (state/get-raw-state) [:playback :active-cues]) shows/browser-key))
+        (ui/wait-for! #(ui/visible? "#browser-live"))
+        (ui/click-node! (ui/robot) (in-row "Ring.edn" ".audition-live"))
+        (ui/wait-for! #(empty? (get-in (state/get-raw-state) [:playback :active-cues])))
+        (events/write-state! assoc-in [:backend :streaming :running?] false)))))
