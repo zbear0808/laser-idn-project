@@ -4,7 +4,9 @@
    :settings/write {:path :doc} for settings.edn; a show edit never writes,
    and neither does a resize (the window's size is written at Exit). And
    :settings/write-failed, the notice when a write fails."
-  (:require [laser-show.common.notice :as notice]
+  (:require [laser-show.common.timing :as timing]
+            [laser-show.events.helpers :as h]
+            [laser-show.status.problems :as problems]
             [laser-show.state.persistent :as persistent]))
 
 (defn write-request
@@ -30,9 +32,10 @@
         effects))))
 
 (defn- handle-write-failed
-  [{:keys [state path error]}]
+  [{:keys [state path error] :as event}]
   (-> (assoc-in state [:settings-file :error] error)
-      (notice/show-notice (str "Couldn't save this computer's settings to " path ": " error) :error)))
+      (h/report-problem (problems/settings-unsaved (str "Couldn't save this computer's settings to " path ": " error))
+                        (timing/current-time-ms event))))
 
 (defn handle
   "Settings file events: :settings/write-failed."

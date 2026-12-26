@@ -17,6 +17,7 @@
             [laser-show.css.vibes :as vibes]
             [laser-show.css.zones :as zones]
             [laser-show.css.shows :as shows]
+            [laser-show.css.status-band :as status-band]
             [laser-show.css.rekordbox-import :as rekordbox-import]))
 
 (defn all-stylesheet-urls
@@ -37,6 +38,7 @@
    (::css/url vibes/vibes)
    (::css/url zones/zones)
    (::css/url shows/shows)
+   (::css/url status-band/status-band)
    (::css/url rekordbox-import/rekordbox-import)])
 
 (defn bg-primary

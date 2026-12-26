@@ -1,5 +1,5 @@
 (ns laser-show.views.root
-  "The root view: the main window, its layout (toolbar, tabs, the tab content beside the
+  "The root view: the main window, its layout (toolbar, status band, tabs, the tab content beside the
    preview, status bar), and the open dialogs in registry order."
   (:require
    [cljfx.api :as fx]
@@ -9,6 +9,7 @@
    [laser-show.subs.vibes :as vibe-subs]
    [laser-show.views.components.title-bar :as title-bar]
    [laser-show.views.components.preview :as preview]
+   [laser-show.views.components.status-band :as status-band]
    [laser-show.views.components.tabs :as tabs]
    [laser-show.views.key-triggers :as key-triggers]
    [laser-show.views.keys :as keys]
@@ -147,6 +148,7 @@
           :top {:fx/type :v-box
                 :children [{:fx/type title-bar/header-view}
                            {:fx/type toolbar/toolbar}
+                           {:fx/type status-band/status-band}
                            {:fx/type tab-bar}]}
           :center {:fx/type main-content}
           :bottom {:fx/type status-bar/status-bar}}})

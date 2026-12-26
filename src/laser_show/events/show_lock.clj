@@ -16,13 +16,14 @@
   "The events the show lock refuses, each a routed event
    (show-lock-test/blocked-events-name-real-events-test)."
   #{:grid/move-cell :grid/clear-cell :grid/paste-cell :grid/cue-file-read
-    :grid/drop-file :grid/ilda-dropped
+    :grid/drop-file :grid/ilda-dropped :grid/set-cue-group
     :effects/move-cell :effects/clear-cell :effects/paste-cell :effects/drop-file :effects/file-read
     :edit/clear-cell :edit/paste
     :edit/undo :edit/redo
     :file/new-project :file/open :file/open-recent :file/open-example :file/example-loaded :file/open-result :file/project-loaded :file/save :file/save-as
     :vibe/add :vibe/duplicate :vibe/remove :vibe/move :vibe/rename :vibe/set-color
-    :vibe/toggle-cell :vibe/toggle-fx :vibe/set-option :vibe/set-length :vibe/make-from-rows :vibe/clear-control
+    :vibe/toggle-cell :vibe/toggle-fx :vibe/set-option :vibe/set-length :vibe/make-from-groups :vibe/make-editable
+    :vibe/clear-control
     :vibe/add-reaction :vibe/add-master :vibe/add-morph
     :recording/clear-control
     :projectors/add-manual :projectors/submit-manual-form :projectors/update-settings
