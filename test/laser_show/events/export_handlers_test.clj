@@ -35,6 +35,13 @@
   (is (= {:open? true :exporter :acme/points :kind :cue :key (tg/ck 0 0) :title "Item beats the cue"
           :beats 4.0 :fps 30.0 :inputs {:size 3}}
          (dialog (step (state) open-cue))))
+  (testing "effects are sampled more finely than a picture is drawn"
+    (let [s (-> (state)
+                (assoc-in [:backend :output :exporters :acme/points :kinds] #{:effects})
+                (tg/with-fx [0 0] {:name "Turn" :active? false
+                                   :items [{:type :effect :id #uuid "00000000-0000-0000-0000-0000000000e8" :effect-id :rotation
+                                            :enabled? true :params {:angle 45.0}}]}))]
+      (is (= ["Turn" 120.0] ((juxt :title :fps) (dialog (step s (assoc open-cue :kind :effects :key (tg/fxk [0 0])))))))))
   (let [s (state)]
     (doseq [[why change] {"no such cue" {:key (tg/ck 9 9)} "an exporter that's gone" {:exporter :acme/gone}
                           "a kind it doesn't take" {:kind :effects :key (tg/fxk [0 0])}}]

@@ -18,6 +18,9 @@
   "The beats an export can have, [lo hi]."
   [0.25 65536.0])
 
+(def ^:private effects-fps
+  120.0)
+
 (defn- exporter-of [state id]
   (get-in state [:backend :output :exporters id]))
 
@@ -36,7 +39,7 @@
                       {:open? true :exporter exporter :kind kind :key k
                        :title (export/title state kind k)
                        :beats (within beats-range (export/default-beats state kind k))
-                       :fps ilda/default-fps
+                       :fps (if (= :effects kind) effects-fps ilda/default-fps)
                        :inputs (driver/field-defaults (:fields (exporter-of state exporter)))})}
     {:state state}))
 
