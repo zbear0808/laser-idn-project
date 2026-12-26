@@ -17,7 +17,7 @@
   (zipmap (map #(str % suffix) selectors) (repeat style)))
 
 (def controls
-  "Buttons and their variants, split buttons, radio buttons, dividers and separators."
+  "Buttons and their variants, split buttons, radio buttons and separators."
   (css/register ::controls
     (let [{:keys [bg-primary bg-interactive bg-hover bg-active bg-field
                   text-primary text-secondary text-muted
@@ -127,17 +127,6 @@
         ".radio-button:selected > .radio > .dot" {:-fx-background-color text-primary
                                                   :-fx-background-insets 0}
 
-        ".split-pane" {:-fx-background-color bg-primary
-                       :-fx-background-insets 0
-                       :-fx-padding 0}
-        ".split-pane > .split-pane-divider" {:-fx-background-color bg-interactive
-                                             :-fx-background-insets 0
-                                             :-fx-padding ["0px" "2px"]}
-        ".split-pane > .split-pane-divider:hover" (fill bg-hover)
-        ".split-pane:horizontal > .split-pane-divider > .horizontal-grabber" {:-fx-background-color "transparent"
-                                                                              :-fx-padding 0}
-        ".split-pane:vertical > .split-pane-divider > .vertical-grabber" {:-fx-background-color "transparent"
-                                                                          :-fx-padding 0}
         ".separator > .line" {:-fx-border-color bg-interactive
                               :-fx-border-insets 0}
         ".separator:horizontal > .line" {:-fx-border-width [1 0 0 0]}

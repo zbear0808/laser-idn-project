@@ -31,10 +31,6 @@
                 (assoc-in [:ui :browser :listings path] (if (string? error) {:error error} {:entries (vec entries)})))}
     {:state state}))
 
-(defn- handle-toggle
-  [{:keys [state]}]
-  {:state (update-in (h/stop-browser-items state) [:ui :browser :open?] not)})
-
 (defn- read-item
   [state slot item extra]
   (let [request (inc (long (get-in state [:ui :browser :request])))]
@@ -168,7 +164,6 @@
   "Dispatch :browser/* events."
   [{:keys [event/type] :as event}]
   (case type
-    :browser/toggle (handle-toggle event)
     :browser/play (handle-play event)
     :browser/play-live (handle-play-live event)
     :browser/stop {:state (h/stop-browser-items (:state event))}

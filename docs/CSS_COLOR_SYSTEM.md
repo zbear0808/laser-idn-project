@@ -169,7 +169,7 @@ For a color with no accessor, read it from the theme's maps, e.g. `(:accent-dang
 
 The look comes from three programs: VS Code's tabs, Ableton's timeline and Photoshop's fields, dropdowns and menus. Use what is here before you write a class; a new screen usually needs none of its own.
 
-`src/laser_show/css/controls.clj` styles JavaFX's own classes (`.button`, `.menu-button`, `.toggle-button`, `.split-menu-button`, `.radio-button`, `.split-pane`, `.separator`), so a control with no class looks right. **Keep the JavaFX class when you add one**: `["button" "primary"]`, never `["primary"]`, which drops its padding and states. `laser-show.css.controls-test` fails on one that does.
+`src/laser_show/css/controls.clj` styles JavaFX's own classes (`.button`, `.menu-button`, `.toggle-button`, `.split-menu-button`, `.radio-button`, `.separator`), so a control with no class looks right. **Keep the JavaFX class when you add one**: `["button" "primary"]`, never `["primary"]`, which drops its padding and states. `laser-show.css.controls-test` fails on one that does.
 
 | Class | Use |
 |---|---|

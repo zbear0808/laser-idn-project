@@ -12,6 +12,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.state.panels :as panels]
             [laser-show.status.problems :as problems]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]))
@@ -205,6 +206,19 @@
   (-> state
       (assoc-in [:ui :browser :live] nil)
       (update :playback cue-timing/deactivate-cue shows/browser-key)))
+
+(defn update-panels
+  "state with its side panels (state.panels) as (f panels & args) gives them; the same
+   state when that changes nothing."
+  [state f & args]
+  (let [before (get-in state [:config :window :panels])
+        after (apply f before args)]
+    (if (= before after) state (assoc-in state [:config :window :panels] after))))
+
+(defn show-panel
+  "state with side panel id shown, and the panel it is in."
+  [state id]
+  (update-panels state panels/with-shown id true))
 
 (defn stop-browser-items
   "state with no browser item playing, on screen or on the lasers: Stop, or its browser going."
