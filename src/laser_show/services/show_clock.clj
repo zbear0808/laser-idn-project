@@ -71,10 +71,10 @@
 
 (defn- record-render!
   [cues render-ns global-effects]
-  (when (jfr/recording?)
-    (jfr/emit-frame-event! {:base-time-us (timing/nanos->micros (long render-ns)) :effects-time-us 0
-                            :effect-count (count (:effects global-effects))
-                            :point-count (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues)})))
+  (when (jfr/on? jfr/render-event)
+    (jfr/emit! jfr/render-event [(long render-ns)
+                                 (long (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + cues))
+                                 (long (count (:effects global-effects)))])))
 
 (defn- edited-cells
   [state]

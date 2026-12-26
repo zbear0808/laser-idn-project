@@ -20,7 +20,7 @@
   #"(?:^|/)(?:[A-Z]{2,}-)*[A-Z]{2,}(?:$|/|-[a-z])")
 
 (def ^:private roots
-  #{"src" "test" "dev" "docs" "plans" "prompts" "resources" "test-resources" "java"
+  #{"src" "test" "dev" "docs" "plans" "prompts" "resources" "test-resources"
     ".agents" ".github" ".opencode" ".clj-kondo" ".vscode"})
 
 (def ^:private file-ext
@@ -56,7 +56,7 @@
       :else (recur more (inc n) fence (conj acc [n l fence])))))
 
 (def ^:private repo-paths
-  (delay (let [skip? #{".git" ".cpcache" "target" "classes" "node_modules"}]
+  (delay (let [skip? #{".git" ".cpcache" "target" "node_modules"}]
            (->> (tree-seq #(and (.isDirectory ^java.io.File %) (not (skip? (.getName ^java.io.File %))))
                           #(.listFiles ^java.io.File %)
                           (io/file "."))
