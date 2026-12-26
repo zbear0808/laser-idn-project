@@ -617,7 +617,7 @@
 
 (defn rig-strip
   "◀ ▶ and the cards, with the group rows under them, in one scroll pane, above the
-   inspector's divider."
+   inspector."
   [{:keys [fx/context]}]
   (let [cards (fx/sub-ctx context projector-subs/rig-cards)
         matrix (fx/sub-ctx context projector-subs/rig-matrix)

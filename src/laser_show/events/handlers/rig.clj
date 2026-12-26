@@ -1,6 +1,6 @@
 (ns laser-show.events.handlers.rig
-  "The rig strip's events: the order, the middle laser, the split width, the
-   drop bar and the divider. Pure; a move writes the whole order; no engine
+  "The rig strip's events: the order, the middle laser, the split width and
+   the drop bar. Pure; a move writes the whole order; no engine
    restarts. And the rig file's write results, Retry and startup notice."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]

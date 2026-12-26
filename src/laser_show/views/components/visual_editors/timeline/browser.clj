@@ -1,6 +1,7 @@
 (ns laser-show.views.components.visual-editors.timeline.browser
   "The timeline editor's left browser sidebar: search, categories (All, Presets,
-   Effects, ILDA, Text, Grid), a draggable result list. A click or the arrows select an item, a double-click or Enter adds it; its buttons
+   Effects, ILDA, Text, Grid), a draggable result list. A click or the arrows select an
+   item, a double-click or Enter adds it; its buttons
    play it on screen or on the lasers (audition-view), Shift+Enter on screen, and Esc stops."
   (:require [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]

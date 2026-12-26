@@ -392,7 +392,7 @@ On a real display, start and stop the app many times from its REPL (20 or more),
 
 **If not:** report it against JDK-8395377 with the pipeline and the figures. JavaFX holds those images, not the app.
 
-## H8 · Side panels on a real display
+## H9 · Side panels on a real display
 
 **Why:** the slide was measured on the headless renderer only: gaps between frames were as at rest on the Grid, Zone Groups and Vibes tabs, and a little longer (1 in 10 over 25 ms) in the timeline editor.
 

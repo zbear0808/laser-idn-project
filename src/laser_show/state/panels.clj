@@ -9,11 +9,9 @@
   8.0)
 
 (def specs
-  "Each panel's limits. :unit is what :size counts: :px, or :fraction, a share of the
-   panel and what it sits beside. :min and :max are px. :leave is the px its neighbour
-   keeps. One with no :title can't be hidden. :inside names the panel it is in. While a panel
-   with :rest-jumps? slides, its neighbour has its final size from the start: for one that
-   is slow to draw."
+  "Each panel's :title, none for one that can't be hidden; its size, limits and the :leave
+   its neighbour keeps, px, or with :unit :fraction a share of both; the panel it is :inside;
+   and whether its neighbour, slow to draw, gets its final size as a slide starts."
   {:main/preview {:title "preview" :unit :fraction :default 0.35 :min 220.0 :max 4000.0 :leave 560.0}
    :projectors/inspector {:title "inspector" :unit :px :default 430.0 :min 120.0 :max 2000.0 :leave 0.0}
    :projectors/settings {:title "laser settings" :unit :px :default 348.0 :min 280.0 :max 520.0 :leave 540.0

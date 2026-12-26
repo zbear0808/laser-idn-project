@@ -123,6 +123,15 @@
       (dotimes [_ 2] (events/dispatch! {:event/type :ui/toggle-panel :place :main :slot :left}))
       (ui/wait-for! #(and (ui/panel-shown? :zones/groups) (at-rest? :zones/groups)
                           (ui/on-fx-thread (fn [] (.isVisible (holder :zones/groups :left)))))))
+    (testing "hidden by its key in the middle of a drag, it stays hidden, its size as it was"
+      (let [size (ui/panel-size :zones/groups)
+            release! (drag! :zones/groups :left 30 :hold? true)]
+        (events/dispatch! {:event/type :ui/toggle-panel :place :main :slot :left})
+        (ui/wait-for! #(and (not (ui/panel-shown? :zones/groups)) (at-rest? :zones/groups)))
+        (release!)
+        (events/flush!)
+        (ui/wait-for! #(ui/on-fx-thread (fn [] (not (.isVisible (holder :zones/groups :left))))))
+        (is (= size (ui/panel-size :zones/groups)))))
     (testing "a hidden preview draws nothing"
       (open-tab! :grid)
       (ui/wait-for! #(some? (ui/query "#preview-canvas-0")))
