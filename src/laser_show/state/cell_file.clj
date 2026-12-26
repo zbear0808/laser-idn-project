@@ -280,7 +280,7 @@
       (str/ends-with? n extension) (edn-kind file))))
 
 (defn list-folder
-  "{:entries [{:name :kind :path}]} of folder's folders, cue and effect .edns (cue-of,
+  "{:entries [{:name :kind :path :modified}]} of folder's folders, cue and effect .edns (cue-of,
    effects-of: :cue, :effect), .ilds, .svgs and show .zips, folders first, then by name,
    hidden and other files left out; {:error text} when it isn't there or can't be read."
   [folder]
@@ -293,6 +293,6 @@
                            (remove #(str/starts-with? (.getName ^File %) "."))
                            (keep (fn [^File f]
                                    (when-let [kind (kind-of f)]
-                                     {:name (.getName f) :kind kind :path (str f)})))
+                                     {:name (.getName f) :kind kind :path (str f) :modified (.lastModified f)})))
                            (sort-by (juxt #(if (= :folder (:kind %)) 0 1) #(str/lower-case (:name %))))
                            vec)})))
