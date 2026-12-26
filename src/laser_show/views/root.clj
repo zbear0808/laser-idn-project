@@ -25,6 +25,7 @@
    [laser-show.views.dialogs.unsaved-confirm :as unsaved-confirm]
    [laser-show.views.dialogs.recovery-offer :as recovery-offer]
    [laser-show.views.dialogs.rig-report :as rig-report]
+   [laser-show.views.dialogs.export :as export]
    [laser-show.views.dialogs.ilda-export :as ilda-export]
    [laser-show.views.dialogs.rekordbox-import :as rekordbox-import]
    [laser-show.views.dialogs.confirm :as confirm]
@@ -171,6 +172,7 @@
    [:recovery-offer #'recovery-offer/recovery-offer-dialog]
    [:rekordbox-import #'rekordbox-import/rekordbox-import-dialog]
    [:ilda-export #'ilda-export/ilda-export-dialog]
+   [:export #'export/export-dialog]
    [:confirm #'confirm/confirm-dialog]
    [:about #'about/about-dialog]
    [:hazard #'hazard/hazard-dialog]])

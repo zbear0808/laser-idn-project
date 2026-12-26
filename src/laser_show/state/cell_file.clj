@@ -46,7 +46,9 @@
       (keyword? first-id) (str/replace (name first-id) "-" " ")
       :else effects-fallback-name)))
 
-(defn- file-stem
+(defn file-stem
+  "text as a file's name without its extension: characters a file system refuses become
+   spaces, \"Cue\" when nothing is left."
   [text]
   (let [stem (str/trim (str/replace text #"[/\\:*?\"<>|\p{Cntrl}]" " "))]
     (if (or (str/blank? stem) (str/starts-with? stem ".")) fallback-name stem)))

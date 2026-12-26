@@ -12,6 +12,7 @@
             [laser-show.test-support.engines :as test-engines]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
+            [laser-show.output.exporter :as exporter]
             [laser-show.output.jar-builder :as jar]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.isolation :as isolation])
@@ -37,7 +38,8 @@
     (driver/unregister! (:id d))
     (when-let [loader (::driver/loader d)]
       (when (instance? URLClassLoader loader)
-        (.close ^URLClassLoader loader)))))
+        (.close ^URLClassLoader loader))))
+  (addons/unload-all!))
 
 (use-fixtures :once
   (fn [f]
@@ -586,6 +588,50 @@
     (testing "with nothing loaded, nothing to do"
       (addons/unload-all!)
       (is (= [] (addons/unload-all!))))))
+
+(deftest an-add-on-may-bring-only-exporters-test
+  (let [dir (temp-dir!)
+        built (jar/build! dir "exporter")
+        status (first (load! dir))
+        found (exporter/lookup :test/points)
+        written (java.io.ByteArrayOutputStream.)]
+    (is (= {:id :test/exports :name "Sample exports" :version "1.0.0" :source (path built)
+            :state :loaded :exporters [:test/points]}
+           (dissoc status :load-ms)))
+    (is (= {:id :test/points :name "Point counts" :extension "txt" :kinds #{:cue :show :page :effects} :addon :test/exports}
+           (dissoc (get (exporter/descriptors) :test/points) :fields)))
+    (testing "with its own classloader it finds its namespaces while it exports"
+      (driver/with-loader found
+        #((:export! found) {:kind :cue :name "Tunnel" :config {:prefix "f"} :frames [(frame/from-vectors [[0.0 0.0 1.0 1.0 1.0]])]}
+                           (fn [^bytes piece] (.writeBytes written piece))))
+      (is (= "Tunnel\nf0 1\n" (str written))))
+    (testing "unloaded as a driver is"
+      (is (= [:test/points] (addons/unload-all!)))
+      (is (nil? (exporter/lookup :test/points)))
+      (is (nil? (.getResource ^URLClassLoader (::driver/loader found) "laser-show-addon.edn"))))))
+
+(deftest an-add-on-loads-whole-across-both-kinds-test
+  (let [both (pr-str {:id :test/both :name "Both" :version "1.0.0"
+                      :drivers ['laser-show-test-addon.sample.driver/driver]
+                      :exporters ['laser-show-test-addon.sample.exporter/exporter]})]
+    (testing "both good"
+      (let [dir (temp-dir!)]
+        (jar/build! dir "exporter" :descriptor both)
+        (is (= [[:loaded [:test/sample-stream] [:test/points]]] (mapv (juxt :state :drivers :exporters) (load! dir))))
+        (is (= [:test/sample-stream :test/points] (addons/unload-all!)))))
+    (testing "a bad exporter registers no driver"
+      (let [dir (temp-dir!)]
+        (jar/build! dir "exporter" :descriptor both :replace {":extension \"txt\"" ":extension \"*.txt\""})
+        (is (= [[:failed "Exporter :test/points: :extension must be 1 to 16 letters and digits"]] (mapv (juxt :state :error) (load! dir))))
+        (is (nil? (driver/lookup :test/sample-stream)))))))
+
+(deftest a-descriptor-needs-one-kind-test
+  (doseq [[extra error] [[{} "it needs :drivers or :exporters"]
+                         [{:exporters []} ":exporters must be a vector of qualified symbols, the vars holding its exporters"]
+                         [{:drivers [] :exporters ['a.b/c]} ":drivers must be a vector of qualified symbols, the vars holding its drivers"]]]
+    (let [dir (temp-dir!)]
+      (jar/build! dir "exporter" :descriptor (pr-str (merge {:id :test/exports} extra)))
+      (is (= [(str "Bad laser-show-addon.edn in exporter.jar: " error)] (mapv :error (load! dir)))))))
 
 (deftest install-writes-a-pending-jar-test
   (let [staging (temp-dir!)
