@@ -12,6 +12,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.status.problems :as problems]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]))
 
@@ -20,6 +21,24 @@
    (e.g. an unchecked checkbox's :fx/event)."
   [& values]
   (reduce (fn [_ v] (when (some? v) (reduced v))) nil values))
+
+(def ^:private stored-problems [:ui :problems :stored])
+
+(defn keep-problem
+  "state with a failure's row (status.problems) kept in the problems list until it is
+   dismissed or put right."
+  [state row now]
+  (update-in state stored-problems problems/add-stored row now))
+
+(defn resolve-problem
+  "state without the kept problem of id: what failed went through."
+  [state id]
+  (update-in state stored-problems problems/without id))
+
+(defn report-problem
+  "A failure's effects: its row kept (keep-problem), and its text as the notice."
+  [state {:keys [text level] :as row} now]
+  (notice/show-notice (keep-problem state row now) text level))
 
 (defn event-show
   "The show an event acts on: its :show-id, else the one the timeline

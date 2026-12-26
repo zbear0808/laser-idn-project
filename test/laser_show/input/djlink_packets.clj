@@ -141,9 +141,9 @@
    :slot :usb :rekordbox-id 1 :bpm 128.0 :pitch 1.0 :beat 1 :beat-within-bar 1})
 
 (defn cdj-status
-  "A CDJ's status packet (port 50002, 0xd4 bytes) for CdjStatus, over
-   cdj-defaults and :source-player (the player); :slot is :usb, :sd, :cd or
-   :collection. Unloaded (:loaded? false), it has no track, BPM or beat."
+  "A CDJ's status packet for CdjStatus, over cdj-defaults and :source-player (the
+   player); :slot :usb, :sd, :cd or :collection; :bpm nil: no known tempo. Unloaded
+   (:loaded? false), it has no track, BPM or beat."
   [opts]
   (let [opts (merge cdj-defaults opts)
         {:keys [player name loaded? playing? master? synced? on-air? slot source-player rekordbox-id
@@ -173,7 +173,7 @@
         (put-number! cdj-rekordbox-id 4 rekordbox-id)
         (put-bytes! cdj-play-state-1 [(play-state-1 (if playing? :playing :paused))])
         (put-number! cdj-master-valid 2 0x8000)
-        (put-number! cdj-bpm 2 (raw-bpm bpm))
+        (put-number! cdj-bpm 2 (if bpm (raw-bpm bpm) 0xffff))
         (put-bytes! cdj-play-state-3 [(if playing? 0x0d 0x01)])
         (put-bytes! cdj-master-meaningful [(if master? 1 0)])
         (put-number! cdj-beat 4 beat)

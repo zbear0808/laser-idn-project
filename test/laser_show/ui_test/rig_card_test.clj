@@ -330,7 +330,7 @@
         (is (= "160%" (ui/node-text "#rig-card-load-pct-a")) "2,000 points over its 1,250")
         (is (not (ui/has-style-class? "#rig-card-a" "rig-card-low"))
             "thinned back up to its minimum: not low")
-        (is (not (ui/visible? "#low-fps-chip")) "and no chip")))))
+        (is (= "LIVE" (ui/node-text "#status-band-word")) "and the band has nothing to say of it")))))
 
 (deftest decimated-laser-meters-what-it-draws-test
   (let [robot (ui/robot)]

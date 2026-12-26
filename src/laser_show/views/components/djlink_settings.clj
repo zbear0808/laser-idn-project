@@ -39,7 +39,7 @@
      :style (str "-fx-text-fill: " color "; -fx-font-size: 11;")}))
 
 (def ^:private columns
-  [[:player "Player"] [:model "Model"] [:track "Track"] [:playing? "Playing"] [:master? "Master"]
+  [[:player "Player"] [:model "Model"] [:track "Track"] [:bpm "BPM"] [:playing? "Playing"] [:master? "Master"]
    [:on-air? "On air"] [:quality "Position quality"] [:show "Show"]])
 
 (defn- cell-text [row k]

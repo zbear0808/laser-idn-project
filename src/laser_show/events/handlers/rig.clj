@@ -7,6 +7,9 @@
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.common.notice :as notice]
+            [laser-show.common.timing :as timing]
+            [laser-show.events.helpers :as h]
+            [laser-show.status.problems :as problems]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]))
@@ -105,9 +108,9 @@
     {:state state}))
 
 (defn- handle-startup-notice
-  [{:keys [text level state]}]
+  [{:keys [text state] :as event}]
   (if (string? text)
-    (notice/show-notice state text (or level :warning))
+    (h/report-problem state (problems/startup text) (timing/current-time-ms event))
     {:state state}))
 
 (defn- opened-show
