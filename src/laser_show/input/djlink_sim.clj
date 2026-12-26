@@ -83,10 +83,9 @@
 (defn- with-track
   [snapshot player {:keys [title signature] :as track} bpm caps n]
   (let [metadata (when (and title (:metadata? caps))
-                   (cond-> (assoc (select-keys track [:title :artist :duration-ms]) :source [player "SIM" n])
-                     bpm (assoc :bpm (double bpm))))]
+                   (assoc (select-keys track [:title :artist :duration-ms]) :source [player "SIM" n]))]
     (-> snapshot
-        (restatus player #(assoc % :loaded? (some? track) :playing? false :source [player "SIM" n]))
+        (restatus player #(assoc % :loaded? (some? track) :playing? false :source [player "SIM" n] :bpm bpm :pitch 1.0))
         (decks/step-metadata player metadata)
         (decks/step-signature player (when metadata signature)))))
 
@@ -99,8 +98,8 @@
 
 (defn add-deck!
   "Add or replace simulated deck player, starting the simulation. opts:
-   :model (\"CDJ-3000\"), :caps {:precise? :metadata? :beats?} (default-caps),
-   :track {:title :artist :duration-ms :signature}, :bpm, :on-air?, :master?. nil."
+   :model (\"CDJ-3000\"), :caps (default-caps), :bpm (the track's, before pitch),
+   :track {:title :artist :duration-ms :signature}, :on-air?, :master?. nil."
   [player {:keys [model caps track bpm on-air? master?] :or {model "CDJ-3000"}}]
   (start!)
   (let [caps (merge {:precise? false :metadata? false :beats? false} (or caps default-caps))]
@@ -111,7 +110,7 @@
                  (cond-> (-> snapshot
                              (decks/step-device-lost player)
                              (decks/step-device-found {:number player :name model})
-                             (decks/step-status {:player player :model model :loaded? false :source nil
+                             (decks/step-status {:player player :model model :loaded? false :source nil :bpm nil :pitch 1.0
                                                  :playing? false :on-air? (boolean on-air?) :master? (boolean master?)}
                                                 (now-ms))
                              (with-track player track bpm caps (get-in @!sim [:tracks player])))
@@ -146,7 +145,7 @@
   "player's pitch, as a multiplier (1.06 is +6 %). nil."
   [player pitch]
   (move! player #(assoc % :pitch (double pitch)))
-  nil)
+  (change! #(restatus % player (fn [s] (assoc s :pitch (double pitch))))))
 
 (defn set-master!
   "player becomes the tempo master (nil: none is). nil."

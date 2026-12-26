@@ -189,7 +189,7 @@
      (is (= [{:name "Loops" :kind :folder} {:name "Club.zip" :kind :show}
              {:name "logo.ild" :kind :ilda} {:name "Red.edn" :kind :effect} {:name "Ring.SVG" :kind :svg}
              {:name "Tunnel.edn" :kind :cue}]
-            (mapv #(dissoc % :path) (:entries (cell-file/list-folder (str dir))))))
+            (mapv #(dissoc % :path :modified) (:entries (cell-file/list-folder (str dir))))))
      (is (= (str (io/file dir "Loops")) (:path (first (:entries (cell-file/list-folder (str dir)))))))
      (is (re-find #"isn't there" (:error (cell-file/list-folder (str (io/file dir "gone")))))))))
 

@@ -1,8 +1,8 @@
 (ns laser-show.views.tabs.perform
   "The Perform tab: vibe mode, read from two metres: the vibe, tempo and beat, the vibes
    to jump to, the five pads, the faders, MIDI, and learning (right-click, Learn all).
-   Each part subscribes to what it shows, so a press re-renders its own pad; the banners
-   are always there, hidden while empty, so showing one never makes new pad nodes and
+   Each part subscribes to what it shows, so a press re-renders its own pad; the banner
+   is always there, hidden while empty, so showing it never makes new pad nodes and
    a held pad keeps getting its release."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
@@ -29,14 +29,6 @@
                                  :style-class "vibe-banner"
                                  :max-width Double/MAX_VALUE
                                  :wrap-text true})))
-
-(defn- output-banner
-  [{:keys [fx/context]}]
-  (let [text (fx/sub-ctx context vibe-subs/vibe-output-banner)]
-    (text/optional-label text {:id "vibe-no-output"
-                               :style-class "vibe-banner"
-                               :max-width Double/MAX_VALUE
-                               :wrap-text true})))
 
 (defn- show-lock-controls
   [{:keys [fx/context]}]
@@ -252,7 +244,7 @@
                  :on-action {:event/type :vibe/learn-all :document-id (fx/sub-ctx context subs/document-id)}}]}))
 
 (defn perform-tab
-  "The Perform tab: the E-STOP or BLACKOUT and the NO OUTPUT banners, header, vibe strip,
+  "The Perform tab: the E-STOP or BLACKOUT banner, header, vibe strip,
    pads, the faders' meters, the STEP pad while a cue has steps and the
    status line."
   [_]
@@ -261,7 +253,6 @@
    :spacing 14
    :padding 16
    :children [{:fx/type banner}
-              {:fx/type output-banner}
               {:fx/type header}
               {:fx/type vibe-strip/vibe-strip}
               {:fx/type vibe-pads/pad-row :v-box/vgrow :always}

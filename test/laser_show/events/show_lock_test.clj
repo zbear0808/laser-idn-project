@@ -63,6 +63,7 @@
 (def ^:private structure-edits
   [{:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 5 :to-row 2}
    {:event/type :grid/clear-cell :col 0 :row 0}
+   {:event/type :grid/set-cue-group :col 0 :row 0 :group :lines}
    {:event/type :effects/clear-cell :col 0 :row 3}
    {:event/type :effects/move-cell :from-col 0 :from-row 3 :to-col 4 :to-row 3}
    {:event/type :vibe/remove :vibe :vibe-1}
@@ -71,6 +72,7 @@
    {:event/type :vibe/set-option :vibe :vibe-1 :role :flash :key :solo? :value false}
    {:event/type :vibe/set-length :vibe :vibe-1 :role :hit :mode :gate :beats nil}
    {:event/type :vibe/add}
+   {:event/type :vibe/make-from-groups}
    {:event/type :vibe/clear-control :role :hit}
    {:event/type :projectors/remove :projector-id :p1}
    {:event/type :zone-groups/remove :group-id :graphics}

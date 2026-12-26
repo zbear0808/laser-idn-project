@@ -1,0 +1,4 @@
+{:id :test/exports
+ :name "Sample exports"
+ :version "1.0.0"
+ :exporters [laser-show-test-addon.sample.exporter/exporter]}

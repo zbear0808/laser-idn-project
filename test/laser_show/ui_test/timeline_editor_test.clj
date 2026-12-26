@@ -24,7 +24,9 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.keys :as keys])
-  (:import [javafx.stage Stage Window]))
+  (:import [javafx.scene.input KeyCode MouseButton]
+           [javafx.stage Stage Window]
+           [org.testfx.api FxRobotInterface]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -61,6 +63,8 @@
 (def ^:private new-show-from-cue! show-editor/new-show-from-cue!)
 
 (def ^:private roomy-editor-width 1400.0)
+
+(def ^:private roomy-zoom 50.0)
 
 (defn- roomy-editor!
   []
@@ -525,7 +529,9 @@
 
 (defn- click-bank-button! [robot text]
   (ui/wait-for! #(some? (ui/bank-button text)))
-  (ui/click-node! robot (ui/bank-button text)))
+  (ui/scroll-into-view! (str "#" (.getId ^javafx.scene.Node (ui/bank-button text))))
+  (.doubleClickOn ^FxRobotInterface robot ^javafx.scene.Node (ui/bank-button text) (into-array MouseButton [MouseButton/PRIMARY]))
+  (ui/sync-fx!))
 
 (deftest timeline-effects-from-browser-show-in-detail-panel
   (let [robot (ui/robot)
@@ -1211,31 +1217,7 @@
     (ui/on-fx-thread #(.hide menu)))
   (ui/wait-for! #(nil? (clip-menu))))
 
-(defn- fire-at-canvas!
-  [x y button ctrl? steps]
-  (let [^javafx.scene.Node canvas (first (ui/query-all "#timeline-canvas"))]
-    (doseq [step steps]
-      (ui/on-fx-thread
-       #(let [screen (.localToScreen canvas (double x) (double y))
-              scene (.localToScene canvas (double x) (double y))
-              x (.getX scene)
-              y (.getY scene)
-              sx (.getX screen)
-              sy (.getY screen)
-              down? (= :press step)]
-          (javafx.event.Event/fireEvent
-           canvas
-           (if (= :menu step)
-             (javafx.scene.input.ContextMenuEvent. javafx.scene.input.ContextMenuEvent/CONTEXT_MENU_REQUESTED
-                                                   x y sx sy false nil)
-             (javafx.scene.input.MouseEvent. ({:press javafx.scene.input.MouseEvent/MOUSE_PRESSED
-                                               :release javafx.scene.input.MouseEvent/MOUSE_RELEASED} step)
-                                             x y sx sy button 1
-                                             false ctrl? false false
-                                             (and down? (= javafx.scene.input.MouseButton/PRIMARY button)) false
-                                             (and down? (= javafx.scene.input.MouseButton/SECONDARY button))
-                                             false false true nil)))))
-      (ui/sync-fx!))))
+(def ^:private fire-at-canvas! show-editor/fire-at-canvas!)
 
 (defn- selection []
   (get-in (state/get-raw-state) (ui-path :selection)))
@@ -1383,3 +1365,105 @@
           "the inspector names the clip by it")
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))
+
+(deftest split-at-the-clicked-point-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [{:keys [id] start :timeline/start length :timeline/duration} (first (items))
+          end (+ (double start) (double length))
+          before (count (items))
+          at (+ (double start) 1.5)
+          body-y (+ first-track-y 20)]
+      (ui/drag-by! robot "#timeline-canvas" (* roomy-zoom at) body-y 0 0)
+      (ui/wait-for! #(= at (get-in (state/get-raw-state) (ui-path :cursor-beat))))
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/E)
+      (ui/wait-for! #(= (inc before) (count (items))))
+      (is (= #{[start at] [at end]}
+             (into #{} (comp (filter #(or (= id (:id %)) (= at (:timeline/start %))))
+                             (map (juxt :timeline/start model/clip-end)))
+                   (items)))
+          "cut where the click was"))))
+
+(deftest copy-paste-clip-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [c0 (first (items))
+          t1 (:track-id c0)
+          paste-at (+ (double (:timeline/start c0)) (double (:timeline/duration c0)) 4.0)
+          before (count (items))]
+      (events/dispatch! {:event/type :timeline/select-time :show-id (sid)
+                         :from (:timeline/start c0) :to (+ (:timeline/start c0) (:timeline/duration c0))
+                         :lanes [{:track t1 :take nil}]})
+      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :timeline-editor (sid) :time-selection])))
+      (ui/focus! robot "#timeline-canvas")
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/C)
+      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :clipboard])))
+      (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+      (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (sid) :beat paste-at})
+      (ui/wait-for! #(= paste-at (get-in (state/get-raw-state) [:ui :timeline-editor (sid) :cursor-beat])))
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/V)
+      (ui/wait-for! #(= (inc before) (count (items)))))))
+
+(deftest save-from-the-editor-window-test
+  (let [robot (ui/robot)
+        saved (atom false)]
+    (with-redefs [events/effects (assoc events/effects :fx/show-file-chooser (fn [_ _] (reset! saved true)))]
+      (app/start-test!)
+      (ui/sync-fx!)
+      (open-timeline!)
+      (ui/focus! robot "#timeline-canvas")
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/S)
+      (is (ui/wait-for! #(true? @saved))))))
+
+(deftest browser-opens-with-its-key-and-drags-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [initially (boolean (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))]
+      (ui/focus! robot "#timeline-canvas")
+      (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/ALT javafx.scene.input.KeyCode/B)
+      (ui/wait-for! #(= (not initially) (boolean (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))))
+      (when initially
+        (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/ALT javafx.scene.input.KeyCode/B)
+        (ui/wait-for! #(true? (get-in (state/get-raw-state) [:ui :timeline-prefs :add-panel :open?]))))
+      (ui/wait-for! #(some? (ui/query "#timeline-browser-search")))
+      (ui/wait-for! #(some? (ui/bank-button "Circle")))
+      (ui/wait-for! #(pos? (canvas-width)))
+      (let [circle (ui/bank-button "Circle")
+            added #(clip-by-id (first (get-in (state/get-raw-state) (ui-path :selection))))]
+        (start-bank-drag! circle)
+        (is (:completed? (ui/fire-drop! (ui/query "#timeline-canvas") (bank-content :preset :circle :geometric) 413 first-track-y
+                                        :gesture-source circle)))
+        (ui/wait-for! #(= 8.25 (:timeline/start (added))))
+        (is (= :circle (:preset-id (added))) "dropped where the pointer was")
+        (ui/fire-drag-done! circle javafx.scene.input.TransferMode/COPY)))))
+
+(deftest browser-plays-without-adding-test
+  (let [robot (ui/robot)
+        playing #(get-in (state/get-raw-state) [:ui :browser :playing :name])]
+    (open-timeline!)
+    (open-browser! robot)
+    (ui/click! robot "#timeline-browser-cat-presets")
+    (let [before (items)
+          circle "#timeline-browser-item-preset-circle"]
+      (testing "a click selects, and adds nothing"
+        (ui/click! robot circle)
+        (ui/wait-for! #(ui/has-style-class? circle "tl-browser-item-selected"))
+        (is (= before (items))))
+      (testing "Shift+Enter plays it on screen, down and Shift+Enter the next, Esc stops"
+        (ui/press! robot KeyCode/SHIFT KeyCode/ENTER)
+        (ui/wait-for! #(= "Circle" (playing)))
+        (ui/wait-for! #(ui/visible? "#timeline-browser-player"))
+        (ui/press! robot KeyCode/DOWN)
+        (ui/press! robot KeyCode/SHIFT KeyCode/ENTER)
+        (ui/wait-for! #(and (playing) (not= "Circle" (playing))))
+        (ui/press! robot KeyCode/ESCAPE)
+        (ui/wait-for! #(nil? (playing)))
+        (is (= before (items))))
+      (testing "Enter adds it"
+        (ui/press! robot KeyCode/ENTER)
+        (ui/wait-for! #(= (inc (count before)) (count (items)))))
+      (testing "closing the editor stops what plays"
+        (ui/press! robot KeyCode/SHIFT KeyCode/ENTER)
+        (ui/wait-for! playing)
+        (events/dispatch! {:event/type :ui/close-dialog :dialog-id :timeline-cue-editor})
+        (ui/wait-for! #(nil? (playing)))))))

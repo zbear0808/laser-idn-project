@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
@@ -13,7 +14,8 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.playback :as playback])
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.replay :as replay])
   (:import [java.util SplittableRandom]))
 
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
@@ -207,14 +209,6 @@
     (doseq [bad [##NaN ##Inf "7" nil]]
       (is (= 1.0 (automation/static-value (fx bad) :x-scale spec)) (str (pr-str bad) ": the default")))))
 
-(deftest governing-test
-  (let [c (fn [id start] {:id id :timeline/start start :timeline/duration 4.0 :points [[0.0 0.5]]})
-        items [(c :b 8.0) (c :a 0.0) (c :b2 8.0) {:id :empty :timeline/start 2.0 :timeline/duration 4.0 :points []}]]
-    (doseq [[beat id] [[-1.0 :a] [0.0 :a] [5.0 :a] [8.0 :b2] [100.0 :b2]]]
-      (is (= id (:id (automation/governing items beat))) (str "beat " beat)))
-    (is (= :a (:id (automation/governing [(c :a 4.0) (c :a2 4.0)] 0.0))) "before both of one start: the first")
-    (is (nil? (automation/governing [] 1.0)))))
-
 (deftest draw-edit-replaces-the-dragged-beats-test
   (let [pts [[0.0 0.1] [2.0 0.2] [3.0 0.3] [6.0 0.6]]
         draw (fn [drawn window] (automation/edit-points pts {:edit :draw :points drawn} window))]
@@ -261,7 +255,8 @@
       (is (identical? env-pts (replace span pts)) why))
     (is (identical? [] (automation/edit-points [] {:edit :replace :span [2.0 6.0] :points []} [0.0 8.0])))
     (is (= "Delete Automation" (model/op-label {:op :set-envelope :edit :replace :points []})))
-    (is (= "Edit Automation" (model/op-label {:op :set-automation-points :edit :replace :points [[0.0 0.5]]})))))
+    (is (= "Edit Automation" (model/op-label {:op :set-track-envelope :edit :replace :points [[0.0 0.5]]})))
+    (is (= "Edit Automation" (model/op-label {:op :set-master-envelope :edit :replace :points [[0.0 0.5]]})))))
 
 (deftest crossed-points-test
   (let [crossed (fn [span db window] (filterv #(#'automation/crossed? [% 0.5] span db window) (range 0.0 8.5 0.5)))]
@@ -304,6 +299,40 @@
       (is (identical? env-pts (move o)) why))
     (is (= "Move Automation" (model/op-label {:op :set-envelope :edit :move-span})))))
 
+(deftest simplify-edit-thins-straight-runs-test
+  (let [simplify (fn [pts span & {:as more}]
+                   (automation/edit-points pts (merge {:edit :simplify :span span :epsilon 0.02} more) [0.0 100.0]))
+        line [[0.0 0.0] [1.0 0.25] [2.0 0.5] [3.0 0.75] [4.0 1.0]]]
+    (is (= [[0.0 0.0] [4.0 1.0]] (simplify line [0.0 4.0])))
+    (is (= [[0.0 0.0] [1.0 0.25] [3.0 0.75] [4.0 1.0]] (simplify line [1.0 3.0])) "only inside the span")
+    (testing "a shaped point, and the one its segment ends on, stay as they are"
+      (is (= [[0.0 0.0 0.5] [1.0 0.25] [4.0 1.0]] (simplify (assoc-in line [0 2] 0.5) [0.0 4.0])))
+      (is (= [[0.0 0.0] [2.0 0.5 :step] [3.0 0.75] [4.0 1.0]] (simplify (assoc-in line [2 2] :step) [0.0 4.0])))
+      (is (= [[0.0 0.0] [4.0 1.0 0.5] [8.0 0.0]]
+             (simplify [[0.0 0.0] [2.0 0.5] [4.0 1.0 0.5] [8.0 0.0]] [0.0 8.0]))))
+    (testing "a jump stays, and no point is added"
+      (is (= [[4.0 0.0] [4.0 0.5] [6.0 0.5]] (simplify [[4.0 0.0] [4.0 0.5] [5.0 0.5] [6.0 0.5]] [4.0 6.0]))))
+    (testing "nothing to thin, or nothing to thin by: the points themselves"
+      (doseq [[why pts o] [["thin already" [[0.0 0.0] [2.0 1.0] [4.0 0.0]] {}]
+                           ["no span" line {:span nil}] ["backwards" line {:span [4.0 0.0]}]
+                           ["a NaN epsilon" line {:epsilon ##NaN}] ["no epsilon" line {:epsilon nil}]]]
+        (is (identical? pts (automation/edit-points pts (merge {:edit :simplify :span [0.0 4.0] :epsilon 0.02} o) [0.0 100.0])) why)))
+    (is (= "Simplify Automation" (model/op-label {:op :set-master-envelope :edit :simplify})))))
+
+(deftest simplify-stays-within-epsilon-test
+  (let [rng (SplittableRandom. 20261225)]
+    (dotimes [trial 60]
+      (let [pts (mapv (fn [i]
+                        (let [p [(* 0.25 i) (.nextDouble rng)]]
+                          (case (.nextInt rng 8) 0 (conj p :step) 1 (conj p (- (.nextDouble rng) 0.5)) p)))
+                      (range 40))
+            out (automation/edit-points pts {:edit :simplify :span [1.0 8.0] :epsilon 0.1} [0.0 10.0])]
+        (is (every? (set pts) out) (str "trial " trial ": only its own points"))
+        (is (= (filter #(= 3 (count %)) pts) (filter #(= 3 (count %)) out)) (str "trial " trial ": every shaped point"))
+        (is (every? (fn [i] (let [b (* 0.05 i)] (< (Math/abs (- (curves/value-at pts b) (curves/value-at out b))) (+ 0.1 1e-9))))
+                    (range 200))
+            (str "trial " trial))))))
+
 (deftest move-across-a-neighbour-removes-it-test
   (let [move (fn [i p] (automation/edit-points env-pts {:edit :move :index i :point p} [0.0 8.0]))]
     (is (= [[0.0 0.55] [8.0 0.7]] (move 1 [9.0 0.7])) "to own 9: the window's end, over point 2, which goes")
@@ -318,31 +347,35 @@
 
 (deftest param-value-at-a-show-beat-test
   (let [items [{:id c1 :type :preset :preset-id :circle :track-id t1 :timeline/start 8.0 :timeline/duration 8.0
-                :effects [{:id e1 :effect-id :scale :params {} :automation {:x-scale env-pts}}]}
-               {:id :a3 :type :automation :param {:effect e7 :key :hue} :points [[0.0 0.0] [32.0 1.0]]
-                :track-id :t2 :timeline/start 0.0 :timeline/duration 32.0}
-               {:id :a5 :type :automation :param {:effect e7 :key :hue} :points [[0.0 0.5]]
-                :track-id :t2 :timeline/start 40.0 :timeline/duration 8.0}]]
+                :effects [{:id e1 :effect-id :scale :params {} :automation {:x-scale env-pts}}]}]
+        tracks [{:id t1 :type :track
+                 :effects [{:id e7 :effect-id :set-hue :params {:hue 0.0}
+                            :automation {:hue [[0.0 0.0] [32.0 1.0] [40.0 0.5]]}}]}]]
     (testing "a clip envelope, read at the clip's own beat while the clip covers the beat"
       (doseq [[beat v] [[8 0.55] [10 0.625] [12 0.7] [15 0.5875]]]
-        (is (close? v (automation/param-value-at items e1 :x-scale beat)) (str "beat " beat)))
-      (is (nil? (automation/param-value-at items e1 :x-scale 7.9)) "before the clip: nothing plays")
-      (is (nil? (automation/param-value-at items e1 :x-scale 16.0)) "after it")
-      (is (nil? (automation/param-value-at items e1 :y-scale 10.0)) "a key with no envelope"))
-    (testing "a track curve, by the hold rule"
-      (doseq [[beat v] [[0 0.0] [8 0.25] [36 1.0] [44 0.5] [100 0.5]]]
-        (is (close? v (automation/param-value-at items e7 :hue beat)) (str "beat " beat))))
-    (is (nil? (automation/param-value-at items :nope :hue 8.0)) "an effect nothing automates")))
+        (is (close? v (automation/param-value-at items tracks e1 :x-scale beat)) (str "beat " beat)))
+      (is (nil? (automation/param-value-at items tracks e1 :x-scale 7.9)) "before the clip: nothing plays")
+      (is (nil? (automation/param-value-at items tracks e1 :x-scale 16.0)) "after it")
+      (is (nil? (automation/param-value-at items tracks e1 :y-scale 10.0)) "a key with no envelope"))
+    (testing "an inline track envelope, read at the show beat"
+      (doseq [[beat v] [[0 0.0] [8 0.25] [32 1.0] [40 0.5] [100 0.5]]]
+        (is (close? v (automation/param-value-at items tracks e7 :hue beat)) (str "beat " beat))))
+    (is (nil? (automation/param-value-at items tracks :nope :hue 8.0)) "an effect nothing automates")
+    (testing "a muted track's or folder's envelope doesn't play, so it reads as none, as the render has it"
+      (let [muted (assoc-in tracks [0 :muted?] true)
+            in-folder [{:id :f :type :group :muted? true :items tracks}]]
+        (doseq [ts [muted in-folder]]
+          (is (nil? (automation/param-value-at items ts e7 :hue 8.0)))
+          (is (nil? (replay/param-index {:tracks ts}))))
+        (is (close? 0.25 (automation/param-value-at items [{:id :f :type :group :items tracks}] e7 :hue 8.0)))))))
 
 (def ^:private override-cue
   {:editor-type :timeline
-   :tracks [{:id t1 :type :track :effects [{:id e7 :effect-id :set-hue :params {:hue 0.0}}]}
-            {:id :t2 :type :track :curve-of {:effect e7 :key :hue}}]
+   :tracks [{:id t1 :type :track :effects [{:id e7 :effect-id :set-hue :params {:hue 0.0}
+                                            :automation {:hue [[0.0 0.0]]}}]}]
    :items [{:id c1 :type :preset :preset-id :circle :track-id t1 :timeline/start 8.0 :timeline/duration 8.0
             :effects [{:id e1 :effect-id :scale :params {:x-scale 1.0 :y-scale 1.0}
-                       :automation {:x-scale env-pts}}]}
-           {:id :a3 :type :automation :param {:effect e7 :key :hue} :points [[0.0 0.0]] :track-id :t2
-            :timeline/start 0.0 :timeline/duration 16.0}]})
+                       :automation {:x-scale env-pts}}]}]})
 
 (defn- off-of [cue] (automation/off-keys cue))
 
@@ -372,12 +405,13 @@
       (is (= #{} (off-of (automation/without-stale-off gone))))
       (is (identical? off (automation/without-stale-off off))))))
 
-(deftest a-fader-curve-is-in-normal-form-test
-  (let [item {:id :af :type :automation :slot :slider-1 :points [[0.0 "x"] [##NaN 0.2] [4.0 1.4] [2.0 0.5]]
-              :track-id :tf :timeline/start 0.0 :timeline/duration 16.0}]
-    (is (= [[2.0 0.5] [4.0 1.0]] (:points (automation/normal-item item))) "finite, sorted, clamped, as a param curve's")
-    (let [ok (assoc item :points [[0.0 1.0] [8.0 0.5]])]
-      (is (identical? ok (automation/normal-item ok))))))
+(deftest master-automation-is-in-normal-form-test
+  (let [master {:automation {:slider-1 [[0.0 "x"] [##NaN 0.2] [4.0 1.4] [2.0 0.5]]
+                             :slider-9 [[0.0 0.5]]}}]
+    (is (= {:automation {:slider-1 [[2.0 0.5] [4.0 1.0]]}} (automation/normal-master master))
+        "finite, sorted, clamped, valid slots only")
+    (let [ok {:automation {:slider-1 [[0.0 1.0] [8.0 0.5]]}}]
+      (is (identical? ok (automation/normal-master ok))))))
 
 (deftest a-group-clips-child-envelope-is-overridden-test
   (let [child {:id :child :type :preset :preset-id :square :enabled? true
@@ -385,34 +419,46 @@
         cue {:editor-type :timeline :tracks [{:id t1 :type :track}]
              :items [{:id :g :type :group :track-id t1 :timeline/start 0.0 :timeline/duration 8.0 :effects [] :items [child]}]}
         edited (assoc-in cue [:items 0 :items 0 :effects 0 :params :x-scale] 2.0)]
-    (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue))) "a child's envelope plays (C-4.2), so it counts")
+    (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue) (:tracks cue))) "a child's envelope plays (C-4.2), so it counts")
     (is (= #{[:ce :x-scale]} (off-of (automation/override-edited cue edited :ce))))))
 
 (def ^:private lane-cue
   {:editor-type :timeline
-   :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
-            {:id :t2 :type :track :curve-of {:effect :e7 :key :hue}}]
+   :tracks [{:id :t1 :type :track
+             :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}
+                        :automation {:hue [[0.0 0.2] [12.0 0.6]]}}]}]
+   :master {:automation {:slider-1 [[0.0 1.0] [8.0 0.5]]}}
    :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :timeline/start 8.0 :timeline/duration 8.0
-            :effects [{:id :e1 :effect-id :scale :enabled? true :params {:x-scale 1.0} :automation {:x-scale env-pts}}]}
-           {:id :a1 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.2]] :track-id :t2
-            :timeline/start 0.0 :timeline/duration 8.0}
-           {:id :a2 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.6]] :track-id :t2
-            :timeline/start 12.0 :timeline/duration 8.0}]})
+            :effects [{:id :e1 :effect-id :scale :enabled? true :params {:x-scale 1.0} :automation {:x-scale env-pts}}]}]})
 
 (deftest lane-targets-test
-  (let [env (automation/envelope-lane :c1 :e1 :x-scale)]
+  (let [env (automation/envelope-lane :c1 :e1 :x-scale)
+        track-lane (automation/track-envelope-lane :t1 :e7 :hue)
+        master-lane (automation/master-envelope-lane :slider-1)]
     (is (= [:envelope :c1 :e1 :x-scale] env))
+    (is (= [:track-envelope :t1 :e7 :hue] track-lane))
+    (is (= [:master-envelope :slider-1] master-lane))
     (is (= {:op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale}
             :origin 8.0 :points env-pts :lit [8.0 16.0]}
-           (automation/lane-target lane-cue env nil)))
-    (is (= {:op {:op :set-automation-points :clip-id :a2} :origin 12.0 :points [[0.0 0.6]] :lit [12.0 20.0]}
-           (automation/lane-target lane-cue :t2 :a2)))
-    (is (nil? (automation/lane-target lane-cue :t2 :c1)) "not an item of that lane")
-    (is (nil? (automation/lane-target lane-cue (automation/envelope-lane :c1 :gone :x-scale) nil)))
+           (automation/lane-target lane-cue env)))
+    (is (= {:op {:op :set-track-envelope :track-id :t1 :effect-instance-id :e7 :param-key :hue}
+            :origin 0.0 :points [[0.0 0.2] [12.0 0.6]] :lit [0.0 Double/POSITIVE_INFINITY]}
+           (automation/lane-target lane-cue track-lane)))
+    (is (= {:op {:op :set-master-envelope :slot :slider-1}
+            :origin 0.0 :points [[0.0 1.0] [8.0 0.5]] :lit [0.0 Double/POSITIVE_INFINITY]}
+           (automation/lane-target lane-cue master-lane)))
+    (is (nil? (automation/lane-target lane-cue (automation/envelope-lane :c1 :gone :x-scale))))
     (is (= [[0.0 4.0]] (mapv :span (automation/lane-targets lane-cue env 8.0 12.0))) "an envelope's span, own beats")
-    (testing "a curve track: every item the span covers, its span cut to the item"
-      (is (= [[:a1 [6.0 8.0]] [:a2 [0.0 2.0]]]
-             (mapv (juxt (comp :clip-id :op) :span) (automation/lane-targets lane-cue :t2 6.0 14.0))))
-      (is (= [[:a1 [9.0 11.0]]] (mapv (juxt (comp :clip-id :op) :span) (automation/lane-targets lane-cue :t2 9.0 11.0)))
-          "none covered: the curve that governs at its start, over all of it")
-      (is (= [] (automation/lane-targets lane-cue :t1 9.0 11.0)) "no curve there"))))
+    (is (= [[6.0 14.0]] (mapv :span (automation/lane-targets lane-cue track-lane 6.0 14.0))) "a track envelope's span, show beats")
+    (is (= [[2.0 6.0]] (mapv :span (automation/lane-targets lane-cue master-lane 2.0 6.0))) "a master envelope's span, show beats")
+    (is (= [] (automation/lane-targets lane-cue :t1 9.0 11.0)) "no envelope lane there")))
+
+(deftest an-edit-keeps-the-shape-after-its-span-test
+  (doseq [shape [:step -0.9 0.9]
+          [label edit] {"replace" {:edit :replace :span [8.0 16.0] :points [[8.0 0.4] [16.0 0.4]]}
+                        "delete" {:edit :replace :span [8.0 16.0] :points []}
+                        "move" {:edit :move-span :span [8.0 16.0] :by [0.0 0.1] :edges? true}}
+          :let [old [[0.0 1.0 shape] [32.0 0.0]]
+                new (automation/edit-points old edit [0.0 64.0])]
+          beat (concat (range 0.0 8.0 0.5) (range 16.0 32.0 0.25))]
+    (is (< (Math/abs (- (curves/value-at old beat) (curves/value-at new beat))) 0.006) (str label " " shape " at " beat))))

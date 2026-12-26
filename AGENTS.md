@@ -28,16 +28,16 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `animation/` | Frames, effects, modulators, presets, show time, the safety zone (`safety.clj`). No I/O (registries and caches only) |
 | `routing/` | The rig as data, zones, zone groups, target steps and Reroute, the step grid; composes what each laser draws. No I/O |
 | `timeline/` | The timeline document, playback, the Shows library, timecode. Pure |
-| `vibes/` | Vibe mode: the vibes (`library.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
-| `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data), `offline_render.clj` (a cue played away from the clock: the .ild export and the contact sheet) |
+| `vibes/` | Vibe mode: the vibes (`library.clj`), cue groups and what a group vibe plays (`groups.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
+| `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data), `offline_render.clj` (a cue played away from the clock: the .ild export and the contact sheet), `export.clj` (what an add-on's exporter is given, and the file it writes) |
 | `backend/` | `output_runtime.clj` (owns every engine), `streaming_engine.clj` (a thread per projector, sending through its output driver), `multi_engine.clj` (each projector's frame, ending in the safety stage) |
-| `output/` | Output drivers: the registry (`driver.clj`), the add-on API (`api.clj`) and loader (`addons.clj`), LSPS, discovery |
+| `output/` | Output drivers: the registry (`driver.clj`), the add-on API (`api.clj`) and loader (`addons.clj`), LSPS, discovery; the exporters add-ons bring (`exporter.clj`) |
 | `idn/` | The built-in IDN driver: Hello, Stream encoding, bit depths, the frame sanitizer (`frame_rules.clj`) |
 | `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the timecode hub (`timecode_hub.clj`: MTC, LTC, Art-Net timecode, one position), LTC from audio (`ltc.clj`), MIDI Clock and MMC (`midi_clock.clj`); the input router and mapper, learn, the store for continuous values |
 | `djlink/` | CDJ decks as plain data. Pure |
 | `dmx/` | Art-Net 4 and sACN (E1.31) as data: the codecs, merging a universe's sources, the press edges (`docs/DMX_ARTNET_SACN.md`). Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
-| `status/` | The words for what went wrong: a laser's error, a scan's result (`words.clj`). Pure |
+| `status/` | What state the show is in: the status band (`band.clj`), the problems (`problems.clj`), the words for what went wrong (`words.clj`). Pure |
 | `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
@@ -191,6 +191,7 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `docs/CLJFX_STATE_MANAGEMENT.md`: context vs atoms, subscriptions, where state lives
 - `docs/STALE_CLOSURES.md`: the cljfx stale-closure pitfall and its fixes
 - `docs/OUTPUT_DRIVERS.md`: the output driver contract (C-1…C-13), LSPS, add-on jars
+- `docs/EXPORTERS.md`: the exporter contract: what an add-on that writes other file formats gets and gives back
 - `docs/CSS_COLOR_SYSTEM.md`: the theme's colours and their accessors
 - `docs/PROFILING.md`: the frame profiler, clj-async-profiler and JFR
 - `docs/VISUAL_EDITORS.md`: the drawn parameter editors and the canvas they share

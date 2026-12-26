@@ -300,6 +300,7 @@
    :step-grid/set-setting "Edit Step Grid"
    :target-steps/add "Add Steps"
    :target-steps/remove "Remove Steps"
+   :grid/set-cue-group "Set Cue Group"
    :vibe/clear-control "Clear Control"
    :vibe/add-master "Add Master Intensity"
    :vibe/add-morph "Add Morph"
@@ -313,7 +314,8 @@
    :vibe/toggle-fx "Edit Vibe Effects"
    :vibe/set-option "Change Vibe Option"
    :vibe/set-length "Change Vibe Option"
-   :vibe/make-from-rows "Make Vibes From Rows"
+   :vibe/make-from-groups "Make Vibes From Groups"
+   :vibe/make-editable "Make Vibe Editable"
    :vibe/add-reaction "Add Tap Reaction"
    :effects/new-reaction "Add Tap Reaction"})
 

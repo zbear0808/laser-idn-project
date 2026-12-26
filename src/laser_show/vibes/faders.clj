@@ -7,6 +7,7 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.state.grid :as grid]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
 
@@ -135,11 +136,12 @@
 
 (defn add-morph
   "state with a Morph of kind for the vibe: in the first empty effect cell,
-   off, in its FX set; unchanged without the vibe, kind or a free cell."
+   off, in its FX set; unchanged without the vibe, kind or a free cell, and
+   for a group vibe, whose FX are picked."
   [state vibe-id kind]
-  (let [vibe (library/vibe state vibe-id)
+  (let [vibe (library/saved-vibe state vibe-id)
         cell (reactions/first-empty-effect-cell state)
-        made (when vibe (morph-cell kind (:name vibe)))]
+        made (when (and vibe (not (groups/chosen-group vibe))) (morph-cell kind (:name vibe)))]
     (if (and made cell)
       (let [[state k] (grid/put state :effects cell made)]
         (update-in state [:config :vibes :library vibe-id :fx] (fnil conj []) k))

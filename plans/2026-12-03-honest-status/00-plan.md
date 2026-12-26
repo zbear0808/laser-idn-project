@@ -1,6 +1,6 @@
 # Status you can trust: one band, honest laser tiles, a problems list
 
-**Status:** In progress: P0 (the words first) on master (`d1f50c93`; [as-built-wording.md](as-built-wording.md)); P1–P5 open   **Last verified against:** 5ad5a88d (P0 landed; P0's citations are a59fc769's and the table in §8 P0; §1–§7's line numbers are 426648c2's)
+**Status:** In progress: P0 (`d1f50c93`), P1 (`58ad3daca`) and P2 (`9a2b671bc`) built, P3 was P0's; P4 and P5 open ([as-built-wording.md](as-built-wording.md), [as-built-status.md](as-built-status.md))   **Last verified against:** 9a2b671bc (§7.1, §7.2 and §8's P1, P2; §1–§6's line numbers are 426648c2's)
 **Depends on:** none   **Supersedes:** none   **Related findings:** 08 ER-2, ER-3, ER-4, ER-5, ER-9, ER-10, ER-11; 04 LV-3, LV-7, LV-9; 01 FR-2, FR-3, FR-4, FR-11, FR-12; 05 RS-6, RS-12; 06 IN-8; 07 HX-1; 09 TA-9, TA-13
 
 ## Start here
@@ -11,7 +11,7 @@ One **status band** under the toolbar, on every tab, says the state of the whole
 
 Nothing here changes the output path, a saved file's format or the safety stage. IDN reachability on the wire (the IDN-RT acknowledge, 04 MR5) is a later Tier 2 plan; its slot is reserved here (§7.5).
 
-P0, the words first, is built (first-light Q1 ★): the scan's result in words on Projectors, a card's laser error as a sentence, grey for off on the toolbar's dot, and empty preview panes that say why. The band, the problems list, the strip and the device checks (P1–P5) are still to do; P1 is next, and it is smaller now (§8 P0 says what moved). Read §1, then §7.
+P0, the words first, is built (first-light Q1 ★): the scan's result in words on Projectors, a card's laser error as a sentence, grey for off on the toolbar's dot, and empty preview panes that say why. P1 (the band) and P2 (the problems list) are built, and P3 with them: [as-built-status.md](as-built-status.md) says where the build differs from §4–§10. Next is P4 (the laser strip) or P5 (input devices), whichever the owner picks. P5 is smaller than §4 says: the device worker already lists the MIDI inputs every 3 s and keeps `:pulled-devices`, so its MIDI row only needs `status.problems` to read it. Read the as-built note, then §7.
 
 ### Decisions for the owner
 
@@ -33,9 +33,9 @@ P0, the words first, is built (first-light Q1 ★): the scan's result in words o
 | Phase | Branch | What the user gets | Size | Tier |
 |---|---|---|---|---|
 | P0 ✓ | `first-light/all` | the words first (first-light Q1): the scan's result in words (P3's whole), laser errors in sentences on the cards (P1's `words/laser-error`), grey for off (P1's `status-indicator-off`), empty panes that say why (P4's `empty-message`) | S | 1 |
-| P1 | `honest-status/p1` | the band on every tab; plain words for laser errors; grey for off; NO OUTPUT when every laser fails | M | 1 |
-| P2 | `honest-status/p2` | the problems list; Open, Save, OSC, MIDI, Carabiner, add-on, scan and rig failures stay, with their reasons | M | 1 |
-| P3 | `honest-status/p3` | the scan's result in words on Projectors and in the band | S | 1 |
+| P1 ✓ | `kept-plans/status` | the band on every tab; plain words for laser errors; grey for off; NO OUTPUT when every laser fails | M | 1 |
+| P2 ✓ | `kept-plans/status` | the problems list; Open, Save, OSC, MIDI, Carabiner, add-on, scan and rig failures stay, with their reasons | M | 1 |
+| P3 ✓ | P0 and P1 | the scan's result in words on Projectors and in the band | S | 1 |
 | P4 | `honest-status/p4` | the laser strip; laser panes with their state; empty panes that say why; plain card captions | M | 1 |
 | P5 | `honest-status/p5` | lost MIDI inputs, a dropped Link, a lost CDJ network; one Controllers line on Perform and Settings | M | 1 |
 
@@ -193,6 +193,8 @@ No new effect. The only new I/O is the poll's MIDI listing (existing effect) and
 
 ### 7.1 The band: app state → one state
 
+*Corrected as built (2026-12-25).* Dark-means-dark and E-STOP landed after this was written, so `:dark` is today's `subs/dark-status`: `:state` is `:estop`, `:blackout` or `:stopped`, and the words are its own. E-STOP is a state of its own and comes first. Stop reads STOPPED, not OUTPUT OFF; BLACKOUT says what brings the light back; "vibe keys off" and "▶ resumes them" are gone. The table and examples below are what is built.
+
 `band-inputs`, as plain data (the sub reads each part narrowly):
 
 ```clojure
@@ -201,8 +203,9 @@ No new effect. The only new I/O is the poll's MIDI listing (existing effect) and
  :lasers 4 :enabled 4      ; in the rig / On
  :lit 2                    ; grid cues and shows that play (playing-cues, playing-shows)
  :dark nil                 ; or, shaped as dark-means-dark's subs/dark-status:
-                           ; {:state :blackout :held 0 :chip "…" :line "BLACKOUT · vibe keys off · a grid cue is playing"}
-                           ; {:state :stopped :held 2 :chip "OUTPUT OFF · 2 cues held" :line "…"}
+                           ; {:state :estop :held 0 :chip "E-STOP" :line "E-STOP · hold E-STOP 1 s to clear it"}
+                           ; {:state :blackout :held 1 :chip "…" :line "BLACKOUT · 1 cue held · Space brings them back"}
+                           ; {:state :stopped :held 2 :chip "…" :line "STOPPED · 2 cues held"}
  :locked? false
  :learn nil                ; or {:target {:type :trigger-cue :target [2 1]} :learn-id #uuid "…" :document-id #uuid "…"}
  :live [{:id [:laser :balcony :error] :group :output :level :error :text "Balcony: can't find …"
@@ -216,9 +219,9 @@ No new effect. The only new I/O is the poll's MIDI listing (existing effect) and
 
 | # | Rule | State · tone | Word |
 |---|---|---|---|
-| 1 | `:dark :state` is `:blackout` | `:blackout` · blackout | BLACKOUT |
+| 1 | `:dark :state` is `:estop` or `:blackout` | that state · dark | E-STOP / BLACKOUT |
 | 2 | running, settled, wanted ≥ 1, none streaming, all failing | `:no-output` · fault | NO OUTPUT |
-| 3 | `:dark :state` is `:stopped` with `:held` > 0 | `:held` · attention | the first word of `:dark :chip` (OUTPUT OFF today) |
+| 3 | `:dark :state` is `:stopped` (it has cues held) | `:held` · attention | STOPPED |
 | 4 | `:lit` > 0 and (not running, or wanted = 0) | `:no-output` · attention | NO OUTPUT |
 | 5 | a live row in `:output`, `:input` or `:sync` at `:warning` or `:error` | `:degraded` · attention | DEGRADED |
 | 6 | `:connection :state` is `:starting`, `:mixed` or `:stopping` | `:starting` · off | STARTING / STOPPING |
@@ -226,7 +229,7 @@ No new effect. The only new I/O is the poll's MIDI listing (existing effect) and
 | 8 | running and all wanted streaming | `:live` · live | LIVE |
 | 9 | otherwise | `:off` · off | LASERS OFF |
 
-Chips, right to left of the problems chip: SHOW LOCK while `:locked?` and the state isn't `:locked`; LEARNING while `:learn` (until controls-map's learn bar takes that place as the band's second line). For BLACKOUT and OUTPUT OFF the band's text is the rest of `:dark :line` after its first " · ", so their words stay dark-means-dark's. Examples (the rows the questions ask for), in today's words:
+Chips, right to left of the problems chip: SHOW LOCK while `:locked?` and the state isn't `:locked`; LEARNING while `:learn` (until controls-map's learn bar takes that place as the band's second line). For E-STOP, BLACKOUT and STOPPED the word is `:dark :line` up to its first " · " and the text is the rest, so their words stay `dark-status`'s. Examples (the rows the questions ask for), in today's words:
 
 | Situation | Band, as it reads | Click on the text |
 |---|---|---|
@@ -238,9 +241,10 @@ Chips, right to left of the problems chip: SHOW LOCK while `:locked?` and the st
 | all streaming | LIVE · Streaming to 4 of 4 | — |
 | one erroring | DEGRADED · Balcony: can't find balcony-laser.invalid on the network · Streaming to 3 of 4 · 1 error | Balcony's card |
 | all erroring | NO OUTPUT · Balcony: can't find balcony-laser.invalid on the network (+3) · 0 of 4 streaming · 4 errors | Balcony's card |
-| Stop holds 2 cues | OUTPUT OFF · 2 cues held · ▶ resumes them · Streaming to 4 of 4 | — |
-| BLACKOUT, nothing lit | BLACKOUT · Streaming to 4 of 4 | — |
-| BLACKOUT, a grid cue lit (V2 A) | BLACKOUT · vibe keys off · a grid cue is playing · Streaming to 4 of 4 | — |
+| Stop holds 2 cues | STOPPED · 2 cues held · Streaming to 4 of 4 | — |
+| E-STOP | E-STOP · hold E-STOP 1 s to clear it · Streaming to 4 of 4 | — |
+| BLACKOUT, nothing held | BLACKOUT · start something to bring the light back · Streaming to 4 of 4 | — |
+| BLACKOUT, a cue held | BLACKOUT · 1 cue held · Space brings them back · Streaming to 4 of 4 | — |
 | show lock on, all well | SHOW LOCK · Edits are refused; playing isn't. Unlock it on Perform · Streaming to 4 of 4 | Perform tab |
 | show lock on, Balcony failing | DEGRADED · Balcony: can't find … · Streaming to 3 of 4 · 1 error, chip 🔒 SHOW LOCK | Balcony's card |
 | a learn waiting, all well | LIVE · Streaming to 4 of 4, chip LEARNING · Cue C2 · press a key or pad ✕ | ✕ cancels it |
@@ -248,9 +252,11 @@ Chips, right to left of the problems chip: SHOW LOCK while `:locked?` and the st
 | Stage Left below its minimum | DEGRADED · Stage Left draws 14 fps (its minimum is 20) · Streaming to 4 of 4 | its card |
 | Stream just pressed | STARTING · Starting… | — |
 
-More than one DEGRADED reason: the first by group (`:output` in rig order, then `:input`, `:sync`) and "(+N)"; the tooltip lists them all. A click on the text sends that row's `:go`, which only navigates (a card, the Settings or Projectors tab); the row's buttons stay in the list. `dark-today`'s `:line` for OUTPUT OFF is "OUTPUT OFF · N cues held · ▶ resumes them". "No laser is On" becomes "The lasers that are On have no host" when some are On but none is wanted (`output_runtime.clj:56-69`). A learn for a fader reads "LEARNING · Fader 1 · move a fader or knob". With P3, "No laser yet" becomes "No laser yet: the scan at 14:02 found none" once a scan ran.
+More than one DEGRADED reason: the first by group (`:output` in rig order, then `:input`, `:sync`) and "(+N)"; the tooltip lists them all. A click on the text sends that row's `:go`, which only navigates (a card, the Settings or Projectors tab); the row's buttons stay in the list. A failure goes before a warning, whatever their order in the rig. With no laser in the rig and a cue playing: "A cue plays, but there is no laser yet". "No laser is On" becomes "The lasers that are On have no host" when some are On but none is wanted (`output_runtime.clj:56-69`). A learn for a fader reads "LEARNING · Fader 1 · move a fader or knob". Once a scan ran and found none, "No laser yet: …" becomes "No laser answered the scan at 14:02", or "The scan at 14:02 failed" (the Projectors tab's own title, `words/empty-rig-title`).
 
 ### 7.2 Where a problem comes from
+
+*As built:* the keys, words and actions that differ are in [as-built-status.md](as-built-status.md) § P2. The three rows marked P5 aren't built.
 
 | Problem | Live or stored | From | Level · group | Actions | Goes when |
 |---|---|---|---|---|---|

@@ -372,3 +372,13 @@
                      (ui/wait-for! #(false? (at :backend :input :keyboard :enabled?)))))
       (ui/wait-for! #(not (active?))))
     (is (= (take 6 (cycle [[:h :pressed] [:h :released]])) @*key-edges*))))
+
+(deftest editor-shortcut-beats-a-learned-key-test
+  (bind! :a {:type :trigger-cue :target (tg/ck 1 0)})
+  (show-editor/new-show-from-cue! 0 0)
+  (ui/wait-for! show-editor/editor-shown?)
+  (let [sid (show-editor/dialog-show)
+        robot (ui/focus! (ui/robot) "#timeline-canvas")]
+    (ui/press! robot KeyCode/A)
+    (ui/wait-for! #(true? (get-in (state/get-raw-state) [:ui :timeline-editor sid :automation-mode?])))
+    (is (nil? (cue [1 0])) "A toggled Automation Mode instead of firing the learned cue")))

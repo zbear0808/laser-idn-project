@@ -29,6 +29,7 @@
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
+            [laser-show.vibes.library :as library]
             [clojure.java.io :as io])
   (:import [clojure.lang ExceptionInfo]
            [java.io File IOException]
@@ -388,12 +389,11 @@
                       (contains? #{:set :flash} (get-in % [:recorded :by])))
                 (of-type :fx))
           "an FX item: a name, the cell's point effects, its cell, its beat offset, and :recorded {:vibe :by :session :pass}")
-      (is (some #(and (contains? #{:slider-1 :slider-2} (:slot %)) (string? (:name %))
-                      (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) (:points %))
-                      (apply <= (map first (:points %)))
-                      (= #{:session :pass} (set (keys (:recorded %)))))
-                (of-type :automation))
-          "an automation item: a slot, ascending [own beat, value] points, :recorded {:session :pass}")
+      (is (let [pts (get-in show [:master :automation :slider-1])]
+            (and (seq pts)
+                 (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) pts)
+                 (apply <= (map first pts))))
+          "Master automation holds ascending [show beat, value] points for :slider-1")
       (doseq [k [":fx/cell" ":fx/beat-offset" ":slot" ":points" ":pulse? false"]]
         (is (.contains ^String doc k) (str "the contract doc names " k))))))
 
@@ -1059,12 +1059,15 @@
 (deftest default-show-fills-the-grid-test
   (let [show (persistent/default-show-state (domains/build-initial-state))
         cues (get-in show [:chains :cue-chains])
-        vibes (vals (get-in show [:config :vibes :library]))]
+        order (get-in show [:config :vibes :order])
+        vibes (mapv #(library/vibe show %) order)]
     (is (= (set (for [c (range 8) r (range 4)] [c r])) (set (keys (get-in show [:grid :cues])))) "a cue on each of the first four rows' pads")
     (is (= [8 5] (ex/grid-size show)) "and the empty row under them")
     (is (every? (comp seq :name) (vals cues)) "each named")
-    (is (= ["Shapes" "Lines" "Rings"] (mapv #(get-in show [:config :vibes :library % :name]) (get-in show [:config :vibes :order]))))
-    (is (every? #(some? (tg/cue-at show %)) (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) [(:cue flash)])) vibes))
+    (is (= [["Blank" :blank] ["Shapes" :shapes] ["Rings" :rings] ["Lines" :lines]]
+           (mapv (comp (juxt :name :group) #(library/saved-vibe show %)) order))
+        "a vibe for each row, filled from the grid")
+    (is (every? #(some? (tg/cue-at show %)) (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) (keep identity [(:cue flash)]))) vibes))
         "every vibe plays cells that have cues")
     (is (= "Master" (:name (tg/fx-at show [0 3]))))
     (is (= [["Red" "Orange" "Yellow" "Green" "Cyan" "Blue" "Magenta" "White"]
@@ -1075,7 +1078,9 @@
         "BEYOND's QuickFX colours, motion, intensity and chases (dev/laser_show/quickfx_import.clj default-effects), beside the Master")
     (is (= [[0 3]] (keep (fn [[at id]] (when (:active? (get-in show [:chains :effect-chains id])) at)) (get-in show [:grid :effects])))
         "every one off but the Master")
-    (is (every? empty? (mapcat (juxt :fx (comp :fx :flash)) vibes)) "no vibe plays an effects cell")
+    (is (= [["Red" "Rock"] ["Hue Scroll" "Throb"] ["Hue Scroll" "Throb"] ["Hue Scroll" "Throb"]]
+           (mapv (fn [vibe] (mapv #(:name (tg/fx-at show %)) (:fx vibe))) vibes))
+        "each with a colour and a motion that suit it")
     (is (= #{:graphics :crowd} (set (keys (:zone-groups show)))) "no group of the BEYOND zones it came from")))
 
 (deftest unreadable-default-show-starts-empty-test

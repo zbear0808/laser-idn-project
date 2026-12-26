@@ -117,6 +117,7 @@ Bars don't need to line up, only beats (bar sync is parked, below).
 4. **Failure modes (k6):** rekordbox open on the same Mac gives Settings' sentence, not a stack trace; Wi-Fi only finds no players; two interfaces warn. The packaged app (`clj -T:build`) asks for macOS Local Network permission.
 5. **OneLibrary-only players** (CDJ-3000X, XDJ-AZ, Opus Quad), if at hand: the deck table says "track not identified" and nothing drives.
 6. **Instant double:** with two CDJs, load a track that's already on the other deck (an instant double) and check the new deck shows its title in Settings (metadata vs status ordering; real-peers lane A).
+7. **Deck BPM:** Settings → CDJ network's **BPM** reads what the player's own display does (to 0.1), on a CDJ-3000 and an older player: at 0 %, at ±8 % on the fader, synced to a master at another tempo, and paused. It follows a moving fader within about half a second and the window stays smooth. A track rekordbox hasn't analysed, an empty deck, and the fader at −100 % in Wide read "—". If not: `playing-bpm` in `djlink/decks.clj`, `status->map` in `input/djlink.clj` (Pitch1 of the status packet).
 
 ## H12 · A USB DAC through an add-on (P2)
 
@@ -369,6 +370,19 @@ On each OS, with the installer downloaded through a browser (so it carries the d
 2. No bright dot shows at the moving cut, and the hidden part of the path stays dark.
 
 **If not:** look at the cut point in `reveal` in `shape.clj`, and at whether scanner tuning's line-end hold (`plans/2026-12-15-scanner-tuning/`, not built yet) fixes it.
+
+## H32 · A browser item on the lasers (P2)
+
+**Why:** the browsers' laser button is checked only against app state and the show clock, never a projector.
+
+With a laser streaming, open the Grid tab's Browser and press an example's laser button (the laser warning sign), then its stop.
+
+- The cue plays on the show's default target only, inside the safety zone, and stops at once.
+- The play button beside it lights nothing.
+- E-STOP, BLACKOUT, the toolbar's Stop and closing the browser each end it.
+- Scrolling a folder of 100 or more cues while a cue plays leaves the output's fps steady.
+
+**If not:** press E-STOP, and report which of these failed, with the log.
 
 ## H6 · GPU memory after start/stop (P3)
 

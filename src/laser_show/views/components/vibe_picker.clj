@@ -106,6 +106,9 @@
    :fx "Click effect cells that switch on with this vibe and off when it ends."
    :flash-fx "Click effect cells FLASH switches on while it is held."})
 
+(def ^:private auto-hint
+  "Picked from the grids at every press. To move a cue, right-click it on the Grid tab, then Group.")
+
 (def ^:private cell-size
   [80 60])
 
@@ -113,8 +116,9 @@
 
 (defn picker
   "The picker for the slot edited: the cue grid or the effects grid, with
-   the grid's row letters and column numbers."
-  [{:keys [fx/context]}]
+   the grid's row letters and column numbers. auto?: the picks are a group
+   vibe's, so the hint says where they come from."
+  [{:keys [fx/context auto?]}]
   (let [{:keys [slot]} (fx/sub-ctx context vibe-subs/vibe-edit-target)
         fx? (some #{slot} library/fx-slots)
         size-sub (if fx? subs/effects-grid-size subs/grid-size)]
@@ -125,7 +129,7 @@
                  :id "vibe-picker-hint"
                  :style-class "label-secondary"
                  :wrap-text true
-                 :text (hints slot "")}
+                 :text (if auto? auto-hint (hints slot ""))}
                 {:fx/type grid-tab/grid-header
                  :size-sub size-sub
                  :size cell-size

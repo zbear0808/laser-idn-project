@@ -170,8 +170,8 @@
 
 (defn pass-takes
   "{:by-role {role [item …]} :carry :skipped} of one pass: the carry and its
-   entries in seq order cut at its end, look cells as :fx items, fader samples
-   as :automation items, by the fold the overlay draws too (fold-entry)."
+   entries in seq order cut at its end, look cells as :fx items, by the fold
+   the overlay draws too (fold-entry)."
   [sess log report]
   (let [{:keys [stamps offsets pass] [s e] :span} report
         rec {:session (:session report) :pass pass}
@@ -186,10 +186,7 @@
         acc (fold-close acc e emit)
         fx (replay/fx-items (sort-by :beat (:changes acc))
                             {:span [s e] :beat-offset (:beat-offset report) :session (:session report) :pass pass})
-        curves (replay/automation-items (:samples report) {:span [s e] :session (:session report) :pass pass})
-        acc (update acc :items #(-> %
-                                    (into (map (fn [item] [:fx item])) fx)
-                                    (into (map (fn [curve] [(slot-roles (:slot curve)) curve])) curves)))]
+        acc (update acc :items #(into % (map (fn [item] [:fx item])) fx))]
     {:by-role (update-vals (group-by first (:items acc)) #(mapv second %))
      :skipped (:skipped acc)
      :carry (set/rename-keys carry' {:press :open-press})}))
@@ -217,12 +214,18 @@
   [item]
   (and (takes/mark? item) (not (get-in item [:press :continued?]))))
 
+(defn- reaching
+  [show end]
+  (let [len (:timeline/length show)]
+    (cond-> show (and (number? len) (< (double len) (double end))) (assoc :timeline/length (double end)))))
+
 (defn- lay-takes
   [show routes by-role [s e] {:keys [mode recorded quiet plan-of]}]
   (let [leaves (when show (recording/leaf-tracks (:tracks show)))
         leaf-ids (into #{} (map :id) leaves)
         track-index (into {} (map-indexed (fn [i t] [(:id t) i])) leaves)
-        dropped (into [] (comp (filter (fn [[_ ts]] (not-any? leaf-ids ts))) (map key)) routes)
+        writes-master? #(and show (contains? recording/fader-slots %))
+        dropped (into [] (comp (filter (fn [[role ts]] (and (not-any? leaf-ids ts) (not (writes-master? role))))) (map key)) routes)
         per-track (reduce (fn [acc [role items]]
                             (let [ts (filter leaf-ids (get routes role))]
                               (reduce (fn [acc [i t]]
@@ -244,11 +247,8 @@
                                                                               :recorded recorded :quiet quiet})}))
                                          show
                                          order)
-                      shown (reduce #(model/apply-op %1 {:op :show-takes :track-id %2 :shown? true}) with-takes order)
-                      len (:timeline/length shown)]
-                  (if (and (number? len) (< (double len) (double e)))
-                    (assoc shown :timeline/length (double e))
-                    shown)))]
+                      shown (reduce #(model/apply-op %1 {:op :show-takes :track-id %2 :shown? true}) with-takes order)]
+                  (reaching shown e)))]
     {:show show' :order order :per-track per-track :plan plan :dropped dropped}))
 
 (defn- quantize-op
@@ -266,10 +266,20 @@
     (str skipped (if (= 1 skipped) " cue" " cues")
          " couldn't be copied (steps, a Reroute or a timeline); its presses are kept.")))
 
+(defn- master-ops
+  [show samples routes span]
+  (let [automated (into #{} (keep (fn [[slot pts]] (when (seq pts) slot))) (get-in show [:master :automation]))]
+    (into []
+          (keep (fn [[slot points]]
+                  (when (contains? routes (slot-roles slot))
+                    {:op :set-master-envelope :slot slot :edit :replace :span span :points points
+                     :hold-end? (replay/moved? (filter curves/finite-point? (get samples slot)))})))
+          (replay/fader-curves samples span automated))))
+
 (defn write-pass
   "{:state :label :quantize :notice} of the pass handler for report, pure: an
-   add-take per recorded track and the parameter moves, written once; nil
-   when it changes nothing."
+   add-take per recorded track, the Master's faders (either makes the show
+   reach the pass's end) and parameter moves; nil when it changes nothing."
   [state report]
   (let [sess (recording/session state)
         n (:pass report)
@@ -287,8 +297,9 @@
                         :plan-of #(take-plan %1 %2 s)})
             took? (boolean (and show' (not (identical? show show')) (seq order)))
             laid (if took? show' show)
-            ops (when laid (param-recording/pass-writes laid (:param-runs report) random-uuid))
-            written-show (reduce model/apply-op laid ops)
+            fader-ops (when laid (master-ops laid (:samples report) (:routes sess) [s e]))
+            ops (when laid (into fader-ops (param-recording/pass-writes laid (:param-runs report))))
+            written-show (cond-> (reduce model/apply-op laid ops) (seq fader-ops) (reaching e))
             wrote? (boolean (and (seq ops) (not= laid written-show)))
             changed? (or took? wrote?)
             stamped (set (keys (:stamps report)))
@@ -508,9 +519,6 @@
         (if (< (double (nth (nth samples mid) 0)) b) (recur (inc mid) hi) (recur lo mid)))
       lo)))
 
-(def ^:private curve-epsilon
-  0.004)
-
 (defn- samples-in-view
   [samples b0 b1 zoom]
   (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
@@ -542,9 +550,9 @@
               :else (recur (inc i) c i i v i v i (conj! out sample)))))))))
 
 (defn fader-spans
-  "The :automation items a pass's fader samples will make (automation-items),
-   thinned as the write thins them, of the samples about [b0 b1] at zoom:
-   what the overlay draws. end is the pass's end or the playhead."
+  "A pass's moved faders as spans of type :automation for the overlay, of the
+   samples about [b0 b1] at zoom: points relative to s, thinned as the write
+   thins them (replay/fader-curves). end is the pass's end or the playhead."
   [samples routes s end b0 b1 zoom]
   (let [s (double s)
         len (- (double end) s)]
@@ -558,12 +566,13 @@
                                  (replay/moved? (filter curves/finite-point? raw)))
                         {:type :automation :role role :slot slot :name (automation/fader-slots slot)
                          :timeline/start s :timeline/duration len
-                         :points (replay/curve-points (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon) s len)}))))
+                         :points (mapv (fn [[b v]] [(- (double b) s) v])
+                                       (replay/curve-points (curves/thin (samples-in-view raw b0 b1 zoom) curves/thin-epsilon) [s end]))}))))
             (sort (keys automation/fader-slots))))))
 
 (defn pass-spans
   "Every span of report's pass, cut at its end, faders' curves among them:
-   the items its write lays, in pass-view-spans' shape."
+   what its write lays, in pass-view-spans' shape."
   [sess log report]
   (let [[s e] (:span report)
         {:keys [acc]} (sp-fold (carry-of sess) {:start s :stamps (:stamps report) :offsets (:offsets report)}
