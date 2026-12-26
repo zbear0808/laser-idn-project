@@ -223,12 +223,21 @@
       (str/split #"[/\\]")
       last))
 
+(defn- named-ids
+  [descriptors ids]
+  (when (seq ids)
+    (str/join ", " (for [id ids]
+                     (if-let [n (get-in descriptors [id :name])]
+                       (str n " (" id ")")
+                       (str id))))))
+
 (defn addon-rows
   "Settings → Add-ons: a row per add-on the loader tried, in its order:
-   {:title :state :state-text :drivers :file}."
+   {:title :state :state-text :drivers :exporters :file}."
   [context]
-  (let [descriptors (fx/sub-ctx context driver-descriptors)]
-    (mapv (fn [{:keys [state error drivers source] :as status}]
+  (let [descriptors (fx/sub-ctx context driver-descriptors)
+        exporter-descriptors (fx/sub-val context get-in [:backend :output :exporters])]
+    (mapv (fn [{:keys [state error drivers exporters source] :as status}]
             (let [file (source-file-name source)]
               {:title (driver/addon-title status file)
                :state state
@@ -236,11 +245,8 @@
                              :loaded "Loaded"
                              :skipped (str "Skipped: " error)
                              (str "Failed: " error))
-               :drivers (when (seq drivers)
-                          (str/join ", " (for [id drivers]
-                                           (if-let [n (get-in descriptors [id :name])]
-                                             (str n " (" id ")")
-                                             (str id)))))
+               :drivers (named-ids descriptors drivers)
+               :exporters (named-ids exporter-descriptors exporters)
                :file file}))
           (fx/sub-val context get-in [:backend :output :addons]))))
 

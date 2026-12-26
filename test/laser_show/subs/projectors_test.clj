@@ -343,14 +343,14 @@
                                    [{:id :acme/nova :name "Acme Nova" :version "0.3.0" :file "/Users/zoë/LaserShowProjects/addons/acme.jar.new" :replaced? false}
                                     {:id :acme/x :file "C:\\addons\\x.jar.new" :replaced? true}])))]
     (is (= [{:title "Sample add-on 1.0.0" :state :loaded :state-text "Loaded"
-             :drivers "Sample add-on stream (:test/sample-stream), :test/gone" :file "sample.jar"}
+             :drivers "Sample add-on stream (:test/sample-stream), :test/gone" :exporters nil :file "sample.jar"}
             {:title "Broken add-on 1.0.0" :state :failed :state-text "Failed: Could not load acme.driver: boom"
-             :drivers nil :file "broken.jar"}
+             :drivers nil :exporters nil :file "broken.jar"}
             {:title "garbage.jar" :state :failed :state-text "Failed: Can't read garbage.jar: zip END header not found"
-             :drivers nil :file "garbage.jar"}
+             :drivers nil :exporters nil :file "garbage.jar"}
             {:title ":test/windows-only 2.0" :state :skipped
-             :state-text "Skipped: Not available on macOS (aarch64); it supports Windows" :drivers nil :file "win.jar"}
-            {:title "Nova (dev)" :state :loaded :state-text "Loaded" :drivers nil :file "nova.jar"}]
+             :state-text "Skipped: Not available on macOS (aarch64); it supports Windows" :drivers nil :exporters nil :file "win.jar"}
+            {:title "Nova (dev)" :state :loaded :state-text "Loaded" :drivers nil :exporters nil :file "nova.jar"}]
            (fx/sub-ctx ctx projector-subs/addon-rows)))
     (is (= [{:title "Acme Nova 0.3.0" :state-text "Installed, loads at next start" :file "acme.jar.new"}
             {:title ":acme/x" :state-text "Installed, loads at next start" :file "x.jar.new"}]

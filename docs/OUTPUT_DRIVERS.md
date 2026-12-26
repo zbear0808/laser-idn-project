@@ -655,7 +655,7 @@ Exactly 24 bytes; anything else is ignored. From the latest reply, the driver's 
 
 ## 4. Add-on jars
 
-An add-on is a `.jar` file that brings one or more drivers. Laser Show loads every add-on in its **add-ons folder** once, when it starts. Its drivers then show up next to the built-in ones, in **Add Manual…**'s Type picker and, for drivers with `:discover`, in **Scan** (§1.12). **Settings → Add-ons** lists what loaded, what didn't and why.
+An add-on is a `.jar` file that brings drivers, exporters ([`EXPORTERS.md`](EXPORTERS.md)) or both. Laser Show loads every add-on in its **add-ons folder** once, when it starts. Its drivers then show up next to the built-in ones, in **Add Manual…**'s Type picker and, for drivers with `:discover`, in **Scan** (§1.12). **Settings → Add-ons** lists what loaded, what didn't and why.
 
 The test fixture `test-resources/addons/sample/` in this repo is a small working example of the layout below (it is never built or shipped as an add-on).
 
@@ -682,13 +682,15 @@ acme-nova-0.3.0.jar
 {:id :acme/nova-bridge                      ; required: a qualified keyword, unique across add-ons
  :name "Acme Nova output"                   ; shown in Settings → Add-ons
  :version "0.3.0"                           ; shown there too
- :drivers [acme.nova.driver/driver]         ; required: the vars that hold its driver maps
+ :drivers [acme.nova.driver/driver]         ; the vars that hold its driver maps
+ :exporters [acme.nova.export/exporter]     ; the vars that hold its exporter maps (EXPORTERS.md)
  :platforms [:windows [:macos :aarch64]]}   ; optional (§4.3); absent means every platform
 ```
 
 - It is read as EDN (UTF-8, LF or CRLF), never evaluated: reader tricks such as `#=(…)` make it fail.
 - `:drivers` is a vector of qualified symbols. For each one the app `require`s its namespace, with your jar's classloader as the thread's context classloader, then reads the var. Each value must be a valid driver map (§1.2) with a **qualified** `:id` (`:acme/nova`) that no built-in and no other add-on has taken.
-- An add-on loads **all or nothing**: if any of its drivers is wrong, none of them is registered.
+- An add-on needs `:drivers`, `:exporters` or both. `:exporters` is a vector of the same kind, each an exporter map ([`EXPORTERS.md`](EXPORTERS.md)).
+- An add-on loads **all or nothing**: if any of its drivers or exporters is wrong, none of them is registered.
 - `:id` is the add-on's own id, not a driver's. Two jars with the same `:id` can't both load: the second one fails. Jars for different platforms (§4.3) may share an id, since only one of them loads on each machine.
 
 ### 4.3 Platforms (`:platforms`)
@@ -767,6 +769,7 @@ The reasons a jar fails, in the order they are checked:
 | No descriptor | `No laser-show-addon.edn in acme-nova.jar` |
 | The descriptor isn't EDN, or is empty | `Can't read laser-show-addon.edn in acme-nova.jar: …`, `Bad laser-show-addon.edn in acme-nova.jar: it is empty` |
 | Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:drivers` that isn't a vector of qualified symbols, a `:name` or `:version` that isn't text, such as `:version 1.2`, `:platforms` that isn't a vector) |
+| It brings nothing | `Bad laser-show-addon.edn in acme-nova.jar: it needs :drivers or :exporters` |
 | An unknown platform | `Unknown platform :beos` |
 | It bundles Clojure or Laser Show | see §4.4 |
 | Its `:id` already loaded | `Add-on :acme/nova-bridge is already loaded from …/acme-nova-old.jar` |
@@ -774,6 +777,7 @@ The reasons a jar fails, in the order they are checked:
 | A var that isn't there | `Driver var acme.nova.driver/driver is not defined` |
 | A driver that breaks the contract | `Driver :acme/nova: missing :send-frame!` (one driver's problems joined with `, `, several drivers' with `; `) |
 | A driver id that is taken | `Driver id :acme/nova is already taken by :other/addon`, `Driver id :idn is already taken by a built-in driver`, `Driver id :acme/nova appears twice in this add-on` |
+| An exporter that breaks its contract, or whose id is taken | `Exporter :acme/json: missing :kinds`, `Exporter id :acme/json is already taken by :other/addon` |
 | A `.jar.new` that can't replace its jar | `Can't install acme-nova.jar.new: …` (the old jar loads) |
 
 An add-on built against an older output API fails with one of these reasons: a var the API no longer has is a namespace that throws while it loads (`Could not load acme.nova.driver: No such var: laser-show.output.api/old-fn`), and a key the contract now needs is a driver that breaks it (`Driver :acme/nova: missing :fields`).
