@@ -1,4 +1,4 @@
-{:paths ["src" "resources" "classes"]
+{:paths ["src" "resources"]
 
  ;; needed for svglib
  :mvn/repos {"jitpack" {:url "https://jitpack.io"}}
