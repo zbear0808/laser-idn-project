@@ -416,13 +416,6 @@
       (let [s (rh-run s {:event/type :recording/set-option :key :count-in :value 4})]
         (is (= 4 (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :count-in])))))))
 
-(deftest a-curve-track-is-never-armed-test
-  (let [t-curve #uuid "00000000-0000-4000-8000-0000000000c1"
-        world (update-in (rh-world) [:chains :shows s1 :tracks] conj
-                         {:id t-curve :type :track :name "Hue" :curve-of {:effect (random-uuid) :key :hue}})
-        s (rh-run world {:event/type :recording/arm :show-id s1 :track-id t-curve :armed? true})]
-    (is (not (contains? (get-in s [:recording :armed s1]) t-curve)))))
-
 (deftest set-input-is-one-undo-step-test
   (let [s (rh-run (rh-world) {:event/type :recording/set-input :show-id s1 :track-id t-hit :role :accent :on? true})]
     (is (= #{:hit :accent} (get-in (model/find-track (get-in s [:chains :shows s1 :tracks]) t-hit) [:record :input])))
@@ -561,12 +554,11 @@
 (deftest capture-overdub-keeps-the-looks-and-curves-it-never-recorded-test
   (let [fx {:id #uuid "00000000-0000-4000-8000-0000000000f1" :type :fx :name "Look" :effects []
             :track-id t-hit :timeline/start 8.0 :timeline/duration 8.0}
-        curve {:id #uuid "00000000-0000-4000-8000-0000000000f2" :type :automation :name "Intensity"
-               :slot :slider-1 :points [[0.0 1.0] [8.0 0.5]] :track-id t-hit
-               :timeline/start 8.0 :timeline/duration 8.0}
+        master {:automation {:slider-1 [[8.0 1.0] [16.0 0.5]]}}
         w (-> (rh-world)
               (assoc-in [:chains :shows s1 :tracks 0 :record :input] #{:hit :fx :fader-1})
-              (update-in [:chains :shows s1 :items] conj fx curve)
+              (update-in [:chains :shows s1 :items] conj fx)
+              (assoc-in [:chains :shows s1 :master] master)
               (assoc-in [:recording :settings :overdub?] true))
         s (capture! (cap-play w (cap-taps 100750 101500)) 102000)
         main (remove :take-id (get-in s [:chains :shows s1 :items]))
@@ -574,7 +566,7 @@
         takes (:takes (model/find-track (get-in s [:chains :shows s1 :tracks]) t-hit))]
     (is (= [9.5 11.0] (lane-presses s)) "the presses are captured")
     (is (at-9 :fx) "Capture logs no look, so the show's own look was heard: the main lane still plays it")
-    (is (at-9 :automation) "nor does it sample a fader, so the curve plays on")
+    (is (= master (get-in s [:chains :shows s1 :master])) "nor does it sample a fader, so the Master's curve plays on")
     (is (= ["Capture"] (mapv :name takes)) "and nothing went to a Kept take")))
 
 (deftest capture-empty-window-test

@@ -9,7 +9,9 @@
             [laser-show.input.mtc :as mtc]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.application Platform]
            [javafx.stage Stage Window]))
@@ -120,3 +122,27 @@
                              :item-id :scale :item (fx-def :scale) :target-track-id t1})
           (ui/wait-for! #(ui/visible? ".tl-device"))
           (shot! "09-track-effects"))))))
+
+(def ^:private lanes-show
+  (model/normalize-timeline-cue
+   {:name "Lanes" :editor-type :timeline :timeline/length 16.0
+    :tracks [{:id :f :type :group :name "Folder" :collapsed? false
+              :effects [{:id :fe :effect-id :set-hue :enabled? true :params {:hue 0.0}
+                         :automation {:hue [[0.0 0.2] [12.0 0.8]]}}]
+              :items [{:id :t :type :track :name "Track"
+                       :effects [{:id :g :type :group :enabled? true
+                                  :items [{:id :te :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                                           :automation {:x-scale [[0.0 0.5] [8.0 0.8 0.5] [16.0 0.5]]}}]}]}]}]
+    :items [{:id :c :type :preset :preset-id :circle :track-id :t :enabled? true :params {} :effects []
+             :timeline/start 4.0 :timeline/duration 8.0}]
+    :master {:automation {:slider-1 [[0.0 1.0] [8.0 0.4] [16.0 1.0]]}}}))
+
+(deftest ^:visual timeline-screenshot-lanes
+  (if-not (enabled?)
+    (is true "skipped: set LASER_SHOW_VISUAL=1 to take the screenshots")
+    (let [id (random-uuid)]
+      (show-editor/open-show! id lanes-show)
+      (resize-editor! 1400 900)
+      (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id id})
+      (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope-master-slider-1")))
+      (shot! "10-lanes"))))
