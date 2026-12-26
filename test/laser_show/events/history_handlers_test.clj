@@ -798,13 +798,14 @@
     (is (false? (get-in s [:project :dirty?])))))
 
 (deftest timeline-pref-events-create-no-undo-test
-  (let [pref-events [{:event/type :timeline/set-detail-height :height 420.0}
-                     {:event/type :timeline/toggle-inspector}
-                     {:event/type :timeline/toggle-add-panel}]]
+  (let [pref-events [{:event/type :timeline/set-browser-category :category :ilda}
+                     {:event/type :ui/set-panel-size :panel :timeline/detail :size 420.0}
+                     {:event/type :ui/toggle-panel :place :timeline-cue-editor :slot :left}]]
     (testing "a clean project stays clean, with no undo entry"
       (let [s0 (timeline-state)
             s (reduce pipeline/run-event s0 pref-events)]
-        (is (= 420.0 (get-in s [:ui :timeline-prefs :detail-height])))
+        (is (= 420.0 (get-in s [:config :window :panels :timeline/detail :size])))
+        (is (= :ilda (get-in s [:ui :timeline-prefs :add-panel :category])))
         (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
         (is (false? (get-in s [:project :dirty?])))))
     (testing "a dirty project stays dirty"

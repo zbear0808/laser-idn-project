@@ -5,11 +5,11 @@
    details; and the show's default target."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
-            [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.side-panel :as side-panel]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.text :as text]
             [laser-show.views.components.zone-chips :as zone-chips]))
@@ -58,8 +58,6 @@
         yours (of-kind :custom)]
     {:fx/type :v-box
      :spacing 8
-     :pref-width 230
-     :style (str "-fx-border-color: " (css/border-default) "; -fx-border-width: 0 1px 0 0;")
      :children [{:fx/type :h-box
                  :alignment :center-left
                  :padding {:right 8}
@@ -249,7 +247,6 @@
   [{:keys [fx/context]}]
   {:fx/type :v-box
    :spacing 8
-   :style (str "-fx-border-color: " (css/border-default) "; -fx-border-width: 0 1px 0 0;")
    :children [{:fx/type :scroll-pane
                :fit-to-width true
                :v-box/vgrow :always
@@ -357,7 +354,6 @@
   [{:keys [fx/context]}]
   {:fx/type :v-box
    :spacing 8
-   :pref-width 260
    :children [{:fx/type :label
                :text "DETAILS"
                :style-class ["section-title"]}
@@ -399,19 +395,14 @@
                :text "Groups are where cues draw. All and the automatic groups follow the order on the Projectors tab."
                :style-class ["label-secondary"]}
               {:fx/type show-default}
-              {:fx/type :h-box
-               :spacing 16
+              {:fx/type side-panel/side-panel
+               :id "zones-split"
                :v-box/vgrow :always
-               :children [{:fx/type zone-groups-panel}
-                          {:fx/type :v-box
-                           :h-box/hgrow :always
-                           :spacing 8
-                           :children [{:fx/type :h-box
-                                       :spacing 16
-                                       :v-box/vgrow :always
-                                       :min-height 140
-                                       :children [{:fx/type :v-box
-                                                   :h-box/hgrow :always
-                                                   :children [{:fx/type outputs-panel
-                                                               :v-box/vgrow :always}]}
-                                                  {:fx/type details-panel}]}]}]}]})
+               :panel :zones/groups
+               :side :left
+               :desc {:fx/type zone-groups-panel}
+               :rest {:fx/type side-panel/side-panel
+                      :panel :zones/details
+                      :side :right
+                      :desc {:fx/type details-panel}
+                      :rest {:fx/type outputs-panel}}}]})

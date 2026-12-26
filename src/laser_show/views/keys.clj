@@ -13,12 +13,6 @@
   [node]
   (take-while #(instance? Node %) (iterate #(.getParent ^Node %) node)))
 
-(defn on-divider?
-  "Is node, or a parent of it below split, a split pane's divider?"
-  [split node]
-  (boolean (some #(.contains (.getStyleClass ^Node %) "split-pane-divider")
-                 (take-while #(not (identical? % split)) (lineage node)))))
-
 (defn typing-target?
   "Is the key press going to something you type in: a text field or text
    area, an editable combo or spinner, or one's editor?"

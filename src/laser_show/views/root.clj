@@ -8,7 +8,9 @@
    [laser-show.subs :as subs]
    [laser-show.subs.vibes :as vibe-subs]
    [laser-show.views.components.title-bar :as title-bar]
+   [laser-show.views.components.panel-buttons :as panel-buttons]
    [laser-show.views.components.preview :as preview]
+   [laser-show.views.components.side-panel :as side-panel]
    [laser-show.views.components.status-band :as status-band]
    [laser-show.views.components.tabs :as tabs]
    [laser-show.views.key-triggers :as key-triggers]
@@ -68,38 +70,36 @@
   [{:keys [fx/context]}]
   (let [active-tab (fx/sub-ctx context subs/active-tab)
         vibes-label (fx/sub-ctx context vibe-subs/vibes-tab-label)]
-    {:fx/type tabs/styled-tab-bar
-     :tabs (mapv #(cond-> (select-keys % [:id :label]) (= :vibes (:id %)) (assoc :label vibes-label)) main-tabs)
-     :active-tab active-tab
-     :on-tab-change {:event/type :ui/set-active-tab}}))
-
-(defn- remember-split
-  [^javafx.event.Event e]
-  (when (= javafx.scene.input.MouseEvent/MOUSE_RELEASED (.getEventType e))
-    (let [^javafx.scene.control.SplitPane split (.getSource e)]
-      (when (keys/on-divider? split (.getTarget e))
-        (events/dispatch! {:event/type :ui/set-grid-split
-                           :position (first (.getDividerPositions split))})))))
+    {:fx/type :h-box
+     :alignment :center-left
+     :padding {:right 8}
+     :children [{:fx/type tabs/styled-tab-bar
+                 :tabs (mapv #(cond-> (select-keys % [:id :label]) (= :vibes (:id %)) (assoc :label vibes-label)) main-tabs)
+                 :active-tab active-tab
+                 :on-tab-change {:event/type :ui/set-active-tab}}
+                {:fx/type :region :h-box/hgrow :always}
+                {:fx/type :h-box
+                 :id "panel-toggles"
+                 :alignment :center
+                 :spacing 2
+                 :children (panel-buttons/buttons active-tab :main "panel-toggle-")}]}))
 
 (defn- main-content
   [{:keys [fx/context]}]
-  (let [active-tab (fx/sub-ctx context subs/active-tab)
-        show-preview? (and (fx/sub-ctx context subs/preview-visible?)
-                           (:preview? (tabs-by-id active-tab)))]
-    (if show-preview?
-      {:fx/type :split-pane
+  (let [content {:fx/type :border-pane
+                 :style-class ["container-primary"]
+                 :center {:fx/type tab-content}}]
+    (if (:preview? (tabs-by-id (fx/sub-ctx context subs/active-tab)))
+      {:fx/type side-panel/side-panel
        :id "main-split"
-       :divider-positions [(fx/sub-ctx context subs/grid-split)]
-       :event-filter remember-split
-       :items [{:fx/type :border-pane
-                :style-class ["container-primary"]
-                :center {:fx/type tab-content}}
-               {:fx/type :border-pane
-                :style-class ["container-primary"]
-                :center {:fx/type preview/preview-grid-panel}}]}
-      {:fx/type :border-pane
-       :style-class ["container-primary"]
-       :center {:fx/type tab-content}})))
+       :panel :main/preview
+       :side :right
+       :keep-rest-limits? true
+       :desc {:fx/type :border-pane
+              :style-class ["container-primary"]
+              :center {:fx/type preview/preview-grid-panel}}
+       :rest content}
+      content)))
 
 (defn- leave-text-field-on-click
   [^javafx.event.Event e]

@@ -20,7 +20,7 @@
   (:import [java.io File]))
 
 (def ^:private sf-doc
-  {:window {:width 1440.0 :height 900.0 :grid-split 0.62}
+  {:window {:width 1440.0 :height 900.0 :panels {:zones/groups {:size 310.0} :main/preview {:size 0.4 :hidden? true}}}
    :midi {:enabled? true :devices #{"APC40 mkII"} :channel-filter nil
           :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
    :osc {:enabled? true :port 9000 :address-mappings {}}
@@ -132,7 +132,8 @@
         (let [path (str (io/file dir "settings.edn"))
               doc (assoc-in sf-doc [:djlink :enabled?] true)
               paths [[:djlink :latency-ms] [:timecode :offset-ms] [:timecode :freewheel-ms] [:timecode :ltc :channel]
-                     [:osc :port] [:midi :mmc-device-id] [:link :latency-ms] [:window :width] [:window :height] [:window :grid-split]]
+                     [:osc :port] [:midi :mmc-device-id] [:link :latency-ms] [:window :width] [:window :height] [:window :panels]
+                     [:window :panels :zones/groups] [:window :panels :zones/groups :size] [:window :panels :main/preview :hidden?]]
               failures (for [p paths
                              b [##NaN ##Inf "7" nil -1 1e300]
                              :let [_ (settings-file/write! path (assoc-in doc p b))
@@ -142,11 +143,22 @@
                          [p b r])]
           (is (nil? (sf-trouble (persistent/apply-settings (domains/build-initial-state) doc))) "the file as written")
           (is (empty? failures) (str/join "\n" (map pr-str failures)))
-          (testing "a bad size or divider is the default's"
-            (doseq [b [##NaN ##Inf "7" -1 2.0 nil]]
+          (testing "a bad size or side panel is the default's"
+            (doseq [[saved read] [[{:main/preview {:size 2.0}} nil]
+                                  [{:main/preview {:size ##NaN}} nil]
+                                  [{:zones/groups {:size ##Inf}} nil]
+                                  [{:zones/groups {:size "7"}} nil]
+                                  [{:zones/groups {:size -1}} nil]
+                                  [{:zones/groups 310.0} nil]
+                                  [{:zones/groups {:hidden? "no"}} nil]
+                                  [{:zones/none {:size 310.0}} nil]
+                                  [{:projectors/calibration {:hidden? true}} nil]
+                                  [[1 2] nil]
+                                  [{:zones/groups {:size 9000}} {:zones/groups {:size 420.0}}]
+                                  [{:timeline/browser {:hidden? false}} {:timeline/browser {:hidden? false}}]]]
               (let [st (persistent/apply-settings (domains/build-initial-state)
-                                                  (assoc sf-doc :window {:width 1440.0 :height 900.0 :grid-split b}))]
-                (is (not (contains? (get-in st [:config :window]) :grid-split)) (pr-str b))))
+                                                  (assoc sf-doc :window {:width 1440.0 :height 900.0 :panels saved}))]
+                (is (= read (get-in st [:config :window :panels])) (pr-str saved))))
             (doseq [b [##NaN ##Inf "7" -1 nil]]
               (let [st (persistent/apply-settings (domains/build-initial-state)
                                                   (assoc sf-doc :window {:width b :height b}))]

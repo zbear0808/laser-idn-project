@@ -8,7 +8,9 @@
             [cljfx.prop :as prop]
             [cljfx.fx.region :as fx.region]
             [laser-show.state.examples :as examples]
+            [laser-show.state.panels :as panels]
             [laser-show.subs :as subs]
+            [laser-show.views.components.panel-buttons :as panel-buttons]
             [clojure.java.io :as io])
   (:import [javafx.scene.layout HeaderBar]
            [javafx.scene.image Image]))
@@ -167,19 +169,27 @@
       :disable (not playing?)
       :on-action {:event/type :transport/retrigger}}]))
 
+(defn- panel-item
+  [context slot]
+  (let [panel (get-in panels/places [(fx/sub-ctx context subs/active-tab) slot])
+        side (case slot :left "Left Panel" :bottom "Bottom Panel" :right "Right Panel")]
+    {:fx/type :check-menu-item
+     :id (str "view-panel-" (name slot))
+     :text (if panel (str side ": " (get-in panels/specs [panel :title])) side)
+     :accelerator (case slot :left [:shortcut :b] :bottom [:shortcut :j] :right [:shortcut :alt :b])
+     :disable (nil? panel)
+     :selected (and (some? panel) (fx/sub-ctx context subs/panel-shown? panel))
+     :on-action {:event/type :ui/toggle-panel :place :main :slot slot}}))
+
 (defn- view-menu-items
   [context]
-  [{:fx/type :check-menu-item
-    :text "Show Preview"
-    :accelerator [:shortcut :p]
-    :selected (fx/sub-ctx context subs/preview-visible?)
-    :on-action {:event/type :view/toggle-preview}}
-   
+  (conj
+   (mapv #(panel-item context %) panel-buttons/slots)
    {:fx/type :check-menu-item
     :text "Fullscreen"
     :accelerator [:f11]
     :selected (true? (fx/sub-val context get-in [:ui :fullscreen?]))
-    :on-action {:event/type :view/fullscreen}}])
+    :on-action {:event/type :view/fullscreen}}))
 
 (defn- help-menu-items
   [context]

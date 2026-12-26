@@ -46,8 +46,8 @@
   (let [id (show-editor/new-show-from-cue! 0 0)
         track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (conj (shows/show-path id) :tracks))))]
     (size-editor! 1200 900)
-    (when-not (get-in (state/get-raw-state) [:ui :timeline-prefs :inspector-open?])
-      (events/dispatch! {:event/type :timeline/toggle-inspector}))
+    (when-not (ui/panel-shown? :timeline/detail)
+      (events/dispatch! {:event/type :ui/toggle-panel :place :timeline-cue-editor :slot :bottom}))
     (events/dispatch! {:event/type :timeline/select-track :show-id id :track-id track-id})
     [id track-id]))
 

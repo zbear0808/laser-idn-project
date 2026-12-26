@@ -14,6 +14,7 @@
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.side-panel :as side-panel]
             [laser-show.views.components.vibe-picker :as vibe-picker]))
 
 (defn- checklist [{:keys [fx/context]}]
@@ -373,30 +374,28 @@
      :spacing 12
      :padding 16
      :children [{:fx/type checklist}
-                {:fx/type :h-box
-                 :spacing 20
+                {:fx/type side-panel/side-panel
+                 :id "vibes-split"
                  :v-box/vgrow :always
-                 :children [{:fx/type :scroll-pane
-                             :style-class ["scroll-pane" "scroll-pane-dark"]
-                             :fit-to-width true
-                             :min-width 300
-                             :pref-width 310
-                             :max-width 340
-                             :hbar-policy :never
-                             :content {:fx/type vibe-list}}
-                            {:fx/type :scroll-pane
-                             :style-class ["scroll-pane" "scroll-pane-dark"]
-                             :fit-to-width true
-                             :h-box/hgrow :always
-                             :content {:fx/type :v-box
-                                       :id "vibe-editor"
-                                       :spacing 10
-                                       :padding {:right 8}
-                                       :children (if vibe?
-                                                   [{:fx/type editor-header}
-                                                    {:fx/type slot-tabs}
-                                                    {:fx/type slot-options}
-                                                    {:fx/type picks}
-                                                    {:fx/type lint}]
-                                                   [{:fx/type no-vibes}
-                                                    {:fx/type lint}])}}]}]}))
+                 :panel :vibes/list
+                 :side :left
+                 :desc {:fx/type :scroll-pane
+                        :style-class ["scroll-pane" "scroll-pane-dark"]
+                        :fit-to-width true
+                        :hbar-policy :never
+                        :content {:fx/type vibe-list}}
+                 :rest {:fx/type :scroll-pane
+                        :style-class ["scroll-pane" "scroll-pane-dark"]
+                        :fit-to-width true
+                        :content {:fx/type :v-box
+                                  :id "vibe-editor"
+                                  :spacing 10
+                                  :padding {:left 8 :right 8}
+                                  :children (if vibe?
+                                              [{:fx/type editor-header}
+                                               {:fx/type slot-tabs}
+                                               {:fx/type slot-options}
+                                               {:fx/type picks}
+                                               {:fx/type lint}]
+                                              [{:fx/type no-vibes}
+                                               {:fx/type lint}])}}}]}))

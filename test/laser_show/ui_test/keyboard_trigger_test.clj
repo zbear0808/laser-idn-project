@@ -325,15 +325,15 @@
 
 (deftest command-modifier-is-reserved-but-shift-plays-the-bound-key-test
   (let [robot (main-robot!)]
-    (bind! :p {:type :zone-step})
+    (bind! :b {:type :zone-step})
     (ui/assert-visible! "#preview-panel")
-    (ui/press! robot KeyCode/SHORTCUT KeyCode/P)
+    (ui/press! robot KeyCode/SHORTCUT KeyCode/ALT KeyCode/B)
     (ui/wait-for! #(not (ui/visible? "#preview-panel")))
-    (is (nil? (at :playback :pulses :zone-step)) "Shortcut+P toggled the preview instead of stepping")
+    (is (nil? (at :playback :pulses :zone-step)) "Shortcut+Alt+B toggled the preview instead of stepping")
     (is (empty? @*key-edges*))
-    (ui/press! robot KeyCode/SHIFT KeyCode/P)
+    (ui/press! robot KeyCode/SHIFT KeyCode/B)
     (ui/wait-for! #(= 1 (at :playback :pulses :zone-step :id)))
-    (is (= [[:p :pressed] [:p :released]] @*key-edges*) "Shift+P still plays the P binding")))
+    (is (= [[:b :pressed] [:b :released]] @*key-edges*) "Shift+B still plays the B binding")))
 
 (deftest disabling-keyboard-triggers-restores-the-command-test
   (let [robot (main-robot!)
