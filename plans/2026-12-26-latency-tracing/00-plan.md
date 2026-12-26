@@ -1,6 +1,6 @@
 # Latency tracing: one recording that says where a late frame lost its time
 
-**Status:** Proposed (2026-12-26)   **Last verified against:** `1bee69153` (this repo), idn-mock-receiver `8358d95`
+**Status:** In progress (2026-12-26)   **Last verified against:** `1bee69153` (this repo), idn-mock-receiver `8358d95`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-19-playback-latency-review/` 00 P0 ("establish an oracle")
 
 Paths are under `src/laser_show/` unless they start with another folder. "RX:" is the idn-mock-receiver repo. **NEW** marks what doesn't exist yet.
@@ -9,7 +9,17 @@ Paths are under `src/laser_show/` unless they start with another folder. "RX:" i
 
 ## Start here
 
-Nothing is built. **Next is** the owner's answers below, then P1.
+**Decided (the owner, 2026-12-26):** all ★. Timing starts at the tick, the garbage-collection fix is in, one machine, run by hand.
+
+P1 is built here; P2, P3 and P5 on `latency-tracing/build` in RX; P4's arms are running on `pop-os` (`~/bench/latency-tracing`). **Next is** P4's result, then RX lands and this plan is deleted.
+
+**As built, where it differs from below:**
+- No `Clock` event: every event carries `emittedNs`, `nanoTime` as it was made, so any of them ties the two clocks.
+- A tick's point count is its own `laser_show.Render` event, not a field of `Tick`, so the show clock's order didn't change.
+- An event the JVM can't make is off (`on?` is false). It can't throw on a send.
+- RX's packing, upload and submit are one stage, not two.
+- The report also explains late packets and missed images, not only the buffer's low moments.
+- The report matched the old probes over the same 60 s on an M1, 4 lasers: total p50 68.68 ms in both, p99 84.83 in both. "Held in the scanner" is 0.3 ms less and "beam geometry" 0.15 ms more, since the line between them moved.
 
 **What you get:** one command runs the app and the simulator together, and prints where the time went, how low the buffer got, and what the worst spikes had in common. A second command compares two runs. Both programs can also be recorded in a normal session.
 
@@ -24,23 +34,6 @@ Nothing is built. **Next is** the owner's answers below, then P1.
 | P5 | Live numbers while you work: buffer left and late frames | RX |
 
 P1 and P2 are independent. P3 needs both, P4 needs P3, and P5 needs P2.
-
-### Questions for the owner
-
-- **LT1 · Where should the clock start?** Today's numbers start at the tick, when the app decides a frame. Pressing a pad comes up to 16.7 ms earlier, plus the app's event handling, which nothing measures. Blocks the shape of P1.
-  - ★ A: at the tick. It answers "where does a frame lose time", and P1 stays small.
-  - B: at the press too. Costs an extra step in P1: a press's id carried from the event to the tick that first draws it.
-- **LT2 · Should the garbage-collection fix (P4) be part of this?** The hour-long run already points to it (§ 2).
-  - ★ A: yes. It proves the tool on a real problem, and may allow a smaller buffer.
-  - B: no, tools only.
-- **LT3 · Is one machine enough?** Two machines have different clocks, so times across the network need the clocks matched first.
-  - ★ A: yes for now. Each program's own half can still be recorded on two machines, but not the trip between them.
-  - B: add clock matching. Costs its own phase, and its error is about the network's jitter.
-- **LT4 · When should the long test run?**
-  - ★ A: by hand, before and after a change to the output path or the simulator.
-  - B: also every week on `pop-os`. Costs an hour of its GPU a week, and someone has to read it.
-
-Reply all ★, or name the ids you'd change.
 
 ## 1. Current behaviour (file:line)
 
