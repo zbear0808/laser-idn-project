@@ -176,8 +176,8 @@
         (toggles! main code alt? id)))
     (testing "with a text field focused"
       (open-tab! :projectors)
-      (ui/wait-for! #(some? (ui/query "#projector-name-field")))
-      (toggles! #(ui/query "#projector-name-field") KeyCode/B false :projectors/settings))
+      (ui/focus! (ui/robot) "#bpm-input")
+      (toggles! #(ui/query "#bpm-input") KeyCode/B false :projectors/settings))
     (testing "in the editors"
       (open-cell-editor! :cue-chain-editor)
       (ui/wait-for! #(some? (ui/query "#cue-chain-close")))
