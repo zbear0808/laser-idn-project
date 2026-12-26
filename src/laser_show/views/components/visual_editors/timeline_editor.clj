@@ -235,7 +235,7 @@
     (empty? (:items cue))
     (let [r (or (u/seek #(= :track (:kind %)) rows) (first rows))]
       (.setTextAlign gc TextAlignment/LEFT)
-      (.fillText gc (str "Click or drag a preset from the browser to add it (cursor at bar "
+      (.fillText gc (str "Double-click or drag a preset from the browser to add it (cursor at bar "
                          (toolbar/bar-beat-sub cursor-beat) ")")
                  12 (+ (layout/row-y view r) (/ (:h r) 2.0) 4)))))
 

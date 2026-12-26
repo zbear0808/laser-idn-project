@@ -207,7 +207,7 @@
 
         (empty? fx-list)
         (hint (str "No effects on " (inspector/target-name target)
-                   ". Click or drag an effect from the browser on the right to add one."
+                   ". Double-click or drag an effect from the browser on the left to add one."
                    (when (= :track kind) " Track and folder effects apply to every clip on them.")))
 
         :else

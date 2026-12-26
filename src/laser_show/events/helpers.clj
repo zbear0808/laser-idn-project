@@ -179,3 +179,15 @@
         (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:playback :chase-stopped k] (:chase-id intent)))
       (and (contains? (get-in state [:playback :chase-stopped]) k)
            (playback/chases? (shows/cue-at state k))) (update-in state [:playback :chase-stopped] dissoc k))))
+
+(defn stop-browser-live
+  "state with the browser item playing on the lasers stopped, or no longer being read."
+  [state]
+  (-> state
+      (assoc-in [:ui :browser :live] nil)
+      (update :playback cue-timing/deactivate-cue shows/browser-key)))
+
+(defn stop-browser-items
+  "state with no browser item playing, on screen or on the lasers: Stop, or its browser going."
+  [state]
+  (assoc-in (stop-browser-live state) [:ui :browser :playing] nil))

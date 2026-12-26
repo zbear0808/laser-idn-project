@@ -15,7 +15,6 @@
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [java.io File]
            [javafx.scene Node]
-           [javafx.scene.control ScrollPane]
            [javafx.scene.input DragEvent KeyCode KeyEvent MouseButton MouseEvent TransferMode]))
 
 (def ^:private width 230)
@@ -95,40 +94,14 @@
       (.setDropCompleted e false))
     (.consume e)))
 
-(defn- scene-y
-  ^double [^Node node]
-  (.getMinY (.localToScene node (.getLayoutBounds node))))
-
-(defn- scroll-to!
-  [^ScrollPane pane ^Node row]
-  (let [content (.getContent pane)
-        view-height (.getHeight (.getViewportBounds pane))
-        room (- (.getHeight (.getLayoutBounds content)) view-height)
-        top (- (scene-y row) (scene-y content))
-        bottom (+ top (.getHeight (.getLayoutBounds row)))
-        at (* (.getVvalue pane) room)]
-    (when (pos? room)
-      (cond
-        (< top at) (.setVvalue pane (/ top room))
-        (> bottom (+ at view-height)) (.setVvalue pane (/ (- bottom view-height) room))))))
-
-(defn- move-focus!
-  [^Node row step]
-  (let [^ScrollPane pane (.lookup (.getScene row) "#browser-rows")
-        rows (vec (sort-by scene-y (.lookupAll pane ".browser-row")))
-        to (get rows (+ (long step) (.indexOf ^java.util.List rows row)))]
-    (when to
-      (.requestFocus ^Node to)
-      (scroll-to! pane to))))
-
 (defn- on-key [{:keys [kind path] :as row} busy?]
   (fn [^KeyEvent e]
     (let [node (.getSource e)
           code (.getCode e)
           item (when (contains? audition/playable-kinds kind) (item-of row))]
       (when (cond
-              (= KeyCode/UP code) (do (move-focus! node -1) true)
-              (= KeyCode/DOWN code) (do (move-focus! node 1) true)
+              (= KeyCode/UP code) (do (audition-view/move-focus! node ".browser-row" -1) true)
+              (= KeyCode/DOWN code) (do (audition-view/move-focus! node ".browser-row" 1) true)
               (and (= KeyCode/ENTER code) (.isShiftDown e) item) (do (events/dispatch! {:event/type :browser/play :item item}) true)
               (and (= KeyCode/ENTER code) (= :folder kind)) (do (events/dispatch! {:event/type :browser/open :path path :kind :folder}) true)
               (and (= KeyCode/ESCAPE code) busy?) (do (events/dispatch! {:event/type :browser/stop}) true))
@@ -210,25 +183,6 @@
              :busy? (boolean (or playing-key live-key))}))
         rows))
 
-(def ^:private player-side 214)
-
-(defn- player-pane
-  [{:keys [playing live-name]}]
-  {:fx/type :v-box
-   :id "browser-player"
-   :spacing 4
-   :padding 8
-   :children (cond-> []
-               playing (conj {:fx/type :label :id "browser-playing" :style-class ["label" "label-bold"] :text (:name playing)})
-               (:cue playing) (conj {:fx/type audition-view/player :fx/key (:request playing) :cue (:cue playing) :side player-side})
-               live-name (conj {:fx/type :label :id "browser-live" :style-class ["label" "hint"] :text (str "On the lasers: " live-name)})
-               true (conj {:fx/type :button
-                           :id "browser-stop"
-                           :text "Stop"
-                           :style-class ["button" "compact"]
-                           :focus-traversable false
-                           :on-action {:event/type :browser/stop}}))})
-
 (defn file-browser
   "The browser's panel: its header, This Project's tree, Places' trees and Examples'."
   [{:keys [fx/context]}]
@@ -304,7 +258,7 @@
                                                  (conj (section-label "EXAMPLE EFFECTS"))
                                                  (into (rows-of effect-rows)))}}]
                  (or playing live-key)
-                 (conj {:fx/type player-pane :playing playing :live-name (when live-key (:name live))}))}))
+                 (conj {:fx/type audition-view/player-pane :id "browser-player" :playing playing :live-name (when live-key (:name live))}))}))
 
 (defn toggle-button
   "The grid headers' button that shows or hides the browser, on both grids at once."

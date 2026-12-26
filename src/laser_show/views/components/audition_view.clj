@@ -1,7 +1,7 @@
 (ns laser-show.views.components.audition-view
   "What a browser shows of an item before it is used: its thumbnail, still until the pointer
    is over its row (thumbnail), its play buttons, on screen and on the lasers (play-buttons),
-   and the picture of the one playing (player)."
+   and the pane of the one playing, with its Stop (player-pane)."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.common.timing :as timing]
@@ -56,7 +56,7 @@
         (preview/draw-thumbnail! canvas points nil nil)))))
 
 (defn thumbnail
-  "The small picture of item, a file browser entry (services.audition/thumbnail), drawn while
+  "The small picture of item, a browser's (services.audition/thumbnail), drawn while
    it is scrolled into view; it moves while the pointer is over its parent."
   [{:keys [item]}]
   {:fx/type clock-view/ext-clock-redraw
@@ -109,8 +109,7 @@
     (.put props ::moment moment)
     (preview/draw-thumbnail! canvas (audition/picture cue moment bpm) nil nil)))
 
-(defn player
-  "cue moving at the show's tempo, side px square, from its first beat."
+(defn- player
   [{:keys [fx/context cue side]}]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'redraw-player!
@@ -121,3 +120,52 @@
           :width side
           :height side
           :user-data {:cue cue :bpm (fx/sub-ctx context subs/bpm)}}})
+
+(def ^:private player-side 214)
+
+(defn player-pane
+  "The item playing on screen ([:ui :browser :playing]) moving at the show's tempo, the name
+   of the one on the lasers (live-name, nil for none), and Stop for both."
+  [{:keys [id playing live-name]}]
+  {:fx/type :v-box
+   :id id
+   :spacing 4
+   :padding 8
+   :children (cond-> []
+               playing (conj {:fx/type :label :id "audition-playing" :style-class ["label" "label-bold"] :text (:name playing)})
+               (:cue playing) (conj {:fx/type player :fx/key (:request playing) :cue (:cue playing) :side player-side})
+               live-name (conj {:fx/type :label :id "audition-live-name" :style-class ["label" "hint"] :text (str "On the lasers: " live-name)})
+               true (conj {:fx/type :button
+                           :id "audition-stop"
+                           :text "Stop"
+                           :style-class ["button" "compact"]
+                           :focus-traversable false
+                           :on-action {:event/type :browser/stop}}))})
+
+(defn- scene-y
+  ^double [^Node node]
+  (.getMinY (.localToScene node (.getLayoutBounds node))))
+
+(defn- scroll-to!
+  [^ScrollPane pane ^Node row]
+  (let [content (.getContent pane)
+        view-height (.getHeight (.getViewportBounds pane))
+        room (- (.getHeight (.getLayoutBounds content)) view-height)
+        top (- (scene-y row) (scene-y content))
+        bottom (+ top (.getHeight (.getLayoutBounds row)))
+        at (* (.getVvalue pane) room)]
+    (when (pos? room)
+      (cond
+        (< top at) (.setVvalue pane (/ top room))
+        (> bottom (+ at view-height)) (.setVvalue pane (/ (- bottom view-height) room))))))
+
+(defn move-focus!
+  "Focus the node step rows below row (above when negative) among the nodes of row-selector
+   in its scroll pane, scrolled into view; at either end, nothing."
+  [^Node row ^String row-selector step]
+  (let [pane (scroll-pane-of row)
+        rows (vec (sort-by scene-y (.lookupAll pane row-selector)))
+        to (get rows (+ (long step) (.indexOf ^java.util.List rows row)))]
+    (when to
+      (.requestFocus ^Node to)
+      (scroll-to! pane to))))
