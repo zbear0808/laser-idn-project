@@ -12,12 +12,11 @@
             [laser-show.state.examples :as examples]
             [laser-show.subs :as subs]
             [laser-show.views.components.audition-view :as audition-view]
-            [laser-show.views.components.drag-drop-cell :as dd])
+            [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.side-panel :as side-panel])
   (:import [java.io File]
            [javafx.scene Node]
            [javafx.scene.input DragEvent KeyCode KeyEvent MouseButton MouseEvent TransferMode]))
-
-(def ^:private width 230)
 
 (def ^:private indent 14)
 
@@ -211,10 +210,7 @@
                                expanded listings)]
     {:fx/type :v-box
      :id "browser"
-     :min-width width
-     :pref-width width
-     :max-width width
-     :style (str "-fx-background-color: " (css/bg-surface) "; -fx-border-color: " (css/border-default) "; -fx-border-width: 0 1 0 0;")
+     :style (str "-fx-background-color: " (css/bg-surface) ";")
      :children (cond-> [{:fx/type :h-box
                          :alignment :center-left
                          :spacing 4
@@ -260,13 +256,22 @@
                  (or playing live-key)
                  (conj {:fx/type audition-view/player-pane :id "browser-player" :playing playing :live-name (when live-key (:name live))}))}))
 
+(defn beside
+  "A grid tab's content with the file browser on its left (panel :main/files)."
+  [content]
+  {:fx/type side-panel/side-panel
+   :panel :main/files
+   :side :left
+   :keep-rest-limits? true
+   :desc {:fx/type file-browser}
+   :rest content})
+
 (defn toggle-button
   "The grid headers' button that shows or hides the browser, on both grids at once."
   [{:keys [fx/context]}]
-  (let [open? (fx/sub-ctx context subs/browser-open?)]
-    {:fx/type :toggle-button
-     :id "browser-toggle"
-     :text "Browser"
-     :focus-traversable false
-     :selected (boolean open?)
-     :on-action {:event/type :browser/toggle}}))
+  {:fx/type :toggle-button
+   :id "browser-toggle"
+   :text "Browser"
+   :focus-traversable false
+   :selected (fx/sub-ctx context subs/panel-shown? :main/files)
+   :on-action {:event/type :ui/toggle-panel :place :main :slot :left}})

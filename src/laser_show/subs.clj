@@ -436,11 +436,6 @@
   [context]
   (fx/sub-val context get-in [:ui :browser]))
 
-(defn browser-open?
-  "Is the file browser shown?"
-  [context]
-  (boolean (fx/sub-val context get-in [:ui :browser :open?])))
-
 (defn browser-live-key
   "The item-key (services.audition) of the file browser's item playing on the lasers, or
    nil: stopping every cue stops it too."
