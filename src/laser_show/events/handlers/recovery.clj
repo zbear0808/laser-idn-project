@@ -10,12 +10,11 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.recovery-store :as recovery-store])
-  (:import [java.time Instant ZoneId]
-           [java.time.format DateTimeFormatter]
-           [java.util Locale]))
+            [laser-show.state.recovery-store :as recovery-store]
+            [laser-show.status.words :as words]))
 
 (defn- offer-open?
   [state]
@@ -70,11 +69,6 @@
                       :on-failed {:event/type :recovery/load-failed}}}
       {})))
 
-(defn- clock-text
-  [ms]
-  (.format (DateTimeFormatter/ofPattern "HH:mm" Locale/ENGLISH)
-           (.atZone (Instant/ofEpochMilli (long ms)) (ZoneId/systemDefault))))
-
 (defn- handle-loaded
   [{:keys [state contents source written-at]}]
   (let [{:keys [opened reason]} (try
@@ -86,7 +80,7 @@
       (let [restored (assoc-in opened [:project :saved-document] (get-in state [:project :saved-document]))
             effects (notice/show-notice restored
                                    (str "Restored your unsaved work"
-                                        (when (number? written-at) (str " from " (clock-text written-at)))
+                                        (when (number? written-at) (str " from " (words/clock-text written-at)))
                                         ". Save to keep it.")
                                    :info)]
         (log/info "Restored the recovery copy of" (or source "an untitled show"))
@@ -96,12 +90,13 @@
 (defn- handle-load-failed
   [{:keys [state reason] :as event}]
   (let [now (timing/current-time-ms event)]
-    (with-set-aside (notice/show-notice (close-offer state)
-                                   (str "The recovered copy couldn't be opened"
-                                        (when (string? reason) (str ": " reason))
-                                        ". It was kept in the recovery folder as "
-                                        (recovery-store/declined-name now) ".")
-                                   :error)
+    (with-set-aside (h/report-problem (close-offer state)
+                                      (problems/recovery-failed
+                                       (str "The recovered copy couldn't be opened"
+                                            (when (string? reason) (str ": " reason))
+                                            ". It was kept in the recovery folder as "
+                                            (recovery-store/declined-name now) "."))
+                                      now)
                     state now)))
 
 (defn- handle-decline

@@ -13,6 +13,9 @@
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.targets :as targets]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn enabled?
   "The engines' rule: a missing :enabled? counts as on."
   [p]
@@ -385,7 +388,7 @@
                             (conj (laser-ref id)))])))
           order)))
 
-(def ^:private min-box
+(def ^:private ^:const min-box
   0.05)
 
 (defn region-fits
@@ -394,7 +397,8 @@
    under 0.05 wide or high."
   [limit w]
   (when (and (sequential? limit) (= 4 (count limit)) (every? number? limit))
-    (let [[a b c d] (map double limit)
+    (let [[a b c d] limit
+          a (double a) b (double b) c (double c) d (double d)
           x0 (min a c) x1 (max a c) y0 (min b d) y1 (max b d)
           width (- x1 x0)
           height (- y1 y0)]
@@ -662,9 +666,9 @@
 
 (defn match-discovered
   "{:moves :upgrades :new [{:id :device …}] :notices} matching a scan's
-   devices to the saved projectors by stable id, a host-only one upgrading
-   to the unit's; a new output gets a unique id."
-  [projectors devices]
+   devices to the saved projectors by stable id, a host-only one upgrading to the
+   unit's. A move that (keeps-host? id projector) is no notice: the caller leaves it."
+  [projectors devices keeps-host?]
   (let [projectors (or projectors {})
         driver-devices (remove idn? devices)
         devices (into [] (comp (filter idn?)
@@ -694,10 +698,11 @@
                                                       (nil? (get-in projectors [id :service-id])))
                                              id)))]
                     (if-let [id (free (get by-sid sid))]
-                      (cond-> (update acc :claimed conj id)
-                        (not= address (get-in projectors [id :host]))
-                        (-> (assoc-in [:moves id] {:host address :port (:port d)})
-                            (update :moved conj id)))
+                      (let [p (get projectors id)
+                            away? (not= address (:host p))]
+                        (cond-> (update acc :claimed conj id)
+                          away? (assoc-in [:moves id] {:host address :port (:port d)})
+                          (and away? (not (keeps-host? id p))) (update :moved conj id)))
                       (if-let [id (or (free (get by-sid [:host address n])) hand-added)]
                         (-> acc
                             (update :claimed conj id)

@@ -48,22 +48,25 @@
 
 (def ^:private session #uuid "00000000-0000-0000-0000-000000000d11")
 
-(def ^:private grid-cells
-  [[0 0] [1 0] [2 0]])
+(def ^:private pressed-show
+  #uuid "00000000-0000-0000-0000-0000000000a0")
+
+(def ^:private pressed
+  [[0 0] [1 0] pressed-show])
 
 (defn- world-state []
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000d0c3")
       (tg/set-cues {[0 0] {:items [{:type :preset :preset-id :circle :enabled? true}]}
-                                       [1 0] {:items [{:type :preset :preset-id :circle :enabled? true}] :trigger-mode :retrigger}
-                                       [2 0] (timeline {:timeline/chase :mtc :timeline/tc-start 3604.0
-                                                        :timeline/tempo-bpm 120.0 :timeline/length 8.0})})
+                                       [1 0] {:items [{:type :preset :preset-id :circle :enabled? true}] :trigger-mode :retrigger}})
       (assoc-in [:chains :shows] {short-show (timeline {:name "Short" :timeline/tempo-bpm 120.0 :timeline/length 2.0})
                                   long-show (timeline {:name "Long" :timeline/length 32.0
                                                        :loop {:enabled? true :start 4.0 :duration 4.0}})
                                   mtc-show (timeline {:name "Timecode" :timeline/chase :mtc :timeline/tc-start 3600.0
                                                       :timeline/tempo-bpm 120.0 :timeline/length 16.0})
+                                  pressed-show (timeline {:name "Timecode 2" :timeline/chase :mtc :timeline/tc-start 3608.0
+                                                          :timeline/tempo-bpm 120.0 :timeline/length 8.0})
                                   cdj-show (timeline {:name "Strobe" :timeline/chase :djlink :timeline/tempo-bpm 128.0
                                                       :show/anchor-ms 120 :show/track strobe :timeline/length 64.0})
                                   d-foreign-show (timeline {:name "Foreign" :timeline/tempo-bpm 100.0 :timeline/length 16.0
@@ -257,7 +260,7 @@
   [^SplittableRandom rng]
   (let [event (fn [e] {:kind :event :event e})
         show #(one-of rng (if (zero? (.nextInt rng 4)) all-shows manual-shows))
-        [c r] (one-of rng grid-cells)
+        target (one-of rng pressed)
         r100 (.nextInt rng 100)
         dark-step? (< (.nextInt rng 100) 3)]
     (cond
@@ -273,9 +276,12 @@
                              3 {:event/type :timeline/stop :show-id id}
                              {:event/type :timeline/seek :show-id id :beat (- (* 0.5 (.nextInt rng 80)) 1.0)})))
       (< r100 65) (let [type (one-of rng [:grid/trigger-cell :grid/trigger-cell :grid/activate-key :grid/release-key])]
-                    (event (if (= :grid/trigger-cell type)
-                             {:event/type type :col c :row r}
-                             {:event/type type :key (tg/ck c r)})))
+                    (event (if (= pressed-show target)
+                             {:event/type :shows/toggle-run :show-id target}
+                             (let [[c r] target]
+                               (if (= :grid/trigger-cell type)
+                                 {:event/type type :col c :row r}
+                                 {:event/type type :key (tg/ck c r)})))))
       (< r100 73) {:kind :mtc :mtc (case (.nextInt rng 4)
                                      0 {:state :stopped :seconds nil :fps nil}
                                      1 {:state :freewheel :seconds (+ 3595.0 (* 0.5 (.nextInt rng 34))) :fps 25}
@@ -311,10 +317,12 @@
 
 (defn- quiet-events
   [state]
-  (for [k (sort-by str (keys (intents state)))]
-    (if (grid-layout/cue-key? k)
-      {:event/type :grid/release-key :key k}
-      {:event/type :timeline/stop :show-id (shows/key-show-id k)})))
+  (mapcat (fn [[k {:keys [chasing?]}]]
+            (cond
+              (grid-layout/cue-key? k) [{:event/type :grid/release-key :key k}]
+              chasing? (repeat 2 {:event/type :shows/toggle-run :show-id (shows/key-show-id k)})
+              :else [{:event/type :timeline/stop :show-id (shows/key-show-id k)}]))
+          (sort-by (comp str key) (intents state))))
 
 (defn- step!
   [world {:keys [kind event] :as step}]

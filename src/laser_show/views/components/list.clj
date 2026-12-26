@@ -9,12 +9,14 @@
    [clj-font-awesome.core :as fa]
    [cljfx.api :as fx]
    [laser-show.animation.chains :as chains]
+   [laser-show.common.text :as phrases]
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.state.clipboard :as clipboard]
    [laser-show.subs :as subs]
    [laser-show.views.components.list-dnd :as list-dnd]
    [laser-show.views.components.shortcuts :as shortcuts]
+   [laser-show.views.components.text :as text]
    [laser-show.views.keys :as keys])
   (:import [javafx.scene.input ContextMenuEvent KeyEvent MouseButton MouseEvent]))
 
@@ -92,8 +94,8 @@
 (defn- group-header-style-classes
   [{:keys [depth selected? dragging? drop-before? drop-into? drop-after? effectively-disabled?]}]
   (let [d (depth->class depth)]
-    (cond-> ["group-header" (str "group-depth-" d) (str "group-indent-" d)]
-      selected? (conj "group-header-selected")
+    (cond-> ["group-header" "row" (str "group-depth-" d) (str "group-indent-" d)]
+      selected? (conj "selected")
       drop-into? (conj "group-header-drop-into")
       drop-before? (conj "group-header-drop-before")
       drop-after? (conj "group-header-drop-after")
@@ -109,8 +111,8 @@
 
 (defn- list-item-style-classes
   [{:keys [depth selected? dragging? drop-target? drop-position effectively-disabled?]}]
-  (cond-> ["chain-item" (str "item-indent-" (depth->class depth))]
-    selected? (conj "chain-item-selected")
+  (cond-> ["chain-item" "row" (str "item-indent-" (depth->class depth))]
+    selected? (conj "selected")
     (and drop-target? (= drop-position :before)) (conj "chain-item-drop-before")
     (and drop-target? (= drop-position :after)) (conj "chain-item-drop-after")
     dragging? (conj "chain-item-dragging")
@@ -187,12 +189,17 @@
     (send! address :list/commit-rename change-keys
            {:item-id (:item-id (::rename (.getUserData field))) :new-name (.getText field)})))
 
+(defn- finish-rename-in!
+  [^javafx.scene.control.TextField field]
+  (if (= (.getText field) (:shown (::rename (.getUserData field))))
+    (do (rename-done! field)
+        (cancel-rename-in! field))
+    (commit-rename-in! field)))
+
 (defn- rename-blurred!
   [^javafx.scene.control.TextField field]
   (when-not (.get (.getProperties field) ::rename-done)
-    (if (= (.getText field) (:shown (::rename (.getUserData field))))
-      (cancel-rename-in! field)
-      (commit-rename-in! field))))
+    (finish-rename-in! field)))
 
 (defn- rename-text-field
   [{:keys [item-id current-name style-class]}]
@@ -214,28 +221,34 @@
             :style-class style-class
             :user-data {::rename {:item-id item-id :shown shown}}
             :on-action (fn [^javafx.event.ActionEvent e]
-                         (commit-rename-in! (.getSource e)))
+                         (finish-rename-in! (.getSource e)))
             :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
                               (when (= (.getCode e) javafx.scene.input.KeyCode/ESCAPE)
                                 (rename-done! (.getSource e))
                                 (cancel-rename-in! (.getSource e))))}}))
 
-(defn- call-spec
-  [spec x]
-  (if (vector? spec)
-    (apply (first spec) (conj (subvec spec 1) x))
-    (spec x)))
+(defn group-name
+  "What a list calls group: its own name, else \"Group\"."
+  [group]
+  (or (phrases/own-name group) "Group"))
 
 (defn- row-text
   [{:keys [get-item-label get-group-label item-id-key item-registry-fn fallback-label]} item]
   (if (chains/group? item)
-    (if get-group-label (call-spec get-group-label item) (or (:name item) "Group"))
+    (if get-group-label (text/call-spec get-group-label item) (group-name item))
     (cond
-      get-item-label (call-spec get-item-label item)
-      (and item-id-key item-registry-fn) (or (:name item)
-                                             (:name (call-spec item-registry-fn (get item item-id-key)))
+      get-item-label (text/call-spec get-item-label item)
+      (and item-id-key item-registry-fn) (or (phrases/own-name item)
+                                             (:name (text/call-spec item-registry-fn (get item item-id-key)))
                                              fallback-label)
-      :else (or (:name item) fallback-label))))
+      :else (or (phrases/own-name item) fallback-label))))
+
+(defn- rename-text
+  [{:keys [get-item-name]} item label]
+  (cond
+    (chains/group? item) (phrases/own-name item)
+    get-item-name (text/call-spec get-item-name item)
+    :else label))
 
 (defn- list-ui
   [{:keys [selected-ids dragging-ids drop-target-id drop-position renaming-id]}]
@@ -269,7 +282,7 @@
     node))
 
 (defn- group-header
-  [{:keys [group label depth selected? dragging? drop-position renaming? parent-disabled?
+  [{:keys [group label rename-from depth selected? dragging? drop-position renaming? parent-disabled?
            show-enable-toggle? menus]}]
   (let [group-id (:id group)
         enabled? (:enabled? group true)
@@ -312,7 +325,7 @@
                                        (if renaming?
                                          {:fx/type rename-text-field
                                           :item-id group-id
-                                          :current-name (:name group)
+                                          :current-name rename-from
                                           :style-class "group-name-input"}
                                          {:fx/type :label
                                           :text label
@@ -329,11 +342,11 @@
                                         :style-class "group-ungroup-btn"
                                         :tooltip {:fx/type :tooltip :text "Ungroup: keep the items, lose the group"}
                                         :on-action (fn [e] (some-> (event-address e) (send! :list/ungroup change-keys {:item-id group-id})))}])}}
-        context-menu (some-> (:group menus) (call-spec group))]
+        context-menu (some-> (:group menus) (text/call-spec group))]
     (with-menu context-menu header-node)))
 
 (defn- list-item-card
-  [{:keys [item label depth selected? dragging? drop-position renaming? parent-disabled?
+  [{:keys [item label rename-from depth selected? dragging? drop-position renaming? parent-disabled?
            show-enable-toggle? menus]}]
   (let [item-id (:id item)
         enabled? (:enabled? item true)
@@ -367,35 +380,38 @@
                                       (if renaming?
                                         {:fx/type rename-text-field
                                          :item-id item-id
-                                         :current-name label
+                                         :current-name rename-from
                                          :style-class "list-item-name-input"}
                                         {:fx/type :label
                                          :text (or label "Unknown")
                                          :style-class name-classes})])}}
-        context-menu (some-> (:item menus) (call-spec item))]
+        context-menu (some-> (:item menus) (text/call-spec item))]
     (with-menu context-menu card-node)))
 
 (declare render-list-item)
 
 (defn- row
   [{:keys [labels ui show-enable-toggle? menus depth parent-disabled?]} item]
-  (cond-> {:fx/type render-list-item
-           :fx/key (:id item)
-           :item item
-           :depth depth
-           :parent-disabled? parent-disabled?
-           :label (row-text labels item)
-           :ui (ui-within ui (row-ids item))
-           :show-enable-toggle? show-enable-toggle?
-           :menus menus}
-    (chains/group? item) (assoc :labels labels)))
+  (let [label (row-text labels item)]
+    (cond-> {:fx/type render-list-item
+             :fx/key (:id item)
+             :item item
+             :depth depth
+             :parent-disabled? parent-disabled?
+             :label label
+             :rename-from (rename-text labels item label)
+             :ui (ui-within ui (row-ids item))
+             :show-enable-toggle? show-enable-toggle?
+             :menus menus}
+      (chains/group? item) (assoc :labels labels))))
 
 (defn- render-list-item
-  [{:keys [item depth parent-disabled? label ui show-enable-toggle? menus labels]}]
+  [{:keys [item depth parent-disabled? label rename-from ui show-enable-toggle? menus labels]}]
   (let [item-id (:id item)
         {:keys [selected dragging drop renaming]} ui
         own {:depth depth
              :label label
+             :rename-from rename-from
              :selected? (contains? selected item-id)
              :dragging? (contains? dragging item-id)
              :drop-position (when (and drop (= item-id (first drop))) (second drop))
@@ -425,7 +441,7 @@
            :id id
            :text text
            :graphic (assoc icon :fx/type fa/icon :size 8)
-           :style-class (if (= :list/delete-selected event-type) "chain-toolbar-btn-danger" "chain-toolbar-btn")
+           :style-class (cond-> ["button" "compact"] (= :list/delete-selected event-type) (conj "danger"))
            :tooltip {:fx/type :tooltip :text tip}
            :on-action (list-actions event-type)}
     (some? disable) (assoc :disable disable)))
@@ -446,7 +462,7 @@
 
 (defn- list-sidebar
   [{:keys [fx/context items labels menus show-enable-toggle?
-           header-label empty-text allow-groups? component-id
+           header-label header-action empty-text allow-groups? component-id
            compact? scrollable?]}]
   (let [ui-state (fx/sub-ctx context subs/list-ui-state component-id)
         selection-count (count (:selected-ids ui-state))
@@ -484,20 +500,22 @@
      (if compact?
        [items-content]
        [{:fx/type :h-box
+         :spacing 8
          :alignment :center-left
          :children (filterv some?
                             [{:fx/type :label
                               :text header-label
-                              :style-class "header-section"}
+                              :style-class "section-title"}
                              {:fx/type :region :h-box/hgrow :always}
                              (when (pos? selection-count)
                                {:fx/type :label
                                 :text (str selection-count " selected")
-                                :style-class "chain-selection-count"})])}
+                                :style-class "chain-selection-count"})
+                             header-action])}
         {:fx/type :label
          :text (str (shortcuts/shortcut-text "Click") " multi-select • Drag to reorder • "
                     (shortcuts/shortcut-text :g) " group")
-         :style-class "chain-hint-text"}
+         :style-class ["label" "hint" "compact" "chain-hint-text"]}
 
         (when allow-groups?
           {:fx/type group-toolbar
@@ -562,13 +580,14 @@
 
 (defn list-editor
   "The list editor; its selection lives in [:list-ui component-id]. Every label and menu
-   fn is a top-level fn or [f & args], never a closure, so its rows don't re-render."
+   fn is a top-level fn or [f & args], never a closure, so its rows don't re-render.
+   get-item-name: what a rename starts from, for a label that says more than the name."
   [{:keys [items component-id
-           get-item-label get-group-label
+           get-item-label get-item-name get-group-label
            get-context-menu get-group-context-menu
            item-id-key item-registry-fn
            on-change-event on-change-params items-path
-           header-label empty-text allow-groups? fallback-label
+           header-label header-action empty-text allow-groups? fallback-label
            compact? scrollable? show-enable-toggle?]
     :or {header-label "LIST"
          empty-text "No items"
@@ -590,10 +609,10 @@
                                     [component-id]))))
           :user-data {::address (u/->map component-id items-path on-change-event on-change-params)}
           :children [(u/->map&
-                      items header-label empty-text allow-groups? component-id
+                      items header-label header-action empty-text allow-groups? component-id
                       compact? scrollable? show-enable-toggle?
                       :fx/type list-sidebar
                       :v-box/vgrow :always
-                      :labels (u/->map get-item-label get-group-label item-id-key item-registry-fn fallback-label)
+                      :labels (u/->map get-item-label get-item-name get-group-label item-id-key item-registry-fn fallback-label)
                       :menus {:item get-context-menu
                               :group (or get-group-context-menu get-context-menu)})]}})

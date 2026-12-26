@@ -2,8 +2,7 @@
   "MIDI input through overtone/midi-clj: lists the inputs, converts messages
    to input events, and opens and closes ports for input.devices, which owns
    them and calls these on its worker thread. App state holds plain data only."
-  (:require [clojure.string :as str]
-            [clojure.tools.logging :as log]
+  (:require [clojure.tools.logging :as log]
             [overtone.midi :as m]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.events :as input-events]
@@ -14,26 +13,25 @@
 
 (defn list-devices
   "The MIDI input devices (overtone.midi/midi-sources, :device the
-   javax.sound.midi device). Slow: the device worker calls it."
+   javax.sound.midi device), nil when they can't be listed. Slow: the
+   device worker calls it."
   []
   (try
-    (m/midi-sources)
+    (vec (m/midi-sources))
     (catch Exception e
       (log/error "Error listing MIDI devices:" (.getMessage e))
-      [])))
+      nil)))
 
 (defn list-device-names
   []
   (mapv :name (list-devices)))
 
 (defn find-device
-  "The input in sources (as list-devices lists them) named device-name,
-   else the first whose name contains it, ignoring case; nil if none."
+  "The first input in sources (as list-devices lists them) named exactly
+   device-name; nil if none."
   [sources device-name]
   (when device-name
-    (let [part (str/lower-case device-name)]
-      (or (u/seek #(= device-name (:name %)) sources)
-          (u/seek #(some-> (:name %) str/lower-case (str/includes? part)) sources)))))
+    (u/seek #(= device-name (:name %)) sources)))
 
 (defn- message-command
   [msg]
@@ -144,9 +142,9 @@
     (or (nil? chosen) (= chosen device-name))))
 
 (defn create-midi-handler
-  "A handler calling dispatch-fn with each converted event, :device device-name; MTC goes
-   to input.mtc, Clock and transport to input.midi-clock, past the channel filter. get-state-fn
-   gives :enabled? :channel-filter :connected-devices :mtc-input :clock-input :mmc-device-id."
+  "A handler calling dispatch-fn with each converted event, :device device-name; MTC goes to
+   input.mtc, Clock, transport and Song Position to input.midi-clock, past the channel filter.
+   get-state-fn gives :enabled? :channel-filter :connected-devices :mtc-input :clock-input :mmc-device-id."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]
@@ -159,7 +157,11 @@
 
           (system-real-time (:status msg))
           (when (chosen-input? midi-state :clock-input device-name)
-            (midi-clock/on-message! (:status msg)))
+            (midi-clock/on-message! device-name (:status msg)))
+
+          (= :song-position-pointer (:status msg))
+          (when (chosen-input? midi-state :clock-input device-name)
+            (midi-clock/on-song-position! device-name (:data1 msg) (:data2 msg)))
 
           :else
           (let [channel-filter (:channel-filter midi-state)

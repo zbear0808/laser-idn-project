@@ -20,7 +20,8 @@
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.text :as text]
             [laser-show.views.components.visual-editors.sizing :as sizing]
-            [laser-show.views.components.visual-editors.timeline.param-readout :as param-readout]))
+            [laser-show.views.components.visual-editors.timeline.param-readout :as param-readout])
+  (:import [javafx.scene.control ComboBox]))
 
 (defn- field-event
   [base event-type param-key]
@@ -36,6 +37,10 @@
         {:text (:name item)
          :graphic {:fx/type fa/icon :name icon-name :style icon-style :size 12}})
       {:text (str (:icon item) " " (:name item))})))
+
+(defn- shown-as-listed!
+  [^ComboBox combo]
+  (.setButtonCell combo (.call (.getCellFactory combo) nil)))
 
 (defn modulator-choices
   "The modulator types the dropdown offers in domain, from the published descriptors:
@@ -59,16 +64,19 @@
         current-info (get descriptors current-type)]
     {:fx/type fx/ext-recreate-on-key-changed
      :key all-types
-     :desc {:fx/type applied-value/applied-control
-            :property :value
-            :address [on-select-event :type]
-            :value (or current-info (first all-types))
-            :on-change (fn [item] (when-let [id (:id item)] (assoc on-select-event :mod-type id)))
-            :desc (text/cells {:fx/type :combo-box
-                               :id (str "modulator-type-" (id-part on-select-event))
-                               :pref-width 140
-                               :items all-types}
-                              (fn [item] (modulator-cell-desc item)))}}))
+     :desc {:fx/type fx/ext-on-instance-lifecycle
+            :on-created shown-as-listed!
+            :desc {:fx/type applied-value/applied-control
+                   :property :value
+                   :address [on-select-event :type]
+                   :value (or current-info (first all-types))
+                   :on-change (fn [item] (when-let [id (:id item)] (assoc on-select-event :mod-type id)))
+                   :desc (text/combo {:fx/type :combo-box
+                                      :id (str "modulator-type-" (id-part on-select-event))
+                                      :pref-width 140
+                                      :items all-types
+                                      :cell-factory {:fx/cell-type :list-cell :describe modulator-cell-desc}}
+                                     :name)}}}))
 
 (defn- param-id
   [on-change-event key]
@@ -82,8 +90,7 @@
    :children (into [{:fx/type :label
                      :text label
                      :pref-width 90
-                     :style-class ["text-small"]
-                     :style "-fx-text-fill: #909090;"}]
+                     :style-class ["label-secondary"]}]
                    controls)})
 
 (defn- knob-toggle
@@ -97,7 +104,7 @@
           :id (str "mod-knob-" (id-part knob-event))
           :text "∿"
           :focus-traversable false
-          :style-class [(if on? "modulator-toggle-active" "modulator-toggle")]
+          :style-class ["toggle-button" "compact"]
           :tooltip {:fx/type :tooltip
                     :text (cond on? "Stop following"
                                 (contains? categories :wave) "Follow a MIDI CC, OSC, Fader or a wave"
@@ -134,7 +141,6 @@
                       (param-controls/int-text value)
                       (format "%.2f" (double value)))
               :pref-width 50
-              :style "-fx-font-size: 10; -fx-padding: 2 4;"
               :event (assoc text-event
                             :mod-param-key key
                             :mod-param-min min
@@ -143,19 +149,18 @@
 (defn- modulator-param-choice
   [{:keys [param-def current-value on-change-event]}]
   (let [{:keys [key label choices default labels]} param-def
-        value (or current-value default)
-        text (fn [item] (when item (get labels item (name item))))]
+        value (or current-value default)]
     (field-row label
                {:fx/type applied-value/applied-control
                 :property :value
                 :address [on-change-event key]
                 :value value
                 :on-change (fn [v] (when (some? v) (assoc on-change-event :mod-param-key key :fx/event v)))
-                :desc (text/cells {:fx/type :combo-box
+                :desc (text/combo {:fx/type :combo-box
                                    :id (param-id on-change-event key)
                                    :items (vec choices)
                                    :pref-width (if labels 170 100)}
-                                  (fn [item] {:text (text item)}))})))
+                                  [param-controls/choice-text labels])})))
 
 (defn- number-list-text
   [values]
@@ -171,8 +176,7 @@
                 :text (number-list-text current-value)
                 :prompt-text "200 215 320"
                 :pref-width 140
-                :style-class ["text-field" "param-text-field"]
-                :style "-fx-font-size: 10; -fx-padding: 2 4;"
+                :style-class ["text-input" "text-field" "compact"]
                 :on-commit (fn [typed] (assoc event :text typed))})))
 
 (defn- modulator-param-text
@@ -186,13 +190,12 @@
      :children [{:fx/type :label
                  :text label
                  :pref-width 90
-                 :style "-fx-text-fill: #909090; -fx-font-size: 10;"}
+                 :style-class ["label" "label-secondary"]}
                 {:fx/type commit-field/commit-field
                  :id (param-id on-change-event key)
                  :text (str value)
                  :pref-width 100
-                 :style-class ["text-field" "param-text-field"]
-                 :style "-fx-font-size: 10;"
+                 :style-class ["text-input" "text-field" "compact"]
                  :on-commit (fn [typed] (assoc event :text typed))}]}))
 
 (defn- modulator-param-boolean
@@ -228,6 +231,16 @@
                  :on-param-change-event (assoc on-param-change-event :mod-field key)
                  :param-spec knob-range}]}))
 
+(defn- retrigger-words
+  [{:keys [domain entity-key]}]
+  (cond
+    (nil? (chain-paths/play-key-of-edit domain entity-key))
+    {:button "⟲ Restart all" :label "Every cue and the beat"}
+    (chain-paths/show-of-edit domain entity-key)
+    {:button "⟲ Retrigger" :label "Restarts this show"}
+    :else
+    {:button "⟲ Retrigger" :label "Restarts this cue"}))
+
 (defn- modulator-params-editor
   [{:keys [fx/context modulator-config on-param-change-event on-retrigger-event param-spec]}]
   (let [descriptor (get (fx/sub-ctx context subs/modulator-descriptors) (:type modulator-config))
@@ -236,6 +249,8 @@
                       (remove #(= :restart-on (:key %))))
         spreads? (mod/spreads? modulator-config)
         setting? (some? (:mod-field on-param-change-event))
+        restarts (when (and on-retrigger-event (:retrigger? descriptor))
+                   (retrigger-words on-retrigger-event))
         params (into []
                      (keep (fn [param-def]
                              (case (:key param-def)
@@ -249,22 +264,18 @@
      :padding {:top 6 :left 12}
      :children (vec
                 (concat
-                 (when (and on-retrigger-event
-                            (:retrigger? descriptor))
+                 (when restarts
                    [{:fx/type :h-box
                      :spacing 6
                      :alignment :center-left
                      :children [{:fx/type :button
-                                 :text "⟲ Retrigger"
-                                 :style-class ["retrigger-button"]
-                                 :style (str "-fx-font-size: 10; -fx-padding: 2 8; "
-                                             "-fx-background-color: #505050; "
-                                             "-fx-text-fill: #E0E0E0; "
-                                             "-fx-cursor: hand;")
+                                 :id (str "retrigger-" (name (:param-key on-retrigger-event)))
+                                 :text (:button restarts)
+                                 :style-class ["button" "compact"]
                                  :on-action on-retrigger-event}
                                 {:fx/type :label
-                                 :text "Reset modulator phase"
-                                 :style "-fx-text-fill: #707070; -fx-font-size: 9;"}]}])
+                                 :text (:label restarts)
+                                 :style-class ["label" "hint"]}]}])
                  (for [param-def params
                        :let [current (get modulator-config (:key param-def))
                              knob-event (when (and (:knob? param-def) (not setting?))
@@ -343,9 +354,7 @@
      :style-class ["visual-editor-modulator-header"]
      :children (filterv some?
                         [(modulate-toggle {:text (if is-modulated? "∿ Modulating" "∿ Modulate")
-                                           :style-class [(if is-modulated?
-                                                           "visual-editor-modulator-active"
-                                                           "visual-editor-modulator-toggle")]}
+                                           :style-class ["toggle-button" "compact"]}
                                           modulator-event-base param-key is-modulated? toggle-event)
 
                          (when is-modulated?
@@ -404,12 +413,10 @@
                                      [{:fx/type :label
                                       :text display-label
                                       :pref-width label-width
-                                      :style "-fx-text-fill: #B0B0B0; -fx-font-size: 11;"}
+                                      :style-class ["label" "label-secondary"]}
 
                                      (modulate-toggle {:text "∿"
-                                                       :style-class [(if is-modulated?
-                                                                       "modulator-toggle-active"
-                                                                       "modulator-toggle")]
+                                                       :style-class ["toggle-button" "compact"]
                                                        :tooltip {:fx/type :tooltip
                                                                  :text (if is-modulated? "Stop modulating" "Modulate")}}
                                                       modulator-event-base param-key is-modulated? toggle-event)
@@ -442,7 +449,6 @@
                                                             (param-controls/int-text static-value)
                                                             (format "%.2f" (double static-value)))
                                                     :pref-width 50
-                                                    :style "-fx-font-size: 10; -fx-padding: 2 4;"
                                                     :event static-text-event}]})
                                      (when automated
                                        {:fx/type param-readout/readout
@@ -530,7 +536,6 @@
                                         :id (id-part knob-base)
                                         :text (format "%.2f" number)
                                         :pref-width 40
-                                        :style "-fx-padding: 2 4;"
                                         :event event})]}
                          (when knob?
                            {:fx/type modulator-params-editor

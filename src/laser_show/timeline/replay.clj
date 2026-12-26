@@ -2,7 +2,7 @@
   "A recorded show's replay, pure: every query it needs, so neither show time
    nor the pulses know item types. index (built when the show changes),
    pulses-at, the look, dark?, automation-at, and what a pass's look and
-   fader samples become (fx-items, automation-items)."
+   fader samples become (fx-items, fader-curves)."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -110,32 +110,21 @@
       (some (fn [[_ v]] (> (Math/abs (- (double v) v0)) 1e-6)) pts))))
 
 (defn curve-points
-  "pts, [show-beat value] pairs, as an :automation item's :points from show
-   beat s, len beats long: each beat less s, kept in 0..len, each value in
-   0..1."
-  [pts s len]
-  (let [s (double s) len (double len)]
-    (mapv (fn [[b v]] [(-> (- (double b) s) (max 0.0) (min len)) (clamp01 v)]) pts)))
+  "pts, [show-beat value] pairs, as a pass over [s e] writes them: each beat
+   kept in s..e, each value in 0..1."
+  [pts [s e]]
+  (let [s (double s) e (double e)]
+    (mapv (fn [[b v]] [(-> (double b) (max s) (min e)) (clamp01 v)]) pts)))
 
 (defn- automation-index
-  [playing]
-  (let [entries (keep-indexed
-                 (fn [i item]
-                   (when (and (automation/fader-curve? item) (seq (:points item)))
-                     (let [pts (sort-by first (filter curves/finite-point? (:points item)))]
-                       (when (seq pts)
-                         {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
-                          :offset (max 0.0 (takes/clip-offset item))
-                          :xs (double-array (map first pts))
-                          :vs (double-array (map #(clamp01 (second %)) pts))}))))
-                 playing)]
-    (update-vals (group-by :slot entries) #(vec (sort-by (juxt :start :order) %)))))
+  [cue quiet-slots]
+  (reduce dissoc (:automation (automation/normal-master (:master cue)) {}) quiet-slots))
 
 (defn index
-  "The replay index of cue from its playing items, {:presses :looks
-   :blackouts :automation :slots :look? :bed?}, or nil when it replays
-   nothing."
-  [cue playing]
+  "The replay index of cue from its playing items and Master automation, or
+   nil when it replays nothing. A slot in quiet-slots, which a recording pass
+   is writing, is left out of :automation."
+  [cue playing quiet-slots]
   (let [lp (model/loop-of cue)
         by-role (group-by :role (filter pulses? playing))
         origins (keep cue-origin playing)
@@ -153,7 +142,7 @@
         bed? (boolean (some #(and (= :bed (get-in % [:recorded :voice]))
                                   (not (contains? takes/no-light-types (:type %))))
                             playing))
-        automation (automation-index playing)]
+        automation (automation-index cue quiet-slots)]
     (when (or (seq presses) (seq looks) (seq blackouts) bed? (seq automation))
       {:presses presses
        :looks looks
@@ -180,9 +169,8 @@
       lo)))
 
 (defn- source-view
-  [source {:keys [^doubles starts ^doubles ends ^doubles wrap-ends holds]} beat ms-per-beat lp]
+  [source {:keys [^doubles starts ^doubles ends ^doubles wrap-ends holds]} beat bpm tempos lp]
   (let [beat (double beat)
-        ms-per-beat (double ms-per-beat)
         b+ (+ beat eps)
         k (upper starts b+)
         [lo hi len] (if lp
@@ -229,24 +217,23 @@
                            (concat (map #(vector % false) cur) (map #(vector % true) before))))]
         {:count (if ni (inc (long ni)) 0)
          :beats age
-         :ms (* age ms-per-beat)
+         :ms (cue-timing/played-ms tempos bpm beat age)
          :held? held?
          :since-release (when (and r? (not held?)) end-age)
          :recent recent}))))
 
 (defn pulses-at
-  "The show's own pulse view at its beat (pulses/view's shape), :ms at bpm;
-   once wrapped with loop on, only presses inside the loop count. {} for a
-   nil index."
-  [index beat {:keys [bpm wrapped? loop]}]
+  "The show's own pulse view at its beat (pulses/view's shape), :ms by tempos
+   and bpm (cue-timing/played-ms); once wrapped with loop on, only presses
+   inside the loop count. {} for a nil index."
+  [index beat {:keys [bpm tempos wrapped? loop]}]
   (let [presses (:presses index)]
     (if (empty? presses)
       {}
       (let [beat (double beat)
-            ms-per-beat (/ 60000.0 (double bpm))
             lp (when wrapped? (model/loop-of {:loop loop}))
             v (reduce-kv (fn [acc source idx]
-                           (if-let [s (source-view source idx beat ms-per-beat lp)]
+                           (if-let [s (source-view source idx beat bpm tempos lp)]
                              (assoc acc source s)
                              acc))
                          {}
@@ -280,17 +267,16 @@
 (defn look-ctx
   "The clock a look chain runs on: the show's timing-ctx, its beats moved on
    by offset (:fx/beat-offset, so its clock runs as the grid's did in its
-   pass) and its ms by as long at the show's tempo."
-  [timing-ctx offset]
-  (let [o (double offset)]
-    (if (zero? o)
-      timing-ctx
-      (let [ms (* o (/ 60000.0 (double (:bpm timing-ctx))))]
-        (assoc timing-ctx
-               :accumulated-beats (+ (double (:accumulated-beats timing-ctx)) o)
-               :effective-beats (+ (double (:effective-beats timing-ctx)) o)
-               :accumulated-ms (+ (double (:accumulated-ms timing-ctx)) ms)
-               :time-ms (+ (double (:time-ms timing-ctx)) ms))))))
+   pass), its ms how long they took to play (cue-timing/played-ms)."
+  [{:keys [accumulated-beats effective-beats tempos bpm] :as timing-ctx} offset]
+  (let [o (double offset)
+        beats (+ (double effective-beats) o)
+        ms (cue-timing/played-ms tempos bpm effective-beats beats)]
+    (assoc timing-ctx
+           :accumulated-beats (+ (double accumulated-beats) o)
+           :effective-beats beats
+           :accumulated-ms ms
+           :time-ms ms)))
 
 (defn dark?
   "Does a recorded BLACKOUT play at the show's window beat?"
@@ -298,127 +284,41 @@
   (let [beat (double beat)]
     (boolean (some (fn [[s e]] (and (<= (double s) beat) (< beat (double e)))) (:blackouts index)))))
 
-(defn- curve-at
-  ^double [^doubles xs ^doubles vs ^double x]
-  (let [n (alength xs)
-        k (upper xs x)]
-    (cond
-      (zero? k) (aget vs 0)
-      (>= k n) (aget vs (dec n))
-      :else (let [x0 (aget xs (dec k)) x1 (aget xs k)
-                  v0 (aget vs (dec k)) v1 (aget vs k)
-                  dx (- x1 x0)]
-              (if (pos? dx)
-                (+ v0 (* (- v1 v0) (/ (- x x0) dx)))
-                v1)))))
-
 (defn automation-at
-  "{slot v} of the show's fader curves at its window beat, each at its item's
-   own beat, the later start winning; a slot not covered follows the live
-   fader. {} for a nil index."
+  "{slot v} of the show's Master automation at its window beat
+   (param-curves/value-at); a slot without any follows the live fader. {}
+   for a nil index."
   [index beat]
   (let [beat (double beat)]
-    (reduce-kv (fn [acc slot entries]
-                 (let [e (reduce (fn [best {:keys [start end] :as e}]
-                                   (if (and (<= (double start) beat) (< beat (double end))) e best))
-                                 nil
-                                 entries)]
-                   (if e
-                     (assoc acc slot (curve-at (:xs e) (:vs e) (+ (- beat (double (:start e))) (double (:offset e)))))
-                     acc)))
-               {}
-               (:automation index))))
+    (update-vals (:automation index) (fn [pts] (curves/value-at pts beat)))))
 
 (defn param-index
-  "{[effect-id key] [curve …]} of cue's playing :param curves for its track
-   and folder effects' number params, in show order (C-4.4); nil for none."
-  [cue playing]
-  (let [owners (model/track-effect-owners (:tracks cue))]
-    (when (seq owners)
-      (let [driving (filter (fn [item]
-                              (and (automation/param-curve? item) (seq (:points item))
-                                   (some? (model/curve-param-spec owners (:param item)))))
-                            playing)]
-        (not-empty (update-vals (group-by #(vector (get-in % [:param :effect]) (get-in % [:param :key])) driving) vec))))))
+  "{effect-id {key points}} of cue's track and folder envelopes that play
+   (automation/track-envelopes), in show beats; nil for none."
+  [cue]
+  (not-empty (automation/track-envelopes (:tracks cue))))
 
 (defn param-values-at
-  "{effect-id {key v}}, v 0..1, of a param index at the show's window beat:
-   each key's governing curve at its own beat (held past its end); {} for nil."
+  "{effect-id {key v}}, v 0..1, of a param index at the show's window beat;
+   {} for nil."
   [pidx beat]
   (let [beat (double beat)]
-    (reduce-kv (fn [acc [e k] curves]
-                 (let [c (automation/governing curves beat)]
-                   (assoc-in acc [e k] (curves/value-at (:points c) (- beat (takes/origin c))))))
-               {}
-               pidx)))
+    (update-vals pidx (fn [env] (update-vals env (fn [pts] (curves/value-at pts beat)))))))
 
-(def ^:private ^:const thin-chunk
-  1024)
-
-(defn- thin-run
-  [pts epsilon]
-  (let [pts (vec pts)
-        n (count pts)
-        eps (double epsilon)]
-    (if (<= n 2)
-      pts
-      (let [keep? (boolean-array n)]
-        (aset keep? 0 true)
-        (aset keep? (dec n) true)
-        (loop [stack (list [0 (dec n)])]
-          (when-let [[i j] (first stack)]
-            (let [i (long i) j (long j)
-                  [xi vi] (nth pts i) [xj vj] (nth pts j)
-                  xi (double xi) vi (double vi) dx (- (double xj) xi) dv (- (double vj) vi)
-                  [far d] (loop [k (inc i) far -1 d 0.0]
-                            (if (< k j)
-                              (let [[xk vk] (nth pts k)
-                                    line (if (pos? dx) (+ vi (* dv (/ (- (double xk) xi) dx))) vi)
-                                    dk (Math/abs (- (double vk) line))]
-                                (if (> dk d) (recur (inc k) k dk) (recur (inc k) far d)))
-                              [far d]))
-                  far (long far)]
-              (if (and (>= far 0) (> (double d) eps))
-                (do (aset keep? far true)
-                    (recur (conj (rest stack) [i far] [far j])))
-                (recur (rest stack))))))
-        (into [] (keep-indexed (fn [i p] (when (aget keep? (long i)) p))) pts)))))
-
-(defn thin
-  "samples ([beat value], ascending) thinned to the points a line needs within
-   epsilon (Ramer–Douglas–Peucker on value, in chunks with their ends kept)."
-  [samples epsilon]
-  (let [pts (vec samples)
-        n (count pts)]
-    (if (<= n thin-chunk)
-      (thin-run pts epsilon)
-      (loop [i 0 out []]
-        (let [j (min (dec n) (+ i (dec thin-chunk)))
-              part (thin-run (subvec pts i (inc j)) epsilon)
-              out (into out (if (seq out) (rest part) part))]
-          (if (>= j (dec n)) out (recur j out)))))))
-
-(def thin-epsilon
-  "How far, in value (0 to 1), a thinned point may sit off the line
-   between the points thin keeps: a recorded fader's, and a drawn curve's."
-  0.004)
-
-(defn automation-items
-  "One :automation item per moved fader of samples {slot [[beat v] …]} over
-   opts' :span, its finite points thinned and made relative to its start;
-   opts {:span :session :pass}. Fresh ids."
-  [samples {:keys [span session pass]}]
-  (let [[s e] span
-        s (double s) len (- (double e) s)]
-    (into []
-          (keep (fn [slot]
-                  (let [pts (vec (sort-by first (filter curves/finite-point? (get samples slot))))]
-                    (when (and (pos? len) (moved? pts))
-                      {:id (random-uuid) :type :automation :name (automation/fader-slots slot) :slot slot
-                       :points (curve-points (thin pts thin-epsilon) s len)
-                       :timeline/start s :timeline/duration len
-                       :recorded {:session session :pass pass}}))))
-          (sort (keys automation/fader-slots)))))
+(defn fader-curves
+  "{slot points}, in show beats, of what a pass over span writes for its
+   fader samples {slot [[beat v] …]}, thinned: a fader that moved, and one
+   that held still if its slot is in automated, whose old curve it played over."
+  [samples [s e :as span] automated]
+  (if-not (< (double s) (double e))
+    {}
+    (reduce (fn [acc slot]
+              (let [pts (vec (sort-by first (filter curves/finite-point? (get samples slot))))]
+                (cond-> acc
+                  (or (moved? pts) (and (seq pts) (contains? automated slot)))
+                  (assoc slot (curve-points (curves/thin pts curves/thin-epsilon) span)))))
+            {}
+            (keys automation/fader-slots))))
 
 (defn look-effects
   "An FX item's copy of an effect cell's items: its point effects, with

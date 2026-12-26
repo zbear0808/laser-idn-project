@@ -3,16 +3,17 @@
    rounding, clamping, the sources, byte order, layout checks, and the
    invariants E-1 to E-5."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
             [laser-show.output.sample-format :as sf]
             [laser-show.test-support.alloc :as alloc])
   (:import [java.nio ByteBuffer]))
 
 (defn- encode
-  [layout frame]
+  [layout points]
   (let [compiled (sf/compile-layout layout)
-        buf (ByteBuffer/allocate (* (sf/bytes-per-point compiled) (count frame)))]
-    (sf/encode-points! compiled buf frame 0 (count frame))
+        buf (ByteBuffer/allocate (* (sf/bytes-per-point compiled) (count points)))]
+    (sf/encode-points! compiled buf (frame/from-vectors points) 0 (count points))
     (mapv #(bit-and % 0xFF) (.array buf))))
 
 (defn- encode-one
@@ -29,7 +30,7 @@
   ([x y r g b] [x y r g b]))
 
 (deftest endpoints-test
-  (testing "x and y, signed: ±(2^(n-1) - 1), as IDN's normalized->output-xy"
+  (testing "x and y, signed: ±(2^(n-1) - 1), as IDN's xy->16 and xy->8"
     (is (= -32767 (sf/scale-xy -1.0 :s16)))
     (is (= 32767 (sf/scale-xy 1.0 :s16)))
     (is (= 0 (sf/scale-xy 0.0 :s16)))
@@ -134,7 +135,7 @@
 
 (deftest encode-writes-whole-points-test
   (let [compiled (sf/compile-layout {:byte-order :big :fields [[:x :s16] [:y :s16] [:r :u8] [:g :u8] [:b :u8]]})
-        frame (vec (for [i (range 10)] [(/ i 10.0) 0.0 0.0 1.0 0.0]))
+        frame (frame/from-vectors (for [i (range 10)] [(/ i 10.0) 0.0 0.0 1.0 0.0]))
         buf (ByteBuffer/allocate 100)]
     (is (= 7 (sf/bytes-per-point compiled)))
     (.position buf 3)
@@ -216,11 +217,11 @@
                                        :fields [[:x :s16] [:y :u12] [:r :u16] [:g :u8] [:b :u12]
                                                 [:i :u8] [:dark? :u8] [:lit? :u8] [:zero :s8]]})
           rng (java.util.Random. 7)
-          frame (vec (for [i (range 1000)]
-                       (if (even? i)
-                         [(.nextDouble rng) (- (.nextDouble rng)) 0.0 0.0 0.0]
-                         [(- (* 2.4 (.nextDouble rng)) 1.2) (.nextDouble rng)
-                          (.nextDouble rng) (.nextDouble rng) (* 1.2 (.nextDouble rng))])))
+          frame (frame/from-vectors (for [i (range 1000)]
+                                      (if (even? i)
+                                        [(.nextDouble rng) (- (.nextDouble rng)) 0.0 0.0 0.0]
+                                        [(- (* 2.4 (.nextDouble rng)) 1.2) (.nextDouble rng)
+                                         (.nextDouble rng) (.nextDouble rng) (* 1.2 (.nextDouble rng))])))
           buf (ByteBuffer/allocateDirect (* 1000 (sf/bytes-per-point compiled)))
           encode-100! #(dotimes [_ 100]
                          (.clear buf)

@@ -9,7 +9,6 @@
             [laser-show.animation.safety :as safety]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
-            [laser-show.css.core :as css]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
@@ -172,7 +171,7 @@
   {:fx/type commit-field/commit-field
    :id id
    :text (fmt value)
-   :pref-width 56
+   :pref-width 50
    :disable disable
    :on-commit (fn [typed]
                 (when-let [v (parse-coord typed)]
@@ -190,18 +189,25 @@
                   {:fx/type coord-field :fx/key [path row-version value editable? asking?]
                    :projector-id projector-id :path path :value value :row-version row-version
                    :disable (not editable?) :id (str id-prefix "-" k)}))
-        text (fn [t] {:fx/type :label :text t :min-width :use-pref-size :style-class ["label-secondary"]})]
+        text (fn [t] {:fx/type :label :text t :min-width :use-pref-size :style-class ["label-secondary"]})
+        axis (fn [axis-name lo hi]
+               {:fx/type :h-box
+                :spacing 4
+                :alignment :center-left
+                :children [(text axis-name) lo (text "–") hi]})]
     {:fx/type :h-box
      :spacing 4
-     :alignment :center-left
-     :children (cond-> [{:fx/type :label :text label :min-width 70 :style-class ["label-secondary"]}
-                        (text "x") (field "x0" 0) (text "to") (field "x1" 2)
-                        (text "y") (field "y0" 1) (text "to") (field "y1" 3)]
+     :children (cond-> [{:fx/type :label :text label :min-width 54 :min-height 21 :style-class ["label-secondary"]}
+                        {:fx/type :v-box
+                         :spacing 4
+                         :children [(axis "x" (field "x0" 0) (field "x1" 2))
+                                    (axis "y" (field "y0" 1) (field "y1" 3))]}]
                  removable-index
                  (conj {:fx/type :button
                         :id (str "safety-remove-blocked-" removable-index)
                         :text "✕"
-                        :style-class ["button-secondary"]
+                        :min-width :use-pref-size
+                        :style-class ["button" "compact"]
                         :tooltip {:fx/type :tooltip :text "Remove this blocked area"}
                         :on-action {:event/type :projectors/remove-blocked-area
                                     :projector-id projector-id
@@ -216,7 +222,7 @@
    :min-width :use-pref-size
    :disable never-set?
    :tooltip {:fx/type :tooltip :text (if never-set? "Set this laser's zone first" text)}
-   :style-class ["button-secondary"]
+   :style-class ["menu-button" "compact"]
    :items (u/concatv
                 (for [{other :id other-name :name :as o} others
                       :let [audience? (rig/audience? o)]]
@@ -255,8 +261,7 @@
      :spacing 6
      :children
      (filterv some?
-              [{:fx/type :label :text "SAFETY ZONE"
-                :style "-fx-text-fill: #808080; -fx-font-size: 11; -fx-font-weight: bold;"}
+              [{:fx/type :label :text "SAFETY ZONE" :style-class ["section-title"]}
                (when never-set?
                  {:fx/type :h-box
                   :spacing 8
@@ -264,88 +269,91 @@
                   :children [{:fx/type :label :id "safety-never-set"
                               :text "Never set: it can draw anywhere it can reach."
                               :wrap-text true
-                              :max-width 160
+                              :max-width 280
                               :min-height :use-pref-size
-                              :style (str "-fx-text-fill: " (css/orange) ";")}
+                              :style-class ["label" "text-warning"]}
                              {:fx/type :button
                               :id "safety-keep-whole-range"
                               :text "Keep the whole range"
                               :min-width :use-pref-size
-                              :style-class ["button-secondary"]
+                              :style-class ["button" "compact"]
                               :on-action {:event/type :projectors/accept-whole-range :projector-id projector-id}}]})
                (when-not stored
                  {:fx/type :label :id "safety-unreadable"
                   :text "This safety zone can't be read, so the projector stays dark. Reset it to draw a new one."
-                  :wrap-text true :style "-fx-text-fill: #E57373;"})
-               {:fx/type ci/interactive-canvas
-                :id "safety-canvas"
-                :width canvas-size
-                :height canvas-size
-                :value zone
-                :cursor "default"
-                :focus-traversable? true
-                :render! (partial render! zone)
-                :on-hover (fn [x y value _]
-                            (let [h (hit value x y)]
-                              {:hover-id h
-                               :cursor (cond
-                                         (nil? h) "default"
-                                         (= :move (peek h)) "move"
-                                         :else "crosshair")}))
-                :on-press (fn [x y _ value _]
-                            (when-let [grabbed (and editable? (hit value x y))]
-                              {:drag-start true
-                               :drag-id grabbed
-                               :transaction-label "Change Safety Zone"
-                               :drag-updates {:grabbed grabbed :start [(<-px x) (<-py y)] :from value :rows rows}}))
-                :on-drag (fn [x y _ drag]
-                           (drag-step zone drag projector-id live? [(<-px x) (<-py y)]))
-                :on-release (fn [_ {:keys [widening? last]}]
-                              (when (and widening? last)
-                                {:dispatch last}))
-                :on-key (fn [^KeyCode key-code _ _ drag]
-                          (when (and (= KeyCode/ESCAPE key-code) (:dragging? drag))
-                            {:cancel-drag? true :consumed? true :drag-updates {:widening? false}}))}
-               {:fx/type rect-row :projector-id projector-id :rect (:limit zone) :label "Limit"
-                :base [:limit] :id-prefix "safety-limit" :editable? editable? :asking? asking?}
-               {:fx/type :v-box
-                :spacing 4
-                :children (u/mapv-indexed (fn [i rect]
-                                            {:fx/type rect-row :fx/key [:blocked i]
-                                             :projector-id projector-id :rect rect
-                                             :label (str "Blocked " (inc i))
-                                             :base [:blocked i] :row-version rows :id-prefix (str "safety-blocked-" i)
-                                             :editable? editable? :asking? asking? :removable-index i})
-                                          (:blocked zone))}
-               {:fx/type :h-box
-                :spacing 6
-                :alignment :center-left
+                  :wrap-text true :style-class ["label" "text-danger"]})
+               {:fx/type :flow-pane
+                :hgap 6
+                :vgap 6
                 :children (filterv some?
                                    [{:fx/type :button
                                      :id "safety-add-blocked-button"
                                      :text "+ Add blocked area"
                                      :min-width :use-pref-size
                                      :disable (or full? (nil? stored))
-                                     :style-class ["button-secondary"]
+                                     :style-class ["button" "compact"]
                                      :on-action {:event/type :projectors/add-blocked-area
                                                  :projector-id projector-id}}
                                     (when full?
                                       {:fx/type :label :id "safety-full-note" :text "Up to 8 blocked areas"
-                                       :style-class ["label-hint"]})
+                                       :style-class ["hint"]})
                                     {:fx/type :button
                                      :id "safety-reset-button"
                                      :text "Reset"
                                      :min-width :use-pref-size
                                      :disable (nil? projector)
-                                     :style-class ["button-secondary"]
+                                     :style-class ["button" "compact"]
                                      :tooltip {:fx/type :tooltip :text "The whole range, nothing blocked"}
                                      :on-action {:event/type :projectors/reset-safety
-                                                 :projector-id projector-id}}])}
-               (when (and stored (seq others))
-                 {:fx/type :h-box
-                  :spacing 6
-                  :alignment :center-left
-                  :children [{:fx/type copy-menu :id "safety-copy-menu" :text "Copy to…"
-                              :projector-id projector-id :others others :mirror? false :never-set? never-set?}
-                             {:fx/type copy-menu :id "safety-mirror-menu" :text "Mirror to…"
-                              :projector-id projector-id :others others :mirror? true :never-set? never-set?}]})])}))
+                                                 :projector-id projector-id}}
+                                    (when (and stored (seq others))
+                                      {:fx/type copy-menu :id "safety-copy-menu" :text "Copy to…"
+                                       :projector-id projector-id :others others :mirror? false :never-set? never-set?})
+                                    (when (and stored (seq others))
+                                      {:fx/type copy-menu :id "safety-mirror-menu" :text "Mirror to…"
+                                       :projector-id projector-id :others others :mirror? true :never-set? never-set?})])}
+               {:fx/type :flow-pane
+                :hgap 12
+                :vgap 8
+                :children [{:fx/type ci/interactive-canvas
+                            :id "safety-canvas"
+                            :width canvas-size
+                            :height canvas-size
+                            :value zone
+                            :cursor "default"
+                            :focus-traversable? true
+                            :render! (partial render! zone)
+                            :on-hover (fn [x y value _]
+                                        (let [h (hit value x y)]
+                                          {:hover-id h
+                                           :cursor (cond
+                                                     (nil? h) "default"
+                                                     (= :move (peek h)) "move"
+                                                     :else "crosshair")}))
+                            :on-press (fn [x y _ value _]
+                                        (when-let [grabbed (and editable? (hit value x y))]
+                                          {:drag-start true
+                                           :drag-id grabbed
+                                           :transaction-label "Change Safety Zone"
+                                           :drag-updates {:grabbed grabbed :start [(<-px x) (<-py y)] :from value :rows rows}}))
+                            :on-drag (fn [x y _ drag]
+                                       (drag-step zone drag projector-id live? [(<-px x) (<-py y)]))
+                            :on-release (fn [_ {:keys [widening? last]}]
+                                          (when (and widening? last)
+                                            {:dispatch last}))
+                            :on-key (fn [^KeyCode key-code _ _ drag]
+                                      (when (and (= KeyCode/ESCAPE key-code) (:dragging? drag))
+                                        {:cancel-drag? true :consumed? true :drag-updates {:widening? false}}))}
+                           {:fx/type :v-box
+                            :spacing 12
+                            :children [{:fx/type rect-row :projector-id projector-id :rect (:limit zone) :label "Limit"
+                                        :base [:limit] :id-prefix "safety-limit" :editable? editable? :asking? asking?}
+                                       {:fx/type :v-box
+                                        :spacing 12
+                                        :children (u/mapv-indexed (fn [i rect]
+                                                                    {:fx/type rect-row :fx/key [:blocked i]
+                                                                     :projector-id projector-id :rect rect
+                                                                     :label (str "Blocked " (inc i))
+                                                                     :base [:blocked i] :row-version rows :id-prefix (str "safety-blocked-" i)
+                                                                     :editable? editable? :asking? asking? :removable-index i})
+                                                                  (:blocked zone))}]}]}])}))

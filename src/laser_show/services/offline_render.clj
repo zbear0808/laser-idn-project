@@ -5,6 +5,7 @@
    its driver gets it. Pure but for the input store's read and, outside
    ilda-export!, the stages' reports to backend.output-errors."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
@@ -21,6 +22,9 @@
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (defn input-values
   "The input values a cue of state renders with now: one read of the input
@@ -50,14 +54,16 @@
 
 (defn- tick-beats
   [beats ms-per-beat]
-  (let [step (loop [s 0.25] (if (> (* s (double ms-per-beat)) 1000.0) (recur (/ s 2.0)) s))
+  (let [step (double (loop [s 0.25] (if (> (* s (double ms-per-beat)) 1000.0) (recur (/ s 2.0)) s)))
         n (long (Math/floor (/ (double (apply max beats)) step)))]
     (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
 
 (defn- render
-  [state inputs global runs pulses zone-ctx rec]
+  [state inputs global runs pulses zone-ctx rec {:keys [presets chains]}]
   (let [bpm (ex/bpm state)
-        render-ctx (frame-service/render-context-with-inputs state inputs global pulses zone-ctx)
+        render-ctx (assoc (frame-service/render-context-with-inputs state inputs global pulses zone-ctx)
+                          :preset-memo presets
+                          :chain-memo chains)
         recorded (recording/recorded-run state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
                    (let [audition (shows/audition-at state cell)
@@ -75,13 +81,13 @@
                              :input-values (:input-values render-ctx)))}))
 
 (defn- tick
-  [state runtime inputs now-ms]
+  [state runtime inputs now-ms memo]
   (let [pulses (show-time/pulse-view runtime)
         global (:global runtime)
         routing (rig/routing (rig/routing-inputs state))
         zone-ctx (zone-remap/routing-ctx routing)
         {:keys [cues] :as rendered} (render state inputs global (show-time/active-runs state runtime) pulses zone-ctx
-                                             (:recording runtime))
+                                             (:recording runtime) memo)
         composed (frame-service/laser-frames cues routing)]
     (assoc rendered
            :routing routing
@@ -102,23 +108,32 @@
   ^double [state cue]
   (/ 60000.0 (double (playback/cue-bpm cue (ex/bpm state)))))
 
-(defn- play!
+(defn play!
+  "Play the cue at key k of state alone from its top and call (f beat tick) at each of
+   beats (finite, none negative), in order: what the show clock would publish there,
+   with the input values inputs. An f that returns a reduced stops it."
   [state k beats inputs f]
   (let [k (cue-key k)
         cue (cue-of state k)
-        _ (when-not (and (seq beats) (every? #(some-> (cue-timing/finite %) (>= 0.0)) beats))
+        _ (when-not (and (seq beats) (every? #(when-let [d (cue-timing/finite %)] (>= (double d) 0.0)) beats))
             (throw (ex-info "beats: at least one, each a finite number, none negative" {:beats beats})))
         playing (played-alone state k)
         ms (ms-per-beat state cue)
         wanted (set (map double beats))]
     (loop [runtime (fresh-runtime state)
+           kept nil
            [b & more] (seq (tick-beats beats ms))]
       (when (some? b)
         (let [now-ms (* (double b) ms)
               runtime (:runtime (show-time/step runtime playing {:input-values inputs} now-ms))]
-          (when (contains? wanted b)
-            (f b (tick playing runtime inputs now-ms)))
-          (recur runtime more))))))
+          (if (contains? wanted b)
+            (let [memo {:presets (frame-service/preset-memo (:presets kept))
+                        :chains (frame-service/chain-memo (:chains kept))}]
+              (when-not (reduced? (f b (tick playing runtime inputs now-ms memo)))
+                (recur runtime {:presets (frame-service/preset-frames (:presets memo))
+                                :chains (frame-service/chain-frames (:chains memo))}
+                       more)))
+            (recur runtime kept more)))))))
 
 (defn cue-ticks
   "{beat snapshot} for the cue at playback key k in state, played alone
@@ -129,8 +144,11 @@
     (play! state k beats inputs (fn [b tick] (vswap! ticks assoc b tick)))
     @ticks))
 
-(def ^:private dark-frame
-  [[0.0 0.0 0.0 0.0 0.0]])
+(def dark-frame
+  "One blanked centre point: the frame of an export where nothing is drawn."
+  (let [b (frame/builder 1)]
+    (.add b 0.0 0.0 0.0 0.0 0.0)
+    (.build b)))
 
 (defn sent-frame
   "Laser pid's frame of tick (a cue-ticks snapshot) as its driver is sent
@@ -138,7 +156,7 @@
    centre point when it draws nothing (IDTF §4.2.6: at least one point)."
   [pid tick]
   (let [frame (frame-rules/sanitize-frame (me/projector-frame pid tick) ilda/max-points)]
-    (if (seq frame) frame dark-frame)))
+    (if (frame/any-points? frame) frame dark-frame)))
 
 (defn frame-beats
   "The beats, from 0, of the frames of the first beats beats of the cue at
@@ -150,19 +168,30 @@
         step (/ 1000.0 (* (double fps) ms))]
     (mapv #(* step (double %)) (range n))))
 
+(defn lit?
+  "Is any point of frame lit?"
+  [frame]
+  (boolean (some #(not (frame/blanked-at? frame %)) (range (frame/n frame)))))
+
 (defn ilda-export!
-  "Write the .ild file of laser projector playing the cue at key for its
-   first beats, piece by piece through write!, at ilda/default-fps, keeping
-   one frame at a time; reports nothing. Throws ex-info with a sentence."
+  "Write the .ild file of laser projector playing the cue at key for its first beats, piece by
+   piece through write!, at ilda/default-fps; reports nothing. Returns why its calibration left no
+   frame lit (multi-engine/calibration-failure), else nil. Throws ex-info with a sentence."
   [state {k :key :keys [projector beats] :as opts} inputs write!]
   (let [frame-at (frame-beats state k beats ilda/default-fps)
         n (count frame-at)
         encoding (select-keys opts [:format :name])
-        i (volatile! 0)]
+        i (volatile! 0)
+        lit (volatile! false)
+        why-dark (volatile! nil)]
     (write! (ilda/file-start encoding n))
     (output-errors/without-reports
      (play! state k frame-at inputs
             (fn [_ tick]
-              (write! (ilda/frame-section encoding n @i (sent-frame projector tick)))
-              (vswap! i inc))))
-    (write! (ilda/file-end encoding n))))
+              (let [frame (sent-frame projector tick)]
+                (write! (ilda/frame-section encoding n @i frame))
+                (vswap! i (fn [n] (inc (long n))))
+                (when-not (or @lit (vreset! lit (lit? frame)) @why-dark)
+                  (vreset! why-dark (me/calibration-failure projector tick)))))))
+    (write! (ilda/file-end encoding n))
+    (when-not @lit @why-dark)))

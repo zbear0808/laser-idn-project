@@ -1,17 +1,21 @@
 (ns laser-show.views.components.file-browser
-  "The file browser left of the cue and effects grids: This Project, the show's folder, and Places, the folders pinned, as trees of folders,
-   cue and effect files, ILDA files and shows (tree-rows); Examples, the shipped examples' cues
-   and effects. A cue or an .ild drags onto a cue cell, an effect file onto an effects cell, a
-   cell onto a folder on disk is saved there; a folder opens on a click, a show on a double-click."
+  "The file browser left of the cue and effects grids: This Project, Places (pinned folders) and
+   Examples as trees (tree-rows). A cue, effect file or .ild drags onto a cell, and a cell onto a
+   folder on disk is saved there. A folder opens on a click, a show on a double-click; the others
+   have a thumbnail and play, on screen or on the lasers (audition-view). Up and down move
+   between rows, Shift+Enter plays, Esc stops."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
+            [laser-show.services.audition :as audition]
             [laser-show.state.examples :as examples]
             [laser-show.subs :as subs]
+            [laser-show.views.components.audition-view :as audition-view]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [java.io File]
-           [javafx.scene.input DragEvent MouseButton MouseEvent TransferMode]))
+           [javafx.scene Node]
+           [javafx.scene.input DragEvent KeyCode KeyEvent MouseButton MouseEvent TransferMode]))
 
 (def ^:private width 230)
 
@@ -42,6 +46,9 @@
                          (when path (below path 1))))
                  roots))))
 
+(defn- item-of [row]
+  (select-keys row [:kind :path :cell :name :modified :cue :effects]))
+
 (defn- glyph [{:keys [kind expanded?]}]
   (case kind
     :folder (if expanded? "▾" "▸")
@@ -59,6 +66,7 @@
 (defn- on-clicked [{:keys [kind path]}]
   (fn [^MouseEvent e]
     (when (= MouseButton/PRIMARY (.getButton e))
+      (.requestFocus ^Node (.getSource e))
       (cond
         (= :folder kind) (events/dispatch! {:event/type :browser/open :path path :kind :folder})
         (and (= :show kind) (= 2 (.getClickCount e))) (events/dispatch! {:event/type :browser/open :path path :kind :show})))))
@@ -86,9 +94,23 @@
       (.setDropCompleted e false))
     (.consume e)))
 
+(defn- on-key [{:keys [kind path] :as row} busy?]
+  (fn [^KeyEvent e]
+    (let [node (.getSource e)
+          code (.getCode e)
+          item (when (contains? audition/playable-kinds kind) (item-of row))]
+      (when (cond
+              (= KeyCode/UP code) (do (audition-view/move-focus! node ".browser-row" -1) true)
+              (= KeyCode/DOWN code) (do (audition-view/move-focus! node ".browser-row" 1) true)
+              (and (= KeyCode/ENTER code) (.isShiftDown e) item) (do (events/dispatch! {:event/type :browser/play :item item}) true)
+              (and (= KeyCode/ENTER code) (= :folder kind)) (do (events/dispatch! {:event/type :browser/open :path path :kind :folder}) true)
+              (and (= KeyCode/ESCAPE code) busy?) (do (events/dispatch! {:event/type :browser/stop}) true))
+        (.consume e)))))
+
 (defn- row-view
-  [{:keys [row]}]
+  [{:keys [row playing? live? outputting? busy?]}]
   (let [{:keys [kind path name depth id root?]} row
+        item (when (contains? audition/playable-kinds kind) (item-of row))
         draggable? (contains? drag-type-of kind)
         folder? (and (= :folder kind) (not (examples/browser-path? path)))]
     (cond-> {:fx/type :h-box
@@ -97,18 +119,26 @@
              :spacing 6
              :padding {:left (+ 6 (* indent depth)) :right 6 :top 3 :bottom 3}
              :user-data path
+             :focus-traversable (not= :note kind)
              :on-mouse-clicked (on-clicked row)
-             :children [{:fx/type :label
-                         :min-width 12
-                         :text (glyph row)
-                         :style (str "-fx-text-fill: " (css/text-muted) ";")}
-                        {:fx/type :label
-                         :style-class ["browser-name"]
-                         :text name
-                         :style (str "-fx-text-fill: "
-                                     (if (= :note kind) (css/text-muted) (css/text-primary))
-                                     "; -fx-font-size: 12;"
-                                     (when root? " -fx-font-weight: bold;"))}]}
+             :on-key-pressed (on-key row busy?)
+             :children (cond-> [(if item
+                                  {:fx/type audition-view/thumbnail :item item}
+                                  {:fx/type :label
+                                   :min-width 12
+                                   :text (glyph row)
+                                   :style-class ["label" "text-muted"]})
+                                {:fx/type :label
+                                 :h-box/hgrow :always
+                                 :max-width Double/MAX_VALUE
+                                 :style-class ["browser-name"]
+                                 :text name
+                                 :style (str "-fx-text-fill: "
+                                             (if (= :note kind) (css/text-muted) (css/text-primary))
+                                             "; -fx-font-size: 12;"
+                                             (when root? " -fx-font-weight: bold;"))}]
+                         item (conj {:fx/type audition-view/play-buttons
+                                     :item item :playing? playing? :live? live? :outputting? outputting?}))}
       id (assoc :id id)
       draggable? (assoc :on-drag-detected (drag-out row)
                         :on-drag-done (dd/make-drag-done-handler))
@@ -130,6 +160,7 @@
   {:fx/type :button
    :id id
    :graphic {:fx/type fa/icon :name icon :size 11}
+   :style-class ["button" "quiet"]
    :focus-traversable false
    :tooltip {:fx/type :tooltip :text tooltip}
    :on-action event})
@@ -138,15 +169,28 @@
   {:fx/type :label
    :text text
    :padding {:left 6 :top 8 :bottom 2}
-   :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 10; -fx-font-weight: bold;")})
+   :style-class ["label" "section-title"]})
 
-(defn- rows-of [rows]
-  (mapv (fn [row] {:fx/type row-view :fx/key [(:path row) (:cell row) (:name row) (:depth row)] :row row}) rows))
+(defn- rows-of [{:keys [playing-key live-key outputting?]} rows]
+  (mapv (fn [row]
+          (let [k (audition/item-key row)]
+            {:fx/type row-view
+             :fx/key [(:path row) (:cell row) (:name row) (:depth row)]
+             :row row
+             :playing? (= playing-key k)
+             :live? (= live-key k)
+             :outputting? outputting?
+             :busy? (boolean (or playing-key live-key))}))
+        rows))
 
 (defn file-browser
   "The browser's panel: its header, This Project's tree, Places' trees and Examples'."
   [{:keys [fx/context]}]
-  (let [{:keys [expanded listings]} (fx/sub-ctx context subs/browser)
+  (let [{:keys [expanded listings playing live]} (fx/sub-ctx context subs/browser)
+        live-key (fx/sub-ctx context subs/browser-live-key)
+        rows-of (partial rows-of {:playing-key (:key playing)
+                                  :live-key live-key
+                                  :outputting? (true? (fx/sub-val context get-in [:backend :streaming :running?]))})
         project (fx/sub-ctx context subs/project-folder)
         places (fx/sub-ctx context subs/pinned-folders)
         project-rows (tree-rows [{:path project :id "browser-project"
@@ -171,47 +215,50 @@
      :pref-width width
      :max-width width
      :style (str "-fx-background-color: " (css/bg-surface) "; -fx-border-color: " (css/border-default) "; -fx-border-width: 0 1 0 0;")
-     :children [{:fx/type :h-box
-                 :alignment :center-left
-                 :spacing 4
-                 :padding 6
-                 :children [{:fx/type :label
-                             :text "Browser"
-                             :h-box/hgrow :always
-                             :max-width Double/MAX_VALUE
-                             :style (str "-fx-text-fill: " (css/text-primary) "; -fx-font-weight: bold;")}
-                            (header-button "browser-refresh" :rotate-right "List the open folders again" {:event/type :browser/refresh})
-                            (header-button "browser-pin" :plus "Pin a folder to Places" {:event/type :browser/pin})]}
-                {:fx/type :scroll-pane
-                 :v-box/vgrow :always
-                 :fit-to-width true
-                 :hbar-policy :never
-                 :style-class ["scroll-pane-base"]
-                 :content {:fx/type :v-box
-                           :children (-> (rows-of project-rows)
-                                         (conj (section-label "PLACES"))
-                                         (cond-> (empty? places)
-                                           (conj {:fx/type :label
-                                                  :id "browser-no-places"
-                                                  :wrap-text true
-                                                  :padding {:left 6 :right 6}
-                                                  :text "Pin a folder with + to reach its cues and effects from any show."
-                                                  :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")}))
-                                         (into (mapcat (fn [{:keys [i path rows]}]
-                                                         (let [[root & more] (rows-of rows)]
-                                                           (cons {:fx/type :label
-                                                                  :fx/key [:place path]
-                                                                  :content-display :graphic-only
-                                                                  :padding 0
-                                                                  :max-width Double/MAX_VALUE
-                                                                  :context-menu (place-menu path i)
-                                                                  :graphic (dissoc root :fx/key)}
-                                                                 more)))
-                                               place-rows))
-                                         (conj (section-label "EXAMPLES"))
-                                         (into (rows-of example-rows))
-                                         (conj (section-label "EXAMPLE EFFECTS"))
-                                         (into (rows-of effect-rows)))}}]}))
+     :children (cond-> [{:fx/type :h-box
+                         :alignment :center-left
+                         :spacing 4
+                         :padding 6
+                         :children [{:fx/type :label
+                                     :text "Browser"
+                                     :h-box/hgrow :always
+                                     :max-width Double/MAX_VALUE
+                                     :style-class ["label" "label-bold"]}
+                                    (header-button "browser-refresh" :rotate-right "List the open folders again" {:event/type :browser/refresh})
+                                    (header-button "browser-pin" :plus "Pin a folder to Places" {:event/type :browser/pin})]}
+                        {:fx/type :scroll-pane
+                         :id "browser-rows"
+                         :v-box/vgrow :always
+                         :fit-to-width true
+                         :hbar-policy :never
+                         :style-class ["scroll-pane-base"]
+                         :content {:fx/type :v-box
+                                   :children (-> (rows-of project-rows)
+                                                 (conj (section-label "PLACES"))
+                                                 (cond-> (empty? places)
+                                                   (conj {:fx/type :label
+                                                          :id "browser-no-places"
+                                                          :wrap-text true
+                                                          :padding {:left 6 :right 6}
+                                                          :text "Pin a folder with + to reach its cues and effects from any show."
+                                                          :style-class ["label" "hint"]}))
+                                                 (into (mapcat (fn [{:keys [i path rows]}]
+                                                                 (let [[root & more] (rows-of rows)]
+                                                                   (cons {:fx/type :label
+                                                                          :fx/key [:place path]
+                                                                          :content-display :graphic-only
+                                                                          :padding 0
+                                                                          :max-width Double/MAX_VALUE
+                                                                          :context-menu (place-menu path i)
+                                                                          :graphic (dissoc root :fx/key)}
+                                                                         more)))
+                                                       place-rows))
+                                                 (conj (section-label "EXAMPLES"))
+                                                 (into (rows-of example-rows))
+                                                 (conj (section-label "EXAMPLE EFFECTS"))
+                                                 (into (rows-of effect-rows)))}}]
+                 (or playing live-key)
+                 (conj {:fx/type audition-view/player-pane :id "browser-player" :playing playing :live-name (when live-key (:name live))}))}))
 
 (defn toggle-button
   "The grid headers' button that shows or hides the browser, on both grids at once."

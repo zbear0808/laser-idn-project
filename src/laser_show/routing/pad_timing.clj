@@ -4,7 +4,10 @@
    (press-beats). Recording reads both. Pure."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
-(def window-s
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
+(def ^:const window-s
   "A press this close after a beat counts from that beat: at once."
   0.05)
 

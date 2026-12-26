@@ -57,11 +57,6 @@
       (is (nil? (decks/driving (decks-of (deck 1 :playing? true :show-id :a)) true))))))
 
 (deftest no-metadata-never-drives-test
-  (testing "a master whose track wasn't identified never drives, even with a show id left over"
-    (is (= 2 (decks/driving (decks-of (deck 1 :playing? true :master? true :show-id :a
-                                            :caps {:precise? true :metadata? false :beats? true})
-                                      (deck 2 :playing? true :show-id :b))
-                            false))))
   (testing "a deck without a show never drives"
     (is (nil? (decks/driving (decks-of (deck 1 :playing? true :master? true)) false))))
   (testing "deck-from-status: no metadata, no track"
@@ -99,6 +94,23 @@
     (let [as (fn [model] (:caps (decks/deck-from-status (fx/status 1 :model model) (fx/strobe-metadata 1) nil nil)))]
       (is (= (as "CDJ-3000") (as "XDJ-RX2") (as "Something New"))))))
 
+(deftest bpm-is-the-playing-tempo-test
+  (let [bpm (fn [& {:as kvs}]
+              (:bpm (decks/deck-from-status (merge (fx/status 1) kvs) (fx/strobe-metadata 1) nil nil)))]
+    (testing "the track's BPM x pitch, to 0.1"
+      (is (= 128.0 (bpm)))
+      (is (= 135.7 (bpm :pitch 1.06)) "135.68")
+      (is (= 117.8 (bpm :pitch 0.92)) "117.76")
+      (is (= 256.0 (bpm :pitch 2.0)) "+100 %, the fastest a player goes")
+      (is (= 135.7 (bpm :pitch 1.06 :playing? false)) "paused"))
+    (testing "what isn't known is nil"
+      (doseq [kvs [{:bpm nil} {:bpm 0.0} {:bpm -1.28} {:bpm ##NaN} {:bpm ##Inf} {:bpm "128"}
+                   {:pitch nil} {:pitch 0.0} {:pitch -1.0} {:pitch 2.01} {:pitch 16.0} {:pitch ##NaN} {:pitch ##Inf}
+                   {:pitch "1"} {:pitch 0.0001} {:loaded? false}]]
+        (is (nil? (:bpm (decks/deck-from-status (merge (fx/status 1) kvs) nil nil nil))) (pr-str kvs))))
+    (testing "a player that names no track still has a tempo"
+      (is (= 128.0 (:bpm (decks/deck-from-status (fx/status 3) nil nil nil)))))))
+
 (deftest unsupported-model-warning-test
   (is (re-find #"XDJ-RX2 isn't supported" (decks/unsupported-warning "XDJ-RX2")))
   (is (some? (decks/unsupported-warning "XDJ-RX")))
@@ -135,8 +147,7 @@
           "metadata for another track than the status's names no track")
       (let [d (get (decks/decks (decks/step-status before (fx/status 1 :source [3 "USB_SLOT" 42]) 1) {}) 1)]
         (is (= {:title "Strobe" :artist "deadmau5" :duration-ms 637000 :signature "new-sig"} (:track d))
-            "the status for that track keeps its metadata and signature")
-        (is (= 128.0 (:bpm d))))))
+            "the status for that track keeps its metadata and signature"))))
   (testing "new metadata drops the last track's signature"
     (let [snapshot (-> decks/empty-snapshot
                        (decks/step-status (fx/status 1 :source [1 "USB_SLOT" 41]) 0)

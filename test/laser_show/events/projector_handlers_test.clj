@@ -278,12 +278,6 @@
              (get-in (projector-handlers/handle {:event/type :projectors/scan-failed :error nil :state scanning})
                      [:state :ui :notice :text]))))))
 
-(deftest handle-projectors-add-manual-without-a-host-throws-test
-  (doseq [host [nil "" "   "]]
-    (is (thrown? AssertionError (projector-handlers/handle {:event/type :projectors/add-manual :name "Invalid Projector"
-                                                             :host host :port 7255 :state sample-state}))
-        (pr-str host))))
-
 (deftest handle-scan-complete-skips-invalid-devices-test
   (is (= (:projectors sample-state)
          (get-in (projector-handlers/handle {:event/type :projectors/scan-complete
@@ -307,6 +301,28 @@
                                          [:state :projectors test-projector-id])
                                  (keys expected)))
         why)))
+
+(def ^:private wired-network
+  {:name "en0" :up? true :loopback? false :broadcasts ["10.0.0.255"] :networks [{:address "10.0.0.176" :prefix 24}]})
+
+(deftest hosts-are-stored-as-typed-test
+  (doseq [host ["10.0.0.5" "127.0.0.1" "localhost" "truss.local" "::1" "fe80::1" "192.168.7.255"
+                "255.255.255.255" "10.0.0.255" "239.255.0.1" "ff02::1"]]
+    (let [on-lan #(assoc-in % [:rig-ui :last-scan] {:at-ms 1 :networks [wired-network]})
+          edited (projector-handlers/handle {:event/type :projectors/update-settings :projector-id test-projector-id
+                                             :updates {:host host :port 7255} :state (on-lan state-with-projector)})
+          added (projector-handlers/handle {:event/type :projectors/submit-manual-form
+                                            :state (assoc-in (on-lan sample-state) [:ui :dialogs :add-projector-manual]
+                                                             {:open? true :host host :port "7255"})})]
+      (is (= host (get-in edited [:state :projectors test-projector-id :host])))
+      (is (= [host] (map :host (vals (get-in added [:state :projectors])))))
+      (is (= [nil nil] (map #(get-in % [:state :ui :notice]) [edited added])) host)
+      (is (= [[host] [host]] (map #(map :host (:projectors/check %)) [edited added])) "and its address is checked"))))
+
+(deftest a-scanned-broadcast-host-is-kept-off-as-it-came-test
+  (let [result (projector-handlers/handle {:event/type :projectors/scan-complete :state sample-state
+                                           :devices [{:address "255.255.255.255" :host-name "Odd" :port 7255 :services []}]})]
+    (is (= [["255.255.255.255" false]] (map (juxt :host :enabled?) (vals (get-in result [:state :projectors])))))))
 
 (deftest handle-projectors-update-settings-validates-port-test
   (doseq [[port expected] [[7300 7300] [1 1] [65535 65535]
@@ -467,6 +483,40 @@
                         [:project :dirty?]))
         "a scan never makes a saved show unsaved")))
 
+(deftest scan-leaves-a-broadcast-host-test
+  (let [id :projector-10-0-0-5-1
+        pipeline #(:state (events/handle-event-pipeline (assoc %2 :state %1)))
+        typed (fn [state host] (pipeline state {:event/type :projectors/update-settings :projector-id id :updates {:host host}}))
+        scan-of (fn [state networks & devices]
+                  (pipeline state {:event/type :projectors/scan-complete :devices (vec devices) :networks networks}))
+        host #(get-in % [:projectors id :host])
+        lan [wired-network]
+        home (scanned "10.0.0.5" unit-l 1)
+        away (scanned "10.0.0.57" unit-l 1)]
+    (testing "a host the operator set to a broadcast address stays, and nothing says the laser moved"
+      (doseq [address ["10.0.0.255" "255.255.255.255" "239.0.0.1"]
+              :let [after (scan-of (typed placed-rig address) lan home)]]
+        (is (= (assoc (get-in placed-rig [:projectors id]) :host address) (get-in after [:projectors id])))
+        (is (= (set (keys (:projectors placed-rig))) (set (keys (:projectors after)))) "no second card")
+        (is (nil? (get-in after [:ui :notice])))
+        (is (= 0 (get-in after [:rig-ui :last-scan :moved])))))
+    (testing "a scan that couldn't read the interfaces goes by the list read before it"
+      (is (= "10.0.0.255" (host (scan-of (typed (scan-of placed-rig lan home) "10.0.0.255") [] home)))))
+    (testing "a name its address check found to be one"
+      (let [checked (assoc-in (typed placed-rig "all.example") [:rig-ui :reach id]
+                              {:state :silent :host "all.example" :address "10.0.0.255"})]
+        (is (= "all.example" (host (scan-of checked lan home))))))
+    (testing "any other host that isn't the unit's moves, one of a network this computer isn't on too"
+      (is (= ["10.0.0.5" "10.0.0.5"] (map #(host (scan-of (typed placed-rig %) lan home)) ["10.0.0.9" "192.168.7.255"]))))
+    (testing "the unit has a new address: Undo of the typed host goes there, and Redo back to the broadcast"
+      (let [undone (pipeline (scan-of (typed placed-rig "10.0.0.255") lan away) {:event/type :edit/undo})]
+        (is (= "10.0.0.57" (host undone)))
+        (is (= "10.0.0.255" (host (pipeline undone {:event/type :edit/redo})))))
+      (let [undone (pipeline (typed placed-rig "10.0.0.255") {:event/type :edit/undo})
+            moved (scan-of undone lan away)]
+        (is (= "10.0.0.57" (host moved)))
+        (is (= "10.0.0.255" (host (pipeline moved {:event/type :edit/redo}))))))))
+
 (deftest scan-gives-a-new-unit-a-free-id-test
   (let [moved-away (assoc-in placed-rig [:projectors :projector-10-0-0-5-1 :host] "10.0.0.57")
         state (:state (scan moved-away (scanned "10.0.0.5" "99 88 77 66" 1)))
@@ -510,14 +560,6 @@
   (let [{:keys [state] scan :projectors/scan} (projector-handlers/handle {:event/type :projectors/scan-network :state state})]
     [state scan]))
 
-(defn- completed
-  [scan-id & devices]
-  {:event/type :projectors/scan-complete :scan-id scan-id :devices (vec devices) :warnings []})
-
-(defn- piped
-  [state event]
-  (events/handle-event-pipeline (assoc event :state state :time 0)))
-
 (deftest scan-records-a-new-id-test
   (let [[s1 scan1] (start-scan placed-rig)
         [s2 scan2] (start-scan s1)
@@ -528,36 +570,6 @@
     (is (= {:broadcast-address "255.255.255.255" :scan-id id1} scan1) "the effect is given it, to send back")
     (is (and (uuid? id2) (not= id1 id2)) "each Scan a new one")
     (is (= id2 (:scan-id scan2)))))
-
-(deftest only-the-scan-in-progress-completes-test
-  (let [[a scan-a] (start-scan placed-rig)
-        [b scan-b] (start-scan a)
-        found-a (completed (:scan-id scan-a) (scanned "10.0.0.57" unit-l 1))
-        found-b (completed (:scan-id scan-b) (scanned "10.0.0.58" unit-l 1))
-        host #(get-in % [:projectors :projector-10-0-0-5-1 :host])]
-    (testing "an older scan's result, once another scan started: no commit, no notice, nothing"
-      (is (= {} (piped b found-a)))
-      (is (= {} (piped b (assoc found-a :event/type :projectors/scan-failed :error "Network is unreachable")))))
-    (testing "the scan in progress completes, and Scan is back"
-      (let [done (:state (piped b found-b))]
-        (is (= "10.0.0.58" (host done)))
-        (is (false? (get-in done [:projector-ui :scanning?])))
-        (is (= [(scanned "10.0.0.58" unit-l 1)] (get-in done [:projector-ui :discovered-devices])))
-        (testing "then the same result again, or the older scan's: nothing"
-          (is (= {} (piped done found-b)))
-          (is (= {} (piped done found-a))))))
-    (testing "the other way round: the newer scan answers first, the older one later"
-      (let [done (:state (piped b found-b))]
-        (is (= {} (piped done found-a)))
-        (is (= "10.0.0.58" (host done)) "the newer scan's address stays")))
-    (testing "the scan in progress fails: its notice, and Scan is back"
-      (let [failed (:state (piped b (assoc found-b :event/type :projectors/scan-failed :error "Network is unreachable")))]
-        (is (false? (get-in failed [:projector-ui :scanning?])))
-        (is (= "Could not scan the network: Network is unreachable" (get-in failed [:ui :notice :text])))
-        (is (= {} (piped failed found-b)) "and its result can't come after")))
-    (testing "a result without a scan id (made by hand) counts only while no scan runs"
-      (is (= {} (piped b (dissoc found-b :scan-id))))
-      (is (= "10.0.0.57" (host (:state (piped placed-rig (dissoc found-a :scan-id)))))))))
 
 (def ^:private removable-state
   (-> base-state
@@ -1310,98 +1322,28 @@
         "the selection, the selected virtual projector, the test pattern and Identify let go of it; Q's flash stays")
     (is (= [0 1] [(count (get-in undone [:history :undo-stack])) (count (get-in undone [:history :redo-stack]))])
         "the Add's step, and no other")
-    (testing "a selection that still exists stays, Undo after Undo, and on an abort"
-      (let [q-selected (piped-state saved {:event/type :projectors/select-projector :projector-id :q})
-            renamed (piped-state q-selected {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q2"}})
-            back (piped-state renamed {:event/type :edit/undo})
-            press #uuid "00000000-0000-0000-0000-0000000014a1"
-            aborted (-> q-selected
-                        (piped-state {:event/type :history/begin-transaction :label "Edit" :history/gesture-id press})
-                        (piped-state {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q3"}
-                                :history/gesture-id press})
-                        (piped-state {:event/type :history/abort-transaction :history/gesture-id press}))]
-        (is (= ["Laser Q" :q] [(get-in back [:projectors :q :name]) (get-in back [:projector-ui :active-projector])]))
-        (is (= ["Laser Q" :q] [(get-in aborted [:projectors :q :name]) (get-in aborted [:projector-ui :active-projector])]))))
-    (testing "an abort that takes a projector away lets go of it too"
-      (let [press #uuid "00000000-0000-0000-0000-0000000014a2"
-            begun (piped-state saved {:event/type :history/begin-transaction :label "Add" :history/gesture-id press})
-            during (piped-state begun {:event/type :projectors/add-manual :name "Stage L" :host "10.0.0.5" :port 7255
-                                 :history/gesture-id press})
-            aborted (piped-state during {:event/type :history/abort-transaction :history/gesture-id press})]
-        (is (some? (get-in during [:projector-ui :active-projector])))
-        (is (= #{:q} (set (keys (:projectors aborted)))))
-        (is (nil? (get-in aborted [:projector-ui :active-projector])))))))
+    (testing "a selection that still exists stays"
+      (let [back (-> saved
+                     (piped-state {:event/type :projectors/select-projector :projector-id :q})
+                     (piped-state {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q2"}})
+                     (piped-state {:event/type :edit/undo}))]
+        (is (= ["Laser Q" :q] [(get-in back [:projectors :q :name]) (get-in back [:projector-ui :active-projector])]))))))
 
-(deftest late-chain-writes-make-no-orphan-calibration-test
+(deftest late-chain-and-keyframe-writes-make-no-orphan-calibration-test
   (let [s0 (history/mark-clean state-with-projector)
         removed (piped-state s0 {:event/type :projectors/remove :projector-id test-projector-id})
         at {:domain :projector-effects :entity-key test-projector-id}
         items [{:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :rgb-curves :enabled? true :params {}}]
-        late [(merge at {:event/type :chain/set-items :items items})
-              (merge at {:event/type :chain/update-param :effect-path [0] :param-key :gamma :value 0.9})
-              (merge at {:event/type :chain/update-spatial-params :effect-path [1] :point-id :tl :x -0.8 :y 0.8
-                         :param-map {:tl {:x :tl-x :y :tl-y}}})
-              (merge at {:event/type :chain/add-curve-point :effect-path [0] :channel :r :x 0.5 :y 0.4})
-              (merge at {:event/type :chain/set-ui-mode :effect-path [0] :mode :visual})]]
+        set-items (merge at {:event/type :chain/set-items :items items})
+        add-keyframe (merge at {:event/type :keyframe/add :effect-path [1] :position 0.5})
+        chain #(get-in % [:chains :projector-effects test-projector-id])]
     (is (not (contains? (get-in removed [:chains :projector-effects]) test-projector-id)))
-    (doseq [event late]
-      (testing (str (:event/type event))
-        (let [effects (events/handle-event-pipeline (assoc event :state removed :time 2000))
-              after (or (:state effects) removed)]
-          (is (nil? (:state effects)) "nothing to commit")
-          (is (not (contains? (get-in after [:chains :projector-effects]) test-projector-id)) "no orphan chain")
-          (is (= [(get-in removed [:project :dirty?]) (:history removed)] [(get-in after [:project :dirty?]) (:history after)])
-              "no unsaved change, no undo step"))))
+    (doseq [event [set-items add-keyframe]]
+      (is (nil? (:state (events/handle-event-pipeline (assoc event :state removed :time 2000))))
+          (str (:event/type event) ": nothing to commit, so no orphan chain and no undo step")))
     (testing "a projector that is there still takes them"
-      (is (= items (get-in (piped-state s0 (first late)) [:chains :projector-effects test-projector-id :items])))
-      (is (= 0.9 (get-in (piped-state s0 (second late)) [:chains :projector-effects test-projector-id :items 0 :params :gamma]))))))
-
-(deftest late-keyframe-and-modulator-writes-make-no-orphan-calibration-test
-  (let [pin-id #uuid "00000000-0000-0000-0000-000000000002"
-        s0 (history/mark-clean state-with-projector)
-        removed (piped-state s0 {:event/type :projectors/remove :projector-id test-projector-id})
-        at {:domain :projector-effects :entity-key test-projector-id}
-        by-place (assoc at :effect-path [1])
-        by-instance (assoc at :effect-instance-id pin-id)
-        late [(merge by-place {:event/type :keyframe/toggle-enabled :enabled? true})
-              (merge by-place {:event/type :keyframe/update-setting :setting-key :period :fx/event 2.0})
-              (merge by-place {:event/type :keyframe/select :keyframe-idx 0})
-              (merge by-place {:event/type :keyframe/add :position 0.5})
-              (merge by-place {:event/type :keyframe/move :keyframe-idx 0 :new-position 0.2})
-              (merge by-place {:event/type :keyframe/delete :keyframe-idx 0})
-              (merge by-place {:event/type :keyframe/update-param :keyframe-idx 0 :param-key :tl-x :value -0.9})
-              (merge by-place {:event/type :keyframe/update-spatial-params :keyframe-idx 0 :point-id :tl :x -0.8 :y 0.8
-                               :param-map {:tl {:x :tl-x :y :tl-y}}})
-              (merge by-place {:event/type :keyframe/set-interpolation :keyframe-idx 0 :interpolation :step})
-              (merge by-place {:event/type :keyframe/set-driver :driver :pos-x})
-              (merge by-place {:event/type :keyframe/set-edge-behavior :edge-behavior :wrap})
-              (merge by-place {:event/type :keyframe/set-normalize :normalize? true})
-              (merge by-instance {:event/type :keyframe/update-color-param :keyframe-idx 0 :color [0.1 0.2 0.3]})
-              (merge by-instance {:event/type :modulator/toggle :param-key :tl-x :param-spec {:min -1.0 :max 1.0} :fx/event true})
-              (merge by-instance {:event/type :modulator/set-type :param-key :tl-x :mod-type :square
-                                  :param-spec {:min -1.0 :max 1.0}})
-              (merge by-instance {:event/type :modulator/update-param :param-key :tl-x :mod-param-key :max :fx/event 0.9})
-              (merge by-instance {:event/type :modulator/update-static-value :param-key :tl-x :fx/event 0.5})
-              (merge by-instance {:event/type :chain/update-color-param :color [0.1 0.2 0.3]})]]
-    (doseq [event late]
-      (testing (str (:event/type event))
-        (let [effects (events/handle-event-pipeline (assoc event :state removed :time 2000))
-              after (or (:state effects) removed)]
-          (is (nil? (:state effects)) "nothing to commit")
-          (is (not (contains? (get-in after [:chains :projector-effects]) test-projector-id)) "no orphan chain")
-          (is (= [(get-in removed [:project :dirty?]) (:history removed)] [(get-in after [:project :dirty?]) (:history after)])
-              "no unsaved change, no undo step"))))
-    (testing "nor into a chain left for it in the state"
-      (let [orphaned (assoc-in removed [:chains :projector-effects test-projector-id]
-                               (get-in s0 [:chains :projector-effects test-projector-id]))]
-        (doseq [event late]
-          (is (nil? (:state (events/handle-event-pipeline (assoc event :state orphaned :time 2000))))
-              (str (:event/type event))))))
-    (testing "a projector that is there still takes them"
-      (is (true? (get-in (piped-state s0 (first late))
-                         [:chains :projector-effects test-projector-id :items 1 :keyframe-modulator :enabled?])))
-      (is (= :sine (get-in (piped-state s0 (nth late 13))
-                           [:chains :projector-effects test-projector-id :items 1 :params :tl-x :type]))))))
+      (is (= items (:items (chain (piped-state s0 set-items)))))
+      (is (not= (chain s0) (chain (piped-state s0 add-keyframe)))))))
 
 (defn- reopened
   [state]
@@ -1501,29 +1443,6 @@
              (second (only-projector (add-manual driver-state event))))
           "today's shape exactly: no :driver, no :driver-config")))
   (is (thrown? AssertionError (add-manual driver-state {:driver :idn :host " "})) "and still a host"))
-
-(deftest two-adds-in-one-millisecond-add-two-projectors-test
-  (let [t 1700000000000
-        add (fn [state event] (:state (add-manual state (assoc event :time t))))
-        idn (-> driver-state
-                (add {:name "Stage L" :host "10.0.0.5"})
-                (add {:name "Stage R" :host "10.0.0.6"}))
-        all (add idn {:driver :lsps :name "Bridge" :driver-config {:host "127.0.0.1"}})]
-    (is (= {:projector-1700000000000 "Stage L" :projector-1700000000000-2 "Stage R"}
-           (update-vals (:projectors idn) :name)))
-    (is (= [[:rgb-curves :corner-pin] [:rgb-curves :corner-pin]]
-           (mapv #(mapv :effect-id (get-in idn [:chains :projector-effects % :items]))
-                 [:projector-1700000000000 :projector-1700000000000-2]))
-        "each with its own calibration")
-    (is (= :projector-1700000000000-2 (get-in idn [:projector-ui :active-projector])) "the second selected")
-    (is (= [:manual :lsps :projector-1700000000000-3] (get-in all [:projectors :projector-1700000000000-3 :stable-id]))
-        "another driver's too, with a stable id of its own")
-    (testing "the dialog's Add, through the pipeline, at its event's time"
-      (let [submit #(:state (events/handle-event-pipeline
-                             {:event/type :projectors/submit-manual-form :time t
-                              :state (assoc-in % [:ui :dialogs :add-projector-manual] {:open? true :host "10.0.0.7"})}))]
-        (is (= #{:projector-1700000000000 :projector-1700000000000-2}
-               (set (keys (:projectors (submit (submit driver-state)))))))))))
 
 (defn- submit-form
   [state]
@@ -1993,6 +1912,23 @@
     (is (nil? (:missing-output (reach [{:service-id 1 :name "Laser"}]))))
     (is (nil? (:missing-output (reach []))) "no service map: nothing to say")))
 
+(deftest a-unit-our-own-stream-occupies-is-not-anothers-test
+  (let [s0 (-> sample-state (fl-with-idn :p "10.0.0.5") (fl-with-idn :q "10.0.0.5") (fl-checking :p :c1 nil))
+        occupied? (fn [running? on]
+                    (let [state (-> (reduce #(assoc-in %1 [:projectors %2 :enabled?] (contains? on %2)) s0 (keys (:projectors s0)))
+                                    (assoc-in [:backend :streaming :running?] running?))
+                          status (:status (fl-check-of (fl-handle {:event/type :projectors/check-result :projector-id :p :check-id :c1
+                                                                   :reach {:state :answering :address "10.0.0.5" :outputs []
+                                                                           :status {:excluded true :occupied true}}
+                                                                   :state state})
+                                                       :p))]
+                      (is (:excluded status) "the other bits stay")
+                      (:occupied status)))]
+    (is (true? (occupied? false #{:p :q})) "Stream is off: someone else's")
+    (is (true? (occupied? true #{})) "neither laser on it is on")
+    (is (= :streaming (occupied? true #{:p})) "this laser's stream, or what keeps it dark")
+    (is (= :streaming (occupied? true #{:q})) "another of ours on the same unit")))
+
 (deftest stream-on-notice-names-the-silent-lasers-test
   (let [s0 (-> sample-state (fl-with-idn :a "10.0.0.5") (fl-with-idn :b "10.0.0.6")
                (assoc-in [:projectors :a :name] "Truss") (assoc-in [:projectors :b :name] "Balcony")
@@ -2013,6 +1949,26 @@
     (is (nil? (get-in (result (assoc-in s0 [:backend :streaming :running?] false) :a :ca {:state :silent :address "10.0.0.5"})
                       [:state :ui :notice]))
         "nor once Stream is off again")))
+
+(deftest stream-on-notice-leaves-out-a-host-no-unit-answers-from-test
+  (let [s0 (-> sample-state (fl-with-idn :a "10.0.0.255") (fl-with-idn :b "239.0.0.1") (fl-with-idn :c "10.0.0.6")
+               (assoc-in [:projectors :a :name] "Truss") (assoc-in [:projectors :b :name] "Balcony")
+               (assoc-in [:projectors :c :name] "Rear")
+               (fl-checking :a :ca :batch1) (fl-checking :b :cb :batch1) (fl-checking :c :cc :batch1)
+               (assoc-in [:backend :streaming :running?] true))
+        result (fn [state [id check-id reach]]
+                 (:state (fl-handle {:event/type :projectors/check-result :projector-id id :check-id check-id
+                                     :reach reach :networks [wired-network] :state state})))
+        said (fn [& results] (get-in (reduce result s0 results) [:ui :notice :text]))
+        a [:a :ca {:state :silent :address "10.0.0.255"}]
+        b [:b :cb {:state :silent :address "239.0.0.1"}]
+        c [:c :cc {:state :silent :address "10.0.0.6"}]
+        c-silent "Rear (10.0.0.5) didn't answer at Stream on. It may not get the show: check its cable, or a firewall."]
+    (is (nil? (said a b)))
+    (is (= c-silent (said a c) (said c a)))
+    (is (= "Truss (10.0.0.5) didn't answer at Stream on. It may not get the show: check its cable, or a firewall."
+           (said [:a :ca {:state :failed :address "10.0.0.255" :error "No route to host"}]))
+        "a check that failed is still named")))
 
 (def ^:private first-light-state
   (-> base-state

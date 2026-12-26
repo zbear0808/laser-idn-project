@@ -259,7 +259,7 @@
   (let [{:keys [sess log report]} (sp-pass-of carry events)
         report (assoc report :samples samples)
         want (sp-by-role (:by-role (recording-takes/pass-takes sess log report)))
-        got (sp-by-role (group-by :role (recording-takes/pass-spans sess log report)))]
+        got (sp-by-role (group-by :role (remove #(= :automation (:type %)) (recording-takes/pass-spans sess log report))))]
     (when (not= want got)
       {:pass-takes want :pass-spans got})))
 
@@ -357,19 +357,6 @@
                     (str "seed " seed ", trial " trial ": a drawn pass and its write disagree\n"
                          "carry " (pr-str carry) "\nsteps, shrunk " (pr-str shrunk)
                          "\n" (pr-str (sp-chain-disagreement carry shrunk)) "\nfirst " (pr-str failure)))))))))))
-
-(deftest an-entry-kind-neither-knows-is-ignored-alike-test
-  (let [{:keys [sess log report]} (sp-section-7-2)
-        odd [{:seq 15 :t 0 :kind :no-such-kind :cell [0 0] :role :hit}
-             {:seq 16 :t 0 :kind :no-such-kind :cell [1 0] :role :vibe}]
-        log' (into log odd)
-        report' (update report :stamps assoc 15 11.0 16 nil)]
-    (is (= (sp-by-role (:by-role (recording-takes/pass-takes sess log report)))
-           (sp-by-role (:by-role (recording-takes/pass-takes sess log' report'))))
-        "pass-takes passes over a kind it doesn't know, stamped or carried")
-    (is (= (sp-shapes (recording-takes/pass-spans sess log report))
-           (sp-shapes (recording-takes/pass-spans sess log' report')))
-        "and so does the overlay's fold")))
 
 (defn- sp-long-pass
   [n]
@@ -492,33 +479,6 @@
                                             1258.3)]
         (is (some #(and (= :blackout (:type %)) (= 8.0 (:timeline/start %)) (:open? %))
                   (recording-takes/pass-view-spans (:acc p3) 0.0 20.0 1258.3)))))))
-
-(deftest a-stamp-that-isnt-finite-leaves-the-open-pass-drawn-test
-  (let [cue (assoc sp-shape-cue :name "Hit")
-        log [{:seq 1 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
-             {:seq 2 :t 0 :kind :voice-start :voice :hit :role :hit :run :h1 :cell [2 0] :cue cue
-              :vibe :vibe-1 :vibe-name "Shapes" :target :all :cause 1}
-             {:seq 3 :t 0 :kind :release :role :hit}]
-        {:keys [sess]} (sp-pass-of {:open {} :open-press {} :dark? false :look {}} [])
-        rec {:session sp-rec :current 1 :stamped-to 3
-             :passes {1 {:start 8.0 :start-ms 0.0 :stamps {1 8.5 2 8.5 3 ##NaN} :offsets {}}}}
-        [_ [{:keys [acc end]}]] (recording-takes/draw-passes nil {:session sess :log log :written #{}} rec 10.0)]
-    (is (= 10.0 end) "the open pass still ends at the playhead")
-    (is (some #(and (= :group (:type %)) (:open? %) (= 8.5 (:timeline/start %)))
-              (recording-takes/pass-view-spans acc 8.0 12.0 end))
-        "its open voice still drawn to it")))
-
-(deftest a-start-that-isnt-finite-is-folded-once-test
-  (let [log [{:seq 1 :t 0 :kind :press :role :hit :src :input :vibe :vibe-1}
-             {:seq 2 :t 0 :kind :release :role :hit}]
-        {:keys [sess]} (sp-pass-of {:open {} :open-press {} :dark? false :look {}} [])
-        rec {:session sp-rec :current 1 :stamped-to 2
-             :passes {1 {:start ##NaN :start-ms 0.0 :stamps {1 8.5 2 9.0} :offsets {}}}}
-        app {:session sess :log log :written #{}}
-        [cache [p]] (recording-takes/draw-passes nil app rec 10.0)
-        [[_ [p2]] folded] (sp-counting #'recording-takes/sp-step #(recording-takes/draw-passes cache app rec 10.1))]
-    (is (zero? folded) "a tick with nothing new folds nothing, the probe's B4")
-    (is (identical? (:acc p) (:acc p2)) "the cached fold")))
 
 (def ^:private sp-o-ms 1.0e6)
 
@@ -677,18 +637,19 @@
                (spans (p0 3)))
             "and so is pass 3, ended at the playhead")))))
 
-(defn- sp-curve-shape
-  [x]
-  ((juxt :type :slot :name :timeline/start :timeline/duration :points) x))
+(defn- sp-own-beats
+  [s points]
+  (mapv (fn [[b v]] [(- b s) v]) points))
 
 (deftest fader-spans-are-the-curves-the-pass-writes-test
   (let [samples {:slider-1 [[8.0 1.0] [9.0 0.5] [16.0 0.5]] :slider-2 [[8.0 0.3] [16.0 0.3]]}
         both {:fader-1 #{sp-hit} :fader-2 #{sp-vibe}}
-        written (replay/automation-items samples {:span [8.0 16.0] :session sp-rec :pass 1})
-        [span :as spans] (recording-takes/fader-spans samples both 8.0 16.0 ##-Inf ##Inf 50.0)]
-    (is (= (mapv sp-curve-shape written) (mapv sp-curve-shape spans))
-        "fader 1's curve as automation-items writes it; fader 2 never moved, so none")
-    (is (= :fader-1 (:role span)) "under the role that routes it to its tracks")
+        written (replay/fader-curves samples [8.0 16.0] #{})
+        spans (recording-takes/fader-spans samples both 8.0 16.0 ##-Inf ##Inf 50.0)]
+    (is (= [{:type :automation :role :fader-1 :slot :slider-1 :name "Intensity" :timeline/start 8.0 :timeline/duration 8.0
+             :points (sp-own-beats 8.0 (:slider-1 written))}]
+           spans)
+        "fader 1's curve as the write lays it; fader 2 never moved, so none")
     (is (empty? (recording-takes/fader-spans samples {:fader-2 #{sp-vibe}} 8.0 16.0 ##-Inf ##Inf 50.0))
         "only a slot a route takes")
     (is (empty? (recording-takes/fader-spans samples {:hit #{sp-hit}} 8.0 16.0 ##-Inf ##Inf 50.0)))
@@ -697,10 +658,10 @@
     (is (= [8.0 4.5] ((juxt :timeline/start :timeline/duration) (first (recording-takes/fader-spans {:slider-1 [[8.0 1.0] [9.0 0.5]]} both 8.0 12.5 ##-Inf ##Inf 50.0))))
         "open, it reaches the pass's end so far, the playhead")
     (is (= [[0.0 1.0] [1.0 0.0]] (:points (first (recording-takes/fader-spans {:slider-1 [[8.0 1.4] [9.0 -0.2] [9.5 ##NaN]]} both 8.0 12.0 ##-Inf ##Inf 50.0))))
-        "values clamped to 0..1, a sample that isn't finite left out, as automation-items has them")
+        "values clamped to 0..1, a sample that isn't finite left out, as fader-curves has them")
     (let [line {:slider-1 [[8.0 0.0] [9.0 0.5] [10.0 1.0] [11.0 0.2]]}]
       (is (= [[0.0 0.0] [2.0 1.0] [3.0 0.2]]
-             (:points (first (replay/automation-items line {:span [8.0 12.0] :session sp-rec :pass 1})))
+             (sp-own-beats 8.0 (:slider-1 (replay/fader-curves line [8.0 12.0] #{})))
              (:points (first (recording-takes/fader-spans line both 8.0 12.0 ##-Inf ##Inf 50.0))))
           "thinned as the write thins it: a sample on the line between its neighbours goes"))))
 
@@ -737,7 +698,7 @@
         routes {:fader-1 #{sp-hit}}
         s 8.0
         e 1208.0]
-    (is (= (:points (first (replay/automation-items samples {:span [s e] :session sp-rec :pass 1})))
+    (is (= (sp-own-beats s (:slider-1 (replay/fader-curves samples [s e] #{})))
            (:points (first (recording-takes/fader-spans samples routes s e ##-Inf ##Inf 50.0))))
         "the whole pass: the curve the write makes")
     (dotimes [_ 100]

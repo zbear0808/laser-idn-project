@@ -7,6 +7,9 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.targets :as targets]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn- join
   [fs]
   (let [once (reduce (fn [acc f] (if (some #(identical? % f) acc) acc (conj acc f))) [] fs)]

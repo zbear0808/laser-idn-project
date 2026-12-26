@@ -3,13 +3,14 @@
    frames between keys, the join's order, the editor's points following the
    keys, and the invariants on generated frames."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.frames :as frames]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.test-support.walk :as walk]))
 
 (defn- pic
   [n x]
-  (mapv (fn [i] [(double x) (/ (double i) 100.0) 1.0 0.5 0.0]) (range n)))
+  (frame/from-vectors (map (fn [i] [(double x) (/ (double i) 100.0) 1.0 0.5 0.0]) (range n))))
 
 (def ^:private P (pic 33 0.1))
 (def ^:private X (pic 33 0.2))
@@ -17,8 +18,8 @@
 (def ^:private Z (pic 21 0.4))
 
 (defn- pictures-in
-  [frame]
-  (->> frame
+  [f]
+  (->> (frame/->vectors f)
        (remove (fn [[_ _ r g b]] (and (zero? (double r)) (zero? (double g)) (zero? (double b)))))
        (partition-by first)
        (mapv (fn [run] [(ffirst run) (count run)]))))
@@ -99,7 +100,7 @@
   (let [known? #(not= :group/gone %)
         table (into {} entries)
         out (reroute frames table known?)
-        in-pictures (into #{} (map (comp ffirst val)) frames)
+        in-pictures (into #{} (map #(frame/x (val %) 0)) frames)
         out-pictures (mapcat (comp pictures-in val) out)
         moves? (some (fn [[from to]] (and (keyword? to) (known? from) (known? to) (not= from to)
                                           (some #(some #{from} (if (vector? %) % [%])) (keys frames))))

@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.animation.frame :as frame]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
@@ -55,10 +56,10 @@
   (dac/wait-for! #(>= (count (dac/frames *dac*)) n) 3000))
 
 (def ^:private frame
-  [[-1.0 -1.0 0.0 0.0 0.0]
-   [0.0 0.0 0.5 0.5 0.5]
-   [0.5 0.5 0.999 0.999 0.999]
-   [1.0 1.0 1.0 1.0 1.0]])
+  (frame/from-vectors [[-1.0 -1.0 0.0 0.0 0.0]
+                       [0.0 0.0 0.5 0.5 0.5]
+                       [0.5 0.5 0.999 0.999 0.999]
+                       [1.0 1.0 1.0 1.0 1.0]]))
 
 
 (deftest sequence-counts-up-including-close-test
@@ -161,51 +162,16 @@
 (def ^:private dark-then-lit
   [[-16383 0 0 0 0] [16383 0 255 255 255]])
 
-(defn- frames-after
-  [n]
-  (vec (drop n (dac/frames *dac*))))
-
 (deftest nan-point-is-filtered-test
-  (start-engine! (constantly [[-0.5 0.0 0.0 0.0 0.0] [##NaN ##NaN 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])
+  (start-engine! (constantly (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [##NaN ##NaN 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]))
                  :output-config output-config/standard-config)
   (is (wait-for-frames! 5))
   (is (every? #(= dark-then-lit (:samples %)) (dac/frames *dac*))
       "the NaN point is gone, the rest arrives"))
 
-(deftest nil-point-is-filtered-test
-  (let [calls (atom 0)
-        good [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
-        bad [[-0.5 0.0 0.0 0.0 0.0] [nil 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]
-        engine (start-engine! (fn [] (if (<= (swap! calls inc) 5) good bad))
-                              :output-config output-config/standard-config)]
-    (is (wait-for-frames! 15) "frames keep arriving after the bad ones start")
-    (is (every? #(= dark-then-lit (:samples %)) (frames-after 5)))
-    (is (se/running? engine))))
-
-(deftest error-in-provider-keeps-the-engine-alive-test
-  (let [calls (atom 0)
-        failing? (atom true)
-        engine (start-engine! (fn []
-                                (if (and (> (swap! calls inc) 3) @failing?)
-                                  (throw (AssertionError. "test: Assert failed"))
-                                  [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))
-                              :id :wire-test :output-config output-config/standard-config)]
-    (is (wait-for-frames! 10))
-    (is (.isAlive ^Thread @(:thread engine)) "the thread survives the Error")
-    (is (every? #(= [] (:samples %)) (frames-after 3)) "each failed frame goes out empty")
-    (is (< 3 (get-in (output-errors/snapshot) [[:engine :wire-test] :count] 0))
-        "reported under the engine's key")
-    (let [n (count (dac/frames *dac*))]
-      (reset! failing? false)
-      (is (dac/wait-for! #(= dark-then-lit (:samples (last (dac/frames *dac*)))) 2000)
-          "frames come back when the provider recovers")
-      (is (< n (count (dac/frames *dac*)))))
-    (is (dac/wait-for! #(not (contains? (output-errors/snapshot) [:engine :wire-test])) 1000)
-        "recovery clears the key")))
-
 (deftest first-sample-is-dark-test
   (testing "a frame that starts lit gets a dark copy of its first point"
-    (start-engine! (constantly [[0.5 0.5 1.0 1.0 1.0] [-0.5 0.5 1.0 1.0 1.0]])
+    (start-engine! (constantly (frame/from-vectors [[0.5 0.5 1.0 1.0 1.0] [-0.5 0.5 1.0 1.0 1.0]]))
                    :output-config output-config/standard-config)
     (is (wait-for-frames! 3))
     (is (every? #(= [[16383 16383 0 0 0] [16383 16383 255 255 255] [-16383 16383 255 255 255]]
@@ -220,7 +186,7 @@
                                          (when (= 4 (swap! sends inc))
                                            (throw (AssertionError. "test: send failed")))
                                          (apply send-packet-to args))]
-      (let [engine (start-engine! (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+      (let [engine (start-engine! (constantly (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))
                                   :output-config output-config/standard-config)]
         (is (wait-for-frames! 10))
         (is (.isAlive ^Thread @(:thread engine)) "the thread survives the failed send")
@@ -239,7 +205,7 @@
                                            (if @failing?
                                              (throw (java.net.SocketException. "test: Network is unreachable"))
                                              (apply send-packet-to args)))]
-        (start-engine! (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+        (start-engine! (constantly (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))
                        :id :wire-outage :output-config output-config/standard-config)
         (is (dac/wait-for! #(:has-config? (first-frame-message (dac/messages *dac*))) 3000) "the first frame carries it")
         (reset! failing? true)
@@ -293,7 +259,7 @@
 
 (defn- lit-points
   [n]
-  (vec (for [i (range n)] [(- (/ (double i) n) 0.5) 0.0 1.0 1.0 1.0])))
+  (frame/from-vectors (for [i (range n)] [(- (/ (double i) n) 0.5) 0.0 1.0 1.0 1.0])))
 
 (defn- frames-from [port]
   (filterv (comp #{port} :port) (dac/frames *dac*)))

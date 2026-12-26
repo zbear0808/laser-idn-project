@@ -13,11 +13,20 @@
         laser-show.app/test-mode? "AGENTS.md: true until start! or stop!"
         laser-show.events.core/write-state! "AGENTS.md: the writer tests and the REPL use"
         laser-show.events.core/flush! "AGENTS.md: waits for queued events, in tests and the REPL"
-        laser-show.services.show-clock/start! "AGENTS.md: starts the show clock in test mode"}
+        laser-show.services.show-clock/start! "AGENTS.md: starts the show clock in test mode"
+        laser-show.animation.frame/add "Builder's method: callers reach it by interop, (.add b x y r g b)"
+        laser-show.animation.frame/build "Builder's method: callers reach it by interop, (.build b)"
+        laser-show.animation.frame/addPoints "Builder's method: callers reach it by interop, (.addPoints b f from to)"
+        laser-show.animation.frame/addClamped "Builder's method: callers reach it by interop, (.addClamped b x y r g b)"
+        laser-show.animation.kernel/PointKernel "the interface: effects import it and reify it, by class name"
+        laser-show.animation.kernel/run "PointKernel's method: the runner reaches it by interop, (.run k a base idx)"
+        laser-show.animation.safety/room "HoldSink's method: put and the stretch's dwell reach it by interop, (.room this k)"
+        laser-show.animation.safety/put "HoldSink's method: add reaches it by interop, (.put this x y r g b)"
+        laser-show.animation.safety/putDark "HoldSink's method: add, endStretch and build reach it by interop, (.putDark this x y k)"
+        laser-show.animation.safety/endStretch "HoldSink's method: add and build reach it by interop, (.endStretch this boundary)"}
  :staged {"laser-show\\.dmx\\.[a-z-]+/.*" "Art-Net and sACN receive, built before its node: plans/2026-12-09-protocols P3a-4 wires it"
           "laser-show\\.input\\.timecode-hub/.*artnet.*" "Art-Net timecode, fed once the DMX node is: plans/2026-12-09-protocols P3a-9"}
- :keep-public {"laser-show\\.animation\\.types/unit-box" "make-point's :inline expansion calls it"
-               "laser-show\\.routing\\.zone-effects/log-once\\*" "the log-once macro expands to it"
+ :keep-public {"laser-show\\.routing\\.zone-effects/log-once\\*" "the log-once macro expands to it"
                "laser-show\\.state\\.core/register-domain!" "the defstate macro expands to it"
                "laser-show\\.routing\\.zone-effects/routing-debug\\?" "the log-once macro expands to it"
                "laser-show\\.animation\\.colors/(srgb->linear|linear->srgb)" "the let-oklab macros expand to them"

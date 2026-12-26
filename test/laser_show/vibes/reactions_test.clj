@@ -151,7 +151,7 @@
         index (reactions/reactions s :vibe-1)]
     (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}
                   {:grid :effects :cell [1 3] :name "Energy"}
-                  {:grid :cues :cell (tg/ck 1 0) :name "square"}]
+                  {:grid :cues :cell (tg/ck 1 0) :name "Square"}]
             :accent [{:grid :effects :cell [1 3] :name "Energy"}
                      {:grid :effects :cell [3 3] :name "On the grid"}]
             :flash [{:grid :effects :cell [1 3] :name "Energy"}
@@ -179,7 +179,7 @@
               (assoc-in [:config :vibes :library :vibe-1] (library/new-vibe :vibe-1 1 "Solo"))
               (tg/assoc-cue-in [5 0] [:items 0 :effects] [{:effect-id :rotation :enabled? true :params {:angle {:type :step :source :hit :min 0 :max 90}}}]))
         in-slots (fn [slots] (reduce #(update-in %1 [:config :vibes] library/toggle-cell :vibe-1 %2 (tg/ck 5 0)) s slots))
-        hit [{:grid :cues :cell (tg/ck 5 0) :name "wave"}]]
+        hit [{:grid :cues :cell (tg/ck 5 0) :name "Wave"}]]
     (is (= {} (reactions/reactions s :vibe-1 {:own? true})) "a vibe that names no cue")
     (doseq [slot library/cue-slots]
       (is (= {:hit hit} (reactions/reactions (in-slots [slot]) :vibe-1 {:own? true})) (str "its " slot)))

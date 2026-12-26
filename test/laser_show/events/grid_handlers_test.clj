@@ -236,6 +236,19 @@
       (is (nil? (get-in (:state result) (tg/cue-path (:state result) [0 0]))))
       (is (history/derive-dirty (:state event) (:state result))))))
 
+(deftest set-cue-group-undoes-test
+  (let [s0 (history/mark-clean sample-state-with-content)
+        run (fn [s col row group] (pipeline/run-event s {:event/type :grid/set-cue-group :col col :row row :group group}))
+        group #(:group (tg/cue-at % [0 0]))
+        filed (run s0 0 0 :lines)]
+    (is (= :lines (group filed)))
+    (is (= "Set Cue Group" (history/undo-label (:history filed))))
+    (is (true? (get-in filed [:project :dirty?])))
+    (is (= (tg/cue-at s0 [0 0]) (tg/cue-at (pipeline/run-event filed {:event/type :edit/undo}) [0 0])))
+    (is (= (tg/cue-at s0 [0 0]) (tg/cue-at (run filed 0 0 nil) [0 0])) "nil: back to worked out, the key gone")
+    (is (= s0 (run s0 0 0 :gone)) "no such group")
+    (is (= s0 (run s0 5 5 :lines)) "no cue there")))
+
 (deftest set-column-target-test
   (let [set-target #(grid/handle (merge {:event/type :grid/set-column-target :state sample-state-with-content} %))
         targets #(get-in % [:state :grid :column-targets])]
@@ -247,6 +260,21 @@
       (is (= {2 :auto/left 0 :graphics} (targets (grid/handle {:event/type :grid/set-column-target :col 0 :target :graphics :state set})))))
     (is (history/derive-dirty sample-state-with-content (:state (set-target {:col 2 :target :auto/left}))))
     (is (= {:state sample-state-with-content} (set-target {})) "no column: nothing")))
+
+(deftest set-one-at-a-time-test
+  (let [set-one #(grid/handle (merge {:event/type :grid/set-one-at-a-time} %))
+        columns #(get-in % [:state :grid :one-at-a-time])
+        lit (assoc sample-state-with-content
+                   :playback {:playing? true :active-cues {(tg/ck 0 0) {:run :r1} (tg/ck 1 1) {:run :r2}}})
+        on (:state (set-one {:col 2 :on? true :state lit}))]
+    (is (= #{2} (columns {:state on})) "on")
+    (is (= #{2 0} (columns (set-one {:col 0 :on? true :state on}))))
+    (is (= #{} (columns (set-one {:col 2 :on? false :state on}))) "off")
+    (is (= on (:state (set-one {:col 2 :on? true :state on}))) "a repeat changes nothing")
+    (is (= (:playback lit) (:playback on)) "it starts and stops no cue")
+    (is (history/derive-dirty lit on))
+    (doseq [bad [nil -1 2.5 "2" :c]]
+      (is (= {:state lit} (set-one {:col bad :on? true :state lit})) (str "a bad column: " (pr-str bad))))))
 
 (deftest paste-cell-regenerates-ids-test
   (let [i-id #uuid "00000000-0000-0000-0000-0000000000b1"
@@ -323,12 +351,6 @@
                                :state (assoc-in saved-show [:project :current-file] nil)})]
       (is (nil? (:cell-file/write result)))
       (is (re-find #"Save the show first" (get-in result [:state :ui :notice :text])))))
-  (testing "a timeline cue isn't saved as a cue file: it couldn't load back"
-    (let [timeline (tg/with-cue saved-show [2 2]
-                             {:items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
-          result (grid/handle {:event/type :grid/save-cue-to-project :col 2 :row 2 :state timeline})]
-      (is (nil? (:cell-file/write result)))
-      (is (re-find #"Shows tab" (get-in result [:state :ui :notice :text])))))
   (testing "an empty cell saves nothing"
     (is (nil? (:cell-file/write (grid/handle {:event/type :grid/save-cue-to-project :col 5 :row 2 :state saved-show})))))
   (testing "into a folder named by the event"

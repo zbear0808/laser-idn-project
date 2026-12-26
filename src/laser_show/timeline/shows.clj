@@ -11,6 +11,9 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn play-key
   "The playback key of show id: [:show id]."
   [id]
@@ -37,14 +40,20 @@
   (when (some? id)
     (get-in state (show-path id))))
 
+(def browser-key
+  "The playback key the file browser's cue plays on the lasers under: one at a
+   time, in no cell and no show."
+  [:browser :live])
+
 (defn cue-path
   "Where the cue a playback key plays lives: a show's under [:chains
-   :shows], a cue's [:cue id] under [:chains :cue-chains]; nil for any other
-   key."
+   :shows], a cue's [:cue id] under [:chains :cue-chains], the file browser's
+   (browser-key) in its session state; nil for any other key."
   [k]
-  (if (play-key? k)
-    (show-path (key-show-id k))
-    (when (grid/cue-key? k) (grid/path k))))
+  (cond
+    (play-key? k) (show-path (key-show-id k))
+    (= browser-key k) [:ui :browser :live :cue]
+    (grid/cue-key? k) (grid/path k)))
 
 (def untitled
   "The name of a show or track without one."
@@ -63,19 +72,35 @@
 (defn cue-at
   "The cue the playback key k plays in state, or nil."
   [state k]
-  (if (play-key? k)
-    (get (get-in state [:chains :shows]) (key-show-id k))
-    (grid/chain state k)))
+  (cond
+    (play-key? k) (get (get-in state [:chains :shows]) (key-show-id k))
+    (= browser-key k) (get-in state (cue-path k))
+    :else (grid/chain state k)))
+
+(defn- editor-session-at
+  [state k field]
+  (when (play-key? k)
+    (let [{:keys [open? show-id]} (get-in state [:ui :dialogs :timeline-cue-editor])]
+      (when (and open? (some? show-id) (= show-id (key-show-id k)))
+        (not-empty (get-in state [:ui :timeline-editor show-id field]))))))
 
 (defn audition-at
   "The audition {track-id take-id} of the show at playback key k while the
    timeline editor is open on it, else nil: an audition plays only there,
    so the Shows tab, triggers and timecode play main lanes."
   [state k]
-  (when (play-key? k)
-    (let [{:keys [open? show-id]} (get-in state [:ui :dialogs :timeline-cue-editor])]
-      (when (and open? (some? show-id) (= show-id (key-show-id k)))
-        (not-empty (get-in state [:ui :timeline-editor show-id :audition]))))))
+  (editor-session-at state k :audition))
+
+(defn solo-at
+  "The editor's soloed track ids for playback key cue-key, or nil when none."
+  [state cue-key]
+  (editor-session-at state cue-key :soloed))
+
+(defn play-opts
+  "Session-only playback options ({:audition :soloed}) for playback key k."
+  [state k]
+  {:audition (audition-at state k)
+   :soloed (solo-at state k)})
 
 (defn- key-rank ^long [slots k]
   (cond (and (grid/cue-key? k) (contains? @slots (nth k 1))) 0
@@ -100,27 +125,33 @@
             2 (compare (str (key-show-id a)) (str (key-show-id b)))
             (compare (pr-str a) (pr-str b))))))))
 
-(defn- follows-mtc? [cue]
-  (and (cue-chains/timeline-cue? cue) (= :mtc (:timeline/chase cue))))
+(defn chases-mtc?
+  "Does this cue follow incoming MIDI timecode?"
+  [cue]
+  (and (= :mtc (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
 
-(defn- follows-djlink? [cue]
-  (and (cue-chains/timeline-cue? cue) (= :djlink (:timeline/chase cue))))
+(defn chases-djlink?
+  "Does this cue follow the CDJs: the driving deck's
+   track position when that deck plays its track?"
+  [cue]
+  (and (= :djlink (:timeline/chase cue)) (cue-chains/timeline-cue? cue)))
 
-(defn- chased? [cue]
-  (or (follows-mtc? cue) (follows-djlink? cue)))
+(defn chases?
+  "Does this cue follow a chase source, timecode or the CDJs, so the
+   source drives it: it isn't played by hand and the transport leaves it
+   alone?"
+  [cue]
+  (or (chases-mtc? cue) (chases-djlink? cue)))
 
 (defn playable-shows
-  "{(play-key id) show} of every show following MIDI timecode or the CDJs,
-   and the cues that follow, by cue key: what the show clock chases."
+  "{(play-key id) show} of every show following MIDI timecode or the CDJs:
+   what the show clock chases."
   [state]
-  (let [grid (reduce-kv (fn [acc id cue] (if (chased? cue) (assoc acc (grid/cue-key id) cue) acc))
-                        {}
-                        (get-in state (grid/chains-path :cues)))]
-    (reduce-kv (fn [acc id show] (if (chased? show) (assoc acc (play-key id) show) acc))
-               grid
-               (get-in state [:chains :shows]))))
+  (reduce-kv (fn [acc id show] (if (chases? show) (assoc acc (play-key id) show) acc))
+             {}
+             (get-in state [:chains :shows])))
 
-(def ^:private tc-eps
+(def ^:private ^:const tc-eps
   1e-6)
 
 (defn- locked-bpm
@@ -162,7 +193,7 @@
 (defn- enabled-ranges
   [shows]
   (reduce-kv (fn [acc id show]
-               (if-let [r (and (follows-mtc? show) (tc-range show))] (assoc acc id r) acc))
+               (if-let [r (and (chases-mtc? show) (tc-range show))] (assoc acc id r) acc))
              {}
              shows))
 
@@ -191,7 +222,7 @@
   [shows changed-ids]
   (let [ranges (enabled-ranges shows)
         changed (->> (set changed-ids)
-                     (filter #(follows-mtc? (get shows %)))
+                     (filter #(chases-mtc? (get shows %)))
                      (sort-by str))]
     (loop [kept (reduce dissoc ranges changed)
            [id & more :as ids] changed
@@ -235,7 +266,7 @@
   (into (invalid-timecode-ids shows changed-ids)
         (keep (fn [id]
                 (let [show (get shows id)]
-                  (when (follows-djlink? show)
+                  (when (chases-djlink? show)
                     (when-let [p (djlink-problem show)] [id p])))))
         (sort-by str (set changed-ids))))
 
@@ -243,18 +274,18 @@
   "Every MTC show with a timecode problem (no range, or an overlap with
    another), then every CDJ show that can't follow, as [[id problem] …]; [] when they all hold. For tests."
   [shows]
-  (let [enabled (by-id-str (filter #(follows-mtc? (val %)) shows))
+  (let [enabled (by-id-str (filter #(chases-mtc? (val %)) shows))
         unranged (keep (fn [[id show]] (when-let [p (problem-against show nil)] [id p])) enabled)
         ranged (sort-by (juxt (comp :start second) (comp str first))
                         (keep (fn [[id show]] (when-let [r (tc-range show)] [id r])) enabled))
-        djlink (keep (fn [[id show]] (when (follows-djlink? show)
+        djlink (keep (fn [[id show]] (when (chases-djlink? show)
                                        (when-let [p (djlink-problem show)] [id p])))
                      (by-id-str shows))]
     (-> (vec unranged)
         (into (second
                (reduce (fn [[latest bad] [id r :as entry]]
                          (let [[lid lr] latest]
-                           [(if (or (nil? latest) (> (:end r) (:end lr))) entry latest)
+                           [(if (or (nil? latest) (> (double (:end r)) (double (:end lr)))) entry latest)
                             (if (and latest (tc-overlap? r lr))
                               (conj bad [id {:reason :overlap :with lid :range lr}])
                               bad)]))
@@ -345,19 +376,19 @@
   (cond
     (str/ends-with? token "+")
     (when-let [a (parse (subs token 0 (dec (count token))))]
-      (fn [v] (>= v a)))
+      (fn [v] (>= (double v) (double a))))
 
     (str/includes? token "-")
     (let [[a b] (str/split token #"-" 2)
           a (some-> a parse)
           b (some-> b parse)]
       (when (and a b)
-        (let [lo (min a b) hi (max a b)]
+        (let [a (double a) b (double b) lo (min a b) hi (max a b)]
           (fn [v] (<= lo v hi)))))
 
     :else
     (when-let [n (parse token)]
-      (fn [v] (< (Math/abs (- (double v) n)) tol)))))
+      (fn [v] (< (Math/abs (- (double v) (double n))) (double tol))))))
 
 (defn- bpm-pred [token]
   (range-pred parse-number 0.5 token))
@@ -368,7 +399,7 @@
     (when-let [p (range-pred parse-duration 0.0 token)]
       (fn [s] (p (Math/floor s))))
     (when-let [n (parse-duration token)]
-      (fn [s] (== n (Math/floor s))))))
+      (fn [s] (== (double n) (Math/floor s))))))
 
 (defn- text-pred [columns token]
   (fn [r] (some #(some-> (get r %) str/lower-case (str/includes? token)) columns)))
@@ -437,13 +468,13 @@
                            r])
                         rows)
         cmp (fn [[va ta ia] [vb tb ib]]
-              (let [c (cond (and (nil? va) (nil? vb)) 0
-                            (nil? va) 1
-                            (nil? vb) -1
-                            desc? (compare vb va)
-                            :else (compare va vb))]
+              (let [c (long (cond (and (nil? va) (nil? vb)) 0
+                                  (nil? va) 1
+                                  (nil? vb) -1
+                                  desc? (compare vb va)
+                                  :else (compare va vb)))]
                 (if (zero? c)
-                  (let [c (compare-empty-last ta tb)]
+                  (let [c (long (compare-empty-last ta tb))]
                     (if (zero? c) (compare ia ib) c))
                   c)))]
     (mapv peek (sort cmp decorated))))

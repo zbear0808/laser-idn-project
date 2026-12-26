@@ -5,6 +5,9 @@
    (github.com/kamalmostafa/hershey-fonts) by scripts/stroke_fonts.clj: x
    from the glyph's left edge, y up from the baseline.")
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def cap-height
   "The height of a capital letter in font units: from the baseline (0)
    to 21."

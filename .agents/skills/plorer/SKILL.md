@@ -184,9 +184,10 @@ These examples use test mode. Exercise the input that actually triggers the chan
   (:value (p/props slider :only [:value])))
 (click! (by-text dlg "Close"))
 
-;; Double-click a cell to open its editor. The first click also triggers the
-;; cell's cue.
-(double-click! "#grid-cell-0-0")
+;; Right-click a filled cell to edit it: a click plays its cue, and a
+;; double-click is one click.
+(right-click! "#grid-cell-0-0")
+(choose! "Edit Cue...")
 (def dlg (wait-for #(window-titled "Cue Chain Editor")))
 (click! (by-text dlg "Close"))
 
@@ -194,7 +195,8 @@ These examples use test mode. Exercise the input that actually triggers the chan
 ;; canvas. Canvases have no child nodes, so aim at an offset read off a
 ;; screenshot. At the default zoom this clicks the ruler at bar 3, which
 ;; moves the playhead there.
-(double-click! "#grid-cell-0-0")
+(right-click! "#grid-cell-0-0")
+(choose! "Edit Cue...")
 (def dlg (wait-for #(window-titled "Cue Chain Editor")))
 (click! (by-text dlg "New Show from Cue"))
 (def tl (wait-for #(window-titled "Timeline Editor")))

@@ -4,7 +4,8 @@
    \"xml:\" + its TrackID, :first-beat-ms from its TEMPO grid. A track
    without a Location is skipped; a bad value is nil."
   (:require [clojure.string :as str]
-            [laser-show.animation.cue-timing :as cue-timing])
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.rekordbox.library :as library])
   (:import [java.io File FileInputStream InputStream]
            [java.net URLDecoder]
            [java.nio.charset StandardCharsets]
@@ -20,13 +21,8 @@
   [s]
   (some-> (blank->nil s) str/trim (str/replace "," ".") parse-double cue-timing/finite))
 
-(defn- ->long
-  [d]
-  (when (<= (double Long/MIN_VALUE) (double d) (double Long/MAX_VALUE))
-    (long d)))
-
 (defn- parse-int [s]
-  (some-> (parse-num s) ->long))
+  (some-> (parse-num s) library/->long))
 
 (defn- seconds->ms [s]
   (Math/round (* 1000.0 (double s))))
@@ -48,10 +44,12 @@
 (defn- track-key [path]
   (str "x:" path))
 
+(def ^:private max-beats-per-bar 64)
+
 (defn- beats-per-bar
   [metro]
   (let [n (some-> metro (str/split #"/") first parse-int)]
-    (if (and n (pos? n)) n 4)))
+    (if (and n (<= 1 n max-beats-per-bar)) n 4)))
 
 (defn first-downbeat-ms
   "Track ms of the first beat with beat-in-bar 1 from TEMPO sections
@@ -157,7 +155,7 @@
       :master-id (some->> (blank->nil (attrs "TrackID")) (str "xml:"))
       :usb-path nil
       :location path
-      :file-size (some-> (parse-num (attrs "Size")) cue-timing/positive ->long)
+      :file-size (some-> (parse-num (attrs "Size")) cue-timing/positive library/->long)
       :first-beat-ms (first-downbeat-ms tempos)
       :anlz nil}]))
 

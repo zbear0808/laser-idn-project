@@ -5,10 +5,18 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.safety :as safety]
+            [laser-show.idn.host :as idn-host]
             [laser-show.output.driver :as driver]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.rig-check :as rig-check]
+            [laser-show.state.extractors :as ex]
+            [laser-show.status.words :as words]
             [laser-show.subs :as subs]))
+
+(defn stream-on?
+  "Is Stream on: what the user asked for, whatever streams yet?"
+  [context]
+  (boolean (fx/sub-val context get-in [:backend :streaming :running?])))
 
 (defn streaming-status
   "The output runtime's last published status ([:backend :streaming :status],
@@ -31,35 +39,21 @@
     (when load
       {:load load :low? (boolean low?)})))
 
-(defn low-fps-projectors
-  "The lasers still below their minimum fps after the fit guard, the lowest
-   first: [{:id :name :fps :min-fps :reduced-pct}], :fps what they draw after
-   the guard. The toolbar's LOW FPS chip."
-  [context]
-  (let [projectors (fx/sub-val context :projectors)]
-    (->> (:projectors (fx/sub-ctx context streaming-status))
-         (keep (fn [[id {:keys [low? load]}]]
-                 (when (and low? load)
-                   {:id id
-                    :name (rig/display-name (get projectors id) id)
-                    :fps (:guard-fps load)
-                    :min-fps (:min-fps load)
-                    :reduced-pct (:reduced-pct load)})))
-         (sort-by (juxt :fps (comp str :id)))
-         vec)))
-
 (defn connection-status-of
-  "The toolbar's streaming status: {:running? :state :status-text :retiring?
-   :errors}, :state :stopped :stopping :starting :mixed :streaming :error or
-   :idle. Only a :streaming report counts as streaming."
-  [running? {:keys [engines wanted pending? projectors] :as status} names]
+  "The streaming status: {:running? :state (:stopped :stopping :starting :mixed :streaming
+   :error :idle) :status-text :retiring? :all-failing? :errors}, :errors in words
+   (words/laser-error). Only a :streaming report counts as streaming; lasers is the rig's."
+  [running? {:keys [engines wanted pending? projectors] :as status} lasers]
   (let [wanted (or wanted 0)
         {streaming :streaming starting :starting :or {streaming 0 starting 0}}
         (frequencies (map :state (vals projectors)))
         errors (if running?
-                 (vec (for [[id {:keys [state error]}] (sort-by key projectors)
-                            :when (= :error state)]
-                        (str (rig/display-name (get names id) id) ": " error)))
+                 (into []
+                       (keep (fn [[id status]]
+                               (let [laser (get lasers id)]
+                                 (:text (words/laser-error status (assoc (select-keys laser [:host :port])
+                                                                         :name (rig/display-name laser id)))))))
+                       (sort-by key projectors))
                  [])
         retiring? (> (count projectors) wanted)
         settled? (and (some? status) (not pending?) (= wanted (count projectors)))
@@ -80,6 +74,7 @@
      :state state
      :errors errors
      :retiring? retiring?
+     :all-failing? (and settled? (pos? wanted) (= wanted (count errors)))
      :status-text (case state
                     :stopped "Not streaming"
                     :stopping "Stopping…"
@@ -92,11 +87,11 @@
                                 " · " (count errors) (if (= 1 (count errors)) " error" " errors")))}))
 
 (defn connection-status
-  "Streaming status for the toolbar (connection-status-of): from
+  "The streaming status (connection-status-of): from
    [:backend :streaming :running?], streaming-status and the rig's
    projectors."
   [context]
-  (connection-status-of (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
+  (connection-status-of (fx/sub-ctx context stream-on?)
                         (fx/sub-ctx context streaming-status)
                         (fx/sub-val context :projectors)))
 
@@ -153,13 +148,15 @@
 
 (defn add-manual-form
   "The Add Projector form as typed: {:driver :descriptor :fields :inputs
-   :config :errors :can-add? :default-name}, :errors driver/coerce-config's,
-   :can-add? a host for IDN, no field error for another driver."
+   :config :errors :host-warning :can-add? :default-name}, :errors driver/coerce-config's,
+   :host-warning about an IDN host more than one unit takes; Add needs a host and no error."
   [context]
   (let [{:keys [driver-config host] :as data} (fx/sub-ctx context subs/dialog-data :add-projector-manual)
         id (rig/driver-id data)]
     (if (= :idn id)
-      {:driver :idn :can-add? (not (str/blank? (str host)))}
+      (let [shared (idn-host/typed-shared host (fx/sub-val context ex/known-interfaces))]
+        (cond-> {:driver :idn :can-add? (not (str/blank? (str host)))}
+          shared (assoc :host-warning (words/shared-host-text shared))))
       (let [descriptor (fx/sub-ctx context driver-descriptor id)
             fields (:fields descriptor [])
             inputs (or driver-config {})
@@ -226,12 +223,21 @@
       (str/split #"[/\\]")
       last))
 
+(defn- named-ids
+  [descriptors ids]
+  (when (seq ids)
+    (str/join ", " (for [id ids]
+                     (if-let [n (get-in descriptors [id :name])]
+                       (str n " (" id ")")
+                       (str id))))))
+
 (defn addon-rows
   "Settings → Add-ons: a row per add-on the loader tried, in its order:
-   {:title :state :state-text :drivers :file}."
+   {:title :state :state-text :drivers :exporters :file}."
   [context]
-  (let [descriptors (fx/sub-ctx context driver-descriptors)]
-    (mapv (fn [{:keys [state error drivers source] :as status}]
+  (let [descriptors (fx/sub-ctx context driver-descriptors)
+        exporter-descriptors (fx/sub-val context get-in [:backend :output :exporters])]
+    (mapv (fn [{:keys [state error drivers exporters source] :as status}]
             (let [file (source-file-name source)]
               {:title (driver/addon-title status file)
                :state state
@@ -239,11 +245,8 @@
                              :loaded "Loaded"
                              :skipped (str "Skipped: " error)
                              (str "Failed: " error))
-               :drivers (when (seq drivers)
-                          (str/join ", " (for [id drivers]
-                                           (if-let [n (get-in descriptors [id :name])]
-                                             (str n " (" id ")")
-                                             (str id)))))
+               :drivers (named-ids descriptors drivers)
+               :exporters (named-ids exporter-descriptors exporters)
                :file file}))
           (fx/sub-val context get-in [:backend :output :addons]))))
 
@@ -274,7 +277,7 @@
 
 (defn projector-effect-ui-state
   "projector-id's effect chain UI state: {:ui-modes {effect-id modes}}
-   (chain.params/ui-mode-key). Its selection is list-ui-state's."
+   (animation.chain-paths/ui-key). Its selection is list-ui-state's."
   [context projector-id]
   (get-in (fx/sub-val context :ui)
           [:projector-effect-ui-state projector-id]
@@ -296,9 +299,13 @@
         devices))
 
 (defn projector-reach
-  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach])."
+  "{id reach}: the last address check of each projector that exists ([:rig-ui :reach]),
+   without one of a host it no longer has."
   [context]
-  (select-keys (fx/sub-val context get-in [:rig-ui :reach]) (keys (fx/sub-val context :projectors))))
+  (let [projectors (fx/sub-val context :projectors)]
+    (into {}
+          (filter (fn [[id reach]] (idn-host/check-of (get-in projectors [id :host]) reach)))
+          (fx/sub-val context get-in [:rig-ui :reach]))))
 
 (defn- card-zone
   [p]
@@ -310,7 +317,7 @@
       :else :set)))
 
 (defn rig-cards
-  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :service-id
+  "One map per rig strip card, in rig order: {:id :position :name :host :port :reach :shared-host :service-id
    :driver :driver-installed? :host-label :address-lines :enabled? :excluded? :tags :identity :selected?
    :found? :multi-output? :device-key :identifiable? :limit :blocked-areas :audience? :zone :blocked}."
   [context]
@@ -322,21 +329,24 @@
         found (when (fx/sub-val context get-in [:rig-ui :scanned?])
                 (found-outputs (fx/sub-ctx context discovered-devices)))
         devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))
-        reaches (fx/sub-ctx context projector-reach)]
+        reaches (fx/sub-ctx context projector-reach)
+        interfaces (fx/sub-val context ex/known-interfaces)]
     (mapv (fn [id]
             (let [{:keys [host port service-id tags] :as p} (get projectors id)
                   zone (safety/readable (:safety p))
                   driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
-                  looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))
-                  reach (get reaches id)]
+                  reach (get reaches id)
+                  shared-host (when idn (idn-host/shared-host host reach interfaces))
+                  looked-for? (if idn (nil? shared-host) (and output (get-in descriptors [driver-id :discover?])))]
               {:id id
                :position (position id)
                :name (rig/display-name (get projectors id) id)
                :host host
                :port (when idn port)
                :reach reach
+               :shared-host shared-host
                :service-id service-id
                :driver driver-id
                :driver-installed? (or idn (contains? descriptors driver-id))
@@ -363,7 +373,9 @@
   {:projectors (fx/sub-val context :projectors)
    :rig (fx/sub-val context :rig)
    :projector-ui {:calibrating-projector-id (fx/sub-val context get-in [:projector-ui :calibrating-projector-id])}
-   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])}
+   :rig-ui {:looked-at (fx/sub-val context get-in [:rig-ui :looked-at])
+            :last-scan (fx/sub-val context get-in [:rig-ui :last-scan])
+            :reach (fx/sub-val context get-in [:rig-ui :reach])}
    :backend {:streaming {:running? (fx/sub-val context get-in [:backend :streaming :running?])}}})
 
 (defn rig-problems

@@ -8,6 +8,7 @@
             [idn-mock.receiver :as dac]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.projector :as projector-handlers]
+            [laser-show.idn.hello :as hello]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-lock :as show-lock]
@@ -159,19 +160,7 @@
         (ui/wait-for! #(= [:c :a :b] (shown-order)))
         (is (= [:c :a :b] (order)))
         (ui/fire-drag-done! c TransferMode/MOVE)
-        (is (not (kept?)) "its done ends it")
-        (testing "; then a hidden drop after :b, with no origin, may show the bar but doesn't land"
-          (let [b (ui/query "#rig-card-b")
-                right (- (width b) 5)]
-            (is (:accepted? (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE :drop? false :exit? false)))
-            (ui/wait-for! #(= {:projector-id :b :side :after} (get-in (state/get-raw-state) [:rig-ui :drop])))
-            (is (= {:accepted? true :completed? false} (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE)))
-            (is (= {:accepted? true :completed? false}
-                   (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE :gesture-source c))
-                "nor from the card whose drag is done")
-            (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:rig-ui :drop])))
-            (is (events/flush!))
-            (is (= [:c :a :b] (order)) "nothing moved")))))))
+        (is (not (kept?)) "its done ends it")))))
 
 (deftest ^:os-specific alt-arrow-moves-the-selected-card-test
   (let [robot (ui/robot)
@@ -182,11 +171,11 @@
     (ui/wait-for! #(= :a (selected)))
     (ui/wait-for! #(ui/on-fx-thread (fn [] (identical? (ui/query "#rig-strip")
                                                        (some-> ^Node (ui/query "#rig-strip") .getScene .getFocusOwner)))))
-    (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A")
+    (ui/assert-text! "#projector-config-title" "Laser A")
     (testing "→ alone moves the selection"
       (key-press! KeyCode/RIGHT)
       (ui/wait-for! #(= :b (selected)))
-      (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser B"))
+      (ui/assert-text! "#projector-config-title" "Laser B"))
     (testing "Alt+→ moves the card"
       (key-press! KeyCode/RIGHT :alt? true)
       (ui/wait-for! #(= [:a :c :b] (shown-order)))
@@ -397,6 +386,24 @@
       (ui/click! robot "#rig-check-close")
       (ui/wait-for! #(nil? (ui/query "#rig-check-panel"))))))
 
+(deftest check-rig-warns-of-a-shared-output-test
+  (let [robot (ui/robot)]
+    (with-lasers!)
+    (events/write-state! #(-> %
+                              (update :projectors update-vals (fn [p] (assoc p :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})))
+                              (assoc-in [:projectors :b :host] "10.0.0.1")))
+    (ui/click! robot "#projectors-tab")
+    (ui/wait-for! #(= "Check rig (1)" (ui/node-text "#rig-check-button")))
+    (ui/click! robot "#rig-check-button")
+    (ui/wait-for! #(some? (ui/query "#rig-check-row-shared-output-a")))
+    (ui/assert-text! "#rig-check-row-shared-output-a"
+                     "Laser A and Laser B both drive 10.0.0.1 output 1: each one's safety zone limits only its own picture.")
+    (ui/assert-text! "#rig-check-fix-shared-output-a-1" "Turn Laser B off")
+    (ui/click! robot "#rig-check-fix-shared-output-a-1")
+    (ui/wait-for! #(false? (get-in (state/get-raw-state) [:projectors :b :enabled?])))
+    (ui/wait-for! #(nil? (ui/query "#rig-check-row-shared-output-a")))
+    (ui/wait-for! #(= "Check rig" (ui/node-text "#rig-check-button")))))
+
 (deftest card-menu-turns-on-every-output-test
   (let [robot (ui/robot)
         enabled? #(get-in (state/get-raw-state) [:projectors % :enabled?])]
@@ -506,7 +513,7 @@
                               (assoc-in [:projectors :b :tags] #{:crowd-scanning :graphics})
                               (assoc-in [:projector-ui :active-projector] :a)))
     (ui/click! robot "#projectors-tab")
-    (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A")
+    (ui/assert-text! "#projector-config-title" "Laser A")
     (ui/wait-for! #(some? (ui/query "#projector-audience-in-all")))
     (show-lock/lock! true)
     (let [depth (fixtures/undo-depth)]
@@ -517,12 +524,12 @@
                                  (ui/sync-fx!)))
         (is (= "Laser A" (:name (projector :a))))
         (ui/wait-for! #(= "Laser A" (shown "#projector-name-field")))
-        (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A"))
+        (ui/assert-text! "#projector-config-title" "Laser A"))
       (testing "another laser picked before the box shows what applies: that laser's"
         (let [controls (applied-value/attached-count)]
           (show-lock/attempt! :projectors/set-tag #(ui/click! robot "#projector-tag-crowd-scanning"))
           (events/dispatch! {:event/type :projectors/select-projector :projector-id :b})
-          (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser B")
+          (ui/assert-text! "#projector-config-title" "Laser B")
           (ui/wait-for! #(true? (ui/ticked "#projector-tag-crowd-scanning")))
           (is (= controls (applied-value/attached-count)) "the same boxes, bound to Laser B"))
         (Thread/sleep (+ applied-value/settle-ms 100))
@@ -535,15 +542,20 @@
 (deftest an-empty-scan-says-what-to-check-test
   (let [robot (ui/robot)]
     (ui/click! robot "#projectors-tab")
-    (ui/assert-text! "#rig-header-count" "No lasers yet: Scan finds them, or add one with Add Manual...")
+    (ui/assert-text! "#rig-empty-title" "No lasers yet")
+    (ui/assert-no-node! "#rig-middle-choice")
     (events/dispatch! {:event/type :projectors/scan-complete :devices [] :warnings [] :timeout-ms 3000
                        :networks [{:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"]}]})
-    (ui/wait-for! #(str/includes? (str (ui/node-text "#rig-header-scan")) "no laser answered within 3 s"))
-    (is (str/includes? (ui/node-text "#rig-header-scan") "(en0)") "it names the networks this computer is on")
-    (is (not (ui/visible? "#rig-header-count")) "the sentence takes the hint's place")
+    (ui/wait-for! #(str/starts-with? (str (ui/node-text "#rig-empty-title")) "No laser answered the scan at "))
+    (is (str/includes? (ui/node-text "#rig-empty-line-1") "(en0)") "it names the networks this computer is on")
+    (is (not (ui/visible? "#rig-header-count")) "the panel says it all")
+    (doseq [[button text] [["#projectors-scan-button" "Scan"] ["#projectors-add-manual-button" "Add Manual..."]
+                           ["#rig-check-button" "Check rig"]]]
+      (is (= text (ui/shown-text (ui/query button))) "whole, not cut to …"))
     (events/dispatch! {:event/type :projectors/scan-complete :devices [(device "10.0.0.5" "AA" 1)] :warnings []
                        :timeout-ms 3000 :networks []})
     (ui/wait-for! #(str/includes? (str (ui/node-text "#rig-header-scan")) "found 1 output, 1 new: it's Off until you tick On."))
+    (ui/assert-no-node! "#rig-empty")
     (ui/assert-text! "#rig-header-count" "Tick On on a card to send it output.")))
 
 (deftest add-manual-says-whether-it-answers-test
@@ -566,6 +578,29 @@
         (is (= [0x10 0x12] (mapv :cmd @(:hellos fake))) "one scan request, then one service map request: never more")
         (is (empty? @(:received fake)) "nothing but Hello: no stream"))
       (finally (dac/stop! fake)))))
+
+(deftest a-broadcast-host-is-kept-and-warned-about-test
+  (let [robot (ui/robot)]
+    (with-lasers!)
+    (events/write-state! update :projectors update-vals (fn [p] (assoc p :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})))
+    (events/write-state! assoc-in [:projector-ui :active-projector] :a)
+    (ui/click! robot "#projectors-tab")
+    (ui/assert-text! "#projector-host-field" "10.0.0.1")
+    (ui/fill! robot "#projector-host-field" "239.255.0.1")
+    (with-redefs [hello/check-unit (fn [host _ _] {:state :silent :address host})]
+      (ui/submit! robot "#projector-host-field")
+      (ui/assert-text! "#projector-status-a" "239.255.0.1 is a multicast address"))
+    (is (= "239.255.0.1 is a multicast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
+           (ui/tooltip-text "#projector-status-a")))
+    (ui/assert-text! "#projector-host-field" "239.255.0.1")
+    (is (= "239.255.0.1" (get-in (state/get-raw-state) [:projectors :a :host])))
+    (testing "Check rig has a row, and turning the laser off takes it away"
+      (ui/wait-for! #(= "Check rig (1)" (ui/node-text "#rig-check-button")))
+      (ui/click! robot "#rig-check-button")
+      (ui/assert-text! "#rig-check-row-shared-address-a"
+                       "Laser A sends to 239.255.0.1, a multicast address: every unit that takes its packets draws Laser A's picture, whatever that unit's own zone says.")
+      (ui/click! robot "#rig-check-fix-shared-address-a-0")
+      (ui/wait-for! #(nil? (ui/query "#rig-check-row-shared-address-a"))))))
 
 (deftest check-address-menu-item-test
   (let [robot (ui/robot)

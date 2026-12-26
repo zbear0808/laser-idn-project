@@ -9,13 +9,9 @@
             [laser-show.input.keyboard :as keyboard]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.subs :as subs]
-            [laser-show.subs.input :as input-subs])
-  (:import [javafx.util StringConverter]))
-
-(def ^:private option-name
-  (proxy [StringConverter] []
-    (toString [option] (str (:name option)))
-    (fromString [_] nil)))
+            [laser-show.subs.input :as input-subs]
+            [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.text :as text]))
 
 (defn- behavior-options
   [cell-mode]
@@ -27,8 +23,8 @@
       :name "While held (momentary)"
       :description "The effect is on while the control is held down."}]
     [{:id :follow
-      :name "Follow the cue's mode (toggle, retrigger or while held)"
-      :description "A press does what the cue's trigger mode says."}
+      :name "Follow the cue's trigger mode"
+      :description "A press does what the cue's trigger mode says: toggle, retrigger or while held."}
      {:id :momentary
       :name "While held (momentary)"
       :description "The cue plays while the control is held down."}]))
@@ -124,7 +120,7 @@
                 {:fx/type :button
                  :id (str "trigger-remove-" (hash trigger-key))
                  :text "Remove"
-                 :style-class "button-danger"
+                 :style-class ["button" "danger"]
                  :on-action {:event/type :input/remove-trigger :trigger-key trigger-key}}]}))
 
 (defn trigger-bank
@@ -150,7 +146,7 @@
      [{:fx/type :label
        :id "trigger-configuration-title"
        :text "Learned Controls"
-       :style-class "header-section"}
+       :style-class "section-title"}
 
       {:fx/type :label
        :text (if effects?
@@ -168,27 +164,31 @@
           [{:fx/type :button
             :id "trigger-clear-all"
             :text "Clear All Controls"
-            :style-class "button-secondary"
+            :style-class ["button"]
             :on-action {:event/type :input/clear-cell-triggers
                         :target-action current-target}}])}
         {:fx/type :label
          :text "No controls learned yet"
-         :style-class "dialog-placeholder-text"})
+         :style-class "hint"})
 
       {:fx/type :h-box
        :id "trigger-behavior-controls"
        :spacing 8
        :alignment :center-left
        :children
-       [{:fx/type :label :text "Behavior:"}
-        {:fx/type :combo-box
-         :id "trigger-behavior-selector"
+       [{:fx/type :label :text "Behavior:" :min-width :use-pref-size}
+        {:fx/type applied-value/applied-control
+         :property :value
+         :address [:trigger-behavior current-target]
          :value option
-         :items options
-         :converter option-name
-         :on-value-changed {:event/type :input/update-cell-trigger-action
-                            :target-action current-target
-                            :document-id document-id}}]}
+         :on-change (fn [chosen] {:event/type :input/update-cell-trigger-action
+                                  :target-action current-target
+                                  :document-id document-id
+                                  :fx/event chosen})
+         :desc (text/combo {:fx/type :combo-box
+                            :id "trigger-behavior-selector"
+                            :items options}
+                           :name)}]}
 
       {:fx/type :label
        :id "trigger-behavior-description"
@@ -207,12 +207,12 @@
           {:fx/type :button
            :id "trigger-cancel-learn-button"
            :text "Cancel Learning"
-           :style-class "button-danger"
+           :style-class ["button" "danger"]
            :on-action (merge {:event/type :input/cancel-learn} learn)}]}
         {:fx/type :button
          :id "trigger-learn-button"
          :text "Learn Control…"
-         :style-class "button-primary"
+         :style-class ["button" "primary"]
          :on-action {:event/type :input/start-learn
                      :owner :trigger-editor
                      :target-action current-target

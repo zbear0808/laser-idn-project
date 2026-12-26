@@ -307,7 +307,7 @@ Pins first (rule 12 b): `laser-show.animation.effects-pin-test/effects-as-record
 - **Reveal drops the hidden points** (Q2 B).
 - **Spread on Random and the presses** (Q3 B, C).
 - **Timeline clips:** S5's field is in the grid cue editor only. A clip that carries a delay (a recorded take of a delayed cue copies its items whole) plays it. Editing it in a show needs model ops and is left out.
-- **param-automation P8** (`plans/2026-12-04-param-automation/00-overview.md:288-309`): its NEW `param-curves/modulated-config` modulates a config's numeric `:min` and `:max`, and leaves "a config without both" alone. With S3 a knob field would silently stop its modulation. Whichever lands second makes `modulated-config` modulate a knob field's inner `:min` and `:max`. This is not a dependency.
+- **param-automation P8** (`plans/2026-12-04-param-automation/00-overview.md@a59b609a:288-309`): its NEW `param-curves/modulated-config` modulates a config's numeric `:min` and `:max`, and leaves "a config without both" alone. With S3 a knob field would silently stop its modulation. Whichever lands second makes `modulated-config` modulate a knob field's inner `:min` and `:max`. This is not a dependency.
 
 ## 10. Phases and lanes
 

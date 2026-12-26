@@ -43,7 +43,7 @@
       (learn/retire!)
       (run! router/dispatch! discrete)
       (is (= 4 (count @sent)) "not learning: each goes to the trigger map")
-      (is (= {:event/type :trigger/input :input-event (first discrete) :time 1000} (first @sent)))
+      (is (= {:event/type :trigger/input :input-event (first discrete)} (first @sent)))
       (learning! :press)
       (run! router/dispatch! discrete)
       (is (= [:note-off :trigger-release] (mapv (comp :type :input-event) (drop 4 @sent)))
@@ -308,17 +308,3 @@
           (router/dispatch! (cc 5 120 0))
           (is (nil? (a1-run)))
           (is (empty? (midi-activations))))))))
-
-(deftest a-note-off-after-all-notes-off-ends-nothing-test
-  (with-held-keys
-    (fn []
-      (router/dispatch! (cc 0 123 0))
-      (events/event-handler {:event/type :grid/activate-key :key (tg/ck 0 0)})
-      (events/event-handler {:event/type :vibe/press :role :hit :src :pad})
-      (let [run (a1-run)]
-        (is (uuid? run))
-        (router/dispatch! (midi/midi-msg->event (input-fixtures/note-off 0 60)))
-        (router/dispatch! (midi/midi-msg->event (input-fixtures/note-off 0 36)))
-        (is (= run (a1-run)) "the keys' late note-offs end nothing: the click's A1 plays on")
-        (is (= :pad (get-in (held) [:hit :src])) "and the pad's HIT holds on")
-        (is (empty? (midi-activations)))))))

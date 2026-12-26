@@ -1,6 +1,9 @@
-(require '[clojure.java.io :as io]
-         '[clojure.java.shell :as shell]
-         '[clojure.string :as str])
+(ns plan-links
+  "Pins the links to deleted plans to the last commit that had them. Run as a
+   script, from the repo's root."
+  (:require [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [clojure.string :as str]))
 
 (defn- git-result [& args]
   (apply shell/sh "git" args))

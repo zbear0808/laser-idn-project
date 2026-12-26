@@ -41,14 +41,14 @@
                :children [{:fx/type :button
                            :id "rekordbox-import-choose-usb"
                            :text "Choose USB…"
-                           :style-class ["button-secondary"]
+                           :style-class ["button"]
                            :min-width :use-pref-size
                            :disable (boolean reading?)
                            :on-action {:event/type :rekordbox-import/choose-usb}}
                           {:fx/type :button
                            :id "rekordbox-import-choose-xml"
                            :text "Choose XML…"
-                           :style-class ["button-secondary"]
+                           :style-class ["button"]
                            :min-width :use-pref-size
                            :disable (boolean reading?)
                            :on-action {:event/type :rekordbox-import/choose-xml}}
@@ -73,7 +73,7 @@
                 {:fx/type :button
                  :id (playlist-node-id id)
                  :text (str name "  (" count ")")
-                 :style-class (cond-> ["rk-playlist"] selected? (conj "rk-playlist-selected"))
+                 :style-class (cond-> ["button" "row" "plain"] selected? (conj "selected"))
                  :h-box/hgrow :always
                  :max-width Double/MAX_VALUE
                  :on-action {:event/type :rekordbox-import/select-playlist :playlist-id id}})]})
@@ -84,7 +84,7 @@
      :spacing 4
      :pref-width 230
      :min-width 180
-     :children [(label nil "PLAYLISTS" ["rk-section-label"])
+     :children [(label nil "PLAYLISTS" ["section-title"])
                 {:fx/type :scroll-pane
                  :id "rekordbox-import-playlists"
                  :style-class ["rk-pane"]
@@ -105,7 +105,7 @@
   {:fx/type :h-box
    :spacing 6
    :padding {:left 6 :right 6}
-   :children (mapv (fn [[_ text w]] (label nil text ["rk-header-cell"] w)) columns)})
+   :children (mapv (fn [[_ text w]] (label nil text ["section-title"] w)) columns)})
 
 (defn- width-of [k] (some (fn [[c _ w]] (when (= c k) w)) columns))
 
@@ -116,17 +116,15 @@
    :spacing 4
    :alignment :center-left
    :pref-width (width-of :show) :min-width (width-of :show) :max-width (width-of :show)
-   :children (cond-> [{:fx/type :combo-box
-                       :id (row-id index "show")
-                       :h-box/hgrow :always
-                       :max-width Double/MAX_VALUE
-                       :items options
-                       :value selected
-                       :prompt-text "Pick a show…"
-                       :button-cell (fn [o] {:text (if o (:name o) "Pick a show…")})
-                       :cell-factory {:fx/cell-type :list-cell
-                                      :describe (fn [o] {:text (:name o "")})}
-                       :on-value-changed {:event/type :rekordbox-import/set-row :index index}}]
+   :children (cond-> [(text/combo {:fx/type :combo-box
+                                   :id (row-id index "show")
+                                   :h-box/hgrow :always
+                                   :max-width Double/MAX_VALUE
+                                   :items options
+                                   :value selected
+                                   :prompt-text "Pick a show…"
+                                   :on-value-changed {:event/type :rekordbox-import/set-row :index index}}
+                                  :name)]
                tempo (conj (tip (label (row-id index "tempo") (str "⚠ " (format "%.2f" (double (:show-bpm tempo))))
                                        ["rk-tempo-flag"])
                                 (str "The show is locked at " (format "%.2f" (double (:show-bpm tempo)))
@@ -138,7 +136,7 @@
    :alignment :center-left
    :pref-width (width-of :status) :min-width (width-of :status) :max-width (width-of :status)
    :children [(tip (label (row-id index "status") (:text status)
-                          ["rk-chip" (str "rk-chip-" (name (:kind status)))])
+                          ["chip" "outline" (name (:kind status))])
                    (:tip status))]})
 
 (defn- sync-cell [{:keys [index sync]}]
@@ -171,7 +169,7 @@
                       :else "This playlist has no tracks in the library.")]
     {:fx/type :v-box
      :spacing 4
-     :children [(label nil "TRACKS" ["rk-section-label"])
+     :children [(label nil "TRACKS" ["section-title"])
                 {:fx/type :scroll-pane
                  :id "rekordbox-import-rows"
                  :style-class ["rk-pane"]
@@ -198,6 +196,10 @@
 
 (def ^:private gaps [0 2 5 10 15 30])
 
+(defn- gap-text [seconds] (str seconds " s"))
+
+(defn- fps-text [fps] (str fps " fps"))
+
 (defn- sync-section [{:keys [fx/context]}]
   (let [{{:keys [scheme gap-s fps]} :timecode} (fx/sub-ctx context rekordbox-subs/rekordbox-import)
         {:keys [offsets?]} (fx/sub-ctx context rekordbox-subs/rekordbox-import-summary)
@@ -206,7 +208,7 @@
      :spacing 6
      :style-class ["rk-sync"]
      :children
-     [(label nil "SYNC" ["rk-section-label"])
+     [(label nil "SYNC" ["section-title"])
       {:fx/type :h-box
        :spacing 14
        :alignment :center-left
@@ -224,24 +226,24 @@
        :children (cond-> []
                    (= :back-to-back scheme)
                    (into [(label nil "Gap" ["label-secondary"])
-                          (text/cells {:fx/type :combo-box
+                          (text/combo {:fx/type :combo-box
                                        :id "rekordbox-sync-gap"
                                        :items gaps
                                        :value gap-s
                                        :on-value-changed {:event/type :rekordbox-import/set-timecode :key :gap-s}}
-                                      (fn [g] {:text (str g " s")}))])
+                                      gap-text)])
                    timecode?
                    (into [(label nil "Frame rate" ["label-secondary"])
-                          (text/cells {:fx/type :combo-box
+                          (text/combo {:fx/type :combo-box
                                        :id "rekordbox-sync-fps"
                                        :items tc/frame-rates
                                        :value fps
                                        :on-value-changed {:event/type :rekordbox-import/set-timecode :key :fps}}
-                                      (fn [f] {:text (str f " fps")}))
+                                      fps-text)
                           (tip {:fx/type :button
                                 :id "rekordbox-copy-offsets"
                                 :text "Copy offset list"
-                                :style-class ["button-secondary"]
+                                :style-class ["button"]
                                 :disable (not offsets?)
                                 :on-action {:event/type :rekordbox-import/copy-offset-list}}
                                "Each track's TC start and title, to type into your timecode program.")]))}]}))
@@ -257,14 +259,14 @@
                  :id "rekordbox-import-cancel"
                  :text "Cancel"
                  :cancel-button true
-                 :style-class ["button-secondary"]
+                 :style-class ["button"]
                  :on-action {:event/type :rekordbox-import/close}}
                 {:fx/type :button
                  :id "rekordbox-import-apply"
                  :text "Apply"
                  :default-button true
                  :disable (not can-apply?)
-                 :style-class ["button-primary"]
+                 :style-class ["button" "primary"]
                  :on-action {:event/type :rekordbox-import/apply}}]}))
 
 (defn- content [_]

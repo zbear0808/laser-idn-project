@@ -2,17 +2,16 @@
   "Decimate: a frame thinned to a target fps at
    a given scan rate, ⌊kpps · 1000 / fps⌋ points, never losing an anchor (a
    blanked point, a lit run's ends, a dwell point or a corner:
-   fit-guard/keep-mask); in a chain, through the chain's one-by-one fallback,
-   and with a modulated target fps."
+   fit-guard/keep-mask); in a chain, and with a modulated target fps."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
-            [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.modulation :as mod]
-            [laser-show.backend.output-errors :as output-errors]))
+            [laser-show.test-support.points :as tp]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
@@ -45,9 +44,20 @@
                  (cons [0.0 0.0] (map peek squares))
                  squares))))
 
+(def ^:private ^:const tag-step 1e-10)
+
 (defn- tagged
   [frame]
-  (into [] (map-indexed (fn [i p] (conj p i))) frame))
+  (into [] (map-indexed (fn [i [x y r g b]] [x y (+ (double r) (* (double i) tag-step)) g b])) frame))
+
+(defn- tag-of
+  ^long [[_ _ r]]
+  (let [r (double r)]
+    (Math/round (/ (- r (if (>= r 0.5) 1.0 0.0)) tag-step))))
+
+(defn- untagged
+  [[x y r g b]]
+  [x y (if (>= (double r) 0.5) 1.0 0.0) g b])
 
 (defn- decimate
   [& {:as params}]
@@ -55,7 +65,7 @@
 
 (defn- decimated
   [frame & params]
-  (effects/apply-effect-chain frame {:effects [(apply decimate params)]}))
+  (tp/run-chain frame {:effects [(apply decimate params)]}))
 
 (defn- scale [s] {:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale s :y-scale s}})
 
@@ -74,20 +84,21 @@
 (deftest decimate-keeps-every-anchor-test
   (let [frame (tagged anchored)
         out (decimated frame)
-        at (mapv #(nth % 5) out)
-        anchors (vec (keep-indexed (fn [i keep?] (when keep? i)) (fit-guard/keep-mask anchored)))]
+        at (mapv tag-of out)
+        anchors (vec (keep-indexed (fn [i keep?] (when keep? i)) (fit-guard/keep-mask (frame/from-vectors anchored))))]
     (is (= [1628 44] [(count anchored) (count anchors)]) "over the budget, 833")
     (is (= 833 (count out)) "thinned to it: the edges have points enough to lose")
     (is (apply < at) "in order, each point once")
     (is (= out (mapv frame at)) "the frame's own points: a subsequence of it")
     (is (every? (set at) anchors) "with every anchor")
-    (is (= (mapv #(subvec % 0 5) out) (decimated anchored)) "the index after each point changes nothing")))
+    (is (= (mapv untagged out) (decimated anchored)) "the index in each point's red changes nothing")))
 
 (deftest under-budget-is-unchanged-test
   (let [frame (lit-circle 500)
         out (decimated frame)]
     (is (= frame out))
-    (is (every? true? (map identical? frame out)) "the same points")
+    (is (let [f (frame/from-vectors frame)] (identical? f (effects/apply-effect-chain f {:effects [(decimate)]})))
+        "the frame itself")
     (testing "at the budget too; one more and one goes"
       (is (= (lit-circle 833) (decimated (lit-circle 833))))
       (is (= 833 (count (decimated (lit-circle 834))))))))
@@ -95,65 +106,18 @@
 (deftest anchors-win-over-the-budget-test
   (let [dashes (vec (mapcat (fn [i] (let [x (- (* 0.004 i) 0.8)] [(dark x 0.0) (lit x 0.1) (lit x 0.2)]))
                             (range 400)))]
-    (is (every? true? (fit-guard/keep-mask dashes)) "short dashes: every point dark or a dash's end")
+    (is (every? true? (fit-guard/keep-mask (frame/from-vectors dashes))) "short dashes: every point dark or a dash's end")
     (is (= dashes (decimated dashes)) "back whole, 1,200 points, though the budget is 833")))
 
 (deftest decimate-in-a-chain-test
   (let [circle (lit-circle 3000)
-        thinned (fit-guard/thin (effects/apply-effect-chain circle {:effects [(scale 0.5)]}) (- 3000 833))
-        out (effects/apply-effect-chain circle {:effects [(scale 0.5) (decimate) (translate 0.2)]})]
+        thinned (frame/->vectors (fit-guard/thin (frame/from-vectors (tp/run-chain circle {:effects [(scale 0.5)]})) (- 3000 833)))
+        out (tp/run-chain circle {:effects [(scale 0.5) (decimate) (translate 0.2)]})]
     (is (= 833 (count out)) "the count drops to the budget")
-    (is (= (effects/apply-effect-chain thinned {:effects [(translate 0.2)]}) out)
+    (is (= (tp/run-chain thinned {:effects [(translate 0.2)]}) out)
         "Decimate thins what Scale made, and Translate gets the points it kept")
     (is (every? true? (map (fn [[x y] [x' y']] (and (close? (+ x 0.2) x') (close? y y'))) thinned out))
         "each moved 0.2 to the right")))
-
-(def ^:private failing-effects
-  [{:id :test-fails-at-point-100 :name "Test: fails at point 100" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map-indexed (fn [i pt] (if (= 100 i) (throw (ex-info "test: point 100" {})) pt))))}
-   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "test: per point" {})))))}])
-
-(defn- failing [effect-id] {:id effect-id :effect-id effect-id :enabled? true :params {}})
-
-(defn- chain-through-the-fallback [frame chain]
-  (with-redefs-fn {#'effects/compose-pairs (fn [& _] (throw (ex-info "the composed pass fails" {})))}
-    #(effects/apply-effect-chain frame chain)))
-
-(deftest decimate-through-the-one-by-one-fallback-test
-  (run! effects/register-effect! failing-effects)
-  (output-errors/clear!)
-  (try
-    (log-test/with-log
-      (let [circle (lit-circle 3000)
-            chain [(scale 0.5) (decimate) (translate 0.2)]
-            [s d t] chain
-            expected (effects/apply-effect-chain circle {:effects chain})]
-        (is (= 833 (count expected)))
-        (testing "an effect before it fails 100 points in: the chain runs one effect at a time, and Decimate starts again from the whole frame"
-          (is (= expected (effects/apply-effect-chain circle {:effects [s (failing :test-fails-at-point-100) d t]}))))
-        (testing "an effect after it fails on the points it emits"
-          (is (= expected (effects/apply-effect-chain circle {:effects [s d (failing :test-fails-per-point) t]}))))
-        (testing "only the failing effects are reported"
-          (is (= #{[:effect :test-fails-at-point-100] [:effect :test-fails-per-point]} (set (keys (output-errors/snapshot)))))))
-      (testing "one at a time with no error is the composed pass"
-        (let [circle (lit-circle 3000)
-              chain {:effects [(scale 0.5) (decimate) (translate 0.2)]}]
-          (is (= (effects/apply-effect-chain circle chain)
-                 (chain-through-the-fallback circle chain))))))
-    (finally
-      (output-errors/clear!)
-      (swap! effects/!effect-registry #(apply dissoc % (map :id failing-effects))))))
-
-(deftest decimate-passes-reduced-on-test
-  (let [circle (lit-circle 3000)
-        xf (effects/make-effect-transducer (decimate) {:point-count 3000 :timing-ctx nil})
-        kept (into [] xf circle)]
-    (is (= 833 (count kept)))
-    (is (= (subvec kept 0 10) (into [] (comp xf (take 10)) circle))
-        "an effect after it that stops early stops it: the first 10 points it kept")
-    (is (= (subvec circle 0 10) (into [] (comp (take 10) xf) circle))
-        "one before it that stops early leaves it 10 points, under the budget")))
 
 (defn- at-beat
   [beats]
@@ -166,10 +130,10 @@
         evaluations (atom 0)
         evaluate mod/evaluate-modulator]
     (with-redefs [mod/evaluate-modulator (fn [config ctx] (swap! evaluations inc) (evaluate config ctx))]
-      (is (= 416 (count (effects/apply-effect-chain circle chain (at-beat 0.0))))
+      (is (= 416 (count (tp/run-chain circle chain (at-beat 0.0))))
           "on the beat the sine is at its top, 60 fps: ⌊25,000 / 60⌋")
       (is (= 1 @evaluations) "read once for the frame's 3,000 points")
-      (is (= 833 (count (effects/apply-effect-chain circle chain (at-beat 0.5))))
+      (is (= 833 (count (tp/run-chain circle chain (at-beat 0.5))))
           "half a beat on, at its bottom, 30 fps")
       (is (= 2 @evaluations) "and once for the next frame"))))
 

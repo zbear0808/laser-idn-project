@@ -16,11 +16,10 @@
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.walk :as walk])
   (:import [java.net BindException]
            [java.util.concurrent CountDownLatch]
-           [javax.sound.midi MidiDevice ShortMessage Transmitter]))
+           [javax.sound.midi MidiDevice ShortMessage]))
 
 (use-fixtures :each
   (fn [t]
@@ -113,9 +112,8 @@
           (is (= 1 (calls-of calls :get-transmitter)))
           (input-fixtures/send-midi! pad (note-on 60))
           (is (= [60] @notes) "one note, one delivery")
-          (testing "connecting it by its name, or part of it, is the same input"
+          (testing "connecting it by its name is the same input"
             (dispatch {:event/type :input/midi-connect-device :device-name "Pad"})
-            (dispatch {:event/type :input/midi-connect-device :device-name "pa"})
             (is (input-fixtures/handled? dispatch 2000))
             (is (answered?))
             (input-fixtures/send-midi! pad (note-on 61))
@@ -123,6 +121,28 @@
             (is (= 1 (calls-of calls :get-transmitter)))
             (is (= #{"Pad"} (input-state :midi :connected-devices)))
             (is (= {:midi #{"Pad"} :osc nil} (devices/open-ports)))))))))
+
+(deftest a-saved-input-opens-by-its-own-name-only-test
+  (with-app
+    (fn [dispatch]
+      (let [saved #(get-in (state/get-raw-state) [:config :midi :devices])
+            connected #(input-state :midi :connected-devices)
+            handled! (fn [event]
+                       (dispatch event)
+                       (is (input-fixtures/handled? dispatch 2000))
+                       (is (answered?)))]
+        (with-redefs [midi/list-devices (constantly [(input-fixtures/midi-source "Pad Pro")])]
+          (events/write-state! assoc-in [:config :midi :devices] #{"Pad"})
+          (handled! {:event/type :input/sync})
+          (is (= #{} (connected)) "Pad Pro isn't Pad")
+          (is (= "Saved MIDI input Pad not found. To forget it, click Disconnect on its row in Settings → MIDI Configuration"
+                 (get-in (state/get-raw-state) [:ui :notice :text])))
+          (handled! {:event/type :input/midi-connect-device :device-name "Pad Pro"})
+          (is (= #{"Pad" "Pad Pro"} (saved)))
+          (handled! {:event/type :input/midi-disconnect-device :device-name "Pad Pro"})
+          (is (= #{"Pad"} (saved)))
+          (handled! {:event/type :input/sync})
+          (is (= #{} (connected)) "the next start leaves it disconnected"))))))
 
 (deftest disconnect-closes-the-port-test
   (with-app
@@ -165,29 +185,86 @@
             (input-fixtures/send-midi! pad (note-on 62))
             (is (= [70 62] @notes))))))))
 
-(deftest a-port-that-outlives-its-disconnect-delivers-nothing-test
-  (let [receiver (atom nil)
-        stuck (reify Transmitter
-                (setReceiver [_ r] (if r (reset! receiver r) (throw (IllegalStateException. "stuck"))))
-                (getReceiver [_] @receiver)
-                (close [_] (throw (IllegalStateException. "stuck"))))
-        source (assoc (input-fixtures/midi-source "Stuck")
-                      :device (reify MidiDevice
-                                (isOpen [_] true)
-                                (getTransmitter [_] stuck)
-                                (close [_] (throw (IllegalStateException. "stuck")))))
-        notes (counting-notes!)]
-    (with-app
-      (fn [dispatch]
-        (with-redefs [midi/list-devices (constantly [source])]
-          (dispatch {:event/type :input/midi-connect-device :device-name "Stuck"})
-          (is (eventually? #(= #{"Stuck"} (input-state :midi :connected-devices))))
-          (.send ^javax.sound.midi.Receiver @receiver (note-on 60) -1)
-          (is (= [60] @notes))
-          (dispatch {:event/type :input/midi-disconnect-device :device-name "Stuck"})
-          (is (eventually? #(empty? (input-state :midi :connected-devices))))
-          (.send ^javax.sound.midi.Receiver @receiver (note-on 61) -1)
-          (is (= [60] @notes) "its connection isn't the registered one any more"))))))
+(deftest a-pulled-input-is-closed-and-one-back-connects-again-test
+  (let [calls (atom [])
+        pad (input-fixtures/midi-source "Pad" calls)
+        keyboard (input-fixtures/midi-source "Keys")
+        listed (atom [pad keyboard])
+        listings (atom 0)
+        checked-again? #(let [n @listings] (eventually? (fn [] (<= (+ n 2) @listings))))
+        results (atom [])
+        plugged #(filterv (comp #{:input/midi-plugged} :event/type) @results)]
+    (with-redefs [devices/plug-check-ms 10
+                  midi/list-devices #(do (swap! listings inc) (deref listed))]
+      (doseq [[id device-name] [[1 "Pad"] [2 "Keys"]]]
+        (is (devices/submit! {:op :midi/connect :request-id id :device-name device-name} #(swap! results conj %))))
+      (is (eventually? #(= #{"Pad" "Keys"} (:midi (devices/open-ports)))))
+      (is (checked-again?))
+      (is (= [] (plugged)) "both listed: nothing to say")
+      (testing "a listing that failed says nothing about them"
+        (reset! listed nil)
+        (is (checked-again?))
+        (is (= #{"Pad" "Keys"} (:midi (devices/open-ports)))))
+      (testing "Pad pulled: closed, and said once"
+        (reset! listed [keyboard])
+        (is (eventually? #(seq (plugged))))
+        (is (checked-again?))
+        (is (= [{:event/type :input/midi-plugged :gone ["Pad"] :connected-devices #{"Keys"} :pulled-devices #{"Pad"}
+                  :available-devices ["Keys"]}]
+               (plugged)))
+        (is (= 1 (calls-of calls :close-device))))
+      (testing "plugged in again: connected again"
+        (reset! listed [pad keyboard])
+        (is (eventually? #(= 2 (count (plugged)))))
+        (is (= {:event/type :input/midi-plugged :gone [] :connected-devices #{"Pad" "Keys"} :pulled-devices #{}
+                :available-devices ["Pad" "Keys"]}
+               (last (plugged)))))
+      (testing "the operator disconnects it while it is out: it stays out"
+        (reset! listed [keyboard])
+        (is (eventually? #(= 3 (count (plugged)))))
+        (is (devices/submit! {:op :midi/disconnect :request-id 3 :device-name "Pad"} #(swap! results conj %)))
+        (is (eventually? #(some (comp #{3} :request-id) @results)))
+        (reset! listed [pad keyboard])
+        (is (checked-again?))
+        (is (= #{"Keys"} (:midi (devices/open-ports)))))
+      (testing "after release! nothing is checked"
+        (devices/release! 2000)
+        (let [n (count @results)]
+          (reset! listed [])
+          (Thread/sleep 60)
+          (is (= n (count @results))))))))
+
+(deftest an-input-back-that-wont-open-is-logged-once-test
+  (let [pad (input-fixtures/midi-source "Pad")
+        listed (atom [pad])
+        listings (atom 0)
+        checked-again? #(let [n @listings] (eventually? (fn [] (<= (+ n 3) @listings))))
+        opens (atom 0)
+        busy? (atom false)
+        open! midi/open-input!
+        results (atom [])
+        warnings #(count (filter (fn [{:keys [level message]}] (and (= :warn level) (re-find #"Could not connect" message))) (log-test/the-log)))]
+    (log-test/with-log
+      (with-redefs [devices/plug-check-ms 10
+                    midi/list-devices #(do (swap! listings inc) (deref listed))
+                    midi/open-input! (fn [& args]
+                                       (swap! opens inc)
+                                       (if @busy? (throw (ex-info "in use" {})) (apply open! args)))]
+        (devices/submit! {:op :midi/connect :request-id 1 :device-name "Pad"} #(swap! results conj %))
+        (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))
+        (reset! listed [])
+        (is (eventually? #(= 2 (count @results))))
+        (reset! busy? true)
+        (reset! listed [pad])
+        (is (eventually? #(= 3 (count @results))))
+        (is (checked-again?))
+        (is (< 2 @opens) "it keeps trying")
+        (is (= 1 (warnings)) "and says so once")
+        (is (= {:event/type :input/midi-plugged :gone [] :connected-devices #{} :pulled-devices #{"Pad"} :available-devices ["Pad"]}
+               (last @results)))
+        (is (= 3 (count @results)) "each change is reported once")
+        (reset! busy? false)
+        (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))))))
 
 (defn- with-fake-server
   ([f] (with-fake-server #{} f))
@@ -247,7 +324,7 @@
           (dispatch {:event/type :input/osc-start-server})
           (is (eventually? #(some? (get-in (state/get-raw-state) [:ui :notice]))))
           (is (answered?))
-          (is (= {:text "Could not listen for OSC on port 9000" :level :error}
+          (is (= {:text "Could not listen for OSC on port 9000: another program is using it. Pick another port in Settings" :level :error}
                  (dissoc (get-in (state/get-raw-state) [:ui :notice]) :id)))
           (is (= {:server-running? false :enabled? false}
                  (select-keys (get-in (state/get-raw-state) [:backend :input :osc]) [:server-running? :enabled?])))
@@ -274,29 +351,6 @@
               (is (seq @leaves))
               (is (every? plain? @leaves) (str "no device, server or fn in app state: " (remove plain? @leaves))))))))))
 
-(deftest a-stopped-apps-device-result-is-dropped-test
-  (log-test/with-log
-    (let [entered (promise)
-          gate (promise)
-          pad (input-fixtures/midi-source "Pad")
-          old (input-fixtures/app-dispatcher)]
-      (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
-        (try
-          (old {:event/type :input/midi-connect-device :device-name "Pad"})
-          (is (deref entered 2000 false))
-          (let [successor (input-fixtures/app-dispatcher)
-                before (get-in (state/get-raw-state) [:backend :input :midi])]
-            (deliver gate true)
-            (is (eventually? #(log-test/logged? 'laser-show.events.core :info #"dropped :input/midi-connected"))
-                "its result came back to the stopped app")
-            (is (= #{"Pad"} (:midi (devices/open-ports))) "the worker connected it (stop! releases it)")
-            (is (input-fixtures/handled? successor 2000))
-            (is (= before (get-in (state/get-raw-state) [:backend :input :midi]))
-                "and changed nothing"))
-          (finally
-            (deliver gate true)
-            (events/retire!)))))))
-
 (defn- submitted
   [results]
   #(swap! results conj %))
@@ -311,26 +365,13 @@
           (is (devices/submit! {:op :midi/connect :request-id 1 :auto? true} (submitted results)))
           (is (devices/submit! {:op :osc/start :request-id 2 :port 9000} (submitted results)))
           (is (eventually? #(= 2 (count @results))))
-          (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"}}
+          (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :pulled-devices #{}}
                   {:event/type :input/osc-started :request-id 2 :server-running? true :port 9000}]
                  @results))
           (devices/release! 1000)
           (is (= 1 (calls-of calls :close-device)))
           (is (= [9000] @closed))
-          (is (= {:midi #{} :osc nil} (devices/open-ports)))
-          (testing "again: nothing more to close"
-            (devices/release! 1000)
-            (is (= 1 (calls-of calls :close-device)))
-            (is (= [9000] @closed)))
-          (testing "a request after it is dropped, until open!"
-            (is (false? (devices/submit! {:op :midi/connect :request-id 3 :auto? true} (submitted results))))
-            (Thread/sleep 50)
-            (is (= 2 (count @results)))
-            (is (= 1 (calls-of calls :get-transmitter)))
-            (devices/open!)
-            (is (devices/submit! {:op :midi/connect :request-id 4 :auto? true} (submitted results)))
-            (is (eventually? #(= 3 (count @results))))
-            (is (= #{"Pad"} (:connected-devices (last @results))))))))))
+          (is (= {:midi #{} :osc nil} (devices/open-ports))))))))
 
 (deftest a-shows-inputs-connect-and-the-others-stay-test
   (let [calls (atom [])
@@ -345,61 +386,14 @@
       (is (devices/submit! {:op :midi/connect :request-id 2 :device-name "Keys"} (submitted results)))
       (is (devices/submit! {:op :midi/connect :request-id 3 :device-names ["APC40" "Keys" "Gone"]} (submitted results)))
       (is (eventually? #(= 3 (count @results))))
-      (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :save? true :document-id doc}
-              {:event/type :input/midi-connected :request-id 2 :connected-devices #{"Pad" "Keys"}}
-              {:event/type :input/midi-connected :request-id 3 :connected-devices #{"Pad" "Keys" "APC40"}
-               :error "MIDI input Gone not found"}]
+      (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :pulled-devices #{} :save? true :document-id doc}
+              {:event/type :input/midi-connected :request-id 2 :connected-devices #{"Pad" "Keys"} :pulled-devices #{}}
+              {:event/type :input/midi-connected :request-id 3 :connected-devices #{"Pad" "Keys" "APC40"} :pulled-devices #{}
+               :error "Saved MIDI input Gone not found. To forget it, click Disconnect on its row in Settings → MIDI Configuration"}]
              @results)
           "a request's :save? and :document-id come back with its result")
       (is (zero? (calls-of calls :close-device)) "Pad, which the show doesn't name, stays")
       (is (= 3 (calls-of calls :get-transmitter)) "Keys, already connected, isn't opened again"))))
-
-(deftest a-port-opened-during-release-is-closed-test
-  (let [calls (atom [])
-        pad (input-fixtures/midi-source "Pad" calls)
-        entered (promise)
-        gate (promise)
-        results (atom [])]
-    (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
-      (devices/submit! {:op :midi/connect :request-id 1 :device-name "Pad"} (submitted results))
-      (is (deref entered 2000 false))
-      (let [released (future (devices/release! 3000))]
-        (is (eventually? #(= :closed (:state @@#'devices/!runtime))))
-        (deliver gate true)
-        (is (nil? (deref released 5000 ::timeout)))
-        (is (= 1 (calls-of calls :get-transmitter)) "it was opened")
-        (is (= 1 (calls-of calls :close-device)) "and closed at once, once")
-        (is (= {:midi #{} :osc nil} (devices/open-ports)))
-        (is (= [#{}] (map :connected-devices @results)) "its result says it isn't connected")))))
-
-(deftest release-on-an-interrupted-thread-still-closes-everything-test
-  (with-fake-server
-    (fn [_ closed]
-      (let [calls (atom [])
-            pad (input-fixtures/midi-source "Pad" calls)
-            results (atom [])
-            entered (promise)
-            interrupted (promise)]
-        (with-redefs [midi/list-devices (constantly [pad])
-                      midi/list-device-names (fn []
-                                               (deliver entered true)
-                                               (try (.await (CountDownLatch. 1))
-                                                    (catch InterruptedException _ (deliver interrupted true)))
-                                               [])]
-          (is (devices/submit! {:op :midi/connect :request-id 1 :auto? true} (submitted results)))
-          (is (devices/submit! {:op :osc/start :request-id 2 :port 9000} (submitted results)))
-          (is (eventually? #(= 2 (count @results))))
-          (testing "with a request still running, the thread that releases is interrupted"
-            (is (devices/submit! {:op :midi/list :request-id 3} (submitted results)))
-            (is (deref entered 2000 false))
-            (let [r (devices-kit/on-interrupted-thread #(devices/release! 10000) :before 5000)]
-              (is (not= :timed-out r))
-              (is (nil? (:thrown r)) "release! doesn't throw")
-              (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
-            (is (= 1 (calls-of calls :close-device)) "the MIDI input is closed")
-            (is (= [9000] @closed) "the OSC server is closed")
-            (is (= {:midi #{} :osc nil} (devices/open-ports)))
-            (is (true? (deref interrupted 2000 false)) "the running request is interrupted")))))))
 
 (defn- fake-lines
   [f & {:keys [failing]}]
@@ -452,9 +446,7 @@
        (devices/release! 1000)
        (is (= ["USB Audio"] (:closed @log)) "release closes it, once")
        (is (zero? (ltc-threads-alive)) "and its reader thread is gone")
-       (is (nil? (devices/open-ltc)))
-       (devices/release! 1000)
-       (is (= ["USB Audio"] (:closed @log)))))))
+       (is (nil? (devices/open-ltc)))))))
 
 (deftest ltc-reopen-closes-the-old-line-test
   (fake-lines

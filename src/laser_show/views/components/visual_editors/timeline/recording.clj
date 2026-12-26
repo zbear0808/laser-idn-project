@@ -1,8 +1,9 @@
 (ns laser-show.views.components.visual-editors.timeline.recording
   "The timeline's Record controls (●, Capture, Record ▸) and the overlay of a pass as it
    records, drawn from the show clock's newest tick until app state has written it:
-   shaded rows, a red band to the playhead, and every item the pass will write drawn as
-   the lanes draw it. ● is red while recording, orange counting in."
+   shaded rows, a red band to the playhead, every item the pass will write drawn as the
+   lanes draw it, and a fader's curve on its Master lane, or on the armed track while that
+   lane isn't shown. ● is red while recording, orange counting in."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.show-time :as show-time]
@@ -83,7 +84,7 @@
              :redraw! #'redraw-record!
              :desc {:fx/type :button
                     :id "timeline-record"
-                    :style-class (cond-> ["button" "tl-icon-button" "tl-record"]
+                    :style-class (cond-> ["button" "quiet" "tl-record"]
                                    (= :recording (:state status)) (conj "tl-record-on"))
                     :focus-traversable false
                     :text "●"
@@ -94,7 +95,7 @@
       (hint "timeline-record-capture-hint" capture-tip
             {:fx/type :button
              :id "timeline-record-capture"
-             :style-class ["button" "tl-icon-button"]
+             :style-class ["button" "quiet"]
              :focus-traversable false
              :graphic {:fx/type fa/icon :name :history :size 11}
              :disable (or (some? status) (empty? armed))
@@ -102,7 +103,7 @@
              :on-action {:event/type :recording/capture :show-id show-id}})
       {:fx/type :menu-button
        :id "timeline-record-menu"
-       :style-class ["menu-button" "tl-icon-button"]
+       :style-class ["menu-button" "quiet"]
        :focus-traversable false
        :graphic {:fx/type fa/icon :name :sliders :size 11}
        :tooltip {:fx/type :tooltip :text "Record options"}
@@ -227,6 +228,16 @@
               :when (seq points)]
           (assoc (draw-run! gc view row points width) :param ek))))
 
+(defn- fader-runs
+  [spans]
+  (into {}
+        (map (fn [{:keys [slot points] :timeline/keys [start duration]}]
+               (let [start (double start)
+                     held (nth (peek points) 1)]
+                 [slot [{:points (conj (mapv (fn [[b v]] [(+ start (double b)) v]) points)
+                                       [(+ start (double duration)) held])}]])))
+        spans))
+
 (defn- draw-passes!
   [^Canvas canvas {:keys [view targets mode session lanes]} passes samples runs]
   (let [gc (.getGraphicsContext2D canvas)
@@ -249,13 +260,17 @@
                          (when open?
                            (.setFill gc cc/tl-record-band)
                            (doseq [r rows] (fill-span! gc view r start end width)))
-                         (let [spans (sort-by :timeline/start
+                         (let [{on-lane true on-track false}
+                               (group-by #(contains? lanes (:slot %))
+                                         (recording-takes/fader-spans (get samples pass) (:routes session) start end
+                                                                      b0 b1 (:zoom view)))
+                               spans (sort-by :timeline/start
                                               (into (recording-takes/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
                                                     (map #(assoc % :open? open?))
-                                                    (recording-takes/fader-spans (get samples pass) (:routes session) start end
-                                                                           b0 b1 (:zoom view))))]
+                                                    on-track))]
                            (doseq [t targets] (draw-target! gc view t spans height))
-                           {:pass pass :spans spans :runs (draw-runs! gc view lanes (get runs pass) width)}))
+                           {:pass pass :spans spans
+                            :runs (draw-runs! gc view lanes (merge (get runs pass) (fader-runs on-lane)) width)}))
                        passes)]
        (.put (.getProperties canvas) ::shown shown))
      (finally (.restore gc)))))
@@ -294,7 +309,7 @@
 
 (defn- run-lanes
   [rows]
-  (into {} (keep (fn [r] (when-let [ek (layout/row-param r)] [ek r]))) rows))
+  (into {} (keep (fn [r] (when-let [driven (or (layout/row-param r) (:slot r))] [driven r]))) rows))
 
 (defn recording-overlay
   "The canvas over the lanes that draws the passes of show-id as they

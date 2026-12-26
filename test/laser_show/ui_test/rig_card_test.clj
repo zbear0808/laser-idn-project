@@ -5,6 +5,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
@@ -90,9 +91,9 @@
           (is (not-any? #(> % 26) cols) "after its safety zone, which keeps the right half dark"))
         (testing "what it shows is a frame the driver was passed, and returned from"
           (let [frame (get-in (output-runtime/thumbnail-observation :a) [:last-ok :frame])]
-            (is (seq frame))
+            (is (frame/any-points? frame))
             (is (some #(identical? frame %) @(:frames *rec*)))
-            (is (every? (fn [[x]] (<= (double x) 1e-9)) frame) "inside its limit, x up to 0")))))))
+            (is (every? (fn [[x]] (<= (double x) 1e-9)) (frame/->vectors frame)) "inside its limit, x up to 0")))))))
 
 (deftest thumbnail-says-not-streaming-test
   (let [robot (ui/robot)]
@@ -150,9 +151,9 @@
    {:run-token 1 :session-token 2 :knowledge :returned
     :last-ok {:frame frame :at-ns (* (long ms) 1000000) :source source}}))
 
-(def ^:private left-line [[-0.8 0.0 1.0 1.0 1.0] [-0.2 0.0 1.0 1.0 1.0]])
+(def ^:private left-line (frame/from-vectors [[-0.8 0.0 1.0 1.0 1.0] [-0.2 0.0 1.0 1.0 1.0]]))
 
-(def ^:private right-line [[0.2 0.0 1.0 1.0 1.0] [0.8 0.0 1.0 1.0 1.0]])
+(def ^:private right-line (frame/from-vectors [[0.2 0.0 1.0 1.0 1.0] [0.8 0.0 1.0 1.0 1.0]]))
 
 (deftest thumbnail-expires-and-recovers-with-a-frozen-tick-test
   (let [robot (ui/robot)
@@ -279,7 +280,7 @@
                 (ui/on-fx-thread #(.close stage))))))
         (testing "in its card: the tab's content goes, and comes back with a new sample of the current owner"
           (ui/click! robot "#projectors-tab")
-          (ui/wait-for! #(ui/visible? "#rig-strip"))
+          (ui/wait-for! #(ui/visible? "#rig-empty"))
           (let [base (clock-view/running-timers)]
             (events/write-state! assoc :projectors {:a (laser)})
             (ui/wait-for! #(= (inc base) (clock-view/running-timers)))
@@ -329,7 +330,7 @@
         (is (= "160%" (ui/node-text "#rig-card-load-pct-a")) "2,000 points over its 1,250")
         (is (not (ui/has-style-class? "#rig-card-a" "rig-card-low"))
             "thinned back up to its minimum: not low")
-        (is (not (ui/visible? "#low-fps-chip")) "and no chip")))))
+        (is (= "LIVE" (ui/node-text "#status-band-word")) "and the band has nothing to say of it")))))
 
 (deftest decimated-laser-meters-what-it-draws-test
   (let [robot (ui/robot)]

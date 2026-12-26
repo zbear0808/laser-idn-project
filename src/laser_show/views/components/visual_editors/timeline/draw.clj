@@ -3,7 +3,9 @@
    overlaps, outlines, folder bars and the automation lanes. The lane canvas and the
    record overlay both draw with these, so a recorded item looks the same before its
    pass is written and after."
-  (:require [laser-show.animation.presets :as presets]
+  (:require [laser-show.animation.param-curves :as curves]
+            [laser-show.animation.presets :as presets]
+            [laser-show.common.text :as phrases]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
@@ -19,7 +21,7 @@
   (+ (Math/floor (double x)) 0.5))
 
 (defn- clip-label [clip]
-  (or (:name clip)
+  (or (phrases/own-name clip)
       (presets/item-name clip)
       (some-> (:preset-id clip) name)
       ""))
@@ -49,20 +51,28 @@
                (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h)))))
 
 (defn draw-clip!
-  "A clip's body, its comp regions bright, its name; before its origin hollow; an
-   :automation item's curve over it, dashed and grey while its row is :off? (overridden
-   by hand)."
+  "A clip's body, its title strip, its comp regions bright, its name; before
+   its origin hollow; over a fader's span as it records, its curve."
   [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
-        body (cc/with-alpha base (cond dimmed? 0.30 (:curve r) 0.35 :else 0.75))
+        body (cc/with-alpha base (if dimmed? 0.25 0.55))
         body (if (:selected? opts) (.brighter body) body)
+        title-fill (cc/with-alpha base (if dimmed? 0.40 0.90))
+        title-fill (if (:selected? opts) (.brighter title-fill) title-fill)
         bright (cc/with-alpha base 0.75)
         top (if dimmed? (cc/with-alpha base 0.45) base)
+        title-h (double (min (double (:title-h layout/metrics)) (double h)))
+        light-clip? (not (contains? takes/no-own-light-types (:type clip)))
         offset (takes/clip-offset clip)
         hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
-    (.setFill gc body)
-    (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)
+    (if light-clip?
+      (do (.setFill gc title-fill)
+          (.fillRect gc (+ x hollow-w) y (- w hollow-w) title-h)
+          (.setFill gc body)
+          (.fillRect gc (+ x hollow-w) (+ y title-h) (- w hollow-w) (max 0.0 (- h title-h))))
+      (do (.setFill gc body)
+          (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)))
     (when (pos? hollow-w)
       (.setStroke gc top)
       (.setLineWidth gc 1.0)
@@ -77,33 +87,34 @@
       (.fillRect gc x0 y (- x1 x0) h)
       (.setFill gc cc/tl-comp-highlight)
       (.fillRect gc x0 (- (+ y h) 2) (- x1 x0) 2))
-    (.setFill gc top)
-    (.fillRect gc x y w 2)
+    (when-not light-clip?
+      (.setFill gc top)
+      (.fillRect gc x y w 2))
     (when (= :automation (:type clip))
       (let [pts (layout/automation-points view r clip)]
         (when (seq pts)
-          (.setStroke gc (if (:off? r) cc/tl-auto-off-curve cc/tl-curve))
+          (.setStroke gc cc/tl-curve)
           (.setLineWidth gc 1.5)
-          (when (:off? r) (.setLineDashes gc (double-array [4.0 3.0])))
-          (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts))
-          (.setLineDashes gc (double-array 0)))))
+          (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts)))))
     (when (> w 24)
-      (.save gc)
-      (.beginPath gc)
-      (.rect gc (+ x 4) y (- w 8) h)
-      (.clip gc)
-      (.setFont gc cc/tl-font-clip)
-      (.setTextAlign gc TextAlignment/LEFT)
-      (.setFill gc (cond
-                     dimmed? cc/tl-text-muted
-                     (< (cc/luminance body) 0.5) cc/tl-text-light
-                     :else cc/tl-text-dark))
-      (.fillText gc (clip-label clip) (+ x 6) (+ y (/ h 2.0) 4))
-      (when-let [n (not-empty (:effects clip))]
-        (.setFont gc cc/tl-font-small)
-        (.setTextAlign gc TextAlignment/RIGHT)
-        (.fillText gc (str "fx " (count n)) (+ x w -6) (+ y (/ h 2.0) 4)))
-      (.restore gc))
+      (let [label-y (if light-clip? (+ y title-h -3.0) (+ y (/ h 2.0) 4))
+            label-bg (if light-clip? title-fill body)]
+        (.save gc)
+        (.beginPath gc)
+        (.rect gc (+ x 4) y (- w 8) h)
+        (.clip gc)
+        (.setFont gc cc/tl-font-clip)
+        (.setTextAlign gc TextAlignment/LEFT)
+        (.setFill gc (cond
+                       dimmed? cc/tl-text-muted
+                       (< (cc/luminance label-bg) 0.5) cc/tl-text-light
+                       :else cc/tl-text-dark))
+        (.fillText gc (clip-label clip) (+ x 6) label-y)
+        (when-let [n (not-empty (:effects clip))]
+          (.setFont gc cc/tl-font-small)
+          (.setTextAlign gc TextAlignment/RIGHT)
+          (.fillText gc (str "fx " (count n)) (+ x w -6) label-y))
+        (.restore gc)))
     (when audience?
       (.setFill gc cc/tl-record-mark)
       (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))
@@ -190,9 +201,40 @@
     (.fillRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)
     (.strokeRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)))
 
+(def ^:private ^:const curve-samples 12)
+
+(defn- curved-xys
+  [pts xys]
+  (let [n (count xys)]
+    (if (< n 2)
+      xys
+      (loop [i 0 out [(first xys)]]
+        (if (>= i (dec n))
+          out
+          (let [p0 (nth pts i)
+                [x0 y0] (nth xys i)
+                [x1 y1] (nth xys (inc i))
+                shape (when (>= (count p0) 3) (nth p0 2))]
+            (cond
+              (= :step shape)
+              (recur (inc i) (conj out [(double x1) (double y0)] [(double x1) (double y1)]))
+
+              (some? shape)
+              (let [samples (mapv (fn [k]
+                                    (let [t (/ (double k) (double curve-samples))
+                                          u (curves/apply-curve t shape)]
+                                      [(+ (double x0) (* t (- (double x1) (double x0))))
+                                       (+ (double y0) (* u (- (double y1) (double y0))))]))
+                                  (range 1 (inc curve-samples)))]
+                (recur (inc i) (into out samples)))
+
+              :else
+              (recur (inc i) (conj out [(double x1) (double y1)])))))))))
+
 (defn- held-line
   [view row origin pts x0 x1]
-  (let [xys (layout/envelope-points view row origin pts)
+  (let [raw-xys (layout/envelope-points view row origin pts)
+        xys (curved-xys pts raw-xys)
         [_ y0] (first xys)
         [_ y1] (peek xys)]
     (-> [[(min (double x0) (double (ffirst xys))) y0]]
@@ -260,37 +302,6 @@
           (doseq [[x py] (layout/envelope-points view row origin hidden)]
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
           (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
-
-(defn- uncovered
-  [items]
-  (loop [[it & more] (sort-by #(double (model/clip-start %)) items)
-         covered 0.0
-         gaps []]
-    (if-not it
-      (conj gaps [covered Double/POSITIVE_INFINITY])
-      (let [s (double (model/clip-start it))]
-        (recur more (max covered (double (model/clip-end it))) (cond-> gaps (> s covered) (conj [covered s])))))))
-
-(defn draw-curve-lane!
-  "A curve track's row over its items: dashed, what each stretch no item covers gets
-   from the governing curve (timeline.automation/governing), or on a :fader? lane the
-   live fader; handles on the sole selection's points."
-  [^GraphicsContext gc view row selection width]
-  (let [items (filterv #(seq (:points %)) (:clips row))]
-    (when (seq items)
-      (.setStroke gc (if (:off? row) cc/tl-auto-off-curve cc/tl-curve-dim))
-      (.setLineWidth gc 1.5)
-      (.setLineDashes gc (double-array [4.0 3.0]))
-      (doseq [[a b] (when-not (:fader? row) (uncovered items))
-              :let [governing (automation/governing items a)
-                    from (max 0.0 (layout/beat->x view a))
-                    to (min (double width) (layout/beat->x view (min b 1e12)))]
-              :when (< from to)]
-        (clipped! gc from (layout/row-y view row) (- to from) (:h row)
-                  #(polyline! gc (held-line view row (takes/origin governing) (:points governing) from to))))
-      (.setLineDashes gc (double-array 0))
-      (when-let [sole (when (= 1 (count selection)) (some #(when (contains? selection (:id %)) %) items))]
-        (draw-point-handles! gc (layout/envelope-points view row (takes/origin sole) (:points sole)))))))
 
 (defn draw-guide!
   "The thin line down the lanes, from top to height, at the beat of a

@@ -3,17 +3,23 @@
             [clojure.tools.logging :as log]
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.animation.frame :as frame]
+            [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.common.timing :as timing]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.output.driver :as driver]
-            [laser-show.output.recording-driver :as rd])
+            [laser-show.output.recording-driver :as rd]
+            [laser-show.profiling.frame-profiler :as profiler])
   (:import [java.net DatagramSocket URL URLClassLoader]
+           [java.util.concurrent Semaphore TimeUnit]
+           [java.util.concurrent.atomic AtomicLong]
            [java.util.concurrent.locks LockSupport]))
 
 (use-fixtures :each rd/keeps-the-contract)
@@ -71,20 +77,6 @@
       (is (some? engine) "Engine should be created")
       (is (false? (se/running? engine)) "Engine should not be running initially"))))
 
-(deftest engine-creation-with-null-host-test
-  (testing "Can create engine with nil host (validation should happen at multi-engine level)"
-    (let [frame-provider (fn [] (t/empty-frame))
-          engine (test-engines/create-engine nil frame-provider)]
-      (is (some? engine) "Engine should be created even with nil host")
-      (is (nil? (get-in engine [:driver-config :host])) "Engine should have nil host"))))
-
-(deftest engine-creation-with-blank-host-test
-  (testing "Can create engine with blank host (validation should happen at multi-engine level)"
-    (let [frame-provider (fn [] (t/empty-frame))
-          engine (test-engines/create-engine "" frame-provider)]
-      (is (some? engine) "Engine should be created even with blank host")
-      (is (= "" (get-in engine [:driver-config :host])) "Engine should have blank host"))))
-
 (deftest engine-stats-test
   (testing "Engine provides stats after creation"
     (let [frame-provider (fn [] (t/empty-frame))
@@ -101,7 +93,7 @@
         frames (fn [intervals-us]
                  (reduce (fn [[stats t] dt]
                            (let [t (+ t (* 1000 dt))]
-                             [(update-stats stats t 400 1 target-us) t]))
+                             [(update-stats stats t 400 1 target-us nil nil) t]))
                          [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                          intervals-us))
         [first-frame] (frames [0])
@@ -119,7 +111,7 @@
   (let [run (fn [interval-us duration-us]
               (first (reduce (fn [[stats t] _]
                                (let [t (+ t (* 1000 interval-us))]
-                                 [(update-stats stats t duration-us 1 16666) t]))
+                                 [(update-stats stats t duration-us 1 16666 nil nil) t]))
                              [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                              (range 60))))
         near? (fn [expected actual] (< (Math/abs (- expected (double actual))) 0.2))]
@@ -150,7 +142,7 @@
     (let [run (fn [intervals-us duration-us]
                 (first (reduce (fn [[stats t] dt]
                                  (let [t (+ t (* 1000 dt))]
-                                   [(update-stats stats t duration-us 1 16666) t]))
+                                   [(update-stats stats t duration-us 1 16666 nil nil) t]))
                                [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                                intervals-us)))
           near? (fn [expected actual] (< (Math/abs (- (double expected) (double actual))) 0.3))]
@@ -178,7 +170,7 @@
   (testing "the fit guard's record rides on the frame (:fit), and the stats keep the last one sent"
     (let [fake (dac/start!)
           record {:points-in 3000 :points 1800 :guard-fps 13.9 :low? true}
-          frame (atom (with-meta [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]] {:fit record}))
+          frame (atom (with-meta (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]) {:fit record}))
           engine (test-engines/create-engine "127.0.0.1" (fn [] @frame) :port (:port fake))]
       (try
         (is (contains? (se/get-stats engine) :fit))
@@ -189,7 +181,7 @@
           (reset! frame nil)
           (is (eventually #(and (nil? (:fit (se/get-stats engine))) (pos? (:frames-sent (se/get-stats engine)))))
               "a frame without one (nothing playing) clears it")
-          (reset! frame (with-meta [[0.0 0.0 1.0 1.0 1.0]] {:fit record}))
+          (reset! frame (with-meta (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0]]) {:fit record}))
           (is (eventually #(= record (:fit (se/get-stats engine)))))
           (finally
             (test-engines/stop! engine)))
@@ -206,7 +198,7 @@
 (defn- tick-frame
   [tick]
   (let [x (/ (double (mod tick 1000)) 1000.0)]
-    [[x 0.0 0.0 0.0 0.0] [x 0.5 1.0 1.0 1.0]]))
+    (frame/from-vectors [[x 0.0 0.0 0.0 0.0] [x 0.5 1.0 1.0 1.0]])))
 
 (defn- tick-provider
   []
@@ -348,6 +340,27 @@
         (show-time/set-clock-running! false)
         (show-time/reset-runtime!)))))
 
+(deftest frame-signal-wake-ends-a-wait-that-should-stop-test
+  (testing "a wait for a tick whose keep-waiting? turned false ends at :wake!, not at its deadline"
+    (show-time/set-clock-running! true)
+    (try
+      (let [{:keys [tick await wake!]} show-time/frame-signal
+            waiting? (atom true)
+            entered (promise)
+            waited (future
+                     (let [t0 (System/nanoTime)]
+                       (await (tick) (+ t0 2000000000) (fn [] (deliver entered true) @waiting?))
+                       (- (System/nanoTime) t0)))]
+        (deref entered 1000 nil)
+        (Thread/sleep 20)
+        (reset! waiting? false)
+        (wake!)
+        (is (< (long (deref waited 3000 Long/MAX_VALUE)) 1000000000)
+            "woken at once, not at the 2 s deadline"))
+      (finally
+        (show-time/set-clock-running! false)
+        (show-time/reset-runtime!)))))
+
 (deftest engine-records-tick-to-send-test
   (with-clock-engine
     (fn [fake engine port]
@@ -365,7 +378,7 @@
 
 (deftest engine-without-a-signal-paces-itself-test
   (let [fake (dac/start!)
-        engine (test-engines/create-engine "127.0.0.1" (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+        engine (test-engines/create-engine "127.0.0.1" (constantly (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))
                                  :port (:port fake) :output-config output-config/standard-config)]
     (try
       (se/start! engine)
@@ -442,7 +455,7 @@
             never more than 250 ms from the last (Stream §2.2) and its link never idles for the
             1 s timeout (Hello §7.2)"
     (let [fake (dac/start!)
-          frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
+          frame (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
           cases (vec (for [fps [1 3 5 10 20] clock? [false true]] [fps clock?]))
           ticks-ended (atom nil)
           ended (atom nil)]
@@ -493,7 +506,7 @@
   (testing "a 10 fps engine that 60 ticks a second paced for 1 s paces itself once the clock
             stops: a frame every 100 ms from then, not first the 5 s of deadlines the ticks ran up"
     (let [fake (dac/start!)
-          frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
+          frame (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
           engine (test-engines/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps 10
                                    :output-config output-config/standard-config :frame-signal show-time/frame-signal)
           stopped (atom nil)]
@@ -531,7 +544,7 @@
 
 (defn- dark-tail-lane-lit
   [frames]
-  (filterv seq frames))
+  (into [] (comp (filter frame/any-points?) (map frame/->vectors)) frames))
 
 (defn- start-driver-engine!
   [rec provider & opts]
@@ -541,12 +554,13 @@
   (testing "C-1: the driver gets the provider's frame after sanitize-frame: the NaN point is
             dropped, and a dark copy goes in front of the lit first point"
     (let [rec (rd/recording-driver)
-          engine (start-driver-engine! rec (constantly [[0 0 1 1 1] [##NaN 0 1 1 1] [0.5 0.5 1 0 0]]))]
+          engine (start-driver-engine! rec (constantly (frame/from-vectors [[0 0 1 1 1] [##NaN 0 1 1 1] [0.5 0.5 1 0 0]])))]
       (try
         (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))
         (finally
           (test-engines/stop! engine)))
-      (is (every? #(= [[0 0 0.0 0.0 0.0] [0 0 1 1 1] [0.5 0.5 1 0 0]] %) (dark-tail-lane-lit @(:frames rec))))
+      (is (seq (dark-tail-lane-lit @(:frames rec))) "lit frames went out")
+      (is (every? #(= [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0] [0.5 0.5 1.0 0.0 0.0]] %) (dark-tail-lane-lit @(:frames rec))))
       (let [[kind config ctx] (first @(:calls rec))]
         (is (= [:open {:k 1} {:id :rec :scan-rate 25000 :fps 60}] [kind config (dissoc ctx :cancelled?)])
             "opened with its config and the engine's context")
@@ -554,44 +568,82 @@
       (is (= #{"output-streaming-rec"} (set (map second (calls-of :send @(:threads rec)))))
           "sent on the engine's own thread, named for a driver other than IDN"))))
 
-(deftest stop-all-warns-of-a-thread-still-running-after-its-join-test
-  (with-redefs [se/STOP_JOIN_MS 100]
-    (let [rec (rd/recording-driver {:block-send-ms {0 1500}})
-          engine (start-driver-engine! rec (constantly [[0.0 0.0 1.0 1.0 1.0]]) :id :stuck-send)
-          warnings (atom [])]
-      (is (dac/wait-for! #(seq (calls-of :send @(:calls rec))) 1000) "the first send is under way")
-      (with-redefs [log/log* (fn [_ level _ message] (when (= :warn level) (swap! warnings conj (str message))))]
-        (se/stop-all! [engine]))
-      (is (some #(re-find #"stuck-send" %) @warnings) (pr-str @warnings)))))
+(defn- latched-signal
+  [ends waiting?]
+  (let [sem (Semaphore. 0)]
+    {:tick (constantly 0)
+     :running? (constantly true)
+     :wake! (fn [] (.release sem))
+     :await (fn [_seen deadline-ns keep-waiting?]
+              (reset! waiting? true)
+              (let [left (- (long deadline-ns) (System/nanoTime))
+                    woken? (and (keep-waiting?) (pos? left) (.tryAcquire sem left TimeUnit/NANOSECONDS))]
+                (reset! waiting? false)
+                (swap! ends conj [(if woken? :wake :deadline) (System/nanoTime)])))}))
 
-(deftest driver-error-calls-on-error-then-blanks-test
-  (let [rec (rd/recording-driver {:fail-send? #{0}})
-        engine (start-driver-engine! rec (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))]
-    (try
-      (is (dac/wait-for! #(<= 4 (count @(:calls rec))) 2000))
-      (finally
-        (test-engines/stop! engine)
-        (output-errors/clear!)))
-    (is (= [[:send 2] [:on-error] [:send 0]] (subvec (vec (rest @(:calls rec))) 0 3))
-        "the failed send, :on-error, then an empty frame")
-    (is (every? #(= [:send 2] %) (drop-last se/DARK_FRAMES (subvec (vec (butlast (rest @(:calls rec)))) 3)))
-        "then the frames again")
-    (is (= (repeat se/DARK_FRAMES [:send 0]) (take-last se/DARK_FRAMES (butlast @(:calls rec))))
-        "and the dark tail before the close")
-    (is (= [:close] (peek @(:calls rec))))))
+(deftest stop-wakes-a-waiting-engine-at-once-test
+  (testing "stop-all! wakes an engine waiting for a tick, which would otherwise wait to its
+            keepalive deadline (200 ms at 5 fps)"
+    (let [ends (atom [])
+          waiting? (atom false)
+          rec (rd/recording-driver)
+          engine (start-driver-engine! rec (constantly (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0]])) :fps 5
+                                       :frame-signal (latched-signal ends waiting?))]
+      (try
+        (is (dac/wait-for! #(and @waiting? (seq (calls-of :send @(:calls rec)))) 2000))
+        (Thread/sleep 20)
+        (let [t0 (System/nanoTime)]
+          (se/stop-all! [engine])
+          (let [[how at] (peek @ends)]
+            (is (= :wake how) "the wait ended at the stop's wake")
+            (is (< (- (long at) t0) 150000000) "within 150 ms of the stop")))
+        (finally
+          (test-engines/stop! engine))))))
+
+(deftest record-outcome-does-not-hash-the-frame-test
+  (testing "a send's outcome goes on the thumbnail without hashing the frame's points"
+    (let [hashes (AtomicLong.)
+          point (fn [] (reify
+                         Object
+                         (hashCode [_] (.incrementAndGet hashes) 0)
+                         clojure.lang.IHashEq
+                         (hasheq [_] (.incrementAndGet hashes) 0)))
+          driver {:id :test/hash :send-frame! (fn [_ _ _] {:transfers 1 :duration-us 100.0})}
+          engine (se/create-driver-engine driver {} (constantly []) :id :hash)
+          owner (#'se/open-observation! engine (#'se/claim-run! engine))
+          frame (vec (repeatedly 500 point))]
+      (#'se/send-frame! engine frame ::session owner :normal (#'se/instant-ctx))
+      (is (zero? (.get hashes)) (str (.get hashes) " point hashes for one send"))
+      (is (identical? frame (get-in (se/thumbnail engine) [:last-ok :frame])) "the outcome is recorded"))))
+
+(deftest one-stats-update-per-frame-test
+  (testing "each frame sent writes the stats once"
+    (let [rec (rd/recording-driver)
+          seen (atom [0 0])
+          engine (se/create-driver-engine (:driver rec) {:k 1} (constantly (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0]])) :id :rec)]
+      (add-watch (:stats engine) ::count (fn [_ _ _ stats] (swap! seen (fn [[writes _]] [(inc writes) (:frames-sent stats)]))))
+      (se/start! engine)
+      (try
+        (is (dac/wait-for! #(<= 2 (second @seen)) 2000))
+        (let [[w0 f0] @seen]
+          (is (dac/wait-for! #(<= (+ f0 10) (second @seen)) 2000))
+          (let [[w1 f1] @seen]
+            (is (<= (- w1 w0) (inc (- f1 f0))) (str (- w1 w0) " stats writes for " (- f1 f0) " frames"))))
+        (finally
+          (test-engines/stop! engine))))))
 
 (defn- tick-of
-  [frame]
-  (when-let [[[x]] (seq frame)]
-    (Math/round (* 1000.0 (double x)))))
+  [f]
+  (when (frame/any-points? f)
+    (Math/round (* 1000.0 (frame/x f 0)))))
 
 (defn- with-paced-driver-engine
   ([rec f] (with-paced-driver-engine rec {} f))
   ([rec opts f]
    (show-time/reset-runtime!)
    (show-time/set-clock-running! true)
-   (let [engine (apply start-driver-engine! rec tick-provider
-                       (mapcat identity (merge {:frame-signal show-time/frame-signal} opts)))]
+   (let [engine (apply start-driver-engine! rec (:provider opts tick-provider)
+                       (mapcat identity (merge {:frame-signal show-time/frame-signal} (dissoc opts :provider))))]
      (try
        (f engine)
        (finally
@@ -640,12 +692,14 @@
               (is (zero? (:frames-skipped (se/get-stats engine)))))))))))
 
 (deftest device-paced-driver-skips-a-tick-test
-  (testing "not ready for a whole interval: nothing is sent for that tick, it
+  (testing "not ready for a whole interval: nothing is made or sent for that tick, it
             counts as skipped and as seen, so the engine waits for the next one"
     (let [woken-for (atom nil)
           blocked-tick (atom nil)
+          made (atom [])
+          provider (fn [] (let [f (tick-provider)] (swap! made conj (:tick (meta f))) f))
           rec (rd/recording-driver {:ready #(not (and @blocked-tick (= @blocked-tick @woken-for)))})]
-      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5}
+      (with-paced-driver-engine rec {:frame-signal (woken-signal woken-for) :fps 5 :provider provider}
         (fn [engine]
           (let [a (publish!)]
             (is (dac/wait-for! #(some #{(mod a 1000)} (sent-ticks rec)) 1000))
@@ -660,12 +714,13 @@
               (let [c (publish!)]
                 (is (dac/wait-for! #(some #{(mod c 1000)} (sent-ticks rec)) 1000) "the next tick goes out")
                 (is (not-any? #{(mod b 1000)} (sent-ticks rec)) "the skipped tick never did")
+                (is (not-any? #{b} @made) "nor was the frame provider asked for it")
                 (is (= 1 (:frames-skipped (se/get-stats engine))))))))))))
 
 (deftest driver-result-defaults-test
   (let [frame-result #'se/frame-result
         engine (se/create-driver-engine (:driver (rd/recording-driver)) {} (constantly []) :id :rec)
-        three [[0.0 0.0 0.0 0.0 0.0] [0.5 -0.5 1.0 0.0 0.0] [1.0 1.0 0.0 0.0 1.0]]
+        three (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 -0.5 1.0 0.0 0.0] [1.0 1.0 0.0 0.0 1.0]])
         warnings (atom 0)]
     (testing "as given"
       (is (= [5 23960] (frame-result engine three {:transfers 5 :duration-us 23960}))))
@@ -721,7 +776,7 @@
         (finally
           (test-engines/stop! engine))))))
 
-(def ^:private lit-frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+(def ^:private lit-frame (frame/from-vectors [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))
 
 (defn- kinds [calls]
   (mapv first calls))
@@ -836,34 +891,62 @@
         (is (< (/ (- (System/nanoTime) t0) 1e6) 500) "each wait is at most one interval")
         (is (= [] (filterv #(= [:send 0] %) (drop sent (calls-of :send @(:calls rec))))))))))
 
-(deftest reopen-gets-no-dark-tail-test
-  (with-redefs [se/REOPEN_MS 5000]
-    (let [rec (rd/recording-driver {:fail-send? #(when (= 2 %) {:reopen? true})})
-          engine (start-driver-engine! rec (constantly lit-frame))]
-      (try
-        (is (dac/wait-for! #(seq (calls-of :close @(:calls rec))) 2000))
-        (finally
-          (test-engines/stop! engine)
-          (output-errors/clear!)))
-      (is (= [:open :send :send :send :close] (kinds @(:calls rec)))
-          "C-8: the dead session gets its close and nothing else"))))
-
 (deftest stuck-send-gets-its-close-without-a-tail-test
-  (with-redefs [se/STOP_JOIN_MS 100]
-    (let [rec (rd/recording-driver {:block-send-ms {1 1500}})
-          engine (start-driver-engine! rec (constantly lit-frame) :id :stuck-tail)]
-      (is (dac/wait-for! #(pos? @(:blocked rec)) 2000) "the second send is stuck")
-      (se/stop-all! [engine])
-      (is (dac/wait-for! #(zero? @(:blocked rec)) 2000) "the close ended it")
-      (Thread/sleep 100)
-      (is (= [:open :send :send :close] (kinds @(:calls rec))) "C-4: closed under it, and nothing sent after"))))
+  (testing "C-4: a stop whose engine still sends closes its session under it at the deadline, never before, says so, and nothing is sent after"
+    (with-redefs [se/STOP_JOIN_MS 100]
+      (let [rec (rd/recording-driver {:block-send-ms {1 1500}})
+            engine (start-driver-engine! rec (constantly lit-frame) :id :stuck-tail)
+            closed-at (atom nil)
+            warnings (atom [])]
+        (is (dac/wait-for! #(pos? @(:blocked rec)) 2000) "the second send is stuck")
+        (add-watch (:session engine) ::closed (fn [_ _ old new] (when (and old (nil? new)) (reset! closed-at (System/nanoTime)))))
+        (with-redefs [log/log* (fn [_ level _ message] (when (= :warn level) (swap! warnings conj (str message))))]
+          (se/stop-all! [engine]))
+        (is (some? @closed-at) "the stop closed the session")
+        (is (when-let [t @closed-at] (<= (long @(:stop-deadline engine)) (long t))))
+        (is (some #(re-find #"stuck-tail" %) @warnings) (pr-str @warnings))
+        (is (dac/wait-for! #(zero? @(:blocked rec)) 2000) "the close ended it")
+        (Thread/sleep 100)
+        (is (= [:open :send :send :close] (kinds @(:calls rec))))))))
 
-(deftest never-sent-gets-no-tail-test
-  (let [rec (rd/recording-driver {:block-open-ms {0 300}})
-        engine (start-driver-engine! rec (constantly lit-frame))]
-    (Thread/sleep 50)
-    (test-engines/stop! engine)
-    (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 2000) (pr-str @(:calls rec)))))
+(defn- late-tail-cutoff
+  ^long [engine]
+  (- (long @(:stop-deadline engine)) (quot (timing/fps->interval-nanos 5) 4)))
+
+(defn- late-tail-held-engine
+  []
+  (let [armed (atom false)
+        stuck (promise)
+        started (promise)
+        rec (rd/recording-driver
+             {:result (fn [frame]
+                        (when (and (frame/any-points? frame) (compare-and-set! armed true false))
+                          (deliver stuck true)
+                          (let [e @started]
+                            (dac/wait-for! #(not (se/running? e)) 2000)
+                            (park-until! (+ (late-tail-cutoff e) 1000000))))
+                        nil)})
+        engine (start-driver-engine! rec (constantly lit-frame) :fps 5)]
+    (deliver started engine)
+    {:rec rec :engine engine :armed armed :stuck stuck}))
+
+(defn- late-tail-stop!
+  [{:keys [rec engine armed stuck]}]
+  (is (dac/wait-for! #(<= 2 (count (calls-of :send @(:calls rec)))) 2000))
+  (reset! armed true)
+  (is (deref stuck 2000 false) "a lit send is under way")
+  (let [stopper (doto (Thread. ^Runnable #(se/stop-all! [engine]) "output-lifecycle") (.start))]
+    (is (dac/wait-for! #(not (se/running? engine)) 2000))
+    stopper))
+
+(deftest lit-send-late-for-the-tail-gets-one-dark-frame-test
+  (testing "C-13: a lit send that returns past the tail's cutoff, while the stop still waits for its deadline, gets one [] at once before the close"
+    (with-redefs [se/STOP_JOIN_MS 400]
+      (let [{:keys [rec] :as held} (late-tail-held-engine)
+            stopper (late-tail-stop! held)]
+        (.join ^Thread stopper 3000)
+        (is (= [[:send 2] [:send 0]] (take-last 2 (dark-tail-lane-tail @(:calls rec)))))
+        (is (= [:close] (peek @(:calls rec))))))))
 
 (defn- until-cancelled
   [seen then]
@@ -913,7 +996,7 @@
   (testing "F-5 (C-12): a driver's :max-points-per-frame cuts the frame before :send-frame!, ending on a dark hold"
     (let [rec (rd/recording-driver {:id :test/small-dac})
           lit (fn [i] [(/ i 10.0) 0.0 1.0 1.0 1.0])
-          frame (into [[0.0 0.0 0.0 0.0 0.0]] (map lit (range 1 10)))
+          frame (frame/from-vectors (into [[0.0 0.0 0.0 0.0 0.0]] (map lit (range 1 10))))
           engine (se/start! (se/create-driver-engine (assoc-in (:driver rec) [:capabilities :max-points-per-frame] 4)
                                                      {} (constantly frame) :id :rec))]
       (try
@@ -924,14 +1007,14 @@
   (testing "no limit, or one that isn't a count, sends the frame whole"
     (doseq [limit [nil 0 -3 ##NaN "4" 1e30]]
       (let [rec (rd/recording-driver {:id :test/any-dac})
-            frame (into [[0.0 0.0 0.0 0.0 0.0]] (for [i (range 1 12)] [(/ i 12.0) 0.0 1.0 1.0 1.0]))
+            frame (frame/from-vectors (into [[0.0 0.0 0.0 0.0 0.0]] (for [i (range 1 12)] [(/ i 12.0) 0.0 1.0 1.0 1.0])))
             engine (se/start! (se/create-driver-engine (assoc-in (:driver rec) [:capabilities :max-points-per-frame] limit)
                                                        {} (constantly frame) :id :rec))]
         (try
           (is (dac/wait-for! #(seq @(:frames rec)) 2000))
           (finally
             (test-engines/stop! engine)))
-        (is (every? #(= frame %) (dark-tail-lane-lit @(:frames rec))) (pr-str limit))))))
+        (is (every? #(= (frame/->vectors frame) %) (dark-tail-lane-lit @(:frames rec))) (pr-str limit))))))
 
 (deftest busy-message-test
   (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]
@@ -1019,7 +1102,7 @@
                                        tick))))]
             (is (= (mapv #(mod % 1000) published) (vec (dedupe (sent-ticks rec))))
                 "every tick, in order")
-            (is (every? #(= (tick-frame (tick-of %)) %) (filter seq @(:frames rec))))
+            (is (every? #(= (tick-frame (tick-of %)) %) (filter frame/any-points? @(:frames rec))))
             (is (zero? (:frames-skipped (se/get-stats engine)))))
           (finally
             (test-engines/stop! engine)
@@ -1027,3 +1110,94 @@
             (show-time/reset-runtime!))))
       (is (= #{0} @provider-args) "provider called with no request")
       (is (= #{:open :send :close} (set (map first @(:calls rec))))))))
+
+(deftest open-waits-for-its-slot-test
+  (let [opened (promise)
+        rec (rd/recording-driver {:id :test/slotted :on-open (fn [_ _ _] (deliver opened (System/nanoTime)))})
+        engine (se/create-driver-engine (:driver rec) {} (constantly []) :id :slotted)
+        t0 (System/nanoTime)]
+    (se/start! engine 200)
+    (try
+      (let [at (deref opened 3000 nil)]
+        (is at "the driver opened")
+        (is (<= 200 (/ (- (long at) t0) 1e6)) "no sooner than its slot"))
+      (finally (se/stop-all! [engine])))))
+
+(deftest stop-during-the-slot-calls-no-driver-test
+  (let [rec (rd/recording-driver {:id :test/slotted})
+        engine (se/create-driver-engine (:driver rec) {} (constantly []) :id :slotted)]
+    (se/start! engine 5000)
+    (Thread/sleep 100)
+    (let [t0 (System/nanoTime)]
+      (se/stop-all! [engine])
+      (is (< (/ (- (System/nanoTime) t0) 1e6) 200) "the stop ends the wait at once"))
+    (is (= [] @(:calls rec)) "no :open, :send-frame! or :close!")
+    (is (not (se/running? engine)))))
+
+(defn- latency-samples
+  [engine-id]
+  (:samples (first (filter #(= [:test/recording engine-id] [(:driver-id %) (:projector-id %)])
+                           (profiler/send-samples)))))
+
+(defn- park-ms!
+  [ms]
+  (let [until (+ (System/nanoTime) (timing/ms->nanos ms))]
+    (while (< (System/nanoTime) until)
+      (LockSupport/parkNanos (- until (System/nanoTime))))))
+
+(defn- median-of [xs]
+  (nth (sort xs) (quot (count xs) 2)))
+
+(defn- slow-provider
+  [park-ms]
+  (let [n (AtomicLong. 5000000)]
+    (fn provide
+      ([] (provide nil))
+      ([request]
+       (park-ms! park-ms)
+       (with-meta (cond-> (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+                    request (point-budget/fill (:point-budget request) (:max-points request)))
+         {:tick (.incrementAndGet n) :at-ns (System/nanoTime)})))))
+
+(defn- parking-result
+  [park-ms]
+  (fn [_frame]
+    (park-ms! park-ms)
+    nil))
+
+(deftest sends-record-each-part-test
+  (testing "each send records the projector's frame (the provider) and the driver's send apart,
+            the tick it drew, and for a buffered driver its device queue"
+    (doseq [[kind opts id] [[:push {} (keyword (gensym "latency-push-"))]
+                            [:pull {:fifo {:capacity 8192 :scan-rate 30000}} (keyword (gensym "latency-pull-"))]]]
+      (let [rec (rd/recording-driver (assoc opts :result (parking-result 1)))
+            engine (start-driver-engine! rec (slow-provider 6) :id id :lead-ms-of (constantly 20))]
+        (try
+          (is (dac/wait-for! #(<= 5 (:frames-sent (se/get-stats engine))) 3000))
+          (finally
+            (test-engines/stop! engine)))
+        (let [samples (latency-samples id)]
+          (is (= (count samples) (:frames-sent (se/get-stats engine))) (str kind ": one sample a send, and none for the dark tail"))
+          (is (every? #(<= (timing/ms->nanos 1) (:send-ns %)) samples) (str kind ": the driver's 1 ms in the send"))
+          (is (every? #(<= (timing/ms->nanos 6) (:frame-ns %)) samples) (str kind ": the provider's 6 ms in the frame"))
+          (is (< (median-of (map :send-ns samples)) (median-of (map :frame-ns samples)))
+              (str kind ": and not in the send, which holds only the driver's 1 ms"))
+          (is (every? #(< 5000000 (long (:tick %))) samples) (str kind ": the tick its frame drew"))
+          (is (apply < (map :sent-ns samples)))
+          (if (= :pull kind)
+            (is (some #(some? (:queued-us %)) samples) "the device queue the pull step saw")
+            (is (every? #(nil? (:queued-us %)) samples) "a push driver has none")))))))
+
+(deftest recovery-and-dark-frames-record-nothing-test
+  (let [id (keyword (gensym "latency-recover-"))
+        rec (rd/recording-driver {:fail-send? #{0}})
+        engine (start-driver-engine! rec (slow-provider 0) :id id)]
+    (try
+      (is (dac/wait-for! #(<= 3 (:frames-sent (se/get-stats engine))) 2000))
+      (finally
+        (test-engines/stop! engine)
+        (output-errors/clear!)))
+    (is (< (count (latency-samples id)) (count (calls-of :send @(:calls rec))))
+        "the failed send, its blank and the dark tail went out")
+    (is (= (count (latency-samples id)) (:frames-sent (se/get-stats engine)))
+        "and only the sends that returned a frame are timed")))

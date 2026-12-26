@@ -85,8 +85,8 @@
                         :address address
                         :value value
                         :on-change on-change
-                        :desc (text/cells {:fx/type :combo-box :id id :pref-width width :items items}
-                                          (fn [item] {:text (text-fn item)}))}]
+                        :desc (text/combo {:fx/type :combo-box :id id :pref-width width :items items}
+                                          text-fn)}]
                label (into [{:fx/type :label :text label}]))})
 
 (defn- driver-dropdown
@@ -126,7 +126,7 @@
                         [(when titles?
                            {:fx/type :label
                             :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
-                            :style-class "header-section"})
+                            :style-class "section-title"})
                          {:fx/type :region :h-box/hgrow :always}
                          (if spatial?
                            (when-not titles?
@@ -246,7 +246,7 @@
      :disable (not enabled?))))
 
 (defn- timeline-row
-  [{:keys [keyframes selected-idx current-phase
+  [{:keys [keyframes selected-idx
            on-select on-add on-move on-delete dims]}]
   {:fx/type :v-box
    :style-class "keyframe-panel-timeline"
@@ -258,7 +258,6 @@
                :height (second (:keyframe-timeline dims))
                :keyframes keyframes
                :selected-idx selected-idx
-               :current-phase current-phase
                :on-select on-select
                :on-add on-add
                :on-move on-move
@@ -309,23 +308,22 @@
                                 :address [on-set-interpolation :interpolation]
                                 :value (:interpolation selected-kf :linear)
                                 :on-change (fn [mode] (when (some? mode) (assoc on-set-interpolation :interpolation mode)))
-                                :desc (text/cells {:fx/type :combo-box
+                                :desc (text/combo {:fx/type :combo-box
                                                    :id "keyframe-interp"
                                                    :pref-width 100
                                                    :items interpolation-modes}
-                                                  (fn [item] {:text (interpolation-display-name item)}))}]})]))
+                                                  interpolation-display-name)}]})]))
      :disable (not enabled?))))
 
 (defn keyframe-modulator-panel
-  "The keyframe panel of :keyframe-modulator (nil before it is made); its events name
-   the effect by :effect-keys, so they find it where it is when handled. :size :compact
-   drops the header, wraps the rows."
-  [{:keys [effect-def keyframe-modulator effect-keys param-key current-phase size]}]
+  "The keyframe panel of :keyframe-modulator (nil before it is made); Value and Interp
+   edit keyframe :selected-idx. Its events name the effect by :effect-keys, so they find
+   it where it is when handled. :size :compact drops the header, wraps the rows."
+  [{:keys [effect-def keyframe-modulator selected-idx effect-keys param-key size]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)
         spatial? (spatial-driver? driver)
         enabled? (:enabled? keyframe-modulator false)
-        selected-idx (:selected-keyframe keyframe-modulator 0)
         keyframes (:keyframes keyframe-modulator [])
         
         period (:period keyframe-modulator)
@@ -399,7 +397,6 @@
                                  :dims dims
                                  :keyframes keyframes
                                  :selected-idx selected-idx
-                                 :current-phase (when-not spatial? current-phase)
                                  :enabled? enabled?
                                  :on-select (assoc base-event
                                                    :event/type :keyframe/select)

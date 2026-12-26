@@ -127,20 +127,13 @@
     (is (= pb (playback/apply-chase pb cues {:state :running :seconds 3605.0} 120.0 0)))
     (is (= pb (playback/apply-chase pb cues {:state :stopped :seconds nil} 120.0 0)))))
 
-(deftest intent-owner-and-source-version-test
+(deftest intent-owner-test
   (testing "who holds a cell, in the words the chase reports and their handler share"
     (is (= :none (playback/intent-owner nil)))
     (is (= [:run :r] (playback/intent-owner {:run :r :timeline? true :start-beat 0.0})))
     (is (= [:chase :k] (playback/intent-owner {:chasing? true :timeline? true :chase-id :k})))
     (is (= [:chase nil] (playback/intent-owner {:chasing? true :timeline? true})) "a marker with no episode")
-    (is (= [:other {:timeline? true}] (playback/intent-owner {:timeline? true})) "anything else isn't :none"))
-  (testing "a cue's version while it follows timecode"
-    (let [state (tg/placed {:chains {:cue-chains {[0 0] chasing-cue
-                                                  [1 0] (dissoc chasing-cue :timeline/chase)
-                                                  [2 0] chasing-cue}}
-                            :playback {:chase-sources {:next 8 :cells {(tg/ck 0 0) 7 (tg/ck 1 0) 6}}}})]
-      (is (= [7 nil 0 nil] (map #(playback/source-version state %) [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)]))
-          "its own; none for an ordinary cue or an empty cell; 0 for a follower no edit versioned"))))
+    (is (= [:other {:timeline? true}] (playback/intent-owner {:timeline? true})) "anything else isn't :none")))
 
 (deftest source-version-reads-show-keys-test
   (testing "a show's version, by its playback key"
@@ -263,7 +256,7 @@
   (let [r (random-uuid)
         preset {:editor-type :cue-chain :items [{:type :preset :preset-id :circle}]}
         timeline {:editor-type :timeline :items []}
-        state (tg/placed {:chains {:cue-chains {[0 0] preset [1 0] timeline [2 0] chasing-cue}}
+        state (tg/placed {:chains {:cue-chains {[0 0] preset [1 0] timeline} :shows {s1 chasing-cue}}
                           :playback {:pulses {:cue {:id 4}}}})]
     (testing "a cue starts as a new run, with a :cue pulse"
       (let [s (playback/start-cue state (tg/ck 0 0) {:run r :decay-beats 2 :hold? true})]
@@ -278,5 +271,50 @@
       (let [s (playback/start-cue (dissoc state :playback) (tg/ck 0 0))]
         (is (uuid? (get-in s [:playback :active-cues (tg/ck 0 0) :run])))
         (is (= 1 (get-in s [:playback :pulses :cue :id])))))
-    (testing "a cue that follows timecode isn't started: the timecode drives it"
-      (is (= state (playback/start-cue state (tg/ck 2 0) {:run r}))))))
+    (testing "a show that follows timecode isn't started: the timecode drives it"
+      (is (= state (playback/start-cue state [:show s1] {:run r}))))))
+
+(def ^:private pc-circle {:editor-type :cue-chain :items [{:type :preset :preset-id :circle}]})
+
+(defn- pc-world
+  [active]
+  (-> (tg/placed {:chains {:cue-chains {[2 0] pc-circle [2 1] pc-circle [2 2] pc-circle [5 0] pc-circle [5 1] pc-circle}}
+                  :grid {:one-at-a-time #{2}}})
+      (assoc :playback {:playing? true :active-cues active})))
+
+(deftest press-cue-lets-go-of-its-column-test
+  (let [a (tg/ck 2 0) b (tg/ck 2 1) c (tg/ck 2 2) x (tg/ck 5 0)]
+    (testing "a press in a one-at-a-time column: the others there go in the same step; another column's stay"
+      (let [s (playback/press-cue (pc-world {a {:run :r1} c {:run :r3} x {:run :r9}}) b {:run :r2})]
+        (is (= {x {:run :r9} b {:run :r2}} (get-in s [:playback :active-cues])))
+        (is (= b (get-in s [:playback :active-cell])))
+        (is (true? (get-in s [:playback :playing?])))))
+    (testing "held cues in the column go too; one in another column comes back with a BLACKOUT start"
+      (let [s (playback/press-cue (assoc-in (pc-world {b {:run :r2} x {:run :r9}}) [:playback :playing?] false)
+                                  a {:run :r6 :resume? true})]
+        (is (= {x {:run :r9} a {:run :r6}} (get-in s [:playback :active-cues])))))))
+
+(deftest press-cue-in-a-plain-column-is-start-cue-test
+  (let [x (tg/ck 5 0) y (tg/ck 5 1) a (tg/ck 2 0)
+        state (pc-world {x {:run :r9} a {:run :r1}})]
+    (is (= (playback/start-cue state y {:run :r13}) (playback/press-cue state y {:run :r13})))
+    (is (= {x {:run :r9} a {:run :r1} y {:run :r13}} (get-in (playback/press-cue state y {:run :r13}) [:playback :active-cues])))
+    (testing "a cue placed nowhere is in no column"
+      (let [stray (tg/ck 7 25)
+            state (assoc-in state [:chains :cue-chains (tg/cid 7 25)] pc-circle)]
+        (is (= (playback/start-cue state stray {:run :r}) (playback/press-cue state stray {:run :r})))))))
+
+(deftest press-cue-never-touches-a-show-test
+  (let [a (tg/ck 2 0) b (tg/ck 2 1) show [:show #uuid "00000000-0000-0000-0000-00000000005e"]
+        s (playback/press-cue (pc-world {show {:run :r11} b {:run :r2}}) a {:run :r12})]
+    (is (= {show {:run :r11} a {:run :r12}} (get-in s [:playback :active-cues])) "a show is in no column")
+    (testing "a show key pressed is start-cue alone"
+      (let [state (pc-world {a {:run :r1}})]
+        (is (= (playback/start-cue state show {:run :r}) (playback/press-cue state show {:run :r})))))))
+
+(deftest press-cue-retrigger-restarts-alone-test
+  (let [b (tg/ck 2 1) c (tg/ck 2 2)
+        once (playback/press-cue (pc-world {b {:run :r2}}) c {:run :r3})
+        twice (playback/press-cue once c {:run :r4})]
+    (is (= {c {:run :r3}} (get-in once [:playback :active-cues])))
+    (is (= {c {:run :r4}} (get-in twice [:playback :active-cues])) "a new run, alone")))

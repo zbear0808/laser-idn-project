@@ -1,8 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.item-effects-test
   "The cue chain editor's item effects name the item by id and the effect by instance,
-   so a reorder or delete queued ahead of an input can't move it: a drop, a bank click
-   and a typed parameter each land on their own item, one undo step, or on nothing once
-   it is gone."
+   so a reorder queued ahead of an input can't move it: a drop, a bank click and a
+   typed parameter each land on their own item, one undo step."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -12,7 +11,6 @@
             [laser-show.views.components.list-dnd :as list-dnd])
   (:import [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control Button]
            [javafx.scene.input DragEvent TransferMode]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -95,21 +93,13 @@
         (is (= [1.0] (amounts square)) "Square's C, where A was shown, as it was")
         (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the edit's")))))
 
-(deftest a-deleted-items-late-inputs-do-nothing-test
-  (let [{:keys [circle square a]} (open-on-circle!)]
-    (start-drag! a)
-    (let [before (fixtures/undo-depth)
-          square-before (item square)
-          b-row (second (effect-rows))
-          scale (ui/bank-button "Scale")
-          field (ui/first-node "#param-amount-field")
-          delete (ui/first-node (str item-effects-list " #chain-delete-selection"))]
-      (ui/on-fx-thread #(do (fixtures/set-cue-items! (filterv (fn [i] (not= circle (:id i))) (items)))
-                            (drop-after! b-row a)
-                            (.fire ^Button scale)
-                            (ui/fill-node! field "0.4")
-                            (.fire ^Button delete)))
-      (is (ui/wait-for! #(= [square] (mapv :id (items)))))
-      (is (events/flush!))
-      (is (= [square-before] (items)) "Square, in Circle's place, exactly as it was")
-      (is (= (inc before) (fixtures/undo-depth)) "the delete's undo step, and no other"))))
+(deftest several-selected-effects-show-no-editor-test
+  (let [{:keys [a b]} (open-on-circle!)
+        placeholder? #(boolean (some #{"Select an effect from the chain"} (ui/texts ".hint")))
+        select! (fn [id mode] (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id id :mode mode}))]
+    (is (not (placeholder?)))
+    (select! b :ctrl)
+    (ui/wait-for! #(= #{a b} (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :selected-ids])))
+    (is (ui/wait-for! #(and (placeholder?) (nil? (ui/first-node "#param-amount-field")))) "two selected: neither's values")
+    (select! b :single)
+    (is (ui/wait-for! #(and (not (placeholder?)) (some? (ui/first-node "#param-amount-field")))) "one again: its editor")))

@@ -18,7 +18,7 @@
    [laser-show.test-support.rig-shows :as rig-shows]
    [laser-show.test-support.grid :as tg]
    [laser-show.test-support.starter :as starter]
-   [laser-show.test-support.subs :refer [cue-chain base-state context status-write comparison-context grid-cells counting vibe-state counted-calls edit-steps published]]
+   [laser-show.test-support.subs :refer [base-state context status-write comparison-context grid-cells counting vibe-state counted-calls edit-steps published]]
    [laser-show.timeline.shows :as shows]
    [laser-show.vibes.faders :as faders]))
 
@@ -26,7 +26,6 @@
   (let [ctx (context base-state)]
     (is (= {:col 0 :row 0
             :name "Intro"
-            :cue-chain cue-chain
             :preset-count 3
             :first-preset-id :circle
             :active? true
@@ -37,7 +36,6 @@
     (testing "empty cell"
       (is (= {:col 3 :row 2
               :name nil
-              :cue-chain {:items []}
               :preset-count 0
               :first-preset-id nil
               :active? false
@@ -458,7 +456,7 @@
       (is (= #{:reroute} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
       (is (some? (in-bank ctx :item :decimate)) "a shape effect that calibrates too")
       (is (nil? (in-bank ctx :item :axis-transform)) "a calibration effect")
-      (is (= (dissoc scale :apply-transducer) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))
+      (is (= (dissoc scale :frame-op) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))
     (is (identical? offered (bank (published ctx) :item)) "published again, unchanged: the same")
     (try
       (effects/register-effect! (-> scale (assoc :name "Size") (assoc-in [:parameters 0 :default] 7.0)))

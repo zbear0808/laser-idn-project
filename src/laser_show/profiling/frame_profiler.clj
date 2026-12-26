@@ -1,107 +1,111 @@
 (ns laser-show.profiling.frame-profiler
-  "Frame times, always on: base generation and effect chain times in a
-   rolling window of the last 1000 frames (average, min, max, p95), and the
-   IDN send times in another. Every engine records once per frame, right
-   after the same tick, into a ring buffer a recording never copies."
-  (:import [clojure.lang PersistentQueue]
-           [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
+  "Frame times, always on: each show clock tick's render time in a ring of
+   the last 1000 ticks, and each projector's sends in a ring of its own of
+   the last 1000 (the projector's frame, the driver's send, the tick it
+   drew). A recording writes one sample and copies nothing; recent-stats
+   reads them all (latency/summarize)."
+  (:require [laser-show.profiling.latency :as latency])
+  (:import [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
 
-(def ^:private ^:const max-samples 1000)
+(set! *warn-on-reflection* true)
 
-(defonce ^:private !samples
-  (atom PersistentQueue/EMPTY))
+(def ^:private ^:const capacity 1000)
 
-(def ^:private ^:const idn-capacity 1000)
+(def ^:private ^:const window-ns 1000000000)
 
-(defonce ^:private ^AtomicReferenceArray idn-ring
-  (AtomicReferenceArray. (int idn-capacity)))
+(def ^:private ^:const lookup-ticks 120)
 
-(defonce ^:private ^AtomicLong idn-recorded
-  (AtomicLong.))
+(defrecord TickSample [tick ^long at-ns ^long render-ns])
 
-(defonce !profiler-enabled
-  (atom true))
+(defrecord SendSample [tick ^long taken-ns ^long frame-ns ^long send-ns ^long sent-ns queued-us])
 
-(defn record-frame-timing!
-  "Record timing for a frame: the base frame's and the effect chain's time,
-   in microseconds, and the chain's effect count. Adds the timestamp and the
-   total."
-  [{:keys [base-time-us effects-time-us effect-count]}]
-  (when @!profiler-enabled
-    (let [sample {:timestamp-ms (System/currentTimeMillis)
-                  :base-time-us base-time-us
-                  :effects-time-us effects-time-us
-                  :total-time-us (+ base-time-us effects-time-us)
-                  :effect-count effect-count}]
-      (swap! !samples (fn [q]
-                        (let [q (conj (if (instance? PersistentQueue q) q (into PersistentQueue/EMPTY q)) sample)]
-                          (if (> (count q) max-samples) (pop q) q)))))))
+(defrecord Ring [^AtomicReferenceArray slots ^AtomicLong recorded driver-id projector-id label])
 
-(defn record-idn-streaming!
-  "Record the time of one IDN streaming operation (frame retrieval + packet
-   creation + network send), in microseconds."
-  [idn-time-us]
-  (when @!profiler-enabled
-    (let [i (.getAndIncrement idn-recorded)]
-      (.set idn-ring (int (rem i idn-capacity))
-            {:timestamp-ms (System/currentTimeMillis)
-             :idn-time-us idn-time-us}))))
+(defn- new-ring
+  [driver-id projector-id label]
+  (->Ring (AtomicReferenceArray. (int capacity)) (AtomicLong.) driver-id projector-id label))
 
-(defn get-samples
-  "The raw timing samples, most recent last: all of them (up to 1000), or
-   the last n."
-  ([]
-   (vec @!samples))
-  ([n]
-   (vec (take-last n @!samples))))
+(defn- put!
+  [^Ring ring sample]
+  (let [i (.getAndIncrement ^AtomicLong (.-recorded ring))]
+    (.set ^AtomicReferenceArray (.-slots ring) (int (rem i capacity)) sample)))
 
-(defn get-idn-samples
-  "The raw IDN streaming timing samples, most recent last: all of them (up
-   to 1000), or the last n."
-  ([]
-   (get-idn-samples idn-capacity))
-  ([n]
-   (let [recorded (.get idn-recorded)
-         k (min (long n) recorded idn-capacity)]
-     (into [] (keep #(.get idn-ring (int (rem (long %) idn-capacity))))
-           (range (- recorded k) recorded)))))
+(defn- samples
+  [^Ring ring]
+  (let [^AtomicReferenceArray slots (.-slots ring)
+        recorded (.get ^AtomicLong (.-recorded ring))]
+    (into [] (keep #(.get slots (int (rem (long %) capacity))))
+          (range (- recorded (min recorded capacity)) recorded))))
 
-(defn- calculate-percentile
-  [sorted-values p]
-  (when (seq sorted-values)
-    (let [n (count sorted-values)
-          index (long (* p (dec n)))]
-      (nth sorted-values index))))
+(defn- samples-since
+  [^Ring ring time-of ^long from-ns ^long most]
+  (let [^AtomicReferenceArray slots (.-slots ring)
+        recorded (.get ^AtomicLong (.-recorded ring))
+        oldest (- recorded (min recorded capacity most))]
+    (loop [i (dec recorded)
+           acc ()]
+      (if (< i oldest)
+        (vec acc)
+        (let [sample (.get slots (int (rem i capacity)))]
+          (cond
+            (nil? sample) (recur (dec i) acc)
+            (>= (long (time-of sample)) from-ns) (recur (dec i) (conj acc sample))
+            :else (vec acc)))))))
 
-(defn get-recent-stats
-  "Statistics for the n most recent samples: current performance, against
-   overall."
-  [n]
-  (let [recent-samples (get-samples n)
-        idn-samples (get-idn-samples n)]
-    (when (seq recent-samples)
-      (let [total-times (mapv :total-time-us recent-samples)
-            base-times (mapv :base-time-us recent-samples)
-            effects-times (mapv :effects-time-us recent-samples)
-            sorted-totals (sort total-times)
-            
-            avg-total (/ (reduce + total-times) (count total-times))
-            avg-base (/ (reduce + base-times) (count base-times))
-            avg-effects (/ (reduce + effects-times) (count effects-times))
-            
-            idn-times (mapv :idn-time-us idn-samples)
-            idn-stats (when (seq idn-times)
-                        (let [sorted-idn (sort idn-times)]
-                          {:avg-idn-us (/ (reduce + idn-times) (count idn-times))
-                           :p95-idn-us (calculate-percentile sorted-idn 0.95)
-                           :max-idn-us (last sorted-idn)}))]
-        
-        (merge
-          {:sample-count (count recent-samples)
-           :avg-total-us avg-total
-           :min-total-us (first sorted-totals)
-           :max-total-us (last sorted-totals)
-           :p95-total-us (calculate-percentile sorted-totals 0.95)
-           :avg-base-us avg-base
-           :avg-effects-us avg-effects}
-          idn-stats)))))
+(defonce ^:private tick-ring
+  (new-ring nil nil nil))
+
+(defonce ^:private !send-rings
+  (atom {}))
+
+(defn record-tick!
+  "Record a published tick: its number, when it began (started-ns) and when
+   it was published (at-ns)."
+  [tick started-ns at-ns]
+  (put! tick-ring (TickSample. tick (long at-ns) (- (long at-ns) (long started-ns)))))
+
+(defn send-ring
+  "The send ring of projector-id through driver-id, shown as label: made
+   once, kept for every engine of that projector and driver."
+  [driver-id projector-id label]
+  (let [k [driver-id projector-id]]
+    (if-let [ring (get @!send-rings k)]
+      ring
+      (get (swap! !send-rings #(cond-> % (not (contains? % k)) (assoc k (new-ring driver-id projector-id label)))) k))))
+
+(defn record-send!
+  "Record one send to ring: the tick it drew (or nil), when its engine took
+   the frame, the projector's frame and the driver's send in ns, when the send
+   returned, and a buffered driver's device queue in µs (or nil)."
+  [ring tick taken-ns frame-ns send-ns sent-ns queued-us]
+  (put! ring (SendSample. tick (long taken-ns) (long frame-ns) (long send-ns) (long sent-ns) queued-us)))
+
+(defn tick-samples
+  "The tick ring's samples, oldest first."
+  []
+  (samples tick-ring))
+
+(defn- rings-with
+  [samples-of]
+  (mapv (fn [^Ring ring]
+          {:driver-id (.-driver-id ring)
+           :projector-id (.-projector-id ring)
+           :label (.-label ring)
+           :samples (samples-of ring)})
+        (vals @!send-rings)))
+
+(defn send-samples
+  "Every send ring as {:driver-id :projector-id :label :samples}, its samples
+   oldest first."
+  []
+  (rings-with samples))
+
+(defn recent-stats
+  "The frame stats of the second before now-ns (latency/summarize), nil with
+   no tick in it. Reads only that second's sends, and at most the newest 120
+   ticks: the second's at 60 Hz, and those its oldest sends drew."
+  [now-ns]
+  (let [from (- (long now-ns) window-ns)]
+    (latency/summarize (samples-since tick-ring :at-ns (- from window-ns) lookup-ticks)
+                       (rings-with #(samples-since % :sent-ns from capacity))
+                       now-ns window-ns)))

@@ -2,6 +2,9 @@
   "What the DMX codecs share: unsigned reads from a byte array, and the
    refusals. Pure.")
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (defn u8
   "The unsigned byte at i."
   ^long [^bytes b ^long i]

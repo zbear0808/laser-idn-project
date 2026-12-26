@@ -32,7 +32,7 @@ A **point** has five numbers, `x y r g b`:
 - `r`, `g` and `b` are normalized to 0.0 … 1.0;
 - a point is **dark** (blanked) when all three colours are below 1e-6. There is no separate blanking or intensity value.
 
-A **frame** is its points, drawn in order. A frame is opaque: read it only with `laser-show.output.api`: `(point-count frame)`, `(x frame i)` `(y frame i)` `(r frame i)` `(g frame i)` `(b frame i)` (each a double), `(blanked-at? frame i)`, `encode-points!` (§2) and `cut-frame`. Its Clojure type can change in any release.
+A **frame** is its points, drawn in order, packed: the x y r g b of every point in one array of doubles, or `[]` when it has none. A frame is opaque: read it only with `laser-show.output.api`: `(point-count frame)`, `(x frame i)` `(y frame i)` `(r frame i)` `(g frame i)` `(b frame i)` (each a double), `(blanked-at? frame i)`, `(read-points! frame from to dst)`, which copies the x y r g b of points from to to (exclusive) into a double array, five per point, for a driver that reads every point (with `(blanked-rgb? r g b)`, `blanked-at?`'s rule for the colours it copied), `encode-points!` (§2) and `cut-frame`, which on a frame with points gives a frame of the same kind, and `[]` on anything else. It is no collection of points: `seq`, `first` and `nth` on it throw. Its Clojure type can change in any release. A frame is never written once built: every stage that changes one builds a new one, so a driver may keep a frame it was given.
 
 ### 1.2 The driver map
 
@@ -91,13 +91,13 @@ The `config` your `:open` gets is the projector's stored settings over the field
 | Step | Thread | What the app does |
 |---|---|---|
 | start | the output lifecycle thread | starts the projector's streaming thread. It never calls into your driver |
-| open | the projector's own streaming thread, `output-streaming-<id>` (`idn-streaming-<id>` for IDN) | the thread's first job: `:open`. If it throws (or returns `nil`), the projector's status shows the error and the thread tries again `REOPEN_MS` = 1000 ms later, for as long as the projector runs. Nothing is sent without a session |
+| open | the projector's own streaming thread, `output-streaming-<id>` (`idn-streaming-<id>` for IDN) | the thread's first job: `:open`. Projectors started together (Stream on, a rig loaded) open `OPEN_STAGGER_MS` = 50 ms apart, the k-th k × 50 ms after the start, so their opens and first frames don't all compete for the CPU; one started alone opens at once, and a stop before its turn opens nothing. If it throws (or returns `nil`), the projector's status shows the error and the thread tries again `REOPEN_MS` = 1000 ms later, for as long as the projector runs. Nothing is sent without a session |
 | each frame | the same | a push driver waits for the show clock's next tick (or a deadline, or the keepalive below) → `:ready?` (§1.6) → builds the frame (zones, projector effects, the safety zone) → cleans it (§1.7, C-1) and cuts it to `:max-points-per-frame` (C-12) → `:send-frame!` → statistics |
 | each frame, buffered | the same | `:buffer-state` (§1.6a) → when the queue is under the lead, builds a frame of at least the missing points (zones, projector effects, the frame repeated whole up to the budget, the safety zone) → cleans and cuts it → `:send-frame!` with that budget and when it will play → statistics |
-| error | the same | reports the error, calls `:on-error`, then `:send-frame!` with `[]` |
+| error | the same | reports the error, calls `:on-error`, then `:send-frame!` with `[]`; once the projector is stopping, the dark tail is that `[]` |
 | reopen | the same | an error whose `ex-data` has `:reopen?` (§1.8): reports it, calls `:close!` on `output-close-<id>` (as stop does), then `:open` again `REOPEN_MS` later. No `:on-error` and no `[]` for the dead session |
 | status | the output status thread, `output-status` | every `STATUS_INTERVAL_MS` = 250 ms, `:status` for each running projector that has a session (§1.9) |
-| stop | the lifecycle thread | clears every projector's running flag (so `(:cancelled? ctx)` turns true), stops every streaming thread (it waits up to `STOP_JOIN_MS` = 1000 ms in all), then calls `:close!` on a new daemon thread `output-close-<id>`, which it waits for up to `CLOSE_MS` = 500 ms. A close that takes longer is logged and left behind. Before its thread ends, a projector that sent a frame sends `[]` `DARK_FRAMES` = 3 times, one frame interval apart (C-13) |
+| stop | the lifecycle thread | clears every projector's running flag (so `(:cancelled? ctx)` turns true), stops every streaming thread (it waits up to `STOP_JOIN_MS` = 1000 ms in all), then calls `:close!` on a new daemon thread `output-close-<id>`, which it waits for up to `CLOSE_MS` = 500 ms. A close that takes longer is logged and left behind. Before its thread ends, a projector that made a frame to send, sent or not, sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, or once at once when its last frame returned too late for the first to fit (C-13) |
 
 **How often a frame comes.** On each tick of the show clock, or, while the projector paces itself, once a frame interval at its frame rate (`:fps` in `ctx`, 5 or more: a lower rate counts as 5). When no tick comes, the newest frame goes out again, the **keepalive**: three frame intervals, one interval and 35 ms, or `MAX_GAP_MS` = 200 ms after the last attempt, whichever is least (50 ms at 60 fps). A send that threw counts as an attempt, and so does a tick that `:ready?` (§1.6) let pass. So while the device is ready and no call blocks, `:send-frame!` is called about every 200 ms at the least, at every frame rate: waking up and building the frame add a little. IDN needs that to keep its configuration within 250 ms (Stream §2.2) and its link from timing out after 1 s (Hello §7.2). The IDN driver sends the configuration early enough for the next frame to come one frame interval later or as late as the last one did, so the 250 ms holds while each frame takes under about 233 ms to make (250 ms less one interval). A slower frame provider holds the projector's thread, so nothing goes out until its frame does: each frame then carries the configuration, but more than 250 ms after the last, and a stuck provider goes dark when the DAC's link times out.
 
@@ -165,19 +165,19 @@ The statistics add `:queued-points`, `:lead-us` (the queue's time at the last as
 
 What the app guarantees, and what your driver must do:
 
-- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step (a buffered driver's frame is repeated to its budget before the safety zone, §1.6a): finite values, either no points or at least two with a dark first point. Values are **not** guaranteed to be in range, so clamp them (the point encoder, §2, does). A frame is opaque: read it only with `laser-show.output.api` (`point-count`, `x` `y` `r` `g` `b`, `blanked-at?`, `encode-points!`, `cut-frame`). Its Clojure type can change in any release.
+- **C-1.** A driver only gets frames that went through the safety zone and the cleaning step (a buffered driver's frame is repeated to its budget before the safety zone, §1.6a): finite values, either no points or at least two with a dark first point. Values are **not** guaranteed to be in range, so clamp them (the point encoder, §2, does). A frame is opaque: read it only with `laser-show.output.api` (`point-count`, `x` `y` `r` `g` `b`, `blanked-at?`, `read-points!` and `blanked-rgb?`, `encode-points!`, `cut-frame`). Its Clojure type can change in any release.
 - **C-2.** `[]` means "dark now". Blank the beam as soon as you can.
 - **C-3.** `:send-frame!`, `:ready?`, `:buffer-state` and `:session-info` are never called at the same time for one session, and are only called from that projector's streaming thread. A session is opened once and never used after `:close!`.
 - **C-4.** `:close!` is called at most once per session. It must work even while a `:send-frame!` is still stuck on the streaming thread (the app gave up waiting for it), for example by closing the socket or handle, which ends the stuck call.
 - **C-5.** If a running projector's last attempt to send is more than `STUCK_MS` = 1000 ms old, or its `:open` has run for more than `STUCK_MS`, its status says "The output driver is not responding". The other projectors keep streaming.
 - **C-6.** Drivers get no access to the app's state or events. `laser-show.output.api` has none.
 - **C-7.** The app calls `:open`, `:session-info`, `:ready?`, `:buffer-state`, `:send-frame!`, `:on-error` and `:describe` on the projector's streaming thread, `:close!` on its `output-close-<id>` thread, and `:status` on the `output-status` thread. Never on the output lifecycle thread.
-- **C-8.** After a `{:reopen? true}` error, that session gets nothing but its `:close!` (once, C-4); the next one comes from a new `:open`.
+- **C-8.** After a `{:reopen? true}` error, that session gets nothing but its `:close!` (once, C-4); the next one comes from a new `:open`. When one of the streaming loop's own calls throws it while the projector runs, the app takes the session off the projector at once; once the projector is stopping, the stop closes it, and waits for that close as for any other (§1.8).
 - **C-9.** `:status` is only called while the projector runs and has a session. It may run while `:send-frame!` or `:ready?` is running on the streaming thread, so read the session's state in a thread-safe way (atoms). What it returns is cleaned before the app keeps it, and a `:status` that throws is ignored.
 - **C-10.** `(:cancelled? ctx)` is false while the projector runs and true once it is stopping, and it never turns false again.
 - **C-11.** Threads of your own (§1.10) never make light: only frames from `:send-frame!` may be lit.
 - **C-12.** A frame never has more points than its driver's `:max-points-per-frame` (§1.2). One cut to fit is the frame's start, ending on dark copies of its last kept point (as many as the safety zone's `edge-dwell`, 1 today), or on its last kept point when that is dark already, so the beam is held still, dark, before it jumps back to the frame's first point: taking only the first n points can end a frame lit, and the jump back can then cross what the safety zone blocked. A driver that cuts a frame itself cuts it with `api/cut-frame`, as LSPS does at 65,535 points. IDN's frames are cut to what fits one message with its configuration (Stream §2.1).
-- **C-13.** When a projector stops (Stream → Stop, it's turned off, the app quits), its streaming thread sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, before its `:close!`, so a lost close still leaves the DAC dark. There's no tail after a `{:reopen? true}` error (C-8), when the app gave up waiting for the projector's thread and closed its session under it (C-4: a send still stuck, or a stop whose wait was interrupted or ran out), for a session nothing was sent to, or after a tail send that throws. A device-paced driver's `:ready?` is asked before each, with a wait of at most one interval; a buffered driver's tail asks nothing first. A buffered driver's `:close!` must blank the beam itself: lit points still queued in the device play after the tail's `[]` unless the close clears or blanks them.
+- **C-13.** When a projector stops (Stream → Stop, it's turned off, the app quits), its streaming thread sends `[]` up to `DARK_FRAMES` = 3 times, one frame interval apart, before its `:close!`, so a lost close still leaves the DAC dark. It does so after a `:send-frame!`, `:ready?` or `:buffer-state` that threw, too. The tail ends a quarter of a frame interval before the stop's deadline (`STOP_JOIN_MS` after it began); when the last frame returns too late for the first `[]` to fit, one `[]` goes at once if it can start at least `LATE_DARK_MARGIN_MS` = 2 ms (or an eighth of a frame interval, if less) before the deadline; a device-paced driver is asked `:ready?` once for it, and nothing goes if that answer comes later than this. A second stop while the first waits (Quit after Stop) keeps the first's deadline. There's no tail after a `{:reopen? true}` error (C-8), when the app gave up waiting for the projector's thread and closed its session under it (C-4: a send still stuck at the stop's deadline, or a stop whose wait was interrupted or ran out), for a session no frame was made for (one that only got the `[]` after an error was never lit), or after a tail send that throws. A tail does go when the stop came while the session's first frame was being made, though that frame isn't sent. A device-paced driver's `:ready?` is asked before each, with a wait of at most one interval (once, with no wait, for the late one); a buffered driver's tail asks nothing first. A buffered driver's `:close!` must blank the beam itself: lit points still queued in the device play after the tail's `[]` unless the close clears or blanks them.
 - **C-14.** A driver with `:buffer-state` gets frames only when its queue is below the target (§1.6a), at the keepalive, and once a frame interval while its queue is unknown; while the queue is known, the engine never sends more than the room (`capacity − queued`). Every frame still went through calibration → budget fill → safety zone → cleaning → cut (C-1, C-12), in that order.
 
 A change to the order of the lifecycle's steps behind these rules (§1.4) changes its TLA+ model as well: [When the model has to change](FORMAL_VERIFICATION.md#when-the-model-has-to-change).
@@ -198,7 +198,7 @@ An exception's `ex-data` can tell the app what kind of failure it is. Use `ex-in
 (throw (ex-info "Nova is in use by another controller" {:busy? true :holder "ShowCtl on 10.0.0.3"}))
 ```
 
-A `:reopen?` error from a projector that is stopping just ends the stream: the stop closes the session.
+A `:reopen?` error from a projector that is stopping ends the stream: from a call the streaming loop made, with no dark tail; from the dark tail's own `:ready?` or `[]`, the tail just ends there. Either way the stop closes the session, waiting for its `:close!` as for any other, and it gets nothing more.
 
 ### 1.9 Driver status (`:status`)
 
@@ -219,7 +219,7 @@ With `:status`, the device's own state shows on the projector's card: an open in
   | `:level` | The projector's status |
   |---|---|
   | `:ok`, missing, or anything else | as without `:status`; the `:message` isn't shown |
-  | `:warning` | the state stays (`:streaming`), and `:warning` is the message ("The output driver reports a warning" without one), after any warning of the app's own: `"Corner Pin skipped; Interlock open"` |
+  | `:warning` | the state stays (`:streaming`), and `:warning` is the message ("The output driver reports a warning" without one) |
   | `:error` | `{:state :error :error message}` ("The output driver reports an error" without one). The app's own errors (safety, not responding, a failed open or send) come first |
 
   The app keeps streaming whatever the level: if the device must go dark, your driver blanks it or throws.
@@ -263,7 +263,7 @@ The levels are `:trace :debug :info :warn :error`; any other throws an `IllegalA
  :broadcast-addresses ["192.168.1.255" "10.0.0.255"]} ; one per network interface
 ```
 
-`:broadcast-addresses` lists the first available IPv4 broadcast for each up, non-loopback interface in OS order, skipping duplicates and interfaces without a broadcast. This lets a network driver reach devices on both Ethernet and Wi-Fi when the OS sends a limited broadcast out of just one interface. The singular `:broadcast-address` is the user's selected broadcast and stays available independently. The built-in IDN scan does the same: it sends one scan request to `:broadcast-address` and one to each of these, and lists a unit that answers twice from the same address once.
+`:broadcast-addresses` lists the first available IPv4 broadcast for each up, non-loopback interface in OS order, skipping duplicates and interfaces without a broadcast. This lets a network driver reach devices on both Ethernet and Wi-Fi when the OS sends a limited broadcast out of just one interface. The singular `:broadcast-address` is the user's selected broadcast and stays available independently. The built-in IDN scan does the same: it sends one scan request to `:broadcast-address` and one to each of these, and lists a unit that answers twice from the same address once. It asks each unit for its service map as soon as the unit answers, listens until 200 ms before the deadline, and keeps a unit whose map never came as one output, its default service.
 
 | Machine | `:broadcast-addresses` |
 |---|---|
@@ -375,7 +375,7 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | `:name` | the card's title |
 | `:driver` | the output driver it sends through, set when it is created and never changed (OD-11); absent for IDN |
 | `:driver-config` | any other driver's settings, `{key value}` of its field specs (LSPS `{:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}`), kept as it is while the driver isn't installed (OD-10) |
-| `:host`, `:port`, `:unit-id`, `:output-config` | IDN's connection: the address, the port (default 7255), the unit id from discovery, the bit depths |
+| `:host`, `:port`, `:unit-id`, `:output-config` | IDN's connection: the address, the port (default 7255), the unit id from discovery, the bit depths. The address must be one unit's own: see below |
 | `:enabled?` | whether output goes to it |
 | `:scan-rate` | the points per second it draws, 1 000 to 100 000 (25 000 for a new projector); it sets each frame's duration on the wire |
 | `:fit` | its fit guard, `{:min-fps :reduce-points? :point-floor :dim? :dim-floor}`, each optional (`animation.fit-guard`): below `:min-fps` it draws fewer points, never under `:point-floor` of them, then dims if `:dim?`, never under `:dim-floor` |
@@ -385,11 +385,25 @@ App state's `:projectors` (`state/domains.clj`) maps projector-id to its config.
 | `:tags` | a set of tags such as `:graphics` and `:crowd-scanning` |
 | `:status` | runtime connection status, never saved |
 
+**An IDN `:host` may be a broadcast or multicast address.** Every unit that takes its packets then draws this laser's picture, whatever that unit's own zone says, so the app warns and never blocks. It knows the limited broadcast, multicast, and a directed broadcast: the last address of a network this computer is on, or its old form, the first (`idn/host.clj`). A /31 or a /32 has none.
+
+| Where | What it says |
+|---|---|
+| the card's check line | "10.0.0.255 is a broadcast address", after an address check, which also looks a name up; after the fps while it streams |
+| Add Manual, under the host | the warning, for an address as written; Add stays on |
+| Check rig | a row for each such laser that is on; a name counts once its address check has looked it up |
+
+A directed broadcast is known from the newest interface list a scan or an address check read. The broadcast address of a network this computer isn't on can't be told from a unit's. Another driver's `:host` field gets no warning. A check counts only for the host it asked: after an undo or an edit the card goes by the host the laser has now.
+
+A scan that finds the unit of a laser with such a host leaves the host and port as they are (`keeps-host?` in `events/handlers/projector.clj`), and the laser is never called missing.
+
+The driver looks the host up at `:open` and after a failed send. Its socket has `SO_BROADCAST` on. macOS doesn't fragment a packet to a broadcast address, so one larger than the network's MTU (about 1,470 bytes of data on Ethernet, near 200 points at 8-bit colour) fails there, and the card says "Frame too big". It does fragment one to a multicast or a unit's own address. A multicast packet stays on the local network (Java's default TTL, 1).
+
 ---
 
 ## 2. The point encoder
 
-Most DACs take a fixed binary record per point. Instead of converting points yourself, describe your record as data and let the encoder (`laser-show.output.api`, implemented in `laser-show.output.sample-format`) write frames into a `java.nio.ByteBuffer`:
+Most DACs take a fixed binary record per point. Instead of converting points yourself, describe your record as data and let the encoder (`laser-show.output.api`, implemented in `laser-show.output.sample-format`) write frames into a `java.nio.ByteBuffer`. It reads the packed frame (§1.1) directly; a point below is written `[x y r g b]` only to show its five values:
 
 ```clojure
 {:byte-order :big                     ; or :little. :big when left out
@@ -641,7 +655,7 @@ Exactly 24 bytes; anything else is ignored. From the latest reply, the driver's 
 
 ## 4. Add-on jars
 
-An add-on is a `.jar` file that brings one or more drivers. Laser Show loads every add-on in its **add-ons folder** once, when it starts. Its drivers then show up next to the built-in ones, in **Add Manual…**'s Type picker and, for drivers with `:discover`, in **Scan** (§1.12). **Settings → Add-ons** lists what loaded, what didn't and why.
+An add-on is a `.jar` file that brings drivers, exporters ([`EXPORTERS.md`](EXPORTERS.md)) or both. Laser Show loads every add-on in its **add-ons folder** once, when it starts. Its drivers then show up next to the built-in ones, in **Add Manual…**'s Type picker and, for drivers with `:discover`, in **Scan** (§1.12). **Settings → Add-ons** lists what loaded, what didn't and why.
 
 The test fixture `test-resources/addons/sample/` in this repo is a small working example of the layout below (it is never built or shipped as an add-on).
 
@@ -668,13 +682,15 @@ acme-nova-0.3.0.jar
 {:id :acme/nova-bridge                      ; required: a qualified keyword, unique across add-ons
  :name "Acme Nova output"                   ; shown in Settings → Add-ons
  :version "0.3.0"                           ; shown there too
- :drivers [acme.nova.driver/driver]         ; required: the vars that hold its driver maps
+ :drivers [acme.nova.driver/driver]         ; the vars that hold its driver maps
+ :exporters [acme.nova.export/exporter]     ; the vars that hold its exporter maps (EXPORTERS.md)
  :platforms [:windows [:macos :aarch64]]}   ; optional (§4.3); absent means every platform
 ```
 
 - It is read as EDN (UTF-8, LF or CRLF), never evaluated: reader tricks such as `#=(…)` make it fail.
 - `:drivers` is a vector of qualified symbols. For each one the app `require`s its namespace, with your jar's classloader as the thread's context classloader, then reads the var. Each value must be a valid driver map (§1.2) with a **qualified** `:id` (`:acme/nova`) that no built-in and no other add-on has taken.
-- An add-on loads **all or nothing**: if any of its drivers is wrong, none of them is registered.
+- An add-on needs `:drivers`, `:exporters` or both. `:exporters` is a vector of the same kind, each an exporter map ([`EXPORTERS.md`](EXPORTERS.md)).
+- An add-on loads **all or nothing**: if any of its drivers or exporters is wrong, none of them is registered.
 - `:id` is the add-on's own id, not a driver's. Two jars with the same `:id` can't both load: the second one fails. Jars for different platforms (§4.3) may share an id, since only one of them loads on each machine.
 
 ### 4.3 Platforms (`:platforms`)
@@ -694,7 +710,7 @@ A skipped add-on isn't opened beyond its descriptor: none of its code runs. The 
 ### 4.4 Dependencies and namespaces
 
 - **Provided by the app, never bundled:** Clojure and Laser Show itself. A jar that contains `clojure/core__init.class` fails ("acme-nova.jar bundles Clojure; build it with Clojure as a provided dependency"), and so does one with any file under `laser_show/`.
-- **The only Laser Show namespace you may use is `laser-show.output.api`** (the frame accessors `point-count`, `x` `y` `r` `g` `b` and `blanked-at?`, the point encoder, `cut-frame`, `scan-duration-us`, `log`). Everything else in the app can change at any time.
+- **The only Laser Show namespace you may use is `laser-show.output.api`** (the frame accessors `point-count`, `x` `y` `r` `g` `b`, `blanked-at?`, `read-points!` and `blanked-rgb?`, the point encoder, `cut-frame`, `scan-duration-us`, `log`). Everything else in the app can change at any time.
 - **Your namespaces have a root of your own**: `acme.nova.driver`, `com.example.nova.driver`. They must not start with `laser-show.`: the loader refuses any jar with a file under `laser_show/` ("acme-nova.jar has files under laser_show/: add-on namespaces must not start with laser-show., and laser-show must be a provided dependency, not bundled"). A root that only begins with the same letters, such as `laser-show-acme`, is fine.
 - **Anything else your code needs goes into the jar**, under its own package or namespace names: a USB or device library, a small Java helper, native libraries. Clojure namespaces are global to the app, so two add-ons that bundle the same library at different versions would clash; prefer libraries that are already in your own namespace, or none.
 
@@ -752,7 +768,8 @@ The reasons a jar fails, in the order they are checked:
 | The jar can't be read | `Can't read acme-nova.jar: zip END header not found` |
 | No descriptor | `No laser-show-addon.edn in acme-nova.jar` |
 | The descriptor isn't EDN, or is empty | `Can't read laser-show-addon.edn in acme-nova.jar: …`, `Bad laser-show-addon.edn in acme-nova.jar: it is empty` |
-| Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:drivers` that isn't a vector of qualified symbols, `:platforms` that isn't a vector) |
+| Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:drivers` that isn't a vector of qualified symbols, a `:name` or `:version` that isn't text, such as `:version 1.2`, `:platforms` that isn't a vector) |
+| It brings nothing | `Bad laser-show-addon.edn in acme-nova.jar: it needs :drivers or :exporters` |
 | An unknown platform | `Unknown platform :beos` |
 | It bundles Clojure or Laser Show | see §4.4 |
 | Its `:id` already loaded | `Add-on :acme/nova-bridge is already loaded from …/acme-nova-old.jar` |
@@ -760,6 +777,7 @@ The reasons a jar fails, in the order they are checked:
 | A var that isn't there | `Driver var acme.nova.driver/driver is not defined` |
 | A driver that breaks the contract | `Driver :acme/nova: missing :send-frame!` (one driver's problems joined with `, `, several drivers' with `; `) |
 | A driver id that is taken | `Driver id :acme/nova is already taken by :other/addon`, `Driver id :idn is already taken by a built-in driver`, `Driver id :acme/nova appears twice in this add-on` |
+| An exporter that breaks its contract, or whose id is taken | `Exporter :acme/json: missing :kinds`, `Exporter id :acme/json is already taken by :other/addon` |
 | A `.jar.new` that can't replace its jar | `Can't install acme-nova.jar.new: …` (the old jar loads) |
 
 An add-on built against an older output API fails with one of these reasons: a var the API no longer has is a namespace that throws while it loads (`Could not load acme.nova.driver: No such var: laser-show.output.api/old-fn`), and a key the contract now needs is a driver that breaks it (`Driver :acme/nova: missing :fields`).

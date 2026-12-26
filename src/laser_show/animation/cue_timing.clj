@@ -5,6 +5,9 @@
    second; app state holds only each cue's intent (activate-cue)."
   (:require [laser-show.common.util :as u]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def ^:private ^:const snap-threshold
   0.02)
 
@@ -123,8 +126,8 @@
   (let [phase-offset' (double phase-offset)
         target' (double phase-offset-target)]
     (if last-frame-time
-      (let [delta-ms (- current-time-ms last-frame-time)]
-        (if (> delta-ms 1000)
+      (let [delta-ms (- (double current-time-ms) (double last-frame-time))]
+        (if (> delta-ms 1000.0)
           (assoc gc :last-frame-time current-time-ms)
           (let [delta-beats (* delta-ms (/ (double bpm) 60000.0))
                 new-phase (glide-phase phase-offset' target' delta-beats (double resync-rate))
@@ -143,10 +146,49 @@
              :phase-offset-target target'
              :effective-beats (double accumulated-beats)))))
 
+(defn- one-tempo
+  [bpm]
+  [{:beat 0.0 :ms 0.0 :ms-per-beat (/ 60000.0 (double bpm))}])
+
+(defn- tempo-at
+  [tempos ^double beat]
+  (loop [lo 0 hi (dec (count tempos))]
+    (if (< lo hi)
+      (let [mid (quot (+ lo hi 1) 2)]
+        (if (<= (double (:beat (nth tempos mid))) beat) (recur mid hi) (recur lo (dec mid))))
+      (nth tempos lo))))
+
+(defn- ms-at
+  ^double [{from :beat :keys [ms ms-per-beat]} ^double beat]
+  (+ (double ms) (* (- beat (double from)) (double ms-per-beat))))
+
+(defn- tempos-with
+  [tempos ^double beat ^double bpm]
+  (let [now (peek tempos)
+        ms-per-beat (/ 60000.0 bpm)]
+    (cond
+      (nil? now) (one-tempo bpm)
+      (== ms-per-beat (double (:ms-per-beat now))) tempos
+      :else (conj tempos {:beat beat :ms (ms-at now beat) :ms-per-beat ms-per-beat}))))
+
+(defn played-ms
+  "How long, in ms, a timeline's ago beats up to beat took: each at the one
+   of tempos (update-cue-timing's) it played at, the first one's before them
+   all; at bpm throughout when tempos is nil."
+  ^double [tempos ^double bpm ^double beat ^double ago]
+  (if (nil? tempos)
+    (* ago (/ 60000.0 bpm))
+    (let [from (- beat ago)
+          now (tempo-at tempos beat)
+          then (tempo-at tempos from)]
+      (if (identical? now then)
+        (* ago (double (:ms-per-beat now)))
+        (- (ms-at now beat) (ms-at then from))))))
+
 (defn update-cue-timing
   "ct moved to current-time-ms at bpm, phase glide decaying at resync-rate. A timeline cue
-   doesn't glide, holds while :paused?, wraps in loop-config (:wrapped?; off unless start and
-   duration are finite) or ends at :length (:ended?); any cue ends at :decay-beats if not :hold?."
+   doesn't glide, holds while :paused?, wraps in a finite loop-config (:wrapped?) or ends at :length
+   (:ended?), and keeps its :tempos since a wrap or seek; any ends at :decay-beats if not :hold?."
   ([ct current-time-ms bpm resync-rate loop-config]
    (update-cue-timing ct current-time-ms bpm resync-rate loop-config nil))
   ([{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target
@@ -159,14 +201,16 @@
      (or paused? (:ended? ct))
      (let [length (:length timeline-cfg)]
        (cond-> (assoc ct :last-frame-time current-time-ms)
+         (and timeline? (nil? (:tempos ct)))
+         (assoc :tempos (one-tempo bpm))
          (and timeline? (number? length) (> (double accumulated-beats) (double length)))
-         (assoc :accumulated-beats (double length))))
+         (assoc :accumulated-beats (double length) :tempos (one-tempo bpm))))
 
      :else
-     (let [delta-ms (- current-time-ms last-frame-time)]
-       (if (> delta-ms 1000)
+     (let [delta-ms (- (double current-time-ms) (double last-frame-time))]
+       (if (> delta-ms 1000.0)
          (assoc ct :last-frame-time current-time-ms)
-         (let [delta-beats (* delta-ms (/ bpm 60000.0))
+         (let [delta-beats (* delta-ms (/ (double bpm) 60000.0))
                new-phase (if timeline?
                            0.0
                            (glide-phase (double phase-offset)
@@ -174,41 +218,48 @@
                                         delta-beats
                                         (double resync-rate)))
 
-               new-accumulated-beats (+ accumulated-beats delta-beats)
+               new-accumulated-beats (+ (double accumulated-beats) delta-beats)
                loop-start (when enabled? (finite start))
                loop-duration (when loop-start (finite duration))
                looping? (and loop-duration (pos? (double loop-duration)))
                length (:length timeline-cfg)
 
                wrapped-beats (if (and looping?
-                                      (>= new-accumulated-beats (+ loop-start loop-duration)))
-                               (let [overshoot (- new-accumulated-beats (+ loop-start loop-duration))]
-                                 (+ loop-start (u/mod-double overshoot (double loop-duration))))
+                                      (>= new-accumulated-beats (+ (double loop-start) (double loop-duration))))
+                               (let [start (double loop-start)
+                                     overshoot (- new-accumulated-beats (+ start (double loop-duration)))]
+                                 (+ start (u/mod-double overshoot (double loop-duration))))
                                new-accumulated-beats)
                at-end? (and timeline? (not looping?) length
                             (>= wrapped-beats (double length)))
+               tempos (when timeline?
+                        (if (= wrapped-beats new-accumulated-beats)
+                          (tempos-with (:tempos ct) (double accumulated-beats) (double bpm))
+                          (one-tempo bpm)))
                decayed? (and decay-beats (not hold?)
                              (>= (+ new-accumulated-beats decay-epsilon) (double decay-beats)))]
            (cond-> (assoc ct
                           :accumulated-beats (if at-end? (double length) wrapped-beats)
-                          :accumulated-ms (+ accumulated-ms delta-ms)
+                          :accumulated-ms (+ (double accumulated-ms) delta-ms)
                           :phase-offset new-phase
                           :last-frame-time current-time-ms)
              timeline? (assoc :phase-offset-target 0.0)
+             tempos (assoc :tempos tempos)
              (not= wrapped-beats new-accumulated-beats) (assoc :wrapped? true)
              (or at-end? decayed?) (assoc :ended? true))))))))
 
 (defn get-cue-timing-context
-  "The timing context modulators read from a cue's timing state:
-   :accumulated-beats, :accumulated-ms (also :time-ms), :phase-offset,
-   :effective-beats (their sum) and :bpm; relative time only."
-  [{:keys [accumulated-beats accumulated-ms phase-offset]} bpm]
-  {:accumulated-beats accumulated-beats
-   :accumulated-ms accumulated-ms
-   :phase-offset phase-offset
-   :effective-beats (+ accumulated-beats phase-offset)
-   :time-ms accumulated-ms
-   :bpm bpm})
+  "The timing context modulators read from a cue's timing state: relative
+   beats and ms (:accumulated-ms, also :time-ms), :effective-beats with the
+   phase offset added, :bpm and a timeline's :tempos (played-ms)."
+  [{:keys [accumulated-beats accumulated-ms phase-offset tempos]} bpm]
+  (cond-> {:accumulated-beats accumulated-beats
+           :accumulated-ms accumulated-ms
+           :phase-offset phase-offset
+           :effective-beats (+ (double accumulated-beats) (double phase-offset))
+           :time-ms accumulated-ms
+           :bpm bpm}
+    tempos (assoc :tempos tempos)))
 
 (defn get-global-timing-context
   "The timing context of the global clock, as get-cue-timing-context's for a
@@ -244,7 +295,15 @@
              :accumulated-ms 0.0
              :phase-offset 0.0
              :phase-offset-target 0.0)
-      (dissoc :ended? :wrapped?)))
+      (dissoc :ended? :wrapped? :tempos)))
+
+(defn restart
+  "A cue's timing back at its first beat while the others play on: gliding
+   toward global-beats' beat phase, as a started cue does; a timeline doesn't
+   glide."
+  [cue-timing global-beats]
+  (cond-> (reset-cue-timing cue-timing)
+    (not (:timeline? cue-timing)) (assoc :phase-offset-target (u/mod-double (double global-beats) 1.0))))
 
 (defn reset-global-clock
   "Reset global clock accumulators to zero.
@@ -273,19 +332,23 @@
              :paused? false)
       base)))
 
-(defn- let-go-of-held
-  [playback cell]
-  (reduce-kv (fn [pb k intent]
-               (cond-> (update pb :active-cues dissoc k)
-                 (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:chase-stopped k] (:chase-id intent))))
-             playback
-             (dissoc (:active-cues playback) cell)))
+(defn let-go
+  "playback with each key of ks's intent let go, a chased one stopped for its
+   episode ([:chase-stopped key] its :chase-id). :playing? and :active-cell
+   stay: the start that follows sets them."
+  [playback ks]
+  (reduce (fn [pb k]
+            (let [intent (get-in pb [:active-cues k])]
+              (cond-> (update pb :active-cues dissoc k)
+                (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:chase-stopped k] (:chase-id intent)))))
+          playback
+          ks))
 
 (defn let-go-all
   "playback with every intent let go (a chased one stopped for its episode)
    and the transport stopped: E-STOP's."
   [playback]
-  (-> (let-go-of-held playback nil)
+  (-> (let-go playback (keys (:active-cues playback)))
       (assoc :playing? false :active-cell nil)))
 
 (defn activate-cue
@@ -295,7 +358,7 @@
   [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat dark? resume?]}]
   (-> (if (or dark? resume? (true? (:playing? playback)))
         playback
-        (let-go-of-held playback cell))
+        (let-go playback (remove #{cell} (keys (:active-cues playback)))))
       (assoc-in [:active-cues cell] (cond-> {:run run-id}
                                       timeline? (assoc :timeline? true
                                                        :start-beat (double (or start-beat 0.0)))
@@ -324,6 +387,12 @@
   [intent beat id]
   (assoc intent :seek {:id id :beat (max 0.0 (double beat))}))
 
+(defn request-restart
+  "The intent, asking the show clock to restart its run alone (restart). It
+   takes a request-seek's place, and id names it as a seek's does."
+  [intent id]
+  (assoc intent :seek {:id id :beat 0.0 :restart? true}))
+
 (defn position-ids
   "{:restart :seek}, the ids of the last requests that moved the cue at cell,
    nil before the first: an end the show clock reports carries them, so a
@@ -333,8 +402,8 @@
    :seek (get-in playback [:active-cues cell :seek :id])})
 
 (defn seek
-  "Move a cue's position to beat (clears :ended? and :wrapped?)."
+  "Move a cue's position to beat (clears :ended?, :wrapped? and :tempos)."
   [cue-timing beat]
   (-> cue-timing
       (assoc :accumulated-beats (max 0.0 (double beat)))
-      (dissoc :ended? :wrapped?)))
+      (dissoc :ended? :wrapped? :tempos)))

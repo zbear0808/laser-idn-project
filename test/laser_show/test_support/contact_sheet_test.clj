@@ -4,6 +4,7 @@
    the cell); cue-sheet! sheets a fixture cue as rendered, sent and calibrated,
    writing no event, state, show time or tick."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -65,13 +66,13 @@
 (def ^:private small {:cell 40 :label-width 50})
 
 (def ^:private red-line
-  [[-0.5 0.0 1.0 0.0 0.0] [3.0 0.0 1.0 0.0 0.0]])
+  (frame/from-vectors [[-0.5 0.0 1.0 0.0 0.0] [3.0 0.0 1.0 0.0 0.0]]))
 
 (def ^:private travel
-  [[-0.5 0.5 1.0 0.0 0.0] [-0.5 -0.5 0.0 0.0 0.0] [0.5 -0.5 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]])
+  (frame/from-vectors [[-0.5 0.5 1.0 0.0 0.0] [-0.5 -0.5 0.0 0.0 0.0] [0.5 -0.5 0.0 0.0 0.0] [0.5 0.5 1.0 0.0 0.0]]))
 
 (def ^:private green-to-red
-  [[-0.5 -0.5 0.0 1.0 0.0] [0.5 -0.5 1.0 0.0 0.0]])
+  (frame/from-vectors [[-0.5 -0.5 0.0 1.0 0.0] [0.5 -0.5 1.0 0.0 0.0]]))
 
 (deftest sheet-draws-each-frame-in-its-cell-test
   (let [path (temp-png "sheet")
@@ -238,17 +239,16 @@
 
 (deftest cue-sheet-sheets-a-show-test
   (let [opened (rig-shows/open-show "timeline")
-        id (random-uuid)
-        with-show (assoc-in opened [:chains :shows id] (get-in opened (tg/cue-path opened [0 0])))
+        id (tg/cid 0 0)
         by-key (temp-png "by-key")
         layout {:cell 16 :label-width 96}]
-    (contact-sheet/cue-sheet! by-key [:show id] {:state with-show :cell 16})
+    (contact-sheet/cue-sheet! by-key [:show id] {:state opened :cell 16})
     (is (not (black-cell? (png by-key) layout [0 0])) "by its playback key, [:show id]")
     (let [by-id (temp-png "by-id")]
-      (contact-sheet/cue-sheet! by-id id {:state with-show :cell 16})
+      (contact-sheet/cue-sheet! by-id id {:state opened :cell 16})
       (is (same-file? by-key by-id) "or by its id"))
     (let [chasing (temp-png "chasing")]
-      (contact-sheet/cue-sheet! chasing [:show id] {:state (assoc-in with-show [:chains :shows id :timeline/chase] :mtc)
+      (contact-sheet/cue-sheet! chasing [:show id] {:state (assoc-in opened [:chains :shows id :timeline/chase] :mtc)
                                                     :cell 16})
       (is (same-file? by-key chasing) "one that follows timecode as if played by hand"))))
 
@@ -260,7 +260,7 @@
         dispatched (atom [])
         path (temp-png "pure")]
     (with-redefs [events/dispatch! #(swap! dispatched conj %)]
-      (contact-sheet/cue-sheet! path [0 0] {:cell 16}))
+      (contact-sheet/cue-sheet! path [:show (tg/cid 0 0)] {:cell 16}))
     (is (.exists (File. ^String path)))
     (is (identical? app-state (state/get-raw-state)) "app state as it was")
     (is (identical? runtime @show-time/!runtime) "show time as it was")

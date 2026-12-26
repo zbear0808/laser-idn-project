@@ -13,6 +13,7 @@
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-defs :as mod-defs]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.animation.presets :as presets]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.chain.params :as params]
             [laser-show.events.handlers.modulator :as modulator]
@@ -45,8 +46,6 @@
                         :col col
                         :row row
                         :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
-                        :selected-effect-id nil
-                        :item-effects-ui {}
                         :editing-name? false})
      :dispatch {:event/type :list/auto-select-single-item
                 :component-id [:cue-chain col row]
@@ -109,6 +108,15 @@
 (defn- handle-update-preset-color
   [event]
   (preset-edit event #(params/write-color %1 %2 %3 (params/color-value event))))
+
+(defn- handle-apply-look
+  [{:keys [look-id] :as event}]
+  (preset-edit event (fn [state config path]
+                       (let [item-path (into (:items-path config) path)
+                             look (presets/look-params (:preset-id (get-in state item-path)) look-id)]
+                         (if look
+                           (update-in state (conj item-path :params) merge look)
+                           state)))))
 
 (defn- handle-cue-chain-set-preset-tab
   [{:keys [tab-id state]}]
@@ -221,6 +229,7 @@
     :cue-chain/update-preset-param (handle-update-preset-param event)
     :cue-chain/update-preset-param-from-text (handle-update-preset-param-from-text event)
     :cue-chain/update-preset-color (handle-update-preset-color event)
+    :cue-chain/apply-look (handle-apply-look event)
     
     :cue-chain/set-name (handle-cue-chain-set-name event)
     

@@ -173,22 +173,10 @@
        (remove #(str/blank? (first %)))))
 
 (defn- trace-steps [lines]
-  (let [steps (vec (for [[header & body] (blocks lines)]
-                     (let [[_ n action line] (re-matches #"State (\d+): <(Initial predicate|\S+)(?: line (\d+).*)?>" header)]
-                       {:n (some-> n parse-long) :action action :line (some-> line parse-long) :vars (state-vars body)
-                        :header header})))
-        problem (if (empty? steps)
-                  "the trace has no states"
-                  (some (fn [[i {:keys [n action vars header]}]]
-                          (cond
-                            (nil? n) (str "the state header \"" header "\" isn't TLC's")
-                            (not= n (inc i)) (str "the trace jumps to state " n " after " i)
-                            (not= (zero? i) (= "Initial predicate" action)) (str "state " n " is " action)
-                            (nil? vars) (str "state " n " has no variables TLC's way")))
-                        (map-indexed vector steps)))]
-    (if problem
-      {:problem problem}
-      {:steps (mapv #(dissoc % :n :header) steps)})))
+  (mapv (fn [[header & body]]
+          (let [[_ action line] (re-matches #"State \d+: <(Initial predicate|\S+)(?: line (\d+).*)?>" header)]
+            {:action action :line (some-> line parse-long) :vars (state-vars body)}))
+        (blocks lines)))
 
 (defn- tlc-lines [lines]
   (let [from-error (drop-while #(not (re-find #"^(?:Error:|\*\*\*)" %)) lines)]
@@ -211,27 +199,20 @@
         ends? #(re-find #"^(?:[\d,]+ states generated|Finished in)" %)]
     (cond
       (nil? invariant) {:why (str "TLC's violation line \"" header "\" isn't one it prints")}
-      initial? (let [[state rest-lines] (split-with (complement str/blank?) after)
-                     vars (state-vars state)]
-                 (if (and vars (some ends? rest-lines))
-                   {:invariant invariant :trace [{:action "Initial predicate" :line nil :vars vars}]}
-                   {:why "the initial state's trace is cut short"}))
+      initial? {:invariant invariant
+                :trace [{:action "Initial predicate" :line nil :vars (state-vars (take-while (complement str/blank?) after))}]}
       :else (let [[_ & trace-on] (drop-while #(not= "Error: The behavior up to this point is:" %) after)
-                  [trace tail] (split-with (complement ends?) trace-on)
-                  {:keys [problem steps]} (when (seq tail) (trace-steps trace))]
-              (cond
-                (empty? tail) {:why "the trace is cut short: no line ends it"}
-                problem {:why (str "the trace is malformed: " problem)}
-                :else {:invariant invariant :trace steps})))))
+                  trace (take-while (complement ends?) trace-on)]
+              {:invariant invariant :trace (trace-steps trace)}))))
 
 (defn read-output
   "TLC 2.19's {:exit :out :err} as {:version :states}, plus :violation {:invariant :trace
-  [{:action :line :vars}]} for exit 12 and a whole trace, :passed? for exit 0 and TLC's
+  [{:action :line :vars}]} for exit 12, :passed? for exit 0 and TLC's
   completion banner, else :error, the lines that say why."
   [{:keys [exit out] :as result}]
   (let [lines (str/split-lines out)
         version (some #(second (re-find #"^TLC2 Version (\S+)" %)) lines)
-        states (or (some #(some-> (re-find #"([\d,]+) distinct states? found" %) second parse-long-commas) lines)
+        states (or (last (keep #(some-> (re-find #"([\d,]+) distinct states? found" %) second parse-long-commas) lines))
                    (some #(some-> (re-find #"initial states: ([\d,]+) distinct" %) second parse-long-commas) lines))
         violated? (some #(re-find #"^Error: Invariant \S+ is violated" %) lines)
         violation (when (and violated? (= violation-safety-exit exit)) (read-violation lines))
@@ -402,11 +383,12 @@
                       :untracked ["ls-files" "--others" "--exclude-standard" "--"]}
              answers (when (zero? (:exit check))
                        (into {} (for [[k args] queries] [k (apply git (concat args covers))])))
-             failed (some (fn [[k args]]
-                            (let [{:keys [exit err]} (answers k)]
-                              (when-not (zero? exit)
-                                (str "git " (str/join " " (take 2 args)) " failed (exit " exit "): " (str/trim err)))))
-                          queries)
+             failed (when answers
+                      (some (fn [[k args]]
+                              (let [{:keys [exit err]} (answers k)]
+                                (when-not (zero? exit)
+                                  (str "git " (str/join " " (take 2 args)) " failed (exit " exit "): " (str/trim err)))))
+                            queries))
              lines (fn [k] (vec (remove str/blank? (str/split-lines (:out (answers k))))))]
          (cond
            (not (zero? (:exit check))) {:sync sync :error (str "the sync commit " sync " isn't a commit here")}
@@ -415,6 +397,25 @@
                   :commits (lines :commits)
                   :files (vec (distinct (concat (lines :diff) (lines :untracked))))
                   :gone (vec (remove #(.exists (io/file %)) covers))}))))))
+
+(defn- stale-warning [skill-dir {:keys [sync commits files gone error] :as stale-result}]
+  (let [model (.getName (io/file skill-dir))
+        n (count commits)]
+    (cond
+      (nil? stale-result) (str "warning: Model not checked: " model ": no Sync: line in its SKILL.md")
+      error (str "warning: Model not checked: " model ": " error)
+      (or (seq files) (seq gone))
+      (str "warning: Model behind its code: " model ": " (str/join ", " (distinct (concat files gone)))
+           " changed since its sync commit " sync " (" n (if (= 1 n) " commit" " commits") "). "
+           "Read the changes against its step table, run clj -M:tlc " skill-dir
+           ", then move its Sync: line (the maintain-formal-verification-skill skill)"))))
+
+(defn stale-warnings
+  "One line for each of skill-dirs whose covered code differs from its sync commit's, or
+  can't be compared with one, by git as stale takes it."
+  ([skill-dirs] (stale-warnings skill-dirs sh-git))
+  ([skill-dirs git]
+   (vec (keep #(stale-warning % (stale % git)) skill-dirs))))
 
 (defn- fmt-states [n]
   (String/format Locale/ROOT "%,d" (object-array [n])))
@@ -569,20 +570,22 @@
         (print (report runs (labels skill-dir) rows stale-result))
         (exit-code runs rows stale-result)))))
 
+(defn- verify-skills []
+  (sort (for [^File d (.listFiles (io/file ".agents" "skills"))
+              :when (str/starts-with? (.getName d) "verify-")]
+          (.getPath d))))
+
 (defn main-code
   "What clj -M:tlc args prints, and the exit code it ends with."
   [args]
   (try
     (case (first args)
-      nil (do (println "Use: clj -M:tlc <skill dir> | --jar") 2)
+      nil (do (println "Use: clj -M:tlc <skill dir> | --stale | --jar") 2)
       "--jar" (do (println (.getPath ^File (jar-file))) 0)
+      "--stale" (do (run! println (stale-warnings (verify-skills))) 0)
       (run-skill (first args)))
     (catch clojure.lang.ExceptionInfo e
       (println (ex-message e))
-      2)
-    (catch InterruptedException e
-      (.interrupt (Thread/currentThread))
-      (println (str "Interrupted: " (ex-message e)))
       2)
     (catch Exception e
       (println (str "Tool error: "
@@ -592,7 +595,8 @@
 
 (defn -main
   "clj -M:tlc <skill dir> runs every spec there and prints the report;
-  clj -M:tlc --jar prints the pinned jar's path."
+  clj -M:tlc --stale warns of each verify skill whose covered code changed since its sync
+  commit, by git alone, and exits 0; clj -M:tlc --jar prints the pinned jar's path."
   [& args]
   (let [code (main-code args)]
     (flush)

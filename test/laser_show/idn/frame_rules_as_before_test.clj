@@ -1,20 +1,27 @@
 (ns laser-show.idn.frame-rules-as-before-test
   "frame-rules/sanitize-frame as it was at 309ba9f1, kept here with the
-   t/blanked? it read, against today's on seeded frames: the same result by =,
-   of the same class and metadata, holding the input's own points where the
-   old kept them, the input itself where the old gave it back, or the same
-   throw. Frames are vectors mostly, and now and then a subvec, a list, a
-   seq, an ArrayList, an array or nil; their points have bad values (nil,
-   NaN, the infinities, a string), other kinds of numbers and other shapes.
-   The test counts the cases it reached on each of sanitize-frame's paths
-   against a floor. sanitize-frame is on AGENTS.md's safety list: this is a
-   new test, and frame-rules-test is as it was. A failure prints the seed
-   and the frame. One seed: SANITIZE_FUZZ_SEED=<n>; seeds 1 to n:
-   SANITIZE_FUZZ_SEEDS=<n>."
+   t/blanked? it read, against today's on seeded frames. Today's runs on a
+   Frame of the frame's points that a Frame holds (five numbers each), the
+   old on that Frame's points as vectors: the same count and the same bits,
+   the input itself exactly where the old gave its input back. Frames are
+   vectors mostly, and now and then a subvec, a list, a seq, an ArrayList,
+   an array or nil; their points have bad values (nil, NaN, the
+   infinities, a string), other kinds of numbers and other shapes. Frames
+   longer than 40 points, and half the shorter ones, are made of points a
+   Frame holds, a NaN put in after. One case in 50 leads with a double array
+   (the old copy throws) and one in 10 has a non-finite point put in, so
+   :throws and :some-dropped don't ride on chance. The test counts the cases the old body
+   reached on each of its paths over the points compared, against a floor;
+   :throws, which only a point a Frame can't hold reaches, is counted over
+   the frames as made. sanitize-frame is on AGENTS.md's safety list. A
+   failure prints the seed and the frame. One seed: SANITIZE_FUZZ_SEED=<n>;
+   seeds 1 to n: SANITIZE_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
             [laser-show.idn.frame-rules :as frame-rules]
+            [laser-show.test-support.points :as points]
             [laser-show.test-support.walk :as walk])
   (:import [java.util ArrayList IdentityHashMap SplittableRandom]))
 
@@ -76,11 +83,15 @@
       7 (double-array [(finite x) (finite y) (finite r) (finite g) (finite b)])
       [x y r g b])))
 
+(defn- p4-holdable-point
+  [^SplittableRandom rng]
+  (or (first (points/holdable-points [(p4-point rng)])) (recur rng)))
+
 (defn- p4-points
-  [^SplittableRandom rng n]
+  [^SplittableRandom rng n point]
   (let [points (loop [acc (transient []) i 0]
                  (if (< i n)
-                   (let [p (p4-point rng)]
+                   (let [p (point)]
                      (if (and (< (inc i) n) (zero? (.nextInt rng 20)))
                        (recur (conj! (conj! acc p) p) (+ i 2))
                        (recur (conj! acc p) (inc i))))
@@ -89,8 +100,8 @@
       (assoc points (min (dec n) (long (p4-pick rng [0 31 32 33 1023 1055 1056 1057 (dec n)]))) [0.0 ##NaN 1.0 1.0 1.0])
       points)))
 
-(defn- p4-frame
-  [^SplittableRandom rng]
+(defn- p4-frame-of
+  [^SplittableRandom rng point-of]
   (let [n (case (.nextInt rng 50)
             0 (+ 30 (.nextInt rng 41))
             1 (+ 1000 (.nextInt rng 101))
@@ -100,7 +111,7 @@
                  (vec (repeatedly n #(let [lit? (.nextBoolean rng)
                                            c (fn [] (if lit? (.nextDouble rng) 0.0))]
                                        [(- (* 2.0 (.nextDouble rng)) 1.0) (- (* 2.0 (.nextDouble rng)) 1.0) (c) (c) (c)])))
-                 (p4-points rng n))]
+                 (p4-points rng n (point-of n)))]
     (case (.nextInt rng 40)
       0 nil
       1 (with-meta points {:frame 1})
@@ -112,6 +123,34 @@
       7 (object-array points)
       points)))
 
+(defn p4-frame
+  "A seeded frame of the generator's odd points, for frame-rules-frame-test
+   and its golden."
+  [^SplittableRandom rng]
+  (p4-frame-of rng (fn [_] #(p4-point rng))))
+
+(defn- p4-compared-frame
+  [^SplittableRandom rng]
+  (p4-frame-of rng (fn [n] (if (or (> (long n) 40) (.nextBoolean rng)) #(p4-holdable-point rng) #(p4-point rng)))))
+
+(defn- p4-throwing-frame
+  [^SplittableRandom rng]
+  (cons (double-array (repeatedly 5 #(.nextDouble rng))) (seq (p4-compared-frame rng))))
+
+(defn- p4-dropping-frame
+  [^SplittableRandom rng]
+  (let [points (vec (seq (p4-compared-frame rng)))
+        bad [(.nextDouble rng) (p4-pick rng [##NaN ##Inf ##-Inf]) 1.0 1.0 1.0]
+        at (.nextInt rng (inc (count points)))]
+    (into (conj (subvec points 0 at) bad) (subvec points at))))
+
+(defn- p4-case-frame
+  [^SplittableRandom rng ^long i]
+  (case (int (mod i 10))
+    0 (if (zero? (mod i 50)) (p4-throwing-frame rng) (p4-compared-frame rng))
+    1 (p4-dropping-frame rng)
+    (p4-compared-frame rng)))
+
 (defn- p4-sanitized
   [sanitize frame]
   (try {:frame (sanitize frame)} (catch Throwable e {:throws (class e)})))
@@ -122,21 +161,24 @@
     (doseq [p (seq frame)] (.put m p true))
     m))
 
+(defn- p4-packed
+  [frame]
+  (frame/from-vectors (points/holdable-points frame)))
+
+(defn- p4-bits
+  [points]
+  (mapv (fn [p] (mapv #(Double/doubleToLongBits (double %)) p)) points))
+
 (defn- p4-differences
-  [frame {old :frame old-throws :throws} {new :frame new-throws :throws}]
-  (if (or old-throws new-throws)
-    (when (not= old-throws new-throws) [[:throws old-throws new-throws]])
-    (let [^IdentityHashMap own (p4-own-points frame)]
+  [f v]
+  (let [{old :frame old-throws :throws} (p4-sanitized p4-sanitize-as-before v)
+        {new :frame new-throws :throws} (p4-sanitized frame-rules/sanitize-frame f)]
+    (if (or old-throws new-throws)
+      (when (not= old-throws new-throws) [[:throws old-throws new-throws]])
       (cond-> []
-        (not= old new) (conj [:frame old new])
-        (not= (class old) (class new)) (conj [:class (class old) (class new)])
-        (not= (meta old) (meta new)) (conj [:meta (meta old) (meta new)])
-        (not= (identical? old frame) (identical? new frame)) (conj [:the-input-itself (identical? old frame)])
-        (and (= (count old) (count new))
-             (not-every? true? (map (fn [o n]
-                                      (if (.containsKey own o) (identical? o n) (not (.containsKey own n))))
-                                    old new)))
-        (conj [:own-points (mapv #(.containsKey own %) old) (mapv #(.containsKey own %) new)])))))
+        (not= (count old) (frame/n new)) (conj [:count (count old) (frame/n new)])
+        (not= (p4-bits old) (p4-bits (frame/->vectors new))) (conj [:frame old (frame/->vectors new)])
+        (not= (identical? old v) (identical? new f)) (conj [:the-input-itself (identical? old v)])))))
 
 (defn- p4-paths
   [frame {old :frame old-throws :throws}]
@@ -158,12 +200,13 @@
     (let [rng (SplittableRandom. (long seed))
           seen (volatile! {})
           problems (volatile! [])]
-      (dotimes [_ 20000]
-        (let [frame (p4-frame rng)
-              old (p4-sanitized p4-sanitize-as-before frame)
-              new (p4-sanitized frame-rules/sanitize-frame frame)
-              diffs (p4-differences frame old new)]
-          (doseq [path (p4-paths frame old)] (vswap! seen update path (fnil inc 0)))
+      (dotimes [i 20000]
+        (let [frame (p4-case-frame rng i)
+              f (p4-packed frame)
+              v (frame/->vectors f)
+              diffs (p4-differences f v)]
+          (doseq [path (p4-paths v (p4-sanitized p4-sanitize-as-before v))] (vswap! seen update path (fnil inc 0)))
+          (when (:throws (p4-sanitized p4-sanitize-as-before frame)) (vswap! seen update :throws (fnil inc 0)))
           (when (seq diffs)
             (vswap! problems conj (pr-str {:frame (if (> (count (seq frame)) 20) (str (count (seq frame)) " points") frame)
                                            :differences diffs})))))

@@ -43,20 +43,18 @@
     (let [bare {:chains {:cue-chains {[0 0] {:items [:preset]}}}}]
       (is (= bare (refs/remove-fx bare [0 0]))))))
 
-(deftest restore-fx-follows-the-restored-cells-test
+(deftest restore-fx-lets-go-of-the-cells-that-are-gone-test
   (let [s (assoc state :vibe-runtime {:fx-on [[2 3] [1 1]]
-                                      :voices {:flash {:cell [0 0] :run :r3 :fx [[2 3]] :fx-on [[2 3]] :solo? true}}})
-        restored (refs/restore-fx s {[0 3] [2 3] [5 5] [5 5]})]
-    (is (= [[0 3]] (get-in restored [:vibe-runtime :fx-on])) "[1 1] is gone: let go of")
-    (is (= [[[0 3]] [[0 3]]] ((juxt :fx :fx-on) (get-in restored [:vibe-runtime :voices :flash]))) "and the held flash's")
+                                      :voices {:flash {:cell [0 0] :run :r3 :fx [[2 3] [1 1]] :fx-on [[2 3] [1 1]] :solo? true}}})
+        restored (refs/restore-fx s #{[2 3] [5 5]})]
+    (is (= [[2 3]] (get-in restored [:vibe-runtime :fx-on])) "[1 1] is gone: let go of")
+    (is (= [[[2 3]] [[2 3]]] ((juxt :fx :fx-on) (get-in restored [:vibe-runtime :voices :flash]))) "and by the held flash, which keeps [2 3]")
     (is (= (:config s) (:config restored)) "the vibes are the document's")
-    (testing "two cells taking one cell's on/off both take its owner"
-      (is (= [[0 3] [2 3]] (get-in (refs/restore-fx s {[2 3] [2 3] [0 3] [2 3]}) [:vibe-runtime :fx-on]))))
-    (testing "nothing moved: the runtime as it was"
-      (is (identical? (:vibe-runtime s) (:vibe-runtime (refs/restore-fx s {[2 3] [2 3] [1 1] [1 1]})))))
+    (testing "nothing gone: the runtime as it was"
+      (is (identical? (:vibe-runtime s) (:vibe-runtime (refs/restore-fx s #{[2 3] [1 1]})))))
     (testing "a state without vibes is left as it is"
       (let [bare {:chains {:effect-chains {[0 0] {:items []}}}}]
-        (is (= bare (refs/restore-fx bare {[0 0] [0 0]})))))))
+        (is (= bare (refs/restore-fx bare #{[0 0]})))))))
 
 (def ^:private k40 {:source :midi :channel 0 :note 40})
 
@@ -72,9 +70,9 @@
         (is (= [nil nil] [(problem s') (target s')]))
         (is (= {:type :trigger-effect :target nil :behavior :momentary} (get-in s' [:trigger-runtime :activations k40]))
             "the key keeps its activation, so its release still ends it")))
-    (testing "restored: where its content went, or let go of"
-      (is (= [{:why :audience-fx :cell [2 3]} [2 3]] ((juxt problem target) (refs/restore-fx s {[2 3] [0 0]}))))
-      (is (= [nil nil] ((juxt problem target) (refs/restore-fx s {[2 3] [1 1]})))))))
+    (testing "restored: kept while its cell is there, or let go of"
+      (is (= [{:why :audience-fx :cell [0 0]} [0 0]] ((juxt problem target) (refs/restore-fx s #{[0 0]}))))
+      (is (= [nil nil] ((juxt problem target) (refs/restore-fx s #{[2 3]})))))))
 
 (deftest held-keys-and-pads-let-go-of-a-cleared-cue-test
   (let [pad {:source :pad :id [0 0]}
@@ -96,28 +94,28 @@
         owners {:fx-on [(tg/fk 2 3)] :look [:v 10]}
         fx-on #(get-in % [:vibe-runtime :fx-on])
         on? #(get-in % [:chains :effect-chains (tg/fid 2 3) :active?])]
-    (is (= [[(tg/fk 2 3)] true] ((juxt fx-on on?) (refs/restore-fx s {} #{(tg/fk 2 3)} owners))) "the same look: the FX set's again")
-    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :entered-at] 20) {} #{(tg/fk 2 3)} owners)))
+    (is (= [[(tg/fk 2 3)] true] ((juxt fx-on on?) (refs/restore-fx s #{} #{(tg/fk 2 3)} owners))) "the same look: the FX set's again")
+    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :entered-at] 20) #{} #{(tg/fk 2 3)} owners)))
         "another look since: off, nobody's")
-    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :estop?] true) {} #{(tg/fk 2 3)} owners)))
+    (is (= [[] false] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :estop?] true) #{} #{(tg/fk 2 3)} owners)))
         "during E-STOP too")
-    (is (= [[(tg/fk 2 3)] true] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :blackout?] true) {} #{(tg/fk 2 3)} owners)))
+    (is (= [[(tg/fk 2 3)] true] ((juxt fx-on on?) (refs/restore-fx (assoc-in s [:vibe-runtime :blackout?] true) #{} #{(tg/fk 2 3)} owners)))
         "after BLACKOUT, which holds the look, the FX set's again")
-    (is (= [[] true] ((juxt fx-on on?) (refs/restore-fx s {} #{(tg/fk 2 3)} nil))) "on by hand: it stays on")
+    (is (= [[] true] ((juxt fx-on on?) (refs/restore-fx s #{} #{(tg/fk 2 3)} nil))) "on by hand: it stays on")
     (testing "the held flash's, while the same press holds it"
       (let [held (-> s
                      (assoc-in [:vibe-runtime :voices :flash] {:fx [] :fx-on []})
                      (assoc-in [:vibe-runtime :held :flash] {:at 1500}))
             owners {:flash {:fx [(tg/fk 2 3)] :fx-on [(tg/fk 2 3)] :press 1500}}
             flash #((juxt :fx :fx-on) (get-in % [:vibe-runtime :voices :flash]))]
-        (is (= [[(tg/fk 2 3)] [(tg/fk 2 3)]] (flash (refs/restore-fx held {} #{(tg/fk 2 3)} owners))))
-        (is (false? (on? (refs/restore-fx (assoc-in held [:vibe-runtime :held :flash :at] 2500) {} #{(tg/fk 2 3)} owners)))
+        (is (= [[(tg/fk 2 3)] [(tg/fk 2 3)]] (flash (refs/restore-fx held #{} #{(tg/fk 2 3)} owners))))
+        (is (false? (on? (refs/restore-fx (assoc-in held [:vibe-runtime :held :flash :at] 2500) #{} #{(tg/fk 2 3)} owners)))
             "pressed again since: off")))
     (testing "a key's, while it holds the activation the move let go of"
       (let [held (assoc-in s [:trigger-runtime :activations k40] {:type :trigger-effect :target nil :behavior :momentary})
             owners {:holds {k40 (tg/fk 2 3)}}]
-        (is (= (tg/fk 2 3) (get-in (refs/restore-fx held {} #{(tg/fk 2 3)} owners) [:trigger-runtime :activations k40 :target])))
-        (is (false? (on? (refs/restore-fx s {} #{(tg/fk 2 3)} owners))) "let go of since: off")))))
+        (is (= (tg/fk 2 3) (get-in (refs/restore-fx held #{} #{(tg/fk 2 3)} owners) [:trigger-runtime :activations k40 :target])))
+        (is (false? (on? (refs/restore-fx s #{} #{(tg/fk 2 3)} owners))) "let go of since: off")))))
 
 (deftest trigger-targets-go-with-their-cell-test
   (let [k1 {:source :midi :channel 0 :note 60}

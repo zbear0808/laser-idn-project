@@ -4,12 +4,17 @@ on:
   release:
     types: [created]
   workflow_dispatch:
+  # Weekly, on master, Mondays at 11:00 UTC: the installers and the launcher
+  # smoke run nowhere else, so what breaks them shows within a week, not on
+  # release day. It uploads artifacts and never touches a release.
+  schedule:
+    - cron: '0 11 * * 1'
 
 permissions:
   contents: read
 
 env:
-  JAVA_VERSION: '25'
+  JAVA_VERSION: '27'
   CLOJURE_CLI: '1.12.4.1582'
 
 jobs:
@@ -74,6 +79,7 @@ jobs:
 
   # One leg per OS: the uberjar, the jar smoke (dev/jar_smoke.clj), then the
   # installer (build.clj package, which holds every jpackage argument).
+  # Intel Mac stays on JDK 25: Temurin has no macOS x64 build from 27 on.
   build:
     needs: version
     strategy:
@@ -82,18 +88,22 @@ jobs:
         include:
           - os: windows-latest
             platform: win
+            java: '27'
             type: msi
             name: windows
           - os: macos-latest
             platform: mac-arm
+            java: '27'
             type: dmg
             name: macos-arm64
           - os: macos-15-intel
             platform: mac
+            java: '25'
             type: dmg
             name: macos-intel
           - os: ubuntu-latest
             platform: linux
+            java: '27'
             type: deb
             name: linux
 
@@ -112,7 +122,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ matrix.java }}
 
       - name: Setup Clojure
         uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
@@ -129,7 +139,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-clojure-release-${{ matrix.platform }}-
 
-      # jpackage makes an MSI with WiX (3, 4 or 5 on JDK 25): fail here,
+      # jpackage makes an MSI with WiX (3, 4 or 5): fail here,
       # naming the image, if the runner image ever drops it.
       - name: Check WiX is installed
         if: runner.os == 'Windows'
@@ -164,8 +174,13 @@ jobs:
 
       # Starts the app from the jar, headless, and checks the manifest, the
       # licence files and the JavaFX modules left out (dev/jar_smoke.clj).
+      # With the flags the installed app runs with, on each OS.
       - name: Start the jar
-        run: java -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
+        run: |
+          flags=$(clojure -T:build print-java-options | tail -n 1)
+          echo "The shipped flags: ${flags:?}"
+          read -ra opts <<< "$flags"
+          java "${opts[@]}" -Dglass.platform=headless -Dprism.order=sw -Djava.awt.headless=true -Dclojure.main.report=stderr -cp target/*-standalone.jar clojure.main -i dev/jar_smoke.clj -e '(jar-smoke/-main)'
 
       - name: Package the installer
         run: clojure -T:build package :platform :${{ matrix.platform }} :type '"${{ matrix.type }}"' :package-version '"${{ needs.version.outputs.package }}"'

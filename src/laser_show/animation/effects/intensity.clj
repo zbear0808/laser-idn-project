@@ -1,59 +1,60 @@
 (ns laser-show.animation.effects.intensity
   (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.kernel :as k]
+            [laser-show.animation.kernel-run :as kr]
             [laser-show.animation.time :as time]
-            [laser-show.animation.types :as t]
             [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn- intensity-xf [time-ms bpm params ctx]
-  (let [get-amount (effects/make-param-resolver :amount params time-ms bpm ctx)]
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [amount (effects/at get-amount pt idx)
-             r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))]
-         (t/update-point-rgb pt (* r amount) (* g amount) (* b amount)))))))
+(defn- intensity-kernel [params ctx]
+  (effects/with-params [params ctx] [amount]
+    (if (effects/constant-one? amount)
+      kr/clamp-rgb-kernel
+      (effects/kernel [a base idx] {:at [amount]}
+        (k/scale-rgb! a base amount)))))
 
 (effects/register-effect!
  {:id :intensity
+  :reads-time? false
   :name "Intensity"
   :category :intensity
   :parameters [{:key :amount :label "Amount" :type :float :default 1.0 :min 0.0 :max 3.0}]
-  :apply-transducer intensity-xf})
+  :touches :rgb
+  :point-kernel intensity-kernel})
 
-(defn- blackout-xf [time-ms bpm params ctx]
-  (let [resolved (effects/resolve-params-global params time-ms bpm ctx)
-        enabled (:enabled resolved)]
-    (if enabled
-      (map (fn [pt]
-             (t/update-point-rgb pt 0.0 0.0 0.0)))
-      (map identity))))
+(def ^:private blackout
+  (effects/kernel [a base _] {}
+    (k/zero-rgb! a base)))
+
+(defn- blackout-kernel [params ctx]
+  (when (:enabled (effects/resolve-params-global params ctx))
+    blackout))
 
 (effects/register-effect!
  {:id :blackout
+  :reads-time? false
   :name "Blackout"
   :category :intensity
-  :parameters [{:key :enabled :label "Enabled" :type :bool :default false}]
-  :apply-transducer blackout-xf})
+  :parameters [{:key :enabled :label "Enabled" :type :boolean :default false}]
+  :touches :rgb-write
+  :point-kernel blackout-kernel})
 
-(defn- threshold-xf [time-ms bpm params ctx]
-  (let [get-threshold (effects/make-param-resolver :threshold params time-ms bpm ctx)]
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [r (double (pt t/R)) g (double (pt t/G)) b (double (pt t/B))
-             threshold (effects/at get-threshold pt idx)
-             max-val (Math/max (Math/max r g) b)]
-         (if (< max-val threshold)
-           (t/update-point-rgb pt 0.0 0.0 0.0)
-           pt))))))
+(defn- threshold-kernel [params ctx]
+  (effects/with-params [params ctx] [threshold]
+    (effects/kernel [a base idx] {:rgb [r g b] :at [threshold]}
+      (when (< (Math/max (Math/max r g) b) threshold)
+        (k/zero-rgb! a base)))))
 
 (effects/register-effect!
  {:id :threshold
+  :reads-time? false
   :name "Threshold"
   :category :intensity
   :parameters [{:key :threshold :label "Threshold" :type :float :default 0.04 :min 0.0 :max 1.0}]
-  :apply-transducer threshold-xf})
+  :touches :rgb
+  :point-kernel threshold-kernel})
 
 (defn- calculate-fade
   ^double [wave-shape ^double t]
@@ -63,57 +64,34 @@
     :smooth (let [inv (- 1.0 t)] (* inv inv))
     (- 1.0 t)))
 
-(defn- trace-fade-xf
-  [time-ms bpm params ctx]
-  (let [get-period (effects/make-param-resolver :period params time-ms bpm ctx)
-        get-tail-length (effects/make-param-resolver :tail-length params time-ms bpm ctx)
-        get-min (effects/make-param-resolver :min-brightness params time-ms bpm ctx)
-
-        timing-ctx (:timing-ctx ctx)
-
+(defn- trace-fade-kernel
+  [params ctx]
+  (let [timing-ctx (:timing-ctx ctx)
         time-unit (get params :time-unit :beats)
         wave-shape (get params :wave-shape :exp)
         direction (get params :direction :forward)
         point-count (long (:point-count ctx))
-
         time-value (if timing-ctx
                      (if (= time-unit :seconds)
                        (time/get-seconds-from-context timing-ctx)
                        (time/get-beats-from-context timing-ctx))
                      0.0)]
-
-    (effects/map-points
-     (fn [^long idx pt]
-       (let [period (effects/at get-period pt idx)
-             tail-length (effects/at get-tail-length pt idx)
-             min-val (effects/at get-min pt idx)
-
-             cycle-length (+ 1.0 tail-length)
-
-             head-pos (u/mod-double (/ (* time-value cycle-length) (max 0.001 period)) cycle-length)
-
-             pos (/ (double idx) (max 1.0 (dec (double point-count))))
-
-             effective-pos (double (if (= direction :reverse)
-                                     (- 1.0 pos)
-                                     pos))
-
-             distance (- head-pos effective-pos)
-
-             intensity (if (and (>= distance 0.0)
-                                (<= distance tail-length))
-                         (let [t (if (pos? tail-length) (/ distance tail-length) 0.0)
-                               fade (calculate-fade wave-shape t)]
-                           (+ min-val (* (- 1.0 min-val) fade)))
-                         min-val)
-
-             r (double (pt t/R))
-             g (double (pt t/G))
-             b (double (pt t/B))]
-         (t/update-point-rgb pt (* r intensity) (* g intensity) (* b intensity)))))))
+    (effects/with-params [params ctx] [period tail-length min-brightness]
+      (effects/kernel [a base idx] {:at [period tail-length min-brightness]}
+        (let [cycle-length (+ 1.0 tail-length)
+              head-pos (u/mod-double (/ (* time-value cycle-length) (max 0.001 period)) cycle-length)
+              pos (/ (double idx) (max 1.0 (dec (double point-count))))
+              effective-pos (double (if (= direction :reverse) (- 1.0 pos) pos))
+              distance (- head-pos effective-pos)
+              intensity (if (and (>= distance 0.0) (<= distance tail-length))
+                          (let [t (if (pos? tail-length) (/ distance tail-length) 0.0)]
+                            (+ min-brightness (* (- 1.0 min-brightness) (calculate-fade wave-shape t))))
+                          min-brightness)]
+          (k/scale-rgb! a base intensity))))))
 
 (effects/register-effect!
  {:id :trace-fade
+  :reads-time? true
   :name "Trace Fade (Comet)"
   :category :intensity
   :parameters [{:key :period :label "Period" :type :float :default 1.0 :min 0.1 :max 10.0}
@@ -122,4 +100,5 @@
                {:key :min-brightness :label "Min Brightness" :type :float :default 0.0 :min 0.0 :max 1.0}
                {:key :wave-shape :label "Fade Shape" :type :choice :default :exp :choices [:linear :exp :smooth]}
                {:key :direction :label "Direction" :type :choice :default :forward :choices [:forward :reverse]}]
-  :apply-transducer trace-fade-xf})
+  :touches :rgb
+  :point-kernel trace-fade-kernel})

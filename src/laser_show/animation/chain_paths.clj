@@ -1,7 +1,11 @@
 (ns laser-show.animation.chain-paths
   "Where each chain domain keeps its items in app state, and its editor's UI
    state. Pure."
-  (:require [laser-show.timeline.shows :as shows]))
+  (:require [laser-show.state.grid :as grid]
+            [laser-show.timeline.shows :as shows]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 (defn chain-config
   "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain at
@@ -25,6 +29,23 @@
                 :cue-reroutes [:ui :dialogs :reroute-editor])
      :domain domain
      :entity-key entity-key}))
+
+(defn ui-key
+  "The key an effect's UI state (:ui-modes, :selected-keyframes) is kept under at
+   :ui-path: its :effect-instance-id, so it follows the effect through a reorder;
+   else its :effect-path."
+  [{:keys [effect-instance-id effect-path]}]
+  (if (some? effect-instance-id) effect-instance-id effect-path))
+
+(defn play-key-of-edit
+  "The playback key of the cue or show an edit of domain's chain at entity-key
+   is in; nil for an effect cell's or a projector's chain, which run on every
+   cue."
+  [domain entity-key]
+  (case domain
+    :cue-chains (grid/cue-key entity-key)
+    (:timeline-items :timeline-tracks :cue-reroutes) entity-key
+    nil))
 
 (defn show-of-edit
   "The id of the show an edit of domain's chain at entity-key is in: a

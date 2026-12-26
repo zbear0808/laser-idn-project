@@ -28,11 +28,14 @@
   (let [v (double beats)]
     (if (== v (Math/rint v)) (str (long v)) (str v))))
 
+(defn- laser-name
+  [projectors id]
+  (rig/display-name (get projectors id) id))
+
 (defn- ilda-export-content
   [{:keys [fx/context]}]
   (let [{:keys [title lasers projector beats] fmt :format} (fx/sub-ctx context subs/dialog-data :ilda-export)
-        projectors (fx/sub-val context :projectors)
-        laser-name #(if (some? %) (rig/display-name (get projectors %) %) "")]
+        projectors (fx/sub-val context :projectors)]
     {:fx/type :v-box
      :id "ilda-export-dialog"
      :spacing 12
@@ -49,19 +52,19 @@
        :text (str "The file holds the frames this laser is sent, after its calibration and safety zone, at "
                   (long ilda/default-fps) " frames a second. Whatever plays it later sees only these points.")}
       (row "Laser"
-           (text/cells {:fx/type :combo-box
+           (text/combo {:fx/type :combo-box
                         :id "ilda-export-laser"
                         :items lasers
                         :value projector
                         :on-value-changed {:event/type :ilda/export-set :field :projector :value :fx/event}}
-                       (fn [id] {:text (laser-name id)})))
+                       [laser-name projectors]))
       (row "Format"
-           (text/cells {:fx/type :combo-box
+           (text/combo {:fx/type :combo-box
                         :id "ilda-export-format"
                         :items ilda/export-formats
                         :value fmt
                         :on-value-changed {:event/type :ilda/export-set :field :format :value :fx/event}}
-                       (fn [f] {:text (get format-names f "")})))
+                       format-names))
       (row "Beats"
            {:fx/type commit-field/commit-field
             :id "ilda-export-beats"
@@ -77,14 +80,14 @@
                    :id "ilda-export-cancel"
                    :text "Cancel"
                    :cancel-button true
-                   :style-class ["button-secondary"]
+                   :style-class ["button"]
                    :on-action {:event/type :ui/close-dialog :dialog-id :ilda-export}}
                   {:fx/type :button
                    :id "ilda-export-save"
                    :text "Export…"
                    :default-button true
                    :disable (nil? projector)
-                   :style-class ["button-primary"]
+                   :style-class ["button" "primary"]
                    :on-action {:event/type :ilda/export-save}}]}]}))
 
 (defn ilda-export-dialog

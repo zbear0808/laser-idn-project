@@ -1,12 +1,12 @@
 (ns laser-show.views.components.effect-param-ui
   "The effect parameter UI both chain editors use: standard controls, or a custom visual
-   editor (translate, corner pin, rotation, scale, bend, clip, RGB curves, reroute)
+   editor (translate, corner pin, rotation, scale, warp, clip, RGB curves, reroute)
    with a visual/numeric mode toggle, sending events made from the templates it is
    given."
   (:require [laser-show.animation.modulator-registry :as reg]
+            [laser-show.animation.warp :as warp]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
-            [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.visual-editors.sizing :as sizing]
             [laser-show.views.components.reroute-editor :as reroute-editor]
@@ -16,11 +16,16 @@
   [spatial-event-keys]
   (select-keys spatial-event-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id]))
 
+(defn- warp-reset
+  [address keyframe-idx]
+  (cond-> (assoc address :event/type :chain/reset-params :defaults-map warp/handle-identity)
+    keyframe-idx (assoc :event/type :keyframe/reset-params :keyframe-idx keyframe-idx)))
+
 (defn custom-param-renderer
   "An effect's parameters with its custom renderer (:ui-hints :renderer) and the mode
    toggle; numeric while a modulator is active, except for the single-parameter editors.
    :spatial-event-keys name the effect in every visual editor's event."
-  [{:keys [effect-def current-params ui-mode params-map dialog-data
+  [{:keys [effect-def current-params ui-mode params-map
            spatial-event-template spatial-event-keys
            on-change-event on-text-event on-mode-change-event modulator-event-base
            enable-modulators? on-color-change-event size]}]
@@ -56,7 +61,7 @@
       {:fx/type custom-renderers/rgb-curves-visual-editor
        :current-params current-params
        :event-template (assoc address :event/type :chain/update-curve-point)
-       :dialog-data dialog-data
+       :ui-mode ui-mode
        :size size}
 
       :else
@@ -70,33 +75,27 @@
                                       [(when (:titles? dims)
                                          {:fx/type :label
                                           :text "Edit Mode:"
-                                          :style-class ["label-hint"]
-                                          :style "-fx-font-size: 10; -fx-font-style: normal;"})
+                                          :style-class ["hint"]})
                                        (let [disable-visual? (and has-modulators? (not single-param-visual-editor?))]
                                          (cond-> {:fx/type :button
                                                   :text "Visual"
                                                   :graphic {:fx/type fa/icon :name :eye :size 9}
                                                   :disable disable-visual?
-                                                  :style-class [(cond
-                                                                  disable-visual? "chip"
-                                                                  (= actual-mode :visual) "chip-selected"
-                                                                  :else "chip")]
-                                                  :style (str "-fx-font-size: 9; -fx-padding: 3 10;"
-                                                              (when disable-visual? " -fx-cursor: not-allowed;"))}
+                                                  :style-class (cond-> ["button" "quiet" "compact"]
+                                                                 (and (= actual-mode :visual) (not disable-visual?)) (conj "on"))}
                                            (and (not disable-visual?) on-mode-change-event)
                                            (assoc :on-action (assoc on-mode-change-event :mode :visual))))
                                        (cond-> {:fx/type :button
                                                 :text "Numeric"
                                                 :graphic {:fx/type fa/icon :name :sliders :size 9}
-                                                :style-class [(if (= actual-mode :numeric) "chip-selected" "chip")]
-                                                :style "-fx-font-size: 9; -fx-padding: 3 10;"}
+                                                :style-class (cond-> ["button" "quiet" "compact"]
+                                                               (= actual-mode :numeric) (conj "on"))}
                                          on-mode-change-event
                                          (assoc :on-action (assoc on-mode-change-event :mode :numeric)))
                                        (when (and has-modulators? (not single-param-visual-editor?))
                                          {:fx/type :label
                                           :text "(modulators active)"
-                                          :style-class ["label-hint"]
-                                          :style "-fx-font-size: 9;"})])}
+                                          :style-class ["hint"]})])}
 
                   (if (= actual-mode :visual)
                     (case renderer-type
@@ -124,10 +123,11 @@
                                        :event-template (merge spatial-event-template spatial-event-keys)
                                        :on-change-event on-change-event)
 
-                      :bend-2d (assoc canvas
-                                      :fx/type custom-renderers/bend-visual-editor
+                      :warp-2d (assoc canvas
+                                      :fx/type custom-renderers/warp-visual-editor
                                       :param-specs (:parameters effect-def)
-                                      :event-template (merge spatial-event-template spatial-event-keys))
+                                      :event-template (merge spatial-event-template spatial-event-keys)
+                                      :on-reset (warp-reset address keyframe-idx))
 
                       :clip-2d (assoc canvas
                                       :fx/type custom-renderers/clip-visual-editor
@@ -143,14 +143,12 @@
                       :hue-shift-strip (merge canvas modulatable
                                               {:fx/type custom-renderers/hue-shift-strip-visual-editor
                                                :event-template on-change-event
-                                               :color-fn hue-shift-canvas/hsv-hue->rgb
                                                :gradient-key :hsv
                                                :param-spec (get params-map :degrees)})
 
                       :oklab-hue-shift-strip (merge canvas modulatable
                                                     {:fx/type custom-renderers/hue-shift-strip-visual-editor
                                                      :event-template on-change-event
-                                                     :color-fn hue-shift-canvas/oklab-hue->rgb
                                                      :gradient-key :oklab
                                                      :param-spec (get params-map :degrees)})
 

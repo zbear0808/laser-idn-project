@@ -6,10 +6,11 @@
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
-            [laser-show.dev-config :as dev-config]
             [laser-show.output.addons :as addons]
+            [laser-show.output.exporter :as exporter]
             [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
+            [laser-show.output.networks :as networks]
             [laser-show.state.core :as state]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.examples :as examples]
@@ -46,6 +47,8 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
+            [laser-show.services.audition :as audition]
+            [laser-show.services.export :as export]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.ilda-files :as ilda-files]
@@ -100,62 +103,15 @@
 (def ^:private ^ThreadLocal turn-type
   (ThreadLocal.))
 
-(defn- run-inline
-  [event dispatch]
-  (if-let [instance (retired)]
-    (dropped instance (:event/type event))
-    (let [outer (.get turn-type)]
-      (try
-        (event-handler event dispatch)
-        (finally
-          (.set turn-type outer))))))
-
-(defn- changed-paths
-  [a b depth]
-  (mapcat (fn [k]
-            (let [va (get a k)
-                  vb (get b k)]
-              (cond
-                (= va vb) nil
-                (and (pos? depth) (map? va) (map? vb)) (map #(into [k] %) (changed-paths va vb (dec depth)))
-                :else [[k]])))
-          (distinct (concat (keys a) (keys b)))))
-
-(defn- check-lost-update!
-  [event-type snapshot replaced]
-  (when-not (identical? snapshot replaced)
-    (when-let [paths (seq (changed-paths snapshot replaced 1))]
-      (log/warn "Possible lost update:" event-type
-                "wrote back a state snapshot, but another writer changed" (vec paths)
-                "in the meantime"))))
-
-(defn- wrap-lost-update-check
-  [handler]
-  (fn [event]
-    (let [result (handler event)
-          new-state (:state result)]
-      (if (and (instance? clojure.lang.IObj new-state)
-               (some? (:state event))
-               (dev-config/dev-mode?))
-        (assoc result :state (vary-meta new-state assoc
-                                         ::snapshot (:state event)
-                                         ::event-type (:event/type event)))
-        result))))
-
 (def ^:private not-written
   "state not written: init-state! has made another context since")
 
 (defn- effect-state
   [new-state _dispatch]
-  (let [{::keys [snapshot event-type]} (meta new-state)
-        new-state (cond-> new-state snapshot (vary-meta dissoc ::snapshot ::event-type))
-        instance (current-instance)]
-    (if-let [[replaced _] (if instance
-                            (state/swap-state-in-epoch! (:epoch instance) (constantly new-state))
-                            (state/reset-state-vals! new-state))]
-      (when snapshot
-        (check-lost-update! event-type snapshot replaced))
-      (log/info "App instance" (:id instance) not-written))))
+  (if-let [instance (current-instance)]
+    (when-not (state/swap-state-in-epoch! (:epoch instance) (constantly new-state))
+      (log/info "App instance" (:id instance) not-written))
+    (state/reset-state-vals! new-state)))
 
 (defn- swap-app-state!
   [f & args]
@@ -166,11 +122,11 @@
 
 (defn- effect-dispatch
   [event dispatch]
-  (run-inline event dispatch))
+  (event-handler event dispatch))
 
 (defn- effect-dispatch-n
   [events dispatch]
-  (run! #(run-inline % dispatch) events))
+  (run! #(event-handler % dispatch) events))
 
 (defn- failure-text
   [type]
@@ -205,25 +161,25 @@
   [{:keys [file-path files on-saved on-failed]} dispatch]
   (let [{:keys [saved? reason]} (persistent/write-project! file-path files)]
     (if saved?
-      (run-inline (cond-> {:event/type :project/mark-clean :file-path file-path}
-                    on-saved (assoc :then on-saved))
-                  dispatch)
+      (event-handler (cond-> {:event/type :project/mark-clean :file-path file-path}
+                       on-saved (assoc :then on-saved))
+                     dispatch)
       (when on-failed
-        (run-inline (assoc on-failed :file-path file-path :reason reason) dispatch)))))
+        (event-handler (assoc on-failed :file-path file-path :reason reason) dispatch)))))
 
 (defn- effect-load-project
   [{:keys [file-path on-loaded on-failed]} dispatch]
   (let [{:keys [files reason]} (persistent/open-project file-path)]
     (if files
-      (run-inline (assoc on-loaded :file-path file-path :contents files) dispatch)
+      (event-handler (assoc on-loaded :file-path file-path :contents files) dispatch)
       (when on-failed
-        (run-inline (assoc on-failed :file-path file-path :reason reason) dispatch)))))
+        (event-handler (assoc on-failed :file-path file-path :reason reason) dispatch)))))
 
 (defn- effect-load-example
   [{:keys [example on-loaded on-failed]} dispatch]
   (if-let [contents (examples/read-example example)]
-    (run-inline (assoc on-loaded :example example :contents contents) dispatch)
-    (run-inline (assoc on-failed :example example) dispatch)))
+    (event-handler (assoc on-loaded :example example :contents contents) dispatch)
+    (event-handler (assoc on-failed :example example) dispatch)))
 
 (defn- effect-remember-recent
   [{:keys [path file-path]} _dispatch]
@@ -232,7 +188,7 @@
 (defn- effect-settings-write
   [{:keys [path doc]} dispatch]
   (when-let [error (:error (settings-file/write! path doc))]
-    (run-inline {:event/type :settings/write-failed :path path :error error} dispatch)))
+    (event-handler {:event/type :settings/write-failed :path path :error error} dispatch)))
 
 (defn- effect-save-state-debug
   [{:keys [dir on-result]} dispatch]
@@ -254,26 +210,15 @@
                            :level :warn
                            :message (str "Could not read the recent shows from " path)}))
 
-(defn- carried-then
-  [waiting instance]
-  (when waiting
-    (if (identical? instance (:instance waiting))
-      (:event waiting)
-      (log/info "Dropped" (:event/type (:event waiting)) "waiting for the rig file: its app instance"
-                (:id (:instance waiting)) "was stopped"))))
-
 (defn- effect-rig-write
   [{:keys [path doc seq then now?]} dispatch]
-  (let [instance (current-instance)]
-    (rig-store/submit! path doc
-                       (fn [{:keys [at error] waiting :then}]
-                         (dispatch (if error
-                                     {:event/type :rig/write-failed :path path :seq seq :error error}
-                                     (let [then (carried-then waiting instance)]
-                                       (cond-> {:event/type :rig/written :path path :seq seq :at at}
-                                         then (assoc :then then))))))
-                       (if now? 0 rig-store/write-delay-ms)
-                       (when then {:event then :instance instance}))))
+  (rig-store/submit! path doc
+                     (fn [{:keys [at error]}]
+                       (dispatch (if error
+                                   {:event/type :rig/write-failed :path path :seq seq :error error}
+                                   (cond-> {:event/type :rig/written :path path :seq seq :at at}
+                                     then (assoc :then then)))))
+                     (if now? 0 rig-store/write-delay-ms)))
 
 (defn- effect-recovery-write
   [{:keys [rig-path files source]} _dispatch]
@@ -356,7 +301,7 @@
   [checks dispatch]
   (doseq [{:keys [projector-id check-id host port]} checks]
     (let [result (fn [reach] {:event/type :projectors/check-result :projector-id projector-id :check-id check-id
-                              :reach reach :os (:os (app-dirs/platform)) :networks (discovery/interfaces)})]
+                              :reach reach :os (:os (app-dirs/platform)) :networks (networks/interfaces)})]
       (async/submit! dispatch {:task :projectors/check
                                :on :pool
                                :work #(hello/check-unit host port CHECK_TIMEOUT_MS)
@@ -373,17 +318,17 @@
 (defn- effect-show-clock-read
   [{:keys [on-read] :as request} dispatch]
   (when on-read
-    (run-inline (assoc on-read :clock (cond
-                                        (contains? request :chase-cell)
-                                        {:chase-id (show-time/chase-id (:chase-cell request))}
-                                        (:capture? request)
-                                        (assoc (recording-capture/capture-clock @show-time/!runtime)
-                                               :now-ms (System/currentTimeMillis))
-                                        :else
-                                        {:beats (show-time/global-beats)
-                                         :running? ((:running? show-time/frame-signal))
-                                         :now-ms (System/currentTimeMillis)}))
-                dispatch)))
+    (event-handler (assoc on-read :clock (cond
+                                           (contains? request :chase-cell)
+                                           {:chase-id (show-time/chase-id (:chase-cell request))}
+                                           (:capture? request)
+                                           (assoc (recording-capture/capture-clock @show-time/!runtime)
+                                                  :now-ms (System/currentTimeMillis))
+                                           :else
+                                           {:beats (show-time/global-beats)
+                                            :running? ((:running? show-time/frame-signal))
+                                            :now-ms (System/currentTimeMillis)}))
+                   dispatch)))
 
 (defn- effect-sync-learn
   [{:keys [arm] :as change} dispatch]
@@ -650,16 +595,40 @@
                              :level :warn
                              :message (str "Couldn't list the folder " path)})))
 
+(defn- effect-browser-read-item
+  [{:keys [item on-result]} dispatch]
+  (async/submit! dispatch {:task :browser/read-item
+                           :on :pool
+                           :work #(audition/read-item item)
+                           :done #(merge on-result %)
+                           :failed #(assoc on-result :error (str "Couldn't play " (:name item) ": " (u/error-text %) "."))
+                           :level :warn
+                           :message (str "Couldn't play " (:name item))}))
+
 (defn- effect-ilda-write
   [{:keys [path state export on-result]} dispatch]
   (async/submit! dispatch {:task :ilda/write
                            :on :pool
-                           :work #(ilda-files/write-file! path (fn [write!]
-                                                                 (offline-render/ilda-export! state export (offline-render/input-values state) write!)))
-                           :done #(assoc on-result :path %)
+                           :work #(let [why (volatile! nil)
+                                        export! (partial offline-render/ilda-export! state export (offline-render/input-values state))]
+                                    (ilda-files/write-file! path (fn [write!] (vreset! why (export! write!))))
+                                    (cond-> {:path path} @why (assoc :dark-reason @why)))
+                           :done #(merge on-result %)
                            :failed #(merge on-result (ilda-files/write-failure path %))
                            :level :warn
                            :message (str "Couldn't export the ILDA file " path)}))
+
+(defn- effect-export-write
+  [{:keys [path state exporter export on-result]} dispatch]
+  (async/submit! dispatch {:task :export/write
+                           :on :pool
+                           :work #(if-let [found (exporter/lookup exporter)]
+                                    (export/export! state found export (offline-render/input-values state) path)
+                                    (throw (ex-info "The add-on that exports this is gone: nothing was written." {})))
+                           :done #(merge on-result %)
+                           :failed #(merge on-result (ilda-files/write-failure path %))
+                           :level :warn
+                           :message (str "Couldn't export to " path)}))
 
 (defn- effect-output-sync
   [{:keys [projectors]} dispatch]
@@ -714,16 +683,11 @@
 (def ^:private learn-starts
   #{:input/start-learn :input/midi-start-learn :input/osc-start-learn :vibe/learn-all :input/learn-captured})
 
-(defn new-learn-id
-  "A new learn attempt's id: a random UUID (tests stand in for it)."
-  []
-  (random-uuid))
-
 (defn- with-fresh-learn-id
   [handler]
   (fn [event]
     (handler (cond-> event
-               (contains? learn-starts (:event/type event)) (assoc :fresh-learn-id (new-learn-id))))))
+               (contains? learn-starts (:event/type event)) (assoc :fresh-learn-id (random-uuid))))))
 
 (def inner-pipeline
   "handlers/handle-event under E-STOP's guard (timing/wrap-dark), inside the show lock,
@@ -738,7 +702,7 @@
 (def handle-event-pipeline
   "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker; inside
    history, which never sees [:recording]), history, dirty, safety versions, output sync, rig autosave, recovery
-   copy, settings autosave, learn lifetime, lost-update check, learn id, :fx/event, BLACKOUT's latch gen."
+   copy, settings autosave, learn lifetime, learn id, :fx/event, BLACKOUT's latch gen."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
@@ -749,7 +713,6 @@
       recovery-handlers/wrap-recovery
       settings-autosave/wrap-settings-autosave
       input-handlers/wrap-learn-lifetime
-      wrap-lost-update-check
       with-fresh-learn-id
       with-fx-event
       latching/wrap-latch-gen))
@@ -757,19 +720,26 @@
 (def ^:private leading-effects
   [:state :input/sync-learn])
 
-(defn- state-first
+(def ^:private follow-ups
+  [:dispatch :dispatch-n])
+
+(def ^:private placed-effects
+  (into leading-effects follow-ups))
+
+(defn- in-effect-order
   [handler]
   (fn [event]
     (let [result (handler event)]
-      (if (find result :state)
+      (if (some #(find result %) placed-effects)
         (concat (keep #(find result %) leading-effects)
-                (apply dissoc result leading-effects))
+                (apply dissoc result placed-effects)
+                (keep #(find result %) follow-ups))
         result))))
 
 (defn- with-handler-errors
   [handler]
-  (let [notice (state-first (wrap-lost-update-check (fn [{:keys [event/type] :as event}]
-                                                      (failure-notice (:state event) type))))]
+  (let [notice (in-effect-order (fn [{:keys [event/type] :as event}]
+                                  (failure-notice (:state event) type)))]
     (fn [event]
       (.set turn-type (:event/type event))
       (try
@@ -781,10 +751,10 @@
             (notice event)))))))
 
 (def ordered-pipeline
-  "handle-event-pipeline with :state first and a throw said on the status
-   bar (outermost); under strict events the throw goes on. event-handler's and
-   a live app's pipeline."
-  (with-handler-errors (state-first handle-event-pipeline)))
+  "handle-event-pipeline with :state first and the :dispatch and :dispatch-n follow-ups last (their
+   snapshot effects are the newer ones), and a throw said on the status bar (outermost); under strict
+   events the throw goes on. event-handler's and a live app's pipeline."
+  (with-handler-errors (in-effect-order handle-event-pipeline)))
 
 (def co-effects
   "Co-effects injected into every event:
@@ -859,9 +829,11 @@
     :rekordbox/read effect-rekordbox-read
     :ilda/read effect-ilda-read
     :ilda/write effect-ilda-write
+    :export/write effect-export-write
     :cell-file/read effect-cell-file-read
     :cell-file/write effect-cell-file-write
     :browser/list effect-browser-list
+    :browser/read-item effect-browser-read-item
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit
     :system/open-url effect-system-open-url
@@ -967,19 +939,15 @@
 
 (defn flush!
   "Waits until every event queued before the call is handled: true, or false
-   after timeout-ms (2000), at once on the event or FX thread, or when
-   interrupted (flag kept). Synchronous without an app."
+   after timeout-ms (2000), or at once on the event or FX thread. Synchronous
+   without an app."
   ([] (flush! 2000))
   ([timeout-ms]
    (if (or (on-event-thread?) (Platform/isFxApplicationThread))
      false
      (let [p (promise)]
        (dispatch! {:event/type :dev/flush :promise p})
-       (try
-         (deref p timeout-ms false)
-         (catch InterruptedException _
-           (.interrupt (Thread/currentThread))
-           false))))))
+       (deref p timeout-ms false)))))
 
 (defn write-state!
   "(apply state/swap-state! f args) as the next event, then flush!: tests'
@@ -988,7 +956,6 @@
   [f & args]
   (dispatch! {:event/type :dev/write-state :f f :args args})
   (when-not (flush!)
-    (throw (ex-info "events/write-state!: the write was queued, but not handled within 2000 ms (or this thread was interrupted, or is the event or FX thread)"
-                    {:thread (.getName (Thread/currentThread))
-                     :interrupted? (.isInterrupted (Thread/currentThread))})))
+    (throw (ex-info "events/write-state!: the write was queued, but not handled within 2000 ms (or this thread is the event or FX thread)"
+                    {:thread (.getName (Thread/currentThread))})))
   nil)

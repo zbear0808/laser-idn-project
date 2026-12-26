@@ -48,3 +48,10 @@
   (ui/wait-for! #(nil? (:mmc-device-id (midi))))
   (events/write-state! assoc-in [:backend :input :midi :clock] {:state :running :bpm 121.5 :command nil})
   (ui/assert-text! "#midi-clock-readout" "Clock: 121.5 BPM"))
+
+(deftest an-input-that-isnt-connected-shows-its-name-test
+  (ui/click! (ui/robot) "#settings-tab")
+  (ui/scroll-into-view! "#midi-clock-input")
+  (is (ui/wait-for! #(= "Any input" (ui/combo-text "#midi-clock-input"))))
+  (events/write-state! assoc-in [:config :midi :clock-input] "Gone")
+  (is (ui/wait-for! #(= "Gone" (ui/combo-text "#midi-clock-input")))))

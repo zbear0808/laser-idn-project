@@ -155,9 +155,9 @@
    {:address (prop/make (mutator/setter rebound!) lifecycle/scalar)}))
 
 (defn applied-control
-  "The native control :desc showing :value (its :property, at :address) and sending
-   (:on-change v) of what its user changes, nil for no edit; without :on-change (a
-   gesture/slider, a colour picker) it only shows what applies."
+  "The native control :desc (its :user-data, a map, kept) showing :value (its :property,
+   at :address) and sending (:on-change v) of what its user changes, nil for no edit;
+   without :on-change (a gesture/slider, a colour picker) it only shows what applies."
   [{:keys [desc property address value on-change]}]
   (let [value (rendered property value)]
     {:fx/type fx/ext-on-instance-lifecycle
@@ -171,4 +171,4 @@
             :desc (-> (if (= :spinner (:fx/type desc))
                         (cond-> desc (some? value) (assoc-in [:value-factory :value] value))
                         (assoc desc property value))
-                      (assoc :user-data {:address address :value value :on-change on-change}))}}))
+                      (update :user-data assoc :address address :value value :on-change on-change))}}))

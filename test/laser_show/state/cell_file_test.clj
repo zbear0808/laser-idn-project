@@ -53,8 +53,8 @@
 (deftest cue-without-a-name-is-named-after-its-cell-test
   (in-temp
    (fn [^File dir]
-     (is (= "circle" (:name (cell-file/write! :cue (str dir) {:items [circle]}))))
-     (is (= #{"circle.edn"} (names dir)))
+     (is (= "Circle" (:name (cell-file/write! :cue (str dir) {:items [circle]}))))
+     (is (= #{"Circle.edn"} (names dir)))
      (is (= "/" (:name (cell-file/write! :cue (str dir) {:name "/" :items [circle]}))) "a name with no file name in it")
      (is (contains? (names dir) "Cue.edn")))))
 
@@ -189,7 +189,7 @@
      (is (= [{:name "Loops" :kind :folder} {:name "Club.zip" :kind :show}
              {:name "logo.ild" :kind :ilda} {:name "Red.edn" :kind :effect} {:name "Ring.SVG" :kind :svg}
              {:name "Tunnel.edn" :kind :cue}]
-            (mapv #(dissoc % :path) (:entries (cell-file/list-folder (str dir))))))
+            (mapv #(dissoc % :path :modified) (:entries (cell-file/list-folder (str dir))))))
      (is (= (str (io/file dir "Loops")) (:path (first (:entries (cell-file/list-folder (str dir)))))))
      (is (re-find #"isn't there" (:error (cell-file/list-folder (str (io/file dir "gone")))))))))
 

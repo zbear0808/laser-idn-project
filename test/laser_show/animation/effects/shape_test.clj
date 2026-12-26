@@ -1,15 +1,15 @@
 (ns laser-show.animation.effects.shape-test
-  "Scale: around the field's centre, Y by X under Uniform, and with Smart Scale around
-   the centre of the frame's lit content. Bend: an arch across the field, its ends
-   kept. Corner Pin: a convex quad by its homography, at rest untouched. Reveal: a
-   window along the drawn path, its hidden part dark. Clip: a rectangle kept inside
-   or outside, cut at its edges."
+  "Scale: around the field's centre or, with Smart Scale, the lit content's. Warp: a
+   surface through 4 × 4 handles, long lit lines filled in. Corner Pin: a convex quad
+   by its homography, at rest untouched. Reveal: a window along the drawn path, its
+   hidden part dark. Clip: a rectangle kept inside or outside, cut at its edges."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.frames :as frames]
             [laser-show.animation.types :as t]
             [laser-show.animation.warp :as warp]))
@@ -23,8 +23,19 @@
        (every? true? (map (fn [[ex ey] [ax ay]] (and (close? ex ax) (close? ey ay)))
                           expected actual))))
 
+(defn- itself?
+  [points effect-id params]
+  (let [f (frame/from-vectors points)]
+    (identical? f (effects/apply-effect-chain f {:effects [{:effect-id effect-id :enabled? true :params params}]}))))
+
+(defn- unchanged?
+  [points effect-id params]
+  (let [f (frame/from-vectors points)]
+    (= (points/frame-bits f)
+       (points/frame-bits (effects/apply-effect-chain f {:effects [{:effect-id effect-id :enabled? true :params params}]})))))
+
 (defn- scale [frame params]
-  (effects/apply-effect-chain frame {:effects [{:effect-id :scale :enabled? true :params params}]}))
+  (points/run-chain frame {:effects [{:effect-id :scale :enabled? true :params params}]}))
 
 (defn- smart-scale [frame params]
   (scale frame (assoc params :smart? true)))
@@ -35,11 +46,11 @@
 
 (deftest content-center-test
   (testing "the bounding box centre of the lit points, ignoring blanked travel"
-    (let [[cx cy] (shape/content-center off-centre-square)]
+    (let [[cx cy] (shape/content-center (frame/from-vectors off-centre-square))]
       (is (close? 0.5 cx))
       (is (close? 0.5 cy))))
   (testing "all points when none is lit"
-    (is (= [0.0 0.5] (shape/content-center [(dark -1.0 0.0) (dark 1.0 1.0)]))))
+    (is (= [0.0 0.5] (shape/content-center (frame/from-vectors [(dark -1.0 0.0) (dark 1.0 1.0)])))))
   (testing "an empty frame"
     (is (= [0.0 0.0] (shape/content-center [])))))
 
@@ -68,45 +79,55 @@
 
 (deftest smart-scale-in-a-chain-test
   (testing "effects after it get the scaled points"
-    (let [out (effects/apply-effect-chain
+    (let [out (points/run-chain
                off-centre-square
                {:effects [{:effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5 :smart? true}}
                           {:effect-id :translate :enabled? true :params {:x -0.5 :y -0.5}}]})]
       (is (xy-close? [[-0.25 -0.25] [-0.1 -0.1] [0.1 -0.1] [0.1 0.1] [-0.1 0.1]] out)))))
 
-(defn- bend [frame params]
-  (effects/apply-effect-chain frame {:effects [{:effect-id :bend :enabled? true :params params}]}))
+(defn- warped [frame params]
+  (points/run-chain frame {:effects [{:effect-id :warp :enabled? true :params params}]}))
 
-(deftest bend-moves-points-along-an-arch-test
-  (doseq [[pt params out] [[(lit 0.0 0.0) {:amount 0.5} [0.0 0.5]]
-                           [(lit 0.5 0.2) {:amount 0.5} [0.5 0.575]]
-                           [(lit -0.5 0.2) {:amount 0.5} [-0.5 0.575]]
-                           [(lit 1.0 0.0) {:amount 2.0} [1.0 0.0]]
-                           [(lit 0.5 0.0) {:amount -1.0} [0.5 -0.75]]
-                           [(lit 0.5 0.0) {:squareness 1.0} [0.6875 0.0]]
-                           [(lit -0.5 0.0) {:squareness -1.0} [-0.3125 0.0]]]]
-    (is (xy-close? [out] (bend [pt] params)) (pr-str pt params))))
+(deftest warp-at-rest-passes-points-through-test
+  (let [frame [(lit 0.3 0.4) (dark -0.9 0.1) (lit 0.9 0.9)]]
+    (is (itself? frame :warp {}) "the frame itself, no point made")
+    (is (itself? frame :warp warp/handle-identity))
+    (is (itself? frame :warp {:x-1-1 ##NaN}))))
 
-(deftest bend-reads-a-per-point-amount-where-the-point-was-test
-  (is (xy-close? [[0.0 0.5] [0.5 0.5625]]
-                 (bend [(lit 0.0 0.0) (lit 0.5 0.0)] {:amount {:type :pos-x :min 0.0 :max 1.0 :active? true}}))
-      "Amount from the point's own x: 0.5 at the middle, 0.75 at x = 0.5"))
+(deftest warp-curves-a-long-lit-line-test
+  (let [arch (into {} (for [i [1 2] j (range 4)
+                            :let [k (warp/handle-key :y i j)]]
+                        [k (+ (warp/handle-identity k) (/ 4.0 9.0))]))
+        out (warped [(dark -1.0 0.0) (lit 1.0 0.0)] arch)]
+    (is (< 20 (count out)) "points added along the line")
+    (is (every? (fn [[x y]] (points/numbers-within? 1e-9 [(* 0.5 (- 1.0 (* x x)))] [y])) out) "each on the arch")
+    (is (= [0.0 0.0 0.0] (subvec (first out) 2)))
+    (is (every? #(= [1.0 1.0 1.0] (subvec % 2)) (rest out)))))
 
-(deftest bend-keeps-colours-and-the-order-across-the-field-test
-  (let [line (mapv #(lit (- (/ % 50.0) 1.0) 0.0) (range 101))]
-    (doseq [s [-1.0 -0.5 0.0 0.625 1.0]]
-      (let [xs (map first (bend line {:amount 0.75 :squareness s}))]
-        (is (apply <= xs) (str "squareness " s " never folds the line back"))
-        (is (= [-1.0 1.0] [(first xs) (last xs)]) "its ends stay where they were")))
-    (is (every? #(= [1.0 1.0 1.0] (subvec % 2)) (bend line {:amount 0.5 :squareness 0.5})))))
+(deftest warp-leaves-a-blanked-move-alone-test
+  (is (= 2 (count (warped [(lit -1.0 -1.0) (dark 1.0 1.0)] {:x-0-0 -0.5})))))
 
-(deftest bend-at-its-defaults-passes-points-through-test
-  (let [frame [(lit 0.3 0.4) (dark -0.9 0.1)]]
-    (is (every? true? (map identical? frame (bend frame {}))) "the same points, none made")
-    (is (every? true? (map identical? frame (bend frame {:amount 0.0 :squareness 0.0}))))))
+(deftest warp-holds-a-loaded-handle-to-its-range-test
+  (let [frame [(lit -1.0 -1.0) (lit 0.2 -0.4)]]
+    (is (= (warped frame {:x-0-0 -2.0}) (warped frame {:x-0-0 -9})))))
+
+(deftest warp-reads-a-per-point-handle-test
+  (let [frame [(lit -1.0 -1.0) (lit 0.9 -1.0)]
+        handle {:type :pos-x :min -0.5 :max 0.5 :active? true}
+        out (warped frame {:y-0-0 handle})]
+    (is (< 10 (count out)))
+    (is (points/numbers-within? 1e-9 [-1.0 -0.5] (subvec (first out) 0 2)) "at the left edge the handle is at -0.5")
+    (is (= (warped frame {:y-0-0 -1.2})
+           (warped frame {:y-0-0 (assoc handle :min -1.2 :max -1.2)})) "one value at every point draws as that number")))
+
+(deftest warp-spreads-an-index-modulator-over-the-added-points-test
+  (let [out (warped [(lit 1.0 -1.0) (lit -1.0 -1.0)]
+                    {:y-0-0 {:type :point-index :min -1.0 :max -0.5 :active? true}})]
+    (is (points/numbers-within? 1e-9 [-1.0 -0.5] (subvec (last out) 0 2)) "the last of the added points is the wave's end")
+    (is (points/numbers-within? 1e-9 [1.0 -1.0] (subvec (first out) 0 2)))))
 
 (defn- pg-corner-pin [frame params]
-  (effects/apply-effect-chain frame {:effects [{:id (random-uuid) :effect-id :corner-pin :enabled? true :params params}]}))
+  (points/run-chain frame {:effects [{:id (random-uuid) :effect-id :corner-pin :enabled? true :params params}]}))
 
 (def ^:private pg-keystone
   {:tl-x -0.5 :tl-y 1.0 :tr-x 0.5 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0})
@@ -143,7 +164,7 @@
                              (pg-corner-pin frame pg-keystone)
                              (pg-corner-pin frame (assoc pg-keystone :tr-x {:type :pos-x :min 0.5 :max 0.5}))))))))
 (defn- reveal [frame params]
-  (effects/apply-effect-chain frame {:effects [{:effect-id :reveal :enabled? true :params params}]}))
+  (points/run-chain frame {:effects [{:effect-id :reveal :enabled? true :params params}]}))
 
 (def ^:private l5 (mapv #(lit % 0.0) [-1.0 -0.5 0.0 0.5 1.0]))
 
@@ -175,7 +196,8 @@
     (is (shown-close? (reveal-shown l5) (reveal-shown (reveal l5 {:start 0.0 :end 0.95 :offset 0.6}))))))
 
 (def ^:private two-lines
-  (frames/concatenate-frames [l5 (mapv (fn [[x _ r g b]] [x 0.5 r g b]) l5)]))
+  (frame/->vectors (frames/concatenate-frames [(frame/from-vectors l5)
+                                               (frame/from-vectors (mapv (fn [[x _ r g b]] [x 0.5 r g b]) l5))])))
 
 (deftest reveal-along-each-stroke-test
   (let [shown (reveal-shown (reveal two-lines {:end 0.5 :along :stroke}))]
@@ -183,7 +205,7 @@
     (is (shown-close? [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 true] [0.5 0.0 false] [1.0 0.0 false]] (subvec shown 0 5)))
     (is (shown-close? [[-1.0 0.5 true] [-0.5 0.5 true] [0.0 0.5 true] [0.5 0.5 false] [1.0 0.5 false]] (subvec shown 7 12))))
   (testing "along the whole frame, half its drawn length is the first line"
-    (is (shown-close? (reveal-shown (mapv #(t/blanked-point (% 0) (% 1)) (subvec two-lines 5)))
+    (is (shown-close? (reveal-shown (mapv (fn [p] [(p 0) (p 1) 0.0 0.0 0.0]) (subvec two-lines 5)))
                       (reveal-shown (subvec (reveal two-lines {:end 0.5}) 5))))
     (is (= (subvec two-lines 0 5) (subvec (reveal two-lines {:end 0.5}) 0 5)))))
 
@@ -196,9 +218,9 @@
 
 (deftest reveal-at-its-defaults-is-the-frame-test
   (doseq [params [{} {:start 0.0 :end 1.0 :offset 0.4} {:along :stroke}]]
-    (let [out (reveal two-lines params)]
-      (is (= (count two-lines) (count out)))
-      (is (every? true? (map identical? two-lines out)) (pr-str params)))))
+    (let [f (frame/from-vectors two-lines)]
+      (is (identical? f (effects/apply-effect-chain f {:effects [{:effect-id :reveal :enabled? true :params params}]}))
+          (pr-str params)))))
 
 (deftest reveal-never-lights-a-dark-point-test
   (let [rng (java.util.SplittableRandom. 20261215)
@@ -214,7 +236,7 @@
             (pr-str frame params))))))
 
 (deftest reveal-reads-bad-numbers-as-defaults-test
-  (is (every? true? (map identical? l5 (reveal l5 {:end ##NaN :start "x" :offset ##Inf :along "y"}))))
+  (is (itself? l5 :reveal {:end ##NaN :start "x" :offset ##Inf :along "y"}))
   (is (shown-close? (reveal-shown (reveal l5 {:end 0.5}))
                     (reveal-shown (reveal l5 {:end 0.5 :start ##-Inf}))))
   (is (shown-close? (reveal-shown (reveal l5 {:end 1.0}))
@@ -267,7 +289,7 @@
                :params {:tl-x 2.0 :tl-y 2.0 :tr-x -0.8499468296220725 :tr-y 1.127362472206893 :bl-x 2.0
                         :bl-y {:min -1.2335949008233769 :max 3.7670036342574402 :type :pos-y :active? true}
                         :br-x 0.3513616506259605 :br-y -0.11418394314426905}}
-          out (effects/apply-effect-chain [[-0.7717303447617292 -0.015432922522071735 1.0 0.4970558580484199 0.0] [1.0 1.0 0.0 0.0 0.0]]
+          out (points/run-chain [[-0.7717303447617292 -0.015432922522071735 1.0 0.4970558580484199 0.0] [1.0 1.0 0.0 0.0 0.0]]
                                           {:effects [pin]} ctx)]
       (is (every? #(Double/isFinite %) (mapcat #(subvec % 0 2) out)) (pr-str out))
       (is (points/numbers-within? 1e-12 [-0.8499468296220725 1.0] (subvec (second out) 0 2))
@@ -289,13 +311,13 @@
                         :bl-y {:min 4.148677288901119 :max 9.992557815878975 :type :pos-x :active? true}
                         :br-x 2.0
                         :br-y {:channel 1 :cc 63 :min 4.5128695154490615 :max -3.5808269153260923 :type :midi :active? true}}}
-          out (effects/apply-effect-chain [[0.5320424733651932 0.4976258949413257 0.28351078473389923 0.76781157920613 1.0]
+          out (points/run-chain [[0.5320424733651932 0.4976258949413257 0.28351078473389923 0.76781157920613 1.0]
                                            [-0.9623367913252687 -1.0 0.0 0.0 0.0]]
                                           {:effects [pin]} ctx)]
       (is (every? #(Double/isFinite %) (mapcat #(subvec % 0 2) out)) (pr-str out)))))
 
 (defn- clip [frame params]
-  (effects/apply-effect-chain frame {:effects [{:effect-id :clip :enabled? true :params params}]}))
+  (points/run-chain frame {:effects [{:effect-id :clip :enabled? true :params params}]}))
 
 (def ^:private l2 [(lit -0.5 0.0) (lit 0.5 0.0)])
 
@@ -324,16 +346,14 @@
                     (reveal-shown (clip l2 {:x-max 0.0 :mode :outside}))))
   (testing "a rectangle with no inside hides nothing"
     (doseq [params [{:x-min 0.5 :x-max -0.5 :mode :outside} {:y-min 0.2 :y-max 0.1 :mode :outside}]]
-      (is (every? true? (map identical? l5 (clip l5 params))) (pr-str params))))
+      (is (itself? l5 :clip params) (pr-str params))))
   (testing "a zero-width rectangle hides only a point on it"
     (is (shown-close? [[-0.5 0.0 true] [0.5 0.0 true]] (reveal-shown (clip l2 {:x-min 0.0 :x-max 0.0 :mode :outside}))))
     (is (= [(dark 0.0 0.0)] (clip [(lit 0.0 0.0)] {:x-min 0.0 :x-max 0.0 :mode :outside})))))
 
 (deftest clip-at-its-defaults-is-the-frame-test
   (doseq [params [{} {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0} {:mode :inside}]]
-    (let [out (clip two-lines params)]
-      (is (= (count two-lines) (count out)))
-      (is (every? true? (map identical? two-lines out)) (pr-str params)))))
+    (is (unchanged? two-lines :clip params) (pr-str params))))
 
 (defn- clip-kept?
   [{:keys [x-min x-max y-min y-max mode]} x y eps]
@@ -376,7 +396,7 @@
                     (str "lit segment " i " leaves what it keeps " msg))))))))))
 
 (deftest clip-reads-bad-numbers-as-defaults-test
-  (is (every? true? (map identical? l5 (clip l5 {:x-min ##NaN :x-max "x" :y-min ##-Inf :y-max nil :mode "y"}))))
+  (is (unchanged? l5 :clip {:x-min ##NaN :x-max "x" :y-min ##-Inf :y-max nil :mode "y"}))
   (is (= (clip l2 {:x-max 0.0}) (clip l2 {:x-max 0.0 :x-min ##Inf})))
   (is (= (clip l2 {:x-max 2.0 :x-min -0.25}) (clip l2 {:x-max 7.0 :x-min -0.25})) "past its range is its end"))
 
@@ -394,11 +414,61 @@
                                       :edge-behavior :clamp :normalize? true
                                       :keyframes [{:position 0.0 :params {:x-max 1.0 :mode mode}}
                                                   {:position 1.0 :params {:x-max 0.0 :mode mode}}]}})
-        run #(effects/apply-effect-chain l5 {:effects [(keyed %1)]} (at-beat %2))]
-    (is (every? true? (map identical? l5 (run :inside 0.0))) "at its first key it keeps the whole line")
+        run #(points/run-chain l5 {:effects [(keyed %1)]} (at-beat %2))]
+    (is (= (points/frame-bits l5) (points/frame-bits (run :inside 0.0))) "at its first key it keeps the whole line")
     (is (shown-close? [[-1.0 0.0 true] [-0.5 0.0 true] [0.0 0.0 true] [0.5 0.0 true] [0.75 0.0 true] [1.0 0.0 false]]
                       (reveal-shown (run :inside 1.0)))
         "a quarter of the way, x-max is 0.75")
     (is (shown-close? [[-1.0 0.0 false] [-0.5 0.0 false] [0.0 0.0 false] [0.5 0.0 false] [0.75 0.0 false] [1.0 0.0 true]]
                       (reveal-shown (run :outside 1.0)))
         "the keyframes' mode holds")))
+
+(defn- per-point-trig [frame angle clamp?]
+  (mapv (fn [pt]
+          (let [x (double (pt t/X))
+                y (double (pt t/Y))
+                radians (Math/toRadians (double angle))
+                cos-a (Math/cos radians)
+                sin-a (Math/sin radians)]
+            [(t/bound-xy (- (* x cos-a) (* y sin-a)) clamp?) (t/bound-xy (+ (* x sin-a) (* y cos-a)) clamp?)
+             (pt t/R) (pt t/G) (pt t/B)]))
+        frame))
+
+(defn- rotate-directly [frame angle clamp?]
+  (points/run-factory (effects/get-effect :rotation) {:angle angle} (frame/from-vectors frame)
+                      {:point-count (count frame) :clamp-after? clamp?}))
+
+(defn- random-coordinate [^java.util.Random rng]
+  (case (.nextInt rng 12)
+    0 ##NaN
+    1 ##Inf
+    2 ##-Inf
+    3 -0.0
+    4 (* 4.0 (- (.nextDouble rng) 0.5))
+    (- (* 2.0 (.nextDouble rng)) 1.0)))
+
+(defn- random-angle [^java.util.Random rng]
+  (case (.nextInt rng 10)
+    0 ##NaN
+    1 ##Inf
+    2 -0.0
+    3 0.0
+    4 90.0
+    (* 1440.0 (- (.nextDouble rng) 0.5))))
+
+(deftest rotation-hoist-matches-per-point-trig-test
+  (let [rng (java.util.Random. 20261219)]
+    (dotimes [_ 200]
+      (let [frame (vec (repeatedly (inc (.nextInt rng 40))
+                                   #(vector (random-coordinate rng) (random-coordinate rng) 1.0 0.5 0.0)))
+            angle (random-angle rng)
+            clamp? (.nextBoolean rng)
+            expected (points/frame-bits (per-point-trig frame angle clamp?))]
+        (is (= (if (zero? angle)
+                 (points/frame-bits (if clamp? (mapv (fn [[x y r g b]] [(t/bound-xy x true) (t/bound-xy y true) r g b]) frame) frame))
+                 expected)
+               (points/frame-bits (rotate-directly frame angle clamp?)))
+            (str "a constant angle " angle " (at 0 only the clamp), clamp? " clamp? ", on " (pr-str frame)))
+        (is (= expected (points/frame-bits (with-redefs [effects/make-param-resolver (fn [& _] (fn [_ _ _] angle))]
+                                         (rotate-directly frame angle clamp?))))
+            (str "a per-point angle " angle))))))

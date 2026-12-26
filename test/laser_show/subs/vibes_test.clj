@@ -201,6 +201,29 @@
         (is (= [] (fx/sub-ctx ctx' vibe-subs/cell-vibes :cue 0 0)))
         (is (false? (:in? (fx/sub-ctx ctx' vibe-subs/vibe-pick-cell 0 0))))))))
 
+(deftest group-vibe-subs-follow-the-grid-test
+  (let [s (-> (vibe-state)
+              (tg/with-fx [0 0] {:active? false :items [{:effect-id :scale :params {:x-scale {:type :sine}}}]})
+              (update-in [:config :vibes :library] assoc
+                         :vibe-1 (library/new-group-vibe :vibe-1 1 :blank)
+                         :vibe-2 (library/new-group-vibe :vibe-2 2 :rings)))
+        ctx (context s)
+        hits (fn [ctx] (mapv tg/->slot (library/slot-cells (fx/sub-ctx ctx vibe-subs/vibe-editor) :hit)))
+        filed (handle ctx {:event/type :grid/set-cue-group :col 0 :row 0 :group :rings})]
+    (is (= (for [col (range 8)] [col 0]) (hits ctx)))
+    (is (= :blank (:from-group (fx/sub-ctx ctx vibe-subs/vibe-editor))))
+    (is (= [true true] (map :auto? (fx/sub-ctx ctx vibe-subs/vibe-list))))
+    (is (= (for [col (range 1 8)] [col 0]) (hits filed)) "a cue filed elsewhere leaves it")
+    (is (= [:vibe-2] (map :vibe (fx/sub-ctx filed vibe-subs/cell-vibes :cue 0 0))) "and is the other's in the picker")
+    (is (= [:vibe-1] (map :vibe (fx/sub-ctx ctx vibe-subs/cell-vibes :fx 0 0))))
+    (is (nil? (:vibe (fx/sub-ctx ctx vibe-subs/vibe-meter :slider-2))) "Perform adds it no Morph")
+    (doseq [c [ctx filed]]
+      (is (= (library/lint (in-state c)) (fx/sub-ctx c vibe-subs/vibe-lint)))
+      (is (= (library/checklist (in-state c)) (fx/sub-ctx c vibe-subs/vibe-checklist))))
+    (testing "an effect switched on or off fills nothing again"
+      (is (identical? (fx/sub-ctx ctx vibe-subs/vibe-cell-index :fx)
+                      (fx/sub-ctx (fx/swap-context ctx tg/assoc-fx-in [0 0] [:active?] true) vibe-subs/vibe-cell-index :fx))))))
+
 (deftest vibe-cell-index-follows-a-move-test
   (let [ctx (context (-> (vibe-state)
                          (tg/with-fx [0 3] {:items [{:effect-id :scale}] :active? false})
@@ -441,25 +464,6 @@
             (is (true? (:held? (fx/sub-ctx pressed vibe-subs/vibe-pad :hit))))
             (is (false? (:held? (fx/sub-ctx (release pressed :hit 1100) vibe-subs/vibe-pad :hit))))))))))
 
-(deftest vibe-output-banner-sub-test
-  (let [streaming (fn [ctx running? status]
-                    (fx/swap-context ctx #(-> % (assoc-in [:backend :streaming :running?] running?)
-                                              (assoc-in [:backend :streaming :status] status))))
-        banner #(fx/sub-ctx % vibe-subs/vibe-output-banner)
-        ctx (context (vibe-state))]
-    (is (nil? (banner ctx)) "nothing played yet: the status line says it, no banner")
-    (let [played (press ctx :hit 1000)]
-      (is (= "NO OUTPUT: press Stream" (banner played)) "a press into nothing: the banner says why it shows nothing")
-      (is (some? (get-in (fx/sub-val played identity) [:playback :active-cues (in-state played :vibe-runtime :voices :hit :cell)]))
-          "the press still plays")
-      (is (= "NO OUTPUT: no projectors enabled" (banner (streaming played true {:engines 0 :wanted 0 :pending? false :projectors {}})))
-          "as the toolbar says (connection-status :idle)")
-      (is (nil? (banner (streaming played true nil))) "starting")
-      (is (nil? (banner (streaming played true {:engines 1 :wanted 1 :pending? false :projectors {:a {:state :streaming}}}))))
-      (testing "an effects-only press, or a vibe chosen on the strip, has played too"
-        (is (some? (banner (fx/swap-context ctx assoc-in [:playback :pulses :accent] {:id 1 :held? false}))))
-        (is (some? (banner (fx/swap-context ctx assoc-in [:vibe-runtime :current] :vibe-2))))))))
-
 (deftest vibe-show-lock-sub-test
   (let [ctx (context (vibe-state))]
     (is (= {:locked? false :notice nil} (fx/sub-ctx ctx vibe-subs/vibe-show-lock)))
@@ -553,7 +557,7 @@
 
 (defn- expected-blocked
   [s cell]
-  (#{:crowd :timecode} (library/unplayable s (tg/k cell) (get-in s (tg/cue-path s cell)) (edited-groups s))))
+  (#{:crowd} (library/unplayable s (tg/k cell) (get-in s (tg/cue-path s cell)) (edited-groups s))))
 
 (defn- expected-fx-blocked
   [s cell]
@@ -582,9 +586,7 @@
               ["the vibe allows the audience" true identity [[0 0]] [[0 0]] [true false false nil]]
               ["no step lights the balcony" true #(tg/update-cue-in % [0 0] [:target-steps] assoc :rows [:auto.laser/main] :steps [[:auto.laser/main] []])
                [[0 0]] [[0 0]] [false false false nil]]
-              ["a cue that reaches no crowd after it" false identity [[0 0] [1 0]] [[1 0]] [false false false :crowd]]
-              ["following MIDI timecode" true #(update-in % [:chains :cue-chains (tg/cid 0 0)] merge {:editor-type :timeline :timeline/chase :mtc})
-               [[0 0]] [] [false true true :timecode]]]]
+              ["a cue that reaches no crowd after it" false identity [[0 0] [1 0]] [[1 0]] [false false false :crowd]]]]
     (doseq [role [:hit :accent :flash]
             [label allow? edit cells playable shown] rows
             :when (or (not= :flash role) (= 1 (count cells)))
@@ -803,10 +805,6 @@
           (is (= (mapv :name (:hit (reactions/reactions s :groove))) perform) "Perform's, as the full state's")
           (is (= (reactions/reactions s :groove :own? true) edited) "the Vibes tab's, as the full state's"))))))
 
-(def ^:private chasing
-  {:editor-type :timeline :timeline/chase :mtc
-   :items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
-
 (defn- lint-rig
   []
   (assoc (vibe-starter/learned-all (vibe-state))
@@ -853,7 +851,6 @@
                             #(assoc-in % [:config :vibes :order] [:vibe-1 :vibe-2 :gone])
                             #(assoc-in % [:config :vibes :order] [:vibe-1 :vibe-2])
                             #(update-in % [:chains :cue-chains] dissoc (tg/cid 2 0))
-                            #(tg/with-cue % [2 0] chasing)
                             #(assoc % :virtual-projectors {:v1 {:name "Aud B" :parent-projector-id :p1 :zone-groups []
                                                                 :tags #{:crowd-scanning}}})
                             #(-> % (update-in [:virtual-projectors :v1] dissoc :tags) (assoc-in [:projectors :p1 :tags] #{:crowd-scanning}))
@@ -866,11 +863,10 @@
         (is (has? i [:error "Order and library disagree"]) "a repeat, a vibe left out, an id with no vibe"))
       (is (not (has? 4 [:error "Order and library disagree"])))
       (is (has? 5 [:error "Shapes: A3 can't be played (empty)"]))
-      (is (has? 6 [:error "Shapes: A3 can't be played (follows timecode)"]))
-      (doseq [i [7 8]]
+      (doseq [i [6 7]]
         (is (some #(re-find #"reaches the audience through All" (second %)) (rows i)) "the virtual projector, then its projector"))
-      (is (not-any? #(re-find #"reaches the audience" (second %)) (rows 9)))
-      (is (has? 10 [:warn "Two vibes are called Shapes"])))))
+      (is (not-any? #(re-find #"reaches the audience" (second %)) (rows 8)))
+      (is (has? 9 [:warn "Two vibes are called Shapes"])))))
 
 (deftest vibe-audience-groups-follow-the-order-test
   (let [s (-> base-state

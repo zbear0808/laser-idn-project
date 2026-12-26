@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.calibration-editor-test
   "The calibration editor's edits name the effect by id and the laser as the chain's
-   owner, so a reorder or delete queued ahead can't move one onto another effect: each
-   lands where its effect is, one undo step, or on nothing once gone."
+   owner, so a reorder queued ahead can't move one onto another effect: it lands where
+   its effect is, one undo step."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -52,18 +52,6 @@
 
 (defn- tab-active? [selector] (ui/has-style-class? selector "tab-btn-active"))
 
-(deftest a-typed-value-behind-a-reorder-lands-on-its-effect-test
-  (let [[a b] (repeatedly 2 random-uuid)]
-    (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
-    (let [before (fixtures/undo-depth)
-          field (ui/first-node "#param-kpps-field")]
-      (ui/on-fx-thread #(do (set-chain! (vec (reverse (chain))))
-                            (ui/fill-node! field "40")))
-      (is (ui/wait-for! #(= 40 (get-in (effect a) [:params :kpps]))) "A's, now second")
-      (is (= [b a] (mapv :id (chain))))
-      (is (= 30 (get-in (effect b) [:params :kpps])) "B's, in A's place, as it was")
-      (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the edit's"))))
-
 (deftest a-curve-point-behind-a-reorder-lands-on-its-effect-test
   (let [[c1 c2] (repeatedly 2 random-uuid)]
     (show-chain! [(curves c1) (curves c2)] c1 #(some? (curve-canvas)))
@@ -76,35 +64,12 @@
       (is (= (curves c2) (effect c2)) "C2, in C1's place, as it was")
       (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the point's"))))
 
-(deftest late-edits-for-a-removed-effect-or-laser-do-nothing-test
-  (let [[a b] (repeatedly 2 random-uuid)]
-    (testing "A deleted, then its Scan rate typed, in one turn"
-      (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
-      (let [before (fixtures/undo-depth)
-            field (ui/first-node "#param-kpps-field")]
-        (ui/on-fx-thread #(do (set-chain! [(decimate b)])
-                              (ui/fill-node! field "40")))
-        (is (ui/wait-for! #(= [b] (mapv :id (chain)))))
-        (is (events/flush!))
-        (is (= [(decimate b)] (chain)) "B, in A's place, exactly as it was")
-        (is (= (inc before) (fixtures/undo-depth)) "the delete's undo step, and no other")))
-    (testing "the laser removed, then A's Scan rate typed, in one turn"
-      (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
-      (let [before (fixtures/undo-depth)
-            field (ui/first-node "#param-kpps-field")]
-        (ui/on-fx-thread #(do (events/dispatch! {:event/type :projectors/remove :projector-id :a})
-                              (ui/fill-node! field "40")))
-        (is (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:projectors :a]))))
-        (is (events/flush!))
-        (is (nil? (get-in (state/get-raw-state) [:chains :projector-effects :a])) "no chain made again for it")
-        (is (= (inc before) (fixtures/undo-depth)) "the remove's undo step, and no other")))))
-
 (deftest the-curves-channel-stays-with-its-effect-test
   (let [[c1 c2] (repeatedly 2 random-uuid)
         select! (fn [id] (events/dispatch! {:event/type :list/select-item :component-id [:projector-effects :a]
                                             :item-id id :mode :single}))
         rows #(ui/query-all "#list-editor-projector-effects-a .chain-item")
-        selected-row? (fn [i] (contains? (set (.getStyleClass ^Node (nth (rows) i))) "chain-item-selected"))]
+        selected-row? (fn [i] (contains? (set (.getStyleClass ^Node (nth (rows) i))) "selected"))]
     (show-chain! [(curves c1) (curves c2)] c1 #(some? (ui/first-node "#g-tab")))
     (let [green (ui/first-node "#g-tab")]
       (ui/on-fx-thread #(.fire ^Button green)))
@@ -152,3 +117,14 @@
         (let [^Button reset (ui/first-node "#grid-warp-reset")]
           (ui/on-fx-thread #(.fire reset)))
         (is (ui/wait-for! #(= (:params (pg-grid-warp w)) (:params (effect w)))))))))
+
+(deftest a-renamed-calibration-effect-shows-its-name-test
+  (let [id (random-uuid)
+        names #(set (ui/texts ".chain-item-name"))]
+    (show-chain! [(decimate id)] id #(some? (ui/first-node "#param-kpps-field")))
+    (let [default (first (names))]
+      (set-chain! [(assoc (decimate id) :name "Old scanners")])
+      (is (ui/wait-for! #(= #{"Old scanners"} (names))))
+      (is (some #{"Edit: Old scanners"} (ui/texts "#projector-column-right .label-bold")))
+      (set-chain! [(assoc (decimate id) :name " ")])
+      (is (ui/wait-for! #(= #{default} (names))) "a blank name is none"))))

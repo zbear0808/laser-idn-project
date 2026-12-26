@@ -14,7 +14,10 @@
    :hover        "#606060"
    :text-muted   "#808080"
    :inset        "#0A0A0A"
+   :panel        "#161616"
    :raised       "#1E1E1E"
+   :panel-line   "#262626"
+   :raised-line  "#2E2E2E"
    :ring         "#C8C8C8"
    :shadow       "#00000099"
    
@@ -22,20 +25,29 @@
    :blue    "#4992db"
    :orange  "#FF9800"
    :red     "#fd3636"
+   :vermillion "#D55E00"
+   :violet     "#7B5CD6"
    
    :cat-blue   "#4A7B9D"
    :cat-purple "#6B5B8C"
    :cat-green  "#5B8C6B"
    :cat-brown  "#8C7B5B"})
 
+(def mono-family
+  "The family of every number that must keep its width, as an -fx-font-family."
+  "'Menlo', 'Consolas', 'DejaVu Sans Mono', monospace")
+
 (def semantic-colors
   "Colors with semantic meaning - use these in your code.
    Maps meaningful UI concepts to base color values."
-  (let [{:keys [bg-base interactive border hover text-muted green blue orange red
-                inset raised ring shadow]} base-colors]
+  (let [{:keys [bg-base interactive border hover text-muted green blue orange red vermillion violet
+                inset panel raised panel-line raised-line ring shadow]} base-colors]
     {:bg-primary     bg-base
      :bg-surface     bg-base
      :bg-elevated    bg-base
+     :bg-panel       panel
+     :bg-raised      raised
+     :bg-subtle      raised
      :bg-interactive interactive
      :bg-hover       hover
      :bg-active      border
@@ -46,11 +58,20 @@
      
      :border-subtle  interactive
      :border-default border
+     :border-panel   panel-line
+     :border-raised  raised-line
      
      :accent-success green
      :accent-info    blue
      :accent-warning orange
      :accent-danger  red
+
+     :state-live      green
+     :state-attention orange
+     :state-fault     red
+     :state-dark      vermillion
+     :state-lock      violet
+     :state-off       text-muted
      
      :selection-bg   blue
 
@@ -83,7 +104,6 @@
      :canvas-mirror        "#FF6B6B"
      :canvas-key-selected  "#FFFF00"
      :canvas-point-label   "#E0E0E0"
-     :keyframe-playhead    "#FFD700"
      :step-playhead        "#4C9AFF"
      :keyframe-selected    "#00BFFF"
      :keyframe-marker      "#AAAAAA"
@@ -103,7 +123,7 @@
 (def computed-colors
   "Automatically derived color variants for different UI states.
    Generated using the color utility functions."
-  (let [{:keys [bg-interactive accent-success accent-danger selection-bg text-muted]} semantic-colors
+  (let [{:keys [bg-interactive accent-success accent-warning accent-danger selection-bg text-muted]} semantic-colors
         {:keys [blue interactive border]} base-colors]
     {:bg-interactive-hover  (colors/lighten bg-interactive 0.10)
      :bg-interactive-active (colors/darken bg-interactive 0.10)
@@ -113,6 +133,16 @@
      
      :accent-danger-hover   (colors/darken accent-danger 0.15)
      :accent-danger-active  (colors/darken accent-danger 0.25)
+     
+     :primary-bg            (colors/darken selection-bg 0.30)
+     :primary-hover         (colors/darken selection-bg 0.15)
+     :danger-bg             (colors/desaturate (colors/darken accent-danger 0.45) 0.45)
+     :danger-hover          (colors/desaturate (colors/darken accent-danger 0.30) 0.35)
+     :warning-bg            (colors/darken accent-warning 0.5)
+     :warning-hover         (colors/darken accent-warning 0.3)
+     :on-bg                 (colors/with-alpha selection-bg 0.2)
+     :on-bg-hover           (colors/with-alpha selection-bg 0.3)
+     :on-text               selection-bg
      
      :selection-hover       (colors/lighten selection-bg 0.10)
      :selection-focus       (colors/lighten selection-bg 0.15)
@@ -126,6 +156,16 @@
      
      :cell-content          border
      :cell-content-hover    (colors/lighten border 0.12)}))
+
+(def band-colors
+  "The status band's colours by its :tone: {:line :bg :word}, :line the state's own
+   colour, :bg a dark of it, :word a light of it."
+  (into {}
+        (map (fn [[tone k]]
+               (let [c (semantic-colors k)]
+                 [tone {:line c :bg (colors/darken c 0.75) :word (colors/lighten c 0.5)}])))
+        {:live :state-live :attention :state-attention :fault :state-fault
+         :dark :state-dark :lock :state-lock :off :state-off}))
 
 (def category-colors
   "Colors for visual differentiation of categories/types.
@@ -192,11 +232,23 @@
         :-fx-highlight-text-fill text-primary
         :-fx-prompt-text-fill text-muted}
 
-       ".panel-primary"
-       {:-fx-background-color bg-primary}
-       
        ".text-muted"
        {:-fx-text-fill text-muted}
+
+       ".text-secondary"
+       {:-fx-text-fill text-secondary}
+
+       ".text-warning"
+       {:-fx-text-fill accent-warning}
+
+       ".text-success"
+       {:-fx-text-fill accent-success}
+
+       ".text-danger"
+       {:-fx-text-fill accent-danger}
+
+       ".text-info"
+       {:-fx-text-fill accent-info}
        
        ".label-primary"
        {:-fx-text-fill text-primary}
@@ -206,5 +258,4 @@
         :-fx-background "transparent"
         
         " > .viewport"
-        {:-fx-background-color "transparent"}}
-       })))
+        {:-fx-background-color "transparent"}}})))

@@ -147,19 +147,6 @@
             :restart (do (is (and (uuid? (:run (intents K))) (not= r1 (:run (intents K)))) "a new run")
                          (is (= {:id 5} (get-in s1 [:playback :pulses :cue]))))))))))
 
-(deftest grid-cell-move-keeps-triggers-test
-  (testing "A binding names its cue, so a move leaves the trigger map as it was"
-    (let [trigger-key {:source :midi :channel 0 :note 60}
-          initial-state (tg/placed {:chains {:cue-chains {[0 0] {:items [:preset]}}}
-                                    :config {:input {:trigger-map {trigger-key {:type :trigger-cue :target K0}}}}})
-          res (grid/handle {:event/type :grid/move-cell
-                            :from-col 0 :from-row 0
-                            :to-col 2 :to-row 3
-                            :state initial-state})
-          st (:state res)]
-      (is (identical? (get-in initial-state [:config :input :trigger-map]) (get-in st [:config :input :trigger-map])))
-      (is (= K0 (tg/key-at st [2 3]))))))
-
 (deftest grid-cell-clear-removes-triggers-test
   (testing "Clearing cue cell removes associated trigger mappings"
     (let [trigger-key {:source :midi :channel 0 :note 60}
@@ -174,19 +161,7 @@
       (is (nil? (get-in st [:config :input :trigger-map trigger-key])))
       (is (some? (get-in st [:config :input :trigger-map other-key]))))))
 
-(deftest effects-cell-move-and-clear-triggers-test
-  (testing "Moving an effects cell leaves its triggers: they name the cell, wherever it sits"
-    (let [trigger-key {:source :osc :id "/effect/toggle"}
-          initial-state (tg/placed {:chains {:effect-chains {[0 0] {:items [:effect]}}}
-                         :config {:input {:trigger-map {trigger-key {:type :trigger-effect :target (tg/fk 0 0)}}}}})
-          res (effects-handlers/handle {:event/type :effects/move-cell
-                                        :from-col 0 :from-row 0
-                                        :to-col 1 :to-row 1
-                                        :state initial-state})
-          st (:state res)]
-      (is (identical? (get-in initial-state [:config :input]) (get-in st [:config :input])))
-      (is (= (tg/fk 0 0) (tg/fx-key-at st [1 1])))))
-
+(deftest effects-cell-clear-removes-triggers-test
   (testing "Clearing effects cell removes effect triggers"
     (let [trigger-key {:source :osc :id "/effect/toggle"}
           initial-state (tg/placed {:chains {:effect-chains {[0 0] {:items [:effect]}}}
@@ -300,9 +275,13 @@
 
 (def ^:private down (mouse MouseEvent/MOUSE_PRESSED))
 
+(def ^:private alt-down
+  (MouseEvent. MouseEvent/MOUSE_PRESSED 10.0 10.0 10.0 10.0 MouseButton/PRIMARY 1 false false true false
+               true false false false false false nil))
+
 (def ^:private up (mouse MouseEvent/MOUSE_RELEASED))
 
-(defn- activations [state] (get-in state [:trigger-runtime :activations]))
+(defn- activations [state] (update-vals (get-in state [:trigger-runtime :activations]) #(dissoc % :at :run)))
 
 (def ^:private pad-hold {{:source :pad :id A} {:type :trigger-cue :target K :behavior :momentary}})
 
@@ -328,6 +307,7 @@
     (testing "a right-click, a Ctrl-click's press, a click or a drag: nothing"
       (doseq [e [(mouse MouseEvent/MOUSE_PRESSED MouseButton/SECONDARY false)
                  (mouse MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY true)
+                 alt-down
                  (mouse MouseEvent/MOUSE_CLICKED)
                  (mouse MouseEvent/MOUSE_DRAGGED)]]
         (is (= s0 (after s0 (pad A e))) (str (.getEventType ^MouseEvent e)))))

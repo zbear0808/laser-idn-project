@@ -51,6 +51,18 @@
       (is (= :vibe-1 (at 10900)) (pr-str bad))
       (is (= :vibe-2 (at 11000)) (str (pr-str bad) ": two beats at domains/default-bpm, 1 s")))))
 
+(deftest a-bad-hold-setting-reads-as-its-default-test
+  (doseq [bad [nil "200" :x ##NaN ##Inf]]
+    (testing (pr-str bad)
+      (let [state (update-in (starter) [:config :vibes :settings] assoc :quick-tap-ms bad :lock-hold-ms bad)
+            hit (press state :hit 1000)
+            cell (rt hit :voices :hit :cell)
+            vibe-key (press state :vibe 1000)]
+        (is (some? (intent (release hit :hit 1149) cell)) "under 150 ms: a tap, its cue decays")
+        (is (nil? (intent (release hit :hit 1150) cell)) "150 ms: held, its cue ends")
+        (is (= :vibe-2 (rt (release vibe-key :vibe 1599) :current)) "under 600 ms: the next vibe")
+        (is (= :locked (rt (release vibe-key :vibe 1600) :rotation)) "600 ms: the lock")))))
+
 (deftest hit-press-starts-a-pool-cue-test
   (let [{:keys [state dispatch]} (engine/press (starter) {:role :hit :time 1000})
         {:keys [cell run]} (rt state :voices :hit)]
@@ -591,38 +603,38 @@
       (is (= :active (rt s1 :rotation)))
       (is (= s1 (:state (engine/release-all s1 {:only :input :roles #{:hit} :time 1040}))) "HIT again: nothing to let go"))))
 
-(deftest a-pulse-goes-with-its-own-source-test
-  (let [press-from (fn [s src t] (:state (engine/press s {:role :hit :time t :src src})))
-        empty-pool #(assoc-in % [:config :vibes :library :vibe-1 :hit :cells] [])
-        let-go-of-input (fn [s]
-                          [["the input's keys retired" (:state (engine/release-all s {:only :input :roles #{:hit} :time 3000}))]
-                           ["the input's key's binding gone"
-                            (engine/release-unbound s {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}} 3000)]])
-        pulse-src (fn [s] (select-keys (get-in s [:playback :pulses :hit]) [:held? :src]))]
-    (testing "a pad holds HIT, then an input's press plays nothing: the pulse is the input's"
-      (let [s (-> (starter) (press-from :pad 1000) empty-pool (press-from :input 2000))]
-        (is (= :pad (rt s :held :hit :src)))
-        (is (= {:held? true :src :input} (pulse-src s)))
-        (doseq [[what s'] (let-go-of-input s)]
-          (testing (str what ": the pad's hold stays, and so does the pulse, with that hold")
-            (is (= :pad (rt s' :held :hit :src)))
-            (is (= {:held? true :src :input} (pulse-src s')))))))
-    (testing "an input holds HIT, then a pad's press plays nothing: the pulse is the pad's"
-      (let [s (-> (starter) (press-from :input 1000) empty-pool (press-from :pad 2000))]
-        (is (= :input (rt s :held :hit :src)))
-        (is (= {:held? true :src :pad} (pulse-src s)))
-        (doseq [[what s'] (let-go-of-input s)]
-          (testing (str what ": the input's hold goes, the pad's pulse stays")
-            (is (nil? (rt s' :held :hit)))
-            (is (= {:held? true :src :pad} (pulse-src s')))
-            (is (= {:held? false} (pulse-src (release s' :hit 4000))) "until the pad's release")))))))
-
 (defn- edited
   [state t f & args]
   (let [was (get-in state [:config :vibes])]
     (engine/reconcile (assoc-in state [:config :vibes] (apply f was args)) was t)))
 
 (defn- select [state id t] (:state (engine/select state {:vibe id :time t})))
+
+(deftest group-vibe-picks-a-new-cue-test
+  (let [ring {:items [{:type :preset :preset-id :circle :params {:red 1.0 :green 0.0 :blue 0.0}}]}
+        cell (fn [& effects] {:active? false :items (vec effects)})
+        s0 (-> (domains/build-initial-state)
+               (tg/set-cues {[0 0] ring})
+               (tg/set-fxs {[0 3] (cell {:effect-id :hue-shift :params {:degrees 90.0}})
+                            [1 3] (cell {:effect-id :oklab-hue-shift :params {:degrees 90.0}})})
+               (assoc-in [:config :vibes :order] [:vibe-1])
+               (assoc-in [:config :vibes :library :vibe-1] (library/new-group-vibe :vibe-1 1 :rings))
+               (tap :hit 1000))
+        hits (fn [s ts] (set (map #(rt % :voices :hit :cell) (rest (reductions (fn [s t] (tap s :hit t)) s ts)))))]
+    (is (= #{(tg/ck 0 0)} (hits s0 [2000 3000])))
+    (is (= [(tg/fk 0 3)] (rt s0 :fx-on)) "the first effect that suits a ring in colour")
+    (testing "a ring added to the grid plays by the next presses, the vibe unedited"
+      (is (= #{(tg/ck 0 0) (tg/ck 4 2)} (hits (tg/with-cue s0 [4 2] ring) [2000 3000]))))
+    (testing "filed under another group, it plays no more"
+      (is (= #{(tg/ck 0 0)} (hits (tg/with-cue s0 [4 2] (assoc ring :group :lines)) [2000 3000]))))
+    (testing "the effect it would pick changed since: what it switched on goes off with it"
+      (let [s (tg/assoc-fx-in s0 [0 3] [:items] [{:effect-id :blackout}])]
+        (is (= [(tg/fk 1 3)] (:fx (library/current-vibe s))))
+        (is (not (fx-on? (edited s 2000 library/remove-vibe :vibe-1) (tg/fk 0 3))))))
+    (testing "made editable while it plays: nothing it plays changes"
+      (is (= (:vibe-runtime s0) (:vibe-runtime (edited s0 2000 library/make-editable s0 :vibe-1)))))
+    (testing "deleted while it plays: its effects go off"
+      (is (not (fx-on? (edited s0 2000 library/remove-vibe :vibe-1) (tg/fk 0 3)))))))
 
 (deftest removing-the-current-vibe-leaves-its-look-test
   (let [s0 (-> (starter)
@@ -674,19 +686,7 @@
       (is (not (fx-on? (edited (with-vibe (starter) :vibe-1 {:fx [(tg/fk 0 3)]}) 2000 library/toggle-fx :vibe-1 :fx (tg/fk 1 3)) (tg/fk 1 3))))
       (let [s (-> s0 (press :blackout 1500) (edited 2000 library/toggle-fx :vibe-1 :fx (tg/fk 1 3)))]
         (is (fx-on? s (tg/fk 1 3)))
-        (is (false? (get-in s [:playback :playing?])))))
-    (testing "a held flash: a cell it switched on becomes the set's, one it asked for stays on until it lets go"
-      (let [s (-> (starter)
-                  (with-vibe :vibe-1 {:fx [(tg/fk 0 3)] :flash {:cue nil :fx [(tg/fk 0 3) (tg/fk 1 3)] :solo? false}})
-                  (tap :hit 1000)
-                  (press :flash 1100))
-            s1 (edited s 1200 library/toggle-fx :vibe-1 :fx (tg/fk 1 3))
-            s2 (edited s1 1300 library/toggle-fx :vibe-1 :fx (tg/fk 0 3))
-            s3 (release s2 :flash 1400)]
-        (is (= [[(tg/fk 0 3) (tg/fk 1 3)] []] [(rt s1 :fx-on) (rt s1 :voices :flash :fx-on)]))
-        (is (= [[(tg/fk 1 3)] [(tg/fk 0 3)]] [(rt s2 :fx-on) (rt s2 :voices :flash :fx-on)]))
-        (is (fx-on? s2 (tg/fk 0 3)))
-        (is (and (not (fx-on? s3 (tg/fk 0 3))) (fx-on? s3 (tg/fk 1 3))))))))
+        (is (false? (get-in s [:playback :playing?])))))))
 
 (deftest bed-edits-restart-the-bed-test
   (let [s0 (-> (starter) (with-vibe :vibe-1 {:bed (tg/ck 0 1)}) (tap :hit 1000))

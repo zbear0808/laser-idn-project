@@ -12,8 +12,7 @@
 
 (defn- content
   [{:keys [fx/context]}]
-  (let [dialog-data (fx/sub-ctx context subs/dialog-data :reroute-editor)
-        cue-key (:cue-key dialog-data)
+  (let [{:keys [cue-key]} (fx/sub-ctx context subs/dialog-data :reroute-editor)
         {:keys [effect-path] reroute :effect} (fx/sub-ctx context routing-subs/cue-reroute cue-key)
         close {:event/type :ui/close-dialog :dialog-id :reroute-editor}]
     {:fx/type :v-box
@@ -30,7 +29,7 @@
          :effect-path effect-path
          :effect reroute
          :effect-def (fx/sub-ctx context subs/effect-descriptor (:effect-id reroute))
-         :dialog-data dialog-data
+         :effect-ui (fx/sub-ctx context subs/effect-editor-ui :reroute-editor)
          :size :full}
         {:fx/type :v-box
          :v-box/vgrow :always
@@ -38,7 +37,7 @@
          :style-class "dialog-placeholder"
          :children [{:fx/type :label
                      :text "This cue has no Reroute. Click its Reroute chip to add one."
-                     :style-class "dialog-placeholder-text"}]})
+                     :style-class "hint"}]})
       {:fx/type :h-box
        :alignment :center-left
        :spacing 12
@@ -49,7 +48,7 @@
                    :text "Remove"
                    :min-width :use-pref-size
                    :disable (nil? reroute)
-                   :style-class "button-secondary"
+                   :style-class ["button"]
                    :tooltip {:fx/type :tooltip :text "Take the Reroute off this cue: its pictures stay in the places they're drawn into"}
                    :on-action (fn [_]
                                 (events/dispatch! {:event/type :reroute/remove-from-cue :cue-key cue-key})
@@ -58,7 +57,7 @@
                    :id "reroute-window-close"
                    :text "Close"
                    :min-width :use-pref-size
-                   :style-class "button-primary"
+                   :style-class ["button"]
                    :on-action close}]}]}))
 
 (defn reroute-editor-dialog

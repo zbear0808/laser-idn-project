@@ -5,15 +5,24 @@
    at a time. That its ticks are the clock's is
    routing.rig-shows-test's (the-contact-sheet-plays-a-cue-as-the-show-clock-does-test)."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.shape]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.safety :as safety]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.input.store :as store]
             [laser-show.services.offline-render :as offline-render]
+            [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
-            [laser-show.test-support.rig-shows :as rig-shows]))
+            [laser-show.test-support.ilda :as ilda-support]
+            [laser-show.test-support.rig-shows :as rig-shows]
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.shows :as shows]))
 
 (deftest input-values-are-the-callers-test
   (let [state (rig-shows/open-show "item-zones")
@@ -37,15 +46,16 @@
 
 (deftest sent-frame-is-what-the-driver-is-sent-test
   (let [lit [0.5 0.5 1.0 1.0 1.0]
-        sent (fn [frame] (with-redefs [me/projector-frame (fn [_ _] frame)] (offline-render/sent-frame :p {})))]
-    (is (= [[0.5 0.5 0.0 0.0 0.0] lit] (sent [lit])) "one lit point: a dark copy first, as the sanitizer sends it")
-    (is (= [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]] (sent [[##NaN 0.0 1.0 1.0 1.0] [0.0 0.0 1.0 1.0 1.0]]))
+        sent (fn [f] (with-redefs [me/projector-frame (fn [_ _] f)] (offline-render/sent-frame :p {})))
+        sent-points (fn [points] (frame/->vectors (sent (frame/from-vectors points))))]
+    (is (= [[0.5 0.5 0.0 0.0 0.0] lit] (sent-points [lit])) "one lit point: a dark copy first, as the sanitizer sends it")
+    (is (= [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]] (sent-points [[##NaN 0.0 1.0 1.0 1.0] [0.0 0.0 1.0 1.0 1.0]]))
         "a point that isn't finite is dropped")
-    (let [cut (sent (vec (repeat 70000 lit)))]
+    (let [cut (sent-points (vec (repeat 70000 lit)))]
       (is (= ilda/max-points (count cut)) "cut to an ILDA frame's 65,535 points")
       (is (t/blanked? (peek cut)) "ending dark"))
-    (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent nil)) "nothing drawn: one blanked point, an ILDA frame's least")
-    (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent [])) "a stage that failed dark: the same")))
+    (is (= [[0.0 0.0 0.0 0.0 0.0]] (frame/->vectors (sent nil))) "nothing drawn: one blanked point, an ILDA frame's least")
+    (is (= [[0.0 0.0 0.0 0.0 0.0]] (frame/->vectors (sent []))) "a stage that failed dark: the same")))
 
 (deftest a-cue-whose-steps-are-saved-huge-renders-test
   (doseq [ts [{:rate 1e300} {:rate -1e300} {:offset 1e19}]]
@@ -76,7 +86,7 @@
   (let [state (export-state)
         data (export-of state {})
         {:keys [frames]} (ilda/index data)
-        points (mapcat #(ilda/decode-frame data %) frames)
+        points (mapcat #(frame/->vectors (ilda/decode-frame data %)) frames)
         [x0 y0 x1 y1] (get-in state [:projectors :p2 :safety :limit])]
     (is (= 30 (count frames)) "2 beats at 120 BPM, at 30 frames a second")
     (is (some (complement t/blanked?) points) "it draws")
@@ -128,6 +138,38 @@
       (finally
         (output-errors/clear!)))))
 
+(def ^:private pin-of-text
+  {:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :corner-pin :enabled? true :params {:tl-x "-0.9"}})
+
+(deftest ilda-export-says-why-a-failed-calibration-left-it-dark-test
+  (let [export-with (fn [saved opts]
+                      (let [chunks (atom [])
+                            why (offline-render/ilda-export! (assoc-in (export-state) [:chains :projector-effects :p2] saved)
+                                                             (merge export-opts opts) {} #(swap! chunks conj (vec %)))
+                            data (byte-array (apply concat @chunks))
+                            {:keys [frames]} (ilda/index data)]
+                        [why (count frames) (boolean (some (complement t/blanked?) (mapcat #(frame/->vectors (ilda/decode-frame data %)) frames)))]))]
+    (output-errors/clear!)
+    (testing "a calibration that works, none, or a failing effect that is off: lit, and nothing to say"
+      (doseq [saved [nil {:items []} {:items [(assoc pin-of-text :params {:tl-x -0.9})]} {:items [(assoc pin-of-text :enabled? false)]}]]
+        (is (= [nil 30 true] (export-with saved {})) (pr-str saved))))
+    (testing "one that fails, is unknown or misshapen: the file is whole and dark, and the reason is the card's"
+      (is (= ["Its calibration failed at Corner Pin, so it stays dark" 30 false] (export-with {:items [pin-of-text]} {})))
+      (is (= ["Its calibration uses an effect this version doesn't have: :acme/keystone, so it stays dark" 30 false]
+             (export-with {:items [(assoc pin-of-text :effect-id :acme/keystone)]} {})))
+      (let [[why & dark] (export-with {:itmes [pin-of-text]} {})]
+        (is (= [30 false] dark))
+        (is (re-find #"what is saved isn't a list of effects" (str why)))))
+    (testing "dark for another reason: nothing said of the calibration"
+      (with-redefs [safety/apply-safety (fn [_ _] [])]
+        (is (= [nil 30 false] (export-with {:items []} {})))))
+    (testing "one that fails on some frames only: lit, so nothing to say"
+      (let [n (atom 0)
+            chain-run effects/chain-run]
+        (with-redefs [effects/chain-run (fn [f chain ctx] (cond-> (chain-run f chain ctx) (< (swap! n inc) 5) (assoc :clean? false :error (ex-info "boom" {}))))]
+          (is (= [nil 30 true] (export-with {:items [(assoc pin-of-text :params {:tl-x -0.9})]} {}))))))
+    (is (= {} (output-errors/snapshot)) "and nothing is reported")))
+
 (defn- stm-turning-cue [speed]
   {:speed speed
    :items [{:id (java.util.UUID. 7 1) :type :preset :preset-id :circle :enabled? true :params {:num-points 32}
@@ -144,3 +186,43 @@
     (is (seq (stm-frames-at 4.0 {})))
     (is (= (stm-frames-at 4.0 {}) (stm-frames-at knob given)) "CC 22 at 1.0: the cue plays at 4x, as Speed 4 does")
     (is (not= (stm-frames-at 0.25 {}) (stm-frames-at knob given)) "not at the knob's Min")))
+
+(deftest a-played-cue-keeps-its-untimed-frames-test
+  (let [circle {:id :c :type :preset :preset-id :circle :enabled? true :effects [] :params {:radius 0.3}}
+        abstract {:id :a :type :preset :preset-id :abstract :enabled? true :effects [] :params {:phase-speed 0.0} :target :graphics}
+        state (tg/set-cues (domains/build-initial-state) {[0 0] {:items [circle abstract]}})
+        ticks (vals (offline-render/cue-ticks state (tg/ck 0 0) [0.0 0.5 1.0] {}))
+        frames (fn [k] (map #(get-in % [:cues 0 :zone-frames k]) ticks))
+        one? (fn [fs] (every? #(identical? (first fs) %) fs))]
+    (is (= 3 (count (filter some? (frames :all)))))
+    (is (one? (frames :all)) "an untimed preset: the one frame, beat after beat")
+    (is (not (one? (frames :graphics))) "a timed one: drawn again each beat")
+    (is (every? #(not (contains? % :preset-frames)) ticks) "the memo stays out of the ticks")))
+
+(deftest a-clip-that-counts-in-seconds-renders-as-the-clock-plays-it-test
+  (try
+    (let [file (ilda-support/load-fixture! "GHOST.ild")
+          id #uuid "00000000-0000-4000-8000-0000000000c1"
+          k (shows/play-key id)
+          clip {:id :g :type :preset :preset-id :ilda :track-id :t :enabled? true :effects []
+                :params {:file file :playback :loop :timing :fps :fps 30.0}
+                :timeline/start 1.0 :timeline/duration 60.0}
+          state (-> (domains/build-initial-state)
+                    (assoc-in [:timing :bpm] 90.0)
+                    (assoc-in [:chains :shows] {id {:editor-type :timeline :tracks [{:id :t :type :track}] :items [clip]}}))
+          at [2.02 5.52 13.02]
+          frames #(get-in % [:cues 0 :zone-frames :all])
+          offline (update-vals (offline-render/cue-ticks state k at {}) frames)
+          played (fn [clip]
+                   (let [playing (update state :playback cue-timing/activate-cue k (random-uuid) {:timeline? true :start-beat 0.0})
+                         step (fn [rt beat] (:runtime (show-time/step rt playing {} (* beat (/ 60000.0 90.0)))))]
+                     (loop [rt (step show-time/initial-runtime 0.0) out {} [b & more] (sort (concat at (map #(* 0.02 %) (range 1 652))))]
+                       (if (nil? b)
+                         out
+                         (let [rt (step rt b)
+                               timing (:cue-timing (first (show-time/active-runs playing rt)))
+                               ctx (cue-timing/get-cue-timing-context timing 90.0)]
+                           (recur rt (assoc out b (ilda/ilda-frame (:params clip) (playback/clip-timing-ctx ctx clip 90.0))) more))))))]
+      (is (= (map #(ilda/frame (:sha file) (long (* 20.0 (- % 1.0)))) at) (vals offline)) "20 frames a beat")
+      (is (= offline (select-keys (played clip) at)) "ticked every fiftieth of a beat or every quarter: the same frames"))
+    (finally (ilda-support/empty-store!))))

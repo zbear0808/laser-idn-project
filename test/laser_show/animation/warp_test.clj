@@ -1,8 +1,9 @@
 (ns laser-show.animation.warp-test
   "The projection maths: Lens's fitted radial map, a quad's homography
-   (bilinear when it isn't convex), Grid Warp's mesh, and subdivide adding
-   points along long lit lines."
+   (bilinear when it isn't convex), Grid Warp's mesh, and subdivide-moving
+   adding points along long lit lines."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.warp :as warp]
             [laser-show.test-support.points :as points]))
 
@@ -23,37 +24,32 @@
         (is (apply < axis))
         (is (apply < diagonal))))))
 
+(defn- subdivided
+  [step points]
+  (frame/->vectors (warp/subdivide-moving (frame/from-vectors points) step (fn [io ^long _] io) false)))
+
 (deftest subdivide-fills-long-lit-lines-only-test
   (testing "a lit point 0.25 from the one before gets two points between, in its colour"
-    (let [out (into [] (warp/subdivide 0.1) [[0.0 0.0 0.0 0.0 0.0] [0.25 0.0 1.0 1.0 1.0]])]
+    (let [out (subdivided 0.1 [[0.0 0.0 0.0 0.0 0.0] [0.25 0.0 1.0 1.0 1.0]])]
       (is (= 4 (count out)))
       (is (every? true? (map (partial points/numbers-within? 1e-4)
                              [[0 0 0 0 0] [0.0833 0 1 1 1] [0.1667 0 1 1 1] [0.25 0 1 1 1]]
                              out)))))
   (testing "a blanked point gets nothing before it"
     (is (= [[0.0 0.0 1.0 1.0 1.0] [0.9 0.0 0.0 0.0 0.0]]
-           (into [] (warp/subdivide 0.1) [[0.0 0.0 1.0 1.0 1.0] [0.9 0.0 0.0 0.0 0.0]]))))
+           (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [0.9 0.0 0.0 0.0 0.0]]))))
   (testing "a lit point within step of the one before, and the first point, get nothing"
     (is (= [[0.5 0.5 1.0 0.0 0.0] [0.55 0.5 1.0 0.0 0.0]]
-           (into [] (warp/subdivide 0.1) [[0.5 0.5 1.0 0.0 0.0] [0.55 0.5 1.0 0.0 0.0]]))))
+           (subdivided 0.1 [[0.5 0.5 1.0 0.0 0.0] [0.55 0.5 1.0 0.0 0.0]]))))
   (testing "a point that isn't finite gets nothing, and the one after it nothing from it"
     (is (= [[0.0 0.0 1.0 1.0 1.0] [##Inf 0.0 1.0 1.0 1.0] [0.9 0.0 1.0 1.0 1.0]]
-           (into [] (warp/subdivide 0.1) [[0.0 0.0 1.0 1.0 1.0] [##Inf 0.0 1.0 1.0 1.0] [0.9 0.0 1.0 1.0 1.0]]))))
+           (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [##Inf 0.0 1.0 1.0 1.0] [0.9 0.0 1.0 1.0 1.0]]))))
   (testing "the field's diagonal at 0.1: evenly spaced, every gap at most 0.1"
-    (let [out (into [] (warp/subdivide 0.1) [[-1.0 -1.0 0.0 0.0 0.0] [1.0 1.0 0.0 1.0 0.0]])
+    (let [out (subdivided 0.1 [[-1.0 -1.0 0.0 0.0 0.0] [1.0 1.0 0.0 1.0 0.0]])
           gaps (map (fn [[ax ay] [bx by]] (Math/hypot (- bx ax) (- by ay))) out (rest out))]
       (is (= 30 (count out)))
       (is (every? #(<= % 0.1) gaps))
       (is (= [1.0 1.0 0.0 1.0 0.0] (peek out))))))
-
-(deftest subdivide-holds-one-point-test
-  (let [rf ((warp/subdivide 0.1) conj)
-        in [[0.0 0.0 1.0 1.0 1.0] [0.3 0.0 1.0 1.0 1.0] [0.3 0.05 0.0 0.0 0.0] [0.3 0.5 1.0 0.0 0.0]]
-        steps (reductions rf [] in)]
-    (testing "each point is passed on as it comes, after the points added before it"
-      (is (= in (map peek (rest steps)))))
-    (is (= [1 4 5 10] (map count (rest steps))))
-    (is (= (last steps) (rf (last steps))) "nothing held back for the end")))
 
 (def ^:private pg-square
   {:tl-x -1.0 :tl-y 1.0 :tr-x 1.0 :tr-y 1.0 :bl-x -1.0 :bl-y -1.0 :br-x 1.0 :br-y -1.0})
@@ -198,3 +194,78 @@
             io (double-array [x y])]
         (warp/apply-homography! c (warp/solve-homography! c (double-array 8)) io)
         (is (points/numbers-within? 1e-12 (pg-bilinear corners x y) (vec io)))))))
+
+(defn- mesh-as-before
+  [{:keys [cols rows points]} x y]
+  (let [fx (* (/ (+ x 1.0) 2.0) (double (dec cols)))
+        fy (* (/ (+ y 1.0) 2.0) (double (dec rows)))
+        i (max 0 (min (long (Math/floor fx)) (- cols 2)))
+        j (max 0 (min (long (Math/floor fy)) (- rows 2)))
+        s (- fx i) t (- fy j)
+        at (fn [axis di dj] (double (nth (nth points (+ i di (* cols (+ j dj)))) axis)))]
+    (mapv (fn [axis] (+ (* (- 1.0 s) (- 1.0 t) (at axis 0 0)) (* s (- 1.0 t) (at axis 1 0))
+                        (* (- 1.0 s) t (at axis 0 1)) (* s t (at axis 1 1))))
+          [0 1])))
+
+(deftest a-finite-point-goes-through-a-mesh-as-it-did-test
+  (let [rng (java.util.SplittableRandom. 20261223)
+        near (fn [r] (* r (- (* 2.0 (.nextDouble rng)) 1.0)))
+        edges [-1.0 1.0 0.0 -0.0 (Math/nextUp 1.0) (Math/nextDown -1.0) 1e6 -1e6 1e15]]
+    (dotimes [_ 40]
+      (let [cols (+ 2 (.nextInt rng 8)) rows (+ 2 (.nextInt rng 8))
+            mesh (update (warp/identity-mesh cols rows) :points (partial mapv (fn [[x y]] [(+ x (near 0.2)) (+ y (near 0.2))])))]
+        (doseq [[x y] (concat (repeatedly 50 #(vector (near 1.5) (near 1.5))) (for [x edges y edges] [x y]))]
+          (is (= (points/frame-bits [(into (mesh-as-before mesh x y) [0.0 0.0 0.0])])
+                 (points/frame-bits [(into (warp/mesh-xy mesh x y) [0.0 0.0 0.0])]))
+              (pr-str cols rows x y)))))))
+
+(deftest a-point-past-every-cell-moves-without-a-throw-test
+  (doseq [v [##Inf ##-Inf ##NaN]]
+    (is (not-every? #(Double/isFinite %) (warp/mesh-xy pg-moved-centre v 0.0)) (str v ": still no number"))
+    (is (not-every? #(Double/isFinite %) (warp/mesh-xy pg-moved-centre 0.0 v))))
+  (is (= 2 (count (warp/mesh-xy pg-moved-centre 1e300 0.0))))
+  (testing "a line to a point too far to count gets the most points a line can"
+    (is (= 65 (count (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [1e300 0.0 1.0 1.0 1.0]]))))
+    (is (= 65 (count (subdivided 0.1 [[0.0 0.0 1.0 1.0 1.0] [1000.0 0.0 1.0 1.0 1.0]]))))))
+
+(def ^:private wh-rest warp/handle-identity)
+
+(defn- wh-bent
+  [amount squareness]
+  (into {}
+        (for [j (range 4) i (range 4)
+              :let [x (wh-rest (warp/handle-key :x i j))
+                    y (wh-rest (warp/handle-key :y i j))
+                    off (- 1.0 (* x x))]
+              entry [[(warp/handle-key :x i j) (+ x (* 0.5 squareness x off))]
+                     [(warp/handle-key :y i j) (+ y (* amount off))]]]
+          entry)))
+
+(deftest handles-at-rest-move-nothing-test
+  (is (= 32 (count warp/handle-keys) (count (set warp/handle-keys))))
+  (is (= [-1.0 1.0] [(wh-rest :x-0-3) (wh-rest :y-0-3)]) "column 0, row 3: the top left")
+  (let [h (warp/handle-array {})]
+    (doseq [x [-2.5 -1.0 -0.4 0.0 0.7 1.0 1.8] y [-1.5 -1.0 0.2 1.0 3.0]]
+      (is (points/numbers-within? 1e-12 [x y] (warp/handles-xy h x y)) (pr-str [x y])))))
+
+(deftest handles-are-on-the-surface-test
+  (let [moved (assoc wh-rest :x-1-2 -0.6 :y-1-2 0.8 :x-3-3 0.5 :y-3-3 1.4)
+        h (warp/handle-array moved)]
+    (doseq [j (range 4) i (range 4)
+            :let [at (fn [m] [(m (warp/handle-key :x i j)) (m (warp/handle-key :y i j))])]]
+      (is (points/numbers-within? 1e-12 (at moved) (apply warp/handles-xy h (at wh-rest))) (pr-str [i j])))))
+
+(deftest handles-draw-an-arch-exactly-test
+  (doseq [[a s] [[0.75 0.625] [-0.75 0.25] [0.0 1.0] [1.0 -1.0]]
+          :let [h (warp/handle-array (wh-bent a s))]
+          x [-1.0 -0.8 -0.25 0.0 0.5 1.0] y [-1.0 0.0 0.3 1.0]
+          :let [off (- 1.0 (* x x))]]
+    (is (points/numbers-within? 1e-12 [(+ x (* 0.5 s x off)) (+ y (* a off))] (warp/handles-xy h x y)) (pr-str [a s x y]))))
+
+(deftest handles-move-outside-points-as-the-edge-test
+  (let [h (warp/handle-array (assoc wh-rest :x-3-3 0.5 :y-3-3 0.6))]
+    (is (points/numbers-within? 1e-12 [1.5 1.6] (warp/handles-xy h 2.0 2.0)) "past the top right corner, moved by its -0.5, -0.4")
+    (is (Double/isNaN (first (warp/handles-xy h ##NaN 0.0))) "not finite stays so")))
+
+(deftest handle-array-reads-a-bad-value-at-rest-test
+  (is (= (vec (warp/handle-array {})) (vec (warp/handle-array {:x-0-0 ##NaN :y-2-1 "up" :x-3-3 ##Inf :y-3-3 nil})))))

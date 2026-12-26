@@ -1,6 +1,6 @@
 (ns laser-show.dev-config
-  "Dev mode (the laser-show.dev property, the :dev alias): frame times and
-   dev-only settings. Render validation (cljfx.dev's checks, stacks and F12) is
+  "Dev mode (the laser-show.dev property, the :dev alias): dev-only
+   settings. Render validation (cljfx.dev's checks, stacks and F12) is
    a second switch in it (laser-show.dev.validate, :dev-validate). And the IDN
    stream debug logging switch, set at runtime.")
 

@@ -60,6 +60,11 @@
   [context]
   (fx/sub-val context get-in (input-status/midi-path)))
 
+(defn midi-saved-inputs
+  "The names of the MIDI inputs saved to connect at start, a set."
+  [context]
+  (input-status/saved-midi-inputs (fx/sub-val context get-in [:config :midi :devices])))
+
 (defn gamepad-enabled?
   "Is gamepad input on: the poller reads controllers only while it is.
    Depends on: backend domain"
@@ -156,13 +161,14 @@
                       [:state :error :warning :player-number :devices :simulated?])))
 
 (defn- deck-row
-  [{:keys [player model loaded? track show-id playing? master? on-air? caps]} driving? named]
+  [{:keys [player model loaded? track bpm show-id playing? master? on-air? caps]} driving? named]
   {:player player
    :model (or model "—")
    :track (cond
             (not loaded?) "—"
             track (str/join " — " (remove str/blank? [(:title track) (:artist track)]))
             :else "Not identified")
+   :bpm (if bpm (format "%.1f" (double bpm)) "—")
    :playing? (boolean playing?)
    :master? (boolean master?)
    :on-air? (boolean on-air?)
@@ -180,7 +186,7 @@
 
 (defn djlink-decks
   "The CDJ decks as rows for Settings, by player: {:player :model :track
-   :playing? :master? :on-air? :quality :show :driving? :warning}."
+   :bpm :playing? :master? :on-air? :quality :show :driving? :warning}."
   [context]
   (let [{:keys [decks driving]} (fx/sub-val context get-in [:backend :djlink])
         named (into {}

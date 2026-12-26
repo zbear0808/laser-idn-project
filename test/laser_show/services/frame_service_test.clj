@@ -8,6 +8,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.presets :as presets]
@@ -120,7 +121,7 @@
     (let [cues (two-cues)
           {:keys [points]} (frame-service/preview-data cues)
           [a b] (map #(frames/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
-      (is (vector? points))
+      (is (= (frame/frame? a) (frame/frame? points)) "the cues' frames' kind")
       (is (= (frames/concatenate-frames [a b]) points))))
   (testing "one join over every cue's zones is each cue's join, joined: a cue of two zones, one empty, one of nothing"
     (let [[c1 c2] (two-cues)
@@ -210,7 +211,7 @@
                                      cue (cond-> {:accumulated-beats 9.0 :effective-beats 9.0 :phase-offset 0.0
                                                   :accumulated-ms 4500.0 :time-ms 4500.0 :bpm 120.0}
                                            pulses (assoc :pulses pulses))))
-                        xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame))]
+                        xs (map first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) (frame/->vectors frame)))]
                     (- (apply max xs) (apply min xs))))
           hit (fn [beats] {:hit {:count 1 :beats beats :ms (* 500.0 beats) :held? false :since-release beats :recent [beats]}})
           rest-width (width nil)]
@@ -291,7 +292,7 @@
                          frame (get (frame-service/generate-frames-by-zone
                                      cue (cue-timing/get-cue-timing-context t 120.0))
                                     :all)
-                         xs (map first (remove #(every? zero? (subvec % 2 5)) frame))]
+                         xs (map first (remove #(every? zero? (subvec % 2 5)) (frame/->vectors frame)))]
                      (- (apply max xs) (apply min xs))))]
     (is (< (Math/abs (- 1.0 (width-at 0))) 0.01) "at the start the sawtooth is at 1")
     (is (< (Math/abs (- 0.5 (width-at 1000))) 0.01) "2 beats into 4: half")
@@ -303,7 +304,7 @@
 (def ^:private grid-ctx
   {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0 :time-ms 1000 :bpm 120.0})
 
-(defn- square [x] [[x 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.2 1.0 1.0 1.0] [x 0.2 1.0 1.0 1.0]])
+(defn- square [x] (frame/from-vectors [[x 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.0 1.0 1.0 1.0] [(+ x 0.2) 0.2 1.0 1.0 1.0] [x 0.2 1.0 1.0 1.0]]))
 
 (defn- counting-chains
   [f]
@@ -320,10 +321,11 @@
         group {:items [{:id :g :type :group :items [item] :effects (:effects grid-scale)}]}
         render #(get (frame-service/generate-frames-by-zone %1 test-timing-ctx
                                                             {:global-effects %2 :global-ctx grid-ctx}) :all)]
-    (with-redefs [presets/generate-frame (constantly point)]
-      (is (= point (render plain grid-scale)) "the global transform sees x=1.5 from the item")
-      (is (= point (render group nil)) "the parent group's transform sees x=1.5 from its child")
-      (is (= 1.0 (ffirst (render plain nil))) "without another transform the finished picture is still bounded"))))
+    (with-redefs [presets/generate-frame (constantly (frame/from-vectors point))]
+      (is (= point (frame/->vectors (render plain grid-scale))) "the global transform sees x=1.5 from the item")
+      (is (= point (frame/->vectors (render group nil))) "the parent group's transform sees x=1.5 from its child")
+      (is (= [[1.0 0.0 1.0 0.0 0.0]] (frame/->vectors (render plain nil)))
+          "without another transform the finished picture is still bounded"))))
 
 (deftest global-effects-run-once-per-distinct-frame-test
   (let [shared (square 0.0)
@@ -339,11 +341,24 @@
         (is (identical? shared (:auto/left out)))
         (is (identical? shared (:auto/right out)))))
     (testing "an empty frame is left out, as before"
-      (is (= #{:all} (set (keys (frame-service/apply-global-effects-once {:all other :auto/left []} grid-scale grid-ctx))))))))
+      (is (= #{:all} (set (keys (frame-service/apply-global-effects-once {:all other :auto/left []} grid-scale grid-ctx)))))
+      (is (= #{:all} (set (keys (frame-service/apply-global-effects-once {:all other :auto/left []} nil grid-ctx))))))
+    (testing "no chain and nothing empty: the very map"
+      (let [frames {:auto/left shared :all other}]
+        (is (identical? frames (frame-service/apply-global-effects-once frames nil grid-ctx)))))))
+
+(deftest no-grid-effects-skip-the-grid-pass-test
+  (let [cue {:items [{:id :a :type :preset :preset-id :circle :enabled? true :effects [] :target :auto/left}
+                     {:id :b :type :preset :preset-id :square :enabled? true :effects [] :target :auto/right}]}
+        [frames calls] (counting-chains #(frame-service/generate-frames-by-zone cue test-timing-ctx {}))]
+    (is (= #{:auto/left :auto/right} (set (keys frames))))
+    (is (zero? calls) "no grid chain: no pass over the cue's frames")
+    (is (= 2 (second (counting-chains #(frame-service/generate-frames-by-zone cue test-timing-ctx {:global-effects grid-scale :global-ctx grid-ctx}))))
+        "a grid chain: one run per picture")))
 
 (deftest distinct-frames-are-not-shared-test
   (let [a (square 0.0)
-        b (into [] (square 0.0))
+        b (square 0.0)
         [out calls] (counting-chains #(frame-service/apply-global-effects-once {:auto/left a :auto/right b} grid-scale grid-ctx))]
     (is (= a b))
     (is (= 2 calls) "equal frames that aren't one object are two pictures: no value hashing")
@@ -356,6 +371,114 @@
         (is (= #{:auto/left :auto/right} (set (keys frames))))
         (is (= 2 calls))
         (is (not (identical? (:auto/left frames) (:auto/right frames))))))))
+
+(defn- memo-tick
+  [cues prev]
+  (let [memo (frame-service/preset-memo prev)]
+    [(into {} (map (fn [[cell cue]]
+                     [cell (frame-service/generate-frames-by-zone cue test-timing-ctx {:preset-memo memo :cell cell})]))
+           cues)
+     (frame-service/preset-frames memo)]))
+
+(defn- memo-off
+  [cue]
+  (frame-service/generate-frames-by-zone cue test-timing-ctx {}))
+
+(defn- one-item
+  [id preset-id params]
+  {:items [{:id id :type :preset :preset-id preset-id :enabled? true :effects [] :params params}]})
+
+(deftest preset-memo-returns-the-same-frame-until-params-change-test
+  (let [u1 #uuid "00000000-0000-0000-0000-0000000000b1"
+        c1 (one-item u1 :circle {:radius 0.5})
+        [t1 m1] (memo-tick {[0 0] c1} nil)
+        [t2 m2] (memo-tick {[0 0] c1} m1)
+        c3 (one-item u1 :circle {:radius 0.6})
+        [t3 m3] (memo-tick {[0 0] c3} m2)
+        c4 (one-item u1 :square {:radius 0.6})
+        [t4 m4] (memo-tick {[0 0] c4} m3)]
+    (is (= (memo-off c1) (get t1 [0 0])) "memo on draws what memo off draws")
+    (is (= 1 (count m1)))
+    (is (identical? (get-in t1 [[0 0] :all]) (get-in t2 [[0 0] :all])) "nothing changed: the very frame of the last tick")
+    (is (= (memo-off c3) (get t3 [0 0])) "an edit misses")
+    (is (not= (get t1 [0 0]) (get t3 [0 0])))
+    (is (= 1 (count m3)) "the 0.5 frame falls out after one tick")
+    (is (= (memo-off c4) (get t4 [0 0])) "another preset with the same params misses")
+    (is (= 1 (count m4)))
+    (testing "with an equal params map that isn't the same object, a hit"
+      (let [[t5] (memo-tick {[0 0] (one-item u1 :square (into {} {:radius 0.6}))} m4)]
+        (is (identical? (get-in t4 [[0 0] :all]) (get-in t5 [[0 0] :all])))))
+    (testing "the bits decide: 0.5 and 1/2 miss, and so do 0.0 and -0.0"
+      (let [[t6] (memo-tick {[0 0] (one-item u1 :circle {:radius 1/2})} m1)
+            [z1 mz] (memo-tick {[0 0] (one-item u1 :circle {:radius 0.0})} nil)
+            [z2] (memo-tick {[0 0] (one-item u1 :circle {:radius -0.0})} mz)]
+        (is (not (identical? (get-in t1 [[0 0] :all]) (get-in t6 [[0 0] :all]))))
+        (is (not (identical? (get-in z1 [[0 0] :all]) (get-in z2 [[0 0] :all]))))))
+    (testing "nothing playing: nothing kept"
+      (let [[_ m] (memo-tick {} m4)]
+        (is (zero? (count m)))))
+    (testing "a time-driven preset is never kept"
+      (let [ab (one-item u1 :abstract {})
+            [a1 ma] (memo-tick {[0 0] ab} nil)
+            [a2] (memo-tick {[0 0] ab} ma)]
+        (is (zero? (count ma)))
+        (is (= (memo-off ab) (get a1 [0 0])))
+        (is (not (identical? (get-in a1 [[0 0] :all]) (get-in a2 [[0 0] :all]))))))))
+
+(deftest preset-memo-never-shares-a-frame-between-slots-test
+  (let [u1 #uuid "00000000-0000-0000-0000-0000000000b1"
+        u2 #uuid "00000000-0000-0000-0000-0000000000b2"
+        params {:radius 0.5}
+        cues {[0 0] (one-item u1 :circle params) [0 1] (one-item u2 :circle params)}
+        [t1 m1] (memo-tick cues nil)
+        [t2] (memo-tick cues m1)]
+    (is (= (get-in t1 [[0 0] :all]) (get-in t1 [[0 1] :all])))
+    (doseq [t [t1 t2]]
+      (is (not (identical? (get-in t [[0 0] :all]) (get-in t [[0 1] :all]))) "equal params, two cells: two frame objects"))
+    (is (identical? (get-in t1 [[0 1] :all]) (get-in t2 [[0 1] :all])) "each slot keeps its own")
+    (testing "one item id in two cells"
+      (let [cues {[0 0] (one-item u1 :circle params) [1 0] (one-item u1 :circle params)}
+            [t1 m1] (memo-tick cues nil)
+            [t2] (memo-tick cues m1)]
+        (doseq [t [t1 t2]]
+          (is (not (identical? (get-in t [[0 0] :all]) (get-in t [[1 0] :all])))))))
+    (testing "one item id twice in one cue: a second hit in a tick draws its own"
+      (let [twice {:items [{:id u1 :type :preset :preset-id :circle :enabled? true :effects [] :params params :target :auto/left}
+                           {:id u1 :type :preset :preset-id :circle :enabled? true :effects [] :params params :target :auto/right}]}
+            [t1 m1] (memo-tick {[0 0] twice} nil)
+            [t2] (memo-tick {[0 0] twice} m1)]
+        (is (= (memo-off twice) (get t1 [0 0])))
+        (doseq [t [t1 t2]]
+          (is (not (identical? (get-in t [[0 0] :auto/left]) (get-in t [[0 0] :auto/right])))))))))
+
+(deftest equal-items-of-a-cached-preset-each-draw-test
+  (let [item (fn [id preset-id params target]
+               {:id id :type :preset :preset-id preset-id :enabled? true :effects [] :params params :target target})
+        routing (rig/routing (rig/routing-inputs {:projectors {:p1 {:name "Laser A" :host "10.0.0.1" :zone-groups []}}}))
+        composed (fn [zone-frames] (:frame (frame-service/laser-frame [{:cell [0 0] :zone-frames zone-frames}] routing :p1)))
+        objects (fn [fs] (count (reduce (fn [acc f] (if (some #(identical? f %) acc) acc (conj acc f))) [] fs)))
+        copied (fn [zone-frames] (update-vals zone-frames (comp frame/from-vectors frame/->vectors)))]
+    (doseq [[preset-id params] [[:text {:text "HI"}]
+                                [:ilda {:file (ilda-support/load-fixture! "GHOST.ild") :playback :loop :timing :fps :fps 30.0}]]]
+      (testing (str preset-id ", one to everyone and one to the left half")
+        (let [cues {[0 0] {:items [(item :a preset-id params :all) (item :b preset-id params :auto/left)]}
+                    [1 0] {:items [(item :c preset-id params :auto/left)]}}
+              [t1 m1] (memo-tick cues nil)
+              [t2 m2] (memo-tick cues m1)
+              frames-of (fn [t] [(get-in t [[0 0] :all]) (get-in t [[0 0] :auto/left]) (get-in t [[1 0] :auto/left])])]
+          (doseq [t [t1 t2]
+                  :let [[a b c :as fs] (frames-of t)]]
+            (is (= a b c) "the same picture")
+            (is (= 3 (objects fs)) "three frame objects")
+            (is (= (composed (copied (get t [0 0]))) (composed (get t [0 0]))) "the laser draws both"))
+          (is (every? true? (map identical? (frames-of t1) (frames-of t2))) "each slot keeps its own")
+          (is (= 2 (count m1) (count m2)) "only the second and third are kept"))))
+    (testing "one item id twice in one cue"
+      (let [twice {:items [(item :a :text {:text "HI"} :all) (item :a :text {:text "HI"} :auto/left) (item :a :text {:text "HI"} :auto/right)]}
+            [t1 m1] (memo-tick {[0 0] twice} nil)
+            [t2] (memo-tick {[0 0] twice} m1)]
+        (doseq [t [t1 t2]]
+          (is (= 3 (objects (vals (get t [0 0]))))))))))
 
 (deftest frame-keys-are-normal-targets-test
   (let [item (fn [id zone] {:id id :type :preset :preset-id :square :enabled? true :effects [] :target zone})
@@ -454,7 +577,7 @@
                             :p2 {:name "Laser B" :host "10.0.0.2" :zone-groups [] :enabled? false}}}
         routing (rig/routing (rig/routing-inputs state))
         a (square 0.0)
-        heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
+        heavy (frame/from-vectors (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
         cues [{:cell [0 0] :zone-frames {:auto/left a :auto/right heavy}}]
         {:keys [projector-frames]} (frame-service/preview-data cues (frame-service/laser-frames cues routing))
         frame (get projector-frames :p1)]
@@ -569,7 +692,7 @@
   [id run-zones f]
   (effects/register-effect! {:id id :name "Fake zone stage" :category :zone :scope #{:global} :parameters []
                              :run-zones run-zones
-                             :apply-transducer (fn [_ _ _ _] identity)})
+                             :frame-op (fn [_ _] nil)})
   (try
     (f)
     (finally
@@ -758,7 +881,6 @@
 (deftest no-light-items-draw-nothing-test
   (doseq [item [{:id :p :type :press :role :hit :press {:src :input}}
                 {:id :f :type :fx :effects [{:id :e :effect-id :scale :enabled? true :params {:x-scale 2.0 :y-scale 2.0}}]}
-                {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0]]}
                 {:id :b :type :blackout}]]
     (is (= {} (frame-service/generate-frames-by-zone
                (timeline-cue {:items [(assoc item :track-id :t :timeline/start 0.0 :timeline/duration 4.0)]})
@@ -783,7 +905,7 @@
     (is (= (render cue {}) (render cue {:pass {:tracks #{} :blackout? true}}))
         "a :blackout item draws nothing either way; while :blackout? it doesn't play (P1 darkens by it)")))
 
-(defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) frame)))
+(defn- xs [frame] (mapv first (remove (fn [[_ _ r g b]] (= 0.0 r g b)) (frame/->vectors frame))))
 
 (deftest show-look-runs-between-the-zone-stage-and-the-grid-test
   (testing "the cue's Reroute moves its picture, then the show's look (a translate) runs, then the grid's Scale"
@@ -816,6 +938,49 @@
                                     (tg/with-fx [7 0] hue) (tg/with-fx [0 3] rotation) (tg/with-fx [3 3] translate)
                                     (tg/assoc-fx-in [7 0] [:name] "Hue"))))
         "the same cells put in another order, or edited: the same chain")))
+
+(deftest a-master-cell-runs-last-test
+  (let [fx (fn [effect-id params] {:active? true :items [{:id effect-id :effect-id effect-id :enabled? true :params params}]})
+        master (faders/master-cell)
+        orange {:items [{:id :o :type :preset :preset-id :circle :enabled? true :effects []
+                         :params {:red 1.0 :green 0.6 :blue 0.2}}]}
+        state (fn [cells] (tg/with-fxs (domains/build-initial-state) cells))
+        brightest (fn [cells level]
+                    (let [rc (frame-service/render-context (assoc-in (state cells) [:config :input :macro-map] {[:midi 0 7] :slider-1})
+                                                           {[:midi 0 7] level} (show-time/global-clock))]
+                      (reduce max 0.0 (mapcat #(drop 2 %) (frame/->vectors (:all (frame-service/generate-frames-by-zone orange test-timing-ctx rc)))))))
+        close? (fn [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
+        order (fn [chain] (mapv :effect-id (:effects chain)))]
+    (doseq [[added level] [[(fx :set-color {:red 1.0 :green 1.0 :blue 1.0}) 0.25]
+                           [(fx :intensity {:amount 3.0}) 0.25]
+                           [(fx :color-filter {:r-mult 2.0 :g-mult 2.0 :b-mult 2.0}) 0.25]
+                           [(fx :threshold {:threshold 0.04}) 0.03]]]
+      (is (close? level (brightest {[0 3] master [1 3] added} level))
+          (str (get-in added [:items 0 :effect-id]) " in the cell after the Master, fader 1 at " level)))
+    (testing "the other cells keep their reading order, on the live grid and under a show's own look"
+      (let [s (state {[0 0] master
+                      [2 0] (fx :hue-shift {:degrees 60.0})
+                      [1 1] (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})})]
+        (is (= [:hue-shift :set-color :intensity] (order (frame-service/get-active-global-effects s))))
+        (is (= [:hue-shift :set-color :intensity] (order (:global-effects (frame-service/show-grid s)))))))
+    (testing "a Master in a cell with other effects, in a group too, still runs last, and they keep their place"
+      (let [the-master (first (:items master))
+            white (first (:items (fx :set-color {:red 1.0 :green 1.0 :blue 1.0})))
+            hue (fx :hue-shift {:degrees 60.0})]
+        (doseq [[what cells] [["before a colour in its cell" {[0 3] {:active? true :items [the-master white]}}]
+                              ["after a colour in its cell" {[0 3] {:active? true :items [white the-master]}}]
+                              ["in a group" {[0 3] {:active? true :items [{:id :g :type :group :items [the-master]} white]}}]
+                              ["a colour in a later cell" {[0 3] {:active? true :items [the-master (first (:items hue))]}
+                                                           [1 3] {:active? true :items [white]}}]]]
+          (is (close? 0.25 (brightest cells 0.25)) what))
+        (let [s (state {[0 3] {:active? true :items [the-master (first (:items hue))]}
+                        [1 3] {:active? true :items [white]}})]
+          (is (= [:hue-shift :set-color :intensity] (order (frame-service/get-active-global-effects s))))
+          (is (= [:hue-shift :set-color :intensity] (order (:global-effects (frame-service/show-grid s))))))
+        (testing "one that is off dims nothing"
+          (doseq [off [(assoc the-master :enabled? false)
+                       {:id :g :type :group :enabled? false :items [the-master]}]]
+            (is (close? 1.0 (brightest {[0 3] {:active? true :items [off white]}} 0.25)))))))))
 
 (deftest show-grid-leaves-out-the-fx-sets-point-effects-but-a-master-test
   (let [scale {:active? true :items [{:id :sc :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}
@@ -906,6 +1071,13 @@
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
 
+(deftest replay-show-frames-golden-from-packed-presets-test
+  (let [expected (edn/read-string (slurp replay-frames-golden-file))
+        got (rig-shows/with-packed-presets replay-show-frames)]
+    (is (= (sort (keys expected)) (keys got)))
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))
+
 (def ^:private s2 #uuid "00000000-0000-4000-8000-0000000c0002")
 (def ^:private e7 #uuid "00000000-0000-4000-8000-0000000c00e7")
 (def ^:private e8 #uuid "00000000-0000-4000-8000-0000000c00e8")
@@ -916,39 +1088,41 @@
 
 (defn- scale-effect [id x] {:id id :effect-id :scale :enabled? true :params {:x-scale x :y-scale 1.0 :uniform? false}})
 
-(defn- curve [id e pts & {:as more}]
-  (merge {:id id :type :automation :name "X Scale" :param {:effect e :key :x-scale} :points pts :track-id :curves
-          :timeline/start 0.0 :timeline/duration 16.0}
-         more))
-
 (defn- driven-show
   [track-effects folder-effects items]
   (model/normalize-timeline-cue
    {:editor-type :timeline :timeline/length 16.0
     :tracks [{:id :f :type :group :effects folder-effects
-              :items [{:id :t :type :track :effects track-effects}]}
-             {:id :curves :type :track :curve-of (:param (first items) {:effect e7 :key :x-scale})}]
+              :items [{:id :t :type :track :effects track-effects}]}]
     :items (into [{:id :c :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
                    :timeline/start 0.0 :timeline/duration 16.0}]
                  items)}))
+
+(defn- inline-scale-effect [id x pts]
+  (cond-> (scale-effect id x)
+    pts (assoc :automation {:x-scale pts})))
 
 (defn- show-width [show beat prepare]
   (width-of (:all (get-in (played-frames {s2 show} [beat] prepare) [(double beat) (shows/play-key s2)]))))
 
 (deftest param-curves-reach-track-and-folder-effects-test
   (let [flat (show-width (driven-show [] [] []) 2 identity)]
-    (testing "a track effect's curve: X scale 0.6 → 1.0 at 0, 0.7 → 2.0 from 4"
-      (let [show (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.6] [4.0 0.7]])])]
+    (testing "a track effect's inline automation: X scale 0.6 → 1.0 at 0, 0.7 → 2.0 from 4"
+      (let [show (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.6] [4.0 0.7]])] [] [])]
         (is (< (Math/abs (- flat (show-width show 0 identity))) 1e-6))
         (is (< (Math/abs (- (* 2.0 flat) (show-width show 4 identity))) 1e-6))
         (is (< (Math/abs (- (* 2.0 flat) (show-width show 8 identity))) 1e-6) "held past its last point")))
-    (testing "a folder effect's curve"
-      (let [show (driven-show [] [(scale-effect e8 1.0)] [(curve :a4 e8 [[0.0 0.55]])])]
+    (testing "a folder effect's inline automation"
+      (let [show (driven-show [] [(inline-scale-effect e8 1.0 [[0.0 0.55]])] [])]
         (is (< (Math/abs (- (* 0.5 flat) (show-width show 2 identity))) 1e-6))))
-    (testing "its curve track muted: the static value"
-      (let [show (-> (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.7]])])
-                     (assoc-in [:tracks 1 :muted?] true))]
-        (is (< (Math/abs (- flat (show-width show 2 identity))) 1e-6))))))
+    (testing "its key overridden (:automation-off): the static value"
+      (let [show (-> (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.7]])] [] [])
+                     (assoc-in [:tracks 0 :items 0 :effects 0 :automation-off] #{:x-scale}))]
+        (is (< (Math/abs (- flat (show-width show 2 identity))) 1e-6))))
+    (testing "its track muted: nothing drawn"
+      (let [show (-> (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.7]])] [] [])
+                     (assoc-in [:tracks 0 :items 0 :muted?] true))]
+        (is (= 0.0 (show-width show 2 identity)))))))
 
 (deftest clip-envelopes-reach-their-clip-only-test
   (let [clip (fn [id start fx] {:id id :type :preset :preset-id :circle :track-id :t :enabled? true :effects [fx]
@@ -962,7 +1136,7 @@
     (is (< (Math/abs (- flat (show-width (show {:x-scale [[0.0 0.7]]}) 6 identity))) 1e-6) "the next clip, not")))
 
 (deftest automation-stays-off-the-grid-and-fx-looks-test
-  (let [driven (fn [items] (driven-show [(scale-effect e7 1.0)] [] (into [(curve :a3 e7 [[0.0 0.7]])] items)))
+  (let [driven (fn [items] (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.7]])] [] items))
         grid (fn [st] (tg/with-fx st [0 1] {:active? true :items [(scale-effect e7 1.0)]}))
         flat (show-width (driven-show [] [] []) 2 identity)]
     (testing "a grid cell's effect with the curve's effect id isn't driven"
@@ -973,10 +1147,10 @@
         (is (< (Math/abs (- (* 2.0 flat) (show-width (driven [fx]) 2 identity))) 1e-6))))))
 
 (deftest automation-touch-reaches-the-render-test
-  (let [show (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.55]])])
+  (let [show (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.55]])] [] [])
         entry {:cell (shows/play-key s2) :cue-chain show
                :cue-timing {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0}
-               :params (replay/param-index show (model/playing-items show {}))}
+               :params (replay/param-index show)}
         ctx-of (fn [render-ctx] (:ctx (frame-service/cue-render entry render-ctx 120.0)))]
     (is (= {e7 {:x-scale 0.55}} (:param-automation (ctx-of {}))))
     (is (not (contains? (ctx-of {}) :automation-touch)) "no touch: nothing added")
@@ -984,8 +1158,8 @@
         "the recorded show's touches, on its timing context beside its curves")))
 
 (deftest a-blackout-wins-over-automation-test
-  (let [show (driven-show [(scale-effect e7 1.0)] []
-                          [(curve :a3 e7 [[0.0 0.7]]) {:id :b :type :blackout :track-id :t :timeline/start 1.0 :timeline/duration 2.0}])]
+  (let [show (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.7]])] []
+                          [{:id :b :type :blackout :track-id :t :timeline/start 1.0 :timeline/duration 2.0}])]
     (is (= {} (get-in (played-frames {s2 show} [2] identity) [2.0 (shows/play-key s2)])))
     (is (pos? (show-width show 4 identity)) "after it, drawn again")))
 
@@ -1037,6 +1211,12 @@
   (let [expected (edn/read-string (slurp automated-frames-golden-file))
         got (recorded-show-automated-frames)]
     (is (= [8.0 10.0 12.0 15.0] (sort (keys expected))))
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))
+
+(deftest recorded-show-automated-frames-golden-from-packed-presets-test
+  (let [expected (edn/read-string (slurp automated-frames-golden-file))
+        got (rig-shows/with-packed-presets recorded-show-automated-frames)]
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
 
@@ -1109,3 +1289,14 @@
 (deftest a-cue-without-steps-carries-no-step-test
   (is (nil? (meta (render-with (circle-cue) 1.0 1.0))) "no :target-step, no meta")
   (is (not (contains? (meta (render-with (circle-cue (reroute-fx :p {:all :auto/left})) 1.0 1.0)) :target-step))))
+
+(deftest a-replayed-fader-curve-stops-filling-the-setup-cache-test
+  (let [^java.util.Map setups @#'effects/setups
+        show (model/normalize-timeline-cue (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
+        dims (atom 0)
+        dimmer @#'frame-service/dimmer]
+    (.clear setups)
+    (with-redefs [frame-service/dimmer (fn [v] (when-let [d (dimmer v)] (swap! dims inc) d))]
+      (played-frames {replay-show-id show} [16.0] identity))
+    (is (< 40 @dims) "the dimmer ran on most of the ticks")
+    (is (<= (.size setups) 16) "one setup per effect instance, not one a tick")))

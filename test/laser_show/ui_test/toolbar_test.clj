@@ -2,6 +2,7 @@
   "Toolbar: transport, BPM input, trigger mode, tap tempo, the beat
    indicator and the streaming status."
   (:require [beat-carabiner.core :as bc]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [laser-show.backend.dark-latch :as dark-latch]
@@ -63,6 +64,16 @@
       (ui/wait-for! #(false? (playing?)))
       (is (not (ui/visible? "#output-held-chip"))))))
 
+(deftest a-state-change-keeps-the-trigger-combos-cell-test
+  (ui/wait-for! #(= "Default" (ui/combo-text "#trigger-mode-selector")))
+  (let [cell (ui/combo-cell "#trigger-mode-selector")]
+    (events/dispatch! {:event/type :timing/set-bpm :bpm 141.0})
+    (ui/wait-for! #(str/includes? (ui/node-text "#bpm-input") "141"))
+    (is (identical? cell (ui/combo-cell "#trigger-mode-selector")))
+    (events/dispatch! {:event/type :timing/set-global-trigger-mode :fx/event {:id :retrigger}})
+    (is (ui/wait-for! #(= "Retrigger" (ui/combo-text "#trigger-mode-selector"))))
+    (is (identical? cell (ui/combo-cell "#trigger-mode-selector")))))
+
 (deftest bpm-input-commits-valid-value
   (let [robot (ui/robot)]
     (ui/fill! robot "#bpm-input" "140")
@@ -110,11 +121,11 @@
         (ui/wait-for! #(true? (:link-enabled? (link))))
         (click-then-rest! robot "#link-sync-btn")
         (ui/assert-text! "#bpm-input" "128.0")
-        (is (ui/has-style-class? "#link-sync-btn" "transport-btn-active"))
+        (is (ui/has-style-class? "#link-sync-btn" "on"))
         (input-fixtures/drop-carabiner! carabiner)
         (ui/wait-for! #(= "Carabiner not connected — click to connect" (ui/tooltip-text "#link-sync-btn")))
         (ui/assert-enabled! "#link-sync-btn")
-        (is (not (ui/has-style-class? "#link-sync-btn" "transport-btn-active")) "no longer shown following Link")
+        (is (not (ui/has-style-class? "#link-sync-btn" "on")) "no longer shown following Link")
         (is (= {:carabiner-connected? false :link-enabled? false :link-bpm nil :link-peers 0}
                (select-keys (link) [:carabiner-connected? :link-enabled? :link-bpm :link-peers])))
         (ui/assert-text! "#bpm-input" "128.0")

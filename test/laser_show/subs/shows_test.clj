@@ -150,6 +150,19 @@
       (is (nil? (problem ctx' b)) "A off: B is free")
       (is (= {:reason :empty} (problem (fx/swap-context ctx' assoc-in [:chains :shows b :items] []) b))))))
 
+(deftest a-show-that-follows-nothing-is-edited-alone-test
+  (let [[_ b] table-ids
+        ctx (context (table-state))
+        row-problems (fn [ctx] (mapv #(fx/sub-ctx ctx show-subs/show-timecode-problem %) table-ids))
+        checked (atom [])
+        check shows/timecode-problem]
+    (with-redefs [shows/timecode-problem (fn [library id] (swap! checked conj id) (check library id))]
+      (let [before (row-problems ctx)]
+        (is (= table-ids @checked))
+        (reset! checked [])
+        (is (= before (row-problems (fx/swap-context ctx assoc-in [:chains :shows b :name] "Renamed"))))
+        (is (= [b] @checked) "the other rows' problems aren't worked out again")))))
+
 (deftest show-timecode-problem-names-a-start-that-cant-be-read-test
   (let [[a b c] (map #(parse-uuid (str "00000000-0000-0000-0000-0000000000f" %)) (range 5 8))
         show (fn [start & {:as more}]

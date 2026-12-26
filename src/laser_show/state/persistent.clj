@@ -5,9 +5,11 @@
    never a zip's. Each ILDA file a clip plays rides in the zip as
    ilda/<sha-256>.ild (referenced-ilda)."
   (:require [clojure.java.io :as io]
+            [clojure.set :as set]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [clojure.walk :as cwalk]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
@@ -15,6 +17,7 @@
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.common.util :as u]
+            [laser-show.input.status :as input-status]
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
@@ -100,6 +103,14 @@
                    (conj seen id)))
                #{}
                layout)
+    (when (= :cues grid)
+      (let [slots (set/map-invert layout)]
+        (doseq [[id cell] (sort-by (comp str key) cells)
+                :when (cue-chains/timeline-cue? cell)
+                :let [[col row] (get slots id)]]
+          (throw (format-error content-member (conj chains-path id)
+                               (str "is a timeline" (when col (str ", in cell " (u/cell-label col row)))
+                                    ": timeline shows live in the Shows tab"))))))
     (let [placed (set (vals layout))]
       (doseq [[id cell] (sort-by (comp str key) cells)
               :when (and (seq (:items cell)) (not (contains? placed id)))]
@@ -124,8 +135,8 @@
           (throw (format-error member (conj at :show/info) "is not a map of text")))))))
 
 (defn checked-project-files
-  "files ({filename data}) when they hold a show, else throws ex-info
-   {:member :path}: :cue-chains and :effect-chains {id chain}, each one with
+  "files ({filename data}) when they hold a show, else throws ex-info {:member
+   :path}: :cue-chains (no timeline) and :effect-chains {id chain}, each with
    items placed once by [:grid :cues] or [:grid :effects] {[col row] id}."
   [files]
   (let [content (:content zip-filenames)]
@@ -252,7 +263,9 @@
       (assoc-in [:ui :input-learn] (get-in initial [:ui :input-learn]))
       (assoc :zone-group-ui (:zone-group-ui initial))
       (assoc-in [:ui :dialogs] (get-in initial [:ui :dialogs]))
+      (assoc-in [:ui :projector-effect-ui-state] (get-in initial [:ui :projector-effect-ui-state]))
       (assoc-in [:ui :notice] (get-in initial [:ui :notice]))
+      (update-in [:ui :browser] assoc :playing nil :live nil)
       (assoc-in [:ui :vibes] (get-in initial [:ui :vibes]))
       (assoc-in [:ui :shows] (merge (get-in initial [:ui :shows])
                                     (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
@@ -274,6 +287,10 @@
   [bpm]
   (or (cue-timing/tempo bpm) cue-timing/default-bpm))
 
+(defn- opened-columns
+  [cols]
+  (if (coll? cols) (into #{} (filter nat-int?) cols) #{}))
+
 (defn apply-loaded-project
   "state with the show replaced by zip-contents (read-project's; not a show
    throws), clean, with a new identity, on this machine's rig."
@@ -289,6 +306,7 @@
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (update-in [:timing :bpm] opened-bpm)
+        (update-in [:grid :one-at-a-time] opened-columns)
         (u/update-same :chains kf/filled)
         (library/vibe-role-defaults)
         (rig-file/rename-pins hardware)
@@ -385,17 +403,39 @@
     (when (<= 0.0 split 1.0)
       {:grid-split split})))
 
+(def ^:private live-switches
+  {[:link :auto-connect?] [:backend :link :auto-connect?]
+   [:link :sync-enabled?] [:backend :link :sync-enabled?]
+   [:link :beat-sync?] [:backend :link :beat-sync?]
+   [:gamepad :enabled?] [:backend :input :gamepad :enabled?]
+   [:keyboard :enabled?] [:backend :input :keyboard :enabled?]})
+
+(defn- with-live-settings
+  [state initial]
+  (let [latency (input-status/link-latency (get-in state [:config :link :latency-ms]))]
+    (reduce-kv (fn [s saved live]
+                 (let [path (into [:config] saved)
+                       v (get-in s path)
+                       v (if (boolean? v) v (get-in initial path))]
+                   (-> s (assoc-in path v) (assoc-in live v))))
+               (-> state
+                   (assoc-in [:config :link :latency-ms] latency)
+                   (assoc-in [:backend :link :latency-ms] latency))
+               live-switches)))
+
 (defn apply-settings
-  "state with this machine's settings from doc (settings-file/read-file's): each
-   machine key doc holds merged over its default, the others their defaults,
-   the window's size and divider only when each is one."
+  "state with this machine's settings from doc (settings-file/read-file's), each machine key merged
+   over its default, the window's size and divider only when each is one; Link's, the gamepad's and
+   the keyboard's become the live ones too, a value that isn't one its default."
   [state doc]
   (let [window (:window doc)
-        window (when (map? window) window)]
+        window (when (map? window) window)
+        initial (domains/build-initial-state)]
     (-> state
-        (replace-document (domains/build-initial-state)
+        (replace-document initial
                           {:config (assoc doc :window (saved-split window))}
                           #{:machine})
+        (with-live-settings initial)
         (with-saved-window-size window))))
 
 (defn referenced-ilda

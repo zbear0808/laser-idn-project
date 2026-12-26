@@ -10,6 +10,7 @@
             [laser-show.animation.modulator-evaluators :as mod-eval]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.registries :as registries]
+            [laser-show.test-support.points :as points]
             [laser-show.timeline.playback :as playback]))
 
 (defn- approx=
@@ -19,8 +20,7 @@
 
 (defn- make-test-context
   [time-ms bpm]
-  (mod/make-context {:time-ms time-ms :bpm bpm
-                     :accumulated-beats (/ (* (double time-ms) (double bpm)) 60000.0)
+  (mod/make-context {:accumulated-beats (/ (* (double time-ms) (double bpm)) 60000.0)
                      :accumulated-ms (double time-ms)}))
 
 (defn- make-point-context
@@ -389,7 +389,7 @@
    (let [ctx (cue-timing/get-cue-timing-context t bpm)
          effect (cond-> {:id :fx :effect-id :scale :enabled? true :params params}
                   keyframe-mod (assoc :keyframe-modulator keyframe-mod))]
-     (get-in (effects/apply-effect-chain [[0.5 0.0 1.0 1.0 1.0]] {:effects [effect]} ctx)
+     (get-in (points/run-chain [[0.5 0.0 1.0 1.0 1.0]] {:effects [effect]} ctx)
              [0 0]))))
 
 (def ^:private once-saw {:type :sawtooth :min 0.0 :max 1.0 :period 4.0 :loop-mode :once})
@@ -764,19 +764,19 @@
 
 (deftest param-resolver-fn-test
   (testing "effects/make-param-resolver returns a constant fn for static & global modulators"
-    (let [resolver (effects/make-param-resolver :amount {:amount 5.0} 0 120 {})]
+    (let [resolver (effects/make-param-resolver :amount {:amount 5.0} {})]
       (is (= 5.0 (resolver 0.0 0.0 0)))
       (is (= 5.0 (resolver 1.0 1.0 99))))
 
     (let [params {:amount {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}}
           ctx {:timing-ctx {:input-values {[:midi 0 1] 0.5}}}
-          resolver (effects/make-param-resolver :amount params 0 120 ctx)]
+          resolver (effects/make-param-resolver :amount params ctx)]
       (is (approx= 30.0 (resolver 0.1 0.2 0)))
       (is (approx= 30.0 (resolver 0.9 0.9 99))))
 
     (let [params {:amount {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0 :active? false :value 15.0}}
           ctx {:timing-ctx {:input-values {[:midi 0 1] 1.0}}}
-          resolver (effects/make-param-resolver :amount params 0 120 ctx)]
+          resolver (effects/make-param-resolver :amount params ctx)]
       (is (= 15.0 (resolver 0.0 0.0 0)))
       (is (= 15.0 (resolver 1.0 1.0 10))))))
 
@@ -795,15 +795,13 @@
     (let [ctx (-> cue-ctx (assoc :input-values {[:midi 0 1] 0.5}) (with-press :hit 0.5 :count 3))
           pulses (:pulses ctx)]
       (is (= pulses (:pulses (mod/make-context ctx))))
-      (is (= pulses (:pulses (mod/make-base-context ctx))))
-      (is (= pulses (:pulses (mod/with-point-context (mod/make-base-context ctx) 0.1 0.2 3))))
       (is (= pulses (:pulses (playback/clip-timing-ctx ctx {:timeline/start 1.0} 120.0))))
       (is (nil? (:pulses (mod/make-context cue-ctx))) "none without")
       (testing "through an effect chain"
         (let [chain {:effects [{:id :fx :effect-id :scale :enabled? true
                                 :params {:x-scale {:type :envelope :source :hit :min 1.0 :max 3.0 :attack 0.0
                                                    :release 1.0 :curve :linear :hold? false}}}]}]
-          (is (approx= 1.0 (ffirst (effects/apply-effect-chain [[0.5 0.0 1.0 1.0 1.0]] chain ctx)) 1e-9)
+          (is (approx= 1.0 (ffirst (points/run-chain [[0.5 0.0 1.0 1.0 1.0]] chain ctx)) 1e-9)
               "half a beat into a one-beat release from 3x: 2x"))))))
 
 (deftest restart-on-once-and-decay-test
@@ -914,7 +912,7 @@
       (is (= "Zone step key" (get labels :zone-step)))))
   (testing "a Step following it steps on each of its presses"
     (is (= 2.0 (mod/resolve-param {:type :step :active? true :source :zone-step :min 0.0 :max 3.0 :steps 4}
-                                  (mod/make-context {:time-ms 0.0 :bpm 120.0 :pulses {:zone-step {:count 2 :beats 0.1}}}))))))
+                                  (mod/make-context {:pulses {:zone-step {:count 2 :beats 0.1}}}))))))
 
 (deftest within-keeps-a-number-inside-its-range-test
   (is (= [5.0 -5.0 2.5] (mapv #(mod/within % -5.0 5.0) [7.5 -7.5 2.5])) "an end, as a double; inside, as it is")
@@ -928,7 +926,7 @@
     (is (= [:chase nil "8"] (mapv #(mod/within % -5.0 5.0) [:chase nil "8"])))))
 
 (deftest a-bounded-modulator-is-clamped-wherever-it-is-evaluated-test
-  (let [ctx (mod/make-context {:time-ms 0.0 :bpm 120.0 :input-values {[:midi 0 7] 1.0}})
+  (let [ctx (mod/make-context {:input-values {[:midi 0 7] 1.0}})
         cc (fn [hi] {:type :midi :channel 1 :cc 7 :min 0.0 :max hi})]
     (is (= 10.0 (mod/evaluate-modulator (cc 10.0) ctx)) "unbound, as it gives")
     (is (= 5.0 (mod/evaluate-modulator (mod/bounded (cc 10.0) nil 5.0) ctx)))

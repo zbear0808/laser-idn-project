@@ -2,9 +2,10 @@
   "The CDJ network's decks as plain data, pure: the owner (input.djlink) and
    the simulator turn beat-link's reports into maps and fold them into a
    snapshot {:players :devices :mixer?}. A deck at [:backend :djlink :decks n]
-   is {:player :model :loaded? :track :bpm :playing? :on-air? :master?
-   :started-at :caps}; capabilities come from what it sends, never its model."
-  (:require [laser-show.common.util :as u]))
+   is {:player :model :loaded? :track :bpm (as it plays) :playing? :on-air?
+   :master? :started-at :caps}; :caps comes from what it sends, not its model."
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]))
 
 (defn caps
   "{:precise? :metadata? :beats?}: what a deck can give, from its status (with
@@ -36,10 +37,19 @@
   [status metadata]
   (and (some? (:source metadata)) (= (:source metadata) (:source status))))
 
+(def ^:private max-pitch 2.0) ; Pro DJ Link CDJ Status Packets: a pitch of 00200000 is double speed, +100 %
+
+(defn- playing-bpm
+  [{:keys [bpm pitch]}]
+  (let [track-bpm (cue-timing/tempo bpm)
+        pitch (cue-timing/positive pitch)]
+    (when (and track-bpm pitch (<= pitch max-pitch))
+      (cue-timing/tempo (/ (Math/round (* 10.0 (double track-bpm) (double pitch))) 10.0)))))
+
 (defn deck-from-status
-  "One deck as the app keeps it, from a player's status, metadata, signature
-   and position entry (each nil when unknown); a :track only when one is
-   loaded and the metadata's :source is the status's."
+  "One deck from a player's status, metadata, signature and position entry
+   (each nil when unknown). :track: loaded, the metadata's :source the status's.
+   :bpm: the track's x pitch, in 0.1 steps; nil when unknown or at pitch 0."
   [status metadata signature position]
   (let [loaded? (boolean (:loaded? status))
         metadata (when (keyed-to? status metadata) metadata)
@@ -48,7 +58,7 @@
      :model (:model status)
      :loaded? loaded?
      :track (when (and loaded? (:metadata? caps)) (track-identity metadata signature))
-     :bpm (when loaded? (:bpm metadata))
+     :bpm (when loaded? (playing-bpm status))
      :playing? (boolean (and loaded? (:playing? status)))
      :on-air? (boolean (:on-air? status))
      :master? (boolean (:master? status))
@@ -136,8 +146,8 @@
   (vec (vals (into (sorted-map) (:devices snapshot)))))
 
 (defn- can-drive?
-  [{:keys [playing? show-id caps]}]
-  (and playing? (some? show-id) (:metadata? caps)))
+  [{:keys [playing? show-id]}]
+  (and playing? (some? show-id)))
 
 (defn driving
   "The player whose show plays, or nil: the tempo master if it can drive, else of the decks

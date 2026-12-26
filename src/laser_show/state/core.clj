@@ -30,7 +30,7 @@
   subscription-cache/factory)
 
 (defn get-context-atom
-  "Get the raw context atom (for fx/create-app and fx/mount-renderer)."
+  "Get the raw context atom (for fx/create-renderer and fx/mount-renderer)."
   []
   *context)
 

@@ -4,23 +4,24 @@
    building the routing. It prints the times and asserts only that they
    finish. ^:performance: clj -M:<platform>:test-timing scale, alone."
   (:require [clojure.test :refer [deftest is]]
+            [laser-show.animation.frame :as frame]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.test-support.machine :as machine]
             [laser-show.test-support.rigs :as rigs]))
 
-(defn- frame
+(defn- circle
   [n]
-  (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0])) (range n)))
+  (frame/from-vectors (map (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0])) (range n))))
 
 (defn- cues
   [zone-of]
   (vec (for [c (range 10)]
          {:cell [c 0]
-          :zone-frames {:all (frame 1000)
-                        (zone-of c) (frame 1000)
-                        (targets/normalize-target [(zone-of c) (zone-of (inc c))]) (frame 1000)}})))
+          :zone-frames {:all (circle 1000)
+                        (zone-of c) (circle 1000)
+                        (targets/normalize-target [(zone-of c) (zone-of (inc c))]) (circle 1000)}})))
 
 (defn- micros
   [f warm-up runs]
@@ -39,7 +40,7 @@
         pids (vec (sort-by #(get-in r [:outputs % :index]) (keys (:outputs r))))
         cs (cues zone-of)
         tick (micros #(doseq [p pids] (compose/projector-frame cs r p)) 20 100)
-        warnings (micros #(compose/cue-warnings cs r) 20 100)
+        warnings (micros #(compose/cue-warnings cs (compose/cue-pictures cs r) r) 20 100)
         routing (micros #(rig/routing inputs) 20 100)]
     (println (format "scale probe, %s: %d lasers, 10 cues of 3 keys at 1,000 points (%s)" label (count pids) (machine/describe)))
     (println (format "  every laser's projector-frame, one tick: median %.0f µs, mean %.0f µs (%.1f µs a laser)"

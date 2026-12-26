@@ -37,7 +37,15 @@
            (words/laser-error {:state :error :error (raw (java.net.PortUnreachableException. "ICMP Port Unreachable"))} balcony)))
     (is (= {:short "Not allowed" :text "Balcony: this computer won't send to 10.0.0.5"
             :fix "A firewall may block UDP port 7255." :raw "java.net.SocketException: Permission denied"}
-           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony))))
+           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony)))
+    (is (= "Not allowed"
+           (:short (words/laser-error {:state :error :error (raw (java.net.BindException. "Permission denied"))} balcony)))
+        "how the JDK reports a send the OS refuses")
+    (is (= {:short "Frame too big" :text "Balcony: a frame is too big to send to 10.0.0.255 in one packet"
+            :fix "Draw fewer points. A broadcast address takes smaller packets than the laser's own."
+            :raw "java.net.SocketException: Message too long"}
+           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Message too long"))}
+                              (assoc balcony :host "10.0.0.255")))))
   (testing "the runtime's own messages"
     (is (= {:short "No host" :text "Balcony has no host address" :fix "Set its host on its card." :raw "No host"}
            (words/laser-error {:state :error :error "No host"} balcony)))
@@ -89,20 +97,36 @@
            (words/scan-summary (assoc scan :found 1 :new 0) [{:found? true}])))
     (is (= "Scan at 14:02 found 1 output, none new. 2 lasers in the rig weren't found."
            (words/scan-summary (assoc scan :found 1 :new 0) [{:found? true} {:found? false} {:found? false}])))
-    (is (= (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
-                "Is it on a network this computer is on (en0, en7)? A firewall can block UDP port 7255. "
-                "Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :found 0 :new 0) [])))
-    (is (= (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
-                "This computer isn't on a network. A firewall can block UDP port 7255. "
-                "Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :found 0 :new 0 :networks (take 1 networks)) [])))
     (is (= "Scan at 14:02 found no laser: none of the 3 in the rig answered. A firewall can block UDP port 7255."
            (words/scan-summary (assoc scan :found 0 :new 0) [{:found? false} {:found? false} {:found? false}])))
     (is (= "Scan at 14:02 failed: Network is unreachable."
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "Network is unreachable"} [])))
     (is (= "Scan at 14:02 failed."
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error nil} [])))))
+
+(deftest empty-rig-test
+  (let [scan {:at-ms (at-ms 14 2) :timeout-ms 3000 :found 0 :new 0 :networks networks}
+        by-hand "Or add it by its address with Add Manual..."
+        before {:title "No lasers yet"
+                :lines ["Scan finds the lasers on this computer's networks."
+                        "Or add one by its address with Add Manual..."]}]
+    (is (= before (words/empty-rig nil)) "before a scan")
+    (is (= before (words/empty-rig (assoc scan :found 2))) "found some, removed since")
+    (is (= {:title "No laser answered the scan at 14:02"
+            :lines ["Is the laser on, with its IDN output on? It has 3 s to answer."
+                    "Is it on a network this computer is on (en0, en7)?"
+                    "A firewall can block UDP port 7255."
+                    by-hand]}
+           (words/empty-rig scan)))
+    (is (= "This computer isn't on a network: check its cable or Wi-Fi."
+           (second (:lines (words/empty-rig (assoc scan :networks (take 1 networks)))))))
+    (is (= {:title "The scan at 14:02 failed" :lines ["Network is unreachable" by-hand]}
+           (words/empty-rig {:at-ms (at-ms 14 2) :failed? true :error "Network is unreachable"})))
+    (is (= [by-hand] (:lines (words/empty-rig {:at-ms (at-ms 14 2) :failed? true :error nil}))))
+    (is (= [(str "macOS is keeping Laser Show off the local network. Turn Laser Show on in System Settings → "
+                 "Privacy & Security → Local Network, then Scan again.")
+            by-hand]
+           (:lines (words/empty-rig {:at-ms (at-ms 14 2) :failed? true :error "No route to host" :os :macos}))))))
 
 (deftest reach-line-test
   (let [at (at-ms 14 2)]
@@ -128,6 +152,32 @@
            (words/reach-line {:state :failed :host "truss.local" :error "truss.local: nodename nor servname provided"
                               :class "java.net.SocketException"})))))
 
+(deftest reach-line-says-when-a-unit-wont-play-test
+  (let [line (fn [& bits]
+               (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :unit-name "Truss" :at-ms (at-ms 14 2)
+                                  :outputs [{:service-id 1 :name "Laser"}]
+                                  :status (merge {:malfunction false :offline false :excluded false :occupied false :realtime true}
+                                                 (zipmap bits (repeat true)))}))]
+    (is (= "Answers · Truss" (:text (line))))
+    (doseq [[bit text] {:malfunction "Answers, but reports a malfunction"
+                        :offline "Answers, but isn't ready"
+                        :excluded "Answers, but is set to refuse this app"
+                        :occupied "Answers, but every connection it takes is in use"}]
+      (is (= text (:text (line bit))))
+      (is (= :attention (:tone (line bit))))
+      (is (str/starts-with? (:tooltip (line bit)) "10.0.0.5 answered an IDN-Hello check at 14:02: ")))
+    (is (= "Answers, but reports a malfunction" (:text (line :occupied :malfunction))) "the worst first")
+    (is (= {:text "Answers · Truss" :tone nil
+            :tooltip (str "10.0.0.5 answered an IDN-Hello check at 14:02: 1 laser output. "
+                          "Every connection it takes is in use, by this app's stream or by another controller")}
+           (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :unit-name "Truss" :at-ms (at-ms 14 2)
+                              :outputs [{:service-id 1 :name "Laser"}] :status {:occupied :streaming}}))
+        "while one of our lasers streams to it")
+    (is (= "Answers, but every connection it takes is in use"
+           (:text (words/reach-line {:state :answering :host "10.0.0.5" :address "10.0.0.5" :at-ms (at-ms 14 2)
+                                     :outputs [{:service-id 1 :name "Laser"}] :missing-output 3 :status {:occupied true}})))
+        "before an output it lacks")))
+
 (def ^:private home-networks
   [{:name "lo0" :up? true :loopback? true :broadcasts ["127.255.255.255"] :networks [{:address "127.0.0.1" :prefix 8}]}
    {:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"] :networks [{:address "192.168.1.20" :prefix 24}]}])
@@ -137,24 +187,22 @@
   (is (false? (words/on-networks? "10.0.0.5" home-networks)))
   (is (nil? (words/on-networks? "fe80::1" home-networks)) "not IPv4: no claim")
   (is (nil? (words/on-networks? "truss.local" home-networks)))
+  (is (false? (words/on-networks? "10.0.0.5" [{:name "odd" :up? true :loopback? false :networks [{:address "10.0.0.1"}]}]))
+      "a network without a prefix holds nothing")
   (is (false? (words/on-networks? "127.0.0.2" home-networks)) "loopback isn't a network a laser is on")
   (is (true? (words/on-networks? "10.1.200.7" [{:name "eth0" :up? true :loopback? false :networks [{:address "10.1.0.1" :prefix 16}]}]))))
 
 (deftest os-scan-sentences-test
   (let [scan {:at-ms (at-ms 14 2) :timeout-ms 3000 :found 0 :new 0 :networks networks}
-        empty-start (str "Scan at 14:02: no laser answered within 3 s. Is it on, with IDN output on? "
-                         "Is it on a network this computer is on (en0, en7)? ")]
-    (is (= (str empty-start "Windows Firewall may be blocking the answers: allow Laser Show on Private networks "
-                "(Windows Security → Firewall & network protection → Allow an app). Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :os :windows) [])))
-    (is (= (str empty-start "A firewall (ufw, firewalld) may drop the answers: allow UDP from port 7255. "
-                "Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :os :linux) [])))
-    (is (= (str empty-start "If macOS asked about the local network, allow it in System Settings → Privacy & Security → "
-                "Local Network. Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :os :macos) [])))
-    (is (= (str empty-start "A firewall can block UDP port 7255. Or add it by its address: Add Manual...")
-           (words/scan-summary (assoc scan :os :other) [])))
+        firewall (fn [os] (nth (:lines (words/empty-rig (assoc scan :os os))) 2))]
+    (is (= (str "Windows Firewall may be blocking the answers: allow Laser Show on Private networks "
+                "(Windows Security → Firewall & network protection → Allow an app).")
+           (firewall :windows)))
+    (is (= "A firewall (ufw, firewalld) may drop the answers: allow UDP from port 7255." (firewall :linux)))
+    (is (= (str "If macOS asked about the local network, allow it in System Settings → Privacy & Security → "
+                "Local Network.")
+           (firewall :macos)))
+    (is (= "A firewall can block UDP port 7255." (firewall :other)))
     (is (= (str "Scan at 14:02 failed: macOS is keeping Laser Show off the local network. Turn Laser Show on in "
                 "System Settings → Privacy & Security → Local Network, then Scan again.")
            (words/scan-summary {:at-ms (at-ms 14 2) :failed? true :error "No route to host" :os :macos} [])))
@@ -166,6 +214,25 @@
            (words/scan-summary (assoc scan :os :windows)
                                [{:name "Truss" :found? true :reach {:state :answering :address "10.0.0.5"}}]))
         "the check answers, the scan doesn't: a firewall's signature")))
+
+(deftest host-line-test
+  (let [shared {:kind :broadcast :address "192.168.1.255"}
+        line {:text "192.168.1.255 is a broadcast address"
+              :tooltip "192.168.1.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
+              :tone :attention}
+        failed {:state :failed :host "192.168.1.255" :error "odd"}]
+    (is (= [line line] (map #(words/host-line % shared) [nil {:state :silent :host "192.168.1.255"}])) "checked or not")
+    (is (= (update line :tooltip str " Couldn't check it: odd") (words/host-line failed shared)) "a check that failed says so too")
+    (is (= "Checking 192.168.1.255…" (:text (words/host-line {:state :checking :host "192.168.1.255"} shared))))
+    (is (= "Answers · Truss" (:text (words/host-line {:state :answering :address "192.168.1.255" :unit-name "Truss" :at-ms 0} shared))))
+    (is (= [nil (words/reach-line failed)] (map #(words/host-line % nil) [nil failed])) "one unit's host: its check's line")))
+
+(deftest host-note-test
+  (doseq [[note state shared] [[nil nil nil] [nil :checking nil] [nil :answering nil] ["no answer" :silent nil] ["no answer" :failed nil]
+                               ["broadcast address" nil {:kind :broadcast}] ["broadcast address" :checking {:kind :broadcast}]
+                               ["multicast address" :silent {:kind :multicast}] ["multicast address" :failed {:kind :multicast}]
+                               [nil :answering {:kind :broadcast}]]]
+    (is (= note (words/host-note (when state {:state state}) shared)) (pr-str state shared))))
 
 (deftest check-sentence-test
   (let [at (at-ms 14 2)]
@@ -191,3 +258,10 @@
            (:tooltip (words/reach-line {:state :failed :host "10.0.0.5" :error "No route to host"
                                         :class "java.net.NoRouteToHostException" :os :other})))
         "an OS this doesn't know: the raw text")))
+
+(deftest listen-failure-test
+  (let [taken (java.net.BindException. "Address already in use")
+        said "Could not listen for OSC on port 9000: another program is using it. Pick another port in Settings"]
+    (is (= said (words/listen-failure 9000 taken)))
+    (is (= said (words/listen-failure 9000 (RuntimeException. "wrapped" taken))))
+    (is (= "Could not listen for OSC on port 9000" (words/listen-failure 9000 (RuntimeException. "odd"))))))

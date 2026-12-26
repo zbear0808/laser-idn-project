@@ -52,7 +52,7 @@ On macOS, from the repo root:
 
 3. Start the app in test mode (see "Run the app").
 
-- Java 25 or newer must be the `java` on `PATH` (`java -version`). On this Mac agent shells already have it; if not, `export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"`.
+- Java 25 or newer must be the `java` on `PATH` (`java -version`). CI and the installers use 27, and the allocation scorecard skips itself on any other version. On this Mac agent shells already have it; if not, `export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"`.
 - Starting the REPL doesn't start the app. `(laser-show.app/start-test!)` does.
 - Stop only the REPL you started: `kill "$(cat debug-output/repl.pid)"`. Never `pkill` by name, which can also kill the owner's REPL. Then delete `.nrepl-port` if it remains, so a stale port file isn't mistaken for a live REPL, and the temporary folder: `rm -rf "$(cat debug-output/repl.tmp)"`.
 - The first run downloads dependencies and may print `Downloading:` lines.
@@ -94,10 +94,10 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
 
 ## Screenshots of every screen
 
-For a design audit, or to see a change across the UI, take the gallery: every main tab (empty, and with lasers and shows), the menus and every dialog, as PNGs in `debug-output/ui-gallery` (or the folder named), with an index.md saying what each shows. It exits 1 when a scene failed.
+For a design audit, or to see a change across the UI, take the gallery: every main tab (empty, and with lasers and shows), the menus and every dialog, as PNGs in `debug-output/ui-gallery` (or the folder named), with an index.md saying what each shows. It exits 1 when a scene failed. With sizes after the folder (`1024x700 1920x1050`) it takes every scene at each window size, and each index.md lists the text and controls that are cut off.
 
 ```sh
-clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]
+clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir [1024x700 …]]
 ```
 
 The scenes are data, `laser-show.ui-gallery/scenes` (`dev/laser_show/ui_gallery.clj`); `laser-show.ui-gallery-test` fails when a main tab or registered dialog has none.

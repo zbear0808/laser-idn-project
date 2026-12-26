@@ -2,6 +2,8 @@
 
 **Status:** Review (2026-12-03): dark-means-dark and safe-by-default done, honest-status P0 landed; audition, controls-map and honest-status P1–P5 open   **Last verified against:** 5ad5a88d (this header; the body is 426648c2's)
 
+**Deleted once finished (2026-12-24):** `screens/`. Read one with `git show 3feab830:plans/2026-12-03-ux-review/<file>`.
+
 ## Start here
 
 Nine read-only reviews of the whole app, each from one perspective and one persona, ran in parallel against `master` at `426648c2`. They read the code and 62 headless screenshots of the app in test mode (`screens/`, described in `screens/INDEX.md`; nothing reached the network). Between them they report **148 findings: 6 Critical, 52 High, 64 Med, 26 Low**, each with `file:line` and a screenshot where one exists. Every Critical finding, and the High ones the plans lean on, were re-checked in the code by the orchestrator (§3), and the plan writers checked the rest of what they used (§10). Writing the plans turned up one more Critical finding: during BLACKOUT, a show that follows timecode lights the room (§3).

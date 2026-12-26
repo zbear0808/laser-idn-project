@@ -1,9 +1,9 @@
 (ns laser-show.ui-gallery
-  "Headless screenshots of every tab, menu and dialog, for UI audits:
-   clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]. Each of
-   `scenes` starts from a state snapshot, reaches its screen through the app's
-   events, and saves <file>.png (and <file>--scroll-<n>.png for content that
-   doesn't fit) with an index.md, into debug-output/ui-gallery by default."
+  "Headless screenshots of every tab, menu and dialog, for UI audits: each of `scenes`,
+   reached through the app's events, as <file>.png (and <file>--scroll-<n>.png for content
+   that doesn't fit), with an index.md that lists what is cut off.
+   clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir [1024x700 …]]: with sizes,
+   each in a folder of its own; debug-output/ui-gallery by default."
   (:require [cljfx.plorer :as p]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -20,7 +20,9 @@
            [java.awt.image BufferedImage]
            [java.io File]
            [javafx.geometry Bounds]
-           [javafx.scene.control ScrollPane Tooltip]
+           [javafx.scene Node Parent]
+           [javafx.scene.control Control Labeled ScrollPane TextField Tooltip]
+           [javafx.scene.text Text]
            [javafx.stage PopupWindow Stage Window]
            [javax.imageio ImageIO]))
 
@@ -38,6 +40,8 @@
 (def ^:private choose! (helper-fn 'choose!))
 (def ^:private wait-for (helper-fn 'wait-for))
 (def ^:private app-state (helper-fn 'state))
+
+(def ^:private on-fx (helper-fn 'on-fx))
 
 (defn- pause!
   [ms]
@@ -131,6 +135,20 @@
   [name]
   (events/write-state! assoc-in [:projector-ui :active-projector] (some-> name laser-id)))
 
+(defn- streams!
+  [b]
+  (events/write-state! #(-> %
+                            (assoc-in [:playback :playing?] true)
+                            (assoc-in [:ui :show-lock?] true)
+                            (assoc-in [:ui :input-learn :active]
+                                      {:learn-id 1 :owner :binding :capture :press
+                                       :document-id (get-in % [:project :document-id])
+                                       :target-action {:type :vibe :role :accent}})
+                            (assoc-in [:backend :streaming :running?] true)
+                            (assoc-in [:backend :streaming :status]
+                                      {:engines 2 :wanted 2 :pending? false
+                                       :projectors {(laser-id "Laser A") {:state :streaming :fps 60.0} (laser-id "Laser B") b}}))))
+
 (def scenes
   "The screens, in order: :file, :about (index.md), :from (:starter or
    :populated), :tab, :setup, :shot (:main, :popup or :dialog), and the
@@ -145,6 +163,11 @@
     {:file "tab-shows-empty" :shot :main :tab :shows :about "The Shows library with no shows"}
     {:file "tab-effects" :shot :main :tab :effects :about "The effects grid, the starter chain in D1"}
     {:file "tab-projectors-empty" :shot :main :tab :projectors :about "The rig with no projectors"}
+    {:file "tab-projectors-empty-scanned" :shot :main :tab :projectors
+     :setup #(events/write-state! assoc-in [:rig-ui :last-scan]
+                                  {:at-ms 0 :timeout-ms 3000 :found 0 :new 0 :os :macos
+                                   :networks [{:name "en0" :up? true :loopback? false :broadcasts ["192.168.1.255"]}]})
+     :about "The rig with no projectors after a scan that found none"}
     {:file "tab-zones" :shot :main :tab :zones :about "The starter zone groups, no lasers"}
     {:file "tab-settings" :shot :main :tab :settings :about "Link, CDJ, MIDI, OSC, keyboard, gamepad and add-ons"}
     {:file "tab-projectors" :shot :main :tab :projectors :from :populated :setup #(select-laser! "Laser A")
@@ -153,6 +176,17 @@
      :about "Two lasers, neither selected: the rig strip alone"}
     {:file "tab-shows" :shot :main :tab :shows :from :populated :about "Two shows, made from cues A1 and B1"}
     {:file "tab-zones-lasers" :shot :main :tab :zones :from :populated :about "The zone groups with two lasers"}
+    {:file "band-degraded" :shot :main :tab :grid :from :populated
+     :setup #(streams! {:state :error :error "java.net.UnknownHostException: laser-b.invalid"})
+     :about "The status band: one laser fails, with the show lock on and a control being learned"}
+    {:file "band-perform" :shot :main :tab :perform :from :populated :setup #(streams! {:state :streaming :fps 60.0})
+     :about "The status band at Perform's size: all streaming, the show lock on"}
+    {:file "menu-problems" :shot :popup :from :populated
+     :setup #(do (streams! {:state :error :error "java.net.NoRouteToHostException: No route to host"})
+                 (dispatch! {:event/type :file/project-load-failed :file-path "/nowhere/friday.zip" :reason "it isn't a show file (not a zip)"})
+                 (dispatch! {:event/type :rig/startup-notice :text "Your rig file couldn't be read, so its backup from 3 Dec 14:02 is in use. The broken file was kept as rig-unreadable-2026-12-03-210511.edn."})
+                 (click! "#problems-chip"))
+     :about "The problems list: a laser that fails, a safety zone never set, a show that didn't open"}
     {:file "menu-file" :shot :popup :setup #(click! "#file-menu") :about "File menu"}
     {:file "menu-edit" :shot :popup :setup #(click! "#edit-menu") :about "Edit menu"}
     {:file "menu-transport" :shot :popup :setup #(click! "#transport-menu") :about "Transport menu"}
@@ -164,6 +198,12 @@
      :about "Right-click on the empty cell B3"}
     {:file "menu-grid-column" :shot :popup :tab :grid :setup #(click! "#grid-column-number-0")
      :about "The menu under column 1's number"}
+    {:file "menu-grid-column-one-at-a-time" :shot :popup :tab :grid
+     :setup #(do (events/write-state! update :grid assoc
+                                      :column-targets {1 :auto/left 3 :auto/right}
+                                      :one-at-a-time #{1 2})
+                 (click! "#grid-column-number-1"))
+     :about "Column 2's menu: 2 has a target and plays one cue at a time, 3 only one at a time, 4 only a target"}
     {:file "menu-trigger-mode" :shot :popup :setup #(click! "#trigger-mode-selector")
      :about "The toolbar's trigger mode list"}
     {:file "dialog-effect-chain-editor" :shot :dialog :dialog-id :effect-chain-editor
@@ -220,6 +260,13 @@
     {:file "dialog-ilda-export" :shot :dialog :dialog-id :ilda-export :from :populated
      :setup #(dispatch! {:event/type :ilda/export :key (a1)})
      :about "Export cue A1 as an .ild file"}
+    {:file "dialog-export" :shot :dialog :dialog-id :export :from :populated
+     :setup #(do (events/write-state! assoc-in [:backend :output :exporters :acme/points]
+                                      {:id :acme/points :name "Acme points" :extension "txt" :kinds #{:cue}
+                                       :fields [{:key :format :label "Format" :type :choice :options [[:short "Short"] [:long "Long"]] :default :short}
+                                                {:key :company :label "Company" :type :string :default "Laser Show"}]})
+                 (dispatch! {:event/type :export/open :exporter :acme/points :kind :cue :key (a1)}))
+     :about "Export cue A1 with an add-on's exporter"}
     {:file "dialog-about" :shot :dialog :dialog-id :about
      :setup #(dispatch! {:event/type :help/about})
      :about "Help > About"}
@@ -276,6 +323,66 @@
     (compose [[(node-image owner) 0 0]
               [(node-image root) (- (+ px (.getMinX in-scene)) ox) (- (+ py (.getMinY in-scene)) oy)]])))
 
+(defn- resize!
+  [^Stage window [width height] dialog?]
+  (on-fx #(let [[w h] (if dialog?
+                        [(max (.getMinWidth window) (min (.getWidth window) (double width)))
+                         (max (.getMinHeight window) (min (.getHeight window) (double height)))]
+                        [(double width) (double height)])]
+            (.setX window 0.0)
+            (.setY window 0.0)
+            (.setWidth window w)
+            (.setHeight window h)))
+  (pause! settle-ms))
+
+(defn- shown?
+  [^Node node]
+  (or (nil? node) (and (.isVisible node) (recur (.getParent node)))))
+
+(defn- scrolls?
+  [^Node node]
+  (boolean (some #(instance? ScrollPane %) (take-while some? (iterate #(.getParent ^Node %) (.getParent node))))))
+
+(defn- cut-text
+  [^Node node]
+  (when (instance? Labeled node)
+    (let [text (.getText ^Labeled node)
+          shown (some #(when (and (instance? Text %) (not (identical? % (.getGraphic ^Labeled node)))) (.getText ^Text %))
+                      (.getChildrenUnmodifiable ^Labeled node))]
+      (when (and (seq text) shown (not= (str/replace text #"\s" "") (str/replace shown #"\s" "")))
+        (str (pr-str text) " shows " (pr-str shown))))))
+
+(defn- cut-typed
+  [^Node node]
+  (when (instance? TextField node)
+    (let [field ^TextField node
+          text (doto (Text. (.getText field)) (.setFont (.getFont field)))
+          needs (.getWidth (.getLayoutBounds text))
+          has (- (.getWidth field) (.getLeft (.getInsets field)) (.getRight (.getInsets field)))]
+      (when (and (pos? (.getWidth field)) (> needs (+ 1.0 has)))
+        (str "its text " (pr-str (.getText field)) " needs " (long needs) " px and has " (long has))))))
+
+(defn- outside
+  [^Node node width height]
+  (when (and (instance? Control node) (not (scrolls? node)))
+    (let [^Bounds b (.localToScene node (.getLayoutBounds node))]
+      (when (or (> (.getMaxX b) (+ 1.0 (double width))) (> (.getMaxY b) (+ 1.0 (double height)))
+                (< (.getMinX b) -1.0) (< (.getMinY b) -1.0))
+        "is partly outside the window"))))
+
+(defn- cut-off
+  [^Window window]
+  (on-fx #(let [scene (.getScene window)
+                w (.getWidth scene)
+                h (.getHeight scene)]
+            (vec (for [^Node node (tree-seq (partial instance? Parent)
+                                            (fn [^Parent p] (.getChildrenUnmodifiable p))
+                                            (.getRoot scene))
+                       :when (shown? node)
+                       :let [problem (or (cut-text node) (cut-typed node) (outside node w h))]
+                       :when problem]
+                   (str (if-let [id (.getId node)] (str "#" id) (.getSimpleName (class node))) " " problem))))))
+
 (defn- overflows?
   [{:keys [content viewport-bounds]}]
   (when content
@@ -292,29 +399,32 @@
        (map :content)))
 
 (defn- shoot!
-  [{:keys [file shot dialog-id]} ^File out-dir]
+  [{:keys [file shot dialog-id]} ^File out-dir size]
   (when dialog-id
     (wait-for #(app-state [:ui :dialogs dialog-id :open?])))
   (let [main (main-window)
         save! (fn [name image] (ImageIO/write ^BufferedImage image "png" (io/file out-dir (str name ".png"))) name)]
     (if (= :popup shot)
-      (do (save! file (popup-over-window main (the-popup))) [])
+      (do (save! file (popup-over-window main (the-popup))) {:scrolls []})
       (let [window (if (= :dialog shot) (the-dialog) main)]
+        (when size (resize! window size (= :dialog shot)))
         (save! file (node-image window))
-        (vec (map-indexed #(save! (str file "--scroll-" (inc %1)) (compose [[(node-image %2) 0 0]]))
-                          (overflowing-contents window)))))))
+        {:cut-off (cut-off window)
+         :scrolls
+         (vec (map-indexed #(save! (str file "--scroll-" (inc %1)) (compose [[(node-image %2) 0 0]]))
+                          (overflowing-contents window)))}))))
 
 (defn- take-scene!
-  [snapshots out-dir {:keys [file from tab setup] :as scene}]
+  [snapshots out-dir size {:keys [file from tab setup] :as scene}]
   (try
     (reset-app! (snapshots from))
     (when tab (tab! tab))
     (when setup (setup))
     (events/flush!)
     (pause! settle-ms)
-    (let [scrolls (shoot! scene out-dir)]
+    (let [shot (shoot! scene out-dir size)]
       (println "Took" file)
-      (assoc scene :scrolls scrolls))
+      (merge scene shot))
     (catch Throwable t
       (println "Failed" file ":" (str t))
       (assoc scene :error (str t)))))
@@ -337,6 +447,8 @@
                                " | " about " |"))
                         [""]))
               (partition-by :shot (remove :error results)))
+      (when-let [rows (seq (for [{:keys [file cut-off]} results, line cut-off] (str "- `" file "`: " line)))]
+        (concat ["## Cut off" ""] rows [""]))
       (when (seq failed)
         (concat ["## Failed" ""] (for [{:keys [file error]} failed] (str "- `" file "`: " error)) [""]))))))
 
@@ -348,29 +460,38 @@
 
 (defn take-gallery!
   "Take every scene into out-dir, on the app the probe mounted, and write
-   index.md. Returns the scenes, each with its :scrolls or its :error."
-  [out-dir]
-  (let [dir (io/file out-dir)]
-    (.mkdirs dir)
-    (clear-pngs! dir)
-    (show-clock/start!)
-    (events/write-state! with-a1-reroute-steps-and-an-empty-b3)
-    (let [starter (app-state)
-          snapshots {:starter starter :populated (do (populate!) (app-state))}
-          results (mapv #(take-scene! snapshots dir %) scenes)]
-      (reset-app! starter)
-      (spit (io/file dir "index.md") (index-md results))
-      (println "Gallery:" (count (remove :error results)) "of" (count results) "screens in"
-               (str (.getAbsoluteFile dir) "/index.md"))
-      results)))
+   index.md; with sizes ([width height]) once each, in out-dir/<width>x<height>.
+   Returns the scenes, each with its :scrolls and :cut-off or its :error."
+  [out-dir & sizes]
+  (show-clock/start!)
+  (events/write-state! with-a1-reroute-steps-and-an-empty-b3)
+  (let [starter (app-state)
+        snapshots {:starter starter :populated (do (populate!) (app-state))}
+        take-size! (fn [[w h :as size]]
+                     (let [dir (if size (io/file out-dir (str w "x" h)) (io/file out-dir))]
+                       (.mkdirs dir)
+                       (clear-pngs! dir)
+                       (when size (resize! (main-window) size false))
+                       (let [results (mapv #(take-scene! snapshots dir size %) scenes)]
+                         (reset-app! starter)
+                         (spit (io/file dir "index.md") (index-md results))
+                         (println "Gallery:" (count (remove :error results)) "of" (count results) "screens in"
+                                  (str (.getAbsoluteFile dir) "/index.md"))
+                         results)))]
+    (into [] (mapcat take-size!) (or (seq sizes) [nil]))))
+
+(defn- parse-size
+  [text]
+  (mapv parse-long (str/split text #"x")))
 
 (defn -main
   "Take the gallery into out-dir (debug-output/ui-gallery when none is
-   named), then exit 0 when every scene was taken, else 1."
+   named), at each size (\"1024x700\") when any is, then exit 0 when every
+   scene was taken, else 1."
   ([] (-main "debug-output/ui-gallery"))
-  ([out-dir]
+  ([out-dir & sizes]
    (let [results (atom nil)
-         code (probe/run "the UI gallery" #(reset! results (take-gallery! out-dir)))]
+         code (probe/run "the UI gallery" #(reset! results (apply take-gallery! out-dir (map parse-size sizes))))]
      (flush)
      (shutdown-agents)
      (System/exit (if (and (zero? code) (not-any? :error @results)) 0 1)))))

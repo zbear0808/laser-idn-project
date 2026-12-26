@@ -104,21 +104,28 @@
   (into [] (keep track-keys) ids))
 
 (defn- playlist-tree
-  [tree playlists track-keys parent-id]
-  (into []
-        (comp (remove nil?)
-              (map (fn [{:keys [id name folder?]}]
-                     (if folder?
-                       {:id id :name name :folder? true
-                        :children (playlist-tree tree playlists track-keys id)}
-                       {:id id :name name :folder? false
-                        :tracks (entry-keys track-keys (get playlists id))}))))
-        (get tree parent-id)))
+  [tree playlists track-keys root-id]
+  (let [listed (volatile! #{root-id})
+        unlisted? (fn [{:keys [id folder?]}]
+                    (or (not folder?)
+                        (when-not (contains? @listed id)
+                          (vswap! listed conj id))))
+        entries (fn entries [parent-id]
+                  (into []
+                        (comp (remove nil?)
+                              (filter unlisted?)
+                              (map (fn [{:keys [id name folder?]}]
+                                     (if folder?
+                                       {:id id :name name :folder? true :children (entries id)}
+                                       {:id id :name name :folder? false
+                                        :tracks (entry-keys track-keys (get playlists id))}))))
+                        (get tree parent-id)))]
+    (entries root-id)))
 
 (defn rows->library
   "The library shape from read-rows' plain data. Pure: tested without a
-   stick. The playlist tree's root is parent 0. Histories are sorted by id
-   (rekordbox numbers them in the order they were played)."
+   stick. The playlist tree's root is parent 0; a damaged one lists each folder
+   once. Histories are sorted by id (rekordbox numbers them as they were played)."
   [usb-root {:keys [tracks tree playlists histories history-names]}]
   (let [track-keys (into {} (map (fn [[id t]] [id (library/track-key (:usb-path t))])) tracks)
         id->name (into {} (map (fn [[n id]] [id n])) history-names)]

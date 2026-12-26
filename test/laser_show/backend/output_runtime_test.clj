@@ -105,18 +105,15 @@
       (is (= {:state :streaming :fps 25.0 :scan-limited? true}
              (status (with-stats {:draw-fps 24.96 :scan-limited? true}) {}))))))
 
-(deftest projector-status-joins-the-warnings-test
-  (let [status (fn [observation errors] (output-runtime/projector-status observation errors :a now))]
-    (doseq [[label driver-status errors expected]
-            [["a skipped calibration effect" nil {[:calibration :a] (error-of "Corner Pin skipped")} "Corner Pin skipped"]
-             ["the driver's :warning" {:level :warning :message "Interlock open"} {} "Interlock open"]
-             ["both, the calibration's first" {:level :warning :message "Interlock open"}
-              {[:calibration :a] (error-of "Corner Pin skipped")} "Corner Pin skipped; Interlock open"]
-             ["a :warning without a message" {:level :warning} {} "The output driver reports a warning"]
-             ["another projector's" nil {[:calibration :b] (error-of "Corner Pin skipped")} nil]
-             [":ok, or no level: none" {:level :ok :message "Interlock closed"} {} nil]
-             ["a message with no level" {:message "?"} {} nil]]]
-      (let [s (status (streamed {:driver-status driver-status}) errors)]
+(deftest projector-status-carries-the-drivers-warning-test
+  (let [status (fn [observation] (output-runtime/projector-status observation {} :a now))]
+    (doseq [[label driver-status expected]
+            [["the driver's :warning" {:level :warning :message "Interlock open"} "Interlock open"]
+             ["a :warning without a message" {:level :warning} "The output driver reports a warning"]
+             ["no driver status: none" nil nil]
+             [":ok, or no level: none" {:level :ok :message "Interlock closed"} nil]
+             ["a message with no level" {:message "?"} nil]]]
+      (let [s (status (streamed {:driver-status driver-status}))]
         (is (= :streaming (:state s)) label)
         (is (= expected (:warning s)) label)
         (is (not (contains? s :error)) label)))))

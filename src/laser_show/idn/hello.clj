@@ -3,11 +3,16 @@
    Based on ILDA Digital Network Hello Protocol Specification (Draft 2022-03-27)"
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
             [laser-show.idn.stream :as stream])
-  (:import [java.net DatagramSocket DatagramPacket InetAddress]
+  (:import [java.io IOException]
+           [java.net DatagramSocket DatagramPacket InetAddress]
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
 
 ;; IDN-Hello §2.1: commands
 (def ^:const CMD_PING_REQUEST 0x08)
@@ -27,22 +32,29 @@
 (def ^:const CMD_RT_ABORT 0x46)
 (def ^:const CMD_RT_ACKNOWLEDGE 0x47)
 
+(def ^:const HEADER_SIZE
+  "Bytes in an IDN-Hello packet header (Hello §2.1)."
+  4)
+
+(defn put-packet-header!
+  "Write the IDN-Hello packet header into buf's first 4 bytes, leaving its
+   position: command (0x00-0x7F), client-group (0-15), sequence (0-65535)."
+  [^ByteBuffer buf command client-group sequence]
+  (.put buf (int 0) (byte command))
+  (.put buf (int 1) (byte (bit-and (long client-group) 0x0F)))
+  (.putShort buf (int 2) (unchecked-short sequence))
+  buf)
+
 (defn create-packet-header
-  "A 4-byte IDN-Hello packet header: command (0x00-0xFF), client-group
+  "A 4-byte IDN-Hello packet header: command (0x00-0x7F), client-group
    (0-15), sequence (0-65535)."
   [command client-group sequence]
-  (let [flags (bit-and client-group 0x0F)
-        buf (ByteBuffer/allocate 4)]
-    (.order buf ByteOrder/BIG_ENDIAN)
-    (.put buf (byte command))
-    (.put buf (byte flags))
-    (.putShort buf (unchecked-short sequence))
-    (.array buf)))
+  (.array ^ByteBuffer (put-packet-header! (ByteBuffer/allocate HEADER_SIZE) command client-group sequence)))
 
 (defn bytes-to-hex
   "Convert byte array to hex string for debugging"
   [byte-array]
-  (str/join " " (map #(format "%02X" (bit-and % 0xFF)) byte-array)))
+  (str/join " " (map #(format "%02X" (bit-and (long %) 0xFF)) byte-array)))
 
 (defn create-udp-socket
   "Creates a UDP socket for sending IDN messages.
@@ -53,10 +65,13 @@
    (DatagramSocket. (int port))))
 
 (defn send-packet-to
-  "Sends a byte array as a UDP datagram to an already-resolved address.
-   Use this on hot paths to avoid a DNS lookup per packet."
-  [^DatagramSocket socket ^bytes data ^InetAddress address port]
-  (.send socket (DatagramPacket. data (alength data) address (int port))))
+  "Sends packet, its data and length set, as a UDP datagram to an
+   already-resolved address and port. Use this on hot paths to avoid a DNS
+   lookup per packet; a session reuses one packet for every frame."
+  [^DatagramSocket socket ^DatagramPacket packet ^InetAddress address port]
+  (.setAddress packet address)
+  (.setPort packet (int port))
+  (.send socket packet))
 
 (defn send-packet
   "Sends a byte array as a UDP datagram packet to the specified host and port.
@@ -64,7 +79,7 @@
   ([^DatagramSocket socket ^bytes data ^String host port]
    (send-packet socket data host port nil))
   ([^DatagramSocket socket ^bytes data ^String host port log-fn]
-   (send-packet-to socket data (InetAddress/getByName host) port)
+   (send-packet-to socket (DatagramPacket. data (alength data)) (InetAddress/getByName host) port)
    (when log-fn
      (log-fn data))))
 
@@ -97,11 +112,8 @@
      (send-packet socket header host stream/IDN_PORT))))
 
 (defn- send-service-map-request
-  ([socket host sequence]
-   (send-service-map-request socket host sequence 0))
-  ([socket host sequence client-group]
-   (let [header (create-packet-header CMD_SERVICE_MAP_REQUEST client-group sequence)]
-     (send-packet socket header host stream/IDN_PORT))))
+  [socket host port]
+  (send-packet socket (create-packet-header CMD_SERVICE_MAP_REQUEST 0 1) host port))
 
 (defn wrap-channel-message
   "An IDN-Stream channel message with the 4-byte IDN-Hello header put in
@@ -110,9 +122,9 @@
   ^bytes [^bytes idn-stream-message {:keys [client-group sequence]
                                      :or {client-group 0}}]
   (let [header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group sequence)
-        result (byte-array (+ 4 (alength idn-stream-message)))]
-    (System/arraycopy header 0 result 0 4)
-    (System/arraycopy idn-stream-message 0 result 4 (alength idn-stream-message))
+        result (byte-array (+ HEADER_SIZE (alength idn-stream-message)))]
+    (System/arraycopy header 0 result 0 HEADER_SIZE)
+    (System/arraycopy idn-stream-message 0 result HEADER_SIZE (alength idn-stream-message))
     result))
 
 (defn parse-packet-header
@@ -133,10 +145,10 @@
   ^String [^bytes data offset length]
   (let [start (long offset)
         end (+ start (long length))
-        stop (loop [i start]
+        stop (long (loop [i start]
                (if (and (< i end) (not (zero? (aget data i))))
                  (recur (inc i))
-                 i))]
+                 i)))]
     (String. data (int start) (int (- stop start)) StandardCharsets/UTF_8)))
 
 (def ^:private ^:const scan-response-size
@@ -210,9 +222,9 @@
         :relay-count relay-count
         :service-count service-count
         :relays (vec (for [i (range relay-count)]
-                       (parse-service-map-entry data (+ header-end (* i entry-size)) entry-size)))
+                       (parse-service-map-entry data (+ header-end (* (long i) entry-size)) entry-size)))
         :services (vec (for [i (range service-count)]
-                         (parse-service-map-entry data (+ relay-table-end (* i entry-size)) entry-size)))}))))
+                         (parse-service-map-entry data (+ relay-table-end (* (long i) entry-size)) entry-size)))}))))
 
 ;; IDN-Stream §1.2: service types
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
@@ -229,115 +241,91 @@
     (when (= (count errors) (count addresses))
       (throw (first errors)))))
 
-(defn discover-devices
-  "The IDN-Hello devices that answer a scan of addresses (one broadcast address,
-   or several, each sent one request from one socket) within timeout-ms, each
-   [unit-id address] once. Throws the first send's error only when every send fails."
-  ([addresses]
-   (discover-devices addresses 3000))
-  ([addresses timeout-ms]
-   (let [addresses (into [] (distinct) (if (string? addresses) [addresses] addresses))
-         socket (create-udp-socket)]
-     (.setBroadcast socket true)
-     (try
-       (log/info "Scanning for IDN-Hello devices at" (str/join ", " addresses))
-       (send-scan-requests socket addresses)
-       (loop [devices []
-              seen #{}]
-         (if-let [response (receive-packet socket 1024 1000)]
-           (let [address (.getHostAddress ^InetAddress (:address response))
-                 header (parse-packet-header (:data response))]
-             (log/debug (format "Received response from %s:%d" address (:port response)))
-             (if (= (:command header) CMD_SCAN_RESPONSE)
-               (if-let [device-info (parse-scan-response (:data response))]
-                 (let [k [(:unit-id device-info) address]]
-                   (if (contains? seen k)
-                     (recur devices seen)
-                     (recur (conj devices (assoc device-info :address address :port (:port response))) (conj seen k))))
-                 (do
-                   (log/debug "Left out a scan response too short for its struct:"
-                              (bytes-to-hex (:data response)))
-                   (recur devices seen)))
-               (recur devices seen)))
-           devices))
-       (finally
-         (.close socket))))))
-
-(defn- enumerate-device-services
-  ([host]
-   (enumerate-device-services host 2000))
-  ([host timeout-ms]
-   (let [socket (create-udp-socket)]
-     (try
-       (log/debug (format "Sending Service Map Request to %s" host))
-       (send-service-map-request socket host 1)
-       (if-let [response (receive-packet socket 1024 timeout-ms)]
-         (do
-           (log/debug (format "Received response from %s:%d, length=%d bytes"
-                             (.getHostAddress ^InetAddress (:address response))
-                             (:port response)
-                             (:length response))) 
-           (let [header (parse-packet-header (:data response))
-                 cmd-byte (:command header)]
-             (log/debug (format "Header: command=0x%02X, client-group=%d, sequence=%d"
-                               cmd-byte
-                               (:client-group header)
-                               (:sequence header)))
-             (if (= cmd-byte CMD_SERVICE_MAP_RESPONSE)
-               (let [parsed (parse-service-map-response (:data response))]
-                 (log/debug (format "Parsed service map: struct-size=%d, entry-size=%d, relay-count=%d, service-count=%d"
-                                   (:struct-size parsed)
-                                   (:entry-size parsed)
-                                   (:relay-count parsed)
-                                   (:service-count parsed)))
-                 (log/debug (format "Services: %s" (pr-str (:services parsed))))
-                 parsed)
-               (do
-                 (log/warn (format "Unexpected command: expected 0x%02X (SERVICE_MAP_RESPONSE), got 0x%02X"
-                                  CMD_SERVICE_MAP_RESPONSE cmd-byte))
-                 nil))))
-         (do
-           (log/debug "No response received (timeout)")
-           nil))
-       (finally
-         (.close socket))))))
-
 (defn filter-laser-services
   "The laser outputs among services: type 0x80 (Stream rev 002 §1.2) and
    0x01, which units made before rev 002 report (§7.2). Other types are left
-   out. services are enumerate-device-services' maps."
+   out. services are parse-service-map-response's maps."
   [services]
   (filterv #(contains? #{SERVICE_TYPE_LASER_OUTPUT SERVICE_TYPE_LASER_OUTPUT_PRE_REV002} (:service-type %))
            services))
 
+(def ^:private ^:const max-datagram-size 65535)
+
+(defn- receive-before
+  [socket deadline-ns]
+  (let [left-ms (timing/nanos->ms (- (long deadline-ns) (timing/nanotime)))]
+    (when (pos? left-ms)
+      (receive-packet socket max-datagram-size (int left-ms)))))
+
+(defn- next-scan-reply
+  [socket deadline-ns devices]
+  (try
+    (receive-before socket deadline-ns)
+    (catch IOException e
+      (when (empty? devices) (throw e))
+      (log/warn (str "The IDN scan ended early, keeping the units already found: " (.getMessage e))))))
+
+(defn- ask-for-service-map
+  [socket {:keys [address port]}]
+  (try
+    (send-service-map-request socket address port)
+    (catch Exception e
+      (log/warn (str "Service map request to " address " failed: " (.getMessage e))))))
+
+(defn- scanned-device
+  [data address port]
+  (if-let [device (parse-scan-response data)]
+    (assoc device :address address :port port)
+    (log/debug "Left out a scan response too short for its struct:" (bytes-to-hex data))))
+
+(defn- with-service-map
+  [device service-map]
+  (assoc device
+         :services (filter-laser-services (:services service-map))
+         :relays (get service-map :relays [])))
+
 (defn discover-devices-with-services
-  "discover-devices of addresses, each device with :services, its laser outputs.
-   timeout-ms is the scan's (default 3000), service-timeout-ms each service
-   map request's (default 1000)."
-  ([addresses]
-   (discover-devices-with-services addresses 3000 1000))
-  ([addresses timeout-ms]
-   (discover-devices-with-services addresses timeout-ms 1000))
-  ([addresses timeout-ms service-timeout-ms]
-   (let [devices (discover-devices addresses timeout-ms)]
-     (vec (for [device devices]
-            (let [service-map (enumerate-device-services (:address device) service-timeout-ms)
-                  laser-services (when service-map
-                                   (filter-laser-services (:services service-map)))]
-              (assoc device
-                     :services (or laser-services [])
-                     :relays (get service-map :relays []))))))))
+  "The devices that answer a scan of addresses within timeout-ms (it takes all of
+   it): each [unit-id address] once, :services its laser outputs, [] when its map
+   didn't come. Throws when every send fails, or a receive does with none found."
+  [addresses timeout-ms]
+  (let [addresses (into [] (distinct) addresses)
+        deadline-ns (+ (timing/nanotime) (timing/ms->nanos timeout-ms))
+        source (juxt :address :port)
+        same-unit? (fn [a b] (= ((juxt :unit-id :address) a) ((juxt :unit-id :address) b)))]
+    (log/info "Scanning for IDN-Hello devices at" (str/join ", " addresses))
+    (with-open [socket (create-udp-socket)]
+      (.setBroadcast socket true)
+      (send-scan-requests socket addresses)
+      (loop [devices []
+             service-maps {}]
+        (if-let [{:keys [data port] from :address} (next-scan-reply socket deadline-ns devices)]
+          (let [address (.getHostAddress ^InetAddress from)
+                command (:command (parse-packet-header data))]
+            (cond
+              (= CMD_SCAN_RESPONSE command)
+              (if-let [device (scanned-device data address port)]
+                (let [known (u/seek #(same-unit? device %) devices)]
+                  (when-not (and known (contains? service-maps (source known)))
+                    (ask-for-service-map socket (or known device)))
+                  (recur (if known devices (conj devices device)) service-maps))
+                (recur devices service-maps))
+
+              (= CMD_SERVICE_MAP_RESPONSE command)
+              (let [service-map (parse-service-map-response data)]
+                (recur devices (cond-> service-maps service-map (assoc [address port] service-map))))
+
+              :else (recur devices service-maps)))
+          (mapv #(with-service-map % (get service-maps (source %))) devices))))))
 
 (defn- await-reply
   [socket ^InetAddress from command deadline-ns]
   (loop []
-    (let [left-ms (quot (- (long deadline-ns) (System/nanoTime)) 1000000)]
-      (when (pos? left-ms)
-        (when-let [reply (receive-packet socket 1024 (int left-ms))]
-          (if (and (= from (:address reply))
-                   (= command (:command (parse-packet-header (:data reply)))))
-            reply
-            (recur)))))))
+    (when-let [reply (receive-before socket deadline-ns)]
+      (if (and (= from (:address reply))
+               (= command (:command (parse-packet-header (:data reply)))))
+        reply
+        (recur)))))
 
 (defn check-unit
   "Whether host:port answers IDN-Hello, from a socket of its own: a unicast scan
@@ -347,15 +335,16 @@
   (try
     (let [address (InetAddress/getByName host)
           ip (.getHostAddress address)
-          wait-ns (* (long timeout-ms) 1000000)]
+          wait-ns (timing/ms->nanos timeout-ms)]
       (with-open [socket (create-udp-socket)]
         (send-packet socket (create-packet-header CMD_SCAN_REQUEST 0 1) ip port)
-        (if-let [reply (await-reply socket address CMD_SCAN_RESPONSE (+ (System/nanoTime) wait-ns))]
+        (if-let [reply (await-reply socket address CMD_SCAN_RESPONSE (+ (timing/nanotime) wait-ns))]
           (let [info (parse-scan-response (:data reply))
-                _ (send-packet socket (create-packet-header CMD_SERVICE_MAP_REQUEST 0 1) ip port)
-                services (some-> (await-reply socket address CMD_SERVICE_MAP_RESPONSE (+ (System/nanoTime) wait-ns))
+                _ (send-service-map-request socket ip port)
+                services (some-> (await-reply socket address CMD_SERVICE_MAP_RESPONSE (+ (timing/nanotime) wait-ns))
                                  :data parse-service-map-response :services filter-laser-services)]
             {:state :answering :address ip :unit-name (:host-name info) :unit-id (:unit-id info)
+             :status (:status info)
              :outputs (mapv #(select-keys % [:service-id :name]) services)})
           {:state :silent :address ip})))
     (catch Exception e

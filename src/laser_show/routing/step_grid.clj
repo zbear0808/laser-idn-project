@@ -8,6 +8,9 @@
             [laser-show.routing.target-steps :as target-steps]
             [laser-show.routing.targets :as targets]))
 
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
 (def new-length "A new grid's length, at 2 steps a beat a bar of eighths." 8)
 
 (defn rows
@@ -74,7 +77,7 @@
    end, shorter cuts the end."
   [params n]
   (if (number? n)
-    (let [n (max target-steps/min-length (min target-steps/max-length (long n)))
+    (let [n (max (long target-steps/min-length) (min (long target-steps/max-length) (long n)))
           ss (steps params)
           l (count ss)]
       (normalize (assoc params :steps (if (<= n l) (subvec ss 0 n) (into ss (repeat (- n l) []))))))
@@ -135,7 +138,7 @@
   (if (and (some #{ref} (rows params)) (pos-int? every))
     (normalize (assoc params :steps (vec (map-indexed (fn [k s]
                                                          (let [s (filterv #(not= ref %) s)]
-                                                           (if (zero? (mod k every)) (conj s ref) s)))
+                                                           (if (zero? (long (mod k every))) (conj s ref) s)))
                                                        (steps params)))))
     params))
 
@@ -212,7 +215,7 @@
    cell-h, (0, 0) its top-left corner; nil outside."
   [x y cell-w cell-h rows len]
   (when (and (number? x) (number? y) (number? cell-w) (number? cell-h)
-             (pos? cell-w) (pos? cell-h) (>= x 0) (>= y 0))
+             (pos? (double cell-w)) (pos? (double cell-h)) (>= (double x) 0.0) (>= (double y) 0.0))
     (let [step (long (Math/floor (/ (double x) (double cell-w))))
           row (long (Math/floor (/ (double y) (double cell-h))))]
       (when (and (< row (long rows)) (< step (long len)))
@@ -223,10 +226,11 @@
    (so a quick drag paints every cell it crosses); just to without from."
   [from [r1 s1 :as to]]
   (if-let [[r0 s0] from]
-    (let [n (max (Math/abs (long (- r1 r0))) (Math/abs (long (- s1 s0))))]
+    (let [r0 (long r0) s0 (long s0) r1 (long r1) s1 (long s1)
+          n (max (Math/abs (- r1 r0)) (Math/abs (- s1 s0)))]
       (if (zero? n)
         [to]
         (vec (distinct (for [i (range (inc n))]
-                         [(Math/round (double (+ r0 (/ (* (- r1 r0) i) n))))
-                          (Math/round (double (+ s0 (/ (* (- s1 s0) i) n))))])))))
+                         [(Math/round (+ r0 (/ (double (* (- r1 r0) (long i))) n)))
+                          (Math/round (+ s0 (/ (double (* (- s1 s0) (long i))) n)))])))))
     [to]))

@@ -5,6 +5,7 @@
    synthesized mouse events, so they are pressed with ui/press-node! and
    ui/release-node!."
   (:require [clojure.edn :as edn]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.theme :as theme]
@@ -16,6 +17,7 @@
             [laser-show.input.store :as store]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -37,7 +39,7 @@
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
 (def ^:private starter-names
-  {(tg/ck 0 0) "circle" (tg/ck 1 0) "square" (tg/ck 2 0) "triangle" (tg/ck 3 0) "star"})
+  {(tg/ck 0 0) "Circle" (tg/ck 1 0) "Square" (tg/ck 2 0) "Triangle" (tg/ck 3 0) "Star"})
 
 (defn- rt [& ks] (get-in (state/get-raw-state) (into [:vibe-runtime] ks)))
 (defn- intent [cell] (get-in (state/get-raw-state) [:playback :active-cues (tg/k cell)]))
@@ -142,6 +144,23 @@
           "no show clock runs here, so the decay waits for its ticks")
       (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))
       (ui/assert-text! "#vibe-pad-hit-now" (starter-names cell)))))
+
+(deftest default-show-hit-plays-a-ring-with-its-effects-test
+  (let [robot (ui/robot)
+        lit (fn [] (let [s (state/get-raw-state)]
+                     (into #{} (comp (filter :active?) (map :name)) (vals (get-in s [:chains :effect-chains])))))]
+    (events/write-state! persistent/default-show-state)
+    (open-perform! robot)
+    (ui/wait-for! #(= ["Blank" "Shapes" "Rings" "Lines"] (mapv (fn [chip] (first (str/split chip #"  · "))) (ui/texts "#vibe-strip .button"))))
+    (events/dispatch! {:event/type :vibe/select :vibe :vibe-3})
+    (ui/wait-for! #(= #{"Master" "Hue Scroll" "Throb"} (lit)))
+    (ui/press-node! robot "#vibe-pad-hit")
+    (ui/wait-for! #(some? (rt :voices :hit)))
+    (is (= 2 (second (tg/->slot (rt :voices :hit :cell)))) "a cue of the third row, the rings")
+    (ui/release-node! robot "#vibe-pad-hit")
+    (ui/wait-for! #(nil? (rt :held :hit)))
+    (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
+    (ui/wait-for! #(= #{"Master" "Red" "Rock"} (lit)))))
 
 (deftest hit-pad-touch-presses-once-test
   (testing "one finger: its touch events press and release, the mouse events JavaFX makes from it don't"
@@ -542,23 +561,27 @@
       (events/dispatch! move)
       (ui/wait-for! #(some? (cue-at [5 2]))))))
 
-(deftest no-output-banner-test
+(deftest band-says-no-output-on-perform-test
   (let [robot (ui/robot)]
-    (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
+    (events/write-state! #(-> %
+                              (assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
+                              (assoc :projectors {:a {:name "Laser L" :host "10.0.0.9" :enabled? false}})))
     (open-perform! robot)
-    (is (not (ui/visible? "#vibe-no-output")) "nothing played yet: the status line alone says it")
+    (ui/assert-text! "#status-band-word" "LASERS OFF")
+    (is (ui/has-style-class? "#status-band" "status-band-large") "read from two metres")
     (ui/mouse-click! robot "#vibe-pad-hit")
     (ui/wait-for! #(some? (rt :voices :hit)))
-    (ui/assert-text! "#vibe-no-output" "NO OUTPUT: press Stream")
+    (ui/assert-text! "#status-band-word" "NO OUTPUT")
+    (ui/assert-text! "#status-band-text" "A cue plays, but Stream is off")
     (is (some? (intent (rt :voices :hit :cell))) "the press plays, into nothing")
     (try
-      (testing "Stream with no projector enabled: the banner and the toolbar agree"
+      (testing "Stream with no projector enabled"
         (ui/click! robot "#stream-btn")
         (ui/assert-text! "#streaming-status-label" "No projectors enabled")
-        (ui/assert-text! "#vibe-no-output" "NO OUTPUT: no projectors enabled"))
+        (ui/assert-text! "#status-band-text" "A cue plays, but no laser is On"))
       (ui/click! robot "#stream-btn")
       (ui/assert-text! "#streaming-status-label" "Not streaming")
-      (ui/assert-text! "#vibe-no-output" "NO OUTPUT: press Stream")
+      (ui/assert-text! "#status-band-text" "A cue plays, but Stream is off")
       (finally
         (output-runtime/drain! 2000)))))
 
@@ -675,7 +698,7 @@
           tick! (meter-ticks)
           show-id #uuid "00000000-0000-4000-8000-0000000005f1"
           show (-> (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn"))
-                   (update :items (fn [items] (mapv #(cond-> % (= :a1 (:id %)) (assoc :points [[0.0 0.75]])) items)))
+                   (assoc-in [:master :automation :slider-1] [[0.0 0.75]])
                    model/normalize-timeline-cue)
           fader! (fn [v]
                    (router/dispatch! (input-events/control-change :midi 0 1 v))

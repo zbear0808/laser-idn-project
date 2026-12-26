@@ -25,14 +25,14 @@
      :children [{:fx/type :label
                  :text (or label "")
                  :style-class ["label-secondary"]}
-                (text/cells {:fx/type :combo-box
+                (text/combo {:fx/type :combo-box
                              :id "confirm-choice"
                              :items values
                              :value (if (contains? text-of choice-value) choice-value (first values))
                              :on-value-changed {:event/type :ui/update-dialog-data
                                                 :dialog-id :confirm
                                                 :updates {:choice-value :fx/event}}}
-                            (fn [value] {:text (get text-of value "")}))]}))
+                            text-of)]}))
 
 (defn buttons
   "The question's [Cancel OK] button descs: Cancel first (the first focus, and
@@ -44,13 +44,13 @@
               :id "confirm-cancel"
               :text "Cancel"
               :cancel-button true
-              :style-class ["button-secondary"]
+              :style-class ["button"]
               :on-action (scoped {:event/type :ui/close-dialog :dialog-id :confirm} review-id)}
        safety? (assoc :default-button true))
      (cond-> {:fx/type :button
               :id "confirm-ok"
               :text (or confirm-label "OK")
-              :style-class [(if danger? "button-danger" "button-primary")]
+              :style-class ["button" (if danger? "danger" "primary")]
               :on-action (scoped {:event/type :ui/confirm} review-id)}
        (not safety?) (assoc :default-button true))]))
 
@@ -82,7 +82,7 @@
                   :id "confirm-details"
                   :text details
                   :wrap-text true
-                  :style-class ["label-hint"]})
+                  :style-class ["hint"]})
                (when choice
                  {:fx/type choice-row
                   :choice choice

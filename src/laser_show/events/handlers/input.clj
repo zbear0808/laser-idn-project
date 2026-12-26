@@ -1,15 +1,16 @@
 (ns laser-show.events.handlers.input
   "Input device events (MIDI, OSC, gamepad, keyboard) and learning: one
    learn attempt at a time in [:ui :input-learn]. A device action is a request
-   to input.devices with an id; only the latest's result counts. Settings writes
-   the live status and [:config :midi|:osc] (settings.edn's); :input/sync, at
-   start, applies them, never disconnecting or stopping."
+   to input.devices with an id; only the latest's result counts. Settings writes the live
+   status and [:config :midi|:osc|:gamepad|:keyboard] (settings.edn's); :input/sync, at
+   start, applies MIDI's and OSC's, never disconnecting or stopping."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.input.store :as store]
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
@@ -21,26 +22,6 @@
 
 (defn- get-osc-state [state]
   (get-in state (status/osc-path)))
-
-(defn- request
-  [state device kind]
-  (let [id (random-uuid)]
-    [(assoc-in state [:backend :input device :requests kind] id) id]))
-
-(defn- latest?
-  [state device kind {:keys [request-id]}]
-  (and (some? request-id)
-       (= request-id (get-in state [:backend :input device :requests kind]))))
-
-(defn- answered
-  [state device kind]
-  (update-in state [:backend :input device :requests] dissoc kind))
-
-(defn- with-error
-  [state error]
-  (if error
-    (notice/show-notice state error :error)
-    {:state state}))
 
 (defn- with-setting
   [state device k v]
@@ -68,71 +49,102 @@
 
 (defn- handle-midi-refresh-devices
   [{:keys [state]}]
-  (let [[state id] (request state :midi :list)]
+  (let [[state id] (h/input-request state :midi :list)]
     {:state state
      :input/midi-list {:request-id id}}))
 
 (defn- handle-midi-listed
   [{:keys [state available-devices] :as event}]
-  (if (latest? state :midi :list event)
+  (if (h/latest-request? state :midi :list event)
     {:state (-> state
-                (answered :midi :list)
+                (h/answered-request :midi :list)
                 (assoc-in (status/midi-path :available-devices) (vec available-devices)))}
     {}))
 
 (defn- handle-midi-connect-device
   [{:keys [state device-name]}]
-  (let [[state id] (request state :midi :connections)]
+  (let [[state id] (h/input-request state :midi :connections)]
     {:state state
      :input/midi-connect (saving {:request-id id :device-name device-name})}))
 
 (defn- handle-midi-auto-connect
   [{:keys [state]}]
-  (let [[state id] (request state :midi :connections)]
+  (let [[state id] (h/input-request state :midi :connections)]
     {:state state
      :input/midi-connect (saving {:request-id id :auto? true})}))
 
+(defn- with-midi-inputs
+  [state {:keys [connected-devices pulled-devices]}]
+  (update-in state (status/midi-path) assoc
+             :connected-devices (set connected-devices)
+             :pulled-devices (set pulled-devices)))
+
+(defn- saved-inputs
+  [state]
+  (status/saved-midi-inputs (get-in state [:config :midi :devices])))
+
+(defn- with-saved-inputs
+  [state {:keys [connected-devices pulled-devices] :as event}]
+  (with-saved state :midi :devices (-> (saved-inputs state) (into connected-devices) (into pulled-devices)) event))
+
+(defn- midi-answer
+  [state error event]
+  (if error
+    (h/report-problem state (problems/midi-failed error) (timing/current-time-ms event))
+    {:state (h/resolve-problem state [:midi])}))
+
 (defn- handle-midi-connected
-  [{:keys [state connected-devices error] :as event}]
-  (if (latest? state :midi :connections event)
+  [{:keys [state error] :as event}]
+  (if (h/latest-request? state :midi :connections event)
     (-> state
-        (answered :midi :connections)
-        (assoc-in (status/midi-path :connected-devices) (set connected-devices))
-        (with-saved :midi :devices (set connected-devices) event)
-        (with-error error))
+        (h/answered-request :midi :connections)
+        (with-midi-inputs event)
+        (with-saved-inputs event)
+        (midi-answer error event))
     {}))
 
 (defn- handle-midi-disconnect-device
   [{:keys [state device-name]}]
-  (let [[state id] (request state :midi :connections)]
-    {:state state
+  (let [[state id] (h/input-request state :midi :connections)]
+    {:state (assoc-in state [:config :midi :devices] (disj (saved-inputs state) device-name))
      :input/midi-disconnect (saving {:request-id id :device-name device-name})}))
 
 (defn- handle-midi-disconnect-all
   [{:keys [state]}]
-  (let [[state id] (request state :midi :connections)]
-    {:state state
+  (let [[state id] (h/input-request state :midi :connections)]
+    {:state (assoc-in state [:config :midi :devices] #{})
      :input/midi-disconnect (saving {:request-id id :all? true})}))
 
 (defn- handle-midi-disconnected
-  [{:keys [state connected-devices] :as event}]
-  (if (latest? state :midi :connections event)
+  [{:keys [state] :as event}]
+  (if (h/latest-request? state :midi :connections event)
     {:state (-> state
-                (answered :midi :connections)
-                (assoc-in (status/midi-path :connected-devices) (set connected-devices))
-                (with-saved :midi :devices (set connected-devices) event))
+                (h/answered-request :midi :connections)
+                (with-midi-inputs event)
+                (with-saved-inputs event))
      :dispatch {:event/type :trigger/retire :source :midi}}
     {}))
+
+(defn- handle-midi-plugged
+  [{:keys [state gone available-devices] :as event}]
+  (let [state (-> state
+                  (with-midi-inputs event)
+                  (assoc-in (status/midi-path :available-devices) (vec available-devices)))]
+    (if (seq gone)
+      (assoc (notice/show-notice state (str "MIDI input " (str/join ", " gone) " is gone: what it held was let go of") :warning)
+             :dispatch-n (mapv (fn [device] {:event/type :trigger/retire :source :midi :device device}) gone))
+      {:state state})))
 
 (defn- handle-midi-set-channel-filter
   [{:keys [state channels]}]
   (if (and (some? channels) (empty? channels))
     {}
-    {:state (with-setting state :midi :channel-filter (some-> channels set))}))
+    {:state (with-setting state :midi :channel-filter (some-> channels set))
+     :dispatch {:event/type :trigger/retire :source :midi}}))
 
 (defn- osc-start
   [effects save?]
-  (let [[state id] (request (:state effects) :osc :server)]
+  (let [[state id] (h/input-request (:state effects) :osc :server)]
     (assoc effects :state state :input/osc-start (cond-> {:request-id id :port (get-in state (status/osc-path :port))}
                                                    save? saving))))
 
@@ -142,35 +154,36 @@
 
 (defn- handle-osc-started
   [{:keys [state server-running? port error] :as event}]
-  (if (latest? state :osc :server event)
+  (if (h/latest-request? state :osc :server event)
     (let [state (-> state
-                    (answered :osc :server)
+                    (h/answered-request :osc :server)
                     (with-saved :osc :enabled? (boolean server-running?) event))
           {:keys [listening-port] listening? :server-running?} (get-osc-state state)
           moved? (and listening? (some? listening-port) (not= listening-port port))]
       (if server-running?
-        (cond-> {:state (update-in state (status/osc-path) assoc
-                                   :server-running? true :listening-port port :enabled? true)}
+        (cond-> {:state (-> (h/resolve-problem state [:osc])
+                            (update-in (status/osc-path) assoc
+                                       :server-running? true :listening-port port :enabled? true))}
           moved? (assoc :dispatch {:event/type :trigger/retire :source :osc}))
-        (assoc (notice/show-notice (update-in state (status/osc-path) assoc
-                                         :server-running? false :listening-port nil :enabled? false)
-                              (or error (str "Could not listen for OSC on port " port))
-                              :error)
+        (assoc (h/report-problem (update-in state (status/osc-path) assoc
+                                            :server-running? false :listening-port nil :enabled? false)
+                                 (problems/osc-failed (or error (str "Could not listen for OSC on port " port)))
+                                 (timing/current-time-ms event))
                :dispatch {:event/type :trigger/retire :source :osc})))
     {}))
 
 (defn- handle-osc-stop-server
   [{:keys [state]}]
-  (let [[state id] (request state :osc :server)]
+  (let [[state id] (h/input-request state :osc :server)]
     {:state (with-setting state :osc :enabled? false)
      :input/osc-stop {:request-id id}
      :dispatch {:event/type :trigger/retire :source :osc}}))
 
 (defn- handle-osc-stopped
   [{:keys [state] :as event}]
-  (if (latest? state :osc :server event)
+  (if (h/latest-request? state :osc :server event)
     {:state (-> state
-                (answered :osc :server)
+                (h/answered-request :osc :server)
                 (update-in (status/osc-path) assoc :server-running? false :listening-port nil))}
     {}))
 
@@ -184,13 +197,18 @@
     {:state (with-setting state :osc :port port)}
     {}))
 
+(defn- with-mappings
+  [state mappings]
+  {:state (with-setting state :osc :address-mappings mappings)
+   :dispatch {:event/type :trigger/retire :source :osc}})
+
 (defn- handle-osc-remove-address-mapping
   [{:keys [state address]}]
-  {:state (with-setting state :osc :address-mappings (dissoc (get-in state (status/osc-path :address-mappings)) address))})
+  (with-mappings state (dissoc (get-in state (status/osc-path :address-mappings)) address)))
 
 (defn- handle-osc-load-default-mappings
   [{:keys [state]}]
-  {:state (with-setting state :osc :address-mappings osc/default-mappings)})
+  (with-mappings state osc/default-mappings))
 
 (defn- channel?
   [c]
@@ -213,10 +231,9 @@
   (and (string? address) (map? mapping) (mapping-fields? mapping)))
 
 (defn- saved-midi
-  [{:keys [enabled? devices channel-filter]}]
+  [{:keys [enabled? channel-filter]}]
   (cond-> {}
     (boolean? enabled?) (assoc :enabled? enabled?)
-    (and (coll? devices) (every? string? devices)) (assoc :devices (set devices))
     (or (nil? channel-filter) (and (coll? channel-filter) (every? channel? channel-filter)))
     (assoc :channel-filter (some-> channel-filter set))))
 
@@ -229,7 +246,7 @@
 
 (defn- sync-midi-inputs
   [effects devices]
-  (let [[state id] (request (:state effects) :midi :connections)]
+  (let [[state id] (h/input-request (:state effects) :midi :connections)]
     (assoc effects :state state :input/midi-connect {:request-id id :device-names (vec (sort devices))})))
 
 (defn- handle-sync
@@ -240,7 +257,7 @@
         state (-> state
                   (update-in (status/midi-path) merge (select-keys midi [:enabled? :channel-filter]))
                   (update-in (status/osc-path) merge (select-keys osc [:port :address-mappings])))
-        missing (seq (remove (set (get-in state (status/midi-path :connected-devices))) (:devices midi)))
+        missing (seq (remove (set (get-in state (status/midi-path :connected-devices))) (saved-inputs state)))
         {:keys [port server-running? listening-port]} (get-osc-state state)
         start? (and (true? (:enabled? osc)) (not (and server-running? (= listening-port port))))]
     (cond-> {:state state}
@@ -250,7 +267,7 @@
 
 (defn- set-device-enabled
   [{:keys [state]} device enabled?]
-  {:state (assoc-in state [:backend :input device :enabled?] enabled?)})
+  {:state (with-setting state device :enabled? enabled?)})
 
 (defn- current?
   [state {:keys [learn-id document-id]}]
@@ -328,13 +345,30 @@
     (bindings/lookup-key input-event)))
 
 (defn- action-name
-  [state {:keys [type target role]}]
+  [state {:keys [type target role slot]}]
   (cond
     (and (= :trigger-cue type) (grid/cue-key? target)) (str "cue " (grid/label state target))
     (and (= :trigger-effect type) (grid/fx-key? target)) (str "effect " (grid/label state target))
     (and (= :vibe type) role) (str/upper-case (name role))
+    (= :macro type) (case slot :slider-1 "fader 1" :slider-2 "fader 2" "a fader")
     (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
     :else (str/replace (name (or type :binding)) "-" " ")))
+
+(defn- controls
+  [state]
+  (let [{:keys [trigger-map macro-map]} (get-in state [:config :input])]
+    (merge trigger-map (update-vals macro-map (fn [slot] {:type :macro :slot slot})))))
+
+(defn taken-from
+  "What a control bound in before plays there, by name (\"cue A1\", \"HIT\",
+   \"fader 1\"), when after binds that control to something else; else nil."
+  [before after]
+  (let [now (controls after)]
+    (some (fn [[k action]]
+            (when-let [taker (get now k)]
+              (when (not= (learn-attempt/learn-target action) (learn-attempt/learn-target taker))
+                (action-name before action))))
+          (controls before))))
 
 (def ^:private one-key-types
   #{:vibe :zone-step})
@@ -511,6 +545,7 @@
     :input/midi-listed (handle-midi-listed event)
     :input/midi-connected (handle-midi-connected event)
     :input/midi-disconnected (handle-midi-disconnected event)
+    :input/midi-plugged (handle-midi-plugged event)
 
     :input/osc-start-server (handle-osc-start-server event)
     :input/osc-stop-server (handle-osc-stop-server event)

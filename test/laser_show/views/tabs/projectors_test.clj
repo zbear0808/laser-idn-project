@@ -67,6 +67,16 @@
          (rig-strip/card-status-text nil (assoc nova :found? false))))
   (is (nil? (rig-strip/card-status-text nil nova))))
 
+(deftest card-status-names-a-broadcast-address-while-it-streams-test
+  (let [all {:name "All" :host "255.255.255.255" :port 7255 :service-id 1 :found? true :driver-installed? true
+             :shared-host {:kind :broadcast :address "255.255.255.255"}
+             :reach {:state :silent :host "255.255.255.255" :address "255.255.255.255" :at-ms 0}}
+        warning "255.255.255.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."]
+    (is (= {:text "255.255.255.255 is a broadcast address" :tooltip warning :tone :attention}
+           (rig-strip/card-status-text nil all)))
+    (is (= {:text "Streaming · 60.0 fps · broadcast address" :tooltip (str "Streaming · 60.0 fps\n" warning) :tone :attention}
+           (rig-strip/card-status-text {:state :streaming :fps 60.0} all)))))
+
 (deftest card-status-shows-the-address-check-test
   (let [truss {:name "Truss" :host "10.0.0.5" :port 7255 :service-id 1 :found? true :driver-installed? true}
         silent {:state :silent :host "10.0.0.5" :address "10.0.0.5" :at-ms 0}
@@ -86,16 +96,12 @@
 (deftest rig-header-text-test
   (is (= "4 outputs · 3 on" (rig-strip/header-text [{:enabled? true} {:enabled? true} {:enabled? false} {:enabled? true}])))
   (is (= "1 output · 1 on" (rig-strip/header-text [{:enabled? true}])))
-  (is (= "Tick On on a card to send it output." (rig-strip/header-text [{:enabled? false} {:enabled? false}])))
-  (is (= "No lasers yet: Scan finds them, or add one with Add Manual..." (rig-strip/header-text []))))
+  (is (= "Tick On on a card to send it output." (rig-strip/header-text [{:enabled? false} {:enabled? false}]))))
 
 (deftest rig-header-lines-test
   (let [scan {:at-ms 0 :timeout-ms 3000 :found 0 :new 0 :networks []}]
-    (is (= {:count "No lasers yet: Scan finds them, or add one with Add Manual..." :scan nil}
-           (rig-strip/header-lines [] nil))
-        "before a scan: what to do")
-    (is (= {:count nil :scan (words/scan-summary scan [])} (rig-strip/header-lines [] scan))
-        "after an empty scan, its sentence takes the place of the hint")
+    (is (= [nil nil] (map #(rig-strip/header-lines [] %) [nil scan]))
+        "no cards: the empty rig's panel says what to do, scanned or not")
     (is (= {:count "1 output · 1 on" :scan (words/scan-summary (assoc scan :found 1) [{:enabled? true :found? true}])}
            (rig-strip/header-lines [{:enabled? true :found? true}] (assoc scan :found 1)))
         "with cards, the count, then the scan")))
@@ -114,8 +120,8 @@
                     (desc/main-window :projectors)
                     (desc/by-id "projector-config-title")
                     :text))]
-    (is (= "CONFIGURE: Stage left" (title "Stage left")))
-    (is (= "CONFIGURE: a" (title "")) "as the rig names it (rig/projector-name)")))
+    (is (= "Stage left" (title "Stage left")))
+    (is (= "a" (title "")) "as the rig names it (rig/projector-name)")))
 
 (deftest an-axis-transform-box-sends-its-param-test
   (let [id #uuid "00000000-0000-0000-0000-0000000000a2"

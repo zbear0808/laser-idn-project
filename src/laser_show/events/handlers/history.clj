@@ -23,7 +23,7 @@
   (let [document (:document-state snapshot)]
     (-> state
         (history/restore-snapshot snapshot)
-        (refs/restore-fx (history/effect-cell-sources state document)
+        (refs/restore-fx (history/kept-effect-cells state document)
                          (history/replaced-effect-cells state document)
                          (:effect-owners snapshot))
         (h/prune-projector-ui))))
@@ -214,6 +214,7 @@
    :effects/drop-file "Load Effects"
    :effects/file-read "Load Effects"
    :grid/set-column-target "Change Column Target"
+   :grid/set-one-at-a-time "Set One at a Time"
    :chain/set-items "Modify Chain"
    :chain/edit-ref-table "Edit Reroute"
    :modulator/toggle "Toggle Modulation"
@@ -226,6 +227,7 @@
    :cue-chain/update-preset-param "Edit Preset"
    :cue-chain/update-preset-param-from-text "Edit Preset"
    :cue-chain/update-preset-color "Change Preset Color"
+   :cue-chain/apply-look "Apply Look"
    :cue-chain/set-trigger-mode "Change Trigger Mode"
    :input/clear-cell-triggers "Clear Control"
    :input/remove-trigger "Remove Control"
@@ -298,6 +300,7 @@
    :step-grid/set-setting "Edit Step Grid"
    :target-steps/add "Add Steps"
    :target-steps/remove "Remove Steps"
+   :grid/set-cue-group "Set Cue Group"
    :vibe/clear-control "Clear Control"
    :vibe/add-master "Add Master Intensity"
    :vibe/add-morph "Add Morph"
@@ -311,7 +314,8 @@
    :vibe/toggle-fx "Edit Vibe Effects"
    :vibe/set-option "Change Vibe Option"
    :vibe/set-length "Change Vibe Option"
-   :vibe/make-from-rows "Make Vibes From Rows"
+   :vibe/make-from-groups "Make Vibes From Groups"
+   :vibe/make-editable "Make Vibe Editable"
    :vibe/add-reaction "Add Tap Reaction"
    :effects/new-reaction "Add Tap Reaction"})
 
@@ -371,6 +375,13 @@
                 after-id (assoc :arm {:gesture-id after-id
                                       :delay-ms (max 0 (- (history/transaction-deadline after) now))}))))))
 
+(defn- follow-selection
+  [state new-state]
+  (let [followed (history/follow-selected-keyframes state new-state)]
+    (if (identical? followed (:history new-state))
+      new-state
+      (assoc new-state :history followed))))
+
 (defn- record
   [event state effects now]
   (let [type (:event/type event)
@@ -379,7 +390,7 @@
         skip? (or (:history/skip? event)
                   (:history/skip? effects)
                   (some? (:source-trigger event)))
-        coalesce-key (or (:history/coalesce-key event) (:history/coalesce-key effects))
+        coalesce-key (or (:history/coalesce-key effects) (:history/coalesce-key event))
         description (or (:history/description effects) (:history/description event))
         recording (:history/recording effects)
         recording-write (:history/recording-write effects)
@@ -397,7 +408,7 @@
           (history/document-roots-identical? state new-state)
           (not (history/undoable-changed? (history/extract-document-state state)
                                           (history/extract-document-state new-state))))
-      effects
+      (assoc effects :state (follow-selection state new-state))
 
       recording-write
       (assoc effects :state (assoc new-state :history (history/recording-step (:history new-state)

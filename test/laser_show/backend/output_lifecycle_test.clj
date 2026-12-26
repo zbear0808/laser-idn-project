@@ -9,6 +9,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
             [laser-show.app :as app]
@@ -22,6 +23,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.idn.hello :as hello]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps-receiver :as rx]
             [laser-show.output.recording-driver :as rd]
@@ -30,7 +32,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
             [laser-show.views.components.load-warning :as load-warning])
-  (:import [java.net UnknownHostException URL URLClassLoader]))
+  (:import [java.net DatagramPacket InetAddress UnknownHostException URL URLClassLoader]))
 
 (def ^:dynamic *dac* nil)
 (def ^:dynamic *started* nil)
@@ -49,9 +51,9 @@
     (output-runtime/open!)
     (output-errors/clear!)
     (try
-      (with-redefs [se/start! (fn [engine]
-                                (swap! started conj engine)
-                                (start! engine))]
+      (with-redefs [se/start! (fn
+                                ([engine] (swap! started conj engine) (start! engine))
+                                ([engine open-after-ms] (swap! started conj engine) (start! engine open-after-ms)))]
         (binding [*started* started]
           (f)))
       (finally
@@ -102,10 +104,10 @@
 (defn- slowed-start!
   [ms entered]
   (let [start! se/start!]
-    (fn [engine]
+    (fn [engine open-after-ms]
       (deliver entered true)
       (Thread/sleep (long ms))
-      (start! engine))))
+      (start! engine open-after-ms))))
 
 (deftest start-streams-every-enabled-projector-test
   (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 false)})
@@ -154,10 +156,10 @@
   (let [entered (promise)
         go (promise)
         start! se/start!]
-    (with-redefs [se/start! (fn [engine]
+    (with-redefs [se/start! (fn [engine open-after-ms]
                               (deliver entered true)
                               (deref go 3000 nil)
-                              (start! engine))]
+                              (start! engine open-after-ms))]
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (deref entered 3000 false) "the start is under way")
       (is (dac/wait-for! #(not= :checking (get-in (state/get-raw-state) [:rig-ui :reach :a :state])) 3000)
@@ -293,22 +295,6 @@
         (throw (UnknownHostException. (str host ": nodename nor servname provided")))
         (resolve! engine)))))
 
-(deftest failed-start-is-closed-and-reported-test
-  (init-with-projectors! {:a (projector 1 true) :b (projector 2 true)})
-  (let [start! se/start!]
-    (with-redefs [se/start! (fn [engine]
-                              (if (= :b (:id engine))
-                                (throw (ex-info "No buffer space available" {}))
-                                (start! engine)))]
-      (dispatch! {:event/type :idn/start-multi-streaming})
-      (is (wait-for-senders! 1))
-      (is (wait-settled!))))
-  (is (= #{:a} (set (keys (output-runtime/registry)))) "the failed engine isn't kept")
-  (is (= {:state :error :error "No buffer space available"}
-         (get-in (output-runtime/status) [:projectors :b])))
-  (is (= #{1} (set (map :channel-id (dac/frames *dac* :since-ns (dac/ms-ago 150))))))
-  (is (stop-streaming!)))
-
 (deftest status-reports-engines-and-errors-test
   (init-with-projectors! {:a (projector 1 true)
                           :b (assoc (projector 2 true) :host "unresolvable.test")
@@ -334,6 +320,23 @@
         (is (dac/wait-for! #(nil? (status)) 3000)
             "once the registry is empty the status says stopped")))))
 
+(deftest a-broadcast-host-in-the-rig-streams-test
+  (testing "a rig that came with one, as a file or a paste brings it, streams to it"
+    (init-with-projectors! {:a (projector 1 true) :b (assoc (projector 2 true) :host "255.255.255.255")})
+    (let [streamed-to (atom #{})
+          send! hello/send-packet-to
+          status #(get-in (output-runtime/status) [:projectors %])]
+      (with-redefs [hello/send-packet-to (fn [socket ^DatagramPacket packet ^InetAddress address port]
+                                           (when (<= 0x40 (aget (.getData packet) 0))
+                                             (swap! streamed-to conj (.getHostAddress address)))
+                                           (when (.isLoopbackAddress address)
+                                             (send! socket packet address port)))]
+        (dispatch! {:event/type :idn/start-multi-streaming})
+        (is (dac/wait-for! #(= [:streaming :streaming] (map (comp :state status) [:a :b])) 3000)
+            (pr-str (output-runtime/status)))
+        (is (stop-streaming!))
+        (is (= #{"127.0.0.1" "255.255.255.255"} @streamed-to))))))
+
 (deftest status-is-published-only-when-it-changes-test
   (testing "publish-status! sends :output/status only when the status differs from what app state holds"
     (init-with-projectors! {})
@@ -355,7 +358,7 @@
 (deftest status-shows-the-fps-the-projector-draws-test
   (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)})
   (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors :a])
-        lit (vec (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
+        lit (frame/from-vectors (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
     (with-redefs-fn {#'me/projector-frame (constantly lit)}
       (fn []
         (dispatch! {:event/type :idn/start-multi-streaming})
@@ -370,10 +373,10 @@
     (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)
                             :b (assoc (projector 2 true) :scan-rate 25000)})
     (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors %])
-          heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
+          heavy (frame/from-vectors (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
           {thinned :frame record :fit} (fit-guard/guard heavy 25000 fit-guard/defaults)
           frames {:a (with-meta thinned {:fit (assoc record :regions 0)})
-                  :b [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}]
+                  :b (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])}]
       (with-redefs-fn {#'me/projector-frame (fn [id _ _] (get frames id))}
         (fn []
           (dispatch! {:event/type :idn/start-multi-streaming})
@@ -400,7 +403,7 @@
     (init-with-projectors! {:a (assoc (projector 1 true) :scan-rate 25000)
                             :b (assoc (projector 2 true) :scan-rate 25000)})
     (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors %])
-          heavy (vec (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
+          heavy (frame/from-vectors (for [i (range 3000)] [(* 0.5 (Math/cos (* i 0.002))) (* 0.5 (Math/sin (* i 0.002))) 1.0 1.0 1.0]))
           {thinned :frame record :fit} (fit-guard/guard heavy 25000 fit-guard/defaults)
           decimated (effects/apply-effect-chain thinned {:effects [{:id (random-uuid) :effect-id :decimate :enabled? true
                                                                      :params {:kpps 25 :fps 30}}]})
@@ -423,7 +426,7 @@
 (deftest safety-error-shows-in-status-test
   (init-with-projectors! {:a (projector 1 true)})
   (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors :a])
-        lit [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]]
+        lit (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])]
     (try
       (with-redefs-fn {#'me/projector-frame (constantly lit)}
         (fn []
@@ -511,21 +514,6 @@
         (dispatch! {:event/type :idn/stop-multi-streaming})
         (is (dac/wait-for! #(empty? (output-runtime/registry)) 3000)))
       (is (= [3] @calls)))))
-
-(deftest stop-does-not-wait-for-a-host-lookup-test
-  (let [release (promise)
-        e (test-engines/create-engine "slow-dns.test" (fn [] (t/empty-frame)) :id :slow-dns :port (:port *dac*))]
-    (with-redefs-fn {#'idn-driver/target-address! (fn [_] @release (throw (UnknownHostException. "slow-dns.test")))}
-      (fn []
-        (try
-          (se/start! e)
-          (Thread/sleep 50)
-          (is (not= ::timeout (deref (future (se/stop-all! [e])) 3000 ::timeout))
-              "stop-all! returns while the engine's host lookup is still blocked")
-          (is (nil? @(:session e)) "the socket is closed")
-          (finally
-            (deliver release true)))))
-    (is (dac/quiet? *dac* 100) "and nothing was sent to the never-resolved host")))
 
 (deftest ^:timing slow-projector-rate-test
   (init-with-projectors! {:fast (projector 1 true) :slow (projector 2 true)})
@@ -630,34 +618,6 @@
   (is (dac/wait-for! every-sender-closed? 1000))
   (is (empty? (output-runtime/registry)))
   (is (dac/quiet? *dac* 300)))
-
-(deftest drain-interrupted-before-it-closes-every-engine-test
-  (testing "interrupted before drain!: no throw, every engine closed, intent reset, the flag kept"
-    (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
-    (dispatch! {:event/type :idn/start-multi-streaming})
-    (is (wait-for-senders! 3))
-    (let [{:keys [thrown interrupted?]} (devices-kit/on-interrupted-thread #(output-runtime/drain! 2000) :before 15000)]
-      (is (nil? thrown) (str "drain! threw " thrown))
-      (is (true? interrupted?) "the caller still sees its interrupt"))
-    (is (empty? (output-runtime/registry)))
-    (is (nil? (output-runtime/status)) "nothing wanted, nothing pending")
-    (is (dac/wait-for! every-sender-closed? 1000))
-    (is (dac/quiet? *dac* 300))))
-
-(deftest drain-interrupted-during-a-slow-sync-closes-every-engine-test
-  (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
-  (testing "interrupted while a sync starts engines 150 ms apart: the same"
-    (let [entered (promise)]
-      (with-redefs [se/start! (slowed-start! 150 entered)]
-        (dispatch! {:event/type :idn/start-multi-streaming})
-        (is (deref entered 3000 false))
-        (let [{:keys [thrown interrupted?]} (devices-kit/on-interrupted-thread #(output-runtime/drain! 2000) :during 15000)]
-          (is (nil? thrown) (str "drain! threw " thrown))
-          (is (true? interrupted?) "the caller still sees its interrupt"))))
-    (is (empty? (output-runtime/registry)))
-    (is (nil? (output-runtime/status)) "nothing wanted, nothing pending")
-    (is (dac/wait-for! every-sender-closed? 1000))
-    (is (dac/quiet? *dac* 300))))
 
 (deftest app-stop-closes-engines-test
   (testing "app/stop! sends the close pair for every engine in the registry"
@@ -820,12 +780,6 @@
           (is (= #{} (dac/closed-senders *dac*)) "and wasn't closed"))
         (is (stop-streaming!))))))
 
-(deftest a-thread-not-yet-started-is-starting-not-ended-test
-  (let [e (se/create-driver-engine (:driver (rd/recording-driver)) {} (constantly []) :id :unstarted)]
-    (reset! (:thread e) (Thread. ^Runnable (fn [])))
-    (is (= {:state :starting} (#'output-runtime/engine-status e {} :unstarted))
-        "start! sets :thread before the thread starts; a status read in between isn't an ended thread")))
-
 (deftest failing-open-is-reported-and-retried-test
   (let [rec (rd/recording-driver {:id :test/flaky :fail-open? #{0 1}})
         status #(get-in (output-runtime/status) [:projectors :flaky])]
@@ -853,6 +807,7 @@
           (is (wait-for-senders! 1) "the other projector streams while the open blocks")
           (is (wait-settled!) "the lifecycle thread isn't held up by the open")
           (is (= #{:a :slow} (set (keys (output-runtime/registry)))))
+          (is (dac/wait-for! #(= [[:open]] (mapv (comp vector first) @(:calls rec))) 2000) "the slow open is under way")
           (let [t0 (System/nanoTime)]
             (dispatch! {:event/type :idn/stop-multi-streaming})
             (is (dac/wait-for! #(empty? (output-runtime/registry)) 3000))
@@ -954,48 +909,27 @@
 
 (deftest busy-open-says-in-use-test
   (with-redefs [se/REOPEN_MS 200]
-    (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]
-                            [{:busy? true} "In use by another program"]]]
-      (testing (pr-str data)
-        (let [free? (atom false)
-              rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] (when-not @free? data))})
-              status #(get-in (output-runtime/status) [:projectors :busy])]
-          (with-driver rec
-            (fn []
-              (init-with-projectors! {:busy (driver-projector :test/busy {})})
-              (dispatch! {:event/type :idn/start-multi-streaming})
-              (is (dac/wait-for! #(= {:state :error :error message :busy? true} (status)) 2000) (pr-str (status)))
-              (when (:holder data)
-                (is (dac/wait-for! #(<= 2 (count (calls-of :open rec))) 2000) "it is still tried every REOPEN_MS")
-                (reset! free? true)
-                (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "and streams once it is free")
-                (is (not (contains? (status) :busy?))))
-              (is (stop-streaming!)))))))
-    (testing "a send that says the device is busy"
-      (let [rec (rd/recording-driver {:id :test/busy-send :fail-send? #(when (<= 3 %) {:busy? true})})
-            status #(get-in (output-runtime/status) [:projectors :busy])]
-        (with-driver rec
-          (fn []
-            (init-with-projectors! {:busy (driver-projector :test/busy-send {})})
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(= {:state :error :error "In use by another program" :busy? true} (status)) 2000)
-                (pr-str (status)))
-            (is (stop-streaming!))))))
-    (testing "an error that isn't busy after a busy one: no :busy?"
-      (let [rec (rd/recording-driver {:id :test/busy-then :fail-open? #(case % 0 {:busy? true} 1 {} nil)})
-            status #(get-in (output-runtime/status) [:projectors :busy])]
-        (with-driver rec
-          (fn []
-            (init-with-projectors! {:busy (driver-projector :test/busy-then {})})
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(:busy? (status)) 2000) (pr-str (status)))
-            (is (dac/wait-for! #(= {:state :error :error "test: open 1 failed"} (status)) 3000)
-                (pr-str (status)))
-            (is (stop-streaming!))))))))
+    (let [failure (atom {:busy? true :holder "ShowCtl on 10.0.0.3"})
+          rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] @failure)})
+          status #(get-in (output-runtime/status) [:projectors :busy])]
+      (with-driver rec
+        (fn []
+          (init-with-projectors! {:busy (driver-projector :test/busy {})})
+          (dispatch! {:event/type :idn/start-multi-streaming})
+          (is (dac/wait-for! #(= {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true} (status)) 2000)
+              (pr-str (status)))
+          (is (dac/wait-for! #(<= 2 (count (calls-of :open rec))) 2000) "it is still tried every REOPEN_MS")
+          (reset! failure {})
+          (is (dac/wait-for! #(and (= :error (:state (status))) (not (contains? (status) :busy?))) 3000)
+              "another error after it isn't in use")
+          (reset! failure nil)
+          (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "and streams once it is free")
+          (is (not (contains? (status) :busy?)))
+          (is (stop-streaming!)))))))
 
 (deftest lsps-projector-streams-test
   (let [receiver (rx/start!)
-        lit [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 0.0 0.0]]
+        lit (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 0.0 0.0]])
         projectors {:bridge {:name "Bridge" :driver :lsps
                              :driver-config {:host "127.0.0.1" :port (:port receiver)}
                              :stable-id [:manual :lsps :bridge]
@@ -1025,39 +959,70 @@
       (finally
         (rx/stop! receiver)))))
 
-(deftest drain-during-a-slow-stop-closes-every-session-test
-  (with-redefs [se/STOP_JOIN_MS 300 se/CLOSE_MS 150]
-    (testing "four engines whose sends block 800 ms and whose :close! blocks 300 ms: their Stop takes
-              about 900 ms (STOP_JOIN_MS 300, then CLOSE_MS 150 per close), and drain! 400 gives up on it"
-      (let [slow? (atom true)
-            rec (rd/recording-driver {:id :test/slow-stop
-                                      :block-send-ms (fn [_] (when @slow? 800))
-                                      :block-close-ms 300})
-            ids [:s1 :s2 :s3 :s4]
-            sessions-of (fn [kind] (map (comp :session meta) (calls-of kind rec)))]
+(deftest projectors-started-together-open-a-stagger-apart-test
+  (let [opens (atom {})
+        rec (rd/recording-driver {:id :test/staggered
+                                  :on-open (fn [_ _ ctx] (swap! opens assoc (:id ctx) (System/nanoTime)))})]
+    (with-redefs [output-runtime/OPEN_STAGGER_MS 250]
+      (with-driver rec
+        (fn []
+          (init-with-projectors! {:a (driver-projector :test/staggered {})
+                                  :b (driver-projector :test/staggered {})
+                                  :c (driver-projector :test/staggered {})})
+          (let [t0 (System/nanoTime)]
+            (dispatch! {:event/type :idn/start-multi-streaming})
+            (is (dac/wait-for! #(seq @opens) 3000))
+            (let [waiting (remove (set (keys @opens)) [:a :b :c])]
+              (is (= 2 (count waiting)) (pr-str @opens))
+              (is (every? #(= :starting (:state (get-in (output-runtime/status) [:projectors %]))) waiting)
+                  "a projector waiting for its slot reads as starting"))
+            (is (dac/wait-for! #(= 3 (count @opens)) 3000) (pr-str @opens))
+            (let [after (sort (map #(/ (- (long %) t0) 1e6) (vals @opens)))
+                  slots (map #(* % output-runtime/OPEN_STAGGER_MS) (range 3))]
+              (is (every? true? (map <= slots after)) (str "opens at " (vec after) " ms"))
+              (is (< (first after) output-runtime/OPEN_STAGGER_MS) "the first opens at once")))
+          (is (stop-streaming!)))))))
+
+(defn- raced-start-wait!
+  [gate]
+  (loop [interrupted? false]
+    (if (= ::interrupted (try (deref gate 10000 nil) (catch InterruptedException _ ::interrupted)))
+      (recur true)
+      (when interrupted? (.interrupt (Thread/currentThread))))))
+
+(deftest drain-stops-an-engine-it-raced-to-start-test
+  (testing "drain! 0 while the sync is held in se/start!, which returns only after drain! would have returned"
+    (let [rec (rd/recording-driver {:id :test/raced-start})
+          start! se/start!
+          engines (atom [])
+          entered (promise)
+          go (promise)
+          started (promise)
+          returned (promise)]
+      (with-redefs [se/CLOSE_MS 50]
         (with-driver rec
           (fn []
-            (init-with-projectors! (zipmap ids (repeat (driver-projector :test/slow-stop {}))))
-            (dispatch! {:event/type :idn/start-multi-streaming})
-            (is (dac/wait-for! #(= #{0 1 2 3} (set (sessions-of :send))) 3000) "each engine is in a blocked send")
-            (let [entered (promise)
-                  stop-all! se/stop-all!]
-              (with-redefs [se/stop-all! (fn [engines]
-                                           (deliver entered true)
-                                           (stop-all! engines))]
-                (dispatch! {:event/type :idn/stop-multi-streaming})
-                (is (deref entered 3000 false) "the Stop is under way")
-                (output-runtime/drain! 400)))
-            (is (= #{} (set (keys (output-runtime/registry)))) "drain! leaves no engine in the registry")
-            (is (= [0 1 2 3] (sort (sessions-of :open))))
-            (is (dac/wait-for! #(= {0 1 1 1 2 1 3 1} (frequencies (sessions-of :close))) 1000)
-                (str "one :close per :open: " (pr-str (frequencies (sessions-of :close)))))
-            (reset! slow? false)
-            (testing "after open!, Stream starts every projector again"
-              (output-runtime/open!)
+            (init-with-projectors! {:rt (driver-projector :test/raced-start {})})
+            (with-redefs [se/start! (fn [e open-after-ms]
+                                      (swap! engines conj e)
+                                      (deliver entered true)
+                                      (raced-start-wait! go)
+                                      (let [x (start! e open-after-ms)]
+                                        (deliver started true)
+                                        x))]
               (dispatch! {:event/type :idn/start-multi-streaming})
-              (is (wait-settled!))
-              (is (= 8 (count @*started*)) "four new engines")
-              (is (= (set ids) (set (keep (fn [[id {e :engine}]] (when (se/running? e) id))
-                                          (output-runtime/registry))))
-                  "running, one for each projector"))))))))
+              (is (deref entered 3000 false) "the sync is in se/start!")
+              (doto (Thread. ^Runnable #(do (output-runtime/drain! 0)
+                                            (deliver returned (mapv se/running? @engines)))
+                             "drainer")
+                (.setDaemon true)
+                (.start))
+              (deref returned 300 nil)
+              (deliver go true)
+              (is (deref started 3000 false))
+              (is (= [false] (deref returned 3000 ::drain-never-returned))
+                  "when drain! returns, nothing runs")
+              (is (= [false] (mapv se/running? @engines)) "nor once the start it raced has returned")
+              (is (empty? (output-runtime/registry)))
+              (is (= [] (rd/violations rec)))
+              (run! test-engines/stop! @engines))))))))

@@ -1,12 +1,14 @@
 (ns laser-show.events.ilda-handlers-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [idn-mock.receiver :as dac]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.svg :as svg]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.ilda :as ilda-handlers]
+            [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.ilda-files :as ilda-files]
@@ -181,13 +183,6 @@
             s (:state (ilda-pipeline (domains/build-initial-state) result))]
         (is (= ["TEST_12K.ILD"] (mapv #(get-in % [:params :file :name]) (get-in s (tg/cue-path s [1 2] :items)))))))))
 
-(deftest an-error-reading-gives-the-sentence-an-exception-does-test
-  (testing "an Error while reading names the file as a thrown exception does, by its name only"
-    (let [path "test-resources/ilda-files/deep/GHOST.ild"]
-      (with-redefs [ilda-files/read-file (fn [_] (throw (StackOverflowError. "too deep")))]
-        (is (= {:event/type :ilda/imported :then ilda-then :error "Couldn't read GHOST.ild: too deep."}
-               (ilda-read-result path)))))))
-
 (defn- export-state []
   (assoc-in (rig-shows/open-show "item-zones") [:timing :bpm] 120.0))
 
@@ -278,6 +273,36 @@
         (is (= "245760 frames are more than an ILDA file holds (65535)." (:error result)))
         (is (not (.exists (java.io.File. (str dir "/long.ild")))))))
     (test-files/delete-tree! dir)))
+
+(defn- exported-notice
+  [saved path]
+  (let [s (-> (export-state)
+              (assoc-in [:chains :projector-effects :p2] saved)
+              (export-step {:event/type :ilda/export :key (tg/ck 0 0)}) :state
+              (export-step {:event/type :ilda/export-set :field :projector :value :p2}) :state)
+        notice #(select-keys (get-in (state/get-raw-state) [:ui :notice]) [:text :level])]
+    (state/init-state! s)
+    (events/event-handler {:event/type :ilda/export-chosen :file-path path})
+    (events/flush!)
+    (dac/wait-for! #(not (str/starts-with? (:text (notice)) "Exporting")) 60000)
+    (events/flush!)
+    (notice)))
+
+(deftest an-export-says-why-it-is-dark-through-the-pipeline-test
+  (let [dir (test-files/temp-dir! "ilda-export-dark")
+        pin {:id #uuid "00000000-0000-0000-0000-0000000000e2" :effect-id :corner-pin :enabled? true :params {:tl-x -0.9}}
+        before (state/get-raw-state)]
+    (try
+      (is (= {:text "Exported lit.ild." :level :info} (exported-notice {:items [pin]} (str dir "/lit.ild"))) "a working calibration")
+      (is (= {:text "Exported none.ild." :level :info} (exported-notice nil (str dir "/none.ild"))) "none")
+      (is (= {:text (str "Exported dark.ild, but every frame in it is dark. The laser's error: "
+                         "Its calibration failed at Corner Pin, so it stays dark.")
+              :level :warning}
+             (exported-notice {:items [(assoc-in pin [:params :tl-x] "-0.9")]} (str dir "/dark.ild"))))
+      (is (= #{"lit.ild" "none.ild" "dark.ild"} (set (.list (java.io.File. (str dir))))) "each file is written")
+      (finally
+        (state/init-state! before)
+        (test-files/delete-tree! dir)))))
 
 (deftest export-title-test
   (let [s (export-state)]

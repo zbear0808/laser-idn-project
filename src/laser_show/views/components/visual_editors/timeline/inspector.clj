@@ -17,6 +17,7 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.figure-view :as figure-view]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.target-control :as target-control]))
@@ -27,8 +28,8 @@
 (defn- apply-op! [show-id op]
   (events/dispatch! (op-event show-id op)))
 
-(defn- title [text] {:fx/type :label :id "timeline-inspector-title" :text text :style-class "tl-inspector-title"})
-(defn- field-label [text] {:fx/type :label :text text :style-class "tl-field-label"})
+(defn- title [text] {:fx/type :label :id "timeline-inspector-title" :text text :style-class "section-title"})
+(defn- field-label [text] {:fx/type :label :text text :style-class "field-label"})
 
 (def ^:private field-classes
   ["text-input" "text-field"])
@@ -50,9 +51,8 @@
   (filterv model/leaf-track? (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
 (defn selection-target
-  "What the detail panel and browser act on: {:kind :clip}, {:kind :press, :automation
-   or :blackout} (a :param curve's :owner the track it drives), {:kind :clips :ids},
-   {:kind :track} or {:kind :timeline}."
+  "What the detail panel and browser act on: {:kind :clip}, {:kind :press or :blackout},
+   {:kind :clips :ids}, {:kind :track} or {:kind :timeline}."
   [cue selection selected-track-id]
   (let [items (vec (:items cue))
         tracks (vec (:tracks cue))
@@ -62,23 +62,15 @@
                   {:kind :timeline}))]
     (cond
       (= 1 (count selection))
-      (let [{:keys [entity] :as t} (found :clip items (first selection))
-            owner-id (when-let [e (get-in entity [:param :effect])]
-                       (:track-id (get (model/track-effect-owners tracks) e)))]
+      (let [{:keys [entity] :as t} (found :clip items (first selection))]
         (cond-> t
-          (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity))) (assoc :kind (:type entity))
-          owner-id (assoc :owner (found :track tracks owner-id))))
+          (contains? takes/no-own-light-types (:type entity)) (assoc :kind (:type entity))))
       (> (count selection) 1) {:kind :clips :ids selection}
-      selected-track-id (let [{:keys [entity] :as t} (found :track tracks selected-track-id)]
-                          (if-let [{e :effect} (:curve-of entity)]
-                            (if-let [owner-id (:track-id (get (model/track-effect-owners tracks) e))]
-                              (found :track tracks owner-id)
-                              {:kind :timeline})
-                            t))
+      selected-track-id (found :track tracks selected-track-id)
       :else {:kind :timeline})))
 
 (defn- clip-name [clip]
-  (or (:name clip) (presets/item-name clip) "Clip"))
+  (or (phrases/own-name clip) (presets/item-name clip) "Clip"))
 
 (defn target-name
   "Short label for a selection-target."
@@ -86,7 +78,6 @@
   (case kind
     :clip (clip-name entity)
     :press "Press"
-    :automation (:name entity "Automation")
     :blackout "Blackout"
     :clips (str (count ids) " clips")
     :track (:name entity (if (model/track-group? entity) "Folder" "Track"))
@@ -122,6 +113,8 @@
                                                                    :snap? false}))})
                      :grid-pane/row 1 :grid-pane/column 1)]})
 
+(defn- track-text [track] (:name track "Track"))
+
 (defn- clip-section
   [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
@@ -136,14 +129,14 @@
        {:fx/type :region :managed false})
      (timing-grid show-id clip "Length")
      (field-label "Track")
-     (text/cells {:fx/type :combo-box
+     (text/combo {:fx/type :combo-box
                   :items leaves
                   :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
                   :max-width Double/MAX_VALUE
                   :on-value-changed (fn [t]
                                       (when (and t (not= (:id t) (:track-id clip)))
                                         (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
-                 (fn [t] {:text (:name t "Track")}))
+                 track-text)
      (if (= :fx (:type clip))
        {:fx/type :region :managed false}
        {:fx/type target-control/target-field
@@ -155,39 +148,38 @@
       :on-set {:event/type :timeline/set-clip-target :show-id show-id :item-id (:id clip)}
       :tooltip "Where this clip goes"})]))
 
+(def ^:private figure-side 160)
+
 (defn- clip-params-section
   [show-id clip]
   (when-let [preset-def (when (= :preset (:type clip)) (presets/presets-by-id (:preset-id clip)))]
-    (let [target {:show-id show-id :clip-id (:id clip)}]
+    (let [target {:show-id show-id :clip-id (:id clip)}
+          look (when (:looks preset-def)
+                 [{:fx/type figure-view/looks-strip :preset-id (:id preset-def)
+                   :event (assoc target :event/type :timeline/apply-clip-look)}
+                  {:fx/type figure-view/figure :preset-id (:id preset-def) :params (:params clip) :side figure-side}])]
       [(title "PARAMS")
        {:fx/type :v-box
         :spacing 6
-        :children (param-controls/preset-param-rows
-                   (param-controls/params-vector->map (:parameters preset-def))
-                   (:params clip)
-                   {:on-change-event (assoc target :event/type :timeline/update-clip-param)
-                    :on-text-event (assoc target :event/type :timeline/update-clip-param)
-                    :on-color-event (assoc target :event/type :timeline/update-clip-color)
-                    :label-width param-controls/default-label-width})}])))
+        :children (into (vec look)
+                        (param-controls/preset-param-sections
+                         preset-def
+                         (:params clip)
+                         {:on-change-event (assoc target :event/type :timeline/update-clip-param)
+                          :on-text-event (assoc target :event/type :timeline/update-clip-param)
+                          :on-color-event (assoc target :event/type :timeline/update-clip-color)
+                          :label-width (if (:sections preset-def) 100 param-controls/default-label-width)}))}])))
 
 (defn- no-light-section
   [{:keys [show-id tracks]} kind item]
   (let [take-label (take-text (model/find-track tracks (:track-id item)) item)]
-    (cond-> [(title (case kind :press "PRESS" :automation "AUTOMATION" "BLACKOUT"))]
+    (cond-> [(title (if (= :press kind) "PRESS" "BLACKOUT"))]
       (= :press kind)
       (conj {:fx/type :label :id "timeline-press-role" :style-class "tl-inspector-name"
              :text (str "Role: " (some-> (:role item) name))})
-      (and (= :automation kind) (:slot item))
-      (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
-            {:fx/type :label :id "timeline-automation-slot" :style-class "tl-field-value"
-             :text (str "Slot: " (name (:slot item)))})
-      (and (= :automation kind) (:param item))
-      (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
-            {:fx/type :label :id "timeline-automation-points" :style-class "tl-field-value"
-             :text (str (count (:points item)) " points · click the line or double-click to add one, a point to remove it; drag to select time")})
       take-label
       (conj {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"})
-      (not= :automation kind)
+      true
       (conj (timing-grid show-id item (if (= :press kind) "Held" "Length"))))))
 
 (defn- clips-section [{:keys [show-id]} clip-ids]
@@ -195,7 +187,7 @@
    {:fx/type :label :text (str (count clip-ids) " clips selected") :style-class "tl-inspector-name"}
    {:fx/type :button
     :text "Delete"
-    :style-class "button-secondary"
+    :style-class ["button"]
     :on-action {:event/type :timeline/delete-selection :show-id show-id}}])
 
 (defn- track-section [{:keys [show-id explain]} track]
@@ -222,7 +214,7 @@
               :hgap 6 :vgap 6
               :children (mapv (fn [hex]
                                 {:fx/type :button
-                                 :style-class (cond-> ["tl-swatch"] (= hex (:color track)) (conj "tl-swatch-selected"))
+                                 :style-class (cond-> ["button" "tl-swatch"] (= hex (:color track)) (conj "tl-swatch-selected"))
                                  :style (str "-fx-background-color: " hex ";")
                                  :on-action (op-event show-id {:op :set-track-color :track-id (:id track) :color hex})})
                               model/track-palette)}]))))
@@ -235,7 +227,7 @@
         mismatch? (and incoming (not (== (double incoming) (double fps))))]
     {:fx/type :label
      :id "timeline-mtc-rate-warning"
-     :style-class "tl-warning"
+     :style-class "label-warning"
      :wrap-text true
      :visible (boolean mismatch?)
      :managed (boolean mismatch?)
@@ -262,7 +254,7 @@
   (let [problem (fx/sub-ctx context show-subs/show-cdj-problem show-id)]
     {:fx/type :label
      :id "timeline-cdj-problem"
-     :style-class "tl-warning"
+     :style-class "label-warning"
      :wrap-text true
      :visible (some? problem)
      :managed (some? problem)
@@ -283,12 +275,12 @@
                  :text (str "Beat 0 at " (show-sync/anchor-text anchor-ms))}
                 {:fx/type :label
                  :id "timeline-alignment-track"
-                 :style-class (if track "shows-track" "tl-field-label")
+                 :style-class (if track "shows-track" "field-label")
                  :wrap-text true
                  :text (if track (show-sync/track-text track) "No track")}
                 {:fx/type :label
                  :id "timeline-alignment-hint"
-                 :style-class "tl-field-label"
+                 :style-class "field-label"
                  :wrap-text true
                  :visible (nil? track)
                  :managed (nil? track)
@@ -296,7 +288,7 @@
                 (show-sync/nudge-buttons {:id-prefix "timeline-nudge" :show-id show-id :bpm bpm})
                 {:fx/type :label
                  :id "timeline-nudge-beat-hint"
-                 :style-class "tl-field-label"
+                 :style-class "field-label"
                  :wrap-text true
                  :visible (nil? bpm)
                  :managed (nil? bpm)
@@ -318,7 +310,7 @@
                      (shows/title (fx/sub-val context get-in [:chains :shows w])))]
     {:fx/type :label
      :id "timeline-tc-problem"
-     :style-class "tl-warning"
+     :style-class "label-warning"
      :wrap-text true
      :visible (some? problem)
      :managed (some? problem)
@@ -352,7 +344,7 @@
                             :id "timeline-length-auto"
                             :text "Auto"
                             :disable (nil? explicit)
-                            :style-class ["button" "tl-icon-button"]
+                            :style-class ["button" "quiet"]
                             :tooltip {:fx/type :tooltip :text "End at the last clip"}
                             :on-action (op-event show-id {:op :set-length :beats nil})})
                  (cell 1 0 (field-label "Tempo"))
@@ -363,7 +355,7 @@
                               :style-class "tl-field-value"}))
                  (cell 1 2 {:fx/type :button
                             :text (if locked "Follow" "Lock")
-                            :style-class ["button" "tl-icon-button"]
+                            :style-class ["button" "quiet"]
                             :on-action (op-event show-id {:op :set-tempo :bpm (when-not locked global-bpm)})})
                  (cell 2 0 (field-label "Starts at"))
                  (cell 2 1 {:fx/type commit-field/commit-field
@@ -375,12 +367,12 @@
                                          (when-let [t (tc/parse-tc text fps)]
                                            (op-event show-id {:op :set-tc-start :seconds (tc/tc->seconds t fps)})))})
                  (cell 3 0 (field-label "Frame rate"))
-                 (cell 3 1 (text/cells {:fx/type :combo-box
+                 (cell 3 1 (text/combo {:fx/type :combo-box
                                         :id "timeline-tc-fps"
                                         :items tc/frame-rates
                                         :value fps
                                         :on-value-changed {:event/type :timeline/set-tc-fps :show-id show-id}}
-                                       (fn [f] {:text (fps-name f)})))
+                                       fps-name))
                  (cell 4 0 (field-label "Follow"))
                  (cell 4 1 (assoc (chase-toggle show-id chase) :grid-pane/column-span 2))]}
      {:fx/type mtc-rate-warning :fps fps}
@@ -403,7 +395,7 @@
       :text (str "Without a loop the timeline stops at its end. Lock the tempo for pre-recorded shows "
                  "so beats map to fixed times. Click or drag the ruler to move the cursor; Space plays from it.")
       :wrap-text true
-      :style-class "tl-field-label"}]))
+      :style-class "field-label"}]))
 
 (defn inspector
   "Props: :show-id :cue (the show) :tracks :explain (how the show's levels
@@ -411,16 +403,16 @@
   [{:keys [target] :as props}]
   {:fx/type :scroll-pane
    :id "timeline-inspector"
+   :style-class ["scroll-pane" "scroll-pane-panel"]
    :fit-to-width true
    :hbar-policy :never
-   :style "-fx-background: #161616; -fx-background-color: #161616;"
    :min-width 300 :pref-width 300 :max-width 300
    :content {:fx/type :v-box
-             :style-class "tl-inspector"
+             :style-class ["tl-inspector"]
              :children (case (:kind target)
                          :clip (into (clip-section props (:entity target))
                                      (clip-params-section (:show-id props) (:entity target)))
-                         (:press :automation :blackout) (no-light-section props (:kind target) (:entity target))
+                         (:press :blackout) (no-light-section props (:kind target) (:entity target))
                          :clips (clips-section props (:ids target))
                          :track (track-section props (:entity target))
                          (timeline-section props))}})

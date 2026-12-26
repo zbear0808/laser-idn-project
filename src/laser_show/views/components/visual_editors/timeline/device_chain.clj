@@ -27,7 +27,7 @@
 
 (defn- card-button [{:keys [id icon tooltip disable on-action]}]
   (cond-> {:fx/type :button
-           :style-class ["button" "tl-icon-button"]
+           :style-class ["button" "quiet"]
            :focus-traversable false
            :graphic {:fx/type fa/icon :name icon :size 10}
            :tooltip {:fx/type :tooltip :text tooltip}
@@ -81,7 +81,7 @@
         enabled? (:enabled? effect true)
         domain (if (= :clip (:kind target)) :timeline-items :timeline-tracks)
         ui-key (if (= :clip (:kind target)) :items :tracks)
-        dialog-data (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui ui-key])
+        effect-ui (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui ui-key])
         ev #(op-event show-id target (assoc % :effect-instance-id (:id effect)))]
     {:fx/type :v-box
      :style-class (cond-> ["tl-device"] (not enabled?) (conj "tl-device-off"))
@@ -125,9 +125,9 @@
          :effect-path [idx]
          :effect effect
          :effect-def effect-def
-         :dialog-data dialog-data}
+         :effect-ui effect-ui}
         {:fx/type :label
-         :style-class "tl-field-label"
+         :style-class "field-label"
          :wrap-text true
          :text (if group?
                  "An effect group from a converted cue. Edit it in the Cue Chain Editor."
@@ -165,16 +165,15 @@
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
 (defn device-chain
-  "The device chain of :target (inspector/selection-target); a :param curve's shows its
-   :owner's effects. Each card's Automate menu opens a clip effect's envelope or a track
-   effect's curve, or re-enables an overridden one."
+  "The device chain of :target (inspector/selection-target). Each card's Automate menu
+   opens a clip effect's envelope or shows a track or folder effect's lane, or re-enables
+   an overridden one."
   [{:keys [show-id target]}]
-  (let [target (or (:owner target) target)
-        {:keys [kind entity]} target
+  (let [{:keys [kind entity]} target
         fx-list (vec (:effects entity))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"
-                         :style-class "tl-hint"
+                         :style-class "hint"
                          :wrap-text true
                          :text text})]
     {:fx/type :v-box
@@ -196,7 +195,7 @@
                             (.consume e))))
      :children
      [{:fx/type :label
-       :style-class "tl-inspector-title"
+       :style-class "section-title"
        :text (if (#{:clip :track} kind)
                (str "EFFECTS · " (inspector/target-name target))
                "EFFECTS")}
@@ -208,7 +207,7 @@
 
         (empty? fx-list)
         (hint (str "No effects on " (inspector/target-name target)
-                   ". Click or drag an effect from the browser on the right to add one."
+                   ". Double-click or drag an effect from the browser on the left to add one."
                    (when (= :track kind) " Track and folder effects apply to every clip on them.")))
 
         :else
@@ -216,7 +215,7 @@
          :v-box/vgrow :always
          :fit-to-height true
          :vbar-policy :never
-         :style "-fx-background: #121212; -fx-background-color: #121212;"
+         :style-class ["scroll-pane" "scroll-pane-base"]
          :content {:fx/type :h-box
                    :id "timeline-device-cards"
                    :spacing 6

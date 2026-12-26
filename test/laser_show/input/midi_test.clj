@@ -128,7 +128,7 @@
   (let [sources [{:name "USB MIDI (Port 1)"} {:name "Launchpad Mini"} {:name "Launchpad"}]]
     (is (= "Launchpad" (:name (midi/find-device sources "Launchpad"))) "its own name first")
     (is (= "USB MIDI (Port 1)" (:name (midi/find-device sources "USB MIDI (Port 1)"))) "a name is not a pattern")
-    (is (= "Launchpad Mini" (:name (midi/find-device sources "mini"))) "else part of a name, any case")
+    (is (nil? (midi/find-device sources "mini")) "nor part of one")
     (is (nil? (midi/find-device sources "Keystation")))
     (is (nil? (midi/find-device sources nil)))))
 
@@ -195,6 +195,23 @@
         (swap! state assoc :enabled? false)
         (handler (input-fixtures/system-real-time 0xF8))
         (is (= :stopped (:state (midi-clock/position (midi-clock/decoder) (System/nanoTime)))))))
+    (midi-clock/reset-decoder!)))
+
+(deftest song-position-reaches-the-clock-test
+  (testing "MIDI 1.0 (Song Position Pointer): 14 bits, the low 7 first, past the channel filter, from the clock's input only"
+    (midi-clock/reset-decoder!)
+    (let [state (atom {:enabled? true :channel-filter #{0} :connected-devices #{"Test Device"} :clock-input "Other"})
+          sent (atom [])
+          handler (midi/create-midi-handler "Test Device" #(swap! sent conj %) #(deref state))
+          message (input-fixtures/song-position 3 1)
+          play-on! (fn []
+                     (handler message)
+                     (run! #(handler (input-fixtures/system-real-time %)) [0xFB 0xF8])
+                     ((juxt :ticks :downbeat?) (midi-clock/decoder)))]
+      (is (= [0 false] (play-on!)) "another input is the clock's")
+      (swap! state assoc :clock-input nil)
+      (is (= [(* 6 (+ 3 128)) true] (play-on!)))
+      (is (empty? @sent)))
     (midi-clock/reset-decoder!)))
 
 (deftest mmc-command-test
@@ -286,6 +303,18 @@
         (is (= :running (:state (pos)))))
       (mtc/reset-decoder!))))
 
+(deftest a-changed-clock-input-drops-the-old-downbeat-test
+  (midi-clock/reset-decoder!)
+  (let [state (atom {:enabled? true :channel-filter nil :connected-devices #{"A" "B"} :clock-input "A"})
+        handlers (into {} (map (fn [d] [d (midi/create-midi-handler d (fn [_]) #(deref state))])) ["A" "B"])
+        send! (fn [device & statuses] (run! #((handlers device) (input-fixtures/system-real-time %)) statuses))]
+    (send! "A" 0xFA 0xF8 0xF8)
+    (is (true? (:downbeat? (midi-clock/decoder))))
+    (swap! state assoc :clock-input "B")
+    (send! "B" 0xF8)
+    (is (false? (:downbeat? (midi-clock/decoder))) "B's song began who knows when"))
+  (midi-clock/reset-decoder!))
+
 (deftest clock-from-the-chosen-input-only-test
   (testing "with a MIDI Clock input chosen, another input's ticks and commands don't interleave"
     (midi-clock/reset-decoder!)
@@ -302,11 +331,13 @@
       (from-b (input-fixtures/system-real-time 0xF8))
       (sysex-b (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x02 0xF7]))
       (is (nil? (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))) "nor B's Start or MMC Play")
-      (testing "nil is any input: both interleave, as before"
+      (testing "nil is any input: each is heard, but two clocks at once never add up to one tempo"
         (midi-clock/reset-decoder!)
         (swap! state assoc :clock-input nil)
         (dotimes [_ 10]
           (from-a (input-fixtures/system-real-time 0xF8))
           (from-b (input-fixtures/system-real-time 0xF8)))
-        (is (= 20 (ticks)))))
+        (is (= 1 (ticks)))
+        (dotimes [_ 5] (from-b (input-fixtures/system-real-time 0xF8)))
+        (is (= 6 (ticks)) "B's alone")))
     (midi-clock/reset-decoder!)))

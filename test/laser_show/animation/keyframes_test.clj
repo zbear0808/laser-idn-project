@@ -2,7 +2,6 @@
   (:require
    [laser-show.test-support.grid :as tg]
    [clojure.test :refer [deftest is testing]]
-   [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.color]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulation :as mod]
@@ -10,6 +9,7 @@
    [laser-show.animation.types :as t]
    [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.state.persistent :as persistent]
+   [laser-show.test-support.points :as points]
    [laser-show.test-support.rig-shows :as rig-shows]))
 
 (deftest new-config-normalizes-as-shown-test
@@ -35,7 +35,7 @@
         km (get-in opened (tg/cue-path opened [0 0] :items 0 :effects 0 :keyframe-modulator))]
     (is (= kf/default-config (select-keys km (keys kf/default-config)))
         "opened with every setting the panel shows")
-    (is (= 80.0 (:x-scale (kf/eval-keyframe km (mod/make-context {:accumulated-beats 3.6 :bpm 120.0}))))
+    (is (= 80.0 (:x-scale (kf/eval-keyframe km (mod/make-context {:accumulated-beats 3.6}))))
         "3.6 beats into 4 is past the last keyframe, which Clamp holds")))
 
 (deftest filled-replaces-settings-no-edit-makes-test
@@ -49,6 +49,12 @@
       (is (= (assoc km k (get kf/default-config k))
              (:keyframe-modulator (kf/filled {:keyframe-modulator (assoc km k bad)})))
           (pr-str k bad)))))
+
+(deftest filled-puts-an-unreadable-keyframe-at-the-start-test
+  (let [km (fn [& positions]
+             {:keyframe-modulator (assoc kf/default-config :keyframes (mapv #(hash-map :position % :params {:x 0.5}) positions))})]
+    (doseq [bad [##NaN ##Inf "0.5" nil]]
+      (is (= (km 0.0 1.0) (kf/filled (km bad 1.0))) (pr-str bad)))))
 
 (deftest filled-fills-every-animation-in-the-chains-test
   (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
@@ -89,7 +95,7 @@
 (deftest get-keyframe-position-time-driver-test
   (testing "time driver uses time calculation"
     (let [config {:driver :time :period 1.0 :time-unit :beats}
-          context (mod/make-context {:accumulated-beats 0.5 :accumulated-ms 250.0 :time-ms 250 :bpm 120.0})]
+          context (mod/make-context {:accumulated-beats 0.5 :accumulated-ms 250.0})]
       (is (< (Math/abs (- 0.5 (kf/get-keyframe-position config context))) 0.01))))
   
   (testing "time driver uses effective-beats directly when available"
@@ -99,7 +105,7 @@
   
   (testing "time driver defaults when driver not specified"
     (let [config {:period 1.0 :time-unit :beats}
-          context (mod/make-context {:accumulated-beats 0.5 :accumulated-ms 250.0 :time-ms 250 :bpm 120.0})]
+          context (mod/make-context {:accumulated-beats 0.5 :accumulated-ms 250.0})]
       (is (< (Math/abs (- 0.5 (kf/get-keyframe-position config context))) 0.01)))))
 
 (deftest get-keyframe-position-seconds-loop-test
@@ -238,7 +244,7 @@
                         :period 1.0
                         :keyframes [{:position 0.0 :params {:value 0.0}}
                                     {:position 1.0 :params {:value 100.0}}])]
-      (is (< (Math/abs (- 50.0 (:value (kf/eval-keyframe config (mod/make-context {:accumulated-beats 1.5 :accumulated-ms 750.0 :time-ms 750.0 :bpm 120.0}))))) 0.001)))))
+      (is (< (Math/abs (- 50.0 (:value (kf/eval-keyframe config (mod/make-context {:accumulated-beats 1.5 :accumulated-ms 750.0}))))) 0.001)))))
 
 (deftest calculate-spatial-position-test
   (testing "point-index calculation"
@@ -262,7 +268,7 @@
   (testing "unknown driver returns 0.0"
     (is (== 0.0 (kf/calculate-spatial-position :unknown {:x 0.5 :y 0.5}))))
   (testing "a context without its point reads as the origin, point 0"
-    (let [base (mod/make-base-context {:time-ms 0.0 :bpm 120.0 :point-count 5})]
+    (let [base (mod/make-context {:point-count 5})]
       (is (= {:point-index 0.0 :pos-x 0.5 :pos-y 0.5 :radial 0.0}
              (into {} (map (fn [d] [d (kf/calculate-spatial-position d base)])) [:point-index :pos-x :pos-y :radial])))
       (is (== 0.0 (kf/calculate-spatial-position :point-index {}))))))
@@ -363,8 +369,8 @@
 
 (defn- kt-reds
   [km beats]
-  (let [frame (t/make-frame (mapv (fn [i] (t/make-point (- (* i 0.5) 1.0) 0.0 1.0 1.0 1.0)) (range 5)))
-        out (effects/apply-effect-chain frame
+  (let [frame (mapv (fn [i] [(- (* i 0.5) 1.0) 0.0 1.0 1.0 1.0]) (range 5))
+        out (points/run-chain frame
                                         {:effects [{:id :c :effect-id :set-color :enabled? true
                                                     :params {:red 1.0 :green 1.0 :blue 1.0}
                                                     :keyframe-modulator (merge {:enabled? true :keyframes kt-palette} km)}]}
@@ -440,7 +446,7 @@
       (doseq [beat [0.0 1.0 2.7] i (range 5)
               :let [ctx (stm-at beat i 5)]]
         (is (< (Math/abs (- (mod/evaluate-modulator config (mod/make-context ctx))
-                            ((mod/compile-per-point-modulator config 5 (mod/make-base-context (dissoc ctx :point-index))) 0.0 0.0 i)))
+                            ((mod/compile-per-point-modulator config 5 (mod/make-context (dissoc ctx :point-index))) 0.0 0.0 i)))
                1e-12)
             (pr-str beat i))))))
 

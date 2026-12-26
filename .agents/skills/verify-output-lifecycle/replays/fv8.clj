@@ -7,7 +7,7 @@
             [replays.support :as r]))
 
 (defn replay []
-  (println "\n== FV8, DarkAfterPacedTail (20 steps): a paced driver's :ready? turns false before a plain stop-all!")
+  (println "\n== FV8, DarkAfterPacedTail (19 steps): a paced driver's :ready? turns false before a plain stop-all!")
   (let [ready (atom true)
         rec (rd/recording-driver {:ready (fn [] @ready)})
         e (r/engine rec (constantly r/lit-frame) 60)

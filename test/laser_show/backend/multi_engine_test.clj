@@ -5,6 +5,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.multi-engine :as me]
@@ -25,7 +26,8 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
-            [laser-show.timeline.playback :as playback]))
+            [laser-show.timeline.playback :as playback])
+  (:import [laser_show.animation.kernel PointKernel]))
 
 (defn setup-test-state
   "Set up test state before each test"
@@ -58,33 +60,6 @@
       (is (some? engine) "Engine should be created with valid host")
       (is (= "192.168.1.100" (get-in engine [:driver-config :host])) "Engine should have correct host"))))
 
-(deftest create-engine-with-nil-host-test
-  (testing "Returns nil when projector has nil host"
-    (let [projector {:name "Test Projector"
-                     :host nil
-                     :port 7255
-                     :enabled? true}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (nil? engine) "Engine should not be created with nil host"))))
-
-(deftest create-engine-with-blank-host-test
-  (testing "Returns nil when projector has blank host"
-    (let [projector {:name "Test Projector"
-                     :host ""
-                     :port 7255
-                     :enabled? true}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (nil? engine) "Engine should not be created with blank host"))))
-
-(deftest create-engine-with-whitespace-host-test
-  (testing "Returns nil when projector has whitespace-only host"
-    (let [projector {:name "Test Projector"
-                     :host "   "
-                     :port 7255
-                     :enabled? true}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (nil? engine) "Engine should not be created with whitespace-only host"))))
-
 (defn- me-engines-for
   [projectors]
   (into {}
@@ -107,7 +82,11 @@
                                :host ""
                                :port 7255
                                :enabled? true}
-                      :proj-4 {:name "Disabled Projector"
+                      :proj-4 {:name "Invalid Projector (whitespace host)"
+                               :host "   "
+                               :port 7255
+                               :enabled? true}
+                      :proj-5 {:name "Disabled Projector"
                                :host "192.168.1.101"
                                :port 7255
                                :enabled? false}}
@@ -116,9 +95,11 @@
       (is (contains? engines :proj-1) "Should include valid projector")
       (is (not (contains? engines :proj-2)) "Should skip projector with nil host")
       (is (not (contains? engines :proj-3)) "Should skip projector with blank host")
-      (is (not (contains? engines :proj-4)) "Should skip disabled projector")
+      (is (not (contains? engines :proj-4)) "Should skip projector with whitespace-only host")
+      (is (not (contains? engines :proj-5)) "Should skip disabled projector")
       (is (nil? (me/create-engine-for-projector :proj-2 (:proj-2 projectors))))
-      (is (nil? (me/create-engine-for-projector :proj-3 (:proj-3 projectors)))))))
+      (is (nil? (me/create-engine-for-projector :proj-3 (:proj-3 projectors))))
+      (is (nil? (me/create-engine-for-projector :proj-4 (:proj-4 projectors)))))))
 
 (deftest engine-uses-service-id-as-channel-id-test
   (testing "Engine uses service-id as channel-id to prevent channel collision"
@@ -171,7 +152,7 @@
         (testing "the routing the fit guard counts with agrees"
           (state/swap-state! assoc-in [:projectors :p] p)
           (state/swap-state! assoc-in [:backend :output :drivers] (driver/descriptors))
-          (let [line (vec (for [i (range 2000)] [(- (/ i 2000.0) 0.5) 0.0 1.0 1.0 1.0]))
+          (let [line (frame/from-vectors (for [i (range 2000)] [(- (/ i 2000.0) 0.5) 0.0 1.0 1.0 1.0]))
                 tick (snapshot [{:cell [0 0] :zone-frames {:all line}}])]
             (is (= 30000 (get-in tick [:routing :outputs :p :scan-rate])))
             (is (= {:scan-rate 30000 :budget 1500}
@@ -223,7 +204,7 @@
       (is (= #{1 2 10} channel-ids) "Each engine should have unique channel-id from service-id"))))
 
 (deftest engine-routes-from-the-snapshot-not-app-state-test
-  (let [graphics [[0.0 0.5 0.0 1.0 0.0] [0.5 0.5 0.0 1.0 0.0]]
+  (let [graphics (frame/from-vectors [[0.0 0.5 0.0 1.0 0.0] [0.5 0.5 0.0 1.0 0.0]])
         cues [{:cell [0 0] :zone-frames {:graphics graphics}}]]
     (state/swap-state! assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups [:graphics]})
     (let [snap (snapshot cues)]
@@ -238,15 +219,15 @@
         (is (nil? (#'me/projector-frame :p (dissoc snap :routing))))))))
 
 (deftest projector-draws-all-without-listing-it-test
-  (let [all-frame [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]]
+  (let [all-frame (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])]
     (state/swap-state! assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups []
                                              :exclude-from-all? false})
     (is (= all-frame (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all all-frame}}])))
         "every enabled projector plays All, with nothing ticked")))
 
 (deftest excluded-projector-skips-all-test
-  (let [all-frame [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]
-        graphics [[0.0 0.5 0.0 1.0 0.0] [0.5 0.5 0.0 1.0 0.0]]
+  (let [all-frame (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])
+        graphics (frame/from-vectors [[0.0 0.5 0.0 1.0 0.0] [0.5 0.5 0.0 1.0 0.0]])
         frame #(#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames %}]))]
     (state/swap-state! assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups [:graphics]
                                              :exclude-from-all? true})
@@ -256,7 +237,7 @@
     (is (= graphics (frame {:auto.laser/p graphics})) "and the group of its own")))
 
 (deftest reorder-reroutes-left-test
-  (let [left-frame [[-0.5 0.0 1.0 1.0 1.0] [-0.4 0.0 1.0 1.0 1.0]]
+  (let [left-frame (frame/from-vectors [[-0.5 0.0 1.0 1.0 1.0] [-0.4 0.0 1.0 1.0 1.0]])
         cues [{:cell [0 0] :zone-frames {:auto/left left-frame}}]]
     (state/swap-state! assoc :projectors {:a {:name "A" :host "10.0.0.5" :enabled? true :zone-groups []}
                                           :b {:name "B" :host "10.0.0.6" :enabled? true :zone-groups []}})
@@ -268,14 +249,16 @@
 
 (deftest projector-receives-only-zone-specific-frames-test
   (testing "Projector receives only frames for its configured zone groups, from the tick's snapshot"
-    (let [zone-frames {:left   [[0.0 0.0 1.0 0.0 0.0]
-                                [0.1 0.0 1.0 0.0 0.0]]
-                       :center [[0.5 0.5 0.0 1.0 0.0]
-                                [0.6 0.5 0.0 1.0 0.0]]
-                       :right  [[1.0 0.0 0.0 0.0 1.0]
-                                [1.0 0.1 0.0 0.0 1.0]]}
+    (let [zone-frames (update-vals {:left   [[0.0 0.0 1.0 0.0 0.0]
+                                             [0.1 0.0 1.0 0.0 0.0]]
+                                    :center [[0.5 0.5 0.0 1.0 0.0]
+                                             [0.6 0.5 0.0 1.0 0.0]]
+                                    :right  [[1.0 0.0 0.0 0.0 1.0]
+                                             [1.0 0.1 0.0 0.0 1.0]]}
+                                   frame/from-vectors)
           _ (state/swap-state! assoc-in [:projectors :proj] {:zone-groups [:left :center]})
-          combined (#'me/projector-frame :proj (snapshot [{:cell [0 0] :zone-frames zone-frames}]))]
+          combined (#'me/projector-frame :proj (snapshot [{:cell [0 0] :zone-frames zone-frames}]))
+          points (frame/->vectors combined)]
       
       (testing "Combined frame contains content from both zones"
         (is (some? combined))
@@ -284,19 +267,19 @@
       (testing ":right zone is NOT included"
         (let [right-first-point [1.0 0.0 0.0 0.0 1.0]
               right-last-point [1.0 0.1 0.0 0.0 1.0]]
-          (is (not (some #{right-first-point} combined)))
-          (is (not (some #{right-last-point} combined)))))
+          (is (not (some #{right-first-point} points)))
+          (is (not (some #{right-last-point} points)))))
       
       (testing ":left and :center content IS included, in the spec's key order: Center before Left"
-        (is (= [0.5 0.5 0.0 1.0 0.0] (first combined)))
-        (is (= [0.1 0.0 1.0 0.0 0.0] (last combined)))
+        (is (= [0.5 0.5 0.0 1.0 0.0] (first points)))
+        (is (= [0.1 0.0 1.0 0.0 0.0] (last points)))
         (is (= (frames/concatenate-frames [(:center zone-frames) (:left zone-frames)]) combined)))
       
       (testing "Blanking points exist between zone frames"
         (let [has-blank? (fn [pt] (and (= 0.0 (nth pt 2))
                                        (= 0.0 (nth pt 3))
                                        (= 0.0 (nth pt 4))))]
-          (is (some has-blank? combined) "Should have at least one blanking point")))
+          (is (some has-blank? points) "Should have at least one blanking point")))
 
       (testing "the frame says which tick it shows"
         (is (= {:tick 1} (select-keys (meta combined) [:tick])))
@@ -347,7 +330,7 @@
                             (assoc-in [:projectors :p] {})))
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
     (let [[engine direct] (tick-and-compare :p)]
-      (is (seq engine))
+      (is (pos? (frame/n engine)))
       (is (= direct engine))))
   (testing "two cues on two zones"
     (state/swap-state! #(-> %
@@ -377,7 +360,7 @@
                             (assoc-in [:projectors :p] {})))
     (events/event-handler {:event/type :timeline/play :show-id #uuid "00000000-0000-0000-0000-0000000000a0" :from 1.5})
     (let [[engine direct] (tick-and-compare :p)]
-      (is (seq engine))
+      (is (pos? (frame/n engine)))
       (is (= direct engine)))))
 
 (deftest one-laser-draws-left-and-right-halves-test
@@ -391,47 +374,47 @@
           {:auto/keys [left right]} (get-in s [:cues 0 :zone-frames])
           {:keys [L R]} (get-in s [:routing :outputs :p :regions])
           out (#'me/projector-frame :p s)]
-      (is (and (seq left) (seq right)))
+      (is (and (pos? (frame/n left)) (pos? (frame/n right))))
       (is (= (frames/concatenate-frames [(compose/fit-region left L) (compose/fit-region right R)]) out)
           "the circle fitted in the left half, a blanking jump, the wave in the right")
       (is (= (+ (count left) 2 (count right)) (count out)))
-      (is (every? (fn [[x]] (<= -1.0 x 0.5)) (compose/fit-region left L)) "Left is the left 75% of the width")
-      (is (every? (fn [[x]] (<= -0.5 x 1.0)) (compose/fit-region right R)) "Right the right 75%"))))
+      (is (every? (fn [[x]] (<= -1.0 x 0.5)) (frame/->vectors (compose/fit-region left L))) "Left is the left 75% of the width")
+      (is (every? (fn [[x]] (<= -0.5 x 1.0)) (frame/->vectors (compose/fit-region right R))) "Right the right 75%"))))
 
 (deftest stale-snapshot-sends-an-empty-frame-test
   (let [provider (#'me/create-projector-frame-provider :p)
-        cues [{:cell [0 0] :zone-frames {:all [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}}]]
+        cues [{:cell [0 0] :zone-frames {:all (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])}}]]
     (state/swap-state! assoc-in [:projectors :p] {})
     (show-time/publish! (snapshot cues))
-    (is (seq (provider)) "a fresh tick is sent")
+    (is (frame/any-points? (provider)) "a fresh tick is sent")
     (show-time/publish! (snapshot cues :at-ns (- (System/nanoTime) (* (inc show-time/STALE_MS) 1000000))))
     (is (nil? (provider)) "no frame from a tick older than STALE_MS: an empty frame goes out")
     (is (str/includes? (str (get-in (output-errors/snapshot) [[:provider :p] :message])) "Show clock stalled")
         "the projector's status says why")
     (show-time/publish! (snapshot cues))
-    (is (seq (provider)) "ticks come back")
+    (is (frame/any-points? (provider)) "ticks come back")
     (is (nil? (get (output-errors/snapshot) [:provider :p])) "and the error clears")))
 
 (deftest provider-goes-dark-on-a-wall-clock-gap-test
   (let [provider (#'me/create-projector-frame-provider :p)
-        cues [{:cell [0 0] :zone-frames {:all [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}}]]
+        cues [{:cell [0 0] :zone-frames {:all (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])}}]]
     (state/swap-state! assoc-in [:projectors :p] {})
     (show-time/publish! (snapshot cues))
-    (is (seq (provider)) "a fresh tick is sent")
+    (is (frame/any-points? (provider)) "a fresh tick is sent")
     (show-time/publish! (snapshot cues :wall-ms (- (System/currentTimeMillis) 10000)))
     (is (nil? (provider)) "a tick fresh by nano time but 10 s old by the wall clock (a Mac after a sleep): dark")
     (is (str/includes? (str (get-in (output-errors/snapshot) [[:provider :p] :message])) "Show clock stalled"))
     (is (= 10000 (:stale-ms (ex-data (#'me/stalled {:at-ns 1000000000 :engine-inputs {:wall-ms 50000}} 1016000000 60000))))
         "it reports the larger age")
     (show-time/publish! (snapshot cues))
-    (is (seq (provider)) "ticks come back")))
+    (is (frame/any-points? (provider)) "ticks come back")))
 
 (deftest latched-provider-sends-dark-test
   (let [provider (#'me/create-projector-frame-provider :p)
-        cues [{:cell [0 0] :zone-frames {:all [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}}]]
+        cues [{:cell [0 0] :zone-frames {:all (frame/from-vectors [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])}}]]
     (state/swap-state! assoc-in [:projectors :p] {})
     (show-time/publish! (snapshot cues))
-    (is (seq (provider)) "a lit tick is sent")
+    (is (frame/any-points? (provider)) "a lit tick is sent")
     (try
       (dark-latch/engage!)
       (let [out (provider)]
@@ -443,7 +426,7 @@
       (is (empty? (output-errors/snapshot)) "dark on purpose: no error")
       (finally
         (dark-latch/release! (dark-latch/generation))))
-    (is (seq (provider)) "released: the pattern again")))
+    (is (frame/any-points? (provider)) "released: the pattern again")))
 
 (deftest no-snapshot-yet-reports-nothing-test
   (state/swap-state! assoc-in [:projectors :p] {})
@@ -471,15 +454,24 @@
     (is (zero? @ex-count) "Idle frames should not build exceptions")))
 
 (def ^:private failing-calibration-effects
-  [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters []
-    :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "test: corner pin failed" {})))))}
-   {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters []
-    :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
+  [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _] (reify PointKernel
+                              (run [_ _a _base _idx] (throw (ex-info "test: corner pin failed" {})))))}
+   {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ _] (throw (ex-info "test: bad calibration params" {})))}])
 
-(deftest failing-calibration-effect-skips-only-itself-test
+(def ^:private failing-calibration-reasons
+  {:test-calibration-fails-per-point "test: corner pin failed"
+   :test-calibration-fails-to-build "test: bad calibration params"})
+
+(defn- failure-of
+  [effect-item]
+  (get-in (output-errors/snapshot) [[:effect (:id effect-item)] :message]))
+
+(deftest a-failing-calibration-effect-darkens-the-laser-test
   (run! effects/register-effect! failing-calibration-effects)
   (try
-    (let [frame [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]]
+    (let [frame (frame/from-vectors [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]])
           curves {:id (random-uuid) :effect-id :rgb-curves :enabled? true
                   :params {:r-curve-points [[0.0 0.5] [1.0 1.0]]
                            :g-curve-points [[0.0 0.0] [1.0 1.0]]
@@ -487,32 +479,61 @@
           apply-projector-effects #'me/apply-projector-effects]
       (doseq [failing (map :id failing-calibration-effects)]
         (testing (name failing)
-          (let [out (apply-projector-effects frame :proj-a
-                                             [{:id (random-uuid) :effect-id failing :enabled? true :params {}} curves]
-                                             {:time-ms 0 :bpm 120.0})]
-            (is (= [[0.9 0.9] [-0.9 -0.9]] (mapv #(subvec % 0 2) out)) "positions unchanged")
-            (is (every? #(< 0.49 (% 2) 0.51) out) "rgb-curves still raises red to 0.5")))))
+          (let [fails {:id (random-uuid) :effect-id failing :enabled? true :params {}}
+                out (apply-projector-effects frame :proj-a {:items [fails curves]} {:time-ms 0 :bpm 120.0})]
+            (is (= [] out) "though rgb-curves works")
+            (is (= (failing-calibration-reasons failing) (failure-of fails)) "it failed as its stub means it to")))))
     (finally
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
-(deftest skipped-calibration-effect-is-reported-test
+(deftest a-failing-calibration-effect-is-reported-test
   (run! effects/register-effect! failing-calibration-effects)
   (output-errors/clear!)
   (try
-    (let [frame [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]]
+    (let [frame (frame/from-vectors [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]])
           fails {:id #uuid "00000000-0000-0000-0000-0000000000c1" :effect-id :test-calibration-fails-per-point :enabled? true :params {}}
           curves {:id (random-uuid) :effect-id :rgb-curves :enabled? true
                   :params {:r-curve-points [[0.0 0.5] [1.0 1.0]]
                            :g-curve-points [[0.0 0.0] [1.0 1.0]]
                            :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
           apply-projector-effects #'me/apply-projector-effects
-          warning #(get-in (output-errors/snapshot) [[:calibration :proj-a] :message])]
-      (let [out (apply-projector-effects frame :proj-a [fails curves] {:time-ms 0 :bpm 120.0})]
-        (is (every? #(< 0.49 (% 2) 0.51) out) "the frame is the same as before: the others still apply"))
-      (is (= "Test: corner pin fails skipped" (warning)) "the skip is named under [:calibration id]")
-      (testing "it clears when the effect works again"
-        (apply-projector-effects frame :proj-a [curves] {:time-ms 0 :bpm 120.0})
-        (is (nil? (warning)))))
+          error #(get-in (output-errors/snapshot) [[:projector-effects :proj-a] :message])]
+      (is (= [] (apply-projector-effects frame :proj-a {:items [fails curves]} {:time-ms 0 :bpm 120.0})))
+      (is (= "Its calibration failed at Test: corner pin fails, so it stays dark" (error)) "the error names it")
+      (is (= "test: corner pin failed" (failure-of fails)))
+      (testing "it clears, and the rest draws, once the effect is gone"
+        (is (every? #(< 0.49 (% 2) 0.51)
+                    (frame/->vectors (apply-projector-effects frame :proj-a {:items [curves]} {:time-ms 0 :bpm 120.0}))))
+        (is (nil? (error)))))
+    (finally
+      (output-errors/clear!)
+      (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
+
+(deftest a-failing-calibration-does-not-copy-the-error-map-test
+  (run! effects/register-effect! failing-calibration-effects)
+  (output-errors/clear!)
+  (try
+    (let [frame (frame/from-vectors [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]])
+          fails {:id #uuid "00000000-0000-0000-0000-0000000000c3" :effect-id :test-calibration-fails-per-point :enabled? true :params {}}
+          curves {:id (random-uuid) :effect-id :rgb-curves :enabled? true
+                  :params {:r-curve-points [[0.0 0.5] [1.0 1.0]]
+                           :g-curve-points [[0.0 0.0] [1.0 1.0]]
+                           :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
+          apply-projector-effects #'me/apply-projector-effects
+          copies (atom 0)
+          snapshot output-errors/snapshot]
+      (dotimes [i 50] (output-errors/report! [:engine i] "test: engine down"))
+      (with-redefs-fn {#'output-errors/snapshot (fn [] (swap! copies inc) (snapshot))}
+        (fn []
+          (dotimes [_ 3] (apply-projector-effects frame :proj-a {:items [fails curves]} {:time-ms 0 :bpm 120.0}))
+          (output-errors/report! [:projector-effects :proj-b] "test: stale")
+          (apply-projector-effects frame :proj-b {:items []} {:time-ms 0 :bpm 120.0})))
+      (is (zero? @copies) "no copy of the error map, while 50 keys fail")
+      (let [errors (output-errors/snapshot)]
+        (is (= "Its calibration failed at Test: corner pin fails, so it stays dark"
+               (get-in errors [[:projector-effects :proj-a] :message])))
+        (is (= "test: corner pin failed" (get-in errors [[:effect (:id fails)] :message])))
+        (is (not (contains? errors [:projector-effects :proj-b])) "an empty chain clears the laser's error")))
     (finally
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
@@ -520,7 +541,7 @@
 (deftest unknown-calibration-effect-darkens-the-laser-test
   (output-errors/clear!)
   (try
-    (let [frame [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]]
+    (let [frame (frame/from-vectors [[0.9 0.9 0.0 1.0 1.0] [-0.9 -0.9 0.0 1.0 1.0]])
           unknown {:id #uuid "00000000-0000-0000-0000-0000000000c2" :effect-id :acme/keystone :enabled? true :params {}}
           curves {:id (random-uuid) :effect-id :rgb-curves :enabled? true
                   :params {:r-curve-points [[0.0 0.5] [1.0 1.0]]
@@ -529,36 +550,35 @@
           apply-projector-effects #'me/apply-projector-effects
           message #(get-in (output-errors/snapshot) [[% :proj-a] :message])]
       (dotimes [_ 3]
-        (is (= [] (apply-projector-effects frame :proj-a [curves unknown] {:time-ms 0 :bpm 120.0})) "that laser is dark"))
+        (is (= [] (apply-projector-effects frame :proj-a {:items [curves unknown]} {:time-ms 0 :bpm 120.0})) "that laser is dark"))
       (is (= "Its calibration uses an effect this version doesn't have: :acme/keystone, so it stays dark"
              (message :projector-effects))
           "an error on its card, naming the effect")
       (is (= 3 (get-in (output-errors/snapshot) [[:projector-effects :proj-a] :count])) "reported each frame, never cleared between")
-      (is (nil? (message :calibration)) "not a skip: nothing was skipped")
       (testing "it clears once the chain has no unknown effect"
-        (is (seq (apply-projector-effects frame :proj-a [curves] {:time-ms 0 :bpm 120.0})))
+        (is (frame/any-points? (apply-projector-effects frame :proj-a {:items [curves]} {:time-ms 0 :bpm 120.0})))
         (is (nil? (message :projector-effects)))))
     (finally
       (output-errors/clear!))))
 
 (def ^:private lit-line
-  [[0.0 0.0 0.0 0.0 0.0] [0.4 0.0 1.0 1.0 1.0]])
+  (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.4 0.0 1.0 1.0 1.0]]))
 
 (def ^:private double-size-pin
   {:id (random-uuid) :effect-id :corner-pin :enabled? true
    :params {:tl-x -2.0 :tl-y 2.0 :tr-x 2.0 :tr-y 2.0 :bl-x -2.0 :bl-y -2.0 :br-x 2.0 :br-y -2.0}})
 
-(defn- inside-limit? [[x0 y0 x1 y1] frame]
-  (every? (fn [[x y]] (and (<= (- x0 1e-9) x (+ x1 1e-9)) (<= (- y0 1e-9) y (+ y1 1e-9)))) frame))
+(defn- inside-limit? [[x0 y0 x1 y1] f]
+  (every? (fn [[x y]] (and (<= (- x0 1e-9) x (+ x1 1e-9)) (<= (- y0 1e-9) y (+ y1 1e-9)))) (frame/->vectors f)))
 
 (deftest safety-runs-after-projector-effects-test
   (state/swap-state! #(-> %
                           (assoc-in [:projectors :p] {:safety {:limit [-0.5 -0.5 0.5 0.5]}})
                           (assoc-in [:chains :projector-effects :p :items] [double-size-pin])))
   (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))]
-    (is (seq out))
+    (is (frame/any-points? out))
     (is (inside-limit? [-0.5 -0.5 0.5 0.5] out) "the corner pin pushed the line to 0.8; safety cut it at 0.5")
-    (is (some #(and (< (Math/abs (- 0.5 (% 0))) 1e-9) (pos? (% 2))) out) "lit up to the limit")
+    (is (some #(and (< (Math/abs (- 0.5 (% 0))) 1e-9) (pos? (% 2))) (frame/->vectors out)) "lit up to the limit")
     (is (= {:tick 1} (select-keys (meta out) [:tick])) "the frame still carries its tick")))
 
 (deftest no-safety-zone-sends-the-same-frame-test
@@ -588,7 +608,7 @@
   (is (some? (get (output-errors/snapshot) [:safety :p])))
   (testing "and it clears once the zone can be read"
     (state/swap-state! #(assoc-in % [:projectors :p :safety] {:limit [-0.9 -0.9 0.9 0.9]}))
-    (is (seq (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
+    (is (frame/any-points? (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
     (is (nil? (get (output-errors/snapshot) [:safety :p])))))
 
 (deftest unknown-zone-key-goes-dark-test
@@ -599,23 +619,22 @@
       "the card's safety error says why")
   (testing "the same zone with the key it means draws"
     (state/swap-state! #(assoc-in % [:projectors :p :safety] {:blocked [[0.8 0.8 1.0 1.0]]}))
-    (is (seq (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
+    (is (frame/any-points? (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
     (is (nil? (get (output-errors/snapshot) [:safety :p])))))
 
-(deftest failing-calibration-is-still-clipped-test
+(deftest a-failing-calibration-in-a-limit-is-dark-test
   (run! effects/register-effect! failing-calibration-effects)
   (try
-    (state/swap-state! #(-> %
-                            (assoc-in [:projectors :p] {:safety {:limit [-0.3 -0.3 0.3 0.3]}})
-                            (assoc-in [:chains :projector-effects :p :items]
-                                      [{:id (random-uuid) :effect-id :test-calibration-fails-per-point :enabled? true :params {}}])))
-    (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))]
-      (is (seq out))
-      (is (inside-limit? [-0.3 -0.3 0.3 0.3] out) "a skipped calibration effect can't move light past the limit"))
+    (let [fails {:id (random-uuid) :effect-id :test-calibration-fails-per-point :enabled? true :params {}}]
+      (state/swap-state! #(-> %
+                              (assoc-in [:projectors :p] {:safety {:limit [-0.3 -0.3 0.3 0.3]}})
+                              (assoc-in [:chains :projector-effects :p :items] [fails])))
+      (is (= [] (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
+      (is (= "test: corner pin failed" (failure-of fails))))
     (finally
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-calibration-effects))))))
 
-(defn- lit-points [frame] (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) frame))
+(defn- lit-points [frame] (remove #(and (< (% 2) 1e-6) (< (% 3) 1e-6) (< (% 4) 1e-6)) (frame/->vectors frame)))
 
 (deftest test-pattern-shows-with-nothing-playing-test
   (state/swap-state! #(-> %
@@ -658,7 +677,7 @@
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
   (let [colours (fn [brightness & {:keys [projector wall-ms] :or {projector :p}}]
                   (state/swap-state! assoc-in [:projector-ui :calibration-brightness] brightness)
-                  (mapcat #(subvec % 2 5) (#'me/projector-frame projector (snapshot [] :playing? false :wall-ms wall-ms))))]
+                  (mapcat #(subvec % 2 5) (frame/->vectors (#'me/projector-frame projector (snapshot [] :playing? false :wall-ms wall-ms)))))]
     (testing "1.0 written straight into state: half power, the handler's ceiling"
       (is (= 0.5 (apply max (colours 1.0))))
       (is (= 0.5 (:brightness (me/engine-inputs (state/get-raw-state) 5)))))
@@ -703,8 +722,8 @@
     (is (= lit-line (frame-at 10000)) "at its end time the show comes back, even before it is cleared")))
 
 (def ^:private heavy
-  (vec (for [i (range 3000)]
-         (let [a (/ (* 2.0 Math/PI i) 3000)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))))
+  (frame/from-vectors (for [i (range 3000)]
+                        (let [a (/ (* 2.0 Math/PI i) 3000)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))))
 
 (def ^:private identity-curves
   {:id (random-uuid) :effect-id :rgb-curves :enabled? true
@@ -715,8 +734,8 @@
                           (assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups [] :scan-rate 25000})
                           (assoc-in [:chains :projector-effects :p :items] [identity-curves])))
   (let [seen (atom [])
-        apply-chain effects/apply-effect-chain]
-    (with-redefs [effects/apply-effect-chain (fn [frame chain ctx] (swap! seen conj (count frame)) (apply-chain frame chain ctx))]
+        chain-run effects/chain-run]
+    (with-redefs [effects/chain-run (fn [frame chain ctx] (swap! seen conj (count frame)) (chain-run frame chain ctx))]
       (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all heavy}}]))]
         (is (= [1800] @seen) "the calibration gets the thinned frame: 60% of 3,000")
         (is (= 1800 (count out)))
@@ -726,8 +745,8 @@
 
 (deftest frame-carries-its-fit-record-test
   (state/swap-state! assoc-in [:projectors :p] {:host "10.0.0.5" :enabled? true :zone-groups []})
-  (let [a [[-0.5 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]
-        b [[-0.5 0.2 0.0 1.0 0.0] [0.5 0.2 0.0 1.0 0.0]]
+  (let [a (frame/from-vectors [[-0.5 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]])
+        b (frame/from-vectors [[-0.5 0.2 0.0 1.0 0.0] [0.5 0.2 0.0 1.0 0.0]])
         out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:auto/left a :auto/right b}}]))
         {:keys [fit tick]} (meta out)]
     (is (= 1 tick) "still the tick it shows")
@@ -800,7 +819,7 @@
           (is (= 833 (count frame) (:points (:fit (meta frame))) (:effect-points (:fit (meta frame)))))
           (is (false? (:low? (:fit (meta frame))))))
         (testing "and a dark frame (a Strobe's dark half), which Decimate can't thin, leaves its meter as it was"
-          (show-time/publish! (snapshot [{:cell [0 0] :zone-frames {:all (mapv #(assoc % 2 0.0 3 0.0 4 0.0) heavy)}}]))
+          (show-time/publish! (snapshot [{:cell [0 0] :zone-frames {:all (frame/from-vectors (mapv #(assoc % 2 0.0 3 0.0 4 0.0) (frame/->vectors heavy)))}}]))
           (let [fit (:fit (meta (provider)))]
             (is (true? (:dark? fit)))
             (is (= [3000 833] ((juxt :points :effect-points) fit)) "it sends the 3,000 dark points; the meter reads 833")))))
@@ -812,8 +831,8 @@
 
 (defn- lit-circle
   [n]
-  (vec (for [i (range n)]
-         (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))))
+  (frame/from-vectors (for [i (range n)]
+                        (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))))
 
 (deftest decimate-that-changes-nothing-still-meters-what-the-laser-draws-test
   (testing "Decimate at 15 fps (1,666 points) on a laser at 25 kpps with a minimum of 20"
@@ -881,12 +900,12 @@
                           (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
   (let [snap (snapshot [] :playing? false)]
-    (is (seq (#'me/projector-frame :p snap)) "lit at the brightness engine-inputs reads")
+    (is (frame/any-points? (#'me/projector-frame :p snap)) "lit at the brightness engine-inputs reads")
     (is (zero? (count (#'me/projector-frame :p (update snap :engine-inputs dissoc :brightness))))
         "inputs with no brightness: dark, never a brightness of its own")))
 
 (def ^:private line-to-08
-  [[0.0 0.0 0.0 0.0 0.0] [0.8 0.0 1.0 1.0 1.0]])
+  (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.8 0.0 1.0 1.0 1.0]]))
 
 (defn- pin
   [s]
@@ -955,8 +974,8 @@
 
 (defn- circle-points
   [n r]
-  (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* r (Math/cos a)) (* r (Math/sin a)) 0.0 1.0 0.0]))
-        (range n)))
+  (frame/from-vectors (map (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* r (Math/cos a)) (* r (Math/sin a)) 0.0 1.0 0.0]))
+                           (range n))))
 
 (deftest safety-edit-waits-for-the-next-tick-test
   (state/swap-state! #(-> %
@@ -1095,9 +1114,9 @@
   (let [snap (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}])
         one (me/projector-frame :p snap)
         out (me/projector-frame :p snap {:point-budget 10 :present-at-ns 42 :max-points 100})]
-    (is (seq one))
+    (is (frame/any-points? one))
     (is (= (* 5 (count one)) (count out)) "repeated whole until it has the budget's 10 points")
-    (is (= (apply concat (repeat 5 one)) out) "every copy clipped by the zone, as the single frame is")
+    (is (= (apply concat (repeat 5 (frame/->vectors one))) (frame/->vectors out)) "every copy clipped by the zone, as the single frame is")
     (is (inside-limit? [-0.5 -0.5 0.5 0.5] out))
     (is (= {:tick 1 :present-at-ns 42 :point-budget 10} (select-keys (meta out) [:tick :present-at-ns :point-budget]))))
   (testing "a test pattern is filled too, inside the zone"
@@ -1106,7 +1125,7 @@
           one (me/projector-frame :p snap)
           out (me/projector-frame :p snap {:point-budget (* 2 (count one)) :present-at-ns 1 :max-points 100000})]
       (is (<= (* 2 (count one)) (count out)) "the budget counts points before the zone adds its own")
-      (is (= (apply concat (repeat (quot (count out) (count one)) one)) out))
+      (is (= (apply concat (repeat (quot (count out) (count one)) (frame/->vectors one))) (frame/->vectors out)))
       (is (inside-limit? [-0.5 -0.5 0.5 0.5] out))))
   (testing "no request: as before"
     (is (= (me/projector-frame :p (snapshot [] :playing? false))
