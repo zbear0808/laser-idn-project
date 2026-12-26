@@ -1,9 +1,9 @@
 (ns laser-show.vibes.library
-  "Vibes: cues grouped by feel at [:config :vibes], saved and undoable:
-   {:order :next-id :library {id vibe} :settings}, a vibe {:id :name :color
-   :allow-audience? :hit {:cells :select :mode :beats} :accent
-   :flash {:cue :fx :solo?} :bed :fx}. Pure: reads, the Vibes tab's edits
-   (vibes in, vibes out) and the lint; vibes.engine plays them."
+  "Vibes: cues grouped by feel at [:config :vibes], saved and undoable: {:order :next-id :library
+   {id vibe} :settings}, a vibe {:id :name :color :allow-audience? :hit {:cells :select :mode :beats}
+   :accent :flash {:cue :fx :solo?} :bed :fx}; a group vibe has :group in place of its picks, which
+   vibe fills from the grids. Pure: reads, the Vibes tab's edits (vibes in, vibes out) and the lint;
+   vibes.engine plays them."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -13,8 +13,8 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.state.domains :as domains]
-            [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.reactions :as reactions]))
 
 (def empty-library
@@ -42,10 +42,22 @@
   (cue-timing/finite-or (get-in state [:config :vibes :settings k])
                         (double (get-in empty-library [:settings k]))))
 
-(defn vibe
-  "The vibe with id, or nil."
+(defn saved-vibe
+  "The vibe with id as the project has it, or nil: a group vibe without its
+   picks."
   [state id]
   (get-in state [:config :vibes :library id]))
+
+(defn vibe
+  "The vibe with id, or nil: a group vibe with its picks as the grids are
+   now (groups/fill)."
+  [state id]
+  (groups/fill state (saved-vibe state id)))
+
+(defn filled-vibes
+  "vibes with every group vibe filled from state's grids (groups/fill)."
+  [vibes state]
+  (u/update-same vibes :library (fn [library] (u/update-vals-same library #(groups/fill state %)))))
 
 (defn current-id
   "The vibe playing: [:vibe-runtime :current] while it names one, else the
@@ -53,7 +65,7 @@
    without vibes."
   [state]
   (let [current (get-in state [:vibe-runtime :current])]
-    (if (vibe state current)
+    (if (saved-vibe state current)
       current
       (first (get-in state [:config :vibes :order])))))
 
@@ -198,10 +210,10 @@
    or the first of :order while none is (or it went); nil without vibes."
   [state]
   (let [selected (get-in state [:ui :vibes :selected])]
-    (if (vibe state selected) selected (first (get-in state [:config :vibes :order])))))
+    (if (saved-vibe state selected) selected (first (get-in state [:config :vibes :order])))))
 
 (def palette
-  "The colours new vibes take in turn; the default show's vibes have the first two."
+  "The colours new vibes take in turn."
   ["#4A90D9" "#9B59B6" "#E67E22" "#1ABC9C" "#D94A4A" "#F1C40F" "#E91E63" "#4AD94A"])
 
 (defn new-vibe
@@ -213,6 +225,15 @@
    :accent {:cells [] :select :shuffle :mode :decay :beats 2.0}
    :flash {:cue nil :fx [] :solo? true}
    :bed nil :fx []})
+
+(defn new-group-vibe
+  "A group vibe with id, named after group, as new-vibe but for its picks."
+  [id n group]
+  (-> (new-vibe id n (groups/group-names group))
+      (dissoc :flash :bed :fx)
+      (update :hit dissoc :cells)
+      (update :accent dissoc :cells)
+      (assoc :group group)))
 
 (defn- take-id
   [vibes]
@@ -267,6 +288,12 @@
     (apply update-in vibes [:library id] f args)
     vibes))
 
+(defn- edit-picks
+  [vibes id f & args]
+  (if (groups/chosen-group (get-in vibes [:library id]))
+    vibes
+    (apply edit-vibe vibes id f args)))
+
 (defn rename-vibe
   "vibes with the vibe with id called vibe-name, trimmed. A blank name
    changes nothing."
@@ -291,29 +318,30 @@
 
 (defn set-single
   "vibes with the FLASH cue or the BED (slot :flash-cue or :bed) of the vibe
-   with id set to cell, or cleared with nil."
+   with id set to cell, or cleared with nil; a group vibe's picks stay."
   [vibes id slot cell]
   (if (one-cell? slot)
-    (edit-vibe vibes id assoc-in (slot-paths slot) cell)
+    (edit-picks vibes id assoc-in (slot-paths slot) cell)
     vibes))
 
 (defn toggle-cell
-  "vibes with cue cell put in slot (cue-slots) of the vibe with id, or
-   taken out: a HIT or ACCENT pool grows at its end (a pool's order is the
-   order of the clicks), the FLASH cue and the BED are replaced or cleared."
+  "vibes with cue cell put in slot (cue-slots) of the vibe with id, or taken out: a HIT or ACCENT
+   pool grows at its end (its order is the clicks'), the FLASH cue and the BED are replaced or
+   cleared; a group vibe's picks stay."
   [vibes id slot cell]
   (cond
     (nil? cell) vibes
     (one-cell? slot) (set-single vibes id slot (when-not (in-slot? vibes id slot cell) cell))
-    (#{:hit :accent} slot) (edit-vibe vibes id update-in (slot-paths slot) toggled cell)
+    (#{:hit :accent} slot) (edit-picks vibes id update-in (slot-paths slot) toggled cell)
     :else vibes))
 
 (defn toggle-fx
   "vibes with effect cell put at the end of the FX set (slot :fx) or the
-   FLASH effects (:flash-fx) of the vibe with id, or taken out."
+   FLASH effects (:flash-fx) of the vibe with id, or taken out; a group
+   vibe's picks stay."
   [vibes id slot cell]
   (if (and cell (#{:fx :flash-fx} slot))
-    (edit-vibe vibes id update-in (slot-paths slot) toggled cell)
+    (edit-picks vibes id update-in (slot-paths slot) toggled cell)
     vibes))
 
 (def ^:private options
@@ -329,11 +357,11 @@
 
 (defn set-role-option
   "vibes with option k of role (nil: the vibe's own) of vibe id set to v when
-   the option takes it: :mode, :select, :beats (0.25 to 64), :solo? or
-   :allow-audience?."
+   the option takes it: :mode, :select, :beats (0.25 to 64), :solo? (not a
+   group vibe's) or :allow-audience?."
   [vibes id role k v]
   (if (role-option? role k v)
-    (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
+    ((if (= :flash role) edit-picks edit-vibe) vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
     vibes))
 
 (defn set-length
@@ -378,24 +406,25 @@
                                   (fn [vibes]
                                     (u/update-same vibes :library #(u/update-vals-same % vibe-filled)))))))
 
-(defn make-from-rows
-  "vibes with a \"Row A\" … vibe per row of state's cue grid with cues (its
-   HIT pool, left to right), after the others; a row already some vibe's HIT
-   pool is left out."
+(defn make-from-groups
+  "vibes with a group vibe for each group with cues on state's grid, after
+   the others; a group some vibe already names is left out."
   [vibes state]
-  (let [[cols rows] (ex/grid-size state)]
-    (reduce (fn [vibes row]
-              (let [cells (filterv #(seq (:items (grid/chain state %)))
-                                   (keep #(grid/key-at state :cues [% row]) (range cols)))
-                    pools (set (map #(set (get-in % [:hit :cells])) (vals (:library vibes))))]
-                (if (or (empty? cells) (contains? pools (set cells)))
-                  vibes
-                  (let [[id n vibes] (take-id vibes)]
-                    (-> vibes
-                        (assoc-in [:library id] (assoc-in (new-vibe id n (str "Row " (char (+ 65 row)))) [:hit :cells] cells))
-                        (append-id id))))))
+  (let [index (groups/group-index state)
+        made (into #{} (map groups/chosen-group) (vals (:library vibes)))]
+    (reduce (fn [vibes group]
+              (let [[id n vibes] (take-id vibes)]
+                (-> vibes
+                    (assoc-in [:library id] (new-group-vibe id n group))
+                    (append-id id))))
             vibes
-            (range rows))))
+            (filter #(and (contains? index %) (not (made %))) groups/groups))))
+
+(defn make-editable
+  "vibes with the group vibe with id an ordinary one, its picks those state's
+   grids give it now."
+  [vibes state id]
+  (edit-vibe vibes id #(dissoc (groups/fill state %) :from-group)))
 
 (defn cell-index
   "{cell [{:vibe :color :role :pos}]} of who names each cell and as what, on
@@ -448,7 +477,7 @@
     [ref (rig/ref-name state ref)]))
 
 (defn- audience-text
-  [state vibe-name cell cue groups]
+  [state {:keys [from-group]} vibe-name cell cue groups]
   (let [hits (filter #(contains? groups %) (cue-refs state cell cue))
         ref (if (some #{:crowd} hits) :crowd (first (sort hits)))
         through (cond
@@ -461,14 +490,15 @@
                                   (scanner-through state ref))]
                     (str (rig/ref-name state ref) (when scanner (str " (" scanner ")")))))]
     (str vibe-name ": " (cell-name state cell) " reaches the audience through " through
-         ", so this vibe never plays it. Allow audience cues, or take it out")))
+         ", so this vibe never plays it. Allow audience cues, or "
+         (if from-group "file it in another group" "take it out"))))
 
 (defn- cell-problems
-  [state vibe-name label cell groups]
+  [state vibe vibe-name label cell groups]
   (let [cue (grid/chain state cell)]
     (case (unplayable state cell cue groups)
       :empty [{:level :error :text (str vibe-name ": " label (cell-name state cell) " can't be played (empty)")}]
-      :crowd [{:level :warn :text (audience-text state vibe-name cell cue groups)}]
+      :crowd [{:level :warn :text (audience-text state vibe vibe-name cell cue groups)}]
       nil)))
 
 (defn- stage-rows
@@ -511,7 +541,8 @@
         hit (vec (distinct (get-in vibe [:hit :cells])))
         accent (vec (distinct (get-in vibe [:accent :cells])))
         {:keys [cue fx]} (:flash vibe)
-        cells (fn [label cs] (mapcat #(cell-problems state vibe-name label % groups) cs))
+        no-group-cues (when (empty? hit) (groups/group-names (:from-group vibe)))
+        cells (fn [label cs] (mapcat #(cell-problems state vibe vibe-name label % groups) cs))
         moves (reactions/reactions state (:id vibe) :own? true)
         quiet? (fn [cs] (empty? (playable-cells state vibe cs)))]
     (concat
@@ -519,7 +550,9 @@
      (cells "" accent)
      (case (count (playable-cells state vibe hit))
        0 (or (moves-only vibe-name "HIT" (:hit moves))
-             [{:level :error :text (str vibe-name ": HIT does nothing (no cues, no tap reactions)")}])
+             [{:level :error :text (str vibe-name (if no-group-cues
+                                                    (str ": no cues are in " no-group-cues)
+                                                    ": HIT does nothing (no cues, no tap reactions)"))}])
        1 [{:level :warn :text (str vibe-name ": one cue in HIT repeats on every press")}]
        nil)
      (when (quiet? accent) (moves-only vibe-name "ACCENT" (:accent moves)))
@@ -538,7 +571,8 @@
   "[{:level :error|:warn|:info :vibe :text} …], what to fix before the show,
    worst first."
   [state]
-  (let [{:keys [order library]} (get-in state [:config :vibes])
+  (let [state (update-in state [:config :vibes] filled-vibes state)
+        {:keys [order library]} (get-in state [:config :vibes])
         groups (audience-groups state)
         vibes (keep library (distinct order))
         names (frequencies (map :name vibes))
@@ -562,7 +596,7 @@
    :done?}] for cues on the grid, a vibe, HIT cues to play in every vibe,
    and the five controls. state as lint's."
   [state]
-  (let [{:keys [order library]} (get-in state [:config :vibes])
+  (let [{:keys [order library]} (filled-vibes (get-in state [:config :vibes]) state)
         vibes (keep library order)
         n (learned state)]
     [{:step :cues :text "Make cues on the Grid tab"

@@ -6,10 +6,13 @@
             [laser-show.routing.rig :as rig]
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
+            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.vibes.engine :as engine]
+            [laser-show.vibes.faders :as faders]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
 
@@ -375,34 +378,133 @@
       (is (= v0 (library/set-length v0 :vibe-1 role mode beats)) (pr-str [role mode beats])))
     (is (= v0 (library/set-length v0 :gone :hit :gate nil)))))
 
-(deftest make-from-rows-test
-  (let [cue {:items [{:type :preset :preset-id :circle}]}
-        cues (merge (into {} (for [col (range 8)] [[col 0] cue]))
-                    (into {} (for [col (range 3)] [[col 1] cue]))
-                    {(tg/ck 5 2) {:items []}})
-        grid (tg/set-cues (domains/build-initial-state) cues)
-        row-a (vec (for [col (range 8)] (tg/ck col 0)))
-        v0 (vibes (vibe-starter/state))
-        v1 (library/make-from-rows v0 grid)]
-    (is (= [:vibe-1 :vibe-2 :vibe-3 :vibe-4] (:order v1)))
-    (is (= 5 (:next-id v1)))
-    (is (= (assoc-in (library/new-vibe :vibe-3 3 "Row A") [:hit :cells] row-a)
-           (get-in v1 [:library :vibe-3])))
-    (is (= {:id :vibe-3 :name "Row A" :color "#E67E22"
-            :hit {:cells row-a :select :shuffle :mode :decay :beats 1.0}}
-           (select-keys (get-in v1 [:library :vibe-3]) [:id :name :color :energy :hit]))
-        "row A's eight cells as one shuffled HIT pool")
-    (is (= ["Row B" [(tg/ck 0 1) (tg/ck 1 1) (tg/ck 2 1)]] ((juxt :name (comp :cells :hit)) (get-in v1 [:library :vibe-4]))))
+(def ^:private default-show
+  (delay (persistent/default-show-state (domains/build-initial-state))))
+
+(defn- grouped
+  [state & group-ks]
+  (assoc-in state [:config :vibes]
+            {:order (vec group-ks) :next-id 9 :settings {}
+             :library (into {} (map-indexed (fn [i g] [g (library/new-group-vibe g (inc i) g)])) group-ks)}))
+
+(defn- picks
+  [state vibe]
+  (let [names (fn [ks] (mapv #(:name (grid/chain state %)) ks))]
+    {:hit (names (library/slot-cells vibe :hit)) :accent (names (library/slot-cells vibe :accent))
+     :flash [(first (names (library/slot-cells vibe :flash-cue))) (names (library/slot-cells vibe :flash-fx)) (get-in vibe [:flash :solo?])]
+     :bed (:bed vibe) :fx (names (:fx vibe))}))
+
+(deftest fill-default-show-test
+  (let [s (grouped @default-show :blank :shapes :rings :lines :graphics)]
+    (is (= {:blank {:hit ["Box" "Diamond" "Triangle" "Hexagon" "Cone" "Bullseye" "X" "Diagonal"]
+                    :accent [] :flash [nil ["Strobe"] false] :bed nil :fx ["Red" "Rock"]}
+            :shapes {:hit ["Spinning Triangle" "Turning Square" "Tumbling Triangle" "Little Triangle" "Wobbling Square"
+                           "Square and Triangle" "RGB Triangles" "Triangle and Rainbow"]
+                     :accent ["Box" "Diamond" "Triangle" "Hexagon"] :flash ["Box" ["Strobe"] true] :bed nil :fx ["Hue Scroll" "Throb"]}
+            :rings {:hit ["Ring in Ring" "Twirling Rings" "Circling Ring" "Orange Ring" "Pink Ring" "Pink and Purple" "Three Rings" "Rings in a Ring"]
+                    :accent ["Cone" "Bullseye"] :flash ["Bullseye" ["Strobe"] true] :bed nil :fx ["Hue Scroll" "Throb"]}
+            :lines {:hit ["Sweeping Line" "Green Sweep" "Half Sweep" "Growing Line" "Bend" "Colour Bars" "Ember Lines" "Flip"]
+                    :accent ["X" "Diagonal"] :flash ["X" ["Strobe"] true] :bed nil :fx ["Hue Scroll" "Throb"]}
+            :graphics {:hit [] :accent [] :flash [nil ["Strobe"] false] :bed nil :fx []}}
+           (into {} (map (fn [g] [g (picks s (library/vibe s g))])) groups/groups)))
+    (testing "the pools keep the vibe's own options"
+      (is (= {:select :shuffle :mode :gate :beats 1.0}
+             (dissoc (:hit (library/vibe (update-in s [:config :vibes] library/set-role-option :rings :hit :mode :gate) :rings)) :cells))))
+    (testing "the same state gives the same vibe, and filling twice changes nothing"
+      (let [v (library/vibe s :rings)]
+        (is (= v (library/vibe s :rings)))
+        (is (identical? v (groups/fill s v)))))
+    (testing "its effects spoil none of its cues, and hold one colour and one motion at most"
+      (doseq [g groups/groups
+              :let [v (library/vibe s g)
+                    kinds (map #(groups/fx-kinds (grid/chain s %)) (:fx v))]]
+        (is (not-any? #{:spoils} (for [k (mapcat #(library/slot-cells v %) [:hit :accent :flash-cue]) kind (mapcat identity kinds)]
+                                   (groups/fit kind (groups/cue-traits (grid/chain s k)))))
+            (str g))
+        (is (>= 1 (count (filter #(some #{:solid :chase :hue} %) kinds))))
+        (is (>= 1 (count (filter #(some #{:move :turn :zoom} %) kinds))))))))
+
+(deftest fill-picks-one-cell-for-colour-and-motion-test
+  (let [zoom {:effect-id :scale :params {:x-scale {:type :sine :min 0.5 :max 1.0}}}
+        strobe (fn [unit period] {:items [{:effect-id :intensity :params {:amount {:type :square :period period :time-unit unit}}}]})
+        s (-> (domains/build-initial-state)
+              (tg/set-cues {[0 0] shape})
+              (tg/set-fxs {[0 0] {:items [{:effect-id :set-color} zoom]}
+                           [1 0] {:items [{:effect-id :hue-shift}]}
+                           [2 0] {:items [zoom]}
+                           [3 0] {:items [{:effect-id :intensity :params {:amount {:type :envelope :source :vibe}}}]}
+                           [4 0] (strobe :beats 1.0)
+                           [5 0] (strobe :seconds 0.25)})
+              (grouped :blank))
+        v (library/vibe s :blank)]
+    (is (= [(tg/fk 0 0)] (:fx v)) "a cell that does both is both picks")
+    (is (= [(tg/fk 5 0)] (get-in v [:flash :fx])) "the shortest period, a second as two beats; never one with no period")
+    (is (= [(tg/fk 2 0)] (:fx (library/vibe (tg/assoc-fx-in s [0 0] [:items] []) :blank)))
+        "white, so the hue shift does nothing: only the zoom")))
+
+(deftest fill-is-identical-without-group-test
+  (let [s (vibe-starter/state)]
+    (doseq [id [:vibe-1 :vibe-2]
+            :let [saved (get-in s [:config :vibes :library id])]]
+      (is (identical? saved (library/vibe s id)))
+      (is (= (assoc saved :group :gone) (library/vibe (assoc-in s [:config :vibes :library id :group] :gone) id)) "no such group"))))
+
+(deftest fill-respects-audience-test
+  (let [s (-> (grouped @default-show :rings)
+              (tg/assoc-cue-in [0 2] [:target] :crowd))
+        ring (tg/ck 0 2)
+        plays (fn [s] (let [v (library/vibe s :rings)] (set (library/playable-cells s v (library/slot-cells v :hit)))))]
+    (is (= 7 (count (plays s))))
+    (is (not (contains? (plays s) ring)))
+    (is (contains? (plays (update-in s [:config :vibes] library/set-role-option :rings nil :allow-audience? true)) ring))
+    (is (some #{"Rings: C1 reaches the audience through Crowd Scanning, so this vibe never plays it. Allow audience cues, or file it in another group"}
+              (map :text (library/lint s))))))
+
+(deftest make-from-groups-test
+  (let [v0 (vibes (vibe-starter/state))
+        v1 (library/make-from-groups v0 @default-show)]
+    (is (= [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5 :vibe-6] (:order v1)))
+    (is (= 7 (:next-id v1)))
+    (is (= [["Blank" :blank] ["Shapes" :shapes] ["Rings" :rings] ["Lines" :lines]]
+           (map #((juxt :name :group) (get-in v1 [:library %])) (drop 2 (:order v1))))
+        "one for each group with cues, so no Graphics")
+    (is (= {:id :vibe-5 :name "Rings" :color "#D94A4A" :allow-audience? false :group :rings
+            :hit {:select :shuffle :mode :decay :beats 1.0}
+            :accent {:select :shuffle :mode :decay :beats 2.0}}
+           (get-in v1 [:library :vibe-5]))
+        "no picks saved")
     (is (= (:library v0) (select-keys (:library v1) [:vibe-1 :vibe-2])) "no vibe changes")
-    (is (= v1 (library/make-from-rows v1 grid)) "idempotent: the rows are pools already")
-    (testing "a row whose cues are a vibe's HIT pool already, in any order, is left out"
-      (let [v (assoc-in v0 [:library :vibe-2 :hit :cells] [(tg/ck 2 1) (tg/ck 0 1) (tg/ck 1 1)])]
-        (is (= ["Row A"] (map #(get-in % [:name]) (vals (apply dissoc (:library (library/make-from-rows v grid))
-                                                               [:vibe-1 :vibe-2])))))))
-    (testing "a row reads where its cues sit now"
-      (let [moved (grid/move grid :cues [0 1] [7 1])]
-        (is (= [(tg/ck 1 1) (tg/ck 2 1) (tg/ck 0 1)] (get-in (library/make-from-rows v0 moved) [:library :vibe-4 :hit :cells])))))
-    (is (= v0 (library/make-from-rows v0 (domains/build-initial-state))) "an empty grid makes nothing")))
+    (is (= v1 (library/make-from-groups v1 @default-show)) "every group has its vibe already")
+    (is (= v0 (library/make-from-groups v0 (domains/build-initial-state))) "an empty grid makes nothing")))
+
+(deftest group-vibe-refuses-slot-edits-test
+  (let [s (grouped @default-show :rings)
+        v (vibes s)]
+    (doseq [[why v'] {"a pool" (library/toggle-cell v :rings :hit (tg/ck 0 0))
+                      "the bed" (library/toggle-cell v :rings :bed (tg/ck 0 0))
+                      "the flash cue" (library/set-single v :rings :flash-cue (tg/ck 0 0))
+                      "effects" (library/toggle-fx v :rings :fx (tg/fk 0 0))
+                      "solo" (library/set-role-option v :rings :flash :solo? false)}]
+      (is (= v v') why))
+    (is (= s (reactions/add-to-vibe s :rings :punch-size)) "a tap reaction")
+    (is (= s (faders/add-morph s :rings :size)) "a morph")
+    (is (not= v (library/rename-vibe v :rings "Big")) "its name is its own")))
+
+(deftest make-editable-test
+  (let [s (grouped @default-show :rings)
+        v (library/make-editable (vibes s) s :rings)
+        s' (assoc-in s [:config :vibes] v)]
+    (is (= (picks s (library/vibe s :rings)) (picks s' (get-in v [:library :rings]))) "today's picks, saved")
+    (is (= #{:id :name :color :allow-audience? :hit :accent :flash :bed :fx} (set (keys (get-in v [:library :rings])))))
+    (is (not= v (library/toggle-cell v :rings :hit (tg/ck 0 0))) "an ordinary vibe now")
+    (is (= v (library/make-editable v s' :rings)) "it is one already")
+    (is (= v (library/make-editable v s' :gone)))))
+
+(deftest lint-empty-group-test
+  (let [s (grouped @default-show :rings :graphics)]
+    (is (= [[:graphics :error "Graphics: no cues are in Graphics"]] (map (juxt :vibe :level :text) (library/lint s))))
+    (is (= [] (library/lint (grouped @default-show :blank :shapes :rings :lines))))
+    (is (true? (:done? (first (filter #(= :hit (:step %)) (library/checklist (grouped @default-show :rings)))))))))
 
 (defn- lint-texts [state] (mapv (juxt :level :text) (library/lint state)))
 

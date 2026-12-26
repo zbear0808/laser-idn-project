@@ -1,11 +1,12 @@
 (ns laser-show.events.handlers.ui
-  "UI state events: tabs, dialogs, clearing the notice, the preview divider,
+  "UI state events: tabs, dialogs, clearing the notice and the problems, the preview divider,
    the window's size (which Save writes) and the preview grid's layout."
   (:require [laser-show.events.helpers :as h]
             [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
+            [laser-show.events.helpers :as h]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]))
 
 (defn- handle-ui-set-active-tab
@@ -76,6 +77,14 @@
   (if (and (some? id) (= id (get-in state [:ui :notice :id])))
     {:state (assoc-in state [:ui :notice] nil)}
     {}))
+
+(defn- handle-problems-dismiss
+  [{:keys [id state]}]
+  {:state (h/resolve-problem state id)})
+
+(defn- handle-problems-clear-all
+  [{:keys [state]}]
+  {:state (assoc-in state [:ui :problems :stored] [])})
 
 (defn- handle-ui-confirm
   [{:keys [review-id state]}]
@@ -160,6 +169,8 @@
     :ui/close-dialog (handle-ui-close-dialog event)
     :ui/update-dialog-data (handle-ui-update-dialog-data event)
     :ui/clear-notice (handle-ui-clear-notice event)
+    :problems/dismiss (handle-problems-dismiss event)
+    :problems/clear-all (handle-problems-clear-all event)
     :ui/confirm (handle-ui-confirm event)
     :ui/set-grid-split (handle-ui-set-grid-split event)
     :ui/window-resized (handle-ui-window-resized event)

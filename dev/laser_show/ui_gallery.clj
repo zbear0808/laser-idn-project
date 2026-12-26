@@ -135,6 +135,20 @@
   [name]
   (events/write-state! assoc-in [:projector-ui :active-projector] (some-> name laser-id)))
 
+(defn- streams!
+  [b]
+  (events/write-state! #(-> %
+                            (assoc-in [:playback :playing?] true)
+                            (assoc-in [:ui :show-lock?] true)
+                            (assoc-in [:ui :input-learn :active]
+                                      {:learn-id 1 :owner :binding :capture :press
+                                       :document-id (get-in % [:project :document-id])
+                                       :target-action {:type :vibe :role :accent}})
+                            (assoc-in [:backend :streaming :running?] true)
+                            (assoc-in [:backend :streaming :status]
+                                      {:engines 2 :wanted 2 :pending? false
+                                       :projectors {(laser-id "Laser A") {:state :streaming :fps 60.0} (laser-id "Laser B") b}}))))
+
 (def scenes
   "The screens, in order: :file, :about (index.md), :from (:starter or
    :populated), :tab, :setup, :shot (:main, :popup or :dialog), and the
@@ -162,6 +176,17 @@
      :about "Two lasers, neither selected: the rig strip alone"}
     {:file "tab-shows" :shot :main :tab :shows :from :populated :about "Two shows, made from cues A1 and B1"}
     {:file "tab-zones-lasers" :shot :main :tab :zones :from :populated :about "The zone groups with two lasers"}
+    {:file "band-degraded" :shot :main :tab :grid :from :populated
+     :setup #(streams! {:state :error :error "java.net.UnknownHostException: laser-b.invalid"})
+     :about "The status band: one laser fails, with the show lock on and a control being learned"}
+    {:file "band-perform" :shot :main :tab :perform :from :populated :setup #(streams! {:state :streaming :fps 60.0})
+     :about "The status band at Perform's size: all streaming, the show lock on"}
+    {:file "menu-problems" :shot :popup :from :populated
+     :setup #(do (streams! {:state :error :error "java.net.NoRouteToHostException: No route to host"})
+                 (dispatch! {:event/type :file/project-load-failed :file-path "/nowhere/friday.zip" :reason "it isn't a show file (not a zip)"})
+                 (dispatch! {:event/type :rig/startup-notice :text "Your rig file couldn't be read, so its backup from 3 Dec 14:02 is in use. The broken file was kept as rig-unreadable-2026-12-03-210511.edn."})
+                 (click! "#problems-chip"))
+     :about "The problems list: a laser that fails, a safety zone never set, a show that didn't open"}
     {:file "menu-file" :shot :popup :setup #(click! "#file-menu") :about "File menu"}
     {:file "menu-edit" :shot :popup :setup #(click! "#edit-menu") :about "Edit menu"}
     {:file "menu-transport" :shot :popup :setup #(click! "#transport-menu") :about "Transport menu"}

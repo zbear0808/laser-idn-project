@@ -198,7 +198,7 @@
     (ui/wait-for! #(some? (ui/query "#grid-cell-badge-0-0")))
     (is (= ["L"] (ui/texts "#grid-cell-badge-0-0 .label")))
     (is (not (has-class? "#grid-cell-badge-0-0" "grid-cell-target-badge-inherited")))
-    (is (= "Left" (cell-tooltip 0 0)))
+    (is (= "Left\nGroup: Blank (auto)" (cell-tooltip 0 0)))
     (is (nil? (ui/query "#grid-cell-badge-1-0")) "All: no badge"))
   (testing "a column's number sets its default"
     (ui/assert-text! "#grid-column-number-1" "2")
@@ -212,13 +212,13 @@
     (ui/wait-for! #(some? (ui/query "#grid-cell-badge-1-0")))
     (is (= ["R"] (ui/texts "#grid-cell-badge-1-0 .label")))
     (is (has-class? "#grid-cell-badge-1-0" "grid-cell-target-badge-inherited"))
-    (is (= "Right · from column 2" (cell-tooltip 1 0))))
+    (is (= "Right · from column 2\nGroup: Blank (auto)" (cell-tooltip 1 0))))
   (testing "another group"
     (ui/pick-menu-item! (ui/query "#grid-column-number-1") "Left")
     (ui/wait-for! #(= :auto/left (get-in (state/get-raw-state) [:grid :column-targets 1])))
     (ui/assert-text! "#grid-column-number-1" "2 · L")
     (ui/wait-for! #(= ["L"] (ui/texts "#grid-cell-badge-1-0 .label")))
-    (is (= "Left · from column 2" (cell-tooltip 1 0))))
+    (is (= "Left · from column 2\nGroup: Blank (auto)" (cell-tooltip 1 0))))
   (testing "Inherit takes it away"
     (ui/pick-menu-item! (ui/query "#grid-column-number-1") "Inherit (All)")
     (ui/wait-for! #(not (contains? (get-in (state/get-raw-state) [:grid :column-targets]) 1)))

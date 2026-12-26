@@ -258,3 +258,10 @@
            (:tooltip (words/reach-line {:state :failed :host "10.0.0.5" :error "No route to host"
                                         :class "java.net.NoRouteToHostException" :os :other})))
         "an OS this doesn't know: the raw text")))
+
+(deftest listen-failure-test
+  (let [taken (java.net.BindException. "Address already in use")
+        said "Could not listen for OSC on port 9000: another program is using it. Pick another port in Settings"]
+    (is (= said (words/listen-failure 9000 taken)))
+    (is (= said (words/listen-failure 9000 (RuntimeException. "wrapped" taken))))
+    (is (= "Could not listen for OSC on port 9000" (words/listen-failure 9000 (RuntimeException. "odd"))))))

@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.streaming-status-test
-  "The toolbar's streaming status and the projector dot show what the output
+  "The status band's streaming status and the projector dot show what the output
    runtime reports is actually streaming, against the fake DAC (and with no
    projector enabled, that, with a link to the Projectors tab); the Host,
    Port and Scan rate fields apply on Enter or focus loss, not per keystroke."
@@ -133,7 +133,7 @@
         (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled summary) .getText)))
                            "60.4–60.7 fps · 3 errors"))
         (is (str/includes? (str (ui/on-fx-thread #(some-> (.getTooltip ^Labeled summary) .getText)))
-                           "Stuck one: The output driver is not responding")
+                           "Stuck one: its driver isn't responding")
             "and the errors")))))
 
 (deftest no-projectors-enabled-links-to-the-projectors-tab-test
@@ -244,30 +244,28 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))))))
 
-(deftest low-fps-chip-names-the-laser-and-opens-its-card-test
+(deftest band-names-the-laser-below-its-minimum-and-opens-its-card-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :name "Laser L" :scan-rate 25000)
                                             :b (assoc (projector 2 "127.0.0.1") :name "Laser R" :scan-rate 25000)})
     (fixtures/play! [7 3] (fixtures/circle-cue 3000 :target :auto.laser/b))
-    (is (not (ui/visible? "#low-fps-chip")))
     (fixtures/with-clock
       (fn [_]
         (ui/click! robot "#stream-btn")
-        (ui/assert-text! "#low-fps-chip" "LOW FPS · Laser R 14 fps")
-        (is (= "Laser R: 14 fps (minimum 20) · −40% pts\nClick to see it."
-               (ui/on-fx-thread #(.getText (.getTooltip ^javafx.scene.control.Label (ui/query "#low-fps-chip"))))))
+        (ui/assert-text! "#status-band-text" "Laser R draws 14 fps (its minimum is 20)")
+        (ui/assert-text! "#status-band-word" "DEGRADED")
         (testing "a click opens its card"
-          (ui/click! robot "#low-fps-chip")
+          (ui/click! robot "#status-band-text")
           (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab])))
           (ui/assert-text! "#projector-config-title" "Laser R"))
-        (testing "both low: the lowest, and +1"
+        (testing "both low: the first in rig order, and +1"
           (events/write-state! tg/assoc-cue-in [7 3] [:items 0 :target] :all)
-          (ui/wait-for! #(= "LOW FPS · Laser L 14 fps +1" (ui/node-text "#low-fps-chip"))))
+          (ui/wait-for! #(= "Laser L draws 14 fps (its minimum is 20) (+1)" (ui/node-text "#status-band-text"))))
         (ui/click! robot "#stream-btn")))
     (testing "gone when nothing streams"
-      (ui/wait-for! #(not (ui/visible? "#low-fps-chip"))))))
+      (ui/wait-for! #(= "NO OUTPUT" (ui/node-text "#status-band-word"))))))
 
-(deftest light-laser-shows-no-chip-test
+(deftest light-laser-is-live-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
     (fixtures/play! [7 3] (fixtures/circle-cue 400 :target :all))
@@ -276,6 +274,6 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(get-in (state/get-raw-state) [:backend :streaming :status :projectors :a :load]))
         (ui/sync-fx!)
-        (is (not (ui/visible? "#low-fps-chip")) "400 points at 25,000 pts/s: 62 fps")
+        (is (= "LIVE" (ui/node-text "#status-band-word")) "400 points at 25,000 pts/s: 62 fps")
         (is (false? (get-in (state/get-raw-state) [:backend :streaming :status :projectors :a :low?])))
         (ui/click! robot "#stream-btn")))))

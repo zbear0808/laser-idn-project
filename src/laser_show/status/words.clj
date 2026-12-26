@@ -1,10 +1,11 @@
 (ns laser-show.status.words
   "Sentences for what went wrong, from plain data: a laser's error on its card
-   (laser-error) and a scan's result (scan-summary, empty-rig). Each keeps the raw text
-   for the tooltip. Pure."
+   and in the status band (laser-error) and a scan's result (scan-summary, empty-rig).
+   Each keeps the raw text for the tooltip (full-text). Pure."
   (:require [clojure.string :as str]
             [laser-show.idn.host :as idn-host])
-  (:import [java.time Instant ZoneId]
+  (:import [java.net BindException]
+           [java.time Instant ZoneId]
            [java.time.format DateTimeFormatter]
            [java.util Locale]))
 
@@ -82,6 +83,22 @@
                              :fix nil}))]
       (assoc words :raw (if (= :safety kind) (str detail) raw)))))
 
+(defn listen-failure
+  "Why OSC doesn't listen on port, from the throwable t opening it gave: another
+   program has the port, or just that it couldn't."
+  [port t]
+  (str "Could not listen for OSC on port " port
+       (when (some #(instance? BindException %) (take-while some? (iterate ex-cause t)))
+         ": another program is using it. Pick another port in Settings")))
+
+(defn full-text
+  "The whole of {:text :fix :raw}, for a tooltip: the sentence, what to do, and
+   the raw text unless the sentence has it."
+  [{:keys [text fix raw]}]
+  (str text "."
+       (when fix (str " " fix))
+       (when-not (str/includes? (str/lower-case text) (str/lower-case (str raw))) (str " (" raw ")"))))
+
 (def ^:private clock-format
   (DateTimeFormatter/ofPattern "HH:mm" Locale/ENGLISH))
 
@@ -117,19 +134,29 @@
     :macos "If macOS asked about the local network, allow it in System Settings → Privacy & Security → Local Network."
     "A firewall can block UDP port 7255."))
 
+(defn empty-rig-title
+  "What the last scan ([:rig-ui :last-scan]) says of a rig with no laser: that it failed,
+   or that none answered; nil before any, and after one that found some."
+  [{:keys [at-ms failed? found] :as last-scan}]
+  (cond
+    (nil? last-scan) nil
+    failed? (str "The scan at " (clock-text at-ms) " failed")
+    (zero? found) (str "No laser answered the scan at " (clock-text at-ms))))
+
 (defn empty-rig
   "What the Projectors tab says while the rig has no laser, after last-scan
    ([:rig-ui :last-scan], nil before any): {:title :lines}, each line one thing to do."
-  [{:keys [at-ms failed? error found timeout-ms networks os] :as last-scan}]
-  (let [by-hand "Or add it by its address with Add Manual..."]
+  [{:keys [failed? error timeout-ms networks os] :as last-scan}]
+  (let [by-hand "Or add it by its address with Add Manual..."
+        title (empty-rig-title last-scan)]
     (cond
-      (or (nil? last-scan) (and (not failed?) (pos? found)))
+      (nil? title)
       {:title "No lasers yet"
        :lines ["Scan finds the lasers on this computer's networks."
                "Or add one by its address with Add Manual..."]}
 
       failed?
-      {:title (str "The scan at " (clock-text at-ms) " failed")
+      {:title title
        :lines (cond
                 (and (= :macos os) (no-route? error nil)) [macos-local-network by-hand]
                 (str/blank? error) [by-hand]
@@ -137,7 +164,7 @@
 
       :else
       (let [names (network-names networks)]
-        {:title (str "No laser answered the scan at " (clock-text at-ms))
+        {:title title
          :lines [(str "Is the laser on, with its IDN output on? It has " (quot (long timeout-ms) 1000) " s to answer.")
                  (if (seq names)
                    (str "Is it on a network this computer is on (" (str/join ", " names) ")?")

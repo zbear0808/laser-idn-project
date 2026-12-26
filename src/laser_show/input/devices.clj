@@ -13,7 +13,8 @@
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.input.status :as status]
-            [laser-show.state.core :as state])
+            [laser-show.state.core :as state]
+            [laser-show.status.words :as words])
   (:import [java.util.concurrent RejectedExecutionException ScheduledFuture ScheduledThreadPoolExecutor
             ThreadFactory TimeUnit]))
 
@@ -102,7 +103,7 @@
           (catch Exception e
             (when-not (contains? (:refused @!registry) input-name)
               (log/warn "Could not connect to MIDI input" input-name ":" (ex-message e)))
-            (str "Could not connect to MIDI input " input-name)))))))
+            (str "Could not connect to MIDI input " input-name ": " (u/error-text e))))))))
 
 (defn- connect-named!
   [sources device-name generation]
@@ -187,7 +188,7 @@
           nil)
         (catch Exception e
           (log/error "Could not start the OSC server on port" port ":" (ex-message e))
-          (str "Could not listen for OSC on port " port))))))
+          (words/listen-failure port e))))))
 
 (defn- take-ltc!
   []
