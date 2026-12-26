@@ -527,19 +527,9 @@
       (ui/wait-for! #(= "MTC —" (ui/node-text "#timeline-mtc-chip"))))
     (mtc/reset-decoder!)))
 
-(defn- scroll-browser-to! [^javafx.scene.Node row]
-  (ui/on-fx-thread
-   #(let [^javafx.scene.control.ScrollPane pane (ui/query "#timeline-browser-results")
-          content (.getContent pane)
-          top (- (.getMinY (.localToScene row (.getLayoutBounds row)))
-                 (.getMinY (.localToScene content (.getLayoutBounds content))))
-          room (- (.getHeight (.getLayoutBounds content)) (.getHeight (.getViewportBounds pane)))]
-      (.setVvalue pane (if (pos? room) (min 1.0 (/ top room)) 0.0))))
-  (ui/sync-fx!))
-
 (defn- click-bank-button! [robot text]
   (ui/wait-for! #(some? (ui/bank-button text)))
-  (scroll-browser-to! (ui/bank-button text))
+  (ui/scroll-into-view! (ui/bank-button text))
   (.doubleClickOn ^FxRobotInterface robot ^javafx.scene.Node (ui/bank-button text) (into-array MouseButton [MouseButton/PRIMARY]))
   (ui/sync-fx!))
 
