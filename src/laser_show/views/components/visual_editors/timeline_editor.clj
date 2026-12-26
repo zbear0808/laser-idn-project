@@ -56,12 +56,6 @@
                      (contains? alt (:id r)) cc/tl-lane-alt
                      :else cc/tl-lane))
       (.fillRect gc 0 y width (:h r))
-      (when (:curve r)
-        (.setFill gc cc/tl-auto-lit)
-        (.fillRect gc 0 y width (:h r))
-        (when (:off? r)
-          (.setFill gc cc/tl-auto-off)
-          (.fillRect gc 0 y width (:h r))))
       (when (= selected-track-id (:id r))
         (.setFill gc cc/tl-lane-selected)
         (.fillRect gc 0 y width (:h r)))
@@ -183,8 +177,6 @@
               :blackout (draw/draw-blackout! gc view r c opts)
               (draw/draw-clip! gc view r c opts)))
           (draw/draw-overlaps! gc view r (filter visible? (:clips r)))
-          (when (:curve r)
-            (draw/draw-curve-lane! gc view r selection width))
           (when (range-row? sel-range r)
             (draw-range! gc view r sel-range))
           (when (time-selection-row? time-selection r)
@@ -577,29 +569,28 @@
              :height (:height view)
              :cursor "default"
              :history-transaction? false
-             :value {:show-id show-id
-                     :cue cue
-                     :rows rows
-                     :view view
-                     :colors (layout/track-colors tracks)
-                     :selection selection
-                     :selected-track-id selected-track-id
-                     :insert-track-id insert-track-id
-                     :muted-track-ids (model/effective-muted-track-ids tracks soloed)
-                     :cursor-beat cursor-beat
-                     :ruler-opts ruler-opts
-                     :snap snap
-                     :audition audition
-                     :range sel-range
-                     :time-selection (:time-selection timeline-ui)
-                     :automation-edit automation-edit
-                     :auto-selection (:auto-selection timeline-ui)
-                     :draw-mode? (boolean (:draw-mode? timeline-ui))
-                     :automation-mode? (boolean (:automation-mode? timeline-ui))
-                     :shown-lanes (:shown-lanes timeline-ui)
-                     :folded-lanes (:folded-lanes timeline-ui)
-                     :track-heights (:track-heights timeline-ui)
-                     :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)}
+             :value (merge
+                     (select-keys timeline-ui layout/lane-view-keys)
+                     {:show-id show-id
+                      :cue cue
+                      :rows rows
+                      :view view
+                      :colors (layout/track-colors tracks)
+                      :selection selection
+                      :selected-track-id selected-track-id
+                      :insert-track-id insert-track-id
+                      :muted-track-ids (model/effective-muted-track-ids tracks soloed)
+                      :cursor-beat cursor-beat
+                      :ruler-opts ruler-opts
+                      :snap snap
+                      :audition audition
+                      :range sel-range
+                      :time-selection (:time-selection timeline-ui)
+                      :automation-edit automation-edit
+                      :auto-selection (:auto-selection timeline-ui)
+                      :draw-mode? (boolean (:draw-mode? timeline-ui))
+                      :track-heights (:track-heights timeline-ui)
+                      :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)})
              :render! render-lanes!
              :on-press input/on-press
              :on-drag input/on-drag

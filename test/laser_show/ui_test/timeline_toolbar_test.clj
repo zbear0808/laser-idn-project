@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -373,3 +374,18 @@
                               (str/ends-with? (str shown) "...")
                               (< 3 (count shown))
                               (<= 0 x0) (<= x1 640))))))))
+
+(deftest loop-selection-test
+  (open-toolbar-editor-at! 1280)
+  (let [robot (ui/robot)
+        sid (show-editor/dialog-show)
+        t1 (:id (model/first-leaf-track
+                 (get-in (state/get-raw-state) (conj (shows/show-path sid) :tracks))))]
+    (events/dispatch! {:event/type :timeline/select-time :show-id sid
+                       :from 2.0 :to 6.0 :lanes [{:track t1 :take nil}]})
+    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :timeline-editor sid :time-selection])))
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/L)
+    (ui/wait-for! #(= {:enabled? true :start 2.0 :duration 4.0}
+                      (select-keys (get-in (state/get-raw-state) (conj (shows/show-path sid) :loop))
+                                   [:enabled? :start :duration])))))

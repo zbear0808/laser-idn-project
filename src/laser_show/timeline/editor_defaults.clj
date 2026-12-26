@@ -27,15 +27,22 @@
   (let [v (when (:enabled? snap) (cue-timing/finite (:value snap)))]
     (if (and v (pos? (double v))) (double v) default-grid-step)))
 
+(def simplify-epsilon
+  "How far, in value (0 to 1), Simplify Automation may move the line."
+  0.02)
+
 (def default-view
-  "A show's editor view state before it is touched ([:ui :timeline-editor
-   show-id]). Zoom and scroll are the editor's own."
+  "A show's editor view state before it is touched ([:ui :timeline-editor id]).
+   :shown-lanes and :hidden-lanes are {track-id [[effect-id key] …] :master [slot …]}.
+   Zoom and scroll are the editor's own."
   {:selection #{}
    :cursor-beat 0.0
    :shown-lanes {}
+   :hidden-lanes {}
    :folded-lanes #{}
    :soloed #{}
-   :track-heights {}})
+   :track-heights {}
+   :audition {}})
 
 (defn view
   "A show's editor view state as stored ([:ui :timeline-editor show-id],
