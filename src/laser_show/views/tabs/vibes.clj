@@ -9,6 +9,7 @@
             [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.subs.vibes :as vibe-subs]
+            [laser-show.vibes.groups :as groups]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.applied-value :as applied-value]
@@ -40,7 +41,7 @@
              (assoc (item "down" "Move down" {:event/type :vibe/move :vibe id :to (inc i)}) :disable (= i (dec n)))
              (item "delete" "Delete" {:event/type :vibe/remove :vibe id})]}))
 
-(defn- vibe-card [i n {:keys [id color selected? current?] vibe-name :name}]
+(defn- vibe-card [i n {:keys [id color selected? current? auto?] vibe-name :name}]
   {:fx/type :button
    :fx/key id
    :id (str "vibe-card-" (name id))
@@ -52,7 +53,7 @@
              :style-class "vibe-swatch"
              :style (when color (str "-fx-background-color: " color ";"))
              :min-width 14 :min-height 14 :max-width 14 :max-height 14}
-   :text (str vibe-name (when current? "  · now"))
+   :text (str vibe-name (when auto? "  · auto") (when current? "  · now"))
    :context-menu (card-menu id i n)
    :on-action {:event/type :vibe/select-for-edit :vibe id}})
 
@@ -70,9 +71,9 @@
                  :text "New vibe"
                  :on-action {:event/type :vibe/add}
                  :items [{:fx/type :menu-item
-                          :id "vibe-make-from-rows"
-                          :text "One vibe per grid row"
-                          :on-action {:event/type :vibe/make-from-rows}}]}
+                          :id "vibe-make-from-groups"
+                          :text "One vibe per group"
+                          :on-action {:event/type :vibe/make-from-groups}}]}
                 {:fx/type :v-box
                  :spacing 4
                  :children (if (seq vibes)
@@ -113,9 +114,10 @@
               {:kind kind :text menu})})
 
 (defn- tap-menu
-  [vibe menu-id roles]
+  [vibe menu-id roles auto?]
   {:fx/type :menu-button
    :id menu-id
+   :disable auto?
    :style-class ["menu-button" "compact"]
    :focus-traversable false
    :text "Tap reactions"
@@ -133,12 +135,12 @@
                 roles)})
 
 (defn- role-reactions
-  [{:keys [fx/context vibe role roles]}]
+  [{:keys [fx/context vibe role roles auto?]}]
   (let [moves (get (fx/sub-ctx context vibe-subs/vibe-edited-reactions) role)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
-     :children [(tap-menu vibe (str "vibe-tap-menu-" (name role)) roles)
+     :children [(tap-menu vibe (str "vibe-tap-menu-" (name role)) roles auto?)
                 {:fx/type :label
                  :id (str "vibe-reactions-" (name role))
                  :style-class (if (seq moves) "label-secondary" "hint")
@@ -283,11 +285,12 @@
                       :text "In order"}}]})
 
 (defn- slot-options [{:keys [fx/context]}]
-  (let [{:keys [id slot] :as vibe} (fx/sub-ctx context vibe-subs/vibe-editor)
+  (let [{:keys [id slot from-group] :as vibe} (fx/sub-ctx context vibe-subs/vibe-editor)
+        auto? (some? from-group)
         rows (fn [role roles & above]
                {:fx/type :v-box
                 :spacing 8
-                :children (conj (vec above) {:fx/type role-reactions :vibe id :role role :roles roles})})]
+                :children (conj (vec above) {:fx/type role-reactions :vibe id :role role :roles roles :auto? auto?})})]
     (case (slot-tab slot)
       (:hit :accent) (rows slot [slot :any] (assoc (get vibe slot) :fx/type pool-options :id id :role slot))
       :flash (rows :flash [:flash :any]
@@ -301,10 +304,38 @@
                                           :key :solo? :value on?})
                     :desc {:fx/type :check-box
                            :id "vibe-solo"
+                           :disable auto?
                            :style-class ["check-box" "vibe-check-box"]
                            :text "Solo: HIT, ACCENT and the bed step aside while FLASH is held"}})
       :background (rows :vibe [:vibe] (slot-switch slot))
       nil)))
+
+(defn- picks [{:keys [fx/context]}]
+  (let [{:keys [id from-group]} (fx/sub-ctx context vibe-subs/vibe-editor)
+        auto? (some? from-group)]
+    {:fx/type :v-box
+     :spacing 10
+     :children [{:fx/type :h-box
+                 :id "vibe-auto-row"
+                 :spacing 14
+                 :alignment :center-left
+                 :visible auto?
+                 :managed auto?
+                 :children [{:fx/type :label
+                             :id "vibe-auto"
+                             :style-class "label-secondary"
+                             :text (str "Auto · " (groups/group-names from-group))}
+                            {:fx/type :button
+                             :id "vibe-make-editable"
+                             :style-class ["button" "compact"]
+                             :focus-traversable false
+                             :text "Make Editable"
+                             :tooltip {:fx/type :tooltip :text "Keep today's picks and change them by hand"}
+                             :on-action {:event/type :vibe/make-editable :vibe id}}]}
+                {:fx/type :v-box
+                 :disable auto?
+                 :opacity (if auto? 0.5 1.0)
+                 :children [{:fx/type vibe-picker/picker :auto? auto?}]}]}))
 
 (def ^:private lint-marks {:error "✕" :warn "⚠" :info "ⓘ"})
 
@@ -330,7 +361,7 @@
   {:fx/type :label
    :style-class "hint"
    :wrap-text true
-   :text "No vibes yet. Click New vibe, or its arrow for one per grid row."})
+   :text "No vibes yet. Click New vibe, or its arrow for one per group."})
 
 (defn vibes-tab
   "The Vibes tab: the checklist above, the vibes on the left, the vibe edited
@@ -365,7 +396,7 @@
                                                    [{:fx/type editor-header}
                                                     {:fx/type slot-tabs}
                                                     {:fx/type slot-options}
-                                                    {:fx/type vibe-picker/picker}
+                                                    {:fx/type picks}
                                                     {:fx/type lint}]
                                                    [{:fx/type no-vibes}
                                                     {:fx/type lint}])}}]}]}))

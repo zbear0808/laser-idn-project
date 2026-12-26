@@ -26,7 +26,7 @@
   [tree id]
   (let [holder (some #(when (= id (get-in % [:graphic :id])) %) (desc/descs tree))]
     (is (some? (:context-menu holder)) (str id "'s menu"))
-    (into [] (keep :text) (desc/descs (:context-menu holder)))))
+    (into [] (keep :text) (desc/descs (update (:context-menu holder) :items (partial remove #(= "cue-group-menu" (:id %))))))))
 
 (deftest grid-and-effects-tabs-show-no-vibe-marks-test
   (let [vibe-text? #(re-find #"(?i)vibe|\bHIT\b|ACCENT|FLASH|\bBED\b|Shapes|Lines" %)

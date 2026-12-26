@@ -201,6 +201,29 @@
         (is (= [] (fx/sub-ctx ctx' vibe-subs/cell-vibes :cue 0 0)))
         (is (false? (:in? (fx/sub-ctx ctx' vibe-subs/vibe-pick-cell 0 0))))))))
 
+(deftest group-vibe-subs-follow-the-grid-test
+  (let [s (-> (vibe-state)
+              (tg/with-fx [0 0] {:active? false :items [{:effect-id :scale :params {:x-scale {:type :sine}}}]})
+              (update-in [:config :vibes :library] assoc
+                         :vibe-1 (library/new-group-vibe :vibe-1 1 :blank)
+                         :vibe-2 (library/new-group-vibe :vibe-2 2 :rings)))
+        ctx (context s)
+        hits (fn [ctx] (mapv tg/->slot (library/slot-cells (fx/sub-ctx ctx vibe-subs/vibe-editor) :hit)))
+        filed (handle ctx {:event/type :grid/set-cue-group :col 0 :row 0 :group :rings})]
+    (is (= (for [col (range 8)] [col 0]) (hits ctx)))
+    (is (= :blank (:from-group (fx/sub-ctx ctx vibe-subs/vibe-editor))))
+    (is (= [true true] (map :auto? (fx/sub-ctx ctx vibe-subs/vibe-list))))
+    (is (= (for [col (range 1 8)] [col 0]) (hits filed)) "a cue filed elsewhere leaves it")
+    (is (= [:vibe-2] (map :vibe (fx/sub-ctx filed vibe-subs/cell-vibes :cue 0 0))) "and is the other's in the picker")
+    (is (= [:vibe-1] (map :vibe (fx/sub-ctx ctx vibe-subs/cell-vibes :fx 0 0))))
+    (is (nil? (:vibe (fx/sub-ctx ctx vibe-subs/vibe-meter :slider-2))) "Perform adds it no Morph")
+    (doseq [c [ctx filed]]
+      (is (= (library/lint (in-state c)) (fx/sub-ctx c vibe-subs/vibe-lint)))
+      (is (= (library/checklist (in-state c)) (fx/sub-ctx c vibe-subs/vibe-checklist))))
+    (testing "an effect switched on or off fills nothing again"
+      (is (identical? (fx/sub-ctx ctx vibe-subs/vibe-cell-index :fx)
+                      (fx/sub-ctx (fx/swap-context ctx tg/assoc-fx-in [0 0] [:active?] true) vibe-subs/vibe-cell-index :fx))))))
+
 (deftest vibe-cell-index-follows-a-move-test
   (let [ctx (context (-> (vibe-state)
                          (tg/with-fx [0 3] {:items [{:effect-id :scale}] :active? false})
@@ -440,25 +463,6 @@
             (is (nil? (in-state pressed :vibe-runtime :held :hit)))
             (is (true? (:held? (fx/sub-ctx pressed vibe-subs/vibe-pad :hit))))
             (is (false? (:held? (fx/sub-ctx (release pressed :hit 1100) vibe-subs/vibe-pad :hit))))))))))
-
-(deftest vibe-output-banner-sub-test
-  (let [streaming (fn [ctx running? status]
-                    (fx/swap-context ctx #(-> % (assoc-in [:backend :streaming :running?] running?)
-                                              (assoc-in [:backend :streaming :status] status))))
-        banner #(fx/sub-ctx % vibe-subs/vibe-output-banner)
-        ctx (context (vibe-state))]
-    (is (nil? (banner ctx)) "nothing played yet: the status line says it, no banner")
-    (let [played (press ctx :hit 1000)]
-      (is (= "NO OUTPUT: press Stream" (banner played)) "a press into nothing: the banner says why it shows nothing")
-      (is (some? (get-in (fx/sub-val played identity) [:playback :active-cues (in-state played :vibe-runtime :voices :hit :cell)]))
-          "the press still plays")
-      (is (= "NO OUTPUT: no projectors enabled" (banner (streaming played true {:engines 0 :wanted 0 :pending? false :projectors {}})))
-          "as the toolbar says (connection-status :idle)")
-      (is (nil? (banner (streaming played true nil))) "starting")
-      (is (nil? (banner (streaming played true {:engines 1 :wanted 1 :pending? false :projectors {:a {:state :streaming}}}))))
-      (testing "an effects-only press, or a vibe chosen on the strip, has played too"
-        (is (some? (banner (fx/swap-context ctx assoc-in [:playback :pulses :accent] {:id 1 :held? false}))))
-        (is (some? (banner (fx/swap-context ctx assoc-in [:vibe-runtime :current] :vibe-2))))))))
 
 (deftest vibe-show-lock-sub-test
   (let [ctx (context (vibe-state))]

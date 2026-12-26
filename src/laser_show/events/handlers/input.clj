@@ -10,6 +10,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.common.timing :as timing]
             [laser-show.common.notice :as notice]
+            [laser-show.status.problems :as problems]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
@@ -21,12 +22,6 @@
 
 (defn- get-osc-state [state]
   (get-in state (status/osc-path)))
-
-(defn- with-error
-  [state error]
-  (if error
-    (notice/show-notice state error :error)
-    {:state state}))
 
 (defn- with-setting
   [state device k v]
@@ -92,6 +87,12 @@
   [state {:keys [connected-devices pulled-devices] :as event}]
   (with-saved state :midi :devices (-> (saved-inputs state) (into connected-devices) (into pulled-devices)) event))
 
+(defn- midi-answer
+  [state error event]
+  (if error
+    (h/report-problem state (problems/midi-failed error) (timing/current-time-ms event))
+    {:state (h/resolve-problem state [:midi])}))
+
 (defn- handle-midi-connected
   [{:keys [state error] :as event}]
   (if (h/latest-request? state :midi :connections event)
@@ -99,7 +100,7 @@
         (h/answered-request :midi :connections)
         (with-midi-inputs event)
         (with-saved-inputs event)
-        (with-error error))
+        (midi-answer error event))
     {}))
 
 (defn- handle-midi-disconnect-device
@@ -160,13 +161,14 @@
           {:keys [listening-port] listening? :server-running?} (get-osc-state state)
           moved? (and listening? (some? listening-port) (not= listening-port port))]
       (if server-running?
-        (cond-> {:state (update-in state (status/osc-path) assoc
-                                   :server-running? true :listening-port port :enabled? true)}
+        (cond-> {:state (-> (h/resolve-problem state [:osc])
+                            (update-in (status/osc-path) assoc
+                                       :server-running? true :listening-port port :enabled? true))}
           moved? (assoc :dispatch {:event/type :trigger/retire :source :osc}))
-        (assoc (notice/show-notice (update-in state (status/osc-path) assoc
-                                         :server-running? false :listening-port nil :enabled? false)
-                              (or error (str "Could not listen for OSC on port " port))
-                              :error)
+        (assoc (h/report-problem (update-in state (status/osc-path) assoc
+                                            :server-running? false :listening-port nil :enabled? false)
+                                 (problems/osc-failed (or error (str "Could not listen for OSC on port " port)))
+                                 (timing/current-time-ms event))
                :dispatch {:event/type :trigger/retire :source :osc})))
     {}))
 
