@@ -11,13 +11,17 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn- factory
-  ^EventFactory [^String event-name fields]
-  (EventFactory/create [(AnnotationElement. Name event-name)
-                        (AnnotationElement. Category (into-array String ["Laser Show"]))
-                        (AnnotationElement. StackTrace false)]
-                       (into [(ValueDescriptor. Long/TYPE "emittedNs")]
-                             (map (fn [[^String field ^Class type]] (ValueDescriptor. type field)))
-                             fields)))
+  [^String event-name fields]
+  (try
+    (EventFactory/create [(AnnotationElement. Name event-name)
+                          (AnnotationElement. Category (into-array String ["Laser Show"]))
+                          (AnnotationElement. StackTrace false)]
+                         (into [(ValueDescriptor. Long/TYPE "emittedNs")]
+                               (map (fn [[^String field ^Class type]] (ValueDescriptor. type field)))
+                               fields))
+    (catch Throwable t
+      (log/warn t "Flight Recorder has no" event-name "events: they can't be made")
+      nil)))
 
 (defonce ^{:doc "One show clock tick: when it began, and when it published its snapshot."} tick-event
   (delay (factory "laser_show.Tick" [["tick" Long/TYPE] ["startNs" Long/TYPE] ["publishedNs" Long/TYPE]])))
@@ -36,10 +40,12 @@
                                           ["sentNs" Long/TYPE]])))
 
 (defn on?
-  "Is a recording taking event (one of the vars above) now?"
+  "Is a recording taking event (one of the vars above) now? Never throws: an event that can't be
+   made is off."
   [event]
-  (and (FlightRecorder/isInitialized)
-       (.isEnabled (.getEventType ^EventFactory @event))))
+  (boolean (and (FlightRecorder/isInitialized)
+                (when-some [^EventFactory f @event]
+                  (.isEnabled (.getEventType f))))))
 
 (defonce ^:private !failed? (atom false))
 
