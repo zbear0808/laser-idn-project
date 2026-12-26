@@ -115,7 +115,6 @@
   [k content]
   {:fx/type :custom-menu-item
    :fx/key k
-   :style-class ["menu-item" "problem-item"]
    :content content})
 
 (defn- problems-button
