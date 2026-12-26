@@ -359,7 +359,10 @@
     {:fx/type :v-box
      :id "projector-fit-guard"
      :spacing 6
-     :children [{:fx/type :label :text "FIT GUARD" :style-class ["section-title"]}
+     :children [{:fx/type :label
+                 :text "FIT GUARD"
+                 :tooltip {:fx/type :tooltip :text "Keeps the laser at its minimum fps. Its card shows when it draws fewer points or dims."}
+                 :style-class ["section-title"]}
                 (row {:fx/type :label :text "Minimum fps" :min-width :use-pref-size :style-class ["label-secondary"]}
                      {:fx/type fit-number-field :id "projector-fit-min-fps" :projector-id id :fit-key :min-fps
                       :stored (long min-fps) :lo 5 :hi 60 :to-value identity}
@@ -383,14 +386,7 @@
                         :on-selected-changed {:event/type :projectors/set-fit :projector-id id
                                               :key :dim? :value :fx/event}}
                        {:fx/type :region :h-box/hgrow :always}
-                       (floor "projector-fit-dim-floor" :dim-floor (percent dim-floor) 20 (not dim?)))
-                {:fx/type :label
-                 :id "projector-fit-note"
-                 :text "Its card shows when it draws fewer points or dims."
-                 :wrap-text true
-                 :max-width 300
-                 :min-height :use-pref-size
-                 :style-class ["hint"]}]}))
+                       (floor "projector-fit-dim-floor" :dim-floor (percent dim-floor) 20 (not dim?)))]}))
 
 (defn- calibration-effect-label
   [labels item]
@@ -636,7 +632,7 @@
                    :children [{:fx/type inspector-column
                                :id "projector-column-left"
                                :width 348
-                               :spacing 6
+                               :spacing 4
                                :children [{:fx/type projector-basic-settings
                                            :projector projector}
                                           {:fx/type identity-label
