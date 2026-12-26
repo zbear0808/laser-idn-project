@@ -3,7 +3,8 @@
    headers, lanes and hit-testing, and the viewport maths. Content y 0 is the
    first row's top; canvas y 0 the lane canvas's top, the ruler first; beats
    map to canvas x by view {:zoom :scroll-beat :scroll-y :width :height}."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
+  (:require [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
@@ -76,28 +77,6 @@
   [label off?]
   (if off? (str label " · off") label))
 
-(defn- fader-row-keys
-  [{s :slot :as curve}]
-  (let [name (automation/fader-slots s)]
-    {:curve curve
-     :fader? true
-     :spec {:key s :type :float :min 0.0 :max 1.0 :label name}
-     :off? false
-     :label (str "Fader · " name)}))
-
-(defn- curve-row-keys
-  [owners off {e :effect k :key :as curve}]
-  (let [{:keys [effect-id folder?]} (get owners e)
-        spec (model/curve-param-spec owners curve)
-        effect-name (:name (effects/get-effect effect-id))
-        off? (contains? off [e k])]
-    {:curve curve
-     :spec spec
-     :off? off?
-     :label (if (and spec effect-name)
-              (off-label (automation/lane-label (if folder? :folder :track) effect-name (:label spec)) off?)
-              "Track · (effect removed)")}))
-
 (def track-height-bounds
   "[min max] height of a resized track row, px."
   [28.0 240.0])
@@ -108,18 +87,23 @@
   (let [[lo hi] track-height-bounds]
     (cue-timing/finite-in h (double lo) (double hi) (double (:track-h metrics)))))
 
+(defn track-effects
+  "Every effect of a track or folder, in order, those in effect groups too:
+   what its automation lanes can drive."
+  [track]
+  (letfn [(leaves [fxs] (mapcat #(if (chains/group? %) (leaves (:items %)) [%]) fxs))]
+    (leaves (:effects track))))
+
 (defn rows
   "The display rows of the tracks tree, top to bottom: [{:id :kind (:track,
    :folder, :take) :index :depth :y :h :color :muted? :target :clips
-   :summary-clips} …], take rows under shown takes, curve tracks' with :curve."
+   :summary-clips} …], take rows under shown takes."
   ([tracks clips] (rows tracks clips metrics))
-  ([tracks clips {:keys [track-h folder-h row-gap automation-h track-heights] :as mx}]
+  ([tracks clips {:keys [track-h folder-h row-gap track-heights] :as mx}]
    (let [{lane-items true main-items false} (group-by #(some? (:take-id %)) clips)
          by-track (group-by :track-id main-items)
          by-lane (group-by (juxt :track-id :take-id) lane-items)
          colors (track-colors tracks)
-         owners (delay (model/track-effect-owners tracks))
-         off (delay (automation/tracks-off-keys tracks))
          muted (model/muted-track-ids tracks)
          mx (merge metrics mx)
          descendant-clips (fn [folder]
@@ -132,9 +116,8 @@
             out []]
        (if-let [[track depth parent-target] (first todo)]
          (let [folder? (model/track-group? track)
-               curve (when-not folder? (:curve-of track))
                custom-h (when-let [ch (get track-heights (:id track))] (clamp-track-height ch))
-               h (cond folder? folder-h curve automation-h custom-h custom-h :else track-h)
+               h (cond folder? folder-h custom-h custom-h :else track-h)
                own (targets/normalize-target (:target track))
                target (or own parent-target)
                row {:id (:id track)
@@ -146,12 +129,11 @@
                     :track track
                     :color (get colors (:id track))
                     :muted? (contains? muted (:id track))
-                    :has-automation? (boolean (some #(seq (:automation %)) (:effects track)))
+                    :has-automation? (boolean (some #(seq (:automation %)) (track-effects track)))
                     :target target
                     :target-inherited? (nil? own)
                     :clips (if folder? [] (sort-clips (get by-track (:id track))))
                     :summary-clips (if folder? (descendant-clips track) [])}
-               row (if curve (merge row (if (:slot curve) (fader-row-keys curve) (curve-row-keys @owners @off curve))) row)
                lanes (when (and (not folder?) (:takes-shown? track) (seq (:takes track)))
                        (take-rows row (:takes track) by-lane (+ y h row-gap) mx))
                children (when (and folder? (not (:collapsed? track)))
@@ -185,6 +167,39 @@
   [tracks clip]
   (some? (holding-row-index (rows tracks [clip]) clip)))
 
+(defn- stacked
+  [rows]
+  (loop [[r & more] rows y 0 out []]
+    (if-not r
+      out
+      (recur more (+ y (:h r) (:row-gap metrics)) (conj out (assoc r :y y))))))
+
+(defn- envelope-row
+  [under {:keys [label off?] :as lane}]
+  (merge {:kind :envelope
+          :index (:index under)
+          :depth (:depth under)
+          :color (:color under)
+          :h (:automation-h metrics)
+          :clips []
+          :summary-clips []}
+         lane
+         {:label (off-label label off?)}))
+
+(defn- effect-lane
+  [owner-kind fx k spec]
+  {:effect-id (:id fx)
+   :key k
+   :label (automation/lane-label owner-kind (:name (effects/get-effect (:effect-id fx))) (:label spec))
+   :points (get-in fx [:automation k] [])
+   :spec spec
+   :static (curves/unscaled (automation/static-value fx k spec) spec)})
+
+(def ^:private show-beats
+  {:lit [0.0 1.0e9]
+   :origin 0.0
+   :window [0.0 Double/POSITIVE_INFINITY]})
+
 (defn with-envelope-row
   "rows with edit's envelope row ({:clip-id :effect-id :key}) just after its
    clip's row and the rows below moved down; rows as they are without an
@@ -194,102 +209,70 @@
         i (when spec (holding-row-index rows clip))]
     (if-not i
       rows
-      (let [{:keys [row-gap automation-h]} metrics
-            holding (nth rows i)
-            y (+ (:y holding) (:h holding) row-gap)
-            shift (+ automation-h row-gap)
-            start (double (model/clip-start clip))
-            off? (contains? (:automation-off fx) key)
-            row {:id (automation/envelope-lane clip-id effect-id key)
-                 :kind :envelope
-                 :track-id (:track-id clip)
-                 :clip-id clip-id
-                 :effect-id effect-id
-                 :key key
-                 :lit [start (double (model/clip-end clip))]
-                 :index (:index holding)
-                 :depth (:depth holding)
-                 :color (:color holding)
-                 :y y
-                 :h automation-h
-                 :clips []
-                 :summary-clips []
-                 :off? off?
-                 :label (off-label (automation/lane-label :clip (:name (effects/get-effect (:effect-id fx))) (:label spec)) off?)
-                 :points (get-in fx [:automation key] [])
-                 :origin (takes/origin clip)
-                 :window (automation/envelope-window clip)
-                 :spec spec
-                 :static (curves/unscaled (automation/static-value fx key spec) spec)}]
-        (-> (subvec rows 0 (inc i))
-            (conj row)
-            (into (map #(update % :y + shift)) (subvec rows (inc i))))))))
+      (let [row (envelope-row (nth rows i)
+                              (assoc (effect-lane :clip fx key spec)
+                                     :id (automation/envelope-lane clip-id effect-id key)
+                                     :track-id (:track-id clip)
+                                     :clip-id clip-id
+                                     :off? (contains? (:automation-off fx) key)
+                                     :lit [(double (model/clip-start clip)) (double (model/clip-end clip))]
+                                     :origin (takes/origin clip)
+                                     :window (automation/envelope-window clip)))]
+        (stacked (concat (subvec rows 0 (inc i)) [row] (subvec rows (inc i))))))))
 
-(defn- track-automation-lane-rows
-  [cue r y off shown-lanes]
-  (let [{:keys [row-gap automation-h]} metrics
-        tid (:id r)
-        track (:track r)
-        auto-pairs (for [fx (:effects track)
-                         k (keys (:automation fx))]
-                     [(:id fx) k])
-        pairs (distinct (concat auto-pairs (get shown-lanes tid)))]
-    (loop [[[eid k] & ps] pairs
-           ly y
-           acc []]
-      (if-not eid
-        acc
-        (if-let [{fx :effect :keys [spec]} (automation/track-envelope-of cue tid eid k)]
-          (let [off? (contains? off [eid k])
-                fx-name (:name (effects/get-effect (:effect-id fx)))
-                lr {:id (automation/track-envelope-lane tid eid k)
-                    :kind :envelope
-                    :track-envelope? true
-                    :track-id tid
-                    :effect-id eid
-                    :key k
-                    :lit [0.0 1.0e9]
-                    :index (:index r)
-                    :depth (:depth r)
-                    :color (:color r)
-                    :y ly
-                    :h automation-h
-                    :clips []
-                    :summary-clips []
-                    :off? off?
-                    :label (off-label (automation/lane-label :track fx-name (:label spec)) off?)
-                    :points (get-in fx [:automation k] [])
-                    :origin 0.0
-                    :window [0.0 Double/POSITIVE_INFINITY]
-                    :spec spec
-                    :static (curves/unscaled (automation/static-value fx k spec) spec)}]
-            (recur ps (+ ly automation-h row-gap) (conj acc lr)))
-          (recur ps ly acc))))))
+(defn- lanes-in-view
+  [automated owner {:keys [shown-lanes hidden-lanes]}]
+  (remove (set (get hidden-lanes owner)) (distinct (concat automated (get shown-lanes owner)))))
+
+(defn- track-lane-rows
+  [cue {:keys [id kind track] :as row} off view]
+  (let [automated (for [fx (track-effects track)
+                        k (keys (:automation fx))]
+                    [(:id fx) k])]
+    (for [[e k] (lanes-in-view automated id view)
+          :let [{fx :effect :keys [spec]} (automation/track-envelope-of cue id e k)]
+          :when fx]
+      (envelope-row row (merge (effect-lane kind fx k spec)
+                               show-beats
+                               {:id (automation/track-envelope-lane id e k)
+                                :track-envelope? true
+                                :track-id id
+                                :off? (contains? off [e k])})))))
+
+(defn- master-lane-rows
+  [cue view]
+  (for [slot (lanes-in-view (keys (get-in cue [:master :automation])) :master view)
+        :let [{:keys [points spec]} (automation/master-envelope-of cue slot)]
+        :when spec]
+    (envelope-row {:depth 0}
+                  (merge show-beats
+                         {:id (automation/master-envelope-lane slot)
+                          :master-envelope? true
+                          :slot slot
+                          :off? false
+                          :label (str "Master · " (:label spec))
+                          :points points
+                          :spec spec
+                          :static (automation/fader-start slot)}))))
+
+(def lane-view-keys
+  "What with-track-automation-rows reads of a show's editor view
+   (editor-defaults/view)."
+  [:automation-mode? :shown-lanes :hidden-lanes :folded-lanes])
 
 (defn with-track-automation-rows
-  "rows with inline track-effect automation lanes inserted beneath each
-   track when :automation-mode? is on (unless folded). Shows every lane
-   listed in :shown-lanes plus any track effect parameter with points."
-  [rows cue {:keys [automation-mode? shown-lanes folded-lanes]}]
+  "rows with each track's and folder's automation lanes under it and the Master's
+   last, in view's :automation-mode?: those with points or in :shown-lanes, less
+   :hidden-lanes and the owners in :folded-lanes (view has lane-view-keys)."
+  [rows cue {:keys [automation-mode? folded-lanes] :as view}]
   (if-not automation-mode?
     rows
-    (let [{:keys [row-gap]} metrics
-          off (automation/tracks-off-keys (:tracks cue []))]
-      (loop [[r & more] rows
-             y 0
-             out []]
-        (if-not r
-          out
-          (let [r' (assoc r :y y)
-                out (conj out r')
-                y (+ y (:h r') row-gap)
-                tid (:id r)
-                expand? (and (= :track (:kind r)) (not (:curve r)) (not (contains? folded-lanes tid)))
-                lane-rows (when expand? (track-automation-lane-rows cue r y off shown-lanes))
-                y (if (seq lane-rows)
-                    (+ (:y (peek lane-rows)) (:h (peek lane-rows)) row-gap)
-                    y)]
-            (recur more y (into out lane-rows))))))))
+    (let [off (automation/tracks-off-keys (:tracks cue []))
+          lanes-of-row (fn [{:keys [id kind] :as row}]
+                         (when (and (contains? #{:track :folder} kind) (not (contains? folded-lanes id)))
+                           (track-lane-rows cue row off view)))]
+      (stacked (concat (mapcat #(cons % (lanes-of-row %)) rows)
+                       (master-lane-rows cue view))))))
 
 (defn alt-stripe-ids
   "Ids of the rows the lanes stripe in the alternate shade: every other
@@ -565,21 +548,18 @@
     [(- x (/ (double mark-px) 2.0)) (+ top clip-inset-y) (double mark-px) (- (:h row) (* 2 clip-inset-y))]))
 
 (defn lane-id
-  "The id an automation lane has in a time selection's :lanes: an
-   envelope row's [:envelope c e k], a curve track's row's track id; nil
-   for any other row."
+  "The id an automation lane has in a time selection's :lanes: an envelope
+   row's id (clip, track or Master); nil for any other row."
   [row]
-  (when (or (= :envelope (:kind row)) (:curve row))
+  (when (= :envelope (:kind row))
     (:id row)))
 
 (defn row-param
-  "[effect-id key] of the parameter an automation row edits: a :param
-   curve track's row's, or an envelope row's; nil for any other row (a
-   fader's curve track's too)."
+  "[effect-id key] of the parameter an automation row edits (a clip or
+   track envelope row); nil for any other row (including Master fader lanes)."
   [row]
-  (cond
-    (= :envelope (:kind row)) [(:effect-id row) (:key row)]
-    (get-in row [:curve :effect]) [(get-in row [:curve :effect]) (get-in row [:curve :key])]))
+  (when (and (= :envelope (:kind row)) (not (:master-envelope? row)))
+    [(:effect-id row) (:key row)]))
 
 (defn- selection-span
   [row sel]
@@ -660,8 +640,9 @@
       :else [(xy i) (xy (inc i))])))
 
 (defn automation-points
-  "An :automation item's curve as canvas points [[x y] …], value 0 at the
-   clip's bottom and 1 at its top, cut to the item's window."
+  "The curve of a fader's span as it records (recording-takes/fader-spans) as
+   canvas points [[x y] …], value 0 at its rect's bottom and 1 at its top,
+   cut to its window."
   [view row item]
   (let [[_ cy _ ch] (clip-rect view row item)
         s (double (model/clip-start item))
@@ -788,8 +769,8 @@
       (and lit? (nil? point)) (with-segment view row origin (:points row) (:static row) x y))))
 
 (defn- clip-part
-  [folder? curve? clip y cy ch]
-  (if (or folder? curve? (contains? takes/no-own-light-types (:type clip))
+  [folder? clip y cy ch]
+  (if (or folder? (contains? takes/no-own-light-types (:type clip))
           (<= (double ch) (+ 2.0 (double (:title-h metrics)))))
     :title
     (if (<= (- (double y) (double cy)) (double (:title-h metrics)))
@@ -800,7 +781,6 @@
   [view x y idx row selection beat]
   (let [inside? (fn [[cx cy cw ch]] (and (>= x cx) (<= x (+ cx cw)) (>= y cy) (<= y (+ cy ch))))
         folder? (= :folder (:kind row))
-        curve? (some? (:curve row))
         order (rseq (clip-draw-order row selection))
         {marks true clips false} (group-by #(boolean (and (not folder?) (mark? %))) order)]
     (or (some (fn [m] (when (inside? (mark-rect view row m))
@@ -811,7 +791,7 @@
                   (when (inside? rect)
                     {:type :clip :clip clip :row-idx idx :row row
                      :edge (if folder? :center (edge-of x cx cw))
-                     :part (clip-part folder? curve? clip y cy ch)})))
+                     :part (clip-part folder? clip y cy ch)})))
               clips)
         {:type :lane :row-idx idx :row row :beat beat})))
 
@@ -839,19 +819,5 @@
       (if-let [[idx row] (row-at rows view y)]
         (if (= :envelope (:kind row))
           (envelope-hit view x y idx row)
-          (let [sole (when (and (:curve row) (= 1 (count selection)))
-                       (u/seek #(contains? selection (:id %)) (:clips row)))
-                point (when sole (near-point view row (takes/origin sole) (:points sole) x y))]
-            (if point
-              {:type :clip :clip sole :row-idx idx :row row :edge :center :point point
-               :editable? true :item-id (:id sole)}
-              (let [h (clip-hit view x y idx row selection beat)
-                    item (cond
-                           (nil? sole) nil
-                           (= :lane (:type h)) (automation/governing (:clips row) beat)
-                           (and (= (:id sole) (:id (:clip h))) (= :center (:edge h))) sole)]
-                (if (seq (:points item))
-                  (-> (with-segment h view row (takes/origin item) (:points item) nil x y)
-                      (assoc :editable? true :item-id (:id item)))
-                  h)))))
+          (clip-hit view x y idx row selection beat))
         {:type :empty :beat beat}))))

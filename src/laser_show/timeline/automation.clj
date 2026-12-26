@@ -1,9 +1,8 @@
 (ns laser-show.timeline.automation
-  "Parameter automation: a clip effect's
-   envelope {param-key points} and a track or folder effect's :param curve,
-   each point [beat v] or [beat v shape], v 0..1 of the declared range; their
-   normal form, which parameters they drive and the editor's point edits.
-   Pure; param-curves reads them at a beat."
+  "Automation: a clip, track or folder effect's envelope {param-key points}
+   and the show's Master faders', each point [beat v] or [beat v shape], v
+   0..1 of the declared range; their normal form, which parameters they
+   drive and the editor's point edits. Pure; param-curves reads them at a beat."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -18,26 +17,13 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (def fader-slots
-  "The slots a fader curve (an :automation item's :slot, C-2) can
-   automate, and each one's name."
+  "The Master slots a show can automate (C-2), and each one's name."
   {:slider-1 "Intensity" :slider-2 "Morph"})
 
 (def fader-start
-  "Where a fader curve drawn by hand starts, for each of fader-slots (C-2):
+  "Where a Master envelope drawn by hand starts, for each of fader-slots:
    Intensity at full, as the fader rests; Morph at its bottom."
   {:slider-1 1.0 :slider-2 0.0})
-
-(defn fader-curve?
-  "Is item a fader curve, an :automation item that drives a fader slot
-   (fader-slots, C-2): a recorded one, or one drawn on a curve track?"
-  [item]
-  (and (= :automation (:type item)) (contains? fader-slots (:slot item))))
-
-(defn param-curve?
-  "Is item a :param curve, an :automation item that drives an effect's
-   parameter (C-4), not a fader's :slot?"
-  [item]
-  (and (= :automation (:type item)) (map? (:param item))))
 
 (defn- normal-point
   [p]
@@ -54,7 +40,9 @@
   [pts]
   (or (empty? pts) (apply <= (map #(double (nth % 0)) pts))))
 
-(defn- normal-points
+(defn normal-points
+  "pts in normal form (normal-envelope's rules for one key), [] when it isn't
+   a list of points; pts itself when nothing changes."
   [pts]
   (if-not (sequential? pts)
     []
@@ -137,14 +125,33 @@
       (normal-key :automation-off normal-off)))
 
 (defn normal-item
-  "item, its effects' and children's envelopes, :automation-off sets and
-   curve :points in normal form; item itself when nothing changes."
+  "item, its effects' and children's envelopes and :automation-off sets in
+   normal form; item itself when nothing changes."
   [item]
-  (let [item' (map-effects normal-effect item)
-        pts (when (or (param-curve? item) (fader-curve? item)) (:points item))
-        pts' (when (some? pts) (normal-points pts))]
-    (cond-> item'
-      (and (some? pts) (not (identical? pts pts'))) (assoc :points pts'))))
+  (map-effects normal-effect item))
+
+(defn normal-master
+  "master ({:automation {slot [[beat v] …]}}) in normal form, or nil when empty;
+   master itself when unchanged."
+  [master]
+  (when (map? master)
+    (let [auto (:automation master)
+          auto' (when (map? auto)
+                  (not-empty
+                   (reduce-kv (fn [acc slot pts]
+                                (if (contains? fader-slots slot)
+                                  (let [p' (normal-points pts)]
+                                    (cond
+                                      (empty? p') (dissoc acc slot)
+                                      (identical? p' pts) acc
+                                      :else (assoc acc slot p')))
+                                  (dissoc acc slot)))
+                              auto
+                              auto)))]
+      (when auto'
+        (if (and (= 1 (count master)) (identical? auto' auto))
+          master
+          {:automation auto'})))))
 
 (defn static-value
   "Parameter k of effect fx's value without automation, in its own units:
@@ -155,24 +162,6 @@
         kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))
         v (if (some? kf) kf (reg/get-static-value (get-in fx [:params k]) (:default spec)))]
     (or (cue-timing/finite v) (:default spec))))
-
-(defn governing
-  "Of items (curves with :timeline/start and :points), the one that plays at
-   beat by the hold rule (C-4.4): the latest start at or before beat (the
-   later of a tie), else the earliest. nil for none."
-  [items beat]
-  (let [beat (double beat)]
-    (reduce (fn [best it]
-              (if-not (seq (:points it))
-                best
-                (let [s (double (:timeline/start it))
-                      sb (when best (double (:timeline/start best)))]
-                  (cond
-                    (nil? best) it
-                    (<= s beat) (if (or (> (double sb) beat) (>= s (double sb))) it best)
-                    :else (if (and (> (double sb) beat) (< s (double sb))) it best)))))
-            nil
-            items)))
 
 (defn envelope-window
   "[from to], the own beats a clip shows of its envelope: from its offset
@@ -194,7 +183,7 @@
 (defn envelope-lane
   "The id of the automation lane of clip clip-id's envelope for key k of
    its effect effect-id: the editor's envelope row's id, and a time
-   selection's :lanes entry for it. A curve track's lane is its track id."
+   selection's :lanes entry for it."
   [clip-id effect-id k]
   [:envelope clip-id effect-id k])
 
@@ -203,10 +192,28 @@
   [track-id effect-id k]
   [:track-envelope track-id effect-id k])
 
+(defn master-envelope-lane
+  "The id of a Master fader slot's automation lane (show beats)."
+  [slot]
+  [:master-envelope slot])
+
 (defn- track-envelope-lane-key
   [lane]
   (when (and (vector? lane) (= 4 (count lane)) (= :track-envelope (first lane)))
     (subvec lane 1)))
+
+(defn- master-envelope-lane-key
+  [lane]
+  (when (and (vector? lane) (= 2 (count lane)) (= :master-envelope (first lane)))
+    (second lane)))
+
+(defn master-envelope-of
+  "{:slot :points :spec} for a Master fader slot (:slider-1 / :slider-2), or nil."
+  [cue slot]
+  (when (contains? fader-slots slot)
+    {:slot slot
+     :points (get-in cue [:master :automation slot] [])
+     :spec {:key slot :label (fader-slots slot) :type :float :min 0.0 :max 1.0 :default (fader-start slot)}}))
 
 (defn track-envelope-of
   "{:track :effect :spec} for parameter k of effect effect-id on track
@@ -225,8 +232,8 @@
 (defn lane-target
   "{:op :origin :points :lit} of what an edit of automation lane lane in show
    cue edits: its op, the show beat of own beat 0, its points and the show
-   beats it spans; nil when the lane, its effect or item is gone."
-  [cue lane item-id]
+   beats it spans; nil when the lane or its effect is gone."
+  [cue lane]
   (cond
     (envelope-lane-key lane)
     (let [[c e k] (envelope-lane-key lane)]
@@ -242,31 +249,28 @@
          :origin 0.0 :points (get-in effect [:automation k] [])
          :lit [0.0 Double/POSITIVE_INFINITY]}))
 
-    :else
-    (when-let [item (u/seek #(and (= item-id (:id %)) (= lane (:track-id %)) (seq (:points %))) (:items cue))]
-      {:op {:op :set-automation-points :clip-id item-id}
-       :origin (takes/origin item) :points (:points item)
-       :lit [(takes/start-of item) (takes/end-of item)]})))
+    (master-envelope-lane-key lane)
+    (let [slot (master-envelope-lane-key lane)]
+      (when-let [{:keys [points]} (master-envelope-of cue slot)]
+        {:op {:op :set-master-envelope :slot slot}
+         :origin 0.0 :points points
+         :lit [0.0 Double/POSITIVE_INFINITY]}))
+
+    :else nil))
 
 (defn lane-targets
-  "The lane-targets, each with its :span in own beats, a span edit of lane
-   over show beats [start end] edits: an envelope's, each overlapped curve
-   item, else the curve governing at start; [] for none."
+  "The lane-targets, each with its :span in own beats, for a span edit of lane
+   over show beats [start end]; [] for none."
   [cue lane start end]
-  (let [start (double start)
-        end (double end)
-        own (fn [{:keys [origin] :as t} a b] (assoc t :span [(- (double a) (double origin)) (- (double b) (double origin))]))]
-    (if (or (envelope-lane-key lane) (track-envelope-lane-key lane))
-      (if-let [t (lane-target cue lane nil)] [(own t start end)] [])
-      (let [items (filterv #(and (= lane (:track-id %)) (nil? (:take-id %)) (seq (:points %))) (:items cue))
-            over (filterv #(and (< start (takes/end-of %)) (> end (takes/start-of %))) items)]
-        (if (seq over)
-          (mapv #(own (lane-target cue lane (:id %)) (max start (takes/start-of %)) (min end (takes/end-of %))) over)
-          (if-let [g (governing items start)] [(own (lane-target cue lane (:id g)) start end)] []))))))
+  (let [own (fn [{:keys [origin] :as t} a b]
+              (assoc t :span [(- (double a) (double origin)) (- (double b) (double origin))]))]
+    (if-let [t (lane-target cue lane)]
+      [(own t start end)]
+      [])))
 
 (defn curve-name
-  "A curve's and its curve track's name: the effect's name and the
-   parameter's label, \"Set Hue · Hue\"."
+  "An envelope's name: the effect's name and the parameter's label,
+   \"Set Hue · Hue\"."
   [effect-name param-label]
   (str effect-name " · " param-label))
 
@@ -341,12 +345,6 @@
     (let [[lo hi] span]
       [(max (double lo) (double w0)) (min (double hi) (double w1))])))
 
-(defn- value-from-left
-  ^double [pts ^double beat]
-  (if-let [p (u/seek #(== beat (beat-of %)) pts)]
-    (double (nth p 1))
-    (curves/value-at pts beat)))
-
 (defn- at-beat?
   [pts ^double beat]
   (boolean (u/seek #(== beat (beat-of %)) pts)))
@@ -370,42 +368,72 @@
           (and (not edges?) (empty? block)) pts
           (and edges? (empty? pts)) pts
           edges? (let [v-lo (curves/value-at pts lo)
-                       v-hi (value-from-left pts hi)]
+                       v-hi (curves/value-before pts hi)
+                       cut (conj (into [] (take-while #(< (beat-of %) hi)) (curves/onward pts lo)) [hi v-hi])]
                    (rebuilt pts
                             (cond-> before (not (at-beat? pts lo)) (conj [lo v-lo]))
-                            (mapv shift (concat [[lo v-lo]] block [[hi v-hi]]))
-                            (cond->> after (not (at-beat? pts hi)) (into [[hi v-hi]]))
+                            (mapv shift cut)
+                            (if (at-beat? pts hi) after (curves/onward pts hi))
                             span db window))
           :else (rebuilt pts before (mapv shift block) after span db window))))))
 
+(defn- jumps-at?
+  [pts ^double beat]
+  (let [i (long (or (u/index-where #(== beat (beat-of %)) pts) -1))
+        before (when (pos? i) (nth pts (dec i)))
+        arrives (if (= :step (nth before 2 nil)) (nth before 1) (curves/value-before pts beat))]
+    (and (nat-int? i) (not (== (double arrives) (curves/value-at pts beat))))))
+
 (defn- replaced
-  [pts {:keys [span points]} window]
+  [pts {:keys [span points hold-end?]} window]
   (let [pts (vec pts)
         [lo hi] (finite-span span window)]
-    (if (or (nil? lo) (>= (double lo) (double hi)) (not (sequential? points)) (not (every? two-numbers? points)))
+    (if (or (nil? lo) (>= (double lo) (double hi)) (not (sequential? points)) (not (every? normal-point points)))
       pts
       (let [lo (double lo)
             hi (double hi)
-            new (->> points
+            new (->> (map normal-point points)
                      (filter (fn [[b]] (<= lo (double b) hi)))
-                     (map (fn [[b v]] [(double b) (Math/clamp (double v) 0.0 1.0)]))
                      (sort-by #(nth % 0))
                      vec)]
         (if (empty? pts)
           (if (empty? new) pts new)
           (let [v-lo (curves/value-at pts lo)
-                v-hi (curves/value-at pts hi)
-                edge (fn [b v p] (when-not (or (at-beat? pts b) (= [b v] p)) [[b v]]))
+                holds? (and hold-end? (seq new) (<= (beat-of (peek pts)) hi) (not (jumps-at? pts hi)))
                 left (filterv #(<= (beat-of %) lo) pts)
-                right (filterv #(>= (beat-of %) hi) pts)
+                right (cond
+                        holds? []
+                        (at-beat? pts hi) (filterv #(>= (beat-of %) hi) pts)
+                        :else (curves/onward pts hi))
                 new (if (and (seq new) (= (peek left) (first new))) (subvec new 1) new)
-                right (if (and (seq new) (= (peek new) (first right))) (subvec right 1) right)
+                new (if (and (seq new) (seq right) (= (peek new) (subvec (first right) 0 2))) (pop new) new)
                 out (-> left
-                        (into (edge lo v-lo (first new)))
+                        (into (when-not (or (at-beat? pts lo) (= [lo v-lo] (first new))) [[lo v-lo]]))
                         (into new)
-                        (into (edge hi v-hi (peek new)))
                         (into right))]
             (if (= out pts) pts out)))))))
+
+(defn- straight-runs
+  [pts]
+  (loop [[p & more] pts run [] runs []]
+    (cond
+      (nil? p) (cond-> runs (seq run) (conj run))
+      (nth p 2 nil) (recur more [] (conj runs (conj run p)))
+      :else (recur more (conj run p) runs))))
+
+(defn- simplified
+  [pts {:keys [span epsilon]} window]
+  (let [pts (vec pts)
+        [lo hi] (finite-span span window)]
+    (if-not (and lo (<= (double lo) (double hi)) (cue-timing/finite epsilon))
+      pts
+      (let [before (into [] (take-while #(< (beat-of %) (double lo))) pts)
+            after (into [] (drop-while #(<= (beat-of %) (double hi))) pts)
+            inside (subvec pts (count before) (- (count pts) (count after)))
+            out (-> before
+                    (into (mapcat #(curves/thin % epsilon)) (straight-runs inside))
+                    (into after))]
+        (if (= (count out) (count pts)) pts out)))))
 
 (defn- drawn-in
   [points [lo hi]]
@@ -510,8 +538,9 @@
                             pts)))))))
 
 (defn edit-points
-  "pts after an op's :edit inside window [lo hi] own beats (clamped);
-   pts itself for an edit that can't apply or changes nothing."
+  "pts after an op's :edit inside window [lo hi] own beats (clamped); pts
+   itself for one that can't apply or changes nothing. :replace keeps the old
+   values at its edges, unless :hold-end? and nothing follows its span."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))
@@ -523,6 +552,7 @@
       :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
       :replace (replaced pts o window)
       :move-span (span-moved pts o window)
+      :simplify (simplified pts o window)
       :curve (curved-segment pts segment tension)
       :insert-shape (if-let [sp (finite-span span window)]
                       (if-let [spts (generate-shape shape sp cycles)]
@@ -534,43 +564,47 @@
       pts)))
 
 (defn driving
-  "Of playing (a show's playing items), the ones param-value-at reads for
-   parameter k of effect instance e: its :param curves, and the clips
-   with e on top."
-  [playing e k]
-  (let [param {:effect e :key k}]
-    (filterv #(or (= param (:param %)) (some (fn [fx] (= e (:id fx))) (:effects %))) playing)))
+  "Of playing (a show's playing items), the clips with effect e on top."
+  [playing e]
+  (filterv #(some (fn [fx] (= e (:id fx))) (:effects %)) playing))
+
+(defn track-envelopes
+  "{effect-id {key points}} of the envelopes of tracks' and folders' effects
+   that play: not on a muted track or in a muted folder, and only of
+   parameters that can be automated."
+  [tracks]
+  (let [muted (tracks/muted-track-ids tracks)]
+    (reduce-kv (fn [acc e {:keys [track-id effect effect-id]}]
+                 (let [env (when-not (contains? muted track-id)
+                             (select-keys (:automation effect) (keys (effects/automatable-specs effect-id))))]
+                   (cond-> acc (seq env) (assoc e env))))
+               {}
+               (tracks/track-effect-owners tracks))))
 
 (defn param-value-at
-  "What automation plays for parameter k of effect e at show beat, 0..1,
-   among playing items: its :param curves by the hold rule, else the covering
-   clip's envelope at its own beat; nil for neither. Ignores :automation-off."
-  [playing e k beat]
+  "Automation value (0..1) for k of effect e at show beat among playing
+   items and tracks: a clip's envelope, else the track's or folder's that
+   plays (track-envelopes); nil for none. Ignores :automation-off."
+  [playing tracks e k beat]
   (let [beat (double beat)
-        param {:effect e :key k}
-        curves (filterv #(and (param-curve? %) (= param (:param %))) playing)]
-    (if-let [c (governing curves beat)]
-      (curves/value-at (:points c) (- beat (takes/origin c)))
-      (some (fn [clip]
-              (when (and (<= (takes/start-of clip) beat) (< beat (takes/end-of clip)))
-                (when-let [pts (some #(when (= e (:id %)) (get-in % [:automation k])) (:effects clip))]
-                  (when (seq pts) (curves/value-at pts (- beat (takes/origin clip)))))))
-            playing))))
+        clip-value (fn [clip]
+                     (when (and (<= (takes/start-of clip) beat) (< beat (takes/end-of clip)))
+                       (when-let [pts (some #(when (= e (:id %)) (get-in % [:automation k])) (:effects clip))]
+                         (when (seq pts) (curves/value-at pts (- beat (takes/origin clip)))))))]
+    (or (some clip-value playing)
+        (when-let [pts (get-in (track-envelopes tracks) [e k])]
+          (curves/value-at pts beat)))))
 
 (defn automated-keys
-  "#{[effect-id key]} that items (and optional tracks) automate: the keys of
-   each effect's envelopes and each :param curve's."
-  ([items] (automated-keys items nil))
-  ([items tracks]
-   (into #{}
-         (mapcat (fn [item]
-                   (if-let [{e :effect k :key} (when (param-curve? item) (:param item))]
-                     [[e k]]
-                     (for [fx (effects-in item)
-                           :when (map? (:automation fx))
-                           k (keys (:automation fx))]
-                       [(:id fx) k]))))
-         (concat items tracks))))
+  "#{[effect-id key]} that items and tracks automate inline."
+  [items tracks]
+  (into #{}
+        (mapcat (fn [node]
+                  (for [fx (effects-in node)
+                        :when (map? (:automation fx))
+                        k (keys (:automation fx))]
+                    [(:id fx) k])))
+        (concat items tracks)))
 
 (defn- update-every-effect
   [cue f]
@@ -652,7 +686,7 @@
 
 (defn without-stale-off
   "cue with every :automation-off key that nothing automates any more
-   (no envelope, no :param curve: automated-keys) dropped, and a set left
+   (no clip or track envelope: automated-keys) dropped, and a set left
    empty gone (C-4.5)."
   [cue]
   (if (empty? (off-keys cue))

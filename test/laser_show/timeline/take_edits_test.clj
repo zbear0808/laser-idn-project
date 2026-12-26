@@ -64,11 +64,9 @@
           r (takes/clip-to g 4.0 8.0)]
       (is (= [4.0 8.0 4.0] (win r)))
       (is (= (:items g) (:items r)) "children unchanged"))
-    (let [a {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0] [8.0 0.0]] :timeline/start 0.0 :timeline/duration 16.0}
-          f {:id :f :type :fx :effects [{:id :e :effect-id :scale}] :fx/cell (tg/fk 4 1) :fx/beat-offset 3.0
+    (let [f {:id :f :type :fx :effects [{:id :e :effect-id :scale}] :fx/cell (tg/fk 4 1) :fx/beat-offset 3.0
              :timeline/start 0.0 :timeline/duration 16.0}]
-      (is (= [4.0 8.0 4.0] (win (takes/clip-to a 4.0 8.0))))
-      (is (= (:points a) (:points (takes/clip-to a 4.0 8.0))))
+      (is (= [4.0 8.0 4.0] (win (takes/clip-to f 4.0 8.0))))
       (is (= (dissoc f :timeline/start :timeline/duration) (dissoc (takes/clip-to f 4.0 8.0) :timeline/start :timeline/duration :timeline/offset))))
     (let [b {:id :b :type :blackout :timeline/start 12.0 :timeline/duration 4.0 :recorded {:session :s :pass 1}}]
       (is (= [12.0 14.0 nil] (win (takes/clip-to b 0.0 14.0))))
@@ -390,21 +388,19 @@
         p (prs :p 1.0 1.25 :recorded {:session :s :pass 1})
         f {:id :f :type :fx :track-id :t :effects [{:id :e :effect-id :scale}] :fx/cell (tg/fk 4 1) :fx/beat-offset 3.0
            :timeline/start 0.0 :timeline/duration 8.0 :recorded {:vibe :vibe-1 :by :set :session :s :pass 1}}
-        a {:id :a :type :automation :track-id :t :slot :slider-1 :points [[0.0 1.0] [3.5 0.42]]
-           :timeline/start 0.0 :timeline/duration 8.0 :recorded {:session :s :pass 1}}
-        replay-keys [:target :role :recorded :effects :fx/cell :fx/beat-offset :slot :points :type :preset-id]
+        replay-keys [:target :role :recorded :effects :fx/cell :fx/beat-offset :type :preset-id]
         replay (fn [item] (cond-> (select-keys item replay-keys)
                             (:effects item) (update :effects (fn [fx] (mapv #(dissoc % :id) fx)))))
         same? (fn [orig copy] (= (replay orig) (replay copy)))
-        r (record (tcue) :k1 [0.0 8.0] [v p f a])]
+        r (record (tcue) :k1 [0.0 8.0] [v p f])]
     (testing "add-take: the lane items and their main-lane copies"
-      (doseq [orig [v p f a]]
+      (doseq [orig [v p f]]
         (is (same? orig (item-by r (:id orig))))
         (is (same? orig (first (filter #(= [:k1 (:id orig)] (source-of %)) (:items r)))))
         (is (= (win orig) (win (first (filter #(= [:k1 (:id orig)] (source-of %)) (:items r))))) "uncut: the same timing")))
     (testing "comp, duplicate and split"
       (let [comped (comp-of r :k1 2.0 6.0)]
-        (doseq [orig [v f a]]
+        (doseq [orig [v f]]
           (is (same? orig (first (filter #(and (= [:k1 (:id orig)] (source-of %)) (= 2.0 (:timeline/start %))) (:items comped)))))))
       (let [dup (model/apply-op r {:op :duplicate-clips :clip-ids #{:v :f}} q)
             copies (drop (count (:items r)) (:items dup))
@@ -467,12 +463,8 @@
         "0.1 + (0.2 - 0.3) is 2.78e-17, not 0"))
   (testing "inserting beside a take that isn't on the track changes nothing"
     (is (identical? edits-cue (model/apply-op edits-cue {:op :insert-take :track-id :t :take-id :k9} q))))
-  (testing "an automation item's offset never goes below 0"
-    (let [a {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0]] :track-id :t
-             :timeline/start 4.0 :timeline/duration 4.0 :timeline/offset -1.0}]
-      (is (not (contains? (first (:items (model/normalize-timeline-cue (tcue a)))) :timeline/offset)))
-      (is (= -1.0 (:timeline/offset (first (:items (model/normalize-timeline-cue (tcue (assoc a :type :preset)))))))
-          "a clip's may")))
+  (testing "a clip's offset may be below 0"
+    (is (= -1.0 (:timeline/offset (first (:items (model/normalize-timeline-cue (tcue (c :c 4.0 8.0 :timeline/offset -1.0)))))))))
   (testing "a lane item a rounding step past its span doesn't widen it"
     (let [cue (assoc-in (tcue (c :v 1.0 (+ 8.0 1e-12) :take-id :k1)) [:tracks 0 :takes] [{:id :k1 :spans [[0.0 8.0]]}])]
       (is (= [[0.0 8.0]] (:spans (first (t-takes (model/normalize-timeline-cue cue)))))))))

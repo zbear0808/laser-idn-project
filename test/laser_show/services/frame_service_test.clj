@@ -881,7 +881,6 @@
 (deftest no-light-items-draw-nothing-test
   (doseq [item [{:id :p :type :press :role :hit :press {:src :input}}
                 {:id :f :type :fx :effects [{:id :e :effect-id :scale :enabled? true :params {:x-scale 2.0 :y-scale 2.0}}]}
-                {:id :a :type :automation :slot :slider-1 :points [[0.0 1.0]]}
                 {:id :b :type :blackout}]]
     (is (= {} (frame-service/generate-frames-by-zone
                (timeline-cue {:items [(assoc item :track-id :t :timeline/start 0.0 :timeline/duration 4.0)]})
@@ -1089,39 +1088,41 @@
 
 (defn- scale-effect [id x] {:id id :effect-id :scale :enabled? true :params {:x-scale x :y-scale 1.0 :uniform? false}})
 
-(defn- curve [id e pts & {:as more}]
-  (merge {:id id :type :automation :name "X Scale" :param {:effect e :key :x-scale} :points pts :track-id :curves
-          :timeline/start 0.0 :timeline/duration 16.0}
-         more))
-
 (defn- driven-show
   [track-effects folder-effects items]
   (model/normalize-timeline-cue
    {:editor-type :timeline :timeline/length 16.0
     :tracks [{:id :f :type :group :effects folder-effects
-              :items [{:id :t :type :track :effects track-effects}]}
-             {:id :curves :type :track :curve-of (:param (first items) {:effect e7 :key :x-scale})}]
+              :items [{:id :t :type :track :effects track-effects}]}]
     :items (into [{:id :c :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
                    :timeline/start 0.0 :timeline/duration 16.0}]
                  items)}))
+
+(defn- inline-scale-effect [id x pts]
+  (cond-> (scale-effect id x)
+    pts (assoc :automation {:x-scale pts})))
 
 (defn- show-width [show beat prepare]
   (width-of (:all (get-in (played-frames {s2 show} [beat] prepare) [(double beat) (shows/play-key s2)]))))
 
 (deftest param-curves-reach-track-and-folder-effects-test
   (let [flat (show-width (driven-show [] [] []) 2 identity)]
-    (testing "a track effect's curve: X scale 0.6 → 1.0 at 0, 0.7 → 2.0 from 4"
-      (let [show (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.6] [4.0 0.7]])])]
+    (testing "a track effect's inline automation: X scale 0.6 → 1.0 at 0, 0.7 → 2.0 from 4"
+      (let [show (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.6] [4.0 0.7]])] [] [])]
         (is (< (Math/abs (- flat (show-width show 0 identity))) 1e-6))
         (is (< (Math/abs (- (* 2.0 flat) (show-width show 4 identity))) 1e-6))
         (is (< (Math/abs (- (* 2.0 flat) (show-width show 8 identity))) 1e-6) "held past its last point")))
-    (testing "a folder effect's curve"
-      (let [show (driven-show [] [(scale-effect e8 1.0)] [(curve :a4 e8 [[0.0 0.55]])])]
+    (testing "a folder effect's inline automation"
+      (let [show (driven-show [] [(inline-scale-effect e8 1.0 [[0.0 0.55]])] [])]
         (is (< (Math/abs (- (* 0.5 flat) (show-width show 2 identity))) 1e-6))))
-    (testing "its curve track muted: the static value"
-      (let [show (-> (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.7]])])
-                     (assoc-in [:tracks 1 :muted?] true))]
-        (is (< (Math/abs (- flat (show-width show 2 identity))) 1e-6))))))
+    (testing "its key overridden (:automation-off): the static value"
+      (let [show (-> (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.7]])] [] [])
+                     (assoc-in [:tracks 0 :items 0 :effects 0 :automation-off] #{:x-scale}))]
+        (is (< (Math/abs (- flat (show-width show 2 identity))) 1e-6))))
+    (testing "its track muted: nothing drawn"
+      (let [show (-> (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.7]])] [] [])
+                     (assoc-in [:tracks 0 :items 0 :muted?] true))]
+        (is (= 0.0 (show-width show 2 identity)))))))
 
 (deftest clip-envelopes-reach-their-clip-only-test
   (let [clip (fn [id start fx] {:id id :type :preset :preset-id :circle :track-id :t :enabled? true :effects [fx]
@@ -1135,7 +1136,7 @@
     (is (< (Math/abs (- flat (show-width (show {:x-scale [[0.0 0.7]]}) 6 identity))) 1e-6) "the next clip, not")))
 
 (deftest automation-stays-off-the-grid-and-fx-looks-test
-  (let [driven (fn [items] (driven-show [(scale-effect e7 1.0)] [] (into [(curve :a3 e7 [[0.0 0.7]])] items)))
+  (let [driven (fn [items] (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.7]])] [] items))
         grid (fn [st] (tg/with-fx st [0 1] {:active? true :items [(scale-effect e7 1.0)]}))
         flat (show-width (driven-show [] [] []) 2 identity)]
     (testing "a grid cell's effect with the curve's effect id isn't driven"
@@ -1146,10 +1147,10 @@
         (is (< (Math/abs (- (* 2.0 flat) (show-width (driven [fx]) 2 identity))) 1e-6))))))
 
 (deftest automation-touch-reaches-the-render-test
-  (let [show (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.55]])])
+  (let [show (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.55]])] [] [])
         entry {:cell (shows/play-key s2) :cue-chain show
                :cue-timing {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0}
-               :params (replay/param-index show (model/playing-items show {}))}
+               :params (replay/param-index show)}
         ctx-of (fn [render-ctx] (:ctx (frame-service/cue-render entry render-ctx 120.0)))]
     (is (= {e7 {:x-scale 0.55}} (:param-automation (ctx-of {}))))
     (is (not (contains? (ctx-of {}) :automation-touch)) "no touch: nothing added")
@@ -1157,8 +1158,8 @@
         "the recorded show's touches, on its timing context beside its curves")))
 
 (deftest a-blackout-wins-over-automation-test
-  (let [show (driven-show [(scale-effect e7 1.0)] []
-                          [(curve :a3 e7 [[0.0 0.7]]) {:id :b :type :blackout :track-id :t :timeline/start 1.0 :timeline/duration 2.0}])]
+  (let [show (driven-show [(inline-scale-effect e7 1.0 [[0.0 0.7]])] []
+                          [{:id :b :type :blackout :track-id :t :timeline/start 1.0 :timeline/duration 2.0}])]
     (is (= {} (get-in (played-frames {s2 show} [2] identity) [2.0 (shows/play-key s2)])))
     (is (pos? (show-width show 4 identity)) "after it, drawn again")))
 
