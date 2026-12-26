@@ -51,9 +51,8 @@
   (filterv model/leaf-track? (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
 (defn selection-target
-  "What the detail panel and browser act on: {:kind :clip}, {:kind :press, :automation
-   or :blackout} (a :param curve's :owner the track it drives), {:kind :clips :ids},
-   {:kind :track} or {:kind :timeline}."
+  "What the detail panel and browser act on: {:kind :clip}, {:kind :press or :blackout},
+   {:kind :clips :ids}, {:kind :track} or {:kind :timeline}."
   [cue selection selected-track-id]
   (let [items (vec (:items cue))
         tracks (vec (:tracks cue))
@@ -63,19 +62,11 @@
                   {:kind :timeline}))]
     (cond
       (= 1 (count selection))
-      (let [{:keys [entity] :as t} (found :clip items (first selection))
-            owner-id (when-let [e (get-in entity [:param :effect])]
-                       (:track-id (get (model/track-effect-owners tracks) e)))]
+      (let [{:keys [entity] :as t} (found :clip items (first selection))]
         (cond-> t
-          (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity))) (assoc :kind (:type entity))
-          owner-id (assoc :owner (found :track tracks owner-id))))
+          (contains? takes/no-own-light-types (:type entity)) (assoc :kind (:type entity))))
       (> (count selection) 1) {:kind :clips :ids selection}
-      selected-track-id (let [{:keys [entity] :as t} (found :track tracks selected-track-id)]
-                          (if-let [{e :effect} (:curve-of entity)]
-                            (if-let [owner-id (:track-id (get (model/track-effect-owners tracks) e))]
-                              (found :track tracks owner-id)
-                              {:kind :timeline})
-                            t))
+      selected-track-id (found :track tracks selected-track-id)
       :else {:kind :timeline})))
 
 (defn- clip-name [clip]
@@ -87,7 +78,6 @@
   (case kind
     :clip (clip-name entity)
     :press "Press"
-    :automation (:name entity "Automation")
     :blackout "Blackout"
     :clips (str (count ids) " clips")
     :track (:name entity (if (model/track-group? entity) "Folder" "Track"))
@@ -183,21 +173,13 @@
 (defn- no-light-section
   [{:keys [show-id tracks]} kind item]
   (let [take-label (take-text (model/find-track tracks (:track-id item)) item)]
-    (cond-> [(title (case kind :press "PRESS" :automation "AUTOMATION" "BLACKOUT"))]
+    (cond-> [(title (if (= :press kind) "PRESS" "BLACKOUT"))]
       (= :press kind)
       (conj {:fx/type :label :id "timeline-press-role" :style-class "tl-inspector-name"
              :text (str "Role: " (some-> (:role item) name))})
-      (and (= :automation kind) (:slot item))
-      (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
-            {:fx/type :label :id "timeline-automation-slot" :style-class "tl-field-value"
-             :text (str "Slot: " (name (:slot item)))})
-      (and (= :automation kind) (:param item))
-      (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
-            {:fx/type :label :id "timeline-automation-points" :style-class "tl-field-value"
-             :text (str (count (:points item)) " points · click the line or double-click to add one, a point to remove it; drag to select time")})
       take-label
       (conj {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"})
-      (not= :automation kind)
+      true
       (conj (timing-grid show-id item (if (= :press kind) "Held" "Length"))))))
 
 (defn- clips-section [{:keys [show-id]} clip-ids]
@@ -430,7 +412,7 @@
              :children (case (:kind target)
                          :clip (into (clip-section props (:entity target))
                                      (clip-params-section (:show-id props) (:entity target)))
-                         (:press :automation :blackout) (no-light-section props (:kind target) (:entity target))
+                         (:press :blackout) (no-light-section props (:kind target) (:entity target))
                          :clips (clips-section props (:ids target))
                          :track (track-section props (:entity target))
                          (timeline-section props))}})

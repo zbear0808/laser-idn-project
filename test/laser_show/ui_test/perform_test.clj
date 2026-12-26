@@ -698,7 +698,7 @@
           tick! (meter-ticks)
           show-id #uuid "00000000-0000-4000-8000-0000000005f1"
           show (-> (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn"))
-                   (update :items (fn [items] (mapv #(cond-> % (= :a1 (:id %)) (assoc :points [[0.0 0.75]])) items)))
+                   (assoc-in [:master :automation :slider-1] [[0.0 0.75]])
                    model/normalize-timeline-cue)
           fader! (fn [v]
                    (router/dispatch! (input-events/control-change :midi 0 1 v))

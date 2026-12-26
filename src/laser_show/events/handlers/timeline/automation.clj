@@ -1,0 +1,235 @@
+(ns laser-show.events.handlers.timeline.automation
+  "Timeline automation event handlers: inline/Master lanes, clip envelopes,
+   automation mode, draw mode, shapes, clipboard, and re-enable."
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.common.util :as u]
+            [laser-show.events.handlers.timeline.common :as tc]
+            [laser-show.events.handlers.timeline.region :as tr]
+            [laser-show.events.helpers :as h]
+            [laser-show.state.clipboard :as clipboard]
+            [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]))
+
+(defn handle-toggle-draw-mode
+  [{:keys [state show-id]}]
+  {:state (tc/view-assoc state show-id :draw-mode? (not (tc/view-get state show-id :draw-mode?)))})
+
+(defn handle-toggle-automation-mode
+  [{:keys [state show-id]}]
+  {:state (tc/view-assoc state show-id :automation-mode? (not (tc/view-get state show-id :automation-mode?)))})
+
+(defn- prune-to-view
+  [state show-id]
+  (tc/prune-auto-selection state show-id (shows/show-at state show-id)))
+
+(defn- update-lanes
+  [state show-id k owner f]
+  (let [lanes (tc/view-get state show-id k)
+        entries (f (get lanes owner []))]
+    (tc/view-assoc state show-id k (if (seq entries) (assoc lanes owner entries) (dissoc lanes owner)))))
+
+(defn- without-lane
+  [entry]
+  (fn [entries] (u/removev #(= entry %) entries)))
+
+(defn- with-lane
+  [entry]
+  (fn [entries] (if (some #(= entry %) entries) entries (conj entries entry))))
+
+(defn- show-lane
+  [state show-id owner entry]
+  (-> state
+      (update-lanes show-id :shown-lanes owner (with-lane entry))
+      (update-lanes show-id :hidden-lanes owner (without-lane entry))
+      (tc/view-assoc show-id :folded-lanes (disj (tc/view-get state show-id :folded-lanes) owner))))
+
+(defn- hide-lane
+  [state show-id owner entry]
+  (-> state
+      (update-lanes show-id :shown-lanes owner (without-lane entry))
+      (update-lanes show-id :hidden-lanes owner (with-lane entry))
+      (prune-to-view show-id)))
+
+(defn handle-show-lane
+  [{:keys [state show-id track-id effect-id param-key]}]
+  {:state (show-lane state show-id track-id [effect-id param-key])})
+
+(defn handle-hide-lane
+  [{:keys [state show-id track-id effect-id param-key]}]
+  {:state (hide-lane state show-id track-id [effect-id param-key])})
+
+(defn handle-show-master-lane
+  [{:keys [state show-id slot]}]
+  {:state (if (contains? automation/fader-slots slot)
+            (-> state
+                (tc/view-assoc show-id :automation-mode? true)
+                (show-lane show-id :master slot))
+            state)})
+
+(defn handle-hide-master-lane
+  [{:keys [state show-id slot]}]
+  {:state (hide-lane state show-id :master slot)})
+
+(defn handle-automate-track-param
+  [{:keys [show-id track-id effect-instance-id param-key state]}]
+  {:state (if (automation/track-envelope-of (shows/show-at state show-id) track-id effect-instance-id param-key)
+            (-> state
+                (tc/view-assoc show-id :automation-mode? true)
+                (show-lane show-id track-id [effect-instance-id param-key]))
+            state)})
+
+(defn handle-toggle-fold-lanes
+  [{:keys [state show-id track-id]}]
+  (let [folded (tc/view-get state show-id :folded-lanes)]
+    {:state (-> state
+                (tc/view-assoc show-id :folded-lanes
+                               (if (contains? folded track-id) (disj folded track-id) (conj folded track-id)))
+                (prune-to-view show-id))}))
+
+(defn handle-re-enable-all
+  [{:keys [state show-id]}]
+  (let [res (tc/op-effects state show-id {:op :re-enable-all-automation})]
+    (assoc res :dispatch {:event/type :automation/re-enable})))
+
+(defn handle-copy-automation
+  [{:keys [show-id lane state]}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lanes start end]} (tc/view-get state show-id :auto-selection)
+        from-lane (if (some? lane) lane (first lanes))]
+    (if (and from-lane start end (< (double start) (double end)))
+      (if-let [{:keys [origin points]} (automation/lane-target cue from-lane)]
+        (let [lo (- (double start) (double origin))
+              hi (- (double end) (double origin))
+              rel (into [] (keep (fn [p]
+                                   (let [b (double (nth p 0))]
+                                     (when (and (<= lo b) (<= b hi))
+                                       (into [(- b lo) (nth p 1)] (subvec (vec p) 2))))))
+                        points)
+              clip (clipboard/automation-clip rel (- (double end) (double start)) (System/currentTimeMillis))]
+          (if clip
+            {:state (assoc-in state [:ui :clipboard] clip)
+             :clipboard/write clip}
+            {:state state}))
+        {:state state})
+      {:state state})))
+
+(defn handle-paste-automation
+  [{:keys [show-id lane state] :as event}]
+  (h/with-clipboard event
+    (fn [s clip]
+      (when-let [{:keys [points length]} (clipboard/payload clip :automation-points)]
+        (let [cue (shows/show-at s show-id)
+              {:keys [lanes start]} (tc/view-get s show-id :auto-selection)
+              at (double (or start (tc/view-get s show-id :cursor-beat)))
+              len (double (or (cue-timing/finite length) 0.0))
+              to-lane (if (some? lane) lane (first lanes))]
+          (when to-lane
+            (when-let [{:keys [op origin]} (automation/lane-target cue to-lane)]
+              (let [lo (- at (double origin))
+                    hi (+ lo len)
+                    shifted (mapv (fn [p] (into [(+ lo (double (nth p 0))) (nth p 1)] (subvec (vec p) 2))) points)]
+                (tc/op-effects s show-id (assoc op :edit :replace :span [lo hi] :points shifted))))))))))
+
+(defn handle-insert-shape
+  [{:keys [show-id lane shape cycles start end state]}]
+  (let [cue (shows/show-at state show-id)
+        auto-sel (tc/view-get state show-id :auto-selection)
+        target-lane (or lane (first (:lanes auto-sel)))
+        s (double (or start (:start auto-sel) (tc/view-get state show-id :cursor-beat)))
+        e (double (or end (:end auto-sel) (+ s 4.0)))
+        cyc (max 1 (long (or (cue-timing/finite cycles) 1)))]
+    (if-let [{:keys [op origin]} (when target-lane (automation/lane-target cue target-lane))]
+      (tc/op-effects state show-id
+                     (assoc op :edit :insert-shape
+                            :span [(- s (double origin)) (- e (double origin))]
+                            :shape shape :cycles cyc))
+      {:state state})))
+
+(defn handle-clear-automation
+  [{:keys [show-id lane state]}]
+  (let [cue (shows/show-at state show-id)]
+    (if-let [{:keys [op]} (when lane (automation/lane-target cue lane))]
+      (tc/op-effects state show-id (assoc op :edit :clear))
+      {:state state})))
+
+(defn handle-edit-envelope
+  [{:keys [show-id clip-id effect-instance-id param-key state]}]
+  (if (automation/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)
+    {:state (-> state
+                (tc/set-selection show-id #{clip-id})
+                (tc/view-assoc show-id :automation-edit {:clip-id clip-id :effect-id effect-instance-id :key param-key}))}
+    {:state state}))
+
+(defn handle-close-envelope
+  [{:keys [show-id state]}]
+  {:state (-> (update-in state (tc/view-path show-id) dissoc :automation-edit)
+              (prune-to-view show-id))})
+
+(defn handle-select-automation
+  [{:keys [show-id lanes start end snap? extend? state]}]
+  (let [cue (shows/show-at state show-id)
+        snap (if snap? #(max 0.0 (model/snap % (tc/snap-opts state))) #(max 0.0 (double %)))
+        given {:lanes (vec (distinct lanes)) :start (snap (min (double start) (double end))) :end (snap (max (double start) (double end)))}
+        current (when extend? (tc/view-get state show-id :auto-selection))
+        sel (if current
+              {:lanes (vec (distinct (concat (:lanes current) (:lanes given))))
+               :start (min (double (:start current)) (double (:start given)))
+               :end (max (double (:end current)) (double (:end given)))}
+              given)
+        sel (update sel :lanes (partial filterv (tc/shown-lanes state show-id cue)))]
+    {:state (if (and (seq (:lanes sel)) (< (double (:start sel)) (double (:end sel))))
+              (-> (tc/view-assoc state show-id :auto-selection sel)
+                  (update-in (tc/view-path show-id) dissoc :time-selection))
+              (update-in state (tc/view-path show-id) dissoc :auto-selection))}))
+
+(defn handle-move-automation-selection
+  [{:keys [show-id by state]}]
+  (let [sel (tc/view-get state show-id :auto-selection)
+        by (cue-timing/finite by)]
+    {:state (if (and sel by)
+              (let [by (max (double by) (- (double (:start sel))))]
+                (tc/view-assoc state show-id :auto-selection
+                               (assoc sel :start (+ (double (:start sel)) by) :end (+ (double (:end sel)) by))))
+              state)}))
+
+(defn handle-clear-automation-selection
+  [{:keys [show-id state]}]
+  {:state (update-in state (tc/view-path show-id) dissoc :auto-selection)})
+
+(defn- simplify-edit
+  [{:keys [op points origin]} span]
+  (when (seq points)
+    (assoc op
+           :edit :simplify
+           :span (if-let [[start end] span]
+                   [(- (double start) (double origin)) (- (double end) (double origin))]
+                   [(first (first points)) (first (peek points))])
+           :epsilon editor-defaults/simplify-epsilon)))
+
+(defn handle-simplify-automation
+  [{:keys [show-id lane state]}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lanes start end]} (tc/view-get state show-id :auto-selection)
+        edits (into []
+                    (keep (fn [l]
+                            (when-let [target (automation/lane-target cue l)]
+                              (simplify-edit target (when (some #{l} lanes) [start end])))))
+                    (if lane [lane] lanes))]
+    (if (seq edits)
+      (tc/op-effects state show-id {:op :edit-automation :edits edits})
+      {:state state})))
+
+(defn handle-delete-automation-selection
+  [{:keys [show-id state] :as event}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lanes start end]} (tc/view-get state show-id :auto-selection)
+        edits (into []
+                    (comp (filter (tc/shown-lanes state show-id cue))
+                          (mapcat #(automation/lane-targets cue % start end))
+                          (map (fn [{:keys [op span]}] (assoc op :edit :replace :span span :points []))))
+                    lanes)]
+    (if (seq edits)
+      (tc/op-effects state show-id {:op :edit-automation :edits edits})
+      (tr/handle-delete-selection event))))

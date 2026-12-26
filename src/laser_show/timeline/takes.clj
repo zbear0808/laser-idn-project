@@ -3,7 +3,7 @@
    arithmetic (spans [s e] in beats, sorted, disjoint, merged), cutting a
    clip, and the edits of one track's takes as {:items :track}, which
    model/apply-op finds the track for and normalizes. An audition is
-   {track-id take-id}; a pass {:tracks :fx? :slots :bed? :blackout?}. Pure."
+   {track-id take-id}; a pass {:tracks :fx? :bed? :blackout?}. Pure."
   (:require [clojure.string :as str]
             [clojure.walk :as cwalk]
             [laser-show.animation.chains :as chains]
@@ -14,14 +14,14 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (def no-light-types
-  "Item types that make no light of their own: a press replays a pulse,
-   an FX item and an automation item change the light of the show they
-   are in, a blackout only takes it away."
+  "Types that make no light of their own: a press replays a pulse, an FX
+   item changes the light of the show it is in, a blackout only takes it
+   away, and :automation is a recording overlay's span, never an item."
   #{:press :fx :automation :blackout})
 
 (def no-own-light-types
-  "no-light-types but :fx: a press, a curve and a blackout take no effect
-   and draw no clip body; an :fx item's effects are its content."
+  "no-light-types but :fx: the others take no effect and draw no clip body;
+   an :fx item's effects are its content."
   (disj no-light-types :fx))
 
 (def mark-types
@@ -100,11 +100,10 @@
   (boolean (some (fn [[s e]] (and (< (double s) (double b)) (> (double e) (double a)))) spans)))
 
 (defn- quiet?
-  [item {:keys [tracks fx? slots bed? blackout?]}]
+  [item {:keys [tracks fx? bed? blackout?]}]
   (let [type (:type item)]
     (or (contains? tracks (:track-id item))
         (and fx? (= :fx type))
-        (and (= :automation type) (contains? slots (:slot item)))
         (and bed? (= :bed (get-in item [:recorded :voice])))
         (and blackout? (= :blackout type)))))
 
@@ -321,8 +320,7 @@
                  item)
           offset (:timeline/offset item)]
       (if (and (contains? item :timeline/offset)
-               (not (and (cue-timing/finite offset) (not (zero? (double offset)))
-                         (not (and (= :automation (:type item)) (neg? (double offset)))))))
+               (not (and (cue-timing/finite offset) (not (zero? (double offset))))))
         (dissoc item :timeline/offset)
         item))))
 

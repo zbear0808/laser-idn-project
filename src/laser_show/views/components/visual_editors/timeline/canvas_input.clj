@@ -174,7 +174,7 @@
   (when (:editable? h)
     (let [view (:view value)
           row (:row h)
-          {:keys [points origin lit]} (automation/lane-target (:cue value) (layout/lane-id row) (:item-id h))
+          {:keys [points origin lit]} (automation/lane-target (:cue value) (layout/lane-id row))
           j (cond
               (some? (:point h)) (:point h)
               (some? (:segment h)) (layout/segment-point origin points (:segment h) beat))
@@ -200,8 +200,7 @@
    unchanged while the pointer stays on it."
   [mx my value _]
   (let [h (hit value mx my)
-        drawing? (and (:draw-mode? value)
-                      (if (= :envelope (:type h)) (:lit? h) (some? (:curve (:row h)))))
+        drawing? (and (:draw-mode? value) (= :envelope (:type h)) (:lit? h))
         hover (when-not (:draw-mode? value) (named-point value h (layout/x->beat (:view value) mx)))]
     (cond-> {:hover-id (when (= :clip (:type h)) (get-in h [:clip :id]))
              :cursor (cond
@@ -271,10 +270,10 @@
                       :event {:event/type :timeline/insert-shape :show-id show-id :lane lane :shape shape :cycles 1}})]
     [{:id :timeline-auto-copy
       :text (str "Copy Automation (" (shortcuts/shortcut-text :c) ")")
-      :event {:event/type :timeline/copy-automation :show-id show-id}}
+      :event {:event/type :timeline/copy-automation :show-id show-id :lane lane}}
      {:id :timeline-auto-paste
       :text (str "Paste Automation (" (shortcuts/shortcut-text :v) ")")
-      :event {:event/type :timeline/paste-automation :show-id show-id}}
+      :event {:event/type :timeline/paste-automation :show-id show-id :lane lane}}
      :separator
      (shape-item :timeline-auto-shape-sine "Insert Sine" :sine)
      (shape-item :timeline-auto-shape-triangle "Insert Triangle" :triangle)
@@ -284,6 +283,9 @@
      (shape-item :timeline-auto-shape-ramp-down "Insert Ramp Down" :ramp-down)
      (shape-item :timeline-auto-shape-adsr "Insert ADSR" :adsr)
      :separator
+     {:id :timeline-auto-simplify
+      :text "Simplify Automation"
+      :event {:event/type :timeline/simplify-automation :show-id show-id :lane lane}}
      {:id :timeline-auto-clear
       :text "Clear Automation"
       :event {:event/type :timeline/clear-automation :show-id show-id :lane lane}}]))
@@ -405,13 +407,13 @@
       {:dispatch {:event/type :timeline/cut-time :show-id show-id} :consumed? true}
 
       (and shortcut? (not shift?) (= key-code KeyCode/C))
-      {:dispatch {:event/type :timeline/copy-region :show-id show-id} :consumed? true}
+      {:dispatch {:event/type (if (shown-selection value) :timeline/copy-automation :timeline/copy-region) :show-id show-id} :consumed? true}
 
       (and shortcut? shift? (= key-code KeyCode/C))
       {:dispatch {:event/type :timeline/copy-time :show-id show-id} :consumed? true}
 
       (and shortcut? (not shift?) (= key-code KeyCode/V))
-      {:dispatch {:event/type :timeline/paste-region :show-id show-id} :consumed? true}
+      {:dispatch {:event/type (if (shown-selection value) :timeline/paste-automation :timeline/paste-region) :show-id show-id} :consumed? true}
 
       (and shortcut? shift? (= key-code KeyCode/V))
       {:dispatch {:event/type :timeline/paste-time :show-id show-id} :consumed? true}
