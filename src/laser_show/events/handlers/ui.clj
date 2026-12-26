@@ -43,6 +43,7 @@
   (let [review (when (= :confirm dialog-id) (get-in state [:ui :dialogs :confirm :safety-review :id]))]
     {:state (cond
               (= :add-projector-manual dialog-id) (assoc-in state [:ui :dialogs dialog-id] {:open? false})
+              (= :timeline-cue-editor dialog-id) (assoc-in (h/stop-browser-items state) [:ui :dialogs dialog-id :open?] false)
               (= :step-grid-editor dialog-id) (step-grid-handlers/close-editor state editor-id)
               (and (= :confirm dialog-id) (or (some? review-id) (some? review)))
               (if (and (some? review-id) (= review-id review))

@@ -353,7 +353,7 @@
 
 (defn- handle-toggle-add-panel
   [{:keys [state]}]
-  {:state (tc/prefs-assoc state [:add-panel :open?] (not (tc/prefs-get state [:add-panel :open?])))})
+  {:state (tc/prefs-assoc (h/stop-browser-items state) [:add-panel :open?] (not (tc/prefs-get state [:add-panel :open?])))})
 
 (defn- handle-set-browser-width
   [{:keys [width state]}]

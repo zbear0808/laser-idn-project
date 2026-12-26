@@ -24,7 +24,9 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.keys :as keys])
-  (:import [javafx.stage Stage Window]))
+  (:import [javafx.scene.input KeyCode MouseButton]
+           [javafx.stage Stage Window]
+           [org.testfx.api FxRobotInterface]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -527,7 +529,9 @@
 
 (defn- click-bank-button! [robot text]
   (ui/wait-for! #(some? (ui/bank-button text)))
-  (ui/click-node! robot (ui/bank-button text)))
+  (ui/scroll-into-view! (str "#" (.getId ^javafx.scene.Node (ui/bank-button text))))
+  (.doubleClickOn ^FxRobotInterface robot ^javafx.scene.Node (ui/bank-button text) (into-array MouseButton [MouseButton/PRIMARY]))
+  (ui/sync-fx!))
 
 (deftest timeline-effects-from-browser-show-in-detail-panel
   (let [robot (ui/robot)
@@ -1432,3 +1436,34 @@
         (ui/wait-for! #(= 8.25 (:timeline/start (added))))
         (is (= :circle (:preset-id (added))) "dropped where the pointer was")
         (ui/fire-drag-done! circle javafx.scene.input.TransferMode/COPY)))))
+
+(deftest browser-plays-without-adding-test
+  (let [robot (ui/robot)
+        playing #(get-in (state/get-raw-state) [:ui :browser :playing :name])]
+    (open-timeline!)
+    (open-browser! robot)
+    (ui/click! robot "#timeline-browser-cat-presets")
+    (let [before (items)
+          circle "#timeline-browser-item-preset-circle"]
+      (testing "a click selects, and adds nothing"
+        (ui/click! robot circle)
+        (ui/wait-for! #(ui/has-style-class? circle "tl-browser-item-selected"))
+        (is (= before (items))))
+      (testing "Shift+Enter plays it on screen, down and Shift+Enter the next, Esc stops"
+        (ui/press! robot KeyCode/SHIFT KeyCode/ENTER)
+        (ui/wait-for! #(= "Circle" (playing)))
+        (ui/wait-for! #(ui/visible? "#timeline-browser-player"))
+        (ui/press! robot KeyCode/DOWN)
+        (ui/press! robot KeyCode/SHIFT KeyCode/ENTER)
+        (ui/wait-for! #(and (playing) (not= "Circle" (playing))))
+        (ui/press! robot KeyCode/ESCAPE)
+        (ui/wait-for! #(nil? (playing)))
+        (is (= before (items))))
+      (testing "Enter adds it"
+        (ui/press! robot KeyCode/ENTER)
+        (ui/wait-for! #(= (inc (count before)) (count (items)))))
+      (testing "closing the editor stops what plays"
+        (ui/press! robot KeyCode/SHIFT KeyCode/ENTER)
+        (ui/wait-for! playing)
+        (events/dispatch! {:event/type :ui/close-dialog :dialog-id :timeline-cue-editor})
+        (ui/wait-for! #(nil? (playing)))))))

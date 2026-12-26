@@ -1,10 +1,14 @@
 (ns laser-show.events.handlers.browser
   "The file browser's events: open or close
    it, open folders in its tree and list them (:browser/list), pin and unpin Places
-   ([:config :places], kept in settings.edn), open a show from it, and say where a cell
-   was saved. None changes the show; a cell dragged in or out is a :grid/* or :effects/* event."
+   ([:config :places], kept in settings.edn), open a show from it, play an item on screen or
+   on the lasers, and say where a cell was saved. None changes the show; a cell dragged in or out is a :grid/* or :effects/* event."
   (:require [laser-show.common.notice :as notice]
-            [laser-show.state.extractors :as ex]))
+            [laser-show.events.helpers :as h]
+            [laser-show.services.audition :as audition]
+            [laser-show.state.extractors :as ex]
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.shows :as shows]))
 
 (defn- list-folders
   [state paths]
@@ -29,7 +33,70 @@
 
 (defn- handle-toggle
   [{:keys [state]}]
-  {:state (update-in state [:ui :browser :open?] not)})
+  {:state (update-in (h/stop-browser-items state) [:ui :browser :open?] not)})
+
+(defn- read-item
+  [state slot item extra]
+  (let [request (inc (long (get-in state [:ui :browser :request])))]
+    {:state (-> state
+                (assoc-in [:ui :browser :request] request)
+                (assoc-in [:ui :browser slot]
+                          (merge {:key (audition/item-key item) :name (:name item) :request request} extra)))
+     :browser/read-item {:item item
+                         :on-result {:event/type :browser/item-read :slot slot :request request}}}))
+
+(defn- slot-holds?
+  [state slot item]
+  (= (audition/item-key item) (get-in state [:ui :browser slot :key])))
+
+(defn- handle-play
+  [{:keys [state item]}]
+  (if (slot-holds? state :playing item)
+    {:state (assoc-in state [:ui :browser :playing] nil)}
+    (read-item state :playing item {})))
+
+(defn- live-refusal
+  [state]
+  (cond
+    (ex/estop? state) notice/estop-hint
+    (ex/blackout? state) "BLACKOUT is on. Play a cue from the grid to bring the light back first."
+    (not (true? (get-in state [:backend :streaming :running?]))) "The lasers are off. Start streaming to play on them."))
+
+(defn- restart-id
+  [state]
+  (get-in state [:playback :requests :restart :id]))
+
+(defn- live?
+  [state item]
+  (and (slot-holds? state :live item)
+       (or (nil? (get-in state [:ui :browser :live :cue]))
+           (contains? (ex/active-cues state) shows/browser-key))))
+
+(defn- handle-play-live
+  [{:keys [state item]}]
+  (if (live? state item)
+    {:state (h/stop-browser-live state)}
+    (if-let [refusal (live-refusal state)]
+      (notice/show-notice state refusal :info)
+      (read-item (h/stop-browser-live state) :live item {:restart (restart-id state)}))))
+
+(defn- start-live
+  [state cue]
+  (let [refusal (live-refusal state)]
+    (cond
+      refusal (notice/show-notice (h/stop-browser-live state) refusal :info)
+      (not= (restart-id state) (get-in state [:ui :browser :live :restart])) {:state (h/stop-browser-live state)}
+      :else {:state (-> state
+                        (assoc-in [:ui :browser :live :cue] cue)
+                        (playback/start-cue shows/browser-key (ex/start-opts state)))})))
+
+(defn- handle-item-read
+  [{:keys [state slot request cue error]}]
+  (cond
+    (not= request (get-in state [:ui :browser slot :request])) {:state state}
+    (string? error) (notice/show-notice (assoc-in state [:ui :browser slot] nil) error :error)
+    (= :live slot) (start-live state cue)
+    :else {:state (assoc-in state [:ui :browser :playing :cue] cue)}))
 
 (defn- handle-expand
   [{:keys [state path]}]
@@ -102,6 +169,10 @@
   [{:keys [event/type] :as event}]
   (case type
     :browser/toggle (handle-toggle event)
+    :browser/play (handle-play event)
+    :browser/play-live (handle-play-live event)
+    :browser/stop {:state (h/stop-browser-items (:state event))}
+    :browser/item-read (handle-item-read event)
     :browser/refresh (handle-refresh event)
     :browser/listed (handle-listed event)
     :browser/pin (handle-pin event)

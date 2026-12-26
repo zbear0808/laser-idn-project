@@ -46,6 +46,7 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
+            [laser-show.services.audition :as audition]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.ilda-files :as ilda-files]
@@ -592,6 +593,16 @@
                              :level :warn
                              :message (str "Couldn't list the folder " path)})))
 
+(defn- effect-browser-read-item
+  [{:keys [item on-result]} dispatch]
+  (async/submit! dispatch {:task :browser/read-item
+                           :on :pool
+                           :work #(audition/read-item item)
+                           :done #(merge on-result %)
+                           :failed #(assoc on-result :error (str "Couldn't play " (:name item) ": " (u/error-text %) "."))
+                           :level :warn
+                           :message (str "Couldn't play " (:name item))}))
+
 (defn- effect-ilda-write
   [{:keys [path state export on-result]} dispatch]
   (async/submit! dispatch {:task :ilda/write
@@ -807,6 +818,7 @@
     :cell-file/read effect-cell-file-read
     :cell-file/write effect-cell-file-write
     :browser/list effect-browser-list
+    :browser/read-item effect-browser-read-item
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit
     :system/open-url effect-system-open-url

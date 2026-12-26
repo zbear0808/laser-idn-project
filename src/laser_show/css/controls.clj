@@ -68,6 +68,7 @@
               :-fx-padding ["4px" "7px"]})
        (each buttons ".quiet:hover" (fill highlight))
        (each buttons ".quiet.compact" {:-fx-padding ["2px" "6px"]})
+       {".browser-row:focused" (fill highlight)}
 
        {".toggle-button .label" {:-fx-text-fill "inherit"}
         ".button.on .label" {:-fx-text-fill "inherit"}
