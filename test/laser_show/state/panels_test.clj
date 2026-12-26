@@ -18,9 +18,9 @@
                                       ["not over its biggest" 420.0 230 500 1200]
                                       ["not under its smallest" 160.0 230 -100 1200]
                                       ["under half its smallest: hidden" nil 230 -160 1200]
-                                      ["the rest keeps its room" 272.0 230 150 680]]]
+                                      ["the rest keeps its room" 278.0 230 150 680]]]
     (is (= px (panels/drag groups start delta total panels/unbounded)) why))
-  (is (= 240.0 (panels/drag (panels/specs :projectors/calibration) 296 -290 1200 panels/unbounded))
+  (is (= 240.0 (panels/drag (panels/specs :projectors/calibration) 294 -290 1200 panels/unbounded))
       "one that can't be hidden stops at its smallest"))
 
 (deftest panel-px-test
@@ -30,27 +30,27 @@
     (is (= 480.0 (panels/panel-px (panels/specs :main/preview) 0.4 1200 panels/unbounded))))
   (testing "it shrinks to its smallest when there is no room, then to what there is"
     (is (= 160.0 (panels/panel-px groups 310.0 500 panels/unbounded)))
-    (is (= 92.0 (panels/panel-px groups 310.0 100 panels/unbounded)))
+    (is (= 98.0 (panels/panel-px groups 310.0 100 panels/unbounded)))
     (is (= 0.0 (panels/panel-px groups 310.0 0 panels/unbounded))))
   (testing "it takes what its neighbour can't use, and leaves it its smallest"
     (let [inspector (panels/specs :projectors/inspector)]
-      (is (= 692.0 (panels/panel-px inspector nil 1000 {:rest-min 200 :rest-max 300})))
+      (is (= 698.0 (panels/panel-px inspector nil 1000 {:rest-min 200 :rest-max 300})))
       (is (= 430.0 (panels/panel-px inspector nil 1000 {:rest-min 200 :rest-max 900})))
-      (is (= 292.0 (panels/panel-px inspector nil 500 {:rest-min 200 :rest-max 900}))))))
+      (is (= 298.0 (panels/panel-px inspector nil 500 {:rest-min 200 :rest-max 900}))))))
 
 (deftest layout-test
   (doseq [side [:left :right :top :bottom]
           shown [0.0 0.25 0.5 1.0]
           :let [{:keys [panel handle] [start size] :rest} (panels/layout side 200 1000 shown shown)
-                in (* shown (+ 200 panels/handle-px))
+                in (* shown (+ 200 panels/edge-px))
                 [first-part last-part] (if (#{:left :top} side) [panel [start size]] [[start size] panel])]]
     (is (= (- 1000.0 in) size) (pr-str side shown))
     (is (= 200 (second panel)) "it keeps its size while it slides")
-    (is (= (first handle) (reduce + first-part)) "each part starts where the last ends")
-    (is (= (first last-part) (reduce + handle))))
+    (is (= (first last-part) (+ panels/edge-px (reduce + first-part))) "the edge's room is between the two")
+    (is (= (+ (reduce + first-part) (/ panels/edge-px 2)) (+ (first handle) (/ (second handle) 2))) "the handle is centred on it"))
   (testing "a neighbour that jumps has its final size while the panel is halfway"
-    (is (= {:panel [-104.0 200] :handle [96.0 panels/handle-px] :rest [208.0 792.0]} (panels/layout :left 200 1000 0.5 1.0)))
-    (is (= {:panel [904.0 200] :handle [896.0 panels/handle-px] :rest [0.0 1000.0]} (panels/layout :right 200 1000 0.5 0.0)))))
+    (is (= {:panel [-101.0 200] :handle [96.0 panels/grab-px] :rest [202.0 798.0]} (panels/layout :left 200 1000 0.5 1.0)))
+    (is (= {:panel [901.0 200] :handle [896.0 panels/grab-px] :rest [0.0 1000.0]} (panels/layout :right 200 1000 0.5 0.0)))))
 
 (deftest key-slot-test
   (let [slot (fn [place code & mods] (panels/key-slot place {:code code :shortcut? true :alt? (some? (some #{:alt} mods)) :shift? (some? (some #{:shift} mods))}))]

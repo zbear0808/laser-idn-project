@@ -578,7 +578,7 @@
    :style-class ["scroll-pane" "scroll-pane-base"]
    :content {:fx/type :v-box
              :spacing spacing
-             :padding {:top 8 :right 12 :bottom 12 :left 12}
+             :padding {:top 8 :right 10 :bottom 12 :left 12}
              :style-class ["container-primary" "dense"]
              :children children}})
 
