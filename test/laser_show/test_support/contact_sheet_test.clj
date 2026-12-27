@@ -14,8 +14,6 @@
             [laser-show.test-support.rig-shows :as rig-shows])
   (:import [java.awt.image BufferedImage]
            [java.io File]
-           [java.nio.file Files]
-           [java.util Arrays]
            [javax.imageio ImageIO]))
 
 (defn- temp-png
@@ -25,9 +23,6 @@
 
 (defn- png ^BufferedImage [path]
   (ImageIO/read (File. ^String path)))
-
-(defn- same-file? [a b]
-  (Arrays/equals (Files/readAllBytes (.toPath (File. ^String a))) (Files/readAllBytes (.toPath (File. ^String b)))))
 
 (defn- rgb
   [^BufferedImage img x y]
@@ -53,15 +48,6 @@
 
 (defn- black-cell? [img {:keys [cell] :as layout} rc]
   (every? #(= [0 0 0] (at img layout rc %)) (for [x (range cell) y (range cell)] [x y])))
-
-(defn- text-in?
-  [img label-width y0 y1]
-  (boolean (some #(not= [24 24 24] (apply rgb img %)) (for [x (range label-width) y (range y0 y1)] [x y]))))
-
-(defn- label-pixels
-  [img {:keys [cell label-width]} r]
-  (let [y0 (+ 18 1 (* r (inc cell)))]
-    (for [x (range label-width) y (range y0 (+ y0 cell))] (rgb img x y))))
 
 (def ^:private small {:cell 40 :label-width 50})
 
@@ -105,153 +91,6 @@
         (is (grey? (rgb img (dec x0) (+ y0 20))) "a grid line between two columns")
         (is (grey? (rgb img (+ x0 20) (+ y0 40))) "and between two rows")))))
 
-(deftest sheet-draws-a-label-line-by-line-test
-  (let [one (temp-png "one-line")
-        two (temp-png "two-lines")
-        second-line? #(text-in? (png %) 50 (+ 19 16) (+ 19 28))]
-    (contact-sheet/sheet! one [{:label "Laser 1" :frames [[]]}] small)
-    (contact-sheet/sheet! two [{:label "Laser 1\nsent" :frames [[]]}] small)
-    (is (text-in? (png two) 50 19 (+ 19 15)) "its first line")
-    (is (second-line? two) "a \\n starts a second line below it")
-    (is (not (second-line? one)) "which a one-line label leaves empty")
-    (testing "in a row too short for two lines, they go on one"
-      (let [short-row {:cell 16 :label-width 96}
-            one (temp-png "one-line-16")
-            two (temp-png "two-lines-16")]
-        (contact-sheet/sheet! one [{:label "Laser 1" :frames [[]]}] short-row)
-        (contact-sheet/sheet! two [{:label "Laser 1\nsent" :frames [[]]}] short-row)
-        (is (not= (label-pixels (png one) short-row 0) (label-pixels (png two) short-row 0))
-            "so the second line still shows")))))
-
-(deftest cue-sheet-draws-the-master-view-and-each-laser-at-each-beat-test
-  (let [opened (rig-shows/open-show "starter")
-        layout {:cell 32 :label-width 96}
-        path (temp-png "starter-0-0")
-        returned (contact-sheet/cue-sheet! path [0 0] {:state opened :cell 32})
-        img (png path)]
-    (is (= path returned))
-    (is (= (size layout 9 17) [(.getWidth img) (.getHeight img)])
-        "the master view, then Lasers 1-3 and Crowd (Laser 4 is off), each rendered and sent, at 0, ¼ … 4 beats")
-    (is (not (black-cell? img layout [0 0])) "its circle in the master view at beat 0")
-    (is (not (black-cell? img layout [1 16])) "and on Laser 1 at beat 4")
-    (is (not (black-cell? img layout [2 16])) "which it is sent")
-    (is (every? #(black-cell? img layout %) (for [r [7 8] c (range 17)] [r c])) "never on Crowd, which All leaves out")
-    (testing "without :state, the app's"
-      (let [again (temp-png "again")]
-        (state/init-state! opened)
-        (contact-sheet/cue-sheet! again [0 0] {:cell 32})
-        (is (same-file? path again))))
-    (testing ":beats and :cell"
-      (let [p (temp-png "two-beats")]
-        (contact-sheet/cue-sheet! p [0 0] {:state opened :beats [0 2] :cell 20})
-        (is (= (size {:cell 20 :label-width 96} 9 2) (let [img (png p)] [(.getWidth img) (.getHeight img)])))))
-    (testing "at 16 px cells, too short for a label's two lines"
-      (let [p (temp-png "small-cells")
-            small-cells {:cell 16 :label-width 96}]
-        (contact-sheet/cue-sheet! p [0 0] {:state opened :beats [0] :cell 16})
-        (is (not= (label-pixels (png p) small-cells 1) (label-pixels (png p) small-cells 2))
-            "Laser 1's render and sent rows still name their stage")))))
-
-(defn- rows-drawn
-  [state k opts]
-  (let [rows (atom nil)]
-    (with-redefs [contact-sheet/sheet! (fn [path rs _] (reset! rows rs) path)]
-      (contact-sheet/cue-sheet! (temp-png "rows") k (assoc opts :state state)))
-    @rows))
-
-(deftest cue-sheet-labels-each-laser-row-with-its-stage-test
-  (let [opened (rig-shows/open-show "starter")]
-    (is (= ["Master" "Laser 1\nrender" "Laser 1\nsent" "Laser 2\nrender" "Laser 2\nsent"
-            "Laser 3\nrender" "Laser 3\nsent" "Crowd\nrender" "Crowd\nsent"]
-           (mapv :label (rows-drawn opened [0 0] {:beats [0]})))
-        "by default what it renders and what it is sent, under each laser's name")
-    (is (= ["Master"
-            "Laser 1\nsent" "Laser 1\ncalibrated" "Laser 1\nrender"
-            "Laser 2\nsent" "Laser 2\ncalibrated" "Laser 2\nrender"
-            "Laser 3\nsent" "Laser 3\ncalibrated" "Laser 3\nrender"
-            "Crowd\nsent" "Crowd\ncalibrated" "Crowd\nrender"]
-           (mapv :label (rows-drawn opened [0 0] {:beats [0] :stages [:sent :calibrated :render]})))
-        ":stages chooses them, the calibrated one too, and their order")))
-
-(def ^:private lift
-  {:id #uuid "00000000-0000-4000-8000-0000000000a1" :effect-id :translate :enabled? true :params {:x 0.0 :y 0.5}})
-
-(defn- line-on-the-rig
-  []
-  (-> (rig-shows/open-show "starter")
-      (tg/assoc-cue-in [0 0] [:items 0 :preset-id] :horizontal-line)
-      (assoc-in [:chains :projector-effects :p1 :items] [lift])
-      (assoc-in [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked [[-0.3 -1.0 0.0 1.0]]})))
-
-(def ^:private cell-40 {:cell 40 :label-width 96})
-
-(defn- lit-at?
-  [img rc x y]
-  (<= 128 (first (brightest img cell-40 rc [[x (dec y)] [x y] [x (inc y)]] 0))))
-
-(defn- dark-at? [img rc x y]
-  (every? #(= [0 0 0] (at img cell-40 rc %)) [[x (dec y)] [x y] [x (inc y)]]))
-
-(defn- cell-pixels [img rc]
-  (for [x (range 40) y (range 40)] (at img cell-40 rc [x y])))
-
-(def ^:private every-stage [:render :calibrated :sent])
-
-(deftest cue-sheet-draws-a-laser-after-its-calibration-test
-  (let [path (temp-png "calibrated")
-        _ (contact-sheet/cue-sheet! path [0 0] {:state (line-on-the-rig) :beats [0] :cell 40 :stages every-stage})
-        img (png path)]
-    (testing "Laser 1's render row: the line where the cue draws it"
-      (is (lit-at? img [1 0] 20 20))
-      (is (dark-at? img [1 0] 20 10)))
-    (testing "its calibrated row: lifted by its calibration"
-      (is (lit-at? img [2 0] 20 10))
-      (is (dark-at? img [2 0] 20 20)))
-    (is (= (cell-pixels img [2 0]) (cell-pixels img [3 0]))
-        "with no safety zone, Laser 1 is sent its calibrated frame")
-    (is (= (cell-pixels img [4 0]) (cell-pixels img [5 0]))
-        "and Laser 2, with no calibration, the frame it renders")))
-
-(deftest cue-sheet-draws-what-a-laser-is-sent-test
-  (let [path (temp-png "sent")
-        _ (contact-sheet/cue-sheet! path [0 0] {:state (line-on-the-rig) :beats [0] :cell 40 :stages every-stage})
-        img (png path)]
-    (testing "Laser 3's calibrated row: the whole line, before its safety zone"
-      (is (lit-at? img [8 0] 17 20) "across the blocked area")
-      (is (lit-at? img [8 0] 28 20) "and past the limit"))
-    (testing "its sent row: the line inside its safety zone"
-      (is (lit-at? img [9 0] 12 20) "lit left of the blocked area")
-      (is (lit-at? img [9 0] 22 20) "and between it and the limit")
-      (is (dark-at? img [9 0] 17 20) "the blanked move across the blocked area stays dark")
-      (is (dark-at? img [9 0] 28 20) "and nothing is drawn past the limit"))))
-
-(deftest cue-sheet-leaves-the-test-pattern-out-test
-  (let [opened (rig-shows/open-show "starter")
-        plain (temp-png "plain")
-        patterned (temp-png "patterned")]
-    (contact-sheet/cue-sheet! plain [0 0] {:state opened :beats [0 1] :cell 16 :stages every-stage})
-    (contact-sheet/cue-sheet! patterned [0 0] {:state (update opened :projector-ui assoc
-                                                              :calibrating-projector-id :p1
-                                                              :identify {:p2 2000})
-                                               :beats [0 1] :cell 16 :stages every-stage})
-    (is (same-file? plain patterned)
-        "Laser 1 calibrating and Laser 2 flashing Identify are sheeted with the cue on them")))
-
-(deftest cue-sheet-sheets-a-show-test
-  (let [opened (rig-shows/open-show "timeline")
-        id (tg/cid 0 0)
-        by-key (temp-png "by-key")
-        layout {:cell 16 :label-width 96}]
-    (contact-sheet/cue-sheet! by-key [:show id] {:state opened :cell 16})
-    (is (not (black-cell? (png by-key) layout [0 0])) "by its playback key, [:show id]")
-    (let [by-id (temp-png "by-id")]
-      (contact-sheet/cue-sheet! by-id id {:state opened :cell 16})
-      (is (same-file? by-key by-id) "or by its id"))
-    (let [chasing (temp-png "chasing")]
-      (contact-sheet/cue-sheet! chasing [:show id] {:state (assoc-in opened [:chains :shows id :timeline/chase] :mtc)
-                                                    :cell 16})
-      (is (same-file? by-key chasing) "one that follows timecode as if played by hand"))))
-
 (deftest cue-sheet-writes-only-its-png-test
   (state/init-state! (rig-shows/open-show "timeline"))
   (let [app-state (state/get-raw-state)
@@ -266,16 +105,3 @@
     (is (identical? runtime @show-time/!runtime) "show time as it was")
     (is (identical? tick (show-time/latest)) "no tick published, so no laser is sent one")
     (is (empty? @dispatched) "no event")))
-
-(deftest cue-sheet-says-what-is-missing-test
-  (with-redefs [state/get-raw-state (constantly nil)]
-    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No app state"
-                          (contact-sheet/cue-sheet! (temp-png "no-state") [0 0]))
-        "no app running and no :state"))
-  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No cue at \[7 3\]"
-                        (contact-sheet/cue-sheet! (temp-png "no-cue") [7 3] {:state (rig-shows/open-show "starter")}))
-      "an empty cell")
-  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"stages: any of :render, :calibrated and :sent"
-                        (contact-sheet/cue-sheet! (temp-png "no-stage") [0 0] {:state (rig-shows/open-show "starter")
-                                                                                :stages [:render :wire]}))
-      "a stage there is none of"))

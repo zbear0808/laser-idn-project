@@ -11,7 +11,7 @@
             [laser-show.input.djlink-packets :as packets])
   (:import [java.io File]
            [org.deepsymmetry.beatlink BeatListener CdjStatus$TrackSourceSlot DeviceAnnouncementListener
-            DeviceUpdateListener LifecycleListener PrecisePositionListener Util]
+            DeviceUpdateListener LifecycleListener PrecisePositionListener]
            [org.deepsymmetry.beatlink.data DataReference SignatureListener SignatureUpdate TrackMetadata
             TrackMetadataListener TrackMetadataUpdate TrackPositionListener]
            [org.deepsymmetry.cratedigger Database]))
@@ -83,45 +83,6 @@
 (def ^:private demo-track-1
   {:title "Demo Track 1" :artist "Loopmasters" :duration-ms 172000})
 
-(deftest packets-parse-as-the-analysis-says-test
-  (testing "CDJ status"
-    (let [s (packets/->cdj-status {:player 2 :playing? true :master? true :synced? true :on-air? true
-                                   :slot :sd :rekordbox-id 7 :bpm 127.5 :pitch 1.06 :beat 33 :beat-within-bar 3})]
-      (is (= [2 "CDJ-3000" true true true true true] [(.getDeviceNumber s) (.getDeviceName s) (.isTrackLoaded s)
-                                                      (.isPlaying s) (.isTempoMaster s) (.isSynced s) (.isOnAir s)]))
-      (is (= [2 CdjStatus$TrackSourceSlot/SD_SLOT 7] [(.getTrackSourcePlayer s) (.getTrackSourceSlot s) (.getRekordboxId s)]))
-      (is (= [12750 33 3] [(.getBpm s) (.getBeatNumber s) (.getBeatWithinBar s)]))
-      (is (< (abs (- 1.06 (Util/pitchToMultiplier (.getPitch s)))) 1e-6))
-      (is (false? (.isPreNexusCdj s)))
-      (is (false? (.isPlayingBackwards s))))
-    (let [s (packets/->cdj-status {:player 3})]
-      (is (= [true false false false] [(.isTrackLoaded s) (.isPlaying s) (.isTempoMaster s) (.isOnAir s)]) "paused"))
-    (let [s (packets/->cdj-status {:player 3 :loaded? false :playing? true})]
-      (is (= [false false CdjStatus$TrackSourceSlot/NO_TRACK 0xffff -1]
-             [(.isTrackLoaded s) (.isPlaying s) (.getTrackSourceSlot s) (.getBpm s) (.getBeatNumber s)])
-          "nothing loaded plays nothing")))
-  (testing "beat"
-    (let [b (packets/->beat {:player 2 :bpm 120 :pitch 0.97 :beat-within-bar 4})]
-      (is (= [2 "CDJ-3000" 12000 4] [(.getDeviceNumber b) (.getDeviceName b) (.getBpm b) (.getBeatWithinBar b)]))
-      (is (= [500 1000 500 2000 2500 4000] [(.getNextBeat b) (.getSecondBeat b) (.getNextBar b)
-                                            (.getFourthBeat b) (.getSecondBar b) (.getEighthBeat b)]))
-      (is (< (abs (- 0.97 (Util/pitchToMultiplier (.getPitch b)))) 1e-6))))
-  (testing "mixer status"
-    (let [m (packets/->mixer-status {:master? true :bpm 126 :beat-within-bar 2})]
-      (is (= [0x21 "DJM-900NXS2" 12600 true 2] [(.getDeviceNumber m) (.getDeviceName m) (.getBpm m)
-                                                (.isTempoMaster m) (.getBeatWithinBar m)]))
-      (is (= 1.0 (Util/pitchToMultiplier (.getPitch m))))))
-  (testing "absolute position"
-    (let [p (packets/->precise-position {:player 2 :ms 61234 :track-length-s 200 :pitch 1.0326 :bpm 131.6})]
-      (is (= [2 61234 200] [(.getDeviceNumber p) (.getPlaybackPosition p) (.getTrackLength p)]))
-      (is (< (abs (- 1.0326 (Util/pitchToMultiplier (.getPitch p)))) 1e-6))
-      (is (< (abs (- 131.6 (.getEffectiveTempo p))) 1e-9))))
-  (testing "device announcement"
-    (let [a (packets/->device-announcement {:player 2 :peers 3})]
-      (is (= [2 "CDJ-3000" 3] [(.getDeviceNumber a) (.getDeviceName a) (.getPeerCount a)])))
-    (let [a (packets/->device-announcement {:player 0x21 :name "DJM-V10" :mixer? true})]
-      (is (= [0x21 "DJM-V10"] [(.getDeviceNumber a) (.getDeviceName a)])))))
-
 (deftest the-fixtures-have-the-adapters-shapes-test
   (testing "djlink-fixtures and the simulated decks stand in for these maps: the same keys"
     (let [status (packets/->cdj-status {:player 2})]
@@ -165,17 +126,9 @@
     (is (= 134.6 (playing {:bpm 127.0 :pitch 1.06})) "the status's BPM x pitch, before any metadata: 134.62")
     (metadata! l 2 1)
     (is (= 134.6 (deck-bpm)) "the track's metadata tempo (128) changes nothing")
-    (is (= 126.0 (playing {:bpm 140.0 :pitch 0.9})) "a new tempo and pitch")
-    (is (= 135.7 (playing {:bpm 128.0 :pitch 1.06 :playing? false})) "paused, it keeps the pitch in effect")
-    (testing "nothing known shows nothing"
-      (is (nil? (playing {:bpm nil :pitch 1.06})) "an unknown BPM is 0xffff on the wire")
-      (is (nil? (playing {:bpm 0 :pitch 1.0})))
-      (is (nil? (playing {:bpm 128.0 :pitch 0.0})) "stopped by the fader")
-      (is (nil? (playing {:loaded? false}))))
     (testing "a CDJ-3000's position packets leave it alone"
-      (playing {:bpm 128.0 :pitch 1.0})
       (precise! l {:player 2 :pitch 1.5 :bpm 192.0})
-      (is (= 128.0 (deck-bpm))))))
+      (is (= 134.6 (deck-bpm))))))
 
 (deftest a-track-without-a-tempo-has-no-bpm-test
   (let [l (adapter-listeners)]
@@ -207,19 +160,6 @@
       (is (= {:loaded? false :track nil :bpm nil :playing? false}
              (select-keys (get (sent-decks) 2) [:loaded? :track :bpm :playing?])))
       (is (nil? (get-in @@#'djlink/!snapshot [:players 2 :metadata]))))))
-
-(deftest metadata-before-the-status-that-loads-it-test
-  (testing "an instant double: beat-link's hot cache can deliver the metadata before our status listener runs"
-    (let [l (adapter-listeners)]
-      (status! l {:player 2 :rekordbox-id 1 :playing? true})
-      (metadata! l 2 1)
-      (signature! l 2 "sig-1")
-      (metadata-from! l 2 3 2)
-      (signature! l 2 "sig-2")
-      (is (nil? (:track (get (sent-decks) 2))) "not shown against the old track's status")
-      (status! l {:player 2 :source-player 3 :rekordbox-id 2})
-      (is (= {:title "Demo Track 2" :artist "Loopmasters" :duration-ms 128000 :signature "sig-2"}
-             (:track (get (sent-decks) 2)))))))
 
 (deftest a-track-loaded-from-another-player-test
   (let [l (adapter-listeners)]

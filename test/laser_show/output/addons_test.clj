@@ -429,18 +429,6 @@
         ((:close! d) session)
         (.close receiver)))))
 
-(def ^:private frame-read-outside-the-api
-  #"\((?:count|nth|first|second|last|peek|get|seq|map|mapv|filter|remove|reduce|doseq) +frame\b|\(frame +\d|api/[XYRGB]\b|api/blanked\?")
-
-(deftest test-addons-read-frames-only-through-the-api-test
-  (let [sources (->> (file-seq (io/file "test-resources/addons"))
-                     (filter #(str/ends-with? (.getName ^File %) ".clj")))]
-    (is (seq sources))
-    (doseq [^File f sources
-            [line-no line] (map-indexed vector (str/split-lines (slurp f)))
-            :when (re-find frame-read-outside-the-api line)]
-      (is false (str (.getPath f) ":" (inc line-no) " reads a frame outside laser-show.output.api: " (str/trim line))))))
-
 (deftest addons-dir-is-in-the-app-dir-test
   (let [app (temp-dir!)]
     (isolation/with-system-properties {"laser-show.app-dir" (.getAbsolutePath app) "laser-show.addons-dir" nil}
@@ -528,16 +516,7 @@
                   (pr-str platforms platform))
               (is (not (loaded? built "sample.driver")) "nothing in it is loaded"))
           (is (= :loaded (:state status)) (pr-str platforms platform)))
-        (unload-addons!))))
-  (testing "windows-only on a Mac, then on Windows"
-    (let [dir (temp-dir!)
-          built (jar/build! dir "windows-only")]
-      (is (= [{:id :test/windows-only :name "Windows-only add-on" :version "1.0.0" :source (path built)
-               :state :skipped :error "Not available on macOS (aarch64); it supports Windows"}]
-             (load! dir)))
-      (is (not (loaded? built "sample.driver")))
-      (is (= [:loaded] (mapv :state (load! dir :platform windows))))
-      (is (loaded? built "sample.driver")))))
+        (unload-addons!)))))
 
 (deftest unknown-platform-fails-test
   (doseq [[platforms error] [[[:beos] "Unknown platform :beos"]

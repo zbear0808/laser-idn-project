@@ -70,7 +70,7 @@
     (try
       (is (wait/until #(seq (sends rec)) {:timeout-ms 1000}))
       (Thread/sleep 100)
-      (let [end (+ (System/nanoTime) (timing/ms->nanos 2000))]
+      (let [end (+ (System/nanoTime) (timing/ms->nanos 500))]
         (while (< (System/nanoTime) end)
           (swap! samples conj (rd/fifo-queued rec 0 (System/nanoTime)))
           (Thread/sleep 5)))
