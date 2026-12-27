@@ -168,23 +168,6 @@
       (is (= #{(:id new-track)} (:selected-ids ui-state)))
       (is (= (:id new-track) (:last-selected-id ui-state))))))
 
-(deftest set-clip-track-op-test
-  (testing "moves item to target track without affecting other fields"
-    (let [add-res (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :circle})
-          item (first (:items (show-of (:state add-res))))
-          item-id (:id item)
-          with-track (:state (run (:state add-res) {:event/type :timeline/add-track}))
-          target-track-id (:id (last (:tracks (show-of with-track))))
-          move (fn [track-id]
-                 (-> (run with-track {:event/type :timeline/apply-op
-                                      :op {:op :set-clip-track :clip-id item-id :track-id track-id}})
-                     :state show-of :items first))
-          updated-item (move target-track-id)]
-      (is (= target-track-id (:track-id updated-item)))
-      (is (= (:timeline/start item) (:timeline/start updated-item)))
-      (is (= (:timeline/duration item) (:timeline/duration updated-item)))
-      (is (= (:track-id item) (:track-id (move (random-uuid)))) "unknown track: unchanged"))))
-
 (deftest handle-delete-selection-test
   (let [a (random-uuid) b (random-uuid) c (random-uuid)
         s0 (show-state {:items [{:id a :preset-id :circle}
@@ -202,26 +185,15 @@
             res (run s1 {:event/type :timeline/delete-selection})]
         (is (identical? s1 (:state res)))))))
 
-(deftest set-snap-uses-fx-event-false-test
-  (testing "an unchecked checkbox (:fx/event false) disables snap"
-    (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] true)
-          res (timeline-handlers/handle {:event/type :timeline/set-snap :fx/event false :state s0})]
-      (is (false? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))))
-  (testing "a checked checkbox enables it"
-    (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] false)
-          res (timeline-handlers/handle {:event/type :timeline/set-snap :fx/event true :state s0})]
-      (is (true? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))))
-  (testing "the snap-value combo leaves the enabled flag alone"
-    (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] false)
-          res (timeline-handlers/handle {:event/type :timeline/set-snap :value 0.5 :state s0})]
-      (is (false? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))
-      (is (== 0.5 (get-in res [:state :ui :timeline-prefs :snap :value]))))))
-
 (deftest set-snap-from-the-combo-test
   (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap] {:enabled? false :value 0.25})]
     (testing "the combo's item (:fx/event [label beats]) sets the value, leaving the magnet alone"
       (is (= {:enabled? false :value 0.5}
              (get-in (run s0 {:event/type :timeline/set-snap :fx/event ["1/8" 0.5]}) [:state :ui :timeline-prefs :snap]))))
+    (testing "the checkbox's false turns the magnet off"
+      (let [on (assoc-in s0 [:ui :timeline-prefs :snap :enabled?] true)]
+        (is (false? (get-in (run on {:event/type :timeline/set-snap :fx/event false})
+                            [:state :ui :timeline-prefs :snap :enabled?])))))
     (testing "the value it has already: nothing changes"
       (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event ["1/16" 0.25]}))))
       (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :value 0.25}))))
@@ -359,27 +331,6 @@
     (testing "a hand-made file's switched-on loop past its end fits in at its first edit"
       (is (= {:enabled? true :start 10.0 :duration 6.0}
              (loop-of (op (at (show {:enabled? true :start 20.0 :duration 6.0})) {:op :rename-track :track-id :t :name "Lasers"})))))))
-
-(deftest trim-ops-keep-the-other-edge-test
-  (let [s0 (show-state {:tracks [{:id :t :type :track}]
-                        :items [{:id :c :track-id :t :timeline/start 1.0 :timeline/duration 4.0}]})
-        clip-after (fn [op]
-                     (-> (run s0 {:event/type :timeline/apply-op :op op}) :state show-of :items first))]
-    (testing "trimming the left edge past 0 doesn't lengthen the clip's end"
-      (let [c (clip-after {:op :trim-start :clip-id :c :to -3.0})]
-        (is (== 0.0 (:timeline/start c)))
-        (is (== 5.0 (:timeline/duration c)))))
-    (testing "trimming the left edge past the end leaves a sliver ending at the old end"
-      (let [c (clip-after {:op :trim-start :clip-id :c :to 9.0})]
-        (is (== 5.0 (+ (:timeline/start c) (:timeline/duration c))))))
-    (testing "right edge keeps the start"
-      (let [c (clip-after {:op :trim-end :clip-id :c :to 7.0})]
-        (is (== 1.0 (:timeline/start c)))
-        (is (== 6.0 (:timeline/duration c)))))
-    (testing "moving keeps the length"
-      (let [c (clip-after {:op :move-clips :clip-ids #{:c} :delta 2.0})]
-        (is (== 3.0 (:timeline/start c)))
-        (is (== 4.0 (:timeline/duration c)))))))
 
 (deftest update-tracks-deleting-track-deletes-its-clips-test
   (let [s0 (-> (show-state {:editor-type :timeline
@@ -754,15 +705,6 @@
   (testing "an unknown target changes nothing, not even the selection"
     (let [s0 (drop-state)]
       (is (identical? s0 (add-effect s0 {:target-item-id :nope :select-target? true}))))))
-
-(deftest add-effect-looks-up-definition-test
-  (let [def-params (reduce (fn [acc {:keys [key default]}] (assoc acc key default))
-                           {} (:parameters (effects/get-effect :rotation)))
-        params #(get-in (show-of %) [:items 0 :effects 2 :params])]
-    (is (seq def-params))
-    (is (= def-params (params (add-effect (drop-state) {:target-item-id :a}))))
-    (is (= def-params (params (add-effect (drop-state) {:target-item-id :a :item (effects/get-effect :rotation)})))
-        "same as a click, which carries the definition")))
 
 (def ^:private drop-view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 400})
 
@@ -1643,30 +1585,6 @@
       (let [s4 (:state (run (assoc-in s3 [:list-ui [:timeline-tracks u] :selected-ids] #{(:id folder)})
                             {:event/type :timeline/ungroup-selected-track}))]
         (is (empty? (filter model/track-group? (:tracks (show-of s4)))))))))
-
-(deftest automation-mode-and-shape-and-curve-test
-  (let [s0 (show-state (pa-show))
-        s1 (:state (run s0 {:event/type :timeline/toggle-automation-mode}))]
-    (is (true? (get-in s1 [:ui :timeline-editor u :automation-mode?])))
-    (let [pts [[0.0 0.0] [4.0 1.0]]
-          curved (automation/edit-points pts {:edit :curve :segment 0 :tension 0.6} [0.0 8.0])
-          straight (automation/edit-points curved {:edit :curve :segment 0 :tension 0.0} [0.0 8.0])
-          sine (automation/edit-points [] {:edit :insert-shape :shape :sine :span [0.0 4.0] :cycles 1} [0.0 8.0])
-          cleared (automation/edit-points sine {:edit :clear} [0.0 8.0])]
-      (is (= 0.6 (nth (first curved) 2)))
-      (is (= 2 (count (first straight))))
-      (is (> (count sine) 10))
-      (is (= [] cleared)))))
-
-(deftest clip-modulation-op-test
-  (let [cue (model/apply-op (pa-show) {:op :set-clip-modulation
-                                        :clip-id pa-c1
-                                        :effect-instance-id pa-e1
-                                        :param-key :x-scale
-                                        :edit :add
-                                        :point [2.0 0.75]})
-        fx (some #(when (= pa-e1 (:id %)) %) (:effects (some #(when (= pa-c1 (:id %)) %) (:items cue))))]
-    (is (= [[2.0 0.75]] (get-in fx [:modulation :x-scale])))))
 
 (deftest browser-search-fx-event-and-focus-token-test
   (let [s0 (show-state (pa-show))

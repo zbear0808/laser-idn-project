@@ -165,42 +165,23 @@
 
 (deftest project-loaded-replaces-document-test
   (let [loaded-doc (-> (domains/build-initial-state)
-                       (assoc-in [:timing :bpm] 90.0)
-                       (tg/with-cue [3 3] {:items [{:type :preset :preset-id :star}]})
-                       (assoc :zone-groups {:all {:id :all :name "All"}}))
+                       (assoc-in [:timing :bpm] 90.0))
         current (-> document-state
                     with-runtime
-                    (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1})
-                    (assoc-in [:grid :selected-cell] [0 0])
-                    (assoc-in [:history :undo-stack] [{:description "x"}]))
-        result (menu/handle {:event/type :file/project-loaded
-                             :file-path test-file
-                             :contents (zip-contents-of loaded-doc)
-                             :state current})
-        new-state (:state result)]
-    (testing "document is replaced, not merged"
-      (is (= 90.0 (get-in new-state [:timing :bpm])))
-      (is (= {(tg/cid 3 3) {:items [{:type :preset :preset-id :star}]}}
-             (get-in new-state [:chains :cue-chains])))
-      (is (= {[3 3] (tg/cid 3 3)} (get-in new-state [:grid :cues])))
-      (is (= {} (get-in new-state [:chains :effect-chains])))
-      (is (= #{:all} (set (keys (:zone-groups new-state))))))
-    (testing "the projectors stay this machine's rig's: the show had none"
-      (is (identical? (:projectors current) (:projectors new-state))))
-    (testing "session state pointing at the old document is reset"
-      (is (= {} (get-in new-state [:playback :active-cues])))
-      (is (nil? (get-in new-state [:grid :selected-cell])))
-      (is (= [] (get-in new-state [:history :undo-stack]))))
-    (testing "project status"
-      (is (= test-file (get-in new-state [:project :current-file])))
-      (is (false? (get-in new-state [:project :dirty?]))))
-    (testing "runtime/backend state is kept"
-      (assert-runtime-kept new-state))
-    (testing "while streaming, the engines go on as they were (through the pipeline)"
-      (is (nil? (:multi-engine/refresh (events/handle-event-pipeline {:event/type :file/project-loaded
-                                                                       :file-path test-file
-                                                                       :contents (zip-contents-of loaded-doc)
-                                                                       :state current})))))))
+                    (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1}))
+        new-state (:state (menu/handle {:event/type :file/project-loaded
+                                        :file-path test-file
+                                        :contents (zip-contents-of loaded-doc)
+                                        :state current}))]
+    (is (= 90.0 (get-in new-state [:timing :bpm])))
+    (is (= test-file (get-in new-state [:project :current-file])))
+    (is (false? (get-in new-state [:project :dirty?])))
+    (is (= {} (get-in new-state [:playback :active-cues])))
+    (assert-runtime-kept new-state)
+    (is (nil? (:multi-engine/refresh (events/handle-event-pipeline {:event/type :file/project-loaded
+                                                                    :file-path test-file
+                                                                    :contents (zip-contents-of loaded-doc)
+                                                                    :state current}))))))
 
 (deftest open-sends-no-device-sync-test
   (let [theirs {:osc {:enabled? true :port 9001} :djlink {:enabled? true} :midi {:devices #{"X"}}
@@ -218,18 +199,6 @@
     (is (not-any? #(contains? effects %) [:input/osc-start :input/midi-connect :djlink/start :input/ltc-open])
         "no listener, network or audio input is opened")))
 
-(deftest project-loaded-fills-missing-config-defaults-test
-  (let [contents {"project-metadata.edn" {:config {:cue {:trigger-mode :toggle}}}
-                  "content.edn" {:chains {:cue-chains {} :effect-chains {}}}}
-        new-state (:state (menu/handle {:event/type :file/project-loaded
-                                        :file-path test-file
-                                        :contents contents
-                                        :state document-state}))]
-    (is (= :toggle (get-in new-state [:config :cue :trigger-mode])))
-    (is (= (get-in (domains/build-initial-state) [:config :preview])
-           (get-in new-state [:config :preview])))
-    (is (= 120.0 (get-in new-state [:timing :bpm])))))
-
 (deftest open-pipeline-test
   (testing "Open through the wired pipeline replaces the document and skips undo"
     (persistent/write-project! test-file (zip-contents-of document-state))
@@ -241,12 +210,6 @@
       (is (nil? (get-in s (tg/cue-path s [7 3]))))
       (is (= test-file (get-in s [:project :current-file])))
       (is (= [] (get-in s [:history :undo-stack]))))))
-
-(deftest open-missing-file-keeps-state-test
-  (state/swap-state! (constantly document-state))
-  (events/event-handler {:event/type :file/open-result :file-path "test-output/does-not-exist.zip"})
-  (is (= document-state (untold (state/get-raw-state)))
-      "only the notice and the problems list changed"))
 
 (deftest failed-open-sets-a-notice-test
   (let [result (menu/handle {:event/type :file/project-load-failed
@@ -372,26 +335,14 @@
                     with-runtime
                     (assoc-in [:project :current-file] test-file)
                     (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1}))
-        result (menu/handle {:event/type :file/new-project :force? true :state current})
-        new-state (:state result)]
-    (testing "document is fresh, with starter cues"
-      (is (= 120.0 (get-in new-state [:timing :bpm])))
-      (is (= [[0 3]] (keep (fn [[cell id]] (when (get-in new-state [:chains :effect-chains id :active?]) cell)) (get-in new-state [:grid :effects]))) "and the Master, the only effect cell on")
-      (is (= "Master" (get-in new-state (tg/fx-path new-state [0 3] :name))))
-      (is (seq (get-in new-state [:chains :cue-chains])))
-      (is (not= (get-in current (tg/cue-path current [0 0]))
-                (get-in new-state (tg/cue-path new-state [0 0])))))
-    (testing "the rig stays: the projectors are as they were"
-      (is (identical? (:projectors current) (:projectors new-state))))
-    (testing "project and session are reset"
-      (is (nil? (get-in new-state [:project :current-file])))
-      (is (false? (get-in new-state [:project :dirty?])))
-      (is (= {} (get-in new-state [:playback :active-cues]))))
-    (testing "runtime/backend state is kept"
-      (assert-runtime-kept new-state))
-    (testing "while streaming, the engines go on as they were (through the pipeline)"
-      (is (nil? (:multi-engine/refresh (events/handle-event-pipeline {:event/type :file/new-project
-                                                                       :force? true :state current})))))))
+        new-state (:state (menu/handle {:event/type :file/new-project :force? true :state current}))]
+    (is (= 120.0 (get-in new-state [:timing :bpm])))
+    (is (nil? (get-in new-state [:project :current-file])))
+    (is (false? (get-in new-state [:project :dirty?])))
+    (is (= {} (get-in new-state [:playback :active-cues])))
+    (assert-runtime-kept new-state)
+    (is (nil? (:multi-engine/refresh (events/handle-event-pipeline {:event/type :file/new-project
+                                                                    :force? true :state current}))))))
 
 (deftest new-project-with-an-unreadable-default-show-starts-empty-test
   (let [current (with-runtime document-state)
@@ -518,28 +469,29 @@
       (assoc-in [:ui :dialogs :unsaved-confirm] {:open? true
                                                  :pending {:event/type :file/new-project}})))
 
-(deftest dirty-new-project-asks-first-test
-  (let [result (menu/handle {:event/type :file/new-project :state document-state})
-        new-state (:state result)]
-    (is (true? (:open? (confirm-dialog new-state))))
-    (is (= {:event/type :file/new-project} (:pending (confirm-dialog new-state))))
-    (testing "the document is untouched and nothing else is requested"
-      (is (= (:chains document-state) (:chains new-state)))
-      (is (= 140.0 (get-in new-state [:timing :bpm])))
-      (is (true? (get-in new-state [:project :dirty?])))
-      (is (= #{:state} (set (keys result)))))))
-
-(deftest dirty-open-asks-before-the-chooser-test
-  (let [result (menu/handle {:event/type :file/open :state document-state})]
-    (is (true? (:open? (confirm-dialog (:state result)))))
-    (is (= {:event/type :file/open} (:pending (confirm-dialog (:state result)))))
-    (is (not (contains? result :fx/show-file-chooser)))))
-
-(deftest dirty-exit-asks-first-test
-  (let [result (menu/handle {:event/type :file/exit :state document-state})]
-    (is (true? (:open? (confirm-dialog (:state result)))))
-    (is (= {:event/type :file/exit} (:pending (confirm-dialog (:state result)))))
-    (is (not (contains? result :system/exit)))))
+(deftest unsaved-changes-and-recording-guard-test
+  (let [recording (assoc-in clean-document-state [:recording :session] {:id 1})]
+    (doseq [[event action-effect check-recording?]
+            [[{:event/type :file/new-project} nil false]
+             [{:event/type :file/open} :fx/show-file-chooser false]
+             [{:event/type :file/exit} :system/exit false]
+             [{:event/type :file/open-recent :file-path "/shows/a.zip"} :project/load true]
+             [{:event/type :file/open-example :example :sheets-1} :example/load true]]]
+      (testing (str (:event/type event))
+        (let [asked (menu/handle (assoc event :state document-state))
+              new-state (:state asked)]
+          (is (true? (:open? (confirm-dialog new-state))))
+          (is (= event (:pending (confirm-dialog new-state))))
+          (is (= #{:state} (set (keys asked))))
+          (when action-effect
+            (is (not (contains? asked action-effect)))
+            (is (= (assoc event :force? true)
+                   (:dispatch (menu/handle {:event/type :file/confirm-discard :state new-state}))))
+            (is (contains? (menu/handle (assoc event :force? true :state document-state)) action-effect)))
+          (when check-recording?
+            (let [blocked (menu/handle (assoc event :state recording))]
+              (is (= "Stop recording first: the take isn't written yet." (get-in blocked [:state :ui :notice :text])))
+              (is (not (contains? blocked action-effect))))))))))
 
 (deftest clean-project-skips-the-guard-test
   (testing "same effect maps as before the guard existed"

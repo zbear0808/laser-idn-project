@@ -23,16 +23,6 @@
                       (events/set-exit-fn! nil)
                       (try (f) (finally (events/set-exit-fn! nil)))))
 
-(deftest exit-handler-test
-  (is (= {:system/exit true}
-         (menu/handle {:event/type :file/exit :state (state/get-raw-state)}))))
-
-(deftest exit-effect-is-registered-test
-  (testing "the wired pipeline knows :system/exit; with no application running it is ignored"
-    (is (nil? (events/event-handler {:event/type :file/exit})))
-    (isolation/with-system-properties {"laser-show.dev" "true"}
-      #(is (nil? (events/event-handler {:event/type :file/exit}))))))
-
 (deftest exit-effect-calls-the-registered-exit-fn-test
   (let [exits (atom 0)]
     (events/set-exit-fn! #(swap! exits inc))

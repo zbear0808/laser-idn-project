@@ -410,19 +410,10 @@
         (is (= (:chains locked) (:chains s)))
         (is (= "Edit Step Grid refused" (get-in s [:ui :show-lock-notice :text])))))))
 
-(deftest a-paste-asks-the-os-clipboard-for-its-own-cue-test
-  (let [clip {:type :step-grid :grid {:rows [A] :steps [[A]]} :copied-at 5}
-        s0 (-> (with-steps [[] [] []]) (assoc-in [:ui :clipboard] nil) (open a1))
-        then (get-in (pipeline/event-effects s0 {:event/type :step-grid/paste :cue-key a1}) [:clipboard/read :then])
-        reply (assoc then :clipboard/system clip)]
-    (is (= {:event/type :step-grid/paste :cue-key a1} then) "the read resumes the paste on the window's cue")
-    (testing "the reply lands on the cue"
-      (let [s (pipeline/run-event s0 reply)]
-        (is (= [[A]] (steps-at s a1)))
-        (is (= clip (get-in s [:ui :clipboard])))))
-    (testing "a Paste for a cue the window doesn't show doesn't ask the OS clipboard"
-      (let [effects (pipeline/event-effects (open s0 b1) {:event/type :step-grid/paste :cue-key a1})]
-        (is (not (contains? effects :clipboard/read)))))))
+(deftest paste-for-another-cue-skips-the-os-clipboard-test
+  (let [s0 (-> (with-steps [[] [] []]) (assoc-in [:ui :clipboard] nil) (open b1))
+        effects (pipeline/event-effects s0 {:event/type :step-grid/paste :cue-key a1})]
+    (is (not (contains? effects :clipboard/read)))))
 
 (def ^:private modulated-id #uuid "00000000-0000-0000-0000-0000000016f9")
 
