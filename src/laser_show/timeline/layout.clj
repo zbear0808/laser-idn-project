@@ -406,34 +406,6 @@
               (range first-i (inc last-i))))
       (ruler-ticks view ruler-opts))))
 
-(def detail-height-bounds
-  "[min max] height of the editor's bottom detail panel, px."
-  [160.0 600.0])
-
-(def default-detail-height 300.0)
-
-(def min-lanes-height
-  "Lane canvas height (ruler included) a detail-panel drag always leaves:
-   the ruler and about two tracks."
-  120.0)
-
-(defn clamp-detail-height
-  "h kept inside detail-height-bounds. Anything that isn't a finite number
-   gives default-detail-height."
-  ^double [h]
-  (let [[lo hi] detail-height-bounds]
-    (cue-timing/finite-in h (double lo) (double hi) default-detail-height)))
-
-(defn detail-drag-height
-  "The detail panel's height while its top edge is dragged from screen y0 to
-   y, h0 at the press, inside detail-height-bounds and leaving the lanes
-   min-lanes-height."
-  ^double [h0 y0 y lanes-h]
-  (let [[lo hi] detail-height-bounds
-        h0 (double h0)
-        cap (max h0 (min (double hi) (+ h0 (- (double lanes-h) min-lanes-height))))]
-    (clamp (+ h0 (- (double y0) (double y))) lo cap)))
-
 (defn- tick-levels
   [zoom]
   (let [zoom (double zoom)]

@@ -1,10 +1,10 @@
 (ns laser-show.profiling.frame-profiler
-  "Frame times, always on: each show clock tick's render time in a ring of
-   the last 1000 ticks, and each projector's sends in a ring of its own of
-   the last 1000 (the projector's frame, the driver's send, the tick it
-   drew). A recording writes one sample and copies nothing; recent-stats
-   reads them all (latency/summarize)."
-  (:require [laser-show.profiling.latency :as latency])
+  "Frame times, always on: each show clock tick's render in a ring of the last 1000 ticks, and each
+   projector's sends in its own ring of 1000 (the projector's frame, the driver's send, the tick it
+   drew). A recording writes one sample and copies nothing; recent-stats reads them all
+   (latency/summarize). While Flight Recorder records, each sample is an event there too."
+  (:require [laser-show.profiling.jfr-profiler :as jfr]
+            [laser-show.profiling.latency :as latency])
   (:import [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
 
 (set! *warn-on-reflection* true)
@@ -62,7 +62,9 @@
   "Record a published tick: its number, when it began (started-ns) and when
    it was published (at-ns)."
   [tick started-ns at-ns]
-  (put! tick-ring (TickSample. tick (long at-ns) (- (long at-ns) (long started-ns)))))
+  (put! tick-ring (TickSample. tick (long at-ns) (- (long at-ns) (long started-ns))))
+  (when (jfr/on? jfr/tick-event)
+    (jfr/emit! jfr/tick-event [(long tick) (long started-ns) (long at-ns)])))
 
 (defn send-ring
   "The send ring of projector-id through driver-id, shown as label: made
@@ -73,12 +75,19 @@
       ring
       (get (swap! !send-rings #(cond-> % (not (contains? % k)) (assoc k (new-ring driver-id projector-id label)))) k))))
 
+(defn- id-text [id]
+  (if (keyword? id) (name id) (str id)))
+
 (defn record-send!
   "Record one send to ring: the tick it drew (or nil), when its engine took
    the frame, the projector's frame and the driver's send in ns, when the send
    returned, and a buffered driver's device queue in µs (or nil)."
   [ring tick taken-ns frame-ns send-ns sent-ns queued-us]
-  (put! ring (SendSample. tick (long taken-ns) (long frame-ns) (long send-ns) (long sent-ns) queued-us)))
+  (put! ring (SendSample. tick (long taken-ns) (long frame-ns) (long send-ns) (long sent-ns) queued-us))
+  (when (jfr/on? jfr/send-event)
+    (jfr/emit! jfr/send-event [(id-text (.-projector-id ^Ring ring)) (id-text (.-driver-id ^Ring ring))
+                               (if tick (long tick) -1) (long taken-ns) (long frame-ns) (long send-ns) (long sent-ns)
+                               (if queued-us (long queued-us) -1)])))
 
 (defn tick-samples
   "The tick ring's samples, oldest first."

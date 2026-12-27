@@ -669,7 +669,7 @@
   (init! {[0 0] (cue :circle)})
   (trigger! 0 0)
   (let [emitted (atom [])]
-    (with-redefs [jfr/emit-frame-event! #(swap! emitted conj %)]
+    (with-redefs [jfr/emit! (fn [event values] (when (identical? jfr/render-event event) (swap! emitted conj values)))]
       (ticks! 2)
       (is (= [] @emitted) "no recording: no event and no point count")
       (let [recording (Recording.)]
@@ -678,7 +678,7 @@
           (let [s (show-clock/tick! 50000000)
                 points (transduce (comp (mapcat (comp vals :zone-frames)) (map count)) + (:cues s))]
             (is (pos? points))
-            (is (= [points] (map :point-count @emitted)) "a recording: the tick's points"))
+            (is (= [points] (map second @emitted)) "a recording: the tick's points"))
           (finally
             (.close recording))))
       (reset! emitted [])

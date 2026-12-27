@@ -2,8 +2,8 @@
   "The Projectors tab's layout: at 1200 × 800 a
    selected laser's settings, test pattern and safety zone show without
    scrolling; with no laser selected the rig strip shows all its rows; each
-   inspector column scrolls on its own; the divider between the rig strip
-   and the inspector stays where it is dragged, for the session."
+   inspector column scrolls on its own; the edge between the rig strip
+   and the inspector stays where it is dragged."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
@@ -218,17 +218,17 @@
           (doseq [selector setting-up]
             (is (shown? selector) selector)))))))
 
-(deftest ^:os-specific dragged-divider-stays-for-the-session-test
+(deftest ^:os-specific dragged-inspector-edge-stays-test
   (let [robot (ui/robot)
-        divider #(ui/query "#projectors-split > .split-pane-divider")
-        stored #(get-in (state/get-raw-state) [:rig-ui :divider])]
+        edge #(ui/query "#resize-projectors-inspector")
+        stored #(ui/panel-size :projectors/inspector)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
-    (ui/wait-for! #(some? (divider)))
+    (ui/wait-for! #(some? (edge)))
     (at-window-size! 1200 800)
     (let [before (height "#rig-strip-scroll")]
       (testing "dragged 80 px down, the strip is 80 px taller"
-        (let [let-go! (ui/fire-drag! (divider) 0 80 :hold? true)]
+        (let [let-go! (ui/fire-drag! (edge) 0 80 :hold? true)]
           (ui/wait-for! #(near? (+ before 80) (height "#rig-strip-scroll")))
           (is (nil? (stored)) "nothing kept while the mouse holds it")
           (let-go!))
@@ -248,7 +248,15 @@
           (ui/click! robot "#projectors-tab")
           (ui/wait-for! #(some? (ui/query "#projectors-split")))
           (eventually #(near? dragged (height "#rig-strip-scroll")))
-          (is (near? dragged (height "#rig-strip-scroll"))))))))
+          (is (near? dragged (height "#rig-strip-scroll")))))
+        (testing "a double-click on the edge: the default again, which gives the strip more room once no laser is selected"
+          (ui/fire-double-click! (edge))
+          (ui/wait-for! #(nil? (stored)))
+          (eventually #(near? before (height "#rig-strip-scroll")))
+          (is (near? before (height "#rig-strip-scroll")))
+          (events/write-state! assoc-in [:projector-ui :active-projector] nil)
+          (eventually #(> (height "#rig-strip-scroll") (+ before 20)))
+          (is (> (height "#rig-strip-scroll") (+ before 20)))))))
 
 (deftest ^:os-specific projector-chain-delete-after-focus-moves-to-its-copy-button-test
   (let [robot (ui/robot)

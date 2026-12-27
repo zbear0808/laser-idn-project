@@ -9,6 +9,8 @@
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.inline-edit :as inline-edit]
             [laser-show.views.components.list :as list-view]
+            [laser-show.views.components.panel-buttons :as panel-buttons]
+            [laser-show.views.components.side-panel :as side-panel]
             [laser-show.state.grid :as grid]
             [laser-show.views.dialogs.common :as common]))
 
@@ -82,38 +84,39 @@
                             :editing? editing-name?
                             :on-commit {:event/type :effect-chain/set-name
                                         :col col
-                                        :row row}}]}
-               {:fx/type :h-box
-                :spacing 0
+                                        :row row}}
+                           {:fx/type :region :h-box/hgrow :always}
+                           {:fx/type panel-buttons/panel-button
+                            :id "effect-chain-panel-toggle-left"
+                            :place :effect-chain-editor
+                            :window :effect-chain-editor
+                            :slot :left}]}
+               {:fx/type side-panel/side-panel
                 :v-box/vgrow :always
-                :children [{:fx/type list-view/list-editor
-                            :h-box/hgrow :always
-                            :items effect-chain
-                            :component-id [:effect-chain col row]
-                            :items-path (grid/path cell-key :items)
-                            :item-id-key :effect-id
-                            :item-registry-fn [get effect-descriptors]
-                            :fallback-label "Unknown Effect"
-                            :on-change-event :chain/set-items
-                            :on-change-params {:domain :effect-chains :entity-key (grid/key-id cell-key)}
-                            :header-label "CHAIN"
-                            :empty-text "No effects\nAdd from bank →"}
-                                   
-                           {:fx/type :v-box
-                            :spacing 0
-                            :h-box/hgrow :always
-                            :children (filterv
-                                       some?
-                                       [{:fx/type effect-bank-tabs
-                                         :col col :row row
-                                         :active-bank-tab active-bank-tab}
+                :panel :effect-chain/chain
+                :side :left
+                :desc {:fx/type list-view/list-editor
+                       :items effect-chain
+                       :component-id [:effect-chain col row]
+                       :items-path (grid/path cell-key :items)
+                       :item-id-key :effect-id
+                       :item-registry-fn [get effect-descriptors]
+                       :fallback-label "Unknown Effect"
+                       :on-change-event :chain/set-items
+                       :on-change-params {:domain :effect-chains :entity-key (grid/key-id cell-key)}
+                       :header-label "CHAIN"
+                       :empty-text "No effects\nAdd from bank →"}
+                :rest {:fx/type :v-box
+                       :spacing 0
+                       :children [{:fx/type effect-bank-tabs
+                                   :col col :row row
+                                   :active-bank-tab active-bank-tab}
+                                  {:fx/type parameter-editor
+                                   :v-box/vgrow :always
+                                   :cell-key cell-key
+                                   :selected-effect-path first-selected-path
+                                   :selected-effect selected-effect}]}}
 
-                                        {:fx/type parameter-editor
-                                         :v-box/vgrow :always
-                                         :cell-key cell-key
-                                         :selected-effect-path first-selected-path
-                                         :selected-effect selected-effect}])}]}
-               
                {:fx/type :h-box
                 :alignment :center-left
                 :spacing 12
@@ -135,4 +138,5 @@
     {:fx/type common/dialog-stage
      :dialog-id :effect-chain-editor
      :title (common/window-title "Effects Chain" chain-name col row)
+     :on-key-extra #(panel-buttons/on-key :effect-chain-editor %)
      :content {:fx/type effect-chain-editor-content}}))
