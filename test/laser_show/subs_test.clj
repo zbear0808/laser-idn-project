@@ -454,6 +454,7 @@
     (testing "what each bank offers"
       (is (= #{:shape :color :intensity} (set (keys offered))) "a cue's: no Zone tab, nothing for calibration alone")
       (is (= #{:reroute} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
+      (is (nil? (in-bank ctx :item :reroute)) "no Reroute for a cue's item")
       (is (some? (in-bank ctx :item :decimate)) "a shape effect that calibrates too")
       (is (nil? (in-bank ctx :item :axis-transform)) "a calibration effect")
       (is (= (dissoc scale :frame-op) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))

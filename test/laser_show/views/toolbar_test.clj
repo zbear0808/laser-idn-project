@@ -95,3 +95,16 @@
     (is (nil? (desc/by-id tree "play-btn")))
     (is (nil? (desc/by-id tree "stop-btn")))
     (is (= {:event/type :transport/retrigger} (:on-action (desc/by-id tree "retrigger-btn"))))))
+
+(deftest status-band-tone-classes-test
+  (let [band-classes #(set (desc/style-classes (desc/main-window % :grid) "status-band"))
+        base (assoc (desc/starter-state) :projectors {:a {:name "Laser L" :host "10.0.0.9" :enabled? true}})
+        failing (-> base
+                    (assoc-in [:backend :streaming :running?] true)
+                    (assoc-in output-runtime/status-path
+                              {:engines 1 :wanted 1 :pending? false
+                               :projectors {:a {:state :error :error "open failed"}}}))
+        estop (assoc-in base [:vibe-runtime :estop?] true)]
+    (is (contains? (band-classes base) "status-band-off"))
+    (is (contains? (band-classes failing) "status-band-fault"))
+    (is (contains? (band-classes estop) "status-band-dark"))))

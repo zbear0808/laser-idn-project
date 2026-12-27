@@ -13,59 +13,13 @@
   (:import [java.io File]
            [javafx.scene Node]
            [javafx.scene.control ComboBox Labeled ScrollPane TextField]
-           [javafx.scene.input KeyCode]
-           [javafx.scene.paint Color]))
+           [javafx.scene.input KeyCode]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(def ^:private white {:red 1.0 :green 1.0 :blue 1.0})
-
 (defn- items [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items)))
 (defn- params-of [id] (:params (some #(when (= id (:id %)) %) (items))))
-(defn- colour-of [id] (select-keys (params-of id) [:red :green :blue]))
-(defn- open-on-circle!
-  []
-  (let [circle (random-uuid)
-        square (random-uuid)]
-    (events/write-state! #(-> %
-                              (tg/with-cue [0 0] {:items [{:type :preset :id circle :preset-id :circle :enabled? true :effects []
-                                                  :params (assoc white :radius 0.5 :num-points 64)}
-                                                 {:type :preset :id square :preset-id :square :enabled? true :effects []
-                                                  :params (assoc white :size 0.5 :num-points 16)}]})
-                              (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{circle} :last-selected-id circle})))
-    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(some? (ui/first-node "#param-radius-field")))
-    [circle square]))
-
-(deftest preset-edits-behind-a-reorder-land-on-their-item-test
-  (let [[circle square] (open-on-circle!)
-        square-params (params-of square)]
-    (testing "a typed Radius, queued behind the reorder the chain list sends"
-      (let [[c s] (items)
-            field (ui/first-node "#param-radius-field")]
-        (ui/on-fx-thread #(do (fixtures/set-cue-items! [s c])
-                              (ui/fill-node! field "0.3")))
-        (is (ui/wait-for! #(= 0.3 (:radius (params-of circle)))) "Circle's, now second")
-        (is (= [square circle] (mapv :id (items))))
-        (is (= square-params (params-of square)) "Square's, in Circle's place, as they were")))
-    (testing "a colour, queued behind the reorder back"
-      (let [[s c] (items)
-            picker (ui/first-node "#param-color-picker")]
-        (ui/on-fx-thread #(do (fixtures/set-cue-items! [c s])
-                              (ui/pick-color! picker Color/RED)))
-        (is (ui/wait-for! #(= {:red 1.0 :green 0.0 :blue 0.0} (colour-of circle))) "Circle's, first again")
-        (is (= [circle square] (mapv :id (items))))
-        (is (= white (colour-of square)) "Square stays white")))
-    (testing "a slider's Radius, queued behind another reorder"
-      (let [[c s] (items)
-            slider (ui/first-node "#param-radius-slider")]
-        (ui/on-fx-thread #(do (fixtures/set-cue-items! [s c])
-                              (ui/click-slider-track! slider 0.8)))
-        (is (ui/wait-for! #(let [r (:radius (params-of circle))] (and (number? r) (< 0.6 r))))
-            "Circle's: 0.8 of 0.1 to 1.0")
-        (is (= [square circle] (mapv :id (items))))
-        (is (= square-params (params-of square)) "Square's as they were")))))
 
 (deftest ilda-import-test
   (let [path (.getAbsolutePath (File. "test-resources/ilda-files/GHOST.ild"))

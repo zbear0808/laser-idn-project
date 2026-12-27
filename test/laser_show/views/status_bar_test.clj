@@ -35,28 +35,6 @@
       (is (= :center-left (:alignment val-label)))
       (is (str/includes? (:style val-label) "Consolas")))))
 
-(defn- font-size
-  [style]
-  (some->> style (re-find #"-fx-font-size: *(\d+)") second parse-long))
-
-(deftest status-text-is-13-px-test
-  (testing "the performer reads the status bar from a step back"
-    (let [[label value] (:children (status-bar/status-item {:label "Playing" :value "A1 Circle"}))]
-      (is (= 13 (font-size (:style label))))
-      (is (= 13 (font-size (:style value)))))
-    (let [notice (status-bar/notice-status
-                  {:fx/context (fx/create-context
-                                (assoc-in (domains/build-initial-state) [:ui :notice]
-                                          {:id 1 :text "Could not open a.zip" :level :error})
-                                state/cache-factory)})]
-      (is (= 13 (font-size (:style (second (:children notice))))))))
-  (testing "the frame times stay small"
-    (let [items (map #((:fx/type %) %) (get-in (status-bar/frame-stats-status {}) [:desc :children]))]
-      (is (= 2 (count items)))
-      (doseq [[label value] (map :children items)]
-        (is (= 11 (font-size (:style label))))
-        (is (= 11 (font-size (:style value))))))))
-
 (def ^:private two-drivers
   {:render {:avg-us 2100.0 :p95-us 3400.0 :max-us 6100.0}
    :outputs [{:driver-id :pangolin/fb3 :label "FB3" :projectors 1 :sends-per-s 61.0

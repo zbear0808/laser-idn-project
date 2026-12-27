@@ -20,15 +20,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(deftest the-toolbar-has-retrigger-and-no-play-button-test
-  (let [robot (ui/robot)]
-    (ui/assert-no-node! "#play-btn")
-    (ui/assert-no-node! "#stop-btn")
-    (ui/assert-count! "#retrigger-btn" 1)
-    (ui/click! robot "#retrigger-btn")
-    (ui/sync-fx!)
-    (is (not (get-in (state/get-raw-state) [:playback :playing?])))))
-
 (defn- click-then-rest!
   [robot selector]
   (ui/click! robot selector)

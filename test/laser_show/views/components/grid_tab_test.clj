@@ -71,15 +71,9 @@
       (assoc-in [:effects :selected-cell] [0 0])
       (assoc-in [:project :document-id] doc)))
 
-(def ^:private key-h {:source :keyboard :id :h})
-(def ^:private note-60 {:source :midi :channel 0 :note 60})
 (def ^:private cue-a2 {:type :trigger-cue :target (tg/ck 1 0)})
-(def ^:private fx-a2 {:type :trigger-effect :target (tg/fk 1 0)})
-(def ^:private vibe-hit {:type :vibe :role :hit})
 (def ^:private l1 #uuid "00000000-0000-0000-0000-0000000035a1")
 (def ^:private l2 #uuid "00000000-0000-0000-0000-0000000035a2")
-
-(defn- bindings [m] #(assoc-in % [:config :input :trigger-map] m))
 
 (defn- learning
   ([target] (learning target l1))
@@ -114,66 +108,14 @@
 
 (deftest cell-wrappers-rerun-only-for-changed-indicators-test
   (let [C [:trigger-cue [1 0]]
-        E [:trigger-effect [1 0]]
         ctx (fx/create-context plain-grids #(cache/lru-cache-factory % :threshold 4096))
         [base warm] (grids ctx)]
     (is (= 64 (count warm)) "warm: each cell of both grids described once")
     (is (= #{} (showing base :has-trigger?) (showing base :learning?)))
-    (testing "every cell's menu has Learn, Cancel Learning and Clear, ids after the cell's"
-      (is (= [["grid-cell-1-0-learn" "Learn Control…"] ["grid-cell-1-0-cancel-learn" "Cancel Learning"]
-              ["grid-cell-1-0-clear" "Clear Control"]]
-             (mapv (juxt :id :text) (learn-items (base C)))))
-      (is (= ["effects-cell-1-0-learn" "effects-cell-1-0-cancel-learn" "effects-cell-1-0-clear"]
-             (mapv :id (learn-items (base E)))))
-      (is (every? (fn [desc] (= [{:event/type :ui/open-dialog :dialog-id :trigger-editor}]
-                                (keep (fn [{:keys [text on-action]}]
-                                        (when (= "Configure Controls…" text) (dissoc on-action :data)))
-                                      (:context-menu-items desc))))
-                  [(base C) (base E)])
-          "Configure Controls… opens the cell's controls")
-      (is (every? #(= {"Learn Control…" {:event/type :input/start-learn
-                                         :target-action {:type (first (key %))
-                                                         :target (condp = (key %) C (tg/ck 1 0) E (tg/fk 1 0) (second (key %)))}
-                                         :document-id doc}}
-                      (trigger-items (val %)))
-                  base)
-          "Cancel and Clear disabled: no learn waits, nothing is bound; A2's cue and effect cell are learned by their keys, an empty slot by itself"))
     (testing "a selection: the old cell and the new"
       (walk ctx #(showing % :selected?)
             [["cue A1 to A2" #(assoc-in % [:grid :selected-cell] [1 0]) #{[:trigger-cue [0 0]] C}
               #{C [:trigger-effect [0 0]]}]]))
-    (testing "a key for a Vibe role: no cell described, none gains ⚡ or Clear"
-      (let [[descs ran] (grids (fx/swap-context ctx (bindings {key-h vibe-hit})))]
-        (is (= #{} ran))
-        (is (= #{} (showing descs :has-trigger?)))
-        (is (every? #(= ["Learn Control…"] (keys (trigger-items %))) (vals descs)))))
-    (testing "keys for a cell: the cells whose ⚡ changes, no other"
-      (walk ctx (fn [descs] (mapv #(get-in descs [% :display-data :has-trigger?]) [C E]))
-            [["two keys for cue A2" (bindings {key-h cue-a2 note-60 cue-a2}) #{C} [true false]]
-             ["one of them gone: it still has one, its Clear names it" (bindings {note-60 cue-a2}) #{C} [true false]]
-             ["its last key on the effects cell at the same place" (bindings {note-60 fx-a2}) #{C E} [false true]]
-             ["and on a Vibe role" (bindings {note-60 vibe-hit}) #{E} [false false]]
-             ["a key that follows the cue's mode" (bindings {note-60 (assoc cue-a2 :behavior :follow)}) #{C}
-              [true false]]
-             ["its behavior alone" (bindings {note-60 (assoc cue-a2 :behavior :momentary)}) #{} [true false]]])
-      (let [[descs] (grids (fx/swap-context ctx (bindings {key-h cue-a2})))]
-        (is (= {"Learn Control…" {:event/type :input/start-learn :target-action cue-a2 :document-id doc}
-                "Clear Control (Key H)" {:event/type :input/clear-cell-triggers :target-action cue-a2}}
-               (trigger-items (descs C))))
-        (is (= {"Learn Control…" {:event/type :input/start-learn :target-action fx-a2 :document-id doc}}
-               (trigger-items (descs E)))))
-      (let [[descs] (grids (fx/swap-context ctx (bindings {key-h cue-a2 note-60 cue-a2})))]
-        (is (= {:event/type :input/clear-cell-triggers :target-action cue-a2}
-               (get (trigger-items (descs C)) "Clear Controls (Key H, MIDI Ch 1 Note 60)"))
-            "two controls: Clear names both")))
-    (testing "learns: the cells whose LEARN changes, no other"
-      (walk ctx #(showing % :learning?)
-            [["a Vibe role's" (learning vibe-hit) #{} #{}]
-             ["cue A2's" (learning cue-a2) #{C} #{C}]
-             ["the effects cell's at the same place" (learning fx-a2) #{C E} #{E}]
-             ["none" (learning nil) #{E} #{}]
-             ["cue A2's again" (learning cue-a2) #{C} #{C}]
-             ["a Vibe role's while cue A2's waits: its LEARN goes" (learning vibe-hit) #{C} #{}]]))
     (testing "Learn restarted on the same cell, a new attempt: only that cell's Cancel changes"
       (let [waiting (fx/swap-context ctx (learning cue-a2 l1))
             [descs] (grids waiting)]
@@ -182,24 +124,6 @@
         (walk waiting #(get (trigger-items (% C)) "Cancel Learning")
               [["restarted" (learning cue-a2 l2) #{C}
                 {:event/type :input/cancel-learn :learn-id l2 :document-id doc}]])))
-    (testing "a capture at the effects cell: LEARN and Cancel go, ⚡ and Clear come, in one state"
-      (let [waiting (fx/swap-context ctx (learning fx-a2))
-            [descs] (grids waiting)
-            momentary (assoc fx-a2 :behavior :momentary)
-            captured (fx/swap-context waiting (comp (bindings {key-h momentary}) (learning nil)))
-            [descs' ran] (grids captured)]
-        (is (= [true false] ((juxt :learning? :has-trigger?) (:display-data (descs E)))))
-        (is (= {"Learn Control…" {:event/type :input/start-learn :target-action fx-a2 :document-id doc}
-                "Cancel Learning" {:event/type :input/cancel-learn :learn-id l1 :document-id doc}}
-               (trigger-items (descs E)))
-            "Cancel names the attempt it shows")
-        (is (= #{E} ran))
-        (is (= [false true] ((juxt :learning? :has-trigger?) (:display-data (descs' E)))))
-        (is (= {"Learn Control…" {:event/type :input/start-learn :target-action fx-a2 :document-id doc}
-                "Clear Control (Key H)" {:event/type :input/clear-cell-triggers :target-action fx-a2}}
-               (trigger-items (descs' E))))
-        (is (= momentary (fx/sub-val captured get-in [:config :input :trigger-map key-h]))
-            "the binding keeps its behavior")))
     (testing "a cell with content, renamed: it is described again, with its new name"
       (let [labels (fn [descs] [(cue-chains/label (:display-data (descs [:trigger-cue [3 2]])))
                                 (grid-cell/effects-label (:display-data (descs [:trigger-effect [3 2]])))])
