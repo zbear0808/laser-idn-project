@@ -21,7 +21,7 @@ You build one lane of a plan for another agent, which integrates the lanes. AGEN
 - Work and commit only in your worktree, on your branch. Never push, rebase, merge into master, delete a branch or worktree, or touch another checkout (the main one included).
 - Read the plan section your brief names and re-check its citations at HEAD before you edit.
 - Edit only the files your brief says you own. A change you need in another lane's file goes in your reply under "Requests for other lanes", with the exact text.
-- Each behaviour change: the failing test first, run red, then the fix, run green. Record the red run in the commit body or the as-built note.
+- Each behaviour change: a test red first, then the fix, run green. Use a row or an assertion in an existing test where one covers that behaviour (AGENTS.md § Testing); a repro at another layer than the kept test doesn't stay. Record the red run in the commit body or the as-built note.
 - Run focused namespaces only, never the full unit or UI suite, a 200-seed sweep, ^:timing tests or a benchmark, even if your brief or plan asks (AGENTS.md § Parallel Agents). Load targeted-ui-testing before UI work.
 - No new dependencies unless your brief says so. Before you reply: kondo at `--fail-level warning` on `src test`, and the reflection check if you touched a type-hinted directory.
 - Commit as you go: small, one topic each, in the repo's style. Before your last report, run the `deslop` skill on your branch's diff. `git status` is clean before you reply.
