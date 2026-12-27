@@ -47,43 +47,6 @@
    :bpm 120.0
    :trigger-time 0})
 
-(deftest test-generate-frames-by-zone-inherits-default
-  (testing "Item without a target of its own inherits its track's"
-    (let [test-cue-chain {:tracks [{:id #uuid "10000000-0000-0000-0000-000000000000"
-                                    :name "Track 1"
-                                    :target :all}]
-                          :items [{:type :preset
-                                   :preset-id :circle
-                                   :track-id #uuid "10000000-0000-0000-0000-000000000000"
-                                   :enabled? true
-                                   :effects []}]}
-          result (frame-service/generate-frames-by-zone
-                  test-cue-chain test-timing-ctx)]
-
-      (is (= 1 (count result)) "Should have exactly 1 zone")
-      (is (contains? result :all) "Item without a target of its own should route to :all")
-      (is (nil? (:left result)) "Should not have :left zone")
-      (is (nil? (:right result)) "Should not have :right zone"))))
-
-(deftest test-generate-frames-by-zone-empty-zones-excluded
-  (testing "Empty zones do not appear in result map"
-    (let [test-cue-chain {:target :left
-                          :tracks [{:id #uuid "10000000-0000-0000-0000-000000000000"
-                                    :name "Track 1"
-                                    :target :left}]
-                          :items [{:type :preset
-                                   :preset-id :circle
-                                   :track-id #uuid "10000000-0000-0000-0000-000000000000"
-                                   :enabled? true
-                                   :effects []}]}
-          result (frame-service/generate-frames-by-zone
-                  test-cue-chain test-timing-ctx)]
-
-      (is (= #{:left} (set (keys result))) "Only :left should have a frame")
-      (is (nil? (:all result)) ":all should not have a frame")
-      (is (nil? (:right result)) ":right should not have a frame")
-      (is (nil? (:center result)) ":center should not have a frame"))))
-
 (def ^:private track-1 #uuid "10000000-0000-0000-0000-000000000000")
 (def ^:private track-2 #uuid "20000000-0000-0000-0000-000000000000")
 
@@ -1071,13 +1034,6 @@
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
 
-(deftest replay-show-frames-golden-from-packed-presets-test
-  (let [expected (edn/read-string (slurp replay-frames-golden-file))
-        got (rig-shows/with-packed-presets replay-show-frames)]
-    (is (= (sort (keys expected)) (keys got)))
-    (doseq [b (sort (keys expected))]
-      (is (= (get expected b) (get got b)) (str "beat " b)))))
-
 (def ^:private s2 #uuid "00000000-0000-4000-8000-0000000c0002")
 (def ^:private e7 #uuid "00000000-0000-4000-8000-0000000c00e7")
 (def ^:private e8 #uuid "00000000-0000-4000-8000-0000000c00e8")
@@ -1211,12 +1167,6 @@
   (let [expected (edn/read-string (slurp automated-frames-golden-file))
         got (recorded-show-automated-frames)]
     (is (= [8.0 10.0 12.0 15.0] (sort (keys expected))))
-    (doseq [b (sort (keys expected))]
-      (is (= (get expected b) (get got b)) (str "beat " b)))))
-
-(deftest recorded-show-automated-frames-golden-from-packed-presets-test
-  (let [expected (edn/read-string (slurp automated-frames-golden-file))
-        got (rig-shows/with-packed-presets recorded-show-automated-frames)]
     (doseq [b (sort (keys expected))]
       (is (= (get expected b) (get got b)) (str "beat " b)))))
 

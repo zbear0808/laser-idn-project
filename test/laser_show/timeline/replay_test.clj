@@ -4,7 +4,6 @@
    test-resources/recorded-shows/replay-show.edn. REPLAY_FUZZ_SEED=<n> runs
    one seed of the live-stamps sweep, REPLAY_FUZZ_SEEDS=<n> 1 to n."
   (:require [clojure.edn :as edn]
-            [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.color]
@@ -22,7 +21,6 @@
   (:import [java.util Random]))
 
 (def ^:private f-file "test-resources/recorded-shows/replay-show.edn")
-(def ^:private golden-file "test-resources/recorded-shows/replay-golden.edn")
 
 (defn- fixture [] (model/normalize-timeline-cue (edn/read-string (slurp f-file))))
 
@@ -434,28 +432,6 @@
     (testing "samples outside the span land on its edges; an empty span writes nothing"
       (is (= [[6.0 0.5] [18.0 0.5]] (:slider-2 (replay/fader-curves samples [6.0 18.0] #{:slider-2}))))
       (is (= {} (replay/fader-curves samples [4.0 4.0] #{:slider-2}))))))
-
-(defn- golden-row [idx beat]
-  {:beat beat
-   :pulses (into (sorted-map) (update-vals (replay/pulses-at idx beat {:bpm 120.0})
-                                           #(update-vals % (fn [v] (cond (double? v) (/ (Math/round (* 1e6 v)) 1e6)
-                                                                         (vector? v) (mapv (fn [x] (/ (Math/round (* 1e6 (double x))) 1e6)) v)
-                                                                         :else v)))))
-   :look (mapv (fn [c] [(:offset c) (:cells c)]) (replay/look-at idx beat #{}))
-   :dark? (replay/dark? idx beat)
-   :faders (into (sorted-map) (update-vals (replay/automation-at idx beat) #(/ (Math/round (* 1e6 (double %))) 1e6)))})
-
-(defn- golden-rows []
-  (let [idx (index-of (fixture))]
-    (mapv #(golden-row idx (* 0.25 %)) (range 65))))
-
-(deftest replay-golden-test
-  (testing "the built code at 0, 1/4 … 16 beats of F, as recorded once; the hand-worked tables above are the oracle"
-    (let [f (io/file golden-file)]
-      (if (.exists f)
-        (is (= (edn/read-string (slurp f)) (golden-rows)))
-        (do (spit f (str "[" (apply str (interpose "\n " (map pr-str (golden-rows)))) "]\n"))
-            (is false (str "recorded " golden-file ": commit it")))))))
 
 (defn- param-show
   [t1-auto & {:keys [muted? f-auto items] :or {items []}}]

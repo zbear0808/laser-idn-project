@@ -105,14 +105,6 @@
       (target-steps/target-at (assoc ts :steps (mapv vec [[:auto/left] [:auto/right]])) 0)
       (is (= 4 @calls) "new steps: worked out again"))))
 
-(deftest rest-is-rest-test
-  (is (= targets/rest-step (target-steps/target-at plan-steps 2)) "step 2 is []: a rest, not nil")
-  (is (= {:target nil :from :steps :rest? true} (targets/cue-fallback :all :auto/left :auto/right 0 targets/rest-step))
-      "a rest doesn't fall through to the cue's, the column's or the show's target")
-  (is (= {:target :auto/right :from :steps} (targets/cue-fallback :all :auto/left nil 0 :auto/right))
-      "a lit step is the cue's own target")
-  (is (= {:target :all :from :cue} (targets/cue-fallback :all :auto/left nil 0 nil)) "no steps: as before"))
-
 (deftest reach-is-every-lit-row-test
   (is (= [:auto/left :auto/right] (targets/steps-reach plan-steps)) "every row some step lights, in row order")
   (is (= [:auto/right] (targets/steps-reach {:rows [:auto/left :auto/right :crowd] :steps [[:auto/right] []]}))

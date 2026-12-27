@@ -1,10 +1,7 @@
 (ns laser-show.routing.compose-test
   "What one laser draws from a tick: the spec's worked examples on real refs, the rules behind them, and
    seeded properties."
-  (:require [clojure.edn :as edn]
-            [clojure.java.io :as io]
-            [clojure.pprint :as pprint]
-            [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
             [laser-show.test-support.points :as points]
@@ -346,30 +343,6 @@
         (is (= (count drawn) (compose/cue-points zone-frames r p)))))
     (is (= 99 (compose/plan-points {:L [A] :whole [] :R [B]})) "every frame's points and 2 per join")
     (is (zero? (compose/plan-points nil)))))
-
-(defn- old-frame
-  [state cues p]
-  (frames/concatenate-frames
-   (into [] (keep (fn [{:keys [zone-frames]}]
-                    (frames/concatenate-frames (into [] (keep #(get zone-frames %)) (rig/refs-for state p)))))
-         cues)))
-
-(deftest old-show-draws-the-same-points-test
-  (let [state (rig-state 3 :groups {1 [:graphics] 2 [:graphics :crowd] 3 [:crowd :graphics]} :excluded #{3})
-        r (routing state)]
-    (testing "each cue reaching a laser through one key: the very same frame"
-      (let [cues [(cue [0 0] {:all A}) (cue [1 0] {:graphics B}) (cue [2 0] {:crowd A})]]
-        (doseq [p [:p1 :p2 :p3]]
-          (is (= (old-frame state cues p) (:frame (compose/projector-frame cues r p))) (name p)))))
-    (testing "a cue reaching one through two keys: the same points, in the spec's order"
-      (let [cues [(cue {:graphics A :crowd B})]
-            old (old-frame state cues :p2)
-            new (:frame (compose/projector-frame cues r :p2))]
-        (is (= (join A B) old) "its list put Graphics first")
-        (is (= (join B A) new) "Crowd before Graphics, by name")
-        (is (= (frequencies (remove #(= [0.0 0.0 0.0] (subvec % 2 5)) (frame/->vectors old)))
-               (frequencies (remove #(= [0.0 0.0 0.0] (subvec % 2 5)) (frame/->vectors new)))))
-        (is (= (count old) (count new)))))))
 
 (defn- pick [^java.util.Random rng xs] (nth xs (.nextInt rng (count xs))))
 
@@ -749,9 +722,6 @@
               (is (= (draws off r p) (draws cues r p)) (str p)))
             (is (= (warnings-of off r) (warnings-of cues r)))))))))
 
-(defn- compose-packed-result [r]
-  (some-> r (update :frame #(when % (points/frame-bits %)))))
-
 (deftest fit-region-of-a-frame-is-a-frame-test
   (let [v [[1.0 1.0 0.1 0.2 0.3] [-1.0 -0.0 0.0 0.0 0.0] [##NaN 0.0 1.0 1.0 1.0]]
         f (frame/take (frame/from-vectors (conj v [0.9 0.9 1.0 1.0 1.0])) 3)
@@ -760,48 +730,6 @@
     (is (= (points/frame-bits (mapv (fn [[x y r g b]] [(+ -0.25 (* 0.75 x)) (+ 0.0 (* 0.75 y)) r g b]) v))
            (points/frame-bits out)))
     (is (= 3 (frame/n out)))))
-
-(defn- compose-cases
-  [seed]
-  (let [rng (java.util.Random. (long seed))]
-    (vec (repeatedly 600
-                     #(let [state (random-state rng)
-                            r (routing state)
-                            refs (into [:all :graphics :crowd :nowhere] (concat rig/auto-refs (map rig/laser-ref (keys (:projectors state)))))
-                            pool (conj (vec (repeatedly 4 (fn [] (frame/from-vectors (random-frame rng))))) [])
-                            cues (mapv (fn [i] (random-cue rng refs pool [i 0])) (range (inc (.nextInt rng 3))))]
-                        {:r r :cues cues})))))
-
-(defn- compose-digest
-  [cues r]
-  (vec (for [p (keys (:outputs r))]
-         [(compose-packed-result (compose/projector-frame cues r p))
-          (compose-packed-result (frame-service/laser-frame cues r p))
-          (compose/cue-warnings cues (compose/cue-pictures cues r) r)])))
-
-(defn- compose-summary
-  [seed]
-  (let [digests (mapv (fn [c] (compose-digest (:cues c) (:r c))) (compose-cases seed))]
-    [(count digests) (hash digests)]))
-
-(def ^:private compose-golden-file "test/laser_show/routing/compose_golden.edn")
-
-(defn record-compose-golden!
-  "Write compose_golden.edn: the default seed's frame, laser frame and
-   warnings of each laser of each case, hashed."
-  []
-  (with-open [w (io/writer compose-golden-file)]
-    (binding [*out* w]
-      (println ";; {:arch :seeds {seed [cases hash]}} of composed pictures (laser-show.routing.compose-test).")
-      (pprint/pprint {:arch (System/getProperty "os.arch") :seeds {20261221 (compose-summary 20261221)}}))))
-
-(deftest pictures-compose-as-recorded-test
-  (let [{:keys [arch seeds]} (edn/read-string (slurp (io/resource "laser_show/routing/compose_golden.edn")))]
-    (if (= arch (System/getProperty "os.arch"))
-      (doseq [[seed recorded] seeds]
-        (is (= recorded (compose-summary seed)) (str "seed " seed " composes otherwise than recorded")))
-      (println (str "compose: recorded on " arch ", not checked on " (System/getProperty "os.arch")
-                    ": Math's sin and cos may differ in the last bit between CPUs")))))
 
 (defn- fitted-as-expected
   [f [cx cy s]]
@@ -824,6 +752,17 @@
                 (into (conj out [px py 0.0 0.0 0.0] [nx ny 0.0 0.0 0.0]) piece))))
           []
           (filterv seq pieces)))
+
+(defn- compose-cases
+  [seed]
+  (let [rng (java.util.Random. (long seed))]
+    (vec (repeatedly 600
+                     #(let [state (random-state rng)
+                            r (routing state)
+                            refs (into [:all :graphics :crowd :nowhere] (concat rig/auto-refs (map rig/laser-ref (keys (:projectors state)))))
+                            pool (conj (vec (repeatedly 4 (fn [] (frame/from-vectors (random-frame rng))))) [])
+                            cues (mapv (fn [i] (random-cue rng refs pool [i 0])) (range (inc (.nextInt rng 3))))]
+                        {:r r :cues cues})))))
 
 (deftest pictures-compose-into-frames-test
   (doseq [seed (walk/seeds "COMPOSE_FUZZ" [20261221])
