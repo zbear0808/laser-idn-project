@@ -1214,6 +1214,24 @@
     (is (= "Move Automation Point" (model/op-label {:op :set-master-envelope :edit :move})))
     (is (= "Delete Automation Point" (model/op-label {:op :set-envelope :edit :remove})))))
 
+(deftest nested-effects-are-edited-in-place-test
+  (let [scale (fn [id] {:id id :effect-id :scale :enabled? true :params {}})
+        show (fn [clip] (update (pa-show) :items (fn [[c]] [(merge c clip)])))
+        in-child (show {:type :group :effects [] :items [{:id :child :type :preset :preset-id :circle :enabled? true
+                                                          :effects [(scale pa-e1)]}]})
+        in-group (show {:effects [{:id :g :type :group :items [(scale pa-e1)]}]})]
+    (doseq [[why cue path] [["a group clip's child" in-child [:items 0 :items 0 :effects 0]]
+                            ["an effect group" in-group [:items 0 :effects 0 :items 0]]]]
+      (testing why
+        (let [added (-> cue (set-env :add :point [3.0 0.2]) (set-env :add :point [5.0 0.4]))]
+          (is (= [[3.0 0.2] [5.0 0.4]] (get-in added (conj path :automation :x-scale))))
+          (is (= [[3.0 0.2 0.5] [5.0 0.4]] (get-in (set-env added :curve :segment 0 :tension 0.5) (conj path :automation :x-scale))))
+          (is (nil? (get-in (set-env added :clear) (conj path :automation))))
+          (is (= [pa-c1 pa-e1] ((juxt (comp :id :clip) (comp :id :effect)) (automation/envelope-of added pa-c1 pa-e1 :x-scale)))
+              "found with the top-level clip, whose beats it plays on"))
+        (is (false? (get-in (model/apply-op cue {:op :set-effect-enabled :clip-id pa-c1 :effect-instance-id pa-e1 :enabled? false})
+                            (conj path :enabled?))))))))
+
 (deftest edit-automation-is-one-step-test
   (let [cue (-> (pa-show :timeline/length 24.0)
                 (set-env :add :point [2.0 0.2])
