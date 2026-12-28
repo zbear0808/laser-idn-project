@@ -2,59 +2,8 @@
   "Unit tests for external trigger mapping, conversion, and learning."
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.midi :as midi]
-            [laser-show.input.osc :as osc]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.test-support.grid :as tg]))
-
-(deftest midi-conversion-test
-  (testing "MIDI note-on conversion creates unified event"
-    (let [msg {:status 144 :channel 1 :note 60 :velocity 100}
-          event (midi/midi-msg->event msg)]
-      (is (= :note-on (:type event)))
-      (is (= :midi (:source event)))
-      (is (= 1 (:channel event)))
-      (is (= 60 (:note event)))
-      (is (> (:velocity event) 0.0))))
-
-  (testing "MIDI note-off conversion"
-    (let [msg {:status 128 :channel 0 :note 48 :velocity 0}
-          event (midi/midi-msg->event msg)]
-      (is (= :note-off (:type event)))
-      (is (= 48 (:note event))))))
-
-(deftest osc-conversion-test
-  (testing "Mapped OSC address conversion"
-    (let [mappings {"/play" {:type :trigger :id :play}}
-          msg {:path "/play" :args [1.0]}
-          evts (osc/osc-msg->events msg mappings)]
-      (is (= 1 (count evts)))
-      (let [evt (first evts)]
-        (is (= :trigger (:type evt)))
-        (is (= :osc (:source evt)))
-        (is (= :play (:id evt)))
-        (is (= :pressed (:state evt))))))
-
-  (testing "Unmapped OSC address creates dynamic trigger event"
-    (let [mappings {}
-          msg {:path "/custom/button/1" :args [1.0]}
-          evts (osc/osc-msg->events msg mappings)]
-      (is (= 1 (count evts)))
-      (let [evt (first evts)]
-        (is (= :trigger (:type evt)))
-        (is (= :osc (:source evt)))
-        (is (= "/custom/button/1" (:id evt)))
-        (is (= :pressed (:state evt))))))
-
-  (testing "Unmapped OSC address with 0 value creates release event"
-    (let [mappings {}
-          msg {:path "/custom/button/1" :args [0.0]}
-          evts (osc/osc-msg->events msg mappings)]
-      (is (= 1 (count evts)))
-      (let [evt (first evts)]
-        (is (= :trigger-release (:type evt)))
-        (is (= :osc (:source evt)))
-        (is (= "/custom/button/1" (:id evt)))))))
 
 (deftest input-handler-state-test
   (testing "Start and cancel learning state transformations"

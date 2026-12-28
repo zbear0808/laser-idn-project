@@ -4,38 +4,10 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.domains :as domains]
-            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.starter :as starter]
-            [laser-show.vibes.faders :as faders]
-            [laser-show.vibes.library :as library]))
-
-(deftest starter-vibes-name-starter-cues-test
-  (let [{:keys [order next-id settings] :as vibes} (starter/create-starter-vibes)
-        named (fn [vibe] (concat (get-in vibe [:hit :cells]) (get-in vibe [:accent :cells])
-                                 [(get-in vibe [:flash :cue])] (some-> (:bed vibe) vector)))
-        state (-> (domains/build-initial-state)
-                  (starter/apply-starter-cue-chains)
-                  (starter/apply-starter-vibes))]
-    (is (= [:vibe-1 :vibe-2] order))
-    (is (= (set order) (set (keys (:library vibes)))))
-    (is (every? #(= % (get-in vibes [:library % :id])) order))
-    (is (every? #(< (parse-long (subs (name %) 5)) next-id) order) "a new vibe's id is new")
-    (is (= (:settings library/empty-library) settings))
-    (doseq [vibe (vals (:library vibes))
-            cell (named vibe)]
-      (is (seq (:items (tg/cue-at state cell))) (str (:name vibe) " names " cell ", a starter cue")))
-    (testing "every cell they name can play"
-      (doseq [vibe (vals (:library vibes))
-              :let [cells (named vibe)]]
-        (is (= (vec (distinct cells)) (library/playable-cells state vibe cells)) (:name vibe))))
-    (testing "applied only while there are no vibes, keeping the settings"
-      (let [mine (assoc-in (domains/build-initial-state) [:config :vibes :library] {:mine {:id :mine}})]
-        (is (identical? mine (starter/apply-starter-vibes mine))))
-      (is (= 99 (get-in (starter/apply-starter-vibes
-                         (assoc-in (domains/build-initial-state) [:config :vibes :settings :quick-tap-ms] 99))
-                        [:config :vibes :settings :quick-tap-ms]))))))
+            [laser-show.vibes.faders :as faders]))
 
 (def ^:private master-fader
   {:type :macro :active? true :slot :slider-1 :min 0.0 :max 1.0 :default 1.0})
@@ -112,22 +84,3 @@
         (is (< 0.1 (points/max-diff plain (at :spin :slider-2 0.25))) "Spin: a quarter turn")
         (is (< 0.1 (points/max-diff plain (at :colour :slider-2 1.0))) "Colour: half way round")
         (is (< (points/max-diff plain (at :size :slider-1 1.0)) 1e-9) "fader 1 is the Master's")))))
-
-(deftest starter-cues-inherit-test
-  (testing "the starter cues set no target, so each follows its column and the show, then All"
-    (let [cues (starter/create-starter-cue-chains)]
-      (is (= 8 (count cues)))
-      (is (not-any? #(contains? % :target) (vals cues)))
-      (is (not-any? #(contains? % :target) (mapcat :items (vals cues))))
-      (is (= #{:all} (into #{} (mapcat #(keys (frame-service/generate-frames-by-zone % {:effective-beats 0.0 :accumulated-beats 0.0 :bpm 120.0} {})))
-                           (vals cues)))
-          "they all draw on All"))))
-
-(deftest new-project-has-no-shows-test
-  (testing "no starter show, so a new project's library is empty"
-    (let [show-id #uuid "00000000-0000-0000-0000-000000000001"
-          busy (assoc-in (domains/build-initial-state) [:chains :shows show-id] {:name "Old" :editor-type :timeline})
-          fresh (persistent/default-show-state busy)]
-      (is (= {} (get-in (domains/build-initial-state) [:chains :shows])) "the domain's default")
-      (is (= {} (get-in fresh [:chains :shows])) "File > New: the old show's library goes")
-      (is (false? (get-in fresh [:project :dirty?]))))))

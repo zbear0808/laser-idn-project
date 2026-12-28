@@ -8,28 +8,19 @@
             [laser-show.animation.types :as t])
   (:import [java.awt BasicStroke Color Graphics2D RenderingHints]
            [java.awt.geom Ellipse2D$Double Line2D$Double]
-           [java.awt.image BufferedImage DataBufferInt DirectColorModel WritableRaster]
-           [java.io ByteArrayOutputStream]
-           [java.util Arrays]
-           [javax.imageio IIOImage ImageIO ImageWriteParam ImageWriter]
-           [javax.imageio.stream MemoryCacheImageOutputStream]))
+           [java.awt.image BufferedImage DataBufferInt WritableRaster]
+           [java.util Arrays]))
 
 (def ^:private opaque-black (unchecked-int 0xFF000000))
 
 (defn canvas
   "A width × height canvas to draw! on: {:image (TYPE_INT_ARGB) :pixels
-   (its int[], 0xAARRGGBB row by row) :rgb (the same pixels without alpha,
-   which jpeg encodes)}."
+   (its int[], 0xAARRGGBB row by row)}."
   [width height]
   (let [image (BufferedImage. (int width) (int height) BufferedImage/TYPE_INT_ARGB)
-        raster (.getRaster image)
-        rgb (BufferedImage. (DirectColorModel. 24 0xFF0000 0xFF00 0xFF)
-                            (.createWritableChild raster 0 0 (int width) (int height) 0 0 (int-array [0 1 2]))
-                            false
-                            nil)]
+        raster (.getRaster image)]
     {:image image
-     :pixels (.getData ^DataBufferInt (.getDataBuffer ^WritableRaster raster))
-     :rgb rgb}))
+     :pixels (.getData ^DataBufferInt (.getDataBuffer ^WritableRaster raster))}))
 
 (defn- unit ^double [f ^long i ^long c]
   (t/clamp-unit (frame/channel f i c)))
@@ -97,22 +88,3 @@
         (finally
           (.dispose g)))))
   canvas)
-
-(defn jpeg
-  "The canvas's pixels as a baseline JPEG, byte[], at quality 0..1
-   (javax.imageio's compression quality)."
-  ^bytes [{:keys [^BufferedImage rgb]} quality]
-  (let [^ImageWriter writer (.next (ImageIO/getImageWritersByFormatName "jpeg"))
-        out (ByteArrayOutputStream.)
-        stream (MemoryCacheImageOutputStream. out)
-        param (doto (.getDefaultWriteParam writer)
-                (.setCompressionMode ImageWriteParam/MODE_EXPLICIT)
-                (.setCompressionQuality (float quality)))]
-    (try
-      (.setOutput writer stream)
-      (.write writer nil (IIOImage. rgb nil nil) param)
-      (.flush stream)
-      (.toByteArray out)
-      (finally
-        (.dispose writer)
-        (.close stream)))))

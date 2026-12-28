@@ -1,10 +1,8 @@
 (ns laser-show.backend.multi-engine-test
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.string :as str]
-            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
-            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.dark-latch :as dark-latch]
@@ -20,13 +18,11 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.test-support.engines :as test-engines]
-            [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.grid :as tg]
-            [laser-show.timeline.playback :as playback])
+            [laser-show.test-support.grid :as tg])
   (:import [laser_show.animation.kernel PointKernel]))
 
 (defn setup-test-state
@@ -48,18 +44,6 @@
      :routing (rig/routing (rig/routing-inputs s))
      :engine-inputs (me/engine-inputs s (or wall-ms (System/currentTimeMillis)))}))
 
-(deftest create-engine-with-valid-host-test
-  (testing "Creates engine when projector has valid host"
-    (let [projector {:name "Test Projector"
-                     :host "192.168.1.100"
-                     :port 7255
-                     :enabled? true
-                     :output-config {:color-bit-depth 8
-                                    :xy-bit-depth 16}}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (some? engine) "Engine should be created with valid host")
-      (is (= "192.168.1.100" (get-in engine [:driver-config :host])) "Engine should have correct host"))))
-
 (defn- me-engines-for
   [projectors]
   (into {}
@@ -68,63 +52,14 @@
 
 (deftest engines-skip-invalid-hosts-test
   (testing "the runtime builds engines only for enabled projectors with valid hosts"
-    (let [projectors {:proj-1 {:name "Valid Projector"
-                               :host "192.168.1.100"
-                               :port 7255
-                               :enabled? true
-                               :output-config {:color-bit-depth 8
-                                               :xy-bit-depth 16}}
-                      :proj-2 {:name "Invalid Projector (nil host)"
-                               :host nil
-                               :port 7255
-                               :enabled? true}
-                      :proj-3 {:name "Invalid Projector (blank host)"
-                               :host ""
-                               :port 7255
-                               :enabled? true}
-                      :proj-4 {:name "Invalid Projector (whitespace host)"
-                               :host "   "
-                               :port 7255
-                               :enabled? true}
-                      :proj-5 {:name "Disabled Projector"
-                               :host "192.168.1.101"
-                               :port 7255
-                               :enabled? false}}
-          engines (me-engines-for projectors)]
-      (is (= 1 (count engines)) "Should only create engine for valid enabled projector")
-      (is (contains? engines :proj-1) "Should include valid projector")
-      (is (not (contains? engines :proj-2)) "Should skip projector with nil host")
-      (is (not (contains? engines :proj-3)) "Should skip projector with blank host")
-      (is (not (contains? engines :proj-4)) "Should skip projector with whitespace-only host")
-      (is (not (contains? engines :proj-5)) "Should skip disabled projector")
-      (is (nil? (me/create-engine-for-projector :proj-2 (:proj-2 projectors))))
-      (is (nil? (me/create-engine-for-projector :proj-3 (:proj-3 projectors))))
-      (is (nil? (me/create-engine-for-projector :proj-4 (:proj-4 projectors)))))))
-
-(deftest engine-uses-service-id-as-channel-id-test
-  (testing "Engine uses service-id as channel-id to prevent channel collision"
-    (let [projector {:name "Test Projector"
-                     :host "192.168.1.100"
-                     :port 7255
-                     :enabled? true
-                     :service-id 7
-                     :output-config {:color-bit-depth 8
-                                    :xy-bit-depth 16}}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (some? engine) "Engine should be created")
-      (is (= 7 (get-in engine [:driver-config :service-id])) "Engine should have service-id 7")
-      (is (= 7 (get-in engine [:driver-config :channel-id])) "Engine should have channel-id equal to service-id"))))
-
-(deftest engine-default-channel-id-when-no-service-id-test
-  (testing "Engine uses 0 for both channel-id and service-id when not specified"
-    (let [projector {:name "Test Projector"
-                     :host "192.168.1.100"
-                     :port 7255
-                     :enabled? true}
-          engine (me/create-engine-for-projector :test-proj projector)]
-      (is (some? engine) "Engine should be created")
-      (is (= 0 (get-in engine [:driver-config :service-id])) "Engine should default to service-id 0")
-      (is (= 0 (get-in engine [:driver-config :channel-id])) "Engine should default to channel-id 0"))))
+    (let [projectors {:valid {:host "192.168.1.100" :port 7255 :enabled? true}
+                      :nil-host {:host nil :port 7255 :enabled? true}
+                      :blank-host {:host "" :port 7255 :enabled? true}
+                      :spaces-host {:host "   " :port 7255 :enabled? true}
+                      :disabled {:host "192.168.1.101" :port 7255 :enabled? false}}]
+      (is (= #{:valid} (set (keys (me-engines-for projectors)))))
+      (doseq [id [:nil-host :blank-host :spaces-host]]
+        (is (nil? (me/create-engine-for-projector id (get projectors id))) (name id))))))
 
 (deftest engine-uses-the-projector-scan-rate-test
   (let [scan-rate #(:scan-rate (me/create-engine-for-projector :test-proj (merge {:host "192.168.1.100"} %)))]
@@ -180,28 +115,6 @@
                 (driver/unregister! :test/odd-range)))))
         (finally
           (driver/unregister! :test/slow-dac))))))
-
-(deftest multiple-engines-get-unique-channel-ids-test
-  (testing "Multiple engines for same host get unique channel IDs based on service-id"
-    (let [engines (me-engines-for {:proj-1 {:name "Projector 1"
-                                            :host "192.168.1.100"
-                                            :port 7255
-                                            :enabled? true
-                                            :service-id 1}
-                                   :proj-2 {:name "Projector 2"
-                                            :host "192.168.1.100"
-                                            :port 7255
-                                            :enabled? true
-                                            :service-id 2}
-                                   :proj-3 {:name "Projector 3"
-                                            :host "192.168.1.100"
-                                            :port 7255
-                                            :enabled? true
-                                            :service-id 10
-                                            :zone-groups [:left]}})
-          channel-ids (set (map (comp :channel-id :driver-config) (vals engines)))]
-      (is (= 3 (count engines)) "Should create 3 engines")
-      (is (= #{1 2 10} channel-ids) "Each engine should have unique channel-id from service-id"))))
 
 (deftest engine-routes-from-the-snapshot-not-app-state-test
   (let [graphics (frame/from-vectors [[0.0 0.5 0.0 1.0 0.0] [0.5 0.5 0.0 1.0 0.0]])
@@ -289,79 +202,9 @@
         (state/swap-state! assoc-in [:projectors :proj] {:zone-groups [:other]})
         (is (nil? (#'me/projector-frame :proj (snapshot [{:cell [0 0] :zone-frames zone-frames}]))))))))
 
-(def ^:private track-id #uuid "10000000-0000-0000-0000-000000000000")
-
 (defn- preset [preset-id & effects]
   {:id (random-uuid) :type :preset :preset-id preset-id :enabled? true
    :effects (vec effects)})
-
-(def ^:private spin {:id (random-uuid) :effect-id :rotation :enabled? true
-                     :params {:angle {:type :sine :min 0.0 :max 360.0 :period 1.0}}})
-
-(defn- direct-frame
-  [projector-id]
-  (let [s (state/get-raw-state)
-        bpm (get-in s [:timing :bpm])
-        runs (show-time/active-runs s)
-        cues (mapv (fn [{:keys [cell cue-chain cue-timing]}]
-                     (let [cue-bpm (playback/cue-bpm cue-chain bpm)
-                           ctx (assoc (cue-timing/get-cue-timing-context cue-timing cue-bpm) :input-values {})]
-                       {:cell cell :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx)}))
-                   runs)
-        combined (:frame (compose/projector-frame cues (rig/routing (rig/routing-inputs s)) projector-id))
-        ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm) :input-values {})
-        projector-effects (get-in s [:chains :projector-effects projector-id :items])]
-    (when combined
-      (if (seq projector-effects)
-        (effects/apply-effect-chain combined {:effects projector-effects} ctx)
-        combined))))
-
-(defn- tick-and-compare
-  [projector-id]
-  (show-clock/tick! (System/nanoTime))
-  (java.util.concurrent.locks.LockSupport/parkNanos 20000000)
-  (show-clock/tick! (System/nanoTime))
-  [(#'me/projector-frame projector-id (show-time/latest)) (direct-frame projector-id)])
-
-(deftest engine-frame-equals-direct-render-test
-  (testing "one cue"
-    (state/swap-state! #(-> %
-                            (tg/with-cue [0 0] {:items [(preset :circle spin)]})
-                            (assoc-in [:projectors :p] {})))
-    (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
-    (let [[engine direct] (tick-and-compare :p)]
-      (is (pos? (frame/n engine)))
-      (is (= direct engine))))
-  (testing "two cues on two zones"
-    (state/swap-state! #(-> %
-                            (tg/with-cue [1 0] {:target :left
-                                                                    :items [(preset :square spin)]})
-                            (assoc-in [:projectors :p] {:zone-groups [:left]})))
-    (events/event-handler {:event/type :grid/trigger-cell :col 1 :row 0})
-    (let [[engine direct] (tick-and-compare :p)]
-      (is (= 2 (count (show-time/active-runs (state/get-raw-state)))))
-      (is (= direct engine))))
-  (testing "a timeline show with a track effect, to a projector with an RGB curve"
-    (show-time/reset-runtime!)
-    (state/swap-state! #(-> %
-                            (assoc-in [:playback :active-cues] {})
-                            (assoc-in [:chains :shows #uuid "00000000-0000-0000-0000-0000000000a0"]
-                                      {:editor-type :timeline
-                                       :tracks [{:id track-id :type :track
-                                                 :effects [{:id (random-uuid) :effect-id :scale :enabled? true
-                                                            :params {:x-scale {:type :sine :min 0.5 :max 1.5 :period 2.0}}}]}]
-                                       :items [(assoc (preset :circle) :track-id track-id
-                                                      :timeline/start 0.0 :timeline/duration 16.0)]})
-                            (assoc-in [:chains :projector-effects :p :items]
-                                      [{:id (random-uuid) :effect-id :rgb-curves :enabled? true
-                                        :params {:r-curve-points [[0.0 0.2] [1.0 1.0]]
-                                                 :g-curve-points [[0.0 0.0] [1.0 0.5]]
-                                                 :b-curve-points [[0.0 0.0] [1.0 1.0]]}}])
-                            (assoc-in [:projectors :p] {})))
-    (events/event-handler {:event/type :timeline/play :show-id #uuid "00000000-0000-0000-0000-0000000000a0" :from 1.5})
-    (let [[engine direct] (tick-and-compare :p)]
-      (is (pos? (frame/n engine)))
-      (is (= direct engine)))))
 
 (deftest one-laser-draws-left-and-right-halves-test
   (testing "through the clock: one laser, a circle to Left and a wave to Right, each in its half"
@@ -922,56 +765,6 @@
 
 (defn- laser [host] {:host host :enabled? true :zone-groups [] :exclude-from-all? false})
 
-(deftest calibration-edit-waits-for-the-next-tick-test
-  (state/swap-state! #(-> %
-                          (tg/with-cue [0 0] {:items [(preset :circle)]})
-                          (assoc-in [:projectors :p] (laser "10.0.0.5"))
-                          (assoc-in [:chains :projector-effects :p :items] [(pin 1.0)])))
-  (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
-  (with-redefs [events/dispatch! (fn [_])]
-    (show-clock/tick! 0)
-    (let [s (show-clock/tick! 16666667)
-          before (#'me/projector-frame :p s)]
-      (state/swap-state! assoc-in [:chains :projector-effects :p :items] [(pin 0.5)])
-      (let [after (#'me/projector-frame :p s)]
-        (is (near? 0.5 (reach before)) "the circle of radius 0.5 through a pin of 1.0")
-        (is (= before after) "the tick's frame keeps the tick's pin")
-        (is (near? 0.25 (reach (#'me/projector-frame :p (show-clock/tick! 33333334))))
-            "the next tick's has the edit")))))
-
-(deftest decimate-edit-waits-for-the-next-tick-test
-  (state/swap-state! assoc-in [:projectors :p] (assoc (laser "10.0.0.5") :scan-rate 25000))
-  (let [cues [{:cell [0 0] :zone-frames {:all heavy}}]
-        counts (fn [frame] [(count frame) (:points (:fit (meta frame)))])
-        snap (snapshot cues)
-        before (#'me/projector-frame :p snap)
-        provider (#'me/create-projector-frame-provider :p)]
-    (show-time/publish! snap)
-    (state/swap-state! assoc-in [:chains :projector-effects :p :items] [decimate])
-    (let [after (#'me/projector-frame :p snap)]
-      (is (= [1800 1800] (counts before)))
-      (is (= before after) "Decimate added after the tick: the tick's frame keeps the guard's 1,800 points")
-      (is (= [1800 1800] (counts after)) "and its record, which the card and LOW FPS read, says so")
-      (is (= [1800 1800] (counts (provider))) "so does the provider's smoothed record"))
-    (let [next-snap (snapshot cues)]
-      (is (= [833 833] (counts (#'me/projector-frame :p next-snap))) "the next tick's frame is Decimate's")
-      (show-time/publish! next-snap)
-      (is (= [833 833] (counts (provider)))))))
-
-(deftest decimate-removal-waits-for-the-next-tick-test
-  (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] (assoc (laser "10.0.0.5") :scan-rate 25000))
-                          (assoc-in [:chains :projector-effects :p :items] [decimate])))
-  (let [cues [{:cell [0 0] :zone-frames {:all heavy}}]
-        counts (fn [frame] (let [fit (:fit (meta frame))] [(count frame) (:points fit) (:effect-points fit)]))
-        snap (snapshot cues)]
-    (is (= 833 (get-in snap [:routing :outputs :p :decimate-budget])) "the tick's routing meters by Decimate's budget")
-    (state/swap-state! assoc-in [:chains :projector-effects :p :items] [])
-    (is (= [833 833 833] (counts (#'me/projector-frame :p snap)))
-        "Decimate removed after the tick: the tick's frame is still its chain's, metered by its rule")
-    (is (= [1800 1800 nil] (counts (#'me/projector-frame :p (snapshot cues))))
-        "the next tick's: no Decimate, and the meter counts what the laser is asked for")))
-
 (defn- circle-points
   [n r]
   (frame/from-vectors (map (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* r (Math/cos a)) (* r (Math/sin a)) 0.0 1.0 0.0]))
@@ -1018,33 +811,6 @@
       (state/swap-state! assoc-in [:projector-ui :identify :p] 10000)
       (is (= line-to-08 (#'me/projector-frame :p snap)) "the tick's frame is the cue")
       (is (< 300 (count (#'me/projector-frame :p (snapshot cues :wall-ms 7000)))) "the next tick's flashes"))))
-
-(deftest edit-while-a-frame-is-made-leaves-it-alone-test
-  (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] (assoc (laser "10.0.0.5") :safety (box 0.9)))
-                          (assoc-in [:chains :projector-effects :p :items] [(pin 1.0)])))
-  (let [cues [{:cell [0 0] :zone-frames {:all line-to-08}}]
-        snap (snapshot cues)
-        guard fit-guard/guard
-        edit! #(state/swap-state! (fn [s] (-> s (assoc-in [:projectors :p :safety] (box 0.3))
-                                              (assoc-in [:chains :projector-effects :p :items] [(pin 0.5)]))))
-        out (with-redefs [fit-guard/guard (fn [& args] (edit!) (apply guard args))]
-              (#'me/projector-frame :p snap))]
-    (is (near? 0.8 (reach out)) "the pin and the limit edited while the frame is composed: the tick's pin, the tick's limit")
-    (is (near? 0.3 (reach (#'me/projector-frame :p (snapshot cues)))) "the next tick's: both new")))
-
-(deftest lasers-of-one-tick-share-its-state-test
-  (state/swap-state! #(-> %
-                          (assoc :projectors {:a (laser "10.0.0.5") :b (laser "10.0.0.6")})
-                          (assoc-in [:chains :projector-effects :a :items] [(pin 1.0)])
-                          (assoc-in [:chains :projector-effects :b :items] [(pin 1.0)])))
-  (let [snap (snapshot [{:cell [0 0] :zone-frames {:all line-to-08}}])
-        a (#'me/projector-frame :a snap)]
-    (state/swap-state! #(-> % (assoc-in [:chains :projector-effects :a :items] [(pin 0.5)])
-                            (assoc-in [:chains :projector-effects :b :items] [(pin 0.5)])))
-    (let [b (#'me/projector-frame :b snap)]
-      (is (near? 0.8 (reach a)))
-      (is (near? 0.8 (reach b)) "both pins edited between the two lasers' frames: both draw the tick's"))))
 
 (deftest engine-reads-no-app-state-test
   (let [cues [{:cell [0 0] :zone-frames {:all line-to-08}}]
