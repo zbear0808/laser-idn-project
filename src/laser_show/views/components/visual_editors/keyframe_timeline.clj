@@ -462,7 +462,7 @@
      :min-height lane-height
      :pref-height lane-height
      :max-height lane-height
-     :children [(assoc (dissoc props :height :playing) :fx/type lane-canvas :width width)
+     :children [(assoc (dissoc props :fx/context :height :playing) :fx/type lane-canvas :width width)
                 {:fx/type clock-view/ext-clock-redraw
                  :redraw! #'redraw-playhead!
                  :every-pulse? true
@@ -480,4 +480,4 @@
    fill in; :shapes [[mode name] …]; :playing {:play-key :cue :clip} is its playhead's."
   [props]
   {:fx/type measured/measured
-   :desc (assoc props :fx/type lane-pane)})
+   :desc (assoc (dissoc props :fx/context) :fx/type lane-pane)})
