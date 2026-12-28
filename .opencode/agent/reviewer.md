@@ -71,6 +71,8 @@ You review, audit, research or plan for another agent in this repo. AGENTS.md is
   - a bad saved value (NaN, Inf, text) on a per-tick path: does it throw outside a per-cue or per-stage catch?
   - a guard with `number?` or `pos?` on a value from a file or device;
   - for each new assertion, name the source change that would make it fail;
+  - for each new `deftest`, look for an existing test, at any layer, that the same `src/` change would turn red: if there is one, the finding is to fold or drop the new one;
+  - a missing-test finding names the `src/` change that no test catches, and the existing test that should get the row. Without both it isn't a finding.
   - new session or runtime state: what do New, Open and undo do to it, including runtime atoms such as `show-time/!runtime`?
   - a UI check after an interaction outside `ui/wait-for!`, and a check that nothing changed made once with a bare `is` right after the action, where it passes before the change could arrive.
 - In a review of a branch's whole diff, also apply the `quality-review` skill's checks (structure, copies, `or` defaults, slop) and its don't-flag list.
