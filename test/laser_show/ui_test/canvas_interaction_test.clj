@@ -493,17 +493,18 @@
 (deftest the-keyframe-dragged-past-another-stays-highlighted-test
   (let [selected (atom [])
         kfs (mapv (fn [p] {:position p :params {:amount p}}) [0.0 0.4 0.6 1.0])
-        x-of (fn [p] (+ 30.0 (* p 390.0)))
-        draw-markers @#'keyframe-timeline/draw-keyframe-markers]
-    (with-redefs-fn {#'keyframe-timeline/draw-keyframe-markers
-                     (fn [gc width keyframes selected-idx hover-idx]
+        x-of (fn [p] (+ 10.0 (* p 400.0)))
+        draw-keyframes! keyframe-timeline/draw-keyframes!]
+    (with-redefs-fn {#'keyframe-timeline/draw-keyframes!
+                     (fn [gc lane keyframes selected-idx hover-idx]
                        (swap! selected conj selected-idx)
-                       (draw-markers gc width keyframes selected-idx hover-idx))}
+                       (draw-keyframes! gc lane keyframes selected-idx hover-idx))}
       (fn []
         (with-redefs [events/dispatch! (fn [_])]
-          (with-component {:fx/type keyframe-timeline/keyframe-timeline :width 450 :height 60 :keyframes kfs
-                           :selected-idx 1 :on-select {:event/type :keyframe/select} :on-move {:event/type :keyframe/move}}
+          (with-component {:fx/type @#'keyframe-timeline/lane-canvas :width 420.0 :selected-idx 1 :specs {} :all-specs [] :param-key nil
+                           :config {:driver :time :period 4.0 :time-unit :beats :loop-mode :loop :edge-behavior :clamp :keyframes kfs}
+                           :events {:on-select {:event/type :keyframe/select} :on-move {:event/type :keyframe/move}}}
             (fn [^Canvas canvas _advance!]
-              (ui/on-fx-thread #(do (Event/fireEvent canvas (mouse MouseEvent/MOUSE_PRESSED (x-of 0.4) 34.0))
-                                    (Event/fireEvent canvas (mouse MouseEvent/MOUSE_DRAGGED (x-of 0.7) 34.0))))
+              (ui/on-fx-thread #(do (Event/fireEvent canvas (mouse MouseEvent/MOUSE_PRESSED (x-of 0.4) 100.0))
+                                    (Event/fireEvent canvas (mouse MouseEvent/MOUSE_DRAGGED (x-of 0.7) 100.0))))
               (is (= 2 (last @selected)) "the dragged keyframe, now third in the preview, is the highlighted one"))))))))

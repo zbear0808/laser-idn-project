@@ -659,7 +659,7 @@
 
 (deftest move-with-a-value-test
   (let [b {:position 0.5 :params {:x-scale 3.0 :y-scale -1.0} :interpolation :exp-decay}
-        s (make-test-state [{:id (random-uuid) :effect-id :scale :enabled? true :params {}
+        s (make-test-state [{:id (:id sample-effect-with-keyframes) :effect-id :scale :enabled? true :params {}
                              :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0}} b
                                                                              {:position 0.6 :params {:x-scale 0.0 :y-scale 1.0}}]}}])
         move (fn [event]

@@ -31,7 +31,7 @@
      :entity-key entity-key}))
 
 (defn ui-key
-  "The key an effect's UI state (:ui-modes, :selected-keyframes) is kept under at
+  "The key an effect's UI state (:ui-modes, :selected-keyframes, :keyframe-params) is kept under at
    :ui-path: its :effect-instance-id, so it follows the effect through a reorder;
    else its :effect-path."
   [{:keys [effect-instance-id effect-path]}]

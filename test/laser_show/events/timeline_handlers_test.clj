@@ -1544,6 +1544,20 @@
     (testing "selecting a keyframe is no edit of a value"
       (is (= #{} (off-keys (pipeline/run-event s0 (merge clip-fx {:event/type :keyframe/select :keyframe-idx 1}))))))))
 
+(deftest a-reordering-value-drag-overrides-only-its-parameter-test
+  (let [kfs (mapv (fn [[p x y]] {:position p :params {:x-scale x :y-scale y} :interpolation :linear})
+                  [[0.0 1.0 1.0] [0.5 1.5 2.0] [1.0 2.0 3.0]])
+        s0 (update-in (automated-state) [:chains :shows u :items 0 :effects 0] merge
+                      {:keyframe-modulator {:enabled? true :keyframes kfs}
+                       :automation {:x-scale [[0.0 0.5]] :y-scale [[0.0 0.5]]}})
+        move (merge clip-fx {:event/type :keyframe/move :keyframe (first kfs) :new-position 0.75})
+        s1 (pipeline/run-event s0 (assoc move :param-key :x-scale :value 2.5))]
+    (is (= [[0.5 1.5] [0.75 2.5] [1.0 2.0]]
+           (mapv (juxt :position (comp :x-scale :params)) (get-in (show-of s1) [:items 0 :effects 0 :keyframe-modulator :keyframes]))))
+    (is (= #{[pa-e1 :x-scale]} (off-keys s1)))
+    (is (= 1 (steps s1)))
+    (is (= #{} (off-keys (pipeline/run-event s0 move))) "moved in time only: no value edited")))
+
 (deftest nudge-moves-one-grid-step-test
   (let [s0 (-> (show-state (pa-show))
                (assoc-in [:ui :timeline-prefs :snap] {:enabled? true :value 4.0})

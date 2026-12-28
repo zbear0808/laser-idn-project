@@ -3,26 +3,27 @@
    where the canvas draws a keyframe and which press selects, adds, moves or deletes
    one. Places are keyframe positions, 0 to 1."
   (:require [clojure.string :as str]
+            [laser-show.events.core :as events]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline])
   (:import [javafx.event Event]
            [javafx.scene.canvas Canvas]
-           [javafx.scene.input MouseButton MouseEvent]))
+           [javafx.scene.input ContextMenuEvent KeyCode KeyEvent MouseButton MouseEvent]))
 
 (def drag-label
   "What the undo stack calls a drag of a keyframe."
-  "Canvas Edit")
+  "Move Keyframe")
 
-(def ^:private side-margin 30.0)
+(def ^:private side-margin 10.0)
 
-(def ^:private keyframe-y 34.0)
+(def ^:private keyframe-y 104.0)
 
 (defn- canvas
   ^Canvas []
-  (ui/first-node ".keyframe-panel-timeline Canvas"))
+  (ui/first-node "#keyframe-lane"))
 
 (defn- fire!
-  [event-type button position]
+  [event-type button position & {:keys [clicks] :or {clicks 1}}]
   (let [^Canvas canvas (canvas)]
     (ui/on-fx-thread
      #(let [x (+ side-margin (* (double position) (- (.getWidth canvas) (* 2.0 side-margin))))
@@ -30,7 +31,7 @@
             screen (.localToScreen canvas x keyframe-y)
             down? (contains? #{MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_DRAGGED} event-type)]
         (Event/fireEvent canvas (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                             button 1 false false false false
+                                             button (int clicks) false false false false
                                              (and down? (= button MouseButton/PRIMARY)) false
                                              (and down? (= button MouseButton/SECONDARY))
                                              false false false nil))))))
@@ -48,12 +49,36 @@
 (defn add!
   "Adds a keyframe at position, where there is none."
   [position]
-  (click! MouseButton/PRIMARY position))
+  (click! MouseButton/PRIMARY position)
+  (fire! MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY position :clicks 2)
+  (fire! MouseEvent/MOUSE_RELEASED MouseButton/PRIMARY position :clicks 2))
+
+(defn key!
+  "Presses key on the lane, as its focus owner gets it."
+  [^KeyCode key]
+  (let [canvas (canvas)]
+    (ui/on-fx-thread #(Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" key false false false false)))))
 
 (defn delete!
-  "Deletes the keyframe at position."
+  "Deletes the keyframe at position: selects it and presses Delete."
   [position]
-  (click! MouseButton/SECONDARY position))
+  (select! position)
+  (events/flush!)
+  (ui/sync-fx!)
+  (key! KeyCode/DELETE))
+
+(defn menu!
+  "Right-clicks the lane at position; the menu shown."
+  [position]
+  (let [canvas (canvas)]
+    (ui/on-fx-thread
+     #(let [x (+ side-margin (* (double position) (- (.getWidth canvas) (* 2.0 side-margin))))
+            scene (.localToScene canvas x keyframe-y)
+            screen (.localToScreen canvas x keyframe-y)]
+        (Event/fireEvent canvas (ContextMenuEvent. ContextMenuEvent/CONTEXT_MENU_REQUESTED (.getX scene) (.getY scene)
+                                                   (.getX screen) (.getY screen) false nil))))
+    (ui/wait-for! #(some? (ui/showing-context-menu "keyframe-lane-menu")))
+    (ui/showing-context-menu "keyframe-lane-menu")))
 
 (defn hold!
   "Presses the keyframe at from and drags it through each of positions, still held."

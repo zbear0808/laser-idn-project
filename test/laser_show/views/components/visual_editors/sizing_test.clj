@@ -17,7 +17,6 @@
             [laser-show.views.components.visual-editors.hue-canvas :as hue-canvas]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
-            [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
             [laser-show.views.components.visual-editors.sizing :as sizing]
@@ -34,7 +33,7 @@
     (is (= (set (keys full)) (set (keys compact))))
     (doseq [k [:square :spacing :padding]]
       (is (< (k compact) (k full)) (str k)))
-    (doseq [k [:hue-strip :hue-shift-strip :keyframe-timeline :swatch]]
+    (doseq [k [:hue-strip :hue-shift-strip :swatch]]
       (is (every? true? (map <= (k compact) (k full))) (str k)))))
 
 (defn- descs
@@ -127,10 +126,6 @@
   (doseq [editor ["Rotation" "RGB Curves"]]
     (is (true? (:labels? (canvas-of :full editor))) editor)
     (is (false? (:labels? (canvas-of :compact editor))) editor)))
-
-(deftest the-keyframe-timeline-holds-its-markers-test
-  (doseq [size [:full :compact]]
-    (is (<= keyframe-timeline/drawn-height (second (:keyframe-timeline (sizing/dims size)))) (str size))))
 
 (deftest a-modulated-hue-says-so-at-each-size-test
   (let [sine {:type :sine :min 0.0 :max 360.0 :enabled? true}]

@@ -359,10 +359,10 @@
                                                          track-id))))]
     (set-track-effects! show-id track-id [(keyframed [0.1 0.2 0.3]) (keyframed [0.4 0.5 0.6])])
     (is (ui/wait-for! #(= ["Selected: Keyframe 1 @ 0%" "Selected: Keyframe 1 @ 0%"] (labels))))
-    (let [^Node canvas (second (ui/query-all ".keyframe-panel-timeline Canvas"))
+    (let [^Node canvas (second (ui/query-all "#keyframe-lane"))
           middle (ui/on-fx-thread #(/ (.getWidth (.getLayoutBounds canvas)) 2.0))]
-      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED middle 34.0)
-      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED middle 34.0))
+      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED middle 100.0)
+      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED middle 100.0))
     (is (ui/wait-for! #(= ["Selected: Keyframe 1 @ 0%" "Selected: Keyframe 2 @ 50%"] (labels)))
         "the second card's, not the first's")
     (is (= [[0.1 0.2 0.3] [0.4 0.5 0.6]] (amounts)))))

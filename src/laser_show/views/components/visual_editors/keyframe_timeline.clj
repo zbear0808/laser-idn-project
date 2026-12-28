@@ -5,12 +5,13 @@
   (:require
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.param-curves :as curves]
-   [laser-show.common.util :as u]
    [laser-show.css.canvas :as cc]
-   [laser-show.timeline.automation :as automation]
    [laser-show.timeline.keyframe-curves :as keyframe-curves]
    [laser-show.timeline.layout :as layout]
    [laser-show.timeline.model :as model]
+   [laser-show.timeline.takes :as takes]
+   [laser-show.views.components.clock-view :as clock-view]
+   [laser-show.views.components.measured :as measured]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci]
    [laser-show.views.components.visual-editors.timeline.draw :as draw]
    [laser-show.views.components.visual-editors.timeline.gesture :as lane-gesture])
@@ -69,7 +70,7 @@
   [config specs param-key width]
   (let [spec (get specs param-key)
         keyframes (:keyframes config)
-        row {:kind :envelope :y 0.0 :h (- (double lane-height) (double (:ruler-h layout/metrics)))
+        row {:kind :envelope :y 0.0 :h (- lane-height (double (:ruler-h layout/metrics)))
              :origin 0.0 :lit [0.0 (period-of config)]}]
     {:config config
      :view (lane-view config width)
@@ -106,8 +107,8 @@
     (let [y (double y)
           y-at (fn [dx] (layout/value-y view row (curves/value-at points (double (layout/x->beat view (+ (double x) (double dx)))))))]
       (reduce (fn [best dx]
-                (let [a (double (y-at dx))
-                      b (double (y-at (inc (long dx))))
+                (let [a (y-at dx)
+                      b (y-at (inc (long dx)))
                       off (max 0.0 (- (min a b) y) (- y (max a b)))]
                   (min (double best) (Math/hypot (double dx) off))))
               Double/POSITIVE_INFINITY
@@ -156,6 +157,7 @@
      :others (into [] (comp (keep-indexed (fn [i k] (when (not= i idx) (* period (double (:position k)))))) (distinct)) keyframes)
      :beat (* period (double (:position kf)))
      :value (lane-value lane kf)
+     :stated (get-in kf [:params (:param-key lane)])
      :across? (= :stem on)}))
 
 (defn- pressed
@@ -163,7 +165,8 @@
   {:drag-start true
    :transaction-label "Move Keyframe"
    :drag-id idx
-   :drag-updates {:held (nth keyframes idx) :lane-drag (drag-of lane keyframes idx on x y)}})
+   :drag-updates {:held (nth keyframes idx) :bend nil :past-click? false
+                  :lane-drag (drag-of lane keyframes idx on x y)}})
 
 (defn- add
   [{:keys [config specs lane]} {:keys [on-add]} position values x y]
@@ -200,7 +203,7 @@
         alt? {:drag-start true
               :transaction-label "Bend Keyframes"
               :drag-id segment
-              :drag-updates {:bend {:y y :from (:interpolation (nth keyframes segment) :linear)}}}
+              :drag-updates {:lane-drag nil :bend {:y y :from (:interpolation (nth keyframes segment) :linear)}}}
 
         idx (assoc (pressed lane keyframes idx on x y) :dispatch (assoc on-select :keyframe-idx idx))
 
@@ -225,8 +228,10 @@
         beat (if across?
                (lane-gesture/moved-beat lane-drag view (+ (double (:beat lane-drag)) (double db)) (:shortcut? pointer))
                (:beat lane-drag))
-        v (when (and spec (not (:across? lane-drag)) (not (zero? (double dv))))
-            (curves/scaled (Math/clamp (+ (double (:value lane-drag)) (double dv)) 0.0 1.0) spec))]
+        v (when (and spec (not (:across? lane-drag)))
+            (if (zero? (double dv))
+              (:stated lane-drag)
+              (curves/scaled (Math/clamp (+ (double (:value lane-drag)) (double dv)) 0.0 1.0) spec)))]
     {:position (Math/clamp (/ (double beat) period) 0.0 1.0)
      :values (when (and (some? v) (not= v (get-in held [:params param-key]))) {param-key v})}))
 
@@ -234,7 +239,7 @@
   [{:keys [lane-drag past-click?]} x y]
   (or past-click?
       (let [{ox :x oy :y} (:origin lane-drag)]
-        (>= (Math/hypot (- (double x) (double ox)) (- (double y) (double oy))) (double lane-gesture/drag-threshold-px)))))
+        (>= (Math/hypot (- (double x) (double ox)) (- (double y) (double oy))) lane-gesture/drag-threshold-px))))
 
 (defn on-drag
   "The drag at x, y of the press drag-info holds: the keyframe moved and its shown value
@@ -246,7 +251,7 @@
 
       (and lane-drag (past-click? drag-info x y) (< -1 (long drag-id) (count keyframes)))
       (let [{:keys [position values]} (dragged-to lane drag-info (assoc modifiers :x x :y y))
-            {moved :keyframes idx :idx} (kf/moved keyframes drag-id position values)
+            {moved :keyframes idx :idx} (kf/moved (assoc keyframes drag-id held) drag-id position values)
             [k v] (first values)]
         {:dispatch (cond-> (assoc on-move :keyframe held :new-position position)
                      values (assoc :param-key k :value v))
@@ -317,6 +322,40 @@
                                :separator)))
                  (conj {:id :keyframe-menu-add :text "Add Keyframe Here"
                         :event (assoc on-add :position (free-position lane x false))}))})))
+
+(defn playhead-position
+  "Where in its period, 0 to 1, config is at beats of its cue or clip; nil where that
+   isn't known: a spatial driver, seconds, or a restart on a press."
+  [config beats]
+  (when (and beats (<= 0.0 (double beats))
+             (not (kf/spatial-driver? (:driver config)))
+             (= :beats (kf/setting config :time-unit))
+             (contains? #{nil :own} (:restart-on config)))
+    (kf/calculate-time-position config {:effective-beats beats :accumulated-beats beats :accumulated-ms 0.0})))
+
+(defn effect-beats
+  "The beats an effect's keyframes count at beats of show or cue cue: clip's own while
+   it plays (nil outside it), else the cue's."
+  [cue clip beats]
+  (if-not clip
+    beats
+    (let [beat (model/window-beat beats cue)]
+      (when (and (<= (takes/start-of clip) beat) (< beat (takes/end-of clip)))
+        (- beat (takes/origin clip))))))
+
+(defn- redraw-playhead!
+  [^Canvas canvas snapshot {:keys [play-key cue clip config]} pulse-ns prev]
+  (let [width (.getWidth canvas)
+        beats (when (and play-key (clock-view/fresh-tick snapshot)) (clock-view/position-at prev snapshot play-key pulse-ns))
+        position (when beats (playhead-position config (effect-beats cue clip beats)))
+        drawn [position width config]
+        props (.getProperties canvas)]
+    (when (not= drawn (.get props ::drawn))
+      (.put props ::drawn drawn)
+      (let [gc (.getGraphicsContext2D canvas)]
+        (.clearRect gc 0 0 width (.getHeight canvas))
+        (when position
+          (draw/draw-playhead! gc (lane-view config width) (* (double position) (period-of config)) width (.getHeight canvas)))))))
 
 (defn- percent-ticks
   [view]
@@ -389,17 +428,14 @@
                                     (when-not dragging? hover-draw))]
       (draw/draw-readout! gc x y text ruler-h width height))))
 
-(defn keyframe-lane
-  "The lane canvas of :config, a keyframe animation, for the parameter :param-key of
-   :specs ({key spec} of those a curve can draw), :width wide. :events hold the maps
-   :on-select, :on-add, :on-move, :on-delete and :on-shape fill in; :shapes [[mode name] …]."
+(defn- lane-canvas
   [{:keys [width config specs all-specs param-key selected-idx events shapes]}]
-  (let [width (double (max 60.0 (double (or width 0.0))))
-        shown (fn [keyframes]
+  (let [shown (fn [keyframes]
                 (let [config (assoc config :keyframes keyframes)]
                   {:config config :specs all-specs :lane (lane config specs param-key width)}))]
     (ci/interactive-canvas
      {:id "keyframe-lane"
+      :managed false
       :width width
       :height lane-height
       :value (:keyframes config)
@@ -412,3 +448,31 @@
       :on-hover (fn [x y keyframes _] (on-hover (shown keyframes) x y))
       :on-key (fn [key-code _shift? keyframes drag-info] (on-key (shown keyframes) events selected-idx key-code drag-info))
       :on-context-menu (fn [x y keyframes _] (on-context-menu (shown keyframes) events shapes x y))})))
+
+(defn- lane-pane
+  [{:keys [width playing] :as props}]
+  (let [width (double (max 60.0 (double (or width 0.0))))]
+    {:fx/type :pane
+     :min-width 60
+     :min-height lane-height
+     :pref-height lane-height
+     :max-height lane-height
+     :children [(assoc (dissoc props :height :playing) :fx/type lane-canvas :width width)
+                {:fx/type clock-view/ext-clock-redraw
+                 :redraw! #'redraw-playhead!
+                 :every-pulse? true
+                 :desc {:fx/type :canvas
+                        :id "keyframe-playhead"
+                        :managed false
+                        :mouse-transparent true
+                        :width width
+                        :height lane-height
+                        :user-data (assoc playing :config (:config props))}}]}))
+
+(defn keyframe-lane
+  "The lane of :config for :param-key of :specs ({key spec} a curve can draw), as wide as
+   its parent. :events hold the maps :on-select, :on-add, :on-move, :on-delete, :on-shape
+   fill in; :shapes [[mode name] …]; :playing {:play-key :cue :clip} is its playhead's."
+  [props]
+  {:fx/type measured/measured
+   :desc (assoc props :fx/type lane-pane)})
