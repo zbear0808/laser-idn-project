@@ -54,7 +54,9 @@
    (merge {:editor-type :timeline
            :tracks [{:id :t :type :track}]
            :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
-                    :timeline/start 0.0 :timeline/duration 8.0}]}
+                    :timeline/start 0.0 :timeline/duration 8.0}
+                   {:id :n :type :note :track-id :t :name "C4" :midi {:note 60 :channel 9 :velocity 100}
+                    :timeline/start 8.0 :timeline/duration 1.0}]}
           extra)))
 
 (defn- sweep-ilda-file []
