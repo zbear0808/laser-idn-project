@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.grid-test
   "The cue and effects grids. A click's playback and history are grid-handlers-test's;
-   which cell shows LEARN, ⚡ and which trigger items is grid-tab-test's."
+   which cells an edit of LEARN or ⚡ describes again is grid-tab-test's."
   (:require [laser-show.state.grid :as grid-layout]
             [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

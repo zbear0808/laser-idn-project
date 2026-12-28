@@ -7,8 +7,7 @@
             [clojure.test :refer [is]]
             [laser-show.state.core :as state]
             [laser-show.state.panels :as panels]
-            [laser-show.test-support.wait :as wait]
-            [laser-show.views.components.drag-drop-cell :as dd])
+            [laser-show.test-support.wait :as wait])
   (:import [javafx.application Platform]
            [javafx.css PseudoClass]
            [javafx.scene Node Parent]
@@ -594,22 +593,6 @@
                                          (.getX screen) (.getY screen) MouseButton/PRIMARY 1
                                          false false false false true false false false false false nil))))
   (sync-fx!))
-
-(defn start-test-drag!
-  "Starts a drag at node as the mouse does, its native start replaced (:ok, :refuse or
-   :throw); how many times the native start ran."
-  ([node] (start-test-drag! node :ok))
-  ([node how]
-   (let [starts (atom 0)]
-     (with-redefs-fn {#'dd/open-dragboard!
-                      (fn [_ modes]
-                        (swap! starts inc)
-                        (case how
-                          :ok (test-dragboard {} modes)
-                          :refuse (test-dragboard {} modes :put? false)
-                          :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
-       #(fire-drag-detected! node))
-     @starts)))
 
 (defn fire-drag-done!
   "The end of the drag node started, as the platform reports it to the

@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.preset-param-editor-test
-  "The cue chain editor's preset parameters name the item by id and the cue by cell, so
-   a reorder queued ahead can't move an edit: a typed value, a slider and a colour land
-   on their own preset."
+  "The cue chain editor's preset parameters: an imported file, a text, a typed value, a
+   slider and a look reach the preset selected, and a field stays on its param when a
+   row appears above it."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.presets :as presets]
             [laser-show.app :as app]

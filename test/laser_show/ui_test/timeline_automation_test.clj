@@ -1,7 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.timeline-automation-test
   "Automation in the timeline editor: a clip effect's envelope row and the lanes of
    tracks, folders and the Master, shown and hidden, points added, dragged and removed,
-   time selections moved, copied and deleted, the lane menu, the time commands, and B's
+   time selections moved, copied and deleted, the lane menu, and B's
    draw mode (one undo step a stroke). Most tests click and drag on the lane canvas."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures]]

@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.calibration-editor-test
-  "The calibration editor's edits name the effect by id and the laser as the chain's
-   owner, so a reorder queued ahead can't move one onto another effect: it lands where
-   its effect is, one undo step."
+  "The calibration editor: the curves' channel stays with its effect when the list is
+   reordered, a Grid Warp node drags in one undo step, and a renamed effect shows its
+   name."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]

@@ -74,6 +74,16 @@
         (is (= #{u2} (cleared s')))
         (is (nil? (get-in s' [:ui :timeline-editor [0 0]])))))))
 
+(deftest time-commands-take-the-time-selection-test
+  (let [s0 (-> (show-state {:editor-type :timeline
+                            :tracks [{:id :t :type :track}]
+                            :items [{:id :c :type :preset :preset-id :circle :track-id :t
+                                     :timeline/start 8.0 :timeline/duration 4.0}]})
+               (assoc-in [:ui :timeline-editor u :time-selection] {:from 1.0 :to 4.0 :lanes [{:track :t}]}))
+        start-after #(get-in (show-of (:state (run s0 {:event/type %}))) [:items 0 :timeline/start])]
+    (is (= 11.0 (start-after :timeline/insert-silence)))
+    (is (= 5.0 (start-after :timeline/delete-time)))))
+
 (deftest add-track-does-not-stamp-target-test
   (let [s0 (show-state {:target :front :tracks [] :items []})
         tracks (fn [ev] (:tracks (show-of (:state (run s0 ev)))))]

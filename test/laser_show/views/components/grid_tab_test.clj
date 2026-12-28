@@ -7,7 +7,8 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
-            [laser-show.views.components.grid-cell :as grid-cell]
+            [laser-show.views.components.export-menu :as export-menu]
+           [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.views.components.grid-tab :as grid-tab]))
 
 (deftest cell-size-test
@@ -71,9 +72,13 @@
       (assoc-in [:effects :selected-cell] [0 0])
       (assoc-in [:project :document-id] doc)))
 
+(def ^:private key-h {:source :keyboard :id :h})
 (def ^:private cue-a2 {:type :trigger-cue :target (tg/ck 1 0)})
+(def ^:private fx-a2 {:type :trigger-effect :target (tg/fk 1 0)})
 (def ^:private l1 #uuid "00000000-0000-0000-0000-0000000035a1")
 (def ^:private l2 #uuid "00000000-0000-0000-0000-0000000035a2")
+
+(defn- bindings [m] #(assoc-in % [:config :input :trigger-map] m))
 
 (defn- learning
   ([target] (learning target l1))
@@ -108,10 +113,17 @@
 
 (deftest cell-wrappers-rerun-only-for-changed-indicators-test
   (let [C [:trigger-cue [1 0]]
+        E [:trigger-effect [1 0]]
         ctx (fx/create-context plain-grids #(cache/lru-cache-factory % :threshold 4096))
         [base warm] (grids ctx)]
     (is (= 64 (count warm)) "warm: each cell of both grids described once")
     (is (= #{} (showing base :has-trigger?) (showing base :learning?)))
+    (is (= [] (fx/sub-ctx ctx export-menu/menu-items :cue (tg/ck 1 0))) "no exporter installed: no Export submenu")
+    (testing "⚡ and LEARN: the cue cell's and the effects cell's at the same place are told apart"
+      (walk ctx (fn [descs] [(showing descs :has-trigger?) (showing descs :learning?)])
+            [["a key for cue A2" (bindings {key-h cue-a2}) #{C} [#{C} #{}]]
+             ["moved to the effects cell" (bindings {key-h fx-a2}) #{C E} [#{E} #{}]]
+             ["which is learned too" (learning fx-a2) #{E} [#{E} #{E}]]]))
     (testing "a selection: the old cell and the new"
       (walk ctx #(showing % :selected?)
             [["cue A1 to A2" #(assoc-in % [:grid :selected-cell] [1 0]) #{[:trigger-cue [0 0]] C}

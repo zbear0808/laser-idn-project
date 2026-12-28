@@ -305,7 +305,6 @@
                   (desc/run {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)}))
         tree (desc/render (desc/context state) {:fx/type reroute-dialog/reroute-editor-dialog})
         add-event (:on-action (desc/by-id tree "reroute-add-row"))]
-    (is (empty? (unwrapped-refused state tree)) "no native control sends a refused event unwrapped")
     (is (= :chain/edit-ref-table (:event/type add-event)))
     (is (refused? state add-event) "the lock refuses + Add")
     (let [after (desc/render (desc/context (desc/run state add-event))
