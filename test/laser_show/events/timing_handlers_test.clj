@@ -45,7 +45,11 @@
     (let [state {:timing {:bpm 90.0 :tap (taps [1000])}}
           result (timing/handle {:event/type :timing/tap-tempo :state state :time 1500})]
       (is (= [1000 1500] (get-in result [:state :timing :tap :taps])))
-      (is (= 120.0 (get-in result [:state :timing :bpm]))))))
+      (is (= 120.0 (get-in result [:state :timing :bpm])))))
+  (testing "a tap after a pause keeps the BPM set since the last taps"
+    (let [state {:timing {:bpm 90.0 :tap (taps [1000 1500])}}
+          result (timing/handle {:event/type :timing/tap-tempo :state state :time 4000})]
+      (is (= 90.0 (get-in result [:state :timing :bpm]))))))
 
 (defn- tap [state t]
   (:state (timing/handle {:event/type :timing/tap-tempo :state state :time t})))

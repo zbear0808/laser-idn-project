@@ -19,13 +19,6 @@
       (tg/with-cue [0 0] {:items [{:preset-id :circle}]})
       (assoc-in [:grid :selected-cell] [0 0])))
 
-(def sample-state-playing
-  (-> base-state
-      (assoc-in [:ui :active-tab] :grid)
-      (tg/with-cue [0 0] {:items [{:preset-id :circle}]})
-      (assoc-in [:grid :selected-cell] nil)
-      (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1000})))
-
 (def sample-state-with-effects
   (-> base-state
       (assoc-in [:ui :active-tab] :effects)

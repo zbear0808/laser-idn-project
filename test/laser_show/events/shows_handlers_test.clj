@@ -378,8 +378,8 @@
         (testing "a stale draft, for another cell, is ignored"
           (is (= (editing s1) (editing (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id u :column :artist :text "x"}))))
           (is (= (editing s1) (editing (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :title :text "x"})))))
-        (let [s2 (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :artist :fx/event "deadmau5Z"})]
-          (is (= "deadmau5Z" (:draft (editing s2))))
+        (let [s2 (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :artist :fx/event " deadmau5Z "})]
+          (is (= " deadmau5Z " (:draft (editing s2))))
           (testing "Enter: one undo step, Edit Show Info, the edit ends"
             (let [s3 (pipeline/run-event s2 {:event/type :shows/commit-edit :show-id v :column :artist})]
               (is (= "deadmau5Z" (get-in s3 [:chains :shows v :show/info :artist])))

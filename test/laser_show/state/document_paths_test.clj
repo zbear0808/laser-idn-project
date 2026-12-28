@@ -75,7 +75,9 @@
 (deftest undoable-and-unsaved-test
   (let [s (-> (domains/build-initial-state)
               (assoc-in [:projectors :p] {:name "P"})
-              (tg/with-fx [0 0] {:items [{:effect-id :scale :id 1 :collapsed? false}] :active? false})
+              (tg/with-fx [0 0] {:items [{:effect-id :scale :id 1 :collapsed? false
+                                         :keyframe-modulator {:enabled? true :keyframes []}}]
+                                :active? false})
               (assoc-in [:chains :shows :s0] {:editor-type :timeline :tracks [{:id :t0 :type :track :muted? false}] :items []}))
         doc history/extract-document-state]
     (doseq [[path v undoable? unsaved?]
@@ -97,6 +99,7 @@
              [[:chains :shows :s0 :tracks 0 :muted?] true false false]
              [[:chains :effect-chains (tg/fid 0 0) :active?] true false false]
              [[:chains :effect-chains (tg/fid 0 0) :items 0 :collapsed?] true false false]
+             [[:chains :effect-chains (tg/fid 0 0) :items 0 :keyframe-modulator :enabled?] false true true]
              [[:chains :effect-chains (tg/fid 0 1)] {:items []} true true]
              [[:chains :projector-effects :p] {:items []} true false]]]
       (let [edited (assoc-in s path v)]

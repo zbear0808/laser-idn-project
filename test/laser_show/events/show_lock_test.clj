@@ -821,6 +821,7 @@
       (testing (str "point " (:event/type event))
         (let [s (run (lock s0) event)]
           (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
+          (is (not= (history/extract-document-state s0) (history/extract-document-state s)) "a real edit")
           (is (= (history/extract-document-state (run s0 event)) (history/extract-document-state s)) "as it does unlocked")
           (is (= reroute (get-in s (tg/fx-path s [4 2] :items 0))) "the Reroute is untouched"))))
     (testing "a cue item's effect's edit goes through, as before: a cue's items aren't Reroutes"

@@ -144,7 +144,8 @@
           kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))
           keyframes (:keyframes kf-mod)]
       (is (= 4 (count keyframes)) "Should have 4 keyframes now")
-      (is (= [0.0 0.25 0.5 1.0] (mapv :position keyframes)))))
+      (is (= [0.0 0.25 0.5 1.0] (mapv :position keyframes)))
+      (is (= :linear (:interpolation (nth keyframes 1))))))
   
   (testing "Adds keyframe with provided params"
     (let [state (make-test-state [sample-effect-with-keyframes])
