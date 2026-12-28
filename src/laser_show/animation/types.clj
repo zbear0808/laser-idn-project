@@ -38,11 +38,22 @@
   (let [c (clamp-unit v)]
     (if (== c 1.0) one (if (== (Double/doubleToRawLongBits c) 0) zero c))))
 
+(defmacro dark-sign
+  "A long, negative when colour channel c is dark: below 1e-6, or NaN. Worked
+   out on c's raw bits, which order as the doubles do from 0.0 to infinity, so
+   it has no branch."
+  [c]
+  `(let [bits# (Double/doubleToRawLongBits (double ~c))]
+     (bit-or bits#
+             (unchecked-subtract bits# ~(Double/doubleToRawLongBits 1e-6))
+             (unchecked-subtract ~(Double/doubleToRawLongBits Double/POSITIVE_INFINITY) bits#))))
+
 (defmacro blanked-rgb?
-  "Is colour r g b dark: no channel at least 1e-6, a NaN counting dark? g
-   is evaluated only when r is dark, and b only when g is."
+  "Is colour r g b dark: no channel at least 1e-6, a NaN counting dark? Never short-circuits,
+   on purpose: with `or`, the JIT drops the blue check until it is needed, so the first pure
+   blue point throws away code every laser shares, and all of them slow down."
   [r g b]
-  `(not (or (>= (double ~r) 1e-6) (>= (double ~g) 1e-6) (>= (double ~b) 1e-6))))
+  `(neg? (bit-and (dark-sign ~r) (dark-sign ~g) (dark-sign ~b))))
 
 (defn blanked?
   "Check if a point is blanked (invisible).
