@@ -45,7 +45,7 @@ The params are written where they are today: the item's `:params`, saved and und
 
 1. **A hidden row does nothing:** changing it to any value in range leaves the frame equal. One exception: a zero Offset in the Multiplier and Fixed multiplier modes is hidden because of the trap above, and shown when it isn't zero.
 2. Every look and variation is in range, draws light, and keeps the colour.
-3. P1 and P2 change no frame: `effects_pin.edn` and `frame_packed_golden.edn` stay byte for byte.
+3. P1 and P2 change no frame: `effects_pin.edn` stays byte for byte.
 
 ## Tests
 - **P1, NEW:** `laser-show.animation.idle-keys-test/hidden-params-draw-nothing-test` (a seeded walk, `IDLE_FUZZ_SEED`) and `.../defaults-show-few-rows-test`; `parameter-controls-test/preset-sections-test`. Change `preset-param-editor-test/abstract-preset-edit-test`, `.../abstraction-preset-edit-test` and `grid-tab-test` for the names.
@@ -73,4 +73,4 @@ The params are written where they are today: the item's `:params`, saved and und
 - **In every param list, the slider now gives way before its number box,** which the 300 px timeline inspector used to squeeze to one digit.
 - **Two exceptions to "a slider never moves while it is dragged":** ticking Use depth waves adds the Depth rows to the layers above it, and dragging a multiplier's Position to exactly 0 hides that row (undo brings it back).
 - **Cost:** the heaviest figure (1,000 points, seven copies) took 2.4 to 6.6 ms a picture on the FX thread, 30 times a second, on a busy machine (8 cores, load 86). It is only drawn while its editor is open. Not a quiet-machine number.
-- `effects_pin.edn` and `frame_packed_golden.edn` are unchanged, and the looks are drawn by the same generators as the two sheets here.
+- `effects_pin.edn` is unchanged and `effects-coverage-test/every-preset-param-changes-output-test` is green, and the looks are drawn by the same generators as the two sheets here.

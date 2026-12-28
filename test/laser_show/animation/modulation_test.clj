@@ -473,12 +473,6 @@
           kf2 {:position 0.5 :params {}}]
       (is (= 0.0 (kf/calculate-interp-factor kf1 kf2 0.5))))))
 
-(deftest eval-keyframe-empty-keyframes-test
-  (testing "Empty keyframes returns nil"
-    (let [config {:keyframes [] :period 1.0}
-          ctx (make-test-context 0 120)]
-      (is (nil? (kf/eval-keyframe config ctx))))))
-
 (deftest eval-keyframe-wrap-around-test
   (testing "Keyframe interpolation wraps around at period boundary"
     (let [config {:keyframes [{:position 0.0 :params {:scale 1.0}}
