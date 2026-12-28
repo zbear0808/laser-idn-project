@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.layout :as layout]))
 
 (def ^:private tracks
@@ -425,6 +426,41 @@
             hit (layout/hit-test rows track-auto-cue hit-view 800 (curve-y 1.0) #{})]
         (is (= [:envelope 1 true] [(:type hit) (:segment hit) (:editable? hit)]))
         (is (= [:envelope 0] ((juxt :type :segment) (layout/hit-test rows track-auto-cue hit-view 320 (curve-y 0.5) #{}))))))))
+
+(deftest a-bent-line-is-hit-where-it-is-drawn-test
+  (let [y-of (fn [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))
+        hit (fn [shape beat v]
+              (let [cue (assoc-in (env-cue) [:items 0 :effects 0 :automation :x-scale]
+                                  [(cond-> [0.0 0.1] shape (conj shape)) [8.0 0.9]])]
+                (select-keys (layout/hit-test (env-rows cue x-scale-edit) cue hit-view (* 20.0 beat) (y-of v) #{:c1})
+                             [:segment :near?])))
+        bent-at (fn [tension] (+ 0.1 (* 0.8 (curves/apply-curve 0.5 tension))))]
+    (is (= {:segment 0} (hit nil 12.0 0.5)) "straight: halfway up at its middle")
+    (doseq [tension [0.8 -0.8]]
+      (is (= {:segment 0} (hit tension 12.0 (bent-at tension))) (str "tension " tension ": on the bend"))
+      (is (= {} (hit tension 12.0 0.5)) (str "tension " tension ": the straight line isn't drawn")))
+    (is (= {:segment 0} (hit :step 12.0 0.1)) "a step holds its first value")
+    (is (= {:segment 0} (hit :step 15.9 0.5)) "then rises at the next point")
+    (is (= {} (hit :step 12.0 0.5)))))
+
+(deftest a-hit-names-its-segment-among-many-points-test
+  (let [pts (mapv (fn [i] [(* 0.5 i) (if (even? i) 0.2 0.8)]) (range 17))
+        cue (assoc-in (env-cue) [:items 0 :effects 0 :automation :x-scale] pts)
+        rows (env-rows cue x-scale-edit)]
+    (doseq [i (range 16)]
+      (is (= i (:segment (layout/hit-test rows cue hit-view (* 20.0 (+ 8.25 (* 0.5 i))) 129.0 #{:c1})))))))
+
+(deftest points-across-test
+  (let [pts [[0.0 0.1] [10.0 0.2] [20.0 0.3] [20.0 0.4] [30.0 0.5]]
+        view {:zoom 10.0 :scroll-beat 0.0}]
+    (doseq [[why origin x0 x1 span] [["all" 0.0 0.0 300.0 [0 5]]
+                                     ["the points inside, and the one each side the line runs to" 0.0 120.0 250.0 [1 5]]
+                                     ["none inside: the two either side" 0.0 120.0 180.0 [1 3]]
+                                     ["before the first" 0.0 -50.0 -10.0 [0 1]]
+                                     ["past the last" 0.0 400.0 500.0 [4 5]]
+                                     ["from its origin" 100.0 1120.0 1180.0 [1 3]]]]
+      (is (= span (layout/points-across view origin pts x0 x1)) why))
+    (is (= [0 0] (layout/points-across view 0.0 [] 0.0 100.0)))))
 
 (deftest lane-ids-and-the-selection-band-test
   (let [cue (env-cue)
