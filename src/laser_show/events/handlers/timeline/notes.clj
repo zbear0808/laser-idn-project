@@ -7,7 +7,11 @@
             [laser-show.animation.presets :as presets]
             [laser-show.common.notice :as notice]
             [laser-show.common.text :as phrases]
-            [laser-show.events.handlers.timeline.common :as tc]))
+            [laser-show.events.handlers.timeline.common :as tc]
+            [laser-show.state.extractors :as ex]
+            [laser-show.timeline.keyframe-curves :as keyframe-curves]
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.shows :as shows]))
 
 (defn handle-import-midi
   "Opens a chooser of MIDI files for the show."
@@ -62,10 +66,23 @@
 (defn handle-convert-notes
   "Makes note placeholders clips of :item, a browser item (:kind :preset or
    :grid): the selected ones, or only :clip-id when it names one outside the
-   selection."
+   selection. Keyframes become automation over the note's beats."
   [{:keys [show-id clip-id item state]}]
   (let [selection (tc/view-get state show-id :selection)
         ids (if (or (nil? clip-id) (contains? selection clip-id)) selection #{clip-id})]
     (if-let [content (clip-content state item)]
-      (tc/op-effects state show-id {:op :convert-notes :clip-ids ids :content content})
+      (let [cue (shows/show-at state show-id)
+            bpm (playback/cue-bpm cue (ex/bpm state))
+            made (into {}
+                       (comp (filter #(and (= :note (:type %)) (contains? ids (:id %))))
+                             (map (fn [note]
+                                    [(:id note)
+                                     (keyframe-curves/item-converted
+                                      (merge content (select-keys note [:timeline/start :timeline/duration]))
+                                      bpm)])))
+                       (:items cue))
+            result (tc/op-effects state show-id {:op :convert-notes :contents (update-vals made :item)})
+            text (keyframe-curves/notice-text (into #{} (mapcat :notes) (vals made)) bpm)]
+        (cond-> result
+          text (merge (notice/show-notice (:state result) text :info))))
       {:state state})))

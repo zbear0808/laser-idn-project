@@ -824,6 +824,20 @@
       track-id (update-track cue track-id g)
       :else cue)))
 
+(defn- with-effect-enabled
+  [node id enabled?]
+  (cond-> node
+    (seq (:effects node)) (update :effects update-items-by-id #{id} #(assoc % :enabled? enabled?))
+    (seq (:items node)) (update :items (partial mapv #(with-effect-enabled % id enabled?)))))
+
+(defn- set-effect-enabled
+  [cue {:keys [clip-id track-id effect-instance-id enabled?]}]
+  (let [f #(with-effect-enabled % effect-instance-id (boolean enabled?))]
+    (cond
+      clip-id (update cue :items update-items-by-id #{clip-id} f)
+      track-id (update-track cue track-id f)
+      :else cue)))
+
 (defn- move-effect
   [effects id to]
   (if-let [i (u/index-where #(= id (:id %)) effects)]
@@ -856,22 +870,19 @@
 (defn- top-level-clip [cue id]
   (u/seek #(= id (:id %)) (:items cue)))
 
-(defn- update-fx-curve
-  [fxs effect-instance-id curve-key param-key pts']
-  (mapv (fn [fx]
-          (cond
-            (chains/group? fx)
-            (update fx :items update-fx-curve effect-instance-id curve-key param-key pts')
-
-            (not= effect-instance-id (:id fx)) fx
-            (seq pts') (assoc-in fx [curve-key param-key] pts')
-
-            :else
-            (let [updated (dissoc (get fx curve-key) param-key)]
-              (if (seq updated)
-                (assoc fx curve-key updated)
-                (dissoc fx curve-key)))))
-        fxs))
+(defn- with-fx-curve
+  [node effect-instance-id curve-key param-key pts']
+  (automation/map-effects
+   (fn [fx]
+     (if (not= effect-instance-id (:id fx))
+       fx
+       (if (seq pts')
+         (assoc-in fx [curve-key param-key] pts')
+         (let [updated (dissoc (get fx curve-key) param-key)]
+           (if (seq updated)
+             (assoc fx curve-key updated)
+             (dissoc fx curve-key))))))
+   node))
 
 (defn- set-envelope
   [cue {:keys [clip-id effect-instance-id param-key] :as o}]
@@ -884,7 +895,7 @@
           cue
           (-> cue
               (update :items update-items-by-id #{clip-id}
-                      #(update % :effects update-fx-curve effect-instance-id :automation param-key pts'))
+                      #(with-fx-curve % effect-instance-id :automation param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
 
 (defn- set-master-envelope
@@ -912,7 +923,7 @@
         (if (identical? pts pts')
           cue
           (-> cue
-              (update-track track-id #(update % :effects update-fx-curve effect-instance-id :automation param-key pts'))
+              (update-track track-id #(with-fx-curve % effect-instance-id :automation param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
 
 (defn- set-clip-modulation
@@ -925,7 +936,7 @@
         (if (identical? pts pts')
           cue
           (update cue :items update-items-by-id #{clip-id}
-                  #(update % :effects update-fx-curve effect-instance-id :modulation param-key pts')))))))
+                  #(with-fx-curve % effect-instance-id :modulation param-key pts')))))))
 
 (defn- edit-automation
   [cue {:keys [edits]}]
@@ -1071,12 +1082,11 @@
   [:id :track-id :take-id :timeline/start :timeline/duration :muted?])
 
 (defn- convert-notes
-  [cue {:keys [clip-ids content]}]
-  (let [ids (set clip-ids)
-        converts? #(and (= :note (:type %)) (contains? ids (:id %)))
+  [cue {:keys [contents]}]
+  (let [converts? #(and (= :note (:type %)) (contains? contents (:id %)))
         items (:items cue [])
         items' (mapv #(if (converts? %)
-                        (merge (chains/deep-copy-item content) (select-keys % note-place-keys))
+                        (merge (chains/deep-copy-item (get contents (:id %))) (select-keys % note-place-keys))
                         %)
                      items)
         converted (into #{} (comp (filter converts?) (map :id)) items)]
@@ -1136,8 +1146,7 @@
                                                        :params (or (:params o) {})
                                                        :enabled? true}))
     :remove-effect (update-effects cue o #(remove-ids % #{(:effect-instance-id o)}))
-    :set-effect-enabled (update-effects cue o #(update-items-by-id % #{(:effect-instance-id o)}
-                                                                 (fn [fx] (assoc fx :enabled? (boolean (:enabled? o))))))
+    :set-effect-enabled (set-effect-enabled cue o)
     :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
     :set-clip-track (if (let [clip-tracks (clip-track-ids (:tracks cue))]
                           (and (contains? clip-tracks (:track-id o))

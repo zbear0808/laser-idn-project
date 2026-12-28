@@ -3,8 +3,7 @@
    overlaps, outlines, folder bars and the automation lanes. The lane canvas and the
    record overlay both draw with these, so a recorded item looks the same before its
    pass is written and after."
-  (:require [laser-show.animation.param-curves :as curves]
-            [laser-show.animation.presets :as presets]
+  (:require [laser-show.animation.presets :as presets]
             [laser-show.common.text :as phrases]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.automation :as automation]
@@ -224,35 +223,11 @@
     (.fillRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)
     (.strokeRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)))
 
-(def ^:private ^:const curve-samples 12)
-
 (defn- curved-xys
   [pts xys]
-  (let [n (count xys)]
-    (if (< n 2)
-      xys
-      (loop [i 0 out [(first xys)]]
-        (if (>= i (dec n))
-          out
-          (let [p0 (nth pts i)
-                [x0 y0] (nth xys i)
-                [x1 y1] (nth xys (inc i))
-                shape (when (>= (count p0) 3) (nth p0 2))]
-            (cond
-              (= :step shape)
-              (recur (inc i) (conj out [(double x1) (double y0)] [(double x1) (double y1)]))
-
-              (some? shape)
-              (let [samples (mapv (fn [k]
-                                    (let [t (/ (double k) (double curve-samples))
-                                          u (curves/apply-curve t shape)]
-                                      [(+ (double x0) (* t (- (double x1) (double x0))))
-                                       (+ (double y0) (* u (- (double y1) (double y0))))]))
-                                  (range 1 (inc curve-samples)))]
-                (recur (inc i) (into out samples)))
-
-              :else
-              (recur (inc i) (conj out [(double x1) (double y1)])))))))))
+  (into (vec (take 1 xys))
+        (mapcat (fn [[p a b]] (layout/drawn-segment p a b)))
+        (map vector pts xys (rest xys))))
 
 (defn- held-line
   [view row origin pts x0 x1]

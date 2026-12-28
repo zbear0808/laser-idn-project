@@ -15,6 +15,7 @@
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
             [laser-show.routing.targets :as targets]
+            [laser-show.timeline.keyframe-curves :as keyframe-curves]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
@@ -67,28 +68,32 @@
   [state col cue]
   (let [names (u/map-into :id (rig/target-groups state))
         column-target (get-in state [:grid :column-targets col])
-        show (-> (chains/fresh-ids cue)
-                 (dissoc :id :trigger-mode :timeline/chase)
-                 (model/convert-to-timeline names)
-                 (assoc :editor-type :timeline)
-                 model/normalize-timeline-cue)]
-    (cond-> (assoc show :name (shows/title show))
-      (and (nil? (targets/normalize-target (:target show)))
-           (nil? (targets/cue-steps show))
-           (some? (targets/normalize-target column-target)))
-      (assoc :target column-target))))
+        timeline (-> (chains/fresh-ids cue)
+                     (dissoc :id :trigger-mode :timeline/chase)
+                     (model/convert-to-timeline names)
+                     (assoc :editor-type :timeline)
+                     model/normalize-timeline-cue)
+        bpm (playback/cue-bpm timeline (ex/bpm state))
+        {show :cue notes :notes} (keyframe-curves/cue-converted timeline bpm)]
+    {:show (cond-> (assoc show :name (shows/title show))
+             (and (nil? (targets/normalize-target (:target show)))
+                  (nil? (targets/cue-steps show))
+                  (some? (targets/normalize-target column-target)))
+             (assoc :target column-target))
+     :notice (keyframe-curves/notice-text notes bpm)}))
 
 (defn- handle-new-from-cue
   [{:keys [col row state]}]
   (if-not (and (int? col) (int? row))
     {:state state}
     (let [id (random-uuid)
-          show (cue->show state col (grid/chain-at state :cues [col row]))
+          {:keys [show notice]} (cue->show state col (grid/chain-at state :cues [col row]))
           added (-> state
                     (assoc-in (shows/show-path id) show)
                     (assoc-in [:ui :shows :selected] #{id})
-                    (assoc-in [:ui :active-tab] :shows))]
-      (-> (open-editor added id)
+                    (assoc-in [:ui :active-tab] :shows))
+          opened (open-editor added id)]
+      (-> (cond-> opened notice (merge (notice/show-notice (:state opened) notice :info)))
           (dissoc :history/backfill)
           (assoc :history/description "New Show from Cue")))))
 
