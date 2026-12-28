@@ -8,6 +8,7 @@
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
+            [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
@@ -624,6 +625,41 @@
     (let [state (make-test-state [sample-effect-with-keyframes])
           result (keyframe/handle-set-interpolation state sample-config [0] 0 :step)]
       (is (history/derive-dirty state result)))))
+
+(deftest add-on-the-curve-plays-the-same-test
+  (let [km (fn [mode] {:enabled? true :driver :time :period 4.0 :edge-behavior :clamp
+                       :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0} :interpolation mode}
+                                   {:position 0.5 :params {:x-scale 3.0 :y-scale -1.0} :interpolation :exp-decay}
+                                   {:position 1.0 :params {:x-scale 0.0 :y-scale 1.0} :interpolation :linear}]})
+        added (fn [mode event]
+                (let [s (make-test-state [{:id (random-uuid) :effect-id :scale :enabled? true :params {} :keyframe-modulator (km mode)}])
+                      s' (:state (keyframe/handle (merge {:event/type :keyframe/add :domain :effect-chains :entity-key (tg/fid 0 0)
+                                                          :effect-path [0] :state s} event)))]
+                  (get-in s' (tg/fx-path s' [0 0] :items 0 :keyframe-modulator))))]
+    (is (= {:position 0.25 :params {:x-scale 2.0 :y-scale 0.0} :interpolation :linear}
+           (get-in (added :linear {:position 0.25}) [:keyframes 1])))
+    (doseq [mode [:linear :step]
+            p (range 0.0 1.0 0.01)]
+      (is (every? true? (map (fn [[_ a] [_ b]] (< (abs (- (double a) (double b))) 1e-9))
+                             (kf/params-at (km mode) p) (kf/params-at (added mode {:position 0.25}) p)))
+          (str mode " at " p)))
+    (testing "with a value, that parameter's own"
+      (is (= {:x-scale -2.0 :y-scale 0.0} (get-in (added :linear {:position 0.25 :param-key :x-scale :value -2.0}) [:keyframes 1 :params]))))))
+
+(deftest move-with-a-value-test
+  (let [b {:position 0.5 :params {:x-scale 3.0 :y-scale -1.0} :interpolation :exp-decay}
+        s (make-test-state [{:id (random-uuid) :effect-id :scale :enabled? true :params {}
+                             :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0}} b
+                                                                             {:position 0.6 :params {:x-scale 0.0 :y-scale 1.0}}]}}])
+        move (fn [event]
+               (let [s' (:state (keyframe/handle (merge {:event/type :keyframe/move :domain :effect-chains :entity-key (tg/fid 0 0)
+                                                         :effect-path [0] :state s :keyframe b :new-position 0.75} event)))]
+                 [(get-in s' (tg/fx-path s' [0 0] :items 0 :keyframe-modulator :keyframes)) (selected-of s')]))]
+    (is (= [{:position 0.75 :params {:x-scale 2.0 :y-scale -1.0} :interpolation :exp-decay} 2]
+           (let [[kfs idx] (move {:param-key :x-scale :value 2.0})] [(peek kfs) idx])))
+    (is (identical? (:params b) (:params (peek (first (move {}))))) "sideways only: its values untouched")
+    (is (= [0.0 0.5 0.6] (mapv :position (first (move {:keyframe {:position 0.9} :param-key :x-scale :value 2.0}))))
+        "a keyframe that is gone: nothing moves")))
 
 (deftest handle-add-keyframe-with-interpolation-test
   (testing "New keyframes have default :interpolation :linear"

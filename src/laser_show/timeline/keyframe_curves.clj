@@ -76,7 +76,7 @@
       (cond-> (conj pts start) (not= v0 v1) (conj [b1 v1]))
       (conj pts (if shape (conj start shape) start) [b1 v1]))))
 
-(defn- curve
+(defn- curve-points
   [kfs k spec {:keys [period cycles loops? wraps?] :as timing}]
   (let [segments (cycle-segments kfs k spec timing)
         pts (reduce (fn [pts c]
@@ -84,7 +84,12 @@
                         (reduce #(with-segment %1 %2 beat-of) pts segments)))
                     []
                     (if (and loops? wraps?) (range -1 cycles) (range cycles)))]
-    (automation/normal-points (if (and loops? wraps?) (curves/onward pts 0.0) pts))))
+    (automation/normal-points pts)))
+
+(defn- curve
+  [kfs k spec {:keys [loops? wraps?] :as timing}]
+  (let [pts (curve-points kfs k spec timing)]
+    (if (and loops? wraps?) (automation/normal-points (curves/onward pts 0.0)) pts)))
 
 (defn- sorted-keyframes
   [km]
@@ -96,6 +101,32 @@
 (defn- at-one-place?
   [kfs]
   (and (next kfs) (apply == (map :position kfs))))
+
+(defn- shown-keyframes
+  [config k spec]
+  (let [kfs (sorted-keyframes config)]
+    (if-not (kf/spatial-driver? (:driver config))
+      kfs
+      (let [stated (keep #(get-in % [:params k]) kfs)
+            still (when (:step? spec) (first stated))]
+        (mapv (fn [kf]
+                (cond
+                  (some? still) (assoc-in kf [:params k] still)
+                  (nil? (get-in kf [:params k])) (assoc-in kf [:params k] (:default spec))
+                  :else kf))
+              kfs)))))
+
+(defn shown-curve
+  "What keyframe animation config plays for parameter k of spec over one
+   period, as [position v] points for an automation lane: v 0 to 1 of the
+   range. A wrapped one goes past 0 and 1, where it joins its ends."
+  [config k spec]
+  (let [kfs (shown-keyframes config k spec)
+        wraps? (not= :clamp (:edge-behavior config))]
+    (cond
+      (empty? kfs) []
+      (and wraps? (at-one-place? kfs)) [[0.0 (curves/unscaled (value-of (peek kfs) k spec) spec)]]
+      :else (curve-points kfs k spec {:period 1.0 :cycles 1 :loops? true :wraps? wraps?}))))
 
 (defn- timing-of
   [km kfs end bpm]
