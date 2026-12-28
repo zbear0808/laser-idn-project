@@ -132,6 +132,17 @@
     (is (= :back (:moves (km-of (keyframe/handle-update-setting state sample-config [0] :moves :back))))
         "a setting default-config doesn't hold is stored as given")))
 
+(deftest driver-edge-and-normalize-are-stored-test
+  (doseq [[event-type setting values] [[:keyframe/set-driver :driver [:point-index :pos-x :pos-y :radial :time]]
+                                       [:keyframe/set-edge-behavior :edge-behavior [:wrap :clamp]]
+                                       [:keyframe/set-normalize :normalize? [false true]]]
+          value values
+          :let [state (make-test-state [sample-effect-with-keyframes])
+                result (keyframe/handle {:event/type event-type :domain :effect-chains :entity-key (tg/fid 0 0)
+                                         :effect-path [0] :fx/event value :state state})]]
+    (is (= {:state (tg/assoc-fx-in state [0 0] [:items 0 :keyframe-modulator setting] value)} result)
+        (str (name setting) " " value ": that setting, and nothing else"))))
+
 (deftest handle-select-keyframe-test
   (testing "Selects a keyframe by index"
     (let [state (make-test-state [sample-effect-with-keyframes])
