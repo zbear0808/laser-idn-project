@@ -10,7 +10,6 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
-            [laser-show.animation.param-curves :as curves]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
@@ -61,7 +60,8 @@
   (doseq [[why km bpm note] [["a spatial driver" {:driver :pos-x} 120.0 :spatial]
                              ["a press restarts it" {:restart-on :hit} 120.0 :press]
                              ["seconds with no tempo" {:time-unit :seconds} nil :tempo]
-                             ["far too many cycles" {:period 0.001} 120.0 :fast]]]
+                             ["far too many cycles" {:period 0.001} 120.0 :fast]
+                             ["wrapped, played once" {:loop-mode :once :edge-behavior :wrap} 120.0 :wrap]]]
     (let [fx (scale-fx (assoc km :keyframes rise))]
       (is (= {:effect fx :notes #{note}} (keyframe-curves/converted fx 16.0 bpm)) why)))
   (testing "switched off, or with no parameters: untouched, nothing to say"
@@ -81,6 +81,23 @@
   (testing "a curve it already has is kept"
     (let [fx (assoc (scale-fx {:keyframes rise}) :automation {:x-scale [[0.0 0.1]]})]
       (is (= {:x-scale [[0.0 0.1]]} (get-in (keyframe-curves/converted fx 8.0 120.0) [:effect :automation]))))))
+
+(deftest a-still-value-plays-inside-its-range-test
+  (let [km {:keyframes [{:position 0.0 :params {:x-scale 99.0}} {:position 1.0 :params {:x-scale 99.0}}]}]
+    (is (= {:x-scale 5.0} (get-in (keyframe-curves/converted (scale-fx km) 8.0 120.0) [:effect :params]))
+        "keyframes play it at the range's end, a plain parameter wouldn't")))
+
+(deftest a-stale-override-does-not-silence-the-curve-test
+  (let [fx (assoc (scale-fx {:keyframes rise}) :automation-off #{:x-scale :y-scale})]
+    (is (= #{:y-scale} (get-in (keyframe-curves/converted fx 8.0 120.0) [:effect :automation-off])))))
+
+(deftest a-clip-that-ends-before-its-content-converts-test
+  (doseq [edge [:clamp :wrap]
+          :let [clip {:id :c :type :preset :timeline/start 0.0 :timeline/duration 2.0 :timeline/offset -12.0
+                      :effects [(scale-fx {:edge-behavior edge :keyframes rise})]}
+                {:keys [item]} (keyframe-curves/item-converted clip 120.0)]]
+    (is (seq (get-in item [:effects 0 :automation :x-scale])) (str edge))
+    (is (identical? item (automation/normal-item item)))))
 
 (deftest a-group-clip-converts-all-through-test
   (let [fx (scale-fx {:keyframes rise})
@@ -121,24 +138,27 @@
                                               true (assoc :uniform? (.nextBoolean rng)))})
                            positions)}}))
 
+(defn- plays
+  [fx beat]
+  (#'effects/instance-params fx (effects/get-effect (:effect-id fx))
+                             {:timing-ctx {:accumulated-beats beat :effective-beats beat :accumulated-ms (* 500.0 beat)
+                                           :clip-own-beats beat}}))
+
 (defn- mismatch
   [{:keys [km end]}]
-  (let [fx (scale-fx km)
+  (let [fx (assoc (scale-fx km) :automation-off #{:x-scale})
         {:keys [effect notes]} (keyframe-curves/converted fx end 120.0)
-        specs (effects/automatable-specs :scale)
-        defaults (effects/get-default-params :scale)
-        close (if (= :wrap (:edge-behavior km)) 0.06 1e-9)
+        positions (map :position (:keyframes km))
+        first-beat (* (double (:period km)) (double (apply min positions)))
         near-jump? (fn [beat]
                      (let [p (/ (mod beat (:period km)) (:period km))]
-                       (some #(< (Math/abs (- p (double %))) 1e-6) (into [0.0 1.0] (map :position (:keyframes km))))))]
+                       (some #(< (Math/abs (- p (double %))) 1e-6) (into [0.0 1.0] positions))))]
     (when-not (contains? notes :wrap)
       (or (when (contains? effect :keyframe-modulator) {:left effect})
           (some (fn [beat]
-                  (let [ctx {:accumulated-beats beat :effective-beats beat :accumulated-ms (* 500.0 beat)}
-                        was (merge defaults (kf/eval-keyframe (:keyframe-modulator fx) ctx))
-                        now (merge defaults (:params effect)
-                                   (into {} (map (fn [[k pts]] [k (curves/scaled (curves/value-at pts beat) (specs k))]))
-                                         (:automation effect)))]
+                  (let [was (plays fx beat)
+                        now (plays effect beat)
+                        close (if (and (= :wrap (:edge-behavior km)) (< beat first-beat)) 0.06 1e-9)]
                     (some (fn [k]
                             (let [a (was k) b (now k)]
                               (when-not (if (number? a) (< (Math/abs (- (double a) (double b))) close) (= a b))

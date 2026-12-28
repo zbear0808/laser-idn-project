@@ -7,15 +7,17 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.animation.modulation :as mod]
             [laser-show.animation.param-curves :as curves]
-            [laser-show.timeline.automation :as automation]))
+            [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.takes :as takes]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
 (def ^:const max-points
-  "The most points one parameter's curve is made with: keyframes that repeat
-   faster than this over their clip stay keyframes."
+  "The most points one parameter's curve is made with: keyframes that
+   repeat more than this allows over their clip stay keyframes."
   1000)
 
 (defn- same-value?
@@ -91,6 +93,10 @@
        (sort-by :position)
        vec))
 
+(defn- at-one-place?
+  [kfs]
+  (and (next kfs) (apply == (map :position kfs))))
+
 (defn- timing-of
   [km kfs end bpm]
   (let [seconds? (= :seconds (kf/setting km :time-unit))
@@ -99,12 +105,12 @@
         period (if seconds? (when tempo (* length (/ (double tempo) 60.0))) length)
         loops? (= :loop (kf/setting km :loop-mode))
         wraps? (= :wrap (kf/setting km :edge-behavior))
-        cycles (when period (if loops? (Math/ceil (/ (double end) (double period))) 1.0))]
+        cycles (when period (if loops? (max 1.0 (Math/ceil (/ (double end) (double period)))) 1.0))]
     (cond
       (kf/spatial-driver? (kf/setting km :driver)) {:kept :spatial}
       (not (contains? #{nil :own} (:restart-on km))) {:kept :press}
       (nil? period) {:kept :tempo}
-      (and wraps? (not loops?)) {:kept :wrap}
+      (and wraps? (or (not loops?) (at-one-place? kfs))) {:kept :wrap}
       (> (* (double cycles) (+ 2.0 (* 2.0 (double (count kfs))))) (double max-points)) {:kept :fast}
       :else {:period period :cycles (long (double cycles)) :loops? loops? :wraps? wraps? :seconds? seconds?})))
 
@@ -123,6 +129,19 @@
   [kf ks]
   (into {} (filter (comp some? val)) (select-keys (:params kf) ks)))
 
+(defn- in-range
+  [params effect-id]
+  (reduce (fn [ps {:keys [key min max]}]
+            (cond-> ps
+              (number? (get ps key)) (update key mod/within min max)))
+          params
+          (:parameters (effects/get-effect effect-id))))
+
+(defn- heard
+  [fx ks]
+  (let [off (not-empty (reduce disj (set (:automation-off fx)) ks))]
+    (if off (assoc fx :automation-off off) (dissoc fx :automation-off))))
+
 (defn converted
   "{:effect :notes}: fx with its timed keyframes as :automation over own beats
    [0 end], seconds read at bpm, a still parameter plain; notes say what stayed
@@ -140,13 +159,13 @@
             staying (:kept kinds)
             first-kf (first kfs)
             animated (reduce #(assoc-in %1 [:automation %2] (curve kfs %2 (get specs %2) timing))
-                             fx
+                             (heard fx curved)
                              (when-not kept curved))]
         (cond
           kept {:effect fx :notes #{kept}}
           (empty? staying) {:effect (-> animated
                                         (dissoc :keyframe-modulator)
-                                        (assoc :params (still-params first-kf ks)))
+                                        (assoc :params (in-range (still-params first-kf ks) (:effect-id fx))))
                             :notes (if (and seconds? (seq curved)) #{:seconds} #{})}
           :else {:effect (let [still (still-params first-kf curved)]
                            (update-in animated [:keyframe-modulator :keyframes]
@@ -158,11 +177,13 @@
    groups and a group clip's children too, converted over the item's own
    beats; the notes of all of them."
   [item bpm]
-  (if-let [fxs (seq (automation/effects-in item))]
-    (let [end (second (automation/envelope-window item))]
-      {:item (automation/map-effects #(:effect (converted % end bpm)) item)
-       :notes (into #{} (mapcat #(:notes (converted % end bpm))) fxs)})
-    {:item item :notes #{}}))
+  (let [fxs (when-not (contains? takes/no-light-types (:type item)) (automation/effects-in item))]
+    (if (empty? fxs)
+      {:item item :notes #{}}
+      (let [end (second (automation/envelope-window item))
+            done (into {} (map (fn [fx] [fx (converted fx end bpm)])) fxs)]
+        {:item (automation/map-effects (comp :effect done) item)
+         :notes (into #{} (mapcat :notes) (vals done))}))))
 
 (defn cue-converted
   "{:cue :notes}: show cue with each item converted (item-converted)."
@@ -175,13 +196,12 @@
   [[:spatial "run across the shape, not over time"]
    [:press "restart on a press"]
    [:values "move something a curve can't"]
-   [:fast "repeat too fast"]
+   [:fast "repeat too many times"]
    [:wrap "play once and join their end to their start"]
    [:tempo "are timed in seconds, with no tempo to read them at"]])
 
 (defn notice-text
-  "What an import says of notes, or nil when every keyframe became a curve
-   that plays the same at any tempo."
+  "What an import says of notes; nil for none."
   [notes bpm]
   (let [why (keep (fn [[k text]] (when (contains? notes k) text)) kept-reasons)
         said (cond-> []

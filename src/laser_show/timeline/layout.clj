@@ -680,8 +680,29 @@
 (def ^:private held-px
   1.0e9)
 
+(def ^:private ^:const curve-samples 12)
+
+(defn drawn-segment
+  "The canvas points the segment from envelope point p at [x0 y0] to [x1 y1]
+   is drawn through after its first: a step's corner, a bend's samples."
+  [p [x0 y0] [x1 y1]]
+  (let [shape (nth p 2 nil)
+        x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)]
+    (cond
+      (nil? shape) [[x1 y1]]
+      (= :step shape) [[x1 y0] [x1 y1]]
+      :else (mapv (fn [k]
+                    (let [t (/ (double k) (double curve-samples))]
+                      [(+ x0 (* t (- x1 x0))) (+ y0 (* (curves/apply-curve t shape) (- y1 y0)))]))
+                  (range 1 (inc curve-samples))))))
+
+(defn- drawn-distance
+  [x y p a b]
+  (let [through (into [a] (drawn-segment p a b))]
+    (transduce (map (fn [[a b]] (segment-distance x y a b))) min Double/POSITIVE_INFINITY (partition 2 1 through))))
+
 (defn- nearest-segment
-  [xys x y]
+  [pts xys x y]
   (let [n (count xys)
         [fx fy] (first xys)
         [lx ly] (peek xys)
@@ -690,7 +711,7 @@
                          (>= (long i) n) [(+ (double lx) held-px) ly]
                          :else (nth xys i)))]
     (reduce (fn [[_ d :as best] i]
-              (let [d' (segment-distance x y (corner i) (corner (inc (long i))))]
+              (let [d' (double (drawn-distance x y (when (< -1 (long i) (dec n)) (nth pts i)) (corner i) (corner (inc (long i)))))]
                 (if (< d' (double d)) [i d'] best)))
             [nil Double/POSITIVE_INFINITY]
             (range -1 n))))
@@ -700,7 +721,7 @@
   (let [xys (if (seq pts)
               (envelope-points view row origin pts)
               [[(double x) (value-y view row static)]])
-        [i d] (nearest-segment xys x y)
+        [i d] (nearest-segment pts xys x y)
         i (if (seq pts) i -1)
         d (double d)]
     (cond

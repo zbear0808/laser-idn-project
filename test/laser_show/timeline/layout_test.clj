@@ -412,6 +412,14 @@
                               ["3 px below the line at beat 14" 14.0 (+ (y-of 0.625) 3.0) {:type :envelope :lit? true :segment 1}]
                               ["beat 6: the grey part" 6.0 (y-of 0.55) {:type :envelope :lit? false}]]]
       (is (= hit (at beat y)) why))
+    (testing "a bent segment is hit where it is drawn, not on the straight line between its points"
+      (doseq [shape [:exp-grow :step]
+              :let [cue (assoc-in (env-cue) [:items 0 :effects 0 :automation :x-scale] [[0.0 0.0 shape] [4.0 1.0]])
+                    rows (env-rows cue x-scale-edit)
+                    drawn (if (= :step shape) 0.0 (Math/pow 0.5 2.5))
+                    hit (fn [v] (select-keys (layout/hit-test rows cue hit-view 200 (y-of v) #{:c1}) [:segment :near?]))]]
+        (is (= {:segment 0} (hit drawn)) (str shape " on its line"))
+        (is (= {} (hit 0.75)) (str shape " off it"))))
     (testing "an envelope with no points: its static line is segment -1"
       (let [cue (update-in (env-cue) [:items 0 :effects 0] dissoc :automation)
             rows (env-rows cue x-scale-edit)]
