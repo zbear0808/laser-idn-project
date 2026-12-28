@@ -6,7 +6,6 @@
    show. UI at [:ui :timeline-editor id], tracks at [:chains :shows id :tracks]."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
-            [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
@@ -18,6 +17,7 @@
             [laser-show.events.handlers.djlink :as djlink-handlers]
             [laser-show.events.handlers.timeline.automation :as ta]
             [laser-show.events.handlers.timeline.common :as tc]
+            [laser-show.events.handlers.timeline.notes :as tn]
             [laser-show.events.handlers.timeline.region :as tr]
             [laser-show.events.helpers :as h]
             [laser-show.routing.targets :as targets]
@@ -362,23 +362,20 @@
 
 (defn- handle-add-grid-cue-to-track
   [{:keys [show-id item-id track-id take-id start state]}]
-  (let [grid-cue (get-in state [:chains :cue-chains item-id])
+  (let [content (tc/grid-cue-content state item-id)
         cue (shows/show-at state show-id)]
-    (if (or (not (map? grid-cue)) (empty? (:items grid-cue)) (nil? cue))
+    (if (or (nil? content) (nil? cue))
       {:state state}
       (let [dest-track (model/insert-track (:tracks cue []) track-id)
             cursor (tc/view-get state show-id :cursor-beat)
             at (max 0.0 (model/snap (double (or start cursor)) (tc/snap-opts state)))
             dur model/default-clip-length
             clip-id (random-uuid)
-            clip (cond-> {:id clip-id
-                          :type :group
-                          :name (or (:name grid-cue) "Grid Cue")
-                          :enabled? true
-                          :track-id dest-track
-                          :timeline/start at
-                          :timeline/duration dur
-                          :items (chains/deep-copy-items (vec (:items grid-cue [])))}
+            clip (cond-> (assoc content
+                                :id clip-id
+                                :track-id dest-track
+                                :timeline/start at
+                                :timeline/duration dur)
                    take-id (assoc :take-id take-id))
             norm (-> cue
                      (update :items #(conj (region/overwrite-for-items (or % []) [clip]) clip))
@@ -742,6 +739,10 @@
 
    :timeline/add-preset-to-track handle-add-preset-to-track
    :timeline/add-grid-cue-to-track handle-add-grid-cue-to-track
+   :timeline/import-midi tn/handle-import-midi
+   :timeline/midi-chosen tn/handle-midi-chosen
+   :timeline/midi-loaded tn/handle-midi-loaded
+   :timeline/convert-notes tn/handle-convert-notes
    :timeline/update-clip-param handle-update-clip-param
    :timeline/update-clip-color handle-update-clip-color
    :timeline/apply-clip-look handle-apply-clip-look

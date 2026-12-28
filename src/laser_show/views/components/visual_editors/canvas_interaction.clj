@@ -16,7 +16,7 @@
            [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.control Labeled]
            [javafx.scene.paint Paint]
-           [javafx.scene.control ContextMenu MenuItem SeparatorMenuItem]
+           [javafx.scene.control ContextMenu Menu MenuItem SeparatorMenuItem]
            [javafx.scene.input ContextMenuEvent DragEvent KeyEvent KeyCode MouseEvent TransferMode]))
 
 (defn draw-background!
@@ -370,12 +370,14 @@
   ^MenuItem [entry]
   (if (= :separator entry)
     (SeparatorMenuItem.)
-    (let [{:keys [id text event disable?]} entry
-          item (MenuItem. (str text))]
+    (let [{:keys [id text event disable? items]} entry
+          ^MenuItem item (if items (Menu. (str text)) (MenuItem. (str text)))]
       (when id (.setId item (name id)))
       (.setDisable item (boolean disable?))
-      (.setOnAction item (reify EventHandler
-                           (handle [_ _e] (events/dispatch! event))))
+      (if items
+        (.addAll (.getItems ^Menu item) ^java.util.Collection (mapv menu-item items))
+        (.setOnAction item (reify EventHandler
+                             (handle [_ _e] (events/dispatch! event)))))
       item)))
 
 (defn- show-menu!

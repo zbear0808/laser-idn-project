@@ -1,7 +1,8 @@
 (ns laser-show.events.handlers.timeline.common
   "Shared state/view accessors, selection pruning, and timeline op application
    for events.handlers.timeline and its sub-namespaces."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
+  (:require [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
@@ -148,6 +149,17 @@
 (defn selected-track-id
   [state show-id]
   (first (get-in state [:list-ui (tracks-list-id show-id) :selected-ids])))
+
+(defn grid-cue-content
+  "A clip of the grid cue id without a place in a show: a :group of copies of
+   its items; nil when it has none."
+  [state id]
+  (let [grid-cue (get-in state [:chains :cue-chains id])]
+    (when (seq (:items grid-cue))
+      {:type :group
+       :name (or (:name grid-cue) "Grid Cue")
+       :enabled? true
+       :items (chains/deep-copy-items (vec (:items grid-cue)))})))
 
 (defn effective-regions
   [state show-id cue]
