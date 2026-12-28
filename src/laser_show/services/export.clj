@@ -157,6 +157,7 @@
    :repeats (kf/repeats km)
    :scroll (scroll-of km)
    :time-unit (:time-unit km)
+   :edge-behavior (kf/setting km :edge-behavior)
    :keyframes (mapv #(select-keys % [:position :interpolation :params])
                     (sort-by :position (:keyframes km)))})
 

@@ -89,7 +89,7 @@ The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop
 
 ### Effects
 
-Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. The Master runs last and dims what every effect cell does, its own cell's other effects included, so a Threshold cuts by the level before the dim. A click never switches a Master off; the Active box in its editor does. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
+Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. The Master runs last and dims what every effect cell does, its own cell's other effects included, so a Threshold cuts by the level before the dim. A click never switches a Master off; the Active box in its editor does. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second; its **Edge** holds the end keyframes (Clamp) or blends the last back into the first (Wrap).
 
 ![The Effects tab: Hue drift, Wobble and Master on](docs/images/effects.png)
 

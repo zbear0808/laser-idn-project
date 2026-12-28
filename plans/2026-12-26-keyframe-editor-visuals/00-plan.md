@@ -383,3 +383,19 @@ Seen in the pictures, and not in §1.1:
 2. "Ease In-Out" doesn't fit `#keyframe-interp` and reads "Ease In…", so it can be taken for "Ease In".
 
 Runs, macOS arm64, headless: `modulator-editor-test` 35 tests, `sizing-test` with `keyframe-handlers-test` and `clipboard-test` 52 tests, all green; the tour with `LASER_SHOW_VISUAL=1`; kondo on `src test` clean. The before pictures are in `test-output/keyframes-before/` of the P0 worktree (gitignored).
+
+## As built: P4
+
+Branch `keyframe-editor-visuals/edge`, 2026-12-28. The feature and its tests are one commit, "keyframes: Edge: Wrap works on a spatial driver".
+
+- `modulator_evaluators.clj`: with `:wrap`, the interpreted evaluator calls `kf/find-surrounding-keyframes`; the compiled one returns a second fn (`wrapped-value`), chosen once per compile. Clamp's compiled fn is unchanged, only indented. A missing `:edge-behavior` clamps on a spatial driver, as before (`eval-keyframe` wraps it; `kf/filled` sets it on open).
+- Repeats, Scroll and Moves wrap the position first, so with Wrap each copy blends into the next.
+- One keyframe holds everywhere. With every keyframe at one position, the last one holds. At exactly a shared position the first of the two plays with Wrap, the later with Clamp. All as `eval-keyframe`.
+- **A wart kept, because `eval-keyframe` has it:** with keyframes at 0 and 1, position exactly 0 plays the *last* keyframe's value. On Time that is one instant; on Point Index it is always the first point, and a new animation has keyframes at 0 and 1. The fix belongs in `kf/calculate-interp-factor` (a zero range across the wrap, `p2 < p1`, gives 1.0, not 0.0), with the same change in `wrapped-value` and in `wrap-at-its-edges-test`. `spatial-keyframes-test` fails if only one of them changes.
+- **Exports don't know about Wrap:** `services/export.clj`'s `by-point` hands an add-on no `:edge-behavior`, so an exporter draws a Wrap as a Clamp. Not in this lane's files.
+
+**Tests.** Red first: 13 failures in the 3 new tests. Then green: `modulation-test` (NEW `spatial-wrap-joins-the-ends-test`), `spatial-keyframes-test` (NEW: compiled = interpreted = `eval-keyframe`, seeds 1 to 3 of 300 animations, `SPATIAL_KEYFRAMES_FUZZ_SEED`), `keyframes-test`, `registry-property-test`, `effects-bits-test`, `effects-kernel-test`, `comments-test`, `or-defaults-test`. kondo and reflection are clean.
+
+**Allocation** (bytes a call, macOS arm64). Every scorecard metric is within 1 byte of its count before; none of them has a spatial keyframe, so a probe ran one Translate over 1,000 points, escape analysis off: Clamp 47,322 → 47,322, Wrap 47,321 → 47,305. Time per frame was not measured: *unverified*.
+
+**Contact sheets** (`test-results/p4-sheets/` in the lane's worktree, not committed): `{before,after}-{clamp,wrap}-{still,scroll}.png`. The Clamp pairs are identical files; before, the still Wrap sheet was identical to the still Clamp one.

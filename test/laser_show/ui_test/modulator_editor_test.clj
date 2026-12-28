@@ -452,23 +452,52 @@
 (defn- shown-settings []
   (into #{} (filter ui/visible?) setting-ids))
 
-(deftest a-spatial-animation-hides-its-enable-box-test
+(deftest a-spatial-animation-turns-off-test
   (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
   (is (ui/wait-for! #(ui/selected? "#keyframe-enabled")) "on Time, ticked")
   (choose! "#keyframe-driver" :pos-x)
-  (is (ui/wait-for! #(and (nil? (ui/first-node "#keyframe-enabled"))
-                          (= ["Spatial keyframes"] (ui/texts ".keyframe-panel-header .label-secondary"))))
-      "on Position X, only the words")
-  (is (true? (modulator-setting :enabled?)))
-  (testing "back on Time, it turns off"
-    (choose! "#keyframe-driver" :time)
-    (ui/wait-for! #(ui/selected? "#keyframe-enabled"))
-    (ui/on-fx-thread #(.fire ^CheckBox (ui/first-node "#keyframe-enabled")))
-    (is (ui/wait-for! #(and (false? (modulator-setting :enabled?)) (nil? (ui/first-node "#keyframe-driver")))))
-    (is (= [0.0 0.5 1.0] (mapv :position (frames))) "its keyframes stay")))
+  (is (ui/wait-for! #(and (= :pos-x (modulator-setting :driver)) (ui/selected? "#keyframe-enabled"))) "on Position X too")
+  (ui/on-fx-thread #(.fire ^CheckBox (ui/first-node "#keyframe-enabled")))
+  (is (ui/wait-for! #(and (false? (modulator-setting :enabled?)) (nil? (ui/first-node "#keyframe-driver")))))
+  (is (= [0.0 0.5 1.0] (mapv :position (frames))) "its keyframes stay"))
+
+(defn- two-parameters
+  []
+  {:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
+   :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop :edge-behavior :clamp
+                        :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0} :interpolation :linear}
+                                    {:position 0.5 :params {:x-scale 3.0 :y-scale 1.0} :interpolation :linear}
+                                    {:position 1.0 :params {:x-scale 1.0 :y-scale 1.0} :interpolation :linear}]}})
+
+(deftest the-lane-shows-the-picked-parameter-test
+  (open-keyframed! (two-parameters))
+  (is (ui/wait-for! #(= "● X Scale" (ui/combo-text "#keyframe-param"))) "the first, and it moves")
+  (lane/select! 0.5)
+  (is (ui/wait-for! #(= 3.0 (spinner-value (in-actions "#keyframe-value")))))
+  (choose! "#keyframe-param" :y-scale)
+  (is (ui/wait-for! #(and (= "Y Scale" (ui/combo-text "#keyframe-param")) (= 1.0 (spinner-value (in-actions "#keyframe-value")))))
+      "Value is the shown parameter's")
+  (events/flush!)
+  (is (= [0 false] [(fixtures/undo-depth) (dirty?)]) "what the lane shows is no edit")
+  (let [^Spinner s (ui/first-node (in-actions "#keyframe-value"))]
+    (ui/on-fx-thread #(.increment s)))
+  (is (ui/wait-for! #(= [3.0 1.1] ((juxt :x-scale :y-scale) (get-in (frames) [1 :params]))))))
+
+(deftest ^:os-specific the-lane-menu-and-keys-test
+  (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
+  (is (some? (ui/fire-menu-item! (lane/menu! 0.5) {:id "keyframe-menu-step"})))
+  (is (ui/wait-for! #(= [:linear :step :linear] (mapv :interpolation (frames)))))
+  (is (shows-keyframe? 2 50 "0.50") "the one clicked is selected")
+  (lane/key! KeyCode/RIGHT)
+  (is (ui/wait-for! #(= [0.0 0.5625 1.0] (mapv :position (frames)))) "a grid line on")
+  (is (some? (ui/fire-menu-item! (lane/menu! 0.25) {:id "keyframe-menu-add"})))
+  (is (ui/wait-for! #(= [0.0 0.25 0.5625 1.0] (mapv :position (frames)))))
+  (is (some? (ui/fire-menu-item! (lane/menu! 0.25) {:id "keyframe-menu-delete"})))
+  (is (ui/wait-for! #(= [0.0 0.5625 1.0] (mapv :position (frames)))))
+  (is (= 4 (fixtures/undo-depth)) "one step each"))
 
 (deftest each-driver-shows-its-own-settings-test
-  (let [time-settings #{"#keyframe-period" "#keyframe-time-unit" "#keyframe-loop-mode" "#keyframe-restart-on"}
+  (let [time-settings #{"#keyframe-period" "#keyframe-time-unit" "#keyframe-loop-mode" "#keyframe-restart-on" "#keyframe-edge"}
         spatial-settings #{"#keyframe-edge" "#keyframe-repeats" "#keyframe-scroll" "#keyframe-moves"}]
     (open-keyframed! (update (three-keyframes (random-uuid) [0.2 0.5 0.9]) :keyframe-modulator
                              assoc :edge-behavior :clamp :normalize? true))
@@ -523,10 +552,10 @@
   (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
   (is (shows-keyframe? 1 0 "0.20"))
   (is (= ["50%"] (distinct (lane/positions-named #(lane/hover! 0.5)))))
-  (is (lane/hand?))
+  (is (lane/grabbable?))
   (testing "between two keyframes: nothing to name or pick up"
     (is (= [] (lane/positions-named #(lane/hover! 0.75))))
-    (is (not (lane/hand?))))
+    (is (not (lane/grabbable?))))
   (testing "off the canvas"
     (lane/hover! 1.0)
     (is (= [] (lane/positions-named lane/leave!))))

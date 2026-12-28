@@ -2,8 +2,7 @@
   "The mouse on the keyframe panel's canvas, for UI tests: the only place that knows
    where the canvas draws a keyframe and which press selects, adds, moves or deletes
    one. Places are keyframe positions, 0 to 1."
-  (:require [clojure.string :as str]
-            [laser-show.events.core :as events]
+  (:require [laser-show.events.core :as events]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline])
   (:import [javafx.event Event]
@@ -108,11 +107,11 @@
   []
   (fire! MouseEvent/MOUSE_EXITED MouseButton/NONE 0.0))
 
-(defn hand?
-  "Is the canvas's cursor the hand of a keyframe that can be picked up?"
+(defn grabbable?
+  "Is the canvas's cursor that of a keyframe that can be picked up?"
   []
   (let [canvas (canvas)]
-    (str/includes? (ui/on-fx-thread #(.getStyle canvas)) "hand")))
+    (boolean (re-find #"hand|h-resize" (ui/on-fx-thread #(.getStyle canvas))))))
 
 (defn positions-named
   "The positions, as text, the canvas writes while (f) runs."

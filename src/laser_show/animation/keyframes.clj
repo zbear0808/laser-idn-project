@@ -218,7 +218,7 @@
 
 (defn calculate-interp-factor
   "The factor t in 0..1 of phase between before's and after's positions,
-   across the wrap."
+   across the wrap: 1 where a keyframe at 1 meets the one at 0."
   ^double [before after ^double phase]
   (let [p1 (double (:position before))
         p2 (double (:position after))
@@ -228,7 +228,9 @@
         offset (if (< phase p1)
                 (+ (- 1.0 p1) phase)
                 (- phase p1))]
-   (if (zero? range-val) 0.0 (/ offset range-val))))
+   (if (zero? range-val)
+     (if (< p2 p1) 1.0 0.0)
+     (/ offset range-val))))
 
 (defn find-surrounding-keyframes-clamped
  "[before after], the keyframes around position, clamped to the first and

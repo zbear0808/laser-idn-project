@@ -85,7 +85,7 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
 `dims` of `:compact` (also for no `:size`) or `:full`:
 
 - Canvases, px: `:square` (the 2D canvases' side), `[width height]` of
-  `:hue-strip`, `:hue-shift-strip`, `:keyframe-timeline` and `:swatch`.
+  `:hue-strip`, `:hue-shift-strip` and `:swatch`.
   `:scale-margin` and `:curve-padding` scale with the side, so a drag maps
   a fraction of the canvas to the same value at both sizes;
   `:scale-pick-radius` stays at least the 8 px a hovered handle is drawn.
@@ -113,6 +113,32 @@ curve as the effect does.
   and its x and y.
 - A right-click puts the handle under it at rest; on the empty field it does
   nothing. `#warp-reset` puts them all at rest.
+
+## The keyframe lane
+
+`laser-show.views.components.visual-editors.keyframe-timeline` is the keyframe panel's
+canvas: one of the timeline's automation lanes over one period, drawn with the
+same functions (`timeline/draw`), snapped and Shift-dragged by the same ones
+(`timeline/gesture`).
+
+- A keyframe holds every parameter; the lane draws one (`#keyframe-param`),
+  the others that move faint behind it. The curve is what plays
+  (`laser-show.timeline.keyframe-curves/shown-curve`), both edges included.
+- Beats run 0 to the period, seconds for `:seconds`, 0 to 1 for a spatial
+  driver, whose ruler reads percent.
+- Click a point or its stem: select. Drag a point: its time and its shown
+  value; a stem: its time. Shift keeps one of them, the shortcut key leaves
+  the grid.
+- Click the line, or double-click elsewhere: add. A new keyframe holds what
+  plays there, and takes its segment's shape.
+- Alt-drag a segment up or down: Ease Out or Ease In; Alt-double-click: Linear.
+- Right-click: the menu. Delete, Backspace, Left, Right: the selected one.
+- The playhead shows only where the position is known: beats, from its cue's
+  or clip's start, in a cue or a show.
+
+A value drag is a `:keyframe/move` with `:param-key` and `:value`, one event,
+so its preview, the live render and the commit agree. The handler sets the
+value before it moves the keyframe, so only that parameter is overridden.
 
 ## The timeline canvas's gestures
 

@@ -47,11 +47,13 @@
 
 (deftest the-lane-maps-positions-and-values-test
   (let [{:keys [lane]} (shown)]
-    (is (= [[10.0 (y-of 1.0)] [210.0 (y-of 3.0)] [410.0 (y-of 0.0)]] (mapv #(keyframe-timeline/point-xy lane %) [a b c])))
+    (is (every? #(< (abs %) 1e-9)
+                (map - (flatten [[10.0 (y-of 1.0)] [210.0 (y-of 3.0)] [410.0 (y-of 0.0)]])
+                     (mapcat #(keyframe-timeline/point-xy lane %) [a b c]))))
     (is (= 1 (count (:others lane))) "Y Scale moves too")
     (is (= 0.25 (get-in lane [:view :snap :value]))))
   (testing "a spatial driver's lane is 0 to 1, whatever its period"
-    (is (= 410.0 (first (keyframe-timeline/point-xy (:lane (shown (assoc config :driver :pos-x :period 16.0) :x-scale)) c))))))
+    (is (< (abs (- 410.0 (first (keyframe-timeline/point-xy (:lane (shown (assoc config :driver :pos-x :period 16.0) :x-scale)) c)))) 1e-9))))
 
 (deftest an-effect-with-nothing-to-draw-still-has-its-keyframes-test
   (let [s (assoc (shown) :lane (keyframe-timeline/lane config {} nil width))

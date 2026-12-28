@@ -2,9 +2,8 @@
   "Keyframe modulator events. An effect's :keyframe-modulator {:enabled?
    :driver :period … :keyframes [{:position :params}]} drives all its params at once.
    Events find the chain by :domain :entity-key and the effect by :effect-path (a colour
-   edit by instance). Which keyframe is selected is UI state, never the show's: the
-   editor's (chain-paths :ui-path) :selected-keyframes {effect-id index}, as is the
-   parameter its lane shows, :keyframe-params {effect-id key}."
+   edit by instance). UI state at the editor's (chain-paths :ui-path), never the show's:
+   :selected-keyframes {effect-id index}, :keyframe-params {effect-id the lane's param}."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
