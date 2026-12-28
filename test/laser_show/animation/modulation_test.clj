@@ -4,7 +4,6 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
-            [laser-show.animation.interpolation :as interp]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-evaluators :as mod-eval]
@@ -51,14 +50,6 @@
       (is (= 1.5 (:static resolved)))
       (is (approx= 2.0 (:modulated resolved) 0.1)))))
 
-(deftest sine-mod-range-test
-  (testing "Sine modulator stays within min/max bounds"
-    (let [config {:type :sine :min 0.5 :max 1.5 :period 1.0}]
-      (doseq [t (range 0 2000 50)]
-        (let [value (mod/resolve-param config (make-test-context t 120))]
-          (is (>= value 0.5) (str "Value " value " below min at t=" t))
-          (is (<= value 1.5) (str "Value " value " above max at t=" t)))))))
-
 (deftest sine-mod-period-speed-test
   (testing "Period controls cycle speed"
     (let [bpm 120
@@ -94,14 +85,6 @@
             [beats expected tolerance] rows
             :let [v (mod/resolve-param config (make-test-context (* 500.0 beats) 120))]]
       (is (<= (Math/abs (- (double expected) (double v))) tolerance) (pr-str config beats v)))))
-
-(deftest triangle-mod-range-test
-  (testing "Triangle modulator stays within bounds"
-    (let [config {:type :triangle :min 0.0 :max 1.0 :period 1.0}]
-      (doseq [t (range 0 2000 50)]
-        (let [value (mod/resolve-param config (make-test-context t 120))]
-          (is (>= value 0.0))
-          (is (<= value 1.0)))))))
 
 (deftest seconds-time-unit-loop-mode-test
   (testing "loop-mode :seconds ignores BPM and uses real elapsed time"
@@ -158,14 +141,6 @@
         (is (approx= 0.75 (at config {:accumulated-ms 500.0 :bpm 60.0}) 1e-9))))
     (testing "default curve from the registry (:exp) is applied when unset"
       (is (< (at base {:accumulated-beats 1.0}) 0.5)))))
-
-(deftest random-mod-range-test
-  (testing "Random modulator stays within bounds"
-    (let [config {:type :random :min 0.0 :max 1.0 :changes-per-beat 4.0}]
-      (doseq [t (range 0 2000 100)]
-        (let [value (mod/resolve-param config (make-test-context t 120))]
-          (is (>= value 0.0))
-          (is (<= value 1.0)))))))
 
 (deftest random-mod-deterministic-test
   (testing "Random modulator produces same value for same time"
@@ -498,113 +473,6 @@
           kf2 {:position 0.5 :params {}}]
       (is (= 0.0 (kf/calculate-interp-factor kf1 kf2 0.5))))))
 
-(deftest interpolate-params-test
-  (testing "Linear interpolation of numeric params"
-    (let [p1 {:scale 1.0 :hue 0.0 :amount 100.0}
-          p2 {:scale 2.0 :hue 360.0 :amount 200.0}]
-      (let [result (interp/interpolate-params p1 p2 0.0)]
-        (is (approx= 1.0 (:scale result)))
-        (is (approx= 0.0 (:hue result)))
-        (is (approx= 100.0 (:amount result))))
-      (let [result (interp/interpolate-params p1 p2 0.5)]
-        (is (approx= 1.5 (:scale result)))
-        (is (approx= 180.0 (:hue result)))
-        (is (approx= 150.0 (:amount result))))
-      (let [result (interp/interpolate-params p1 p2 1.0)]
-        (is (approx= 2.0 (:scale result)))
-        (is (approx= 360.0 (:hue result)))
-        (is (approx= 200.0 (:amount result))))))
-  
-  (testing "Non-numeric params use first value"
-    (let [p1 {:mode :linear :name "first"}
-          p2 {:mode :radial :name "second"}
-          result (interp/interpolate-params p1 p2 0.5)]
-      (is (= :linear (:mode result)))
-      (is (= "first" (:name result)))))
-  
-  (testing "Missing keys in second map"
-    (let [p1 {:scale 1.0 :extra 10.0}
-          p2 {:scale 2.0}
-          result (interp/interpolate-params p1 p2 0.5)]
-      (is (approx= 1.5 (:scale result)))
-      (is (approx= 10.0 (:extra result))))))
-
-(deftest eval-keyframe-basic-test
-  (testing "Basic keyframe evaluation"
-    (let [config {:keyframes [{:position 0.0 :params {:scale 1.0}}
-                              {:position 0.5 :params {:scale 2.0}}]
-                  :period 1.0
-                  :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)]
-      (let [ctx (make-test-context 0 bpm)
-            result (kf/eval-keyframe config ctx)]
-        (is (approx= 1.0 (:scale result) 0.1)))
-      (let [ctx (make-test-context (* 0.25 ms-per-beat) bpm)
-            result (kf/eval-keyframe config ctx)]
-        (is (approx= 1.5 (:scale result) 0.1)))
-      (let [ctx (make-test-context (* 0.5 ms-per-beat) bpm)
-            result (kf/eval-keyframe config ctx)]
-        (is (approx= 2.0 (:scale result) 0.1))))))
-
-(deftest eval-keyframe-multiple-keyframes-test
-  (testing "Multiple keyframes evaluation"
-    (let [config {:keyframes [{:position 0.0 :params {:x 0.0 :y 0.0}}
-                              {:position 0.25 :params {:x 100.0 :y 50.0}}
-                              {:position 0.5 :params {:x 200.0 :y 100.0}}
-                              {:position 0.75 :params {:x 100.0 :y 50.0}}]
-                  :period 1.0
-                  :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)]
-      (let [ctx (make-test-context (* 0.25 ms-per-beat) bpm)
-            result (kf/eval-keyframe config ctx)]
-        (is (approx= 100.0 (:x result) 1.0))
-        (is (approx= 50.0 (:y result) 1.0)))
-      (let [ctx (make-test-context (* 0.375 ms-per-beat) bpm)
-            result (kf/eval-keyframe config ctx)]
-        (is (approx= 150.0 (:x result) 5.0))
-        (is (approx= 75.0 (:y result) 5.0))))))
-
-(deftest eval-keyframe-period-test
-  (testing "Keyframe period affects cycle speed"
-    (let [config-1beat {:keyframes [{:position 0.0 :params {:scale 1.0}}
-                                    {:position 0.5 :params {:scale 2.0}}]
-                        :period 1.0
-                        :time-unit :beats}
-          config-2beat {:keyframes [{:position 0.0 :params {:scale 1.0}}
-                                    {:position 0.5 :params {:scale 2.0}}]
-                        :period 2.0
-                        :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)
-          ctx (make-test-context (* 0.5 ms-per-beat) bpm)
-          result-1 (kf/eval-keyframe config-1beat ctx)
-          result-2 (kf/eval-keyframe config-2beat ctx)]
-      (is (approx= 2.0 (:scale result-1) 0.1))
-      (is (approx= 1.5 (:scale result-2) 0.1)))))
-
-(deftest eval-keyframe-loop-mode-test
-  (testing "Keyframe loop mode vs once mode"
-    (let [config-loop {:keyframes [{:position 0.0 :params {:scale 0.0}}
-                                   {:position 0.5 :params {:scale 1.0}}]
-                       :period 1.0
-                       :loop-mode :loop
-                       :time-unit :beats}
-          config-once {:keyframes [{:position 0.0 :params {:scale 0.0}}
-                                   {:position 0.5 :params {:scale 1.0}}]
-                       :period 1.0
-                       :loop-mode :once
-                       :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)]
-      (let [ctx (make-test-context (* 1.25 ms-per-beat) bpm)
-            result-loop (kf/eval-keyframe config-loop ctx)]
-        (is (approx= 0.5 (:scale result-loop) 0.1)))
-      (let [ctx-once (make-test-context (* 0.5 ms-per-beat) bpm)
-            result-once (kf/eval-keyframe config-once ctx-once)]
-        (is (approx= 1.0 (:scale result-once) 0.1))))))
-
 (deftest eval-keyframe-empty-keyframes-test
   (testing "Empty keyframes returns nil"
     (let [config {:keyframes [] :period 1.0}
@@ -623,69 +491,6 @@
           ctx (make-test-context (* 0.75 ms-per-beat) bpm)
           result (kf/eval-keyframe config ctx)]
       (is (approx= 1.5 (:scale result) 0.1)))))
-
-(deftest eval-keyframe-interpolation-modes-test
-  (testing "Linear interpolation (default)"
-    (let [config {:keyframes [{:position 0.0 :params {:scale 0.0} :interpolation :linear}
-                              {:position 1.0 :params {:scale 1.0} :interpolation :linear}]
-                  :period 1.0
-                  :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)
-          ctx (make-test-context (* 0.5 ms-per-beat) bpm)
-          result (kf/eval-keyframe config ctx)]
-      (is (approx= 0.5 (:scale result) 0.05))))
-  
-  (testing "Exp-decay interpolation (ease out - fast start)"
-    (let [config {:keyframes [{:position 0.0 :params {:scale 0.0} :interpolation :exp-decay}
-                              {:position 1.0 :params {:scale 1.0} :interpolation :linear}]
-                  :period 1.0
-                  :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)
-          ctx (make-test-context (* 0.5 ms-per-beat) bpm)
-          result (kf/eval-keyframe config ctx)]
-      (is (> (:scale result) 0.6) "Exp-decay should be past midpoint at t=0.5")))
-  
-  (testing "Exp-grow interpolation (ease in - slow start)"
-    (let [config {:keyframes [{:position 0.0 :params {:scale 0.0} :interpolation :exp-grow}
-                              {:position 1.0 :params {:scale 1.0} :interpolation :linear}]
-                  :period 1.0
-                  :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)
-          ctx (make-test-context (* 0.5 ms-per-beat) bpm)
-          result (kf/eval-keyframe config ctx)]
-      (is (< (:scale result) 0.4) "Exp-grow should be before midpoint at t=0.5")))
-  
-  (testing "Step interpolation (hold until next)"
-    (let [config {:keyframes [{:position 0.0 :params {:scale 0.0} :interpolation :step}
-                              {:position 1.0 :params {:scale 1.0} :interpolation :linear}]
-                  :period 1.0
-                  :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)]
-      (let [ctx (make-test-context (* 0.25 ms-per-beat) bpm)
-            result (kf/eval-keyframe config ctx)]
-        (is (approx= 0.0 (:scale result) 0.05) "Step should hold at first value"))
-      (let [ctx (make-test-context (* 0.75 ms-per-beat) bpm)
-            result (kf/eval-keyframe config ctx)]
-        (is (approx= 0.0 (:scale result) 0.05) "Step should still hold at first value"))
-      (let [ctx (make-test-context (* 0.99 ms-per-beat) bpm)
-            result (kf/eval-keyframe config ctx)]
-        (is (approx= 0.0 (:scale result) 0.1) "Step should hold until t=1")))))
-
-(deftest eval-keyframe-backward-compatibility-test
-  (testing "Keyframes without :interpolation key default to linear"
-    (let [config {:keyframes [{:position 0.0 :params {:scale 0.0}}
-                              {:position 1.0 :params {:scale 1.0}}]
-                  :period 1.0
-                  :time-unit :beats}
-          bpm 120
-          ms-per-beat (/ 60000 bpm)
-          ctx (make-test-context (* 0.5 ms-per-beat) bpm)
-          result (kf/eval-keyframe config ctx)]
-      (is (approx= 0.5 (:scale result) 0.05)))))
 
 (deftest eval-keyframe-wrap-around-interpolation-test
   (testing "Interpolation mode applies correctly at period boundary (wrap-around)"

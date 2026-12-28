@@ -1,7 +1,7 @@
 (ns laser-show.animation.effects-coverage-test
-  "Every registered effect: under its defaults it runs, keeps the point count
-   and gives finite values; each declared param, moved off its default,
-   changes the output for some value (a param key the effect never reads)."
+  "Every registered effect and preset: under its defaults it runs, keeps the
+   point count (for effects) and gives finite values; each declared param, moved
+   off its default, changes the output for some value (a param key never read)."
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -12,6 +12,8 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.frame :as frame]
+            [laser-show.animation.presets :as presets]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.points :as points]))
 
 (def ^:private param-exemptions
@@ -94,3 +96,44 @@
     (doseq [[effect-id param-key] (keys param-exemptions)]
       (is (some #(= param-key (:key %)) (:parameters (effects/get-effect effect-id)))
           (str [effect-id param-key] " is exempt but no longer declared")))))
+
+(def ^:private preset-ctx
+  {:time-ms 1234.5 :effective-beats 2.469 :accumulated-beats 2.469 :bpm 120.0})
+
+(defn- preset-candidates
+  [{:keys [type default min max choices] :as param-def}]
+  (case type
+    :text ["HELLO WORLD"]
+    :ilda-file [(ilda-support/load-fixture! "GHOST.ild")]
+    (candidate-values param-def)))
+
+(defn- preset-base
+  [preset-id param-key]
+  (case [preset-id param-key]
+    [:ilda :playback] {:file (ilda-support/load-fixture! "GHOST.ild") :timing :beats :beats 1.0}
+    [:ilda :timing] {:file (ilda-support/load-fixture! "GHOST.ild") :beats 3.0}
+    [:ilda :fps] {:file (ilda-support/load-fixture! "GHOST.ild") :timing :fps}
+    [:ilda :beats] {:file (ilda-support/load-fixture! "GHOST.ild") :timing :beats}
+    [:text :scroll-speed] {:motion :scroll :text "HELLO WORLD"}
+    [:text :window] {:motion :scroll :text "HELLO WORLD"}
+    [:text :align] {:fit? false :text "HI"}
+    [:text :fit?] {:text "HELLO WORLD" :size 0.8}
+    [:abstract :x2-freq] {:mix 0.5}
+    [:abstract :y2-freq] {:mix 0.5}
+    [:abstract :phase-2] {:mix 0.5 :x2-freq 2 :y2-freq 3}
+    [:abstract :phase-2-speed] {:mix 0.5 :x2-freq 2 :y2-freq 3}
+    {}))
+
+(deftest every-preset-param-changes-output-test
+  (doseq [{preset-id :id :keys [parameters]} presets/all-presets
+          {param-key :key :as param-def} parameters
+          :when (not= :abstraction preset-id)]
+    (testing (str preset-id " " param-key)
+      (let [base (preset-base preset-id param-key)
+            candidates (preset-candidates param-def)
+            baseline (frame/->vectors (presets/generate-frame-with-params preset-id base preset-ctx))]
+        (is (seq candidates)
+            (str "no variation strategy for param type " (:type param-def)))
+        (is (some #(not= baseline (frame/->vectors (presets/generate-frame-with-params preset-id (assoc base param-key %) preset-ctx)))
+                  candidates)
+            (str "varying " param-key " never changed the output: the preset probably doesn't read it"))))))

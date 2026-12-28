@@ -6,7 +6,6 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [laser-show.animation.frame :as frame]
-            [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.routing.compose :as compose]
@@ -83,17 +82,6 @@
   (when frame
     {:points (frame/n frame)
      :hash (hash (mapv #(mapv step %) (frame/->vectors frame)))}))
-
-(defn with-packed-presets
-  "(f) with every preset's frame made a Frame (frame/from-vectors), as a
-   packed producer draws it: the render, joins, fit guard and preview then
-   run on Frames."
-  [f]
-  (let [with-params presets/generate-frame-with-params
-        plain presets/generate-frame]
-    (with-redefs [presets/generate-frame-with-params (fn [id params ctx] (frame/from-vectors (with-params id params ctx)))
-                  presets/generate-frame (fn [id ctx] (frame/from-vectors (plain id ctx)))]
-      (f))))
 
 (defn- lasers
   [snapshot]

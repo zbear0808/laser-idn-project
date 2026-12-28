@@ -218,6 +218,21 @@
       (testing (pr-str k)
         (is (= v (get now k)) "draws otherwise than from the vector builder's layers")))))
 
+(defn- tp-group-of
+  [k]
+  (case (first k)
+    :content [:content]
+    :safety [:safety (second k)]
+    :projector [:projector (second k)]
+    :brightness [:brightness (nth k 2)]
+    :request [:request]))
+
+(defn- tp-group-hashes
+  [cases]
+  (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
+        (map (fn [[group entries]] [group [(count entries) (hash (vec entries))]]))
+        (group-by (comp tp-group-of key) cases)))
+
 (defn record-test-pattern-golden!
   "Write test_pattern_pin.edn from today's test pattern: only with the
    owner's yes, as the pattern is in the safety stage."
@@ -225,20 +240,20 @@
   (with-open [w (io/writer tp-golden-file)]
     (binding [*out* w
               *print-namespace-maps* false]
-      (println ";; {case [points hash-of-bits metadata reports]} of the test pattern (laser-show.animation.test-pattern-pin-test).")
-      (pprint/pprint {:arch (System/getProperty "os.arch") :cases (tp-cases)}))))
+      (println ";; {group [cases hash]} of the test pattern's [case [points hash-of-bits metadata reports]] entries (laser-show.animation.test-pattern-pin-test).")
+      (pprint/pprint {:arch (System/getProperty "os.arch") :groups (tp-group-hashes (tp-cases))}))))
 
 (defn- tp-golden []
   (edn/read-string (slurp (io/resource "laser_show/animation/test_pattern_pin.edn"))))
 
 (deftest test-pattern-as-recorded-test
-  (let [{:keys [arch cases]} (tp-golden)]
+  (let [{:keys [arch groups]} (tp-golden)]
     (if (= arch (System/getProperty "os.arch"))
-      (let [now (tp-cases)]
-        (is (= (set (keys cases)) (set (keys now))) "the same cases")
-        (is (< 1000 (count cases)))
-        (doseq [[k v] cases]
-          (testing (pr-str k)
-            (is (= v (get now k)) "draws otherwise than recorded"))))
+      (let [now (tp-group-hashes (tp-cases))]
+        (is (= (set (keys groups)) (set (keys now))) "the same groups")
+        (is (< 1000 (reduce + (map first (vals groups)))))
+        (doseq [[g v] groups]
+          (testing (pr-str g)
+            (is (= v (get now g)) "draws otherwise than recorded"))))
       (println (str "test-pattern-pin: recorded on " arch ", not checked on " (System/getProperty "os.arch")
                     ": Math's sin and cos may differ in the last bit between CPUs")))))
