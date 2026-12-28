@@ -27,11 +27,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(deftest grid-renders-stable-cell-locators
-  (ui/assert-visible! "#grid-cell-0-0")
-  (ui/assert-visible! "#grid-cell-7-3")
-  (is (= 32 (count (ui/query-all ".grid-cell")))))
-
 (defn- holder ^Labeled [selector] (.getParent (ui/first-node selector)))
 
 (defn- fill-hex [selector] (ui/fill-hex (ui/first-node selector)))

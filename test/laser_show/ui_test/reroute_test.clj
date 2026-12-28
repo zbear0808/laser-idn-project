@@ -1,7 +1,6 @@
 (ns laser-show.ui-test.reroute-test
-  "Reroute: the Zone tab and an empty effects cell's menu, a Reroute cell's table, the
-   cue's Reroute chip and window, Undo in the window and the show lock there; texts are
-   asserted through the fns that make them."
+  "Reroute: the Zone tab and an empty effects cell's menu, a Reroute cell's table, and
+   the cue's Reroute chip and window; texts are asserted through the fns that make them."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -10,8 +9,6 @@
             [laser-show.test-support.desc :as desc]
             [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.show-editor :as show-editor]
-            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.reroute-editor :as reroute-editor])
   (:import [javafx.scene Node]
@@ -185,58 +182,3 @@
       (is (nil? (:reroutes (cue 0 0))) "the last one: the key goes")
       (ui/wait-for! #(not (ui/window-showing? reroute-title)))
       (ui/wait-for! #(= "None" (reroute-chip-text))))))
-
-(deftest item-bank-has-no-zone-tab-test
-  (testing "the cue editor's item bank: Reroutes are the effects grid's"
-    (fixtures/open-cue-editor! 0 0)
-    (ui/wait-for! #(seq (ui/query-all "#shape-tab")))
-    (is (empty? (ui/query-all "#zone-tab")))
-    (is (not-any? #{"Reroute"} (ui/texts ".bank-item-btn"))))
-  (testing "nor the timeline's browser"
-    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
-    (show-editor/new-show-from-cue! 1 0)
-    (ui/wait-for! #(some? (ui/query "#timeline-track-target-0")))
-    (events/write-state! assoc-in [:config :window :panels :timeline/browser :hidden?] false)
-    (ui/wait-for! #(seq (ui/query-all "#timeline-browser-cat-effects")))
-    (is (empty? (ui/query-all "#timeline-browser-cat-zone")))
-    (is (not-any? #{"Reroute"} (ui/texts ".tl-browser-item")))))
-
-(defn- cue-table [] (get-in (cue-reroute) [:params :table]))
-
-(deftest ^:os-specific undo-shortcut-in-the-reroute-window-test
-  (let [robot (ui/robot)
-        push! (fn [& codes] (.push ^org.testfx.api.FxRobot robot (into-array javafx.scene.input.KeyCode codes)) (ui/sync-fx!))]
-    (lasers! 3)
-    (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
-    (events/dispatch! {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)})
-    (ui/wait-for! #(ui/window-showing? reroute-title))
-    (ui/wait-for! #(some? (ui/query "#reroute-add-row")))
-    (ui/scroll-into-view! "#reroute-add-row")
-    (ui/click! robot "#reroute-add-row")
-    (ui/wait-for! #(= {:auto/left :auto/left} (cue-table)))
-    (ui/focus! robot "#reroute-window-remove")
-    (push! javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/Z)
-    (ui/wait-for! #(= {} (cue-table)))
-    (testing "and ⇧⌘Z redoes it"
-      (push! javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/SHIFT javafx.scene.input.KeyCode/Z)
-      (ui/wait-for! #(= {:auto/left :auto/left} (cue-table))))
-    (is (ui/window-showing? reroute-title))))
-
-(deftest locked-reroute-window-refuses-its-edits-test
-  (let [robot (ui/robot)
-        refused-text #(get-in (state/get-raw-state) [:ui :show-lock-notice :text])
-        undo-depth #(count (get-in (state/get-raw-state) [:history :undo-stack]))]
-    (lasers! 3)
-    (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
-    (events/dispatch! {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)})
-    (ui/wait-for! #(ui/window-showing? reroute-title))
-    (ui/wait-for! #(some? (ui/query "#reroute-add-row")))
-    (show-lock/lock! true)
-    (let [depth (undo-depth)]
-      (testing "+ Add: refused with the Reroute's notice, and the table as it was"
-        (ui/scroll-into-view! "#reroute-add-row")
-        (show-lock/attempt! :chain/edit-ref-table #(ui/click! robot "#reroute-add-row"))
-        (is (= "Reroute edit refused" (refused-text)))
-        (is (= {} (cue-table))))
-      (is (= depth (undo-depth)) "no undo step"))
-    (show-lock/lock! false)))

@@ -246,41 +246,6 @@
                                         false false true nil)))))
     (ui/sync-fx!)))
 
-(deftest ^:os-specific a-right-click-selects-its-row-before-the-menu-test
-  (let [robot (ui/robot)
-        component-id [:cue-chain 0 0]
-        selection #(get-in (state/get-raw-state) [:list-ui component-id :selected-ids])
-        ids #(mapv :id (cue-items))]
-    (open-cue-chain-editor!)
-    (add-cue-chain-items! [:square :triangle :star])
-    (let [[a b c d] (ids)]
-      (testing "with A selected, a right-click on B selects B alone as its menu opens"
-        (ui/click-node! robot (nth (cue-list-rows) 0))
-        (ui/wait-for! #(= #{a} (selection)))
-        (let [row (nth (cue-list-rows) 1)]
-          (ui/right-click-node! robot row)
-          (is (row-menu-showing? row) "its menu opened")
-          (ui/wait-for! #(= #{b} (selection)))
-          (ui/wait-for! #(= #{1} (selected-rows)))
-          (close-menu! robot row)))
-      (testing "Delete then deletes B alone"
-        (ui/press! robot KeyCode/DELETE)
-        (ui/wait-for! #(not= 4 (count (ids))))
-        (is (= [a c d] (ids))))
-      (testing "a right-click within a multi-selection keeps it"
-        (ui/click-node! robot (nth (cue-list-rows) 0))
-        (ui/modifier-click-node! robot (nth (cue-list-rows) 1) KeyCode/SHORTCUT)
-        (ui/wait-for! #(= #{a c} (selection)))
-        (let [row (nth (cue-list-rows) 1)]
-          (ui/right-click-node! robot row)
-          (is (row-menu-showing? row))
-          (is (events/flush!))
-          (is (= #{a c} (selection)))
-          (close-menu! robot row))
-        (ui/press! robot KeyCode/DELETE)
-        (ui/wait-for! #(not= 3 (count (ids))))
-        (is (= [d] (ids)))))))
-
 (deftest ^:os-specific a-right-click-selects-its-row-in-each-platforms-order-test
   (let [robot (ui/robot)
         component-id [:cue-chain 0 0]

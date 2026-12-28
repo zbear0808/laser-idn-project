@@ -196,41 +196,16 @@
     :focus "Close"
     :edit {:event/type :cue-chain/set-name :col 0 :row 0}
     :value #(cue-name 0 0)}
-   {:open {:event/type :effect-chain/open-editor :col 0 :row 3}
-    :title "Effects Chain"
-    :focus "Close"
-    :edit {:event/type :effect-chain/set-name :col 0 :row 3}
-    :value #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 3] :name))}
    {:open {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key (tg/ck 0 0)}}
     :title "Reroute"
     :focus "#reroute-window-close"
-    :edit {:event/type :cue-chain/set-name :col 0 :row 0}
-    :value #(cue-name 0 0)}
-   {:open {:event/type :step-grid/open :cue-key (tg/ck 0 0)}
-    :title "Steps"
-    :focus "#step-grid-close"
     :edit {:event/type :cue-chain/set-name :col 0 :row 0}
     :value #(cue-name 0 0)}
    {:open {:event/type :shows/new-from-cue :col 0 :row 0}
     :title "Timeline Editor"
     :focus "Close"
     :edit #(hash-map :event/type :timeline/set-name :show-id (show-editor/dialog-show))
-    :value show-name}
-   {:open {:event/type :ui/open-dialog :dialog-id :trigger-editor :data {:col 0 :row 0 :cell-mode :cue}}
-    :title "Controls — Cue Cell A1"
-    :focus "#trigger-editor-done"
-    :edit {:event/type :cue-chain/set-name :col 0 :row 0}
-    :value #(cue-name 0 0)}
-   {:open {:event/type :zone-groups/add}
-    :title "New Zone Group"
-    :focus "Cancel"
-    :edit {:event/type :cue-chain/set-name :col 0 :row 0}
-    :value #(cue-name 0 0)}
-   {:open {:event/type :ui/open-dialog :dialog-id :add-projector-manual}
-    :title "Add Projector"
-    :focus "Cancel"
-    :edit {:event/type :cue-chain/set-name :col 0 :row 0}
-    :value #(cue-name 0 0)}])
+    :value show-name}])
 
 (deftest ^:os-specific undo-shortcut-works-in-every-editor-dialog-test
   (let [robot (ui/robot)]

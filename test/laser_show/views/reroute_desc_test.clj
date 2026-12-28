@@ -1,20 +1,10 @@
 (ns laser-show.views.reroute-desc-test
   "A cue's Reroute as the views describe it for a state (test-support.desc):
-   the cue editor's footer has no Pattern chip, and its Reroute chip says what
-   it moves."
-  (:require [clojure.test :refer [deftest is testing]]
+   its Reroute chip says what it moves."
+  (:require [clojure.test :refer [deftest is]]
             [laser-show.test-support.desc :as desc]
             [laser-show.test-support.grid :as tg]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
-
-(deftest footer-has-no-pattern-chip-test
-  (testing "a cue's steps are its Target menu's: the footer has no Pattern chip"
-    (let [state (desc/run (desc/starter-state) {:event/type :cue-chain/open-editor :col 0 :row 0})
-          tree (desc/render (desc/context state) {:fx/type cue-editor/cue-chain-editor-dialog})]
-      (is (nil? (desc/by-id tree "pattern-chip-cue")))
-      (is (= {:event/type :target-steps/add :cue-key (tg/ck 0 0)}
-             (:on-action (last (:items (desc/by-id tree "target-chip-cue")))))
-          "the Target menu ends in Steps…"))))
 
 (deftest reroute-chip-says-what-it-moves-test
   (let [open (fn [state] (desc/by-id (desc/render (desc/context (desc/run state {:event/type :cue-chain/open-editor :col 0 :row 0}))

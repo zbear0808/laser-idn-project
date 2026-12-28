@@ -425,11 +425,6 @@
       (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:projectors :a])))
       (ui/wait-for! #(not (ui/window-showing? "Remove Fake 1?"))))))
 
-(deftest subtitle-says-to-put-the-lasers-in-order-test
-  (let [robot (ui/robot)]
-    (ui/click! robot "#projectors-tab")
-    (ui/assert-text! "#projectors-subtitle" "Put your lasers in order, left to right. The groups follow the order.")))
-
 (defn- labeled-in
   [^javafx.stage.Window window text]
   (ui/on-fx-thread

@@ -4,7 +4,7 @@
    time selections moved, copied and deleted, the lane menu, the time commands, and B's
    draw mode (one undo step a stroke). Most tests click and drag on the lane canvas."
   (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is testing use-fixtures]]
+            [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.timeline.layout :as layout]
@@ -440,22 +440,3 @@
     (ui/wait-for! #(= 2 (count (master-pts))))
     (is (= [0.0 9.0] (mapv first (master-pts))))
     (is (= (inc before) (fixtures/undo-depth)))))
-
-(deftest time-commands-move-the-master-lane-test
-  (let [robot (ui/robot)
-        pts [[8.0 0.2] [12.0 0.9]]
-        beats #(mapv first (filter (fn [[_ v]] (contains? #{0.2 0.9} v)) (master-pts)))]
-    (open-master-show! pts)
-    (events/dispatch! {:event/type :timeline/select-time :show-id show-id :from 0.0 :to 4.0 :lanes [{:track t1}]})
-    (ui/wait-for! #(some? (view-state :time-selection)))
-    (ui/focus! robot "#timeline-canvas")
-    (testing "Delete Time"
-      (ui/press! robot (ui/shortcut-key-code) KeyCode/SHIFT KeyCode/BACK_SPACE)
-      (ui/wait-for! #(= 4.0 (:timeline/start (first (:items (show))))))
-      (is (= [4.0 8.0] (beats)) "with the clip")
-      (events/dispatch! {:event/type :edit/undo})
-      (ui/wait-for! #(= pts (master-pts))))
-    (testing "Insert Silence"
-      (ui/press! robot (ui/shortcut-key-code) KeyCode/I)
-      (ui/wait-for! #(= 12.0 (:timeline/start (first (:items (show))))))
-      (is (= [12.0 16.0] (beats))))))

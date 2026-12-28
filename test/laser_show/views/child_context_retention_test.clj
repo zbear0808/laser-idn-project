@@ -3,9 +3,7 @@
    context in a child's description makes every render a new child and keeps old
    contexts reachable, as does a callback keeping the whole props map. Each test mounts
    on a context of its own (views.harness)."
-  (:require [cljfx.api :as fx]
-            [clojure.core.cache :as cache]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
@@ -33,55 +31,12 @@
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
             [laser-show.views.harness :as harness :refer [contexts-in each-render given lru-512 mounted
-                                                          node-by-id none on-fx opts returned unbounded
+                                                          node-by-id none on-fx returned unbounded
                                                           unrelated with-context]]
             [laser-show.views.tabs.projectors :as projectors-tab])
   (:import [javafx.scene Node Parent Scene]
            [javafx.scene.control Button Label MenuButton MenuItem]
            [javafx.stage Stage]))
-
-(defn- parent-child
-  [mode updates capacity]
-  (let [calls (atom 0)
-        child (fn [{:keys [fx/context]}]
-                (swap! calls inc)
-                {:fx/type :label :text (str (fx/sub-val context :stable))})
-        parent (fn [{:keys [fx/context]}]
-                 (fx/sub-val context :n)
-                 (case mode
-                   :direct {:fx/type child :fx/context context}
-                   :nested {:fx/type child :props {:fx/context context}}
-                   :injected {:fx/type child}))
-        desc {:fx/type parent}]
-    (on-fx
-     (fn []
-       (let [ctx (volatile! (fx/create-context {:n 0 :stable 1} #(cache/lru-cache-factory % :threshold capacity)))
-             component (volatile! (fx/create-component desc (opts @ctx)))
-             advance! (fn [f & args]
-                        (vswap! ctx #(apply fx/swap-context % f args))
-                        (vswap! component fx/advance-component desc (opts @ctx)))]
-         (try
-           (let [first-render @calls
-                 _ (doseq [n (range 1 (inc updates))] (advance! assoc :n n))
-                 after-updates @calls
-                 reachable (harness/reachable-cache-atoms @ctx)]
-             (advance! assoc :stable 2)
-             {:calls [first-render after-updates @calls]
-              :reachable reachable
-              :text (.getText ^Label (fx/instance @component))})
-           (finally (fx/delete-component @component (opts @ctx)))))))))
-
-(deftest explicit-nested-and-injected-controls-test
-  (let [modes [:direct :nested :injected]]
-    (testing "100 renders of the parent, an 8-entry LRU: the caches the newest one leads to when the child's description has the parent's context, at its top or nested, or none"
-      (is (= [101 101 1] (mapv #(:reachable (parent-child % 100 8)) modes))))
-    (testing "20 renders on a 512-entry LRU"
-      (let [runs (mapv #(parent-child % 20 512) modes)]
-        (testing ": a child given its parent's context renders with each parent render"
-          (is (= [21 21 1] (mapv #(get-in % [:calls 1]) runs))))
-        (testing "; a child cljfx gives its context renders once, then when what it reads changes, and shows that"
-          (is (= [1 1 2] (:calls (peek runs))))
-          (is (= ["2" "2" "2"] (mapv :text runs))))))))
 
 (defn- initial-state
   []

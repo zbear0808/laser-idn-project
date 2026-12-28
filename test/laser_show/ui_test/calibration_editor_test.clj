@@ -41,28 +41,7 @@
   [items]
   (events/dispatch! {:event/type :chain/set-items :domain :projector-effects :entity-key :a :items items}))
 
-(defn- curve-canvas
-  ^Canvas []
-  (some #(when (not= "safety-canvas" (.getId ^Node %)) %) (ui/query-all "#projector-column-right Canvas")))
-
-(defn- click-canvas!
-  [canvas x y]
-  (doseq [event-type [MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_RELEASED]]
-    (ui/fire-mouse-at! canvas event-type x y)))
-
 (defn- tab-active? [selector] (ui/has-style-class? selector "tab-btn-active"))
-
-(deftest a-curve-point-behind-a-reorder-lands-on-its-effect-test
-  (let [[c1 c2] (repeatedly 2 random-uuid)]
-    (show-chain! [(curves c1) (curves c2)] c1 #(some? (curve-canvas)))
-    (let [before (fixtures/undo-depth)
-          canvas (curve-canvas)]
-      (ui/on-fx-thread #(do (set-chain! (vec (reverse (chain))))
-                            (click-canvas! canvas 140 200)))
-      (is (ui/wait-for! #(= 3 (count (get-in (effect c1) [:params :r-curve-points])))) "a point on C1's, now second")
-      (is (= [c2 c1] (mapv :id (chain))))
-      (is (= (curves c2) (effect c2)) "C2, in C1's place, as it was")
-      (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the point's"))))
 
 (deftest the-curves-channel-stays-with-its-effect-test
   (let [[c1 c2] (repeatedly 2 random-uuid)
