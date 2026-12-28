@@ -1,13 +1,15 @@
 # Keyframe editor: the look and feel of the automation lane
 
-**Status:** Proposed (2026-12-26)   **Last verified against:** `c383ec235`
-**Depends on:** 2026-12-26-automation-editor   **Supersedes:** none   **Related findings:** `plans/2026-12-03-ux-review/02-building-looks.md` BL-4 (no curve, no playhead)
+**Status:** In progress (2026-12-28)   **Last verified against:** `168adab6a`
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-03-ux-review/02-building-looks.md` BL-4 (no curve, no playhead)
 
 ## Start here
 
 The keyframe editor becomes one automation lane: ruler, grid, orange curve, square white points, value readout. It draws one parameter of the effect at a time, with the others as faint curves behind it. Every setting it has today stays.
 
-Next is the owner answering **D1–D9** (at the end). P0 (tests on today's code) can start before the automation-editor branch lands. P1 and later fork from master after it lands.
+The owner approved D1–D9, all ★ (2026-12-28), and the automation-editor branch has landed (`168adab6a`). Three lanes (§9) fork from `keyframe-editor/plan`; the session that owns `keyframe-editor-visuals/lane` integrates. Next is P0, P1 and P4, side by side.
+
+Landed since this was written: `layout/drawn-segment` gives the points a segment is drawn through, and hit-testing already follows bent segments, so §3's note on that weakness is out of date and the keyframe lane can use the same function.
 
 Short names used below: **panel** is `views/components/visual_editors/keyframe_modulator_panel.clj`, **canvas** is `views/components/visual_editors/keyframe_timeline.clj`, **handler** is `events/handlers/keyframe.clj`, **draw**, **gesture**, **input** are `draw.clj`, `gesture.clj`, `canvas_input.clj` in `views/components/visual_editors/timeline/`, and **layout** is `timeline/layout.clj`.
 
