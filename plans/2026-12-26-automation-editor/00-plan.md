@@ -1,6 +1,6 @@
 # Automation Editor & Keyframe-to-Automation Conversion
 
-**Status:** Proposed (2026-12-26)   **Last verified against:** `b2f52c0ac`
+**Status:** In progress (2026-12-28)   **Last verified against:** `b2f52c0ac`
 **Depends on:** none   **Supersedes:** none   **Related findings:** none (reviewed `plans/2026-12-22-improvement-review/01-views-ui.md`, `02-events-state.md`, `03-animation-effects.md`; no duplicate open items on cue-import conversion or envelope curve playback)
 
 ## Start here
@@ -10,7 +10,7 @@ This plan makes importing a grid cue with keyframe effects convert those time-ba
 - **P2:** Make `envelope-of`, `update-fx-curve`, `with-envelope-row`, and `device-chain` reach effects inside `:group` clips and effect groups so envelopes created by `:timeline/add-grid-cue-to-track` (or nested in converted cues) can be viewed and edited like any other automation lane.
 - **P3 (optional follow-up):** Add a manual "Convert Keyframes to Automation" action in the timeline device chain for effects that already live in a show or had keyframes re-enabled later.
 
-Next is the owner answering decisions **D1–D5** at the bottom of this plan. Once answered, commit the approved plan and begin P0.
+The owner approved D1–D5, all ★ (2026-12-28). One agent builds P0, P1 and P2 in order on `automation-editor/plan`. Next is P0.
 
 ## Decisions for the owner
 
