@@ -218,13 +218,19 @@
         lo (double min)]
     (+ lo (* v (- (double max) lo)))))
 
+(defn- wraps?
+  [keyframe-mod]
+  (= :wrap (:edge-behavior keyframe-mod)))
+
 (defn- eval-unified-keyframe-param
   [{:keys [keyframe-mod param-key]} context]
   (let [{:keys [keyframes]} keyframe-mod]
     (if (seq keyframes)
       (let [position (kf/spatial-position keyframe-mod context)
             sorted-keyframes (vec (sort-by :position keyframes))
-            [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
+            [before after] (if (wraps? keyframe-mod)
+                             (kf/find-surrounding-keyframes sorted-keyframes position)
+                             (kf/find-surrounding-keyframes-clamped sorted-keyframes position))
             t (kf/calculate-interp-factor before after position)
             curved-t (interp/apply-interpolation t (:interpolation before))
             v1 (get-in before [:params param-key] 0.0)
@@ -280,10 +286,32 @@
           i
           (recur (inc i)))))))
 
+(defn- index-from
+  ^long [^doubles positions ^double position]
+  (let [n (alength positions)]
+    (loop [i 0]
+      (if (>= i n)
+        -1
+        (if (>= (aget positions i) position)
+          i
+          (recur (inc i)))))))
+
+(defn- wrapped-value
+  ^double [^doubles positions ^doubles values interp-modes ^double position]
+  (let [after-idx (max 0 (index-from positions position))
+        before-idx (if (zero? after-idx) (dec (alength positions)) (dec after-idx))
+        p1 (aget positions before-idx)
+        p2 (aget positions after-idx)
+        range-val (if (< p2 p1) (+ (- 1.0 p1) p2) (- p2 p1))
+        offset (if (< position p1) (+ (- 1.0 p1) position) (- position p1))
+        t (if (zero? range-val) 0.0 (/ offset range-val))]
+    (interp/interpolate-value (aget values before-idx) (aget values after-idx)
+                              (interp/apply-interpolation t (nth interp-modes before-idx)))))
+
 (defn compile-unified-keyframe-param
   "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
-   animation's :param-key over point-count points, its keyframes sorted once;
-   one that scrolls reads its phase from context, the frame's."
+   animation's :param-key over point-count points, on either :edge-behavior;
+   its keyframes are sorted once, its scroll's phase read from the frame's context."
   [config point-count context]
   (let [{:keys [keyframe-mod param-key]} config
         {:keys [keyframes driver normalize?]} keyframe-mod
@@ -308,32 +336,37 @@
 
             interp-modes (mapv :interpolation sorted-keyframes)]
 
-        (fn ^double [^double x ^double y ^long idx]
-          (let [s (.invokePrim ^IFn$DDLD pos-fn x y idx)
-                position (if repeated? (kf/wrap-position repeats phase s) s)
-                first-pos (aget positions 0)
-                last-pos (aget positions (dec n))]
+        (if (wraps? keyframe-mod)
+          (fn ^double [^double x ^double y ^long idx]
+            (let [s (.invokePrim ^IFn$DDLD pos-fn x y idx)]
+              (wrapped-value positions param-values interp-modes
+                             (if repeated? (kf/wrap-position repeats phase s) s))))
+          (fn ^double [^double x ^double y ^long idx]
+            (let [s (.invokePrim ^IFn$DDLD pos-fn x y idx)
+                  position (if repeated? (kf/wrap-position repeats phase s) s)
+                  first-pos (aget positions 0)
+                  last-pos (aget positions (dec n))]
 
-            (if (<= position first-pos)
-              (aget param-values 0)
-              (if (>= position last-pos)
-                (aget param-values (dec n))
+              (if (<= position first-pos)
+                (aget param-values 0)
+                (if (>= position last-pos)
+                  (aget param-values (dec n))
 
-                (let [found (index-after positions position)
-                      before-idx (if (neg? found) (dec n) (dec found))
-                      after-idx (if (neg? found) 0 found)
+                  (let [found (index-after positions position)
+                        before-idx (if (neg? found) (dec n) (dec found))
+                        after-idx (if (neg? found) 0 found)
 
-                      p1 (aget positions before-idx)
-                      p2 (aget positions after-idx)
-                      range-val (- p2 p1)
-                      t (if (zero? range-val) 0.0 (/ (- position p1) range-val))
+                        p1 (aget positions before-idx)
+                        p2 (aget positions after-idx)
+                        range-val (- p2 p1)
+                        t (if (zero? range-val) 0.0 (/ (- position p1) range-val))
 
-                      curved-t (interp/apply-interpolation t (nth interp-modes before-idx))
+                        curved-t (interp/apply-interpolation t (nth interp-modes before-idx))
 
-                      v1 (aget param-values before-idx)
-                      v2 (aget param-values after-idx)]
+                        v1 (aget param-values before-idx)
+                        v2 (aget param-values after-idx)]
 
-                  (interp/interpolate-value v1 v2 curved-t)))))))
+                    (interp/interpolate-value v1 v2 curved-t))))))))
 
       (constant-fn 0.0))))
 
