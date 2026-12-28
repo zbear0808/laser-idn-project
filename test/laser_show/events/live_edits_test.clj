@@ -58,6 +58,8 @@
                   :param-map {:scale {:x :x-scale :y :y-scale}}))
    (tagged (assoc (address 2 #uuid "00000000-0000-0000-0000-0000000000b6")
                   :event/type :keyframe/move :keyframe (nth kfs 1) :new-position 0.7))
+   (tagged (assoc (address 2 #uuid "00000000-0000-0000-0000-0000000000b6")
+                  :event/type :keyframe/move :keyframe (nth kfs 1) :new-position 0.7 :param-key :amount :value 1.5))
    (tagged (assoc (address 3 #uuid "00000000-0000-0000-0000-0000000000b7")
                   :event/type :chain/update-spatial-params :point-id :center :x 0.25 :y -0.5
                   :param-map {:center {:x :x :y :y}}))])

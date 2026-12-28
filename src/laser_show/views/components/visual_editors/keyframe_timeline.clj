@@ -87,8 +87,7 @@
    parameter, half way up when the lane shows none."
   ^double [{:keys [spec param-key]} kf]
   (if spec
-    (let [v (get-in kf [:params param-key])]
-      (curves/unscaled (if (some? v) v (:default spec)) spec))
+    (curves/unscaled (keyframe-curves/shown-value kf param-key spec) spec)
     0.5))
 
 (defn point-xy
@@ -365,13 +364,19 @@
     {:x (layout/beat->x view p) :kind (if quarter? :beat :sub)
      :label (when quarter? (position-text p)) :right? (= 20 i)}))
 
+(defn- too-dense?
+  [view]
+  (< (* 16.0 (double (:zoom view))) 4.0))
+
 (defn- ticks-of
   [{:keys [view config]}]
-  (let [[from to] (if (kf/spatial-driver? (:driver config)) [0.0 1.0] [0.0 (period-of config)])
-        inside? (fn [{:keys [beat]}] (<= (- (double from) 1e-6) (double beat) (+ (double to) 1e-6)))
+  (let [period (period-of config)
+        inside? (fn [{:keys [beat]}] (<= -1e-6 (double beat) (+ period 1e-6)))
         labels (fn [ticks] (if (some #(and (:label %) (pos? (double (:beat %)))) ticks) ticks (mapv #(dissoc % :label) ticks)))]
-    (if (kf/spatial-driver? (:driver config))
-      {:ruler (percent-ticks view) :grid (percent-ticks view)}
+    (cond
+      (kf/spatial-driver? (:driver config)) {:ruler (percent-ticks view) :grid (percent-ticks view)}
+      (too-dense? view) nil
+      :else
       {:ruler (labels (filterv inside? (layout/ruler-ticks view (when (= :seconds (kf/setting config :time-unit))
                                                                   {:mode :time :bpm 60.0 :fps 30.0}))))
        :grid (filterv inside? (layout/grid-ticks view (:snap view) nil))})))

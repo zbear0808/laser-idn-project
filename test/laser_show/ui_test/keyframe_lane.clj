@@ -22,12 +22,12 @@
   (ui/first-node "#keyframe-lane"))
 
 (defn- fire!
-  [event-type button position & {:keys [clicks] :or {clicks 1}}]
+  [event-type button position & {:keys [clicks y] :or {clicks 1 y keyframe-y}}]
   (let [^Canvas canvas (canvas)]
     (ui/on-fx-thread
      #(let [x (+ side-margin (* (double position) (- (.getWidth canvas) (* 2.0 side-margin))))
-            scene (.localToScene canvas x keyframe-y)
-            screen (.localToScreen canvas x keyframe-y)
+            scene (.localToScene canvas x (double y))
+            screen (.localToScreen canvas x (double y))
             down? (contains? #{MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_DRAGGED} event-type)]
         (Event/fireEvent canvas (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
                                              button (int clicks) false false false false
@@ -96,6 +96,27 @@
   [from & positions]
   (apply hold! from positions)
   (release! (last positions)))
+
+(defn drag-on!
+  "Moves the keyframe hold! holds to position and lets go."
+  [position]
+  (fire! MouseEvent/MOUSE_DRAGGED MouseButton/PRIMARY position)
+  (release! position))
+
+(defn drag-value!
+  "Drags the point of the keyframe at position from value to value to of a
+   parameter with range [lo hi]."
+  [position from to [lo hi]]
+  (let [y-of (fn [v] (+ 39.0 (* 66.0 (- 1.0 (/ (- v lo) (- hi lo))))))]
+    (fire! MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY position :y (y-of from))
+    (fire! MouseEvent/MOUSE_DRAGGED MouseButton/PRIMARY position :y (y-of to))
+    (fire! MouseEvent/MOUSE_RELEASED MouseButton/PRIMARY position :y (y-of to))))
+
+(defn focused?
+  "Is the lane its window's focus owner, the one a key press goes to?"
+  []
+  (let [canvas (canvas)]
+    (ui/on-fx-thread #(.isFocused canvas))))
 
 (defn hover!
   "Moves the pointer over position, no button down."

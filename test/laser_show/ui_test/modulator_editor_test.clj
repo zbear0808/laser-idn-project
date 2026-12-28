@@ -483,6 +483,41 @@
     (ui/on-fx-thread #(.increment s)))
   (is (ui/wait-for! #(= [3.0 1.1] ((juxt :x-scale :y-scale) (get-in (frames) [1 :params]))))))
 
+(deftest a-press-that-selects-another-keyframe-goes-on-test
+  (let [positions #(mapv :position (frames))]
+    (open-keyframed! (two-parameters))
+    (is (ui/wait-for! #(= "Selected: Keyframe 1 @ 0%" (selection-text))))
+    (testing "a drag of one that wasn't selected"
+      (lane/hold! 0.5)
+      (is (ui/wait-for! #(= "Selected: Keyframe 2 @ 50%" (selection-text))))
+      (lane/drag-on! 0.75)
+      (is (ui/wait-for! #(= [0.0 0.75 1.0] (positions))))
+      (is (= 1 (fixtures/undo-depth))))
+    (testing "Delete, pressed where the focus is, deletes it and not the effect"
+      (lane/select! 0.0)
+      (is (ui/wait-for! #(= "Selected: Keyframe 1 @ 0%" (selection-text))))
+      (lane/select! 0.75)
+      (is (ui/wait-for! #(= "Selected: Keyframe 2 @ 75%" (selection-text))))
+      (is (lane/focused?))
+      (lane/key! KeyCode/DELETE)
+      (is (ui/wait-for! #(= [0.0 1.0] (positions))))
+      (is (= :scale (:effect-id (cell-effect)))))))
+
+(deftest a-value-drag-sets-the-shown-parameter-test
+  (open-keyframed! (two-parameters))
+  (is (ui/wait-for! #(= "● X Scale" (ui/combo-text "#keyframe-param"))))
+  (lane/drag-value! 0.5 3.0 -2.0 [-5.0 5.0])
+  (is (ui/wait-for! #(< (abs (- -2.0 (get-in (frames) [1 :params :x-scale]))) 0.1)))
+  (is (= [0.5 1.0] ((juxt :position (comp :y-scale :params)) (second (frames)))) "its time and Y Scale stay")
+  (is (= 1 (fixtures/undo-depth))))
+
+(deftest a-keyframe-holding-no-number-still-shows-test
+  (doseq [bad ["abc" ##NaN {:type :sine} true]]
+    (open-keyframed! (assoc-in (two-parameters) [:keyframe-modulator :keyframes 1 :params :x-scale] bad))
+    (is (ui/wait-for! #(some? (ui/first-node "#keyframe-lane"))) (pr-str bad))
+    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
+    (ui/wait-for! #(nil? (ui/first-node kf-actions)))))
+
 (deftest ^:os-specific the-lane-menu-and-keys-test
   (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
   (is (some? (ui/fire-menu-item! (lane/menu! 0.5) {:id "keyframe-menu-step"})))

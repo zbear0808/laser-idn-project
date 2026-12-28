@@ -164,6 +164,22 @@
     (is (= [nil 1.0 3.0 nil 3.0] (mapv #(beats clip %) [7.0 8.0 10.0 12.0 26.0])) "a clip's own beats, in the show's loop")
     (is (= 26.0 (beats nil 26.0)) "a track's effect: the show's")))
 
+(deftest a-value-that-is-no-number-is-its-default-test
+  (doseq [bad ["abc" ##NaN {:type :sine}]
+          driver [:time :pos-x]]
+    (let [{:keys [lane]} (shown (-> config (assoc :driver driver) (assoc-in [:keyframes 1 :params :x-scale] bad)) :x-scale)]
+      (is (< (abs (- 0.6 (keyframe-timeline/lane-value lane (get-in lane [:config :keyframes 1])))) 1e-9) (pr-str bad driver))
+      (is (every? #(Double/isFinite (double (second %))) (:points lane))))))
+
+(deftest adding-across-a-shape-reads-a-missing-number-as-its-default-test
+  (let [km {:driver :pos-x :edge-behavior :clamp
+            :keyframes [{:position 0.0 :params {:x-scale 3.0}} {:position 1.0 :params {}}]}]
+    (is (= 2.0 (get-in (kf/added km (vals specs) 0.5 nil) [:keyframes 1 :params :x-scale])))))
+
+(deftest a-huge-period-draws-no-grid-test
+  (is (nil? (#'keyframe-timeline/ticks-of (:lane (shown (assoc config :period 1.0e7) :x-scale)))))
+  (is (seq (:grid (#'keyframe-timeline/ticks-of (:lane (shown (assoc config :period 64.0) :x-scale)))))))
+
 (deftest the-lane-fits-its-canvas-test
   (let [{:keys [lane]} (shown)
         bottom (+ (:ruler-h layout/metrics) (get-in lane [:row :h]))]

@@ -102,9 +102,17 @@
   [kfs]
   (and (next kfs) (apply == (map :position kfs))))
 
+(defn shown-value
+  "Keyframe kf's value of parameter k of spec as an editor shows it: spec's
+   default where it holds none, or none a number parameter can have."
+  [kf k spec]
+  (let [v (value-of kf k spec)]
+    (if (or (:step? spec) (cue-timing/finite v)) v (:default spec))))
+
 (defn- shown-keyframes
   [config k spec]
-  (let [kfs (sorted-keyframes config)]
+  (let [kfs (mapv #(cond-> % (some? (get-in % [:params k])) (assoc-in [:params k] (shown-value % k spec)))
+                  (sorted-keyframes config))]
     (if-not (kf/spatial-driver? (:driver config))
       kfs
       (let [stated (keep #(get-in % [:params k]) kfs)

@@ -94,7 +94,6 @@
 (let [c theme/semantic-colors]
   (def ve-bg (web (:canvas-bg c)))
   (def ve-tooltip-bg (web-a (:canvas-bg c) 0.8))
-  (def ve-tooltip-bg-strong (web-a (:canvas-bg c) 0.9))
   (def ve-ink (web (:text-primary c)))
   (def ve-handle-ring (web-a (:text-primary c) 0.8))
   (def ve-grid (web (:canvas-grid c)))

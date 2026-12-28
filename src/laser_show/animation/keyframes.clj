@@ -289,12 +289,18 @@
              (seq values) (update :params merge values))]
     (in-order (assoc (vec keyframes) idx kf) kf)))
 
+(defn- with-defaults
+  [config specs]
+  (let [ks (into #{} (mapcat (comp keys :params)) (:keyframes config))
+        defaults (into {} (comp (filter #(and (ks (:key %)) (#{:float :int} (:type %)))) (map (juxt :key :default))) specs)]
+    (update config :keyframes (partial mapv #(update % :params (partial merge defaults))))))
+
 (defn- playing-params
   [config specs ^double position]
   (reduce (fn [params {:keys [key type]}]
             (let [v (when (= :int type) (cue-timing/finite (get params key)))]
               (if v (assoc params key (Math/round (double v))) params)))
-          (params-at config position)
+          (params-at (cond-> config (spatial-driver? (:driver config)) (with-defaults specs)) position)
           specs))
 
 (defn segment-index

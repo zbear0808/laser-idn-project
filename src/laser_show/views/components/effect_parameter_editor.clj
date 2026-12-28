@@ -144,6 +144,9 @@
                           (:one-scroll? dims) [header
                                                (scroll {:fx/type :v-box
                                                         :spacing (:spacing dims)
-                                                        :children (filterv some? [keyframes-panel params advanced])}
-                                                       params-key)]
+                                                        :children (filterv some? [keyframes-panel
+                                                                                  {:fx/type :v-box
+                                                                                   :children [(cond-> params params-key (assoc :fx/key params-key))]}
+                                                                                  advanced])}
+                                                       (when params-key full-effect-path))]
                           :else [keyframes-panel header (scroll params params-key) advanced]))}))
