@@ -476,6 +476,16 @@
       (output-errors/clear!)
       (state/init-state! (domains/build-initial-state)))))
 
+(defn- layers
+  [n]
+  (mapv #(assoc % :target (rigs/stress-group 1)) (rigs/stress-items n 200)))
+
+(defn- still-group
+  [n]
+  [{:id (java.util.UUID. 11 1) :type :group :enabled? true :target (rigs/stress-group 1)
+    :effects [(effect 909 :scale {:x-scale 0.8 :y-scale 0.8})]
+    :items (mapv #(assoc-in % [:effects 0 :params :angle] 30.0) (layers n))}])
+
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
@@ -508,7 +518,9 @@
    [:zone-params (zone-params)]
    [:tick-pictures-200 (tick-pictures-200)]
    [:tick-stress-10 (tick-stress 10 (rigs/stress-items 10 500))]
-   [:tick-static-200 (tick-stress 200 (rigs/static-stress-items 200 500 30.0))]])
+   [:tick-static-200 (tick-stress 200 (rigs/static-stress-items 200 500 30.0))]
+   [:tick-layers (tick-stress 1 (layers 6))]
+   [:tick-group-still (tick-stress 1 (still-group 6))]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -635,6 +647,8 @@
                 "zone-params: the Reroute's table, its own")
             (is (= (repeat 10 501) (get-in by-metric [:tick-stress-10 :points])) "tick-stress-10: each of the 10 circles drew")
             (is (= (repeat 200 501) (get-in by-metric [:tick-static-200 :points])) "tick-static-200: each of the 200 circles drew")
+            (is (= [(+ (* 6 201) 10)] (get-in by-metric [:tick-layers :points]) (get-in by-metric [:tick-group-still :points]))
+                "tick-layers and tick-group-still: six circles in one zone, joined by blanking")
             (is (= 200 (get-in by-metric [:tick-pictures-200 :lasers]))
                 "tick-pictures-200: every one of the 200 lasers gets a frame")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
