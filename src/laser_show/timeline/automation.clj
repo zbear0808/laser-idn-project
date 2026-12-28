@@ -102,7 +102,9 @@
                  :else (f fx)))
              fxs))
 
-(defn- map-effects
+(defn map-effects
+  "node (a show's item, track or folder) with f over each of its effects, in
+   effect groups and its children's too; node itself when nothing changes."
   [f node]
   (let [fxs (:effects node)
         fxs' (map-fx-tree f fxs)
@@ -112,7 +114,8 @@
       (not (identical? fxs fxs')) (assoc :effects fxs')
       (not (identical? children children')) (assoc :items children'))))
 
-(defn- effects-in
+(defn effects-in
+  "Every effect map-effects reaches in node."
   [node]
   (letfn [(flat [fxs] (mapcat #(cond (not (map? %)) [] (chains/group? %) (flat (:items %)) :else [%]) fxs))]
     (concat (flat (:effects node)) (mapcat effects-in (:items node)))))
@@ -171,11 +174,12 @@
     [(max 0.0 o) (+ o (double (:timeline/duration clip)))]))
 
 (defn envelope-of
-  "{:clip :effect :spec} of the envelope for key k of top-level effect
-   effect-id of show item clip-id; nil when any is missing."
+  "{:clip :effect :spec} of the envelope for key k of effect effect-id of
+   show item clip-id, in its effect groups and a group clip's children too,
+   which all play on :clip's own beats; nil when any is missing."
   [cue clip-id effect-id k]
   (let [clip (u/seek #(= clip-id (:id %)) (:items cue))
-        fx (u/seek #(= effect-id (:id %)) (:effects clip))
+        fx (u/seek #(= effect-id (:id %)) (effects-in clip))
         spec (get (effects/automatable-specs (:effect-id fx)) k)]
     (when spec
       {:clip clip :effect fx :spec spec})))
@@ -564,9 +568,9 @@
       pts)))
 
 (defn driving
-  "Of playing (a show's playing items), the clips with effect e on top."
+  "Of playing (a show's playing items), the clips effect e is in."
   [playing e]
-  (filterv #(some (fn [fx] (= e (:id fx))) (:effects %)) playing))
+  (filterv #(some (fn [fx] (= e (:id fx))) (effects-in %)) playing))
 
 (defn track-envelopes
   "{effect-id {key points}} of the envelopes of tracks' and folders' effects
@@ -589,7 +593,7 @@
   (let [beat (double beat)
         clip-value (fn [clip]
                      (when (and (<= (takes/start-of clip) beat) (< beat (takes/end-of clip)))
-                       (when-let [pts (some #(when (= e (:id %)) (get-in % [:automation k])) (:effects clip))]
+                       (when-let [pts (some #(when (= e (:id %)) (get-in % [:automation k])) (effects-in clip))]
                          (when (seq pts) (curves/value-at pts (- beat (takes/origin clip)))))))]
     (or (some clip-value playing)
         (when-let [pts (get-in (track-envelopes tracks) [e k])]

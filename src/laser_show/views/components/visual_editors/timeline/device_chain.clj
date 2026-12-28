@@ -1,11 +1,14 @@
 (ns laser-show.views.components.visual-editors.timeline.device-chain
   "The selected clip's, track's or folder's effects as a row of cards (Ableton's device
-   view): on/off, move, remove and the effect-parameter-editor; the browser adds an
+   view): on/off, move, remove and the effect-parameter-editor, then the effects in its
+   groups and a group clip's children, on/off and edited in place. The browser adds an
    effect, a click appending, a drag inserting where dropped."
-  (:require [cljfx.api :as fx]
+  (:require [clojure.string :as str]
+            [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.presets :as presets]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
@@ -74,8 +77,33 @@
                                     (automate-event show-id target effect key))}))
                   params)}))
 
+(defn- nested-effects
+  [node owner-path within]
+  (letfn [(in-groups [fxs path within]
+            (mapcat (fn [i fx]
+                      (let [path (conj path i)]
+                        (cond
+                          (chains/group? fx) (in-groups (:items fx) (conj path :items) (conj within (:name fx "Group")))
+                          (seq within) [{:effect fx :owner-id (:id node) :item-path owner-path :effect-path path :within within}])))
+                    (range) fxs))]
+    (concat (in-groups (:effects node) [] within)
+            (when (chains/group? node)
+              (mapcat (fn [i child]
+                        (nested-effects child (conj owner-path :items i)
+                                        (conj within (or (:name child) (presets/item-name child) "Group"))))
+                      (range) (:items node))))))
+
+(defn device-cards
+  "A selection-target's cards, {:effect :owner-id :item-path :effect-path}: its
+   own effects first, then those in effect groups and a group clip's
+   children, each with :within, the names of what holds it."
+  [{:keys [kind entity path]}]
+  (let [own (map-indexed (fn [i fx] {:effect fx :owner-id (:id entity) :item-path path :effect-path [i]}) (:effects entity))
+        nested (nested-effects (cond-> entity (= :track kind) (dissoc :items)) path [])]
+    (into (vec own) nested)))
+
 (defn- effect-card
-  [{:keys [fx/context show-id target idx n effect]}]
+  [{:keys [fx/context show-id target idx n effect owner-id item-path effect-path within]}]
   (let [group? (chains/group? effect)
         effect-def (when-not group? (fx/sub-ctx context subs/effect-descriptor (:effect-id effect)))
         enabled? (:enabled? effect true)
@@ -104,25 +132,28 @@
                      :h-box/hgrow :always
                      :text (cond
                              group? (str "Group (" (count (:items effect)) ")")
-                             effect-def (:name effect-def)
+                             effect-def (str/join " · " (conj (vec within) (:name effect-def)))
                              :else (str (some-> (:effect-id effect) name)))}
                     (when effect-def
                       {:fx/type automate-menu :show-id show-id :target target :idx idx
                        :effect effect :effect-def effect-def})
-                    (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
-                                  :on-action (ev {:op :move-effect :to (dec idx)})})
-                    (card-button {:icon :chevron-right :tooltip "Move right" :disable (= idx (dec n))
-                                  :on-action (ev {:op :move-effect :to (inc idx)})})
-                    (card-button {:id (str "timeline-device-remove-" idx) :icon :xmark :tooltip "Remove"
-                                  :on-action (ev {:op :remove-effect})})])}
+                    (when-not within
+                      (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
+                                    :on-action (ev {:op :move-effect :to (dec idx)})}))
+                    (when-not within
+                      (card-button {:icon :chevron-right :tooltip "Move right" :disable (= idx (dec n))
+                                    :on-action (ev {:op :move-effect :to (inc idx)})}))
+                    (when-not within
+                      (card-button {:id (str "timeline-device-remove-" idx) :icon :xmark :tooltip "Remove"
+                                    :on-action (ev {:op :remove-effect})}))])}
       (if effect-def
         {:fx/type param-editor/effect-parameter-editor
          :v-box/vgrow :always
          :domain domain
          :entity-key (shows/play-key show-id)
-         :item-path (:path target)
-         :owner-id (:id (:entity target))
-         :effect-path [idx]
+         :item-path item-path
+         :owner-id owner-id
+         :effect-path effect-path
          :effect effect
          :effect-def effect-def
          :effect-ui effect-ui}
@@ -130,7 +161,7 @@
          :style-class "field-label"
          :wrap-text true
          :text (if group?
-                 "An effect group from a converted cue. Edit it in the Cue Chain Editor."
+                 "An effect group from a cue. Its effects have their own cards, after this row's."
                  "Unknown effect")})]}))
 
 (def ^:private drop-before (PseudoClass/getPseudoClass "drop-before"))
@@ -140,12 +171,15 @@
 (defn- cards-of [^Parent chain]
   (some-> ^Parent (.lookup chain "#timeline-device-cards") .getChildrenUnmodifiable vec))
 
+(defn- own-count [target]
+  (count (:effects (:entity target))))
+
 (defn- chain-drop
   [^DragEvent e target show-id]
   (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
     (let [chain ^Parent (.getSource e)
           box (.lookup chain "#timeline-device-cards")
-          cards (or (cards-of chain) [])
+          cards (into [] (take (own-count target)) (cards-of chain))
           index (if box
                   (let [p (.sceneToLocal ^Node box (.getSceneX e) (.getSceneY e))]
                     (drop/chain-insert-index
@@ -159,7 +193,7 @@
   [^Parent chain {:keys [index cards] :as at}]
   (let [n (count cards)]
     (doseq [[i ^Node c] (map-indexed vector (or (cards-of chain) []))]
-      (.pseudoClassStateChanged c drop-before (boolean (and at (< index n) (= i index))))
+      (.pseudoClassStateChanged c drop-before (boolean (and at (or (< index n) (zero? n)) (= i index))))
       (.pseudoClassStateChanged c drop-after (boolean (and at (>= index n) (= i (dec n))))))
     (when-let [hint (.lookup chain "#timeline-device-hint")]
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
@@ -167,10 +201,10 @@
 (defn device-chain
   "The device chain of :target (inspector/selection-target). Each card's Automate menu
    opens a clip effect's envelope or shows a track or folder effect's lane, or re-enables
-   an overridden one."
+   an overridden one. An effect in a group clip or an effect group has a card too."
   [{:keys [show-id target]}]
-  (let [{:keys [kind entity]} target
-        fx-list (vec (:effects entity))
+  (let [kind (:kind target)
+        cards (when (#{:clip :track} kind) (device-cards target))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"
                          :style-class "hint"
@@ -205,7 +239,7 @@
                 "Select one clip, a track or a folder to see its effects."
                 "Select a clip, a track or a folder to see its effects."))
 
-        (empty? fx-list)
+        (empty? cards)
         (hint (str "No effects on " (inspector/target-name target)
                    ". Double-click or drag an effect from the browser on the left to add one."
                    (when (= :track kind) " Track and folder effects apply to every clip on them.")))
@@ -220,9 +254,10 @@
                    :id "timeline-device-cards"
                    :spacing 6
                    :children (u/mapv-indexed
-                                   (fn [i fx]
-                                     {:fx/type effect-card
-                                      :fx/key (:id fx i)
-                                      :show-id show-id :target target
-                                      :idx i :n (count fx-list) :effect fx})
-                                   fx-list)}})]}))
+                                   (fn [i {:keys [effect] :as card}]
+                                     (assoc card
+                                            :fx/type effect-card
+                                            :fx/key (:id effect i)
+                                            :show-id show-id :target target
+                                            :idx i :n (own-count target)))
+                                   cards)}})]}))

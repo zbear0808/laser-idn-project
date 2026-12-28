@@ -1,6 +1,7 @@
 (ns laser-show.events.timeline-handlers-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.animation.effects.shape]
             [laser-show.animation.presets :as presets]
             [laser-show.events.core :as events]
@@ -1709,3 +1710,27 @@
     (is (= :group (:type added)))
     (is (= "My Grid Cue" (:name added)))
     (is (= :triangle (get-in added [:items 0 :preset-id])))))
+
+(deftest add-grid-cue-converts-keyframes-test
+  (let [gid #uuid "00000000-0000-4000-8000-000000000998"
+        added (fn [km]
+                (let [s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
+                                   {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
+                                             :effects [{:id (random-uuid) :effect-id :scale :enabled? true :params {}
+                                                        :keyframe-modulator
+                                                        (merge kf/default-config
+                                                               {:enabled? true
+                                                                :keyframes [{:position 0.0 :params {:x-scale 1.0}}
+                                                                            {:position 1.0 :params {:x-scale 3.0}}]}
+                                                               km)}]}]})
+                      res (run s0 {:event/type :timeline/add-grid-cue-to-track :item-id gid :track-id pa-t1 :start 4.0})]
+                  {:res res :fx (get-in (last (:items (show-of (:state res)))) [:items 0 :effects 0])}))]
+    (let [{:keys [res fx]} (added {})]
+      (is (= [[0.0 0.6] [4.0 0.8]] (get-in fx [:automation :x-scale])))
+      (is (not (contains? fx :keyframe-modulator)))
+      (is (= "Add Grid Cue" (:history/description res)))
+      (is (nil? (get-in res [:state :ui :notice]))))
+    (let [{:keys [res fx]} (added {:restart-on :hit})]
+      (is (some? (:keyframe-modulator fx)))
+      (is (= "Some keyframes stayed keyframes: they restart on a press." (get-in res [:state :ui :notice :text])))
+      (is (= :ui/clear-notice (get-in res [:dispatch-later :event :event/type]))))))

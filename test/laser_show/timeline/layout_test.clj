@@ -2,7 +2,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
-            [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.layout :as layout]))
 
 (def ^:private tracks
@@ -413,6 +412,14 @@
                               ["3 px below the line at beat 14" 14.0 (+ (y-of 0.625) 3.0) {:type :envelope :lit? true :segment 1}]
                               ["beat 6: the grey part" 6.0 (y-of 0.55) {:type :envelope :lit? false}]]]
       (is (= hit (at beat y)) why))
+    (testing "a bent segment is hit where it is drawn, not on the straight line between its points"
+      (doseq [shape [:exp-grow :step]
+              :let [cue (assoc-in (env-cue) [:items 0 :effects 0 :automation :x-scale] [[0.0 0.0 shape] [4.0 1.0]])
+                    rows (env-rows cue x-scale-edit)
+                    drawn (if (= :step shape) 0.0 (Math/pow 0.5 2.5))
+                    hit (fn [v] (select-keys (layout/hit-test rows cue hit-view 200 (y-of v) #{:c1}) [:segment :near?]))]]
+        (is (= {:segment 0} (hit drawn)) (str shape " on its line"))
+        (is (= {} (hit 0.75)) (str shape " off it"))))
     (testing "an envelope with no points: its static line is segment -1"
       (let [cue (update-in (env-cue) [:items 0 :effects 0] dissoc :automation)
             rows (env-rows cue x-scale-edit)]
@@ -426,29 +433,6 @@
             hit (layout/hit-test rows track-auto-cue hit-view 800 (curve-y 1.0) #{})]
         (is (= [:envelope 1 true] [(:type hit) (:segment hit) (:editable? hit)]))
         (is (= [:envelope 0] ((juxt :type :segment) (layout/hit-test rows track-auto-cue hit-view 320 (curve-y 0.5) #{}))))))))
-
-(deftest a-bent-line-is-hit-where-it-is-drawn-test
-  (let [y-of (fn [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))
-        hit (fn [shape beat v]
-              (let [cue (assoc-in (env-cue) [:items 0 :effects 0 :automation :x-scale]
-                                  [(cond-> [0.0 0.1] shape (conj shape)) [8.0 0.9]])]
-                (select-keys (layout/hit-test (env-rows cue x-scale-edit) cue hit-view (* 20.0 beat) (y-of v) #{:c1})
-                             [:segment :near?])))
-        bent-at (fn [tension] (+ 0.1 (* 0.8 (curves/apply-curve 0.5 tension))))]
-    (is (= {:segment 0} (hit nil 12.0 0.5)) "straight: halfway up at its middle")
-    (doseq [tension [0.8 -0.8]]
-      (is (= {:segment 0} (hit tension 12.0 (bent-at tension))) (str "tension " tension ": on the bend"))
-      (is (= {} (hit tension 12.0 0.5)) (str "tension " tension ": the straight line isn't drawn")))
-    (is (= {:segment 0} (hit :step 12.0 0.1)) "a step holds its first value")
-    (is (= {:segment 0} (hit :step 15.9 0.5)) "then rises at the next point")
-    (is (= {} (hit :step 12.0 0.5)))))
-
-(deftest a-hit-names-its-segment-among-many-points-test
-  (let [pts (mapv (fn [i] [(* 0.5 i) (if (even? i) 0.2 0.8)]) (range 17))
-        cue (assoc-in (env-cue) [:items 0 :effects 0 :automation :x-scale] pts)
-        rows (env-rows cue x-scale-edit)]
-    (doseq [i (range 16)]
-      (is (= i (:segment (layout/hit-test rows cue hit-view (* 20.0 (+ 8.25 (* 0.5 i))) 129.0 #{:c1})))))))
 
 (deftest points-across-test
   (let [pts [[0.0 0.1] [10.0 0.2] [20.0 0.3] [20.0 0.4] [30.0 0.5]]

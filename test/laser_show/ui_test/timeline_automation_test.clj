@@ -459,3 +459,33 @@
       (ui/press! robot (ui/shortcut-key-code) KeyCode/I)
       (ui/wait-for! #(= 12.0 (:timeline/start (first (:items (show))))))
       (is (= [12.0 16.0] (beats))))))
+
+(def ^:private keyframed-grid-cue
+  {:name "Pulse"
+   :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {}
+            :effects [{:id (random-uuid) :effect-id :saturation :enabled? true :params {:amount 1.0}
+                       :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
+                                            :edge-behavior :clamp :normalize? true :repeats 1.0 :scroll 0.0
+                                            :keyframes [{:position 0.0 :params {:amount 0.5} :interpolation :linear}
+                                                        {:position 1.0 :params {:amount 1.5} :interpolation :linear}]}}]}]})
+
+(deftest edit-converted-grid-cue-envelope-test
+  (let [robot (ui/robot)
+        gid (random-uuid)
+        effect #(get-in (last (:items (show))) [:items 0 :effects 0])
+        pts #(get-in (effect) [:automation :amount])]
+    (events/write-state! #(assoc-in % [:chains :cue-chains gid] keyframed-grid-cue))
+    (open-automation-show!)
+    (events/dispatch! {:event/type :timeline/add-grid-cue-to-track :show-id show-id :item-id gid :track-id t1 :start 2.0})
+    (ui/wait-for! #(= [[0.0 0.25] [4.0 0.75]] (pts)))
+    (is (nil? (:keyframe-modulator (effect))))
+    (ui/wait-for! #(= "Circle · Saturation" (ui/node-text "#timeline-device-name-0")))
+    (is (nil? (ui/query "#timeline-device-remove-0")) "the cue's own effect stays in it")
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-amount"})))
+    (ui/assert-text! "#timeline-lane-kind-envelope" "Clip · Saturation · Amount")
+    (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
+    (ui/wait-for! #(= 3 (count (pts))))
+    (is (= 2.0 (first (second (pts)))) "a point at the clip's own beat 2")
+    (ui/click-slider-track! (ui/query "#param-amount-slider") 0.9)
+    (ui/wait-for! #(= #{:amount} (:automation-off (effect))))
+    (is (= 3 (count (pts))) "a hand edit on its card overrides the curve, and keeps it")))

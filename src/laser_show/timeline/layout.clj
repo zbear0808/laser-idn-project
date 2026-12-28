@@ -599,26 +599,28 @@
 
 (def ^:private ^:const curve-samples 12)
 
-(defn- bent-to
-  [[_ _ shape] [x0 y0] [x1 y1]]
-  (let [x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)]
+(defn drawn-segment
+  "The canvas points the segment from envelope point p at [x0 y0] to [x1 y1]
+   is drawn through after its first: a step's corner, a bend's samples."
+  [p [x0 y0] [x1 y1]]
+  (let [shape (nth p 2 nil)
+        x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)]
     (cond
       (nil? shape) [[x1 y1]]
       (= :step shape) [[x1 y0] [x1 y1]]
       :else (mapv (fn [k]
                     (let [t (/ (double k) (double curve-samples))]
-                      [(+ x0 (* t (- x1 x0)))
-                       (+ y0 (* (curves/apply-curve t shape) (- y1 y0)))]))
+                      [(+ x0 (* t (- x1 x0))) (+ y0 (* (curves/apply-curve t shape) (- y1 y0)))]))
                   (range 1 (inc curve-samples))))))
 
 (defn curve-line
   "pts (own beat 0 at origin) on automation row row as the canvas points
-   [[x y] …] of the line through them, each segment stepped or bent by its shape."
+   [[x y] …] of the line through them, each segment as drawn-segment has it."
   [view row origin pts]
   (let [xys (envelope-points view row origin pts)]
-    (into (subvec xys 0 (min 1 (count xys)))
-          (mapcat (fn [i] (bent-to (nth pts i) (nth xys i) (nth xys (inc (long i))))))
-          (range (dec (count xys))))))
+    (into (vec (take 1 xys))
+          (mapcat (fn [[p a b]] (drawn-segment p a b)))
+          (map vector pts xys (rest xys)))))
 
 (defn points-across
   "[from to), the indices of the points of pts (in normal form, own beat 0 at origin)
@@ -630,16 +632,16 @@
 
 (defn segment-line
   "The canvas points [[x y] …] of segment i of pts (own beat 0 at origin) on
-   automation row row, as curve-line draws it; a held end runs to lo or hi, and with
+   automation row row, as curve-line has it; a held end runs to lo or hi, and with
    no pts the line is at static."
   [view row origin pts i [lo hi] static]
   (let [n (count pts)
         i (long i)
-        xy (fn [j] (first (envelope-points view row origin [(nth pts j)])))]
+        xy (fn [j] (let [[b v] (nth pts j)] [(beat->x view (+ (double origin) (double b))) (value-y view row v)]))]
     (cond
       (zero? n) [[(beat->x view lo) (value-y view row static)] [(beat->x view hi) (value-y view row static)]]
-      (neg? i) (let [[x y] (xy 0)] [[(min (double x) (double (beat->x view lo))) y] [x y]])
-      (>= (inc i) n) (let [[x y] (xy (dec n))] [[x y] [(max (double x) (double (beat->x view hi))) y]])
+      (neg? i) (let [[x y] (xy 0)] [[(min (double x) (beat->x view lo)) y] [x y]])
+      (>= (inc i) n) (let [[x y] (xy (dec n))] [[x y] [(max (double x) (beat->x view hi)) y]])
       :else (curve-line view row origin (subvec pts i (+ i 2))))))
 
 (defn automation-points
@@ -708,25 +710,36 @@
         t (if (pos? len2) (Math/clamp (/ (+ (* (- x x0) dx) (* (- y y0) dy)) len2) 0.0 1.0) 0.0)]
     (Math/hypot (- x (+ x0 (* t dx))) (- y (+ y0 (* t dy))))))
 
-(defn- line-distance
-  ^double [x y line]
-  (transduce (map (fn [[a b]] (segment-distance x y a b))) min Double/POSITIVE_INFINITY (partition 2 1 line)))
+(def ^:private held-px
+  1.0e9)
+
+(defn- drawn-distance
+  [x y p a b]
+  (let [through (into [a] (drawn-segment p a b))]
+    (transduce (map (fn [[a b]] (segment-distance x y a b))) min Double/POSITIVE_INFINITY (partition 2 1 through))))
 
 (defn- nearest-segment
-  [view row origin pts static x y]
-  (let [n (count pts)
-        near (double (:near-px metrics))
-        [from to] (points-across view origin pts (- (double x) near) (+ (double x) near))
-        beat (x->beat view x)]
+  [pts xys x y]
+  (let [n (count xys)
+        [fx fy] (first xys)
+        [lx ly] (peek xys)
+        corner (fn [i] (cond
+                         (neg? (long i)) [(- (double fx) held-px) fy]
+                         (>= (long i) n) [(+ (double lx) held-px) ly]
+                         :else (nth xys i)))]
     (reduce (fn [[_ d :as best] i]
-              (let [d' (line-distance x y (segment-line view row origin pts i [beat beat] static))]
+              (let [d' (double (drawn-distance x y (when (< -1 (long i) (dec n)) (nth pts i)) (corner i) (corner (inc (long i)))))]
                 (if (< d' (double d)) [i d'] best)))
             [nil Double/POSITIVE_INFINITY]
-            (range (if (zero? (long from)) -1 from) (if (= to n) n (dec (long to)))))))
+            (range -1 n))))
 
 (defn- with-segment
   [hit view row origin pts static x y]
-  (let [[i d] (nearest-segment view row origin pts static x y)
+  (let [xys (if (seq pts)
+              (envelope-points view row origin pts)
+              [[(double x) (value-y view row static)]])
+        [i d] (nearest-segment pts xys x y)
+        i (if (seq pts) i -1)
         d (double d)]
     (cond
       (<= d (double (:point-px metrics))) (assoc hit :segment i)
