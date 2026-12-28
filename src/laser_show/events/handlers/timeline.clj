@@ -22,6 +22,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
+            [laser-show.timeline.keyframe-curves :as keyframe-curves]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -371,6 +372,7 @@
             at (max 0.0 (model/snap (double (or start cursor)) (tc/snap-opts state)))
             dur model/default-clip-length
             clip-id (random-uuid)
+            bpm (playback/cue-bpm cue (ex/bpm state))
             clip (cond-> {:id clip-id
                           :type :group
                           :name (or (:name grid-cue) "Grid Cue")
@@ -380,16 +382,19 @@
                           :timeline/duration dur
                           :items (chains/deep-copy-items (vec (:items grid-cue [])))}
                    take-id (assoc :take-id take-id))
+            {clip :item notes :notes} (keyframe-curves/item-converted clip bpm)
             norm (-> cue
                      (update :items #(conj (region/overwrite-for-items (or % []) [clip]) clip))
-                     (model/normalize-timeline-cue))]
-        {:state (-> state
-                    (assoc-in (shows/show-path show-id) norm)
-                    (tc/view-assoc show-id :cursor-beat (+ at dur))
-                    (tc/set-selection show-id #{clip-id})
-                    (tc/select-track-in-sidebar show-id dest-track)
-                    (tc/prune-selection show-id norm))
-         :history/description "Add Grid Cue"}))))
+                     (model/normalize-timeline-cue))
+            added (-> state
+                      (assoc-in (shows/show-path show-id) norm)
+                      (tc/view-assoc show-id :cursor-beat (+ at dur))
+                      (tc/set-selection show-id #{clip-id})
+                      (tc/select-track-in-sidebar show-id dest-track)
+                      (tc/prune-selection show-id norm))
+            notice (keyframe-curves/notice-text notes bpm)]
+        (assoc (if notice (notice/show-notice added notice :info) {:state added})
+               :history/description "Add Grid Cue")))))
 
 (defn- clip-length
   [state show-id preset-id params]
