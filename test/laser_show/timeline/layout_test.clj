@@ -434,6 +434,18 @@
         (is (= [:envelope 1 true] [(:type hit) (:segment hit) (:editable? hit)]))
         (is (= [:envelope 0] ((juxt :type :segment) (layout/hit-test rows track-auto-cue hit-view 320 (curve-y 0.5) #{}))))))))
 
+(deftest points-across-test
+  (let [pts [[0.0 0.1] [10.0 0.2] [20.0 0.3] [20.0 0.4] [30.0 0.5]]
+        view {:zoom 10.0 :scroll-beat 0.0}]
+    (doseq [[why origin x0 x1 span] [["all" 0.0 0.0 300.0 [0 5]]
+                                     ["the points inside, and the one each side the line runs to" 0.0 120.0 250.0 [1 5]]
+                                     ["none inside: the two either side" 0.0 120.0 180.0 [1 3]]
+                                     ["before the first" 0.0 -50.0 -10.0 [0 1]]
+                                     ["past the last" 0.0 400.0 500.0 [4 5]]
+                                     ["from its origin" 100.0 1120.0 1180.0 [1 3]]]]
+      (is (= span (layout/points-across view origin pts x0 x1)) why))
+    (is (= [0 0] (layout/points-across view 0.0 [] 0.0 100.0)))))
+
 (deftest lane-ids-and-the-selection-band-test
   (let [cue (env-cue)
         rows (env-rows cue x-scale-edit)
