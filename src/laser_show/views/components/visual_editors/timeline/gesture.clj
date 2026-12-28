@@ -288,14 +288,19 @@
                 (map :id))
           (range first-row (inc last-row)))))
 
-(defn- lane-delta
+(defn lane-delta
+  "[beats value] gesture g's pointer has moved from its :origin, by g's :zoom
+   (px a beat) and :axis (px of its value range). Shift keeps the larger of
+   the two, and moves the value a quarter as far."
   [g {:keys [x y shift?]}]
   (let [dx (- (double x) (double (get-in g [:origin :x])))
         dy (- (double (get-in g [:origin :y])) (double y))
         [dx dy] (if shift? (if (> (Math/abs dx) (Math/abs dy)) [dx 0.0] [0.0 dy]) [dx dy])]
     [(/ dx (double (:zoom g))) (cond-> (/ dy (double (:axis g))) shift? (* 0.25))]))
 
-(defn- moved-beat
+(defn moved-beat
+  "Where gesture g's point lands at beat: on the nearest of g's :others
+   (beats) within reach, else on view's :snap grid; just there with shortcut?."
   [g view beat shortcut?]
   (let [beat (double beat)
         near (when (seq (:others g)) (apply min-key #(Math/abs (- (double %) beat)) (:others g)))]

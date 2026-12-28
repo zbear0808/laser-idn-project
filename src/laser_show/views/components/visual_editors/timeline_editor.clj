@@ -69,17 +69,6 @@
           (.setFill gc cc/tl-loop-tint)
           (.fillRect gc x0 ruler-h (- x1 x0) (- height ruler-h)))))))
 
-(defn- draw-grid! [^GraphicsContext gc ticks width height]
-  (let [ruler-h (:ruler-h m)
-        sub-wide? (let [subs (filter #(= :sub (:kind %)) ticks)]
-                    (or (< (count subs) 2)
-                        (>= (- (double (:x (second subs))) (double (:x (first subs)))) 12.0)))]
-    (.setLineWidth gc 1.0)
-    (doseq [{:keys [x kind]} ticks
-            :when (and (<= 0 x width) (or (not= kind :sub) sub-wide?))]
-      (.setStroke gc (case kind :bar cc/tl-grid-bar :beat cc/tl-grid-beat cc/tl-grid-sub))
-      (.strokeLine gc (draw/crisp x) ruler-h (draw/crisp x) height))))
-
 (defn- range-row?
   [sel r]
   (and sel
@@ -183,33 +172,6 @@
             (draw-time-selection! gc view r time-selection)))))
     (.restore gc)))
 
-(defn- draw-ruler! [^GraphicsContext gc {:keys [view cue]} ticks width]
-  (let [ruler-h (:ruler-h m)
-        [band-y band-h] (layout/loop-band-y)]
-    (.setFill gc cc/tl-ruler-bg)
-    (.fillRect gc 0 0 width ruler-h)
-    (.setLineWidth gc 1.0)
-    (doseq [{:keys [x kind label]} ticks :when (<= -40 x width)]
-      (.setStroke gc (case kind :bar cc/tl-grid-bar :beat cc/tl-grid-beat cc/tl-grid-sub))
-      (let [tick (case kind :bar (- ruler-h 4) :beat 8 4)]
-        (.strokeLine gc (draw/crisp x) (- band-y tick) (draw/crisp x) band-y))
-      (when label
-        (.setTextAlign gc TextAlignment/LEFT)
-        (if (= kind :bar)
-          (do (.setFont gc cc/tl-font-ruler) (.setFill gc cc/tl-ruler-text) (.fillText gc label (+ x 3) 13))
-          (do (.setFont gc cc/tl-font-small) (.setFill gc cc/tl-ruler-text-dim) (.fillText gc label (+ x 3) 25)))))
-    (when-let [[ls le] (model/loop-brace cue)]
-      (let [enabled? (:enabled? (:loop cue))
-            x (layout/beat->x view ls)
-            w (* (- (double le) (double ls)) (double (:zoom view)))]
-        (.setFill gc (if enabled? cc/tl-loop-on cc/tl-loop-off))
-        (.fillRect gc x band-y w band-h)
-        (.setFill gc (if enabled? cc/tl-selection cc/tl-ruler-text-dim))
-        (.fillRect gc x band-y 2 band-h)
-        (.fillRect gc (- (+ x w) 2) band-y 2 band-h)))
-    (.setStroke gc cc/tl-grid-beat)
-    (.strokeLine gc 0 (- ruler-h 0.5) width (- ruler-h 0.5))))
-
 (defn- draw-past-end!
   [^GraphicsContext gc {:keys [view cue]} width height]
   (when-let [end (layout/end-beat cue)]
@@ -283,12 +245,13 @@
         ticks (layout/ruler-ticks (:view value) (:ruler-opts value))
         grid-ticks (layout/grid-ticks (:view value) (:snap value) (:ruler-opts value))]
     (draw-lanes! gc value width height)
-    (draw-grid! gc grid-ticks width height)
+    (draw/draw-grid! gc grid-ticks width height)
     (draw-clips! gc value width height)
     (draw-drop-preview! gc value (:drop-preview drag-info) width height)
     (draw-past-end! gc value width height)
     (draw-empty-state! gc value width height)
-    (draw-ruler! gc value ticks width)
+    (draw/draw-ruler! gc (:view value) ticks width (when-let [span (model/loop-brace (:cue value))]
+                                                      {:span span :on? (:enabled? (:loop (:cue value)))}))
     (when-let [b (:scrub-beat value)]
       (let [x (draw/crisp (layout/beat->x (:view value) b))]
         (.setStroke gc cc/tl-cursor)
@@ -346,14 +309,7 @@
         (.setStroke gc cc/tl-cursor)
         (.strokePolygon gc (double-array [(- x 4) x (+ x 4)]) (double-array [20 28 20]) 3)))
     (when playhead
-      (let [x (layout/beat->x view playhead)]
-        (when (<= 0 x width)
-          (.setStroke gc cc/tl-playhead)
-          (.setLineWidth gc 2.0)
-          (.strokeLine gc x (- ruler-h 10) x height)
-          (.setFill gc cc/tl-playhead)
-          (.fillPolygon gc (double-array [(- x 5) (+ x 5) x])
-                        (double-array [(- ruler-h 10) (- ruler-h 10) ruler-h]) 3))))))
+      (draw/draw-playhead! gc view playhead width height))))
 
 (defn- follow!
   [^Canvas canvas {:keys [view follow? swap-state]} playhead]

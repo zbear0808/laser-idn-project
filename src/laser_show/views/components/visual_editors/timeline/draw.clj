@@ -176,6 +176,64 @@
       (let [x0 (layout/beat->x view s) x1 (layout/beat->x view e)]
         (draw-hatch! gc x0 y (- x1 x0) h)))))
 
+(defn draw-grid!
+  "The vertical lines of ticks (layout/grid-ticks) under the ruler, on a canvas
+   width × height; sub-beat lines only where they are 12 px apart."
+  [^GraphicsContext gc ticks width height]
+  (let [ruler-h (:ruler-h layout/metrics)
+        sub-wide? (let [subs (filter #(= :sub (:kind %)) ticks)]
+                    (or (< (count subs) 2)
+                        (>= (- (double (:x (second subs))) (double (:x (first subs)))) 12.0)))]
+    (.setLineWidth gc 1.0)
+    (doseq [{:keys [x kind]} ticks
+            :when (and (<= 0 x width) (or (not= kind :sub) sub-wide?))]
+      (.setStroke gc (case kind :bar cc/tl-grid-bar :beat cc/tl-grid-beat cc/tl-grid-sub))
+      (.strokeLine gc (crisp x) ruler-h (crisp x) height))))
+
+(defn draw-ruler!
+  "The ruler across width: ticks and their labels, one with :right? to the left of
+   its tick, and the loop brace {:span [from to] :on?} in beats, nil for none."
+  [^GraphicsContext gc view ticks width brace]
+  (let [ruler-h (:ruler-h layout/metrics)
+        [band-y band-h] (layout/loop-band-y)]
+    (.setFill gc cc/tl-ruler-bg)
+    (.fillRect gc 0 0 width ruler-h)
+    (.setLineWidth gc 1.0)
+    (doseq [{:keys [x kind label right?]} ticks :when (<= -40 x width)]
+      (.setStroke gc (case kind :bar cc/tl-grid-bar :beat cc/tl-grid-beat cc/tl-grid-sub))
+      (let [tick (case kind :bar (- ruler-h 4) :beat 8 4)]
+        (.strokeLine gc (crisp x) (- band-y tick) (crisp x) band-y))
+      (when label
+        (.setTextAlign gc (if right? TextAlignment/RIGHT TextAlignment/LEFT))
+        (let [label-x (if right? (- x 3) (+ x 3))]
+          (if (= kind :bar)
+            (do (.setFont gc cc/tl-font-ruler) (.setFill gc cc/tl-ruler-text) (.fillText gc label label-x 13))
+            (do (.setFont gc cc/tl-font-small) (.setFill gc cc/tl-ruler-text-dim) (.fillText gc label label-x 25))))))
+    (when-let [{[ls le] :span :keys [on?]} brace]
+      (let [x (layout/beat->x view ls)
+            w (* (- (double le) (double ls)) (double (:zoom view)))]
+        (.setFill gc (if on? cc/tl-loop-on cc/tl-loop-off))
+        (.fillRect gc x band-y w band-h)
+        (.setFill gc (if on? cc/tl-selection cc/tl-ruler-text-dim))
+        (.fillRect gc x band-y 2 band-h)
+        (.fillRect gc (- (+ x w) 2) band-y 2 band-h)))
+    (.setStroke gc cc/tl-grid-beat)
+    (.strokeLine gc 0 (- ruler-h 0.5) width (- ruler-h 0.5))))
+
+(defn draw-playhead!
+  "The playhead at beat: its triangle on the ruler and its line down to
+   height; nothing where that is off a canvas width wide."
+  [^GraphicsContext gc view beat width height]
+  (let [x (double (layout/beat->x view beat))
+        ruler-h (double (:ruler-h layout/metrics))
+        top (- ruler-h 10.0)]
+    (when (<= 0.0 x (double width))
+      (.setStroke gc cc/tl-playhead)
+      (.setLineWidth gc 2.0)
+      (.strokeLine gc x top x (double height))
+      (.setFill gc cc/tl-playhead)
+      (.fillPolygon gc (double-array [(- x 5.0) (+ x 5.0) x]) (double-array [top top ruler-h]) 3))))
+
 (defn- polyline!
   [^GraphicsContext gc xys]
   (when (seq xys)
@@ -191,7 +249,8 @@
     (f)
     (.restore gc)))
 
-(defn- draw-point-handles!
+(defn draw-point-handles!
+  "A curve's points at canvas xys: white squares ringed in the curve's colour."
   [^GraphicsContext gc xys]
   (.setFill gc cc/tl-auto-point)
   (.setStroke gc cc/tl-curve)
@@ -227,17 +286,15 @@
     (.strokeLine gc (crisp x0) y (crisp x0) (+ y h))
     (.strokeLine gc (crisp x1) y (crisp x1) (+ y h))))
 
-(defn draw-envelope-row!
-  "A clip envelope's row across width: grey and hatched outside its clip, lit inside,
-   the envelope dim outside; a dashed line at the parameter's value with none yet;
-   dimmed while :off?. band (or nil) goes under it."
-  [^GraphicsContext gc view row width band]
+(defn draw-lane-back!
+  "Automation row row's ground across width: grey and hatched outside its
+   :lit span, lit inside, darker while it is :off?."
+  [^GraphicsContext gc view row width]
   (let [y (layout/row-y view row)
         h (double (:h row))
         [ls le] (:lit row)
         x0 (max 0.0 (layout/beat->x view ls))
-        x1 (min (double width) (layout/beat->x view le))
-        {:keys [points origin]} row]
+        x1 (min (double width) (layout/beat->x view le))]
     (.setFill gc cc/tl-take-lane)
     (.fillRect gc 0 y width h)
     (.setFill gc cc/tl-auto-grey)
@@ -248,30 +305,63 @@
     (.fillRect gc x0 y (- x1 x0) h)
     (when (:off? row)
       (.setFill gc cc/tl-auto-off)
-      (.fillRect gc x0 y (- x1 x0) h))
-    (when band (draw-selection-band! gc view row band))
+      (.fillRect gc x0 y (- x1 x0) h))))
+
+(defn draw-lane-edges!
+  "The edges of automation row row's :lit span that are in view."
+  [^GraphicsContext gc view row width]
+  (let [y (layout/row-y view row)
+        h (double (:h row))]
     (.setStroke gc cc/tl-auto-edge)
     (.setLineWidth gc 1.0)
     (doseq [x (layout/lit-edges view row width)]
-      (.strokeLine gc (crisp x) y (crisp x) (+ y h)))
-    (.setLineWidth gc 1.5)
+      (.strokeLine gc (crisp x) y (crisp x) (+ y h)))))
+
+(defn draw-lane-curve!
+  "The curve of points (at least one) on automation row row, held past its
+   ends: bright inside the :lit span, dim outside, all dim with :faint? in row,
+   dashed and grey while it is :off?."
+  [^GraphicsContext gc view row points width]
+  (let [y (layout/row-y view row)
+        h (double (:h row))
+        [ls le] (:lit row)
+        x0 (max 0.0 (layout/beat->x view ls))
+        x1 (min (double width) (layout/beat->x view le))
+        {:keys [off? faint? origin]} row
+        line (held-line view row origin points 0.0 width)]
+    (.setLineWidth gc (if faint? 1.0 1.5))
+    (.setStroke gc cc/tl-curve-dim)
+    (when off? (.setLineDashes gc (double-array [4.0 3.0])))
+    (if faint?
+      (clipped! gc x0 y (- x1 x0) h #(polyline! gc line))
+      (do (polyline! gc line)
+          (clipped! gc x0 y (- x1 x0) h #(do (.setStroke gc (if off? cc/tl-auto-off-curve cc/tl-curve)) (polyline! gc line)))))
+    (.setLineDashes gc (double-array 0))))
+
+(defn draw-envelope-row!
+  "A clip envelope's row across width: grey and hatched outside its clip, lit inside,
+   the envelope dim outside; a dashed line at the parameter's value with none yet;
+   dimmed while :off?. band (or nil) goes under it."
+  [^GraphicsContext gc view row width band]
+  (let [[ls le] (:lit row)
+        x0 (max 0.0 (layout/beat->x view ls))
+        x1 (min (double width) (layout/beat->x view le))
+        {:keys [points origin]} row]
+    (draw-lane-back! gc view row width)
+    (when band (draw-selection-band! gc view row band))
+    (draw-lane-edges! gc view row width)
     (if (empty? points)
       (let [vy (layout/value-y view row (:static row))]
+        (.setLineWidth gc 1.5)
         (.setStroke gc cc/tl-curve)
         (.setLineDashes gc (double-array [4.0 3.0]))
         (.strokeLine gc x0 vy x1 vy)
         (.setLineDashes gc (double-array 0)))
-      (let [off? (:off? row)
-            [from to] (if off?
+      (let [[from to] (if (:off? row)
                         [0 (count points)]
                         (layout/points-across view origin points (- point-reach) (+ (double width) point-reach)))
-            points (subvec points from to)
-            line (held-line view row origin points 0.0 width)]
-        (.setStroke gc cc/tl-curve-dim)
-        (when off? (.setLineDashes gc (double-array [4.0 3.0])))
-        (polyline! gc line)
-        (clipped! gc x0 y (- x1 x0) h #(do (.setStroke gc (if off? cc/tl-auto-off-curve cc/tl-curve)) (polyline! gc line)))
-        (.setLineDashes gc (double-array 0))
+            points (subvec points from to)]
+        (draw-lane-curve! gc view row points width)
         (let [{shown true hidden false} (group-by #(layout/shown-point? row %) points)]
           (.setFill gc cc/tl-curve-dim)
           (doseq [[x py] (layout/envelope-points view row origin hidden)]
