@@ -200,21 +200,17 @@
     (.fillRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)
     (.strokeRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)))
 
-(defn- curved-xys
-  [pts xys]
-  (into (vec (take 1 xys))
-        (mapcat (fn [[p a b]] (layout/drawn-segment p a b)))
-        (map vector pts xys (rest xys))))
-
 (defn- held-line
   [view row origin pts x0 x1]
-  (let [raw-xys (layout/envelope-points view row origin pts)
-        xys (curved-xys pts raw-xys)
-        [_ y0] (first xys)
-        [_ y1] (peek xys)]
-    (-> [[(min (double x0) (double (ffirst xys))) y0]]
+  (let [xys (layout/curve-line view row origin pts)
+        [first-x y0] (first xys)
+        [last-x y1] (peek xys)]
+    (-> [[(min (double x0) (double first-x)) y0]]
         (into xys)
-        (conj [(max (double x1) (double (first (peek xys)))) y1]))))
+        (conj [(max (double x1) (double last-x)) y1]))))
+
+(def ^:private ^:const point-reach
+  4.0)
 
 (defn draw-selection-band!
   "A time selection's band, [x0 x1] (layout/selection-band's), across
@@ -265,8 +261,12 @@
         (.setLineDashes gc (double-array [4.0 3.0]))
         (.strokeLine gc x0 vy x1 vy)
         (.setLineDashes gc (double-array 0)))
-      (let [line (held-line view row origin points 0.0 width)
-            off? (:off? row)]
+      (let [off? (:off? row)
+            [from to] (if off?
+                        [0 (count points)]
+                        (layout/points-across view origin points (- point-reach) (+ (double width) point-reach)))
+            points (subvec points from to)
+            line (held-line view row origin points 0.0 width)]
         (.setStroke gc cc/tl-curve-dim)
         (when off? (.setLineDashes gc (double-array [4.0 3.0])))
         (polyline! gc line)
@@ -320,9 +320,9 @@
     (.fillText gc text (+ (double bx) 4.0) (+ (double by) 12.0))))
 
 (defn draw-segment-highlight!
-  "The segment [[x0 y0] [x1 y1]] a click would act on, drawn bold over its
-   lane."
-  [^GraphicsContext gc [[x0 y0] [x1 y1]]]
+  "The segment a click would act on, its line [[x y] …] (layout/segment-line), drawn
+   bold over its lane."
+  [^GraphicsContext gc line]
   (.setStroke gc cc/tl-curve)
   (.setLineWidth gc 3.0)
-  (.strokeLine gc (double x0) (double y0) (double x1) (double y1)))
+  (polyline! gc line))
