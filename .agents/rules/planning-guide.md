@@ -23,7 +23,7 @@ The paths a change touches set the tier, not how small the change feels.
   4. the driver and engine lifecycle: open, send, close, stop, config resend;
   5. safety: safety zones, BLACKOUT, the show lock, audience gating. Here a mistake harms someone instead of costing rework.
 
-  A tier-2 plan doesn't ask whether files, add-ons or bridges made before the change must still work: the app has no users, so the answer is always no (AGENTS.md § No Users Yet; the owner, 2026-12-09). It needs no migration, legacy fixture or version bump. Its contract has two parts: a contract doc with EDN or byte examples, and a pin committed before the change (a byte test, a golden recorded first, or a round trip) that names the test or walk that holds the behaviour once the change is done; the pin goes in the plan's last phase, unless it covers the safety stage. It pins the behaviour it means to keep; where it means to change the output, it changes the pin in the same commit.
+  A tier-2 plan doesn't ask whether files, add-ons or bridges made before the change must still work: the app has no users, so the answer is always no (AGENTS.md § No Users Yet; the owner, 2026-12-09). It needs no migration, legacy fixture or version bump. Its contract has two parts: a contract doc with EDN or byte examples, and a pin committed before the change (a byte test, a golden recorded first, or a round trip) for the behaviour the plan means to keep. The plan names the test or walk that holds that behaviour once the change is done, and deletes the pin in its last phase, after any case only the pin catches has moved there; a safety-stage pin stays. Where the plan means to change the output, it changes the pin in the same commit.
 
 ## Rules
 
@@ -76,7 +76,7 @@ What's done, what's next ("Next is …"), what to read first.
 ## 6. Events and effects
 | Event / effect key | Exists? | Dispatched from (file:line) | Pure? |
 ## 7. Data examples and invariants
-## 8. Tests (named test vars + fixtures)
+## 8. Tests (rule 10: existing vars first, then **NEW**; layer, fixtures)
 ## 9. Out of scope / alternatives considered
 Replace or refactor (rule 12): which, and why.
 ## 10. Lanes and merge order (optional: parallel agents)

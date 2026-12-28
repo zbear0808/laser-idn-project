@@ -27,7 +27,8 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.grid :as tg])
+            [laser-show.test-support.grid :as tg]
+            [laser-show.test-support.wait :as wait])
   (:import [java.net DatagramPacket InetAddress UnknownHostException URL URLClassLoader]))
 
 (def ^:dynamic *dac* nil)
@@ -146,16 +147,12 @@
   (let [entered (promise)
         go (promise)
         stop-entered (promise)
-        submit-stop! output-runtime/submit-stop!
-        start! se/start!]
+        submit-stop! output-runtime/submit-stop!]
     (with-redefs [hello/check-unit (fn [_ _ _] {:state :answering})
                   output-runtime/submit-stop! (fn [& args]
                                                 (deliver stop-entered true)
                                                 (apply submit-stop! args))
-                  se/start! (fn [engine open-after-ms]
-                              (deliver entered true)
-                              (deref go 3000 nil)
-                              (start! engine open-after-ms))]
+                  se/start! (wait/gated se/start! entered go)]
       (dispatch! {:event/type :idn/start-multi-streaming})
       (is (deref entered 3000 false) "the start is under way")
       (is (dac/wait-for! #(not= :checking (get-in (state/get-raw-state) [:rig-ui :reach :a :state])) 3000)
@@ -721,10 +718,10 @@
           (let [seen (atom nil)]
             (is (dac/wait-for! #(= :error (:state (reset! seen (status)))) 1000) (pr-str @seen))
             (is (re-find #"test: open \d failed" (str (:error @seen))) "the status says why"))
-          (is (zero? (sends-of rec)) "nothing is sent without a session")
           (is (dac/wait-for! #(= :streaming (:state (status))) 4000) "it streams once an open works")
-          (let [opens (filterv #(= :open (first %)) @(:calls rec))]
-            (is (= 3 (count opens)) "tried again after each failure"))
+          (is (= [:open :open :open]
+                 (filterv #{:open :send} (take-while #(not= :send %) (map first @(:calls rec)))))
+              "tried again after each failure, and nothing is sent without a session")
           (is (stop-streaming!))
           (is (= [:close] (peek @(:calls rec)))))))))
 
