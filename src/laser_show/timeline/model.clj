@@ -1064,6 +1064,36 @@
         tracks' (ungroup-at-level tracks track-id)]
     (if (= tracks tracks') cue (assoc cue :tracks tracks'))))
 
+(defn- import-notes
+  [cue {:keys [folder-id name tracks]}]
+  (let [first-color (count (leaf-track-ids (:tracks cue [])))
+        built (u/mapv-indexed
+               (fn [i {:keys [notes] :as t}]
+                 (let [track (create-track {:name (:name t) :color (palette-color (+ first-color (long i)))})]
+                   {:track track
+                    :items (mapv #(assoc % :id (random-uuid) :type :note :track-id (:id track)) notes)}))
+               tracks)
+        folder (assoc (create-track {:name name}) :id folder-id :type :group :items (mapv :track built))]
+    (-> cue
+        (update :tracks #(conj (vec %) folder))
+        (update :items #(into (vec %) (mapcat :items) built)))))
+
+(def ^:private note-place-keys
+  [:id :track-id :take-id :timeline/start :timeline/duration :muted?])
+
+(defn- convert-notes
+  [cue {:keys [contents]}]
+  (let [converts? #(and (= :note (:type %)) (contains? contents (:id %)))
+        items (:items cue [])
+        items' (mapv #(if (converts? %)
+                        (merge (chains/deep-copy-item (get contents (:id %))) (select-keys % note-place-keys))
+                        %)
+                     items)
+        converted (into #{} (comp (filter converts?) (map :id)) items)]
+    (if (empty? converted)
+      cue
+      (assoc cue :items (region/overwrite-for-items items' (filterv #(contains? converted (:id %)) items'))))))
+
 (defn- apply-op*
   [cue {:keys [op] :as o} {snap-opts :snap}]
   (case op
@@ -1108,6 +1138,8 @@
                              (assoc :timeline/start (max 0.0 (snap (or (:start o) 0.0) snap-opts))
                                     :timeline/duration (or (:length o) default-clip-length)))]
                 (update cue :items #(conj (region/overwrite-for-items (or % []) [clip]) clip)))
+    :import-notes (import-notes cue o)
+    :convert-notes (convert-notes cue o)
     :add-effect (update-effects cue o #(insert-effect % (:index o)
                                                       {:id (or (:effect-instance-id o) (random-uuid))
                                                        :effect-id (:effect-id o)
@@ -1172,6 +1204,7 @@
 (def op-types
   "Every op apply-op knows."
   #{:move-clips :trim-start :trim-end :delete-clips :duplicate-clips :add-clip
+    :import-notes :convert-notes
     :split-region :clear-region :paste-region :duplicate-region :move-region
     :set-clips-muted :rename-clip
     :insert-silence :delete-time :paste-time :duplicate-time :consolidate
@@ -1303,6 +1336,8 @@
     :duplicate-time "Duplicate Time"
     :consolidate "Consolidate"
     :add-clip "Add Clip"
+    :import-notes "Import MIDI Notes"
+    :convert-notes "Convert Notes to Clips"
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
     :add-effect "Add Effect"
     :remove-effect "Remove Effect"

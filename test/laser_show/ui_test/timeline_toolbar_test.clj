@@ -32,7 +32,7 @@
    "timeline-toolbar-tempo" ["timeline-overflow-tempo-lock"]
    "timeline-toolbar-ruler" ["timeline-overflow-ruler"]
    "timeline-toolbar-add-track" ["timeline-overflow-add-track"]
-   "timeline-toolbar-add-folder" ["timeline-overflow-add-folder"]
+   "timeline-toolbar-add-folder" ["timeline-overflow-add-folder" "timeline-overflow-import-midi"]
    "timeline-toolbar-snap" ["timeline-overflow-snap"]
    "timeline-toolbar-quantize" ["timeline-overflow-quantize-menu"]
    "timeline-toolbar-loop" ["timeline-overflow-loop"]

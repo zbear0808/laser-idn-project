@@ -10,7 +10,8 @@
             [laser-show.timeline.region :as region]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.timeline.draw :as draw]
-            [laser-show.views.components.visual-editors.timeline.gesture :as gesture])
+            [laser-show.views.components.visual-editors.timeline.gesture :as gesture]
+            [laser-show.views.components.visual-editors.timeline.notes :as notes])
   (:import [javafx.scene.input KeyCode MouseButton]))
 
 (defn- gesture-view [value]
@@ -218,13 +219,29 @@
                                "default"))}
       (seq hover) (assoc :hover-draw hover))))
 
+(defn- note-menu-items
+  [{:keys [show-id browser-selected]}]
+  (let [ready? (notes/becomes-clip? browser-selected)]
+    [{:id :timeline-note-convert
+      :text (str "Convert to " (if ready? (:name browser-selected) "Browser Selection"))
+      :disable? (not ready?)
+      :event (notes/convert-event show-id browser-selected)}
+     {:id :timeline-note-convert-to
+      :text "Convert to Preset"
+      :items (mapv (fn [[id text event]]
+                     {:id (str "timeline-note-convert-" (name id)) :text text :event event})
+                   (notes/preset-events show-id))}
+     :separator]))
+
 (defn clip-menu-items
-  "The clip menu's items for the clip in hit, acting on ids: Cut, Copy,
-   Paste, Duplicate, Quantize, Split, Deactivate, Copy to Main Lane on a
-   take lane's clip, and Delete."
-  [{:keys [show-id]} hit _ids]
+  "The clip menu's items for the clip in hit, acting on ids: Convert when a
+   MIDI note is among them, Cut, Copy, Paste, Duplicate, Quantize, Split,
+   Deactivate, Copy to Main Lane on a take lane's clip, and Delete."
+  [{:keys [show-id cue] :as value} hit ids]
   (let [{:keys [clip row]} hit]
-    (cond-> [{:id :timeline-clip-cut
+    (cond-> (if (seq (notes/selected-notes cue ids)) (note-menu-items value) [])
+      true
+      (into [{:id :timeline-clip-cut
               :text (str "Cut (" (shortcuts/shortcut-text :x) ")")
               :event {:event/type :timeline/cut-region :show-id show-id}}
              {:id :timeline-clip-copy
@@ -249,7 +266,7 @@
               :event {:event/type :timeline/split-region :show-id show-id}}
              {:id :timeline-clip-deactivate
               :text (if (:muted? clip) "Activate (0)" "Deactivate (0)")
-              :event {:event/type :timeline/toggle-deactivate :show-id show-id}}]
+              :event {:event/type :timeline/toggle-deactivate :show-id show-id}}])
       (and (= :take (:kind row)) (model/clip-end clip))
       (conj {:id :timeline-clip-copy-to-main
              :text "Copy to Main Lane"

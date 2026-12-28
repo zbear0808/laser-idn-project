@@ -175,6 +175,7 @@
             (case (:type c)
               :press (draw/draw-mark! gc view r c opts)
               :blackout (draw/draw-blackout! gc view r c opts)
+              :note (draw/draw-note! gc view r c opts)
               (draw/draw-clip! gc view r c opts)))
           (draw/draw-overlaps! gc view r (filter visible? (:clips r)))
           (when (range-row? sel-range r)
@@ -504,7 +505,8 @@
       :desc {:fx/type detail-panel
              :show-id show-id :target target
              :inspector-props {:show-id show-id :cue cue :tracks tracks
-                               :explain explain :global-bpm global-bpm}}
+                               :explain explain :global-bpm global-bpm
+                               :browser-selected browser-selected}}
       :rest
       {:fx/type side-panel/side-panel
        :panel :timeline/browser
@@ -576,6 +578,7 @@
                         :snap snap
                         :audition audition
                         :range sel-range
+                        :browser-selected browser-selected
                         :time-selection (:time-selection timeline-ui)
                         :automation-edit automation-edit
                         :auto-selection (:auto-selection timeline-ui)

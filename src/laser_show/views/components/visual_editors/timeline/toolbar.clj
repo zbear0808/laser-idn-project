@@ -283,6 +283,7 @@
         ruler-mode (fn [mode] {:event/type :timeline/set-ruler-mode :mode mode})
         add-track {:event/type :timeline/add-track :show-id show-id}
         add-folder {:event/type :timeline/add-folder :show-id show-id}
+        import-midi {:event/type :timeline/import-midi :show-id show-id}
         snap-toggle {:event/type :timeline/set-snap :toggle? true}
         loop-toggle {:event/type :timeline/toggle-loop :show-id show-id}
         follow-toggle (fn [_] (swap-state update :follow? not))
@@ -367,12 +368,17 @@
                            :style-class ["menu-button" "quiet"]
                            :focus-traversable false
                            :graphic (toolbar-icon :folder-plus)
-                           :tooltip {:fx/type :tooltip :text "Add a folder"}
+                           :tooltip {:fx/type :tooltip :text "Add a folder or import MIDI notes"}
                            :items [{:fx/type :menu-item
                                     :id "timeline-add-folder"
                                     :text "Folder"
-                                    :on-action add-folder}]}]
-               :items [{:fx/type :menu-item :id "timeline-overflow-add-folder" :text "Add folder" :on-action add-folder}]}
+                                    :on-action add-folder}
+                                   {:fx/type :menu-item
+                                    :id "timeline-import-midi"
+                                    :text "Import MIDI Notes…"
+                                    :on-action import-midi}]}]
+               :items [{:fx/type :menu-item :id "timeline-overflow-add-folder" :text "Add folder" :on-action add-folder}
+                       {:fx/type :menu-item :id "timeline-overflow-import-midi" :text "Import MIDI notes…" :on-action import-midi}]}
               :separator
               {:unit :snap :tuck 5
                :children [(toggle {:id "timeline-snap-toggle" :icon :magnet :tooltip "Snap to grid"
