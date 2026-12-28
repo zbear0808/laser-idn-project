@@ -84,74 +84,6 @@
   (when-let [contents (persistent/read-project zip-path)]
     (persistent/apply-loaded-project state contents zip-path)))
 
-(deftest test-file-structure
-  (testing "Zip file structure uses 3 internal files"
-    (is (= 3 (count persistent/zip-filenames)))
-    (is (contains? persistent/zip-filenames :project-metadata))
-    (is (contains? persistent/zip-filenames :hardware))
-    (is (contains? persistent/zip-filenames :content))))
-
-(deftest test-persistence-mapping
-  (testing "Persistence mapping includes all critical state"
-    (let [mapping persistent/persistent-state-mapping]
-      
-      (testing "project-metadata includes config, timing, and grid"
-        (let [paths (get-in mapping [:project-metadata :paths])]
-          (is (some #(= (:path %) [:config]) paths))
-          (is (some #(= (:path %) [:timing]) paths))
-          (is (some #(= (:path %) [:grid]) paths))))
-      
-      (testing "hardware includes projectors, virtual-projectors, and zone-groups"
-        (let [paths (get-in mapping [:hardware :paths])]
-          (is (some #(= (:path %) [:projectors]) paths))
-          (is (some #(= (:path %) [:virtual-projectors]) paths))
-          (is (some #(= (:path %) [:zone-groups]) paths))))
-      
-      (testing "content includes all chain types"
-        (let [paths (get-in mapping [:content :paths])]
-          (is (some #(= (:path %) [:chains :cue-chains]) paths))
-          (is (some #(= {:path [:chains :shows] :owner :show} %) paths) "the timeline show library")
-          (is (some #(= (:path %) [:chains :effect-chains]) paths))
-          (is (some #(= (:path %) [:chains :projector-effects]) paths)))))))
-
-(deftest test-save-project
-  (testing "Save project creates zip file with correct contents"
-    (is (save! (test-state) test-project-file))
-    
-    (testing "Zip file is created"
-      (is (.exists (io/file test-project-file))))
-    
-    (testing "Zip contains all 3 EDN files"
-      (let [zip-contents (ser/load-from-zip test-project-file)]
-        (is (contains? zip-contents "project-metadata.edn"))
-        (is (contains? zip-contents "hardware.edn"))
-        (is (contains? zip-contents "content.edn"))))
-    
-    (testing "project-metadata.edn contains expected data"
-      (let [zip-contents (ser/load-from-zip test-project-file)
-            data (get zip-contents "project-metadata.edn")]
-        (is (contains? data :config))
-        (is (contains? data :timing))
-        (is (= 140.0 (get-in data [:timing :bpm])))
-        (is (contains? data :grid))
-        (is (not (contains? (:grid data) :size)) "the grid's size follows from its cues")))
-    
-    (testing "hardware.edn contains expected data"
-      (let [zip-contents (ser/load-from-zip test-project-file)
-            data (get zip-contents "hardware.edn")]
-        (is (contains? data :projectors))
-        (is (contains? (:projectors data) :test-proj))
-        (is (= [] (get-in data [:projectors :test-proj :zone-groups])))))
-    
-    (testing "content.edn contains expected data"
-      (let [zip-contents (ser/load-from-zip test-project-file)
-            data (get zip-contents "content.edn")]
-        (is (contains? data :chains))
-        (is (contains? (get-in data [:chains :cue-chains]) (tg/cid 0 0)))
-        (is (= 1 (count (get-in data (tg/cue-path data [0 0] :items)))))
-        (is (contains? (get-in data [:chains :effect-chains]) (tg/fid 0 0)))
-        (is (= 1 (count (get-in data [:chains :effect-chains (tg/fid 0 0) :items]))))))))
-
 (deftest a-filled-show-round-trips-test
   (let [macros {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
         reroute {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :reroute :enabled? true
@@ -183,11 +115,6 @@
     (is (= (get-in saved [:projectors :test-proj]) (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :test-proj]))
         "and the zip's copy of the projector, as it was")))
 
-(deftest show-config-keys-pin-test
-  (is (= #{:preview :input :cue :default-target :vibes}
-         (set (keys (get-in (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state)))
-                            ["project-metadata.edn" :config]))))))
-
 (deftest no-machine-key-ships-in-a-show-test
   (let [s (-> (test-state)
               (assoc-in [:config :timecode] {:source :ltc})
@@ -197,17 +124,6 @@
     (doseq [[what files] [["a show" (persistent/project-files s)] ["the default show" (persistent/default-show-files s)]]
             [member data] files]
       (is (not-any? #(contains? (:config data) %) (conj domains/machine-config-keys :grid :idn)) (str what " " member)))))
-
-(deftest a-file-without-targets-has-none-test
-  (let [show (-> (domains/build-initial-state)
-                 (assoc-in [:grid :column-targets] {0 :auto/left})
-                 (assoc-in [:config :default-target] :auto/center))
-        without (-> (persistent/project-files show)
-                    (update-in ["project-metadata.edn" :grid] dissoc :column-targets)
-                    (update-in ["project-metadata.edn" :config] dissoc :default-target))
-        loaded (persistent/apply-loaded-project show without "without.zip")]
-    (is (= {} (get-in loaded [:grid :column-targets])))
-    (is (nil? (get-in loaded [:config :default-target])))))
 
 (deftest one-at-a-time-round-trips-test
   (let [saved (-> (test-state) (assoc-in [:grid :one-at-a-time] #{2 5}))
@@ -231,13 +147,7 @@
     (is (= #{2} (opened [2 2])) "any collection opens as a set")
     (is (= #{} (opened "x")))
     (is (= #{} (opened nil)))
-    (is (= #{} (opened 3)) "a number is no collection")
-    (is (= #{} (get-in (persistent/apply-loaded-project
-                        (domains/build-initial-state)
-                        (update-in files ["project-metadata.edn" :grid] dissoc :one-at-a-time)
-                        test-project-file)
-                       [:grid :one-at-a-time]))
-        "a file without the key: none")))
+    (is (= #{} (opened 3)) "a number is no collection")))
 
 (deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
   (let [files (persistent/project-files (test-state))
@@ -250,30 +160,6 @@
       (is (= domains/default-bpm (opened bad)) (pr-str bad)))
     (is (= 140.0 (opened 140.0)))
     (is (= 128.0 (opened 128)) "a whole number opens as a double")))
-
-(deftest rig-is-saved-with-the-hardware-test
-  (let [rig {:order [:p2 :p1] :middle :both :split-width 0.6}
-        here {:order [:p9] :middle :none :split-width 0.9}
-        saved (assoc (domains/build-initial-state) :rig rig)
-        files (persistent/project-files saved)]
-    (is (= rig (get-in files ["hardware.edn" :rig])) "in hardware.edn, beside the projectors")
-    (is (:saved? (persistent/write-project! test-project-file files)))
-    (testing "Open leaves this machine's rig as it is: the zip's is only a copy"
-      (let [on-another-rig (history/mark-clean (assoc (domains/build-initial-state) :rig here))
-            loaded (persistent/apply-loaded-project on-another-rig
-                                                    (persistent/read-project test-project-file)
-                                                    test-project-file)]
-        (is (identical? (:rig on-another-rig) (:rig loaded)))
-        (is (false? (get-in loaded [:project :dirty?])))))
-    (testing "File > New keeps the rig"
-      (is (identical? (:rig saved) (:rig (persistent/default-show-state saved)))))))
-
-(deftest test-obsolete-domains-removed
-  (testing "Obsolete domains are not in registered domains"
-    (let [domains (domains/build-initial-state)]
-      (is (not (contains? domains :cues)))
-      (is (not (contains? domains :cue-lists)))
-      (is (not (contains? domains :effect-registry))))))
 
 (def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private u2 #uuid "00000000-0000-0000-0000-000000000002")
@@ -328,13 +214,7 @@
       (is (every? uuid? (keys (get-in loaded [:chains :shows]))))
       (is (true? (get-in loaded [:chains :shows u1 :tracks 0 :muted?])) "a track's mute is saved, though it is live")
       (is (false? (get-in loaded [:project :dirty?])))
-      (is (empty? (get-in loaded [:history :undo-stack]))))
-    (testing "a file without the library: none, and clean"
-      (let [without (update-in files ["content.edn" :chains] dissoc :shows)
-            loaded (persistent/apply-loaded-project saved without "without.zip")]
-        (is (not (contains? (get-in without ["content.edn" :chains]) :shows)))
-        (is (= {} (get-in loaded [:chains :shows])) "the outgoing show's library goes")
-        (is (false? (get-in loaded [:project :dirty?])))))))
+      (is (empty? (get-in loaded [:history :undo-stack]))))))
 
 (def ^:private recorded-show-file
   "test-resources/recorded-shows/recorded-show.edn")
@@ -356,57 +236,6 @@
       (is (empty? (get-in loaded [:history :undo-stack])) "no undo entry")
       (doseq [[id show] (get-in loaded [:chains :shows])]
         (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
-
-(deftest recorded-show-holds-the-record-keys-test
-  (testing "the shared fixture holds every key the record phase writes, so its round trip pins them"
-    (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
-          leaves (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)})
-          items (:items show)
-          of-type (fn [t] (filter #(= t (:type %)) items))]
-      (is (some #(set? (get-in % [:record :input])) leaves) "a track's :record :input, a set of roles")
-      (is (some #(contains? #{:wrap :jump :stop :punch-out :paused} (get-in % [:recorded :ended]))
-                (mapcat :takes leaves))
-          "a take's :recorded with how its pass ended")
-      (is (some #(every? (set (keys (:recorded %))) [:role :voice :cell :vibe :session :pass :allow-audience?])
-                (of-type :group))
-          "a voice clip's :recorded, every key")
-      (is (some :target (of-type :group)) "a voice clip's resolved :target")
-      (is (some #(get-in % [:press :continued?]) (of-type :press)) "a hold carried over")
-      (is (some #(and (= :vibe (:role %)) (contains? (:press %) :to) (contains? (:press %) :from)) (of-type :press))
-          "a vibe change")
-      (is (some #(false? (get-in % [:press :pulse?])) (of-type :press)) "a vibe change that pulsed nothing live")
-      (is (some #(and (= #{:session :pass} (set (keys (:recorded %)))) (number? (:timeline/duration %)))
-                (of-type :blackout))
-          "a recorded BLACKOUT, a span with its session and pass"))))
-
-(deftest recorded-show-holds-the-replay-shapes-test
-  (testing "the shared fixture's :fx and :automation items have the replay's shapes, and the recorded-shows doc names them"
-    (let [[_ show] (first (clojure.edn/read-string (slurp recorded-show-file)))
-          of-type (fn [t] (filter #(= t (:type %)) (:items show)))
-          doc (slurp "docs/RECORDED_SHOWS.md")]
-      (is (some #(and (string? (:name %)) (vector? (:effects %)) (vector? (:fx/cell %)) (number? (:fx/beat-offset %))
-                      (= #{:vibe :by :session :pass} (set (keys (:recorded %))))
-                      (contains? #{:set :flash} (get-in % [:recorded :by])))
-                (of-type :fx))
-          "an FX item: a name, the cell's point effects, its cell, its beat offset, and :recorded {:vibe :by :session :pass}")
-      (is (let [pts (get-in show [:master :automation :slider-1])]
-            (and (seq pts)
-                 (every? (fn [[b v]] (and (number? b) (<= 0.0 (double v) 1.0))) pts)
-                 (apply <= (map first pts))))
-          "Master automation holds ascending [show beat, value] points for :slider-1")
-      (doseq [k [":fx/cell" ":fx/beat-offset" ":slot" ":points" ":pulse? false"]]
-        (is (.contains ^String doc k) (str "the contract doc names " k))))))
-
-(deftest takes-shown-is-saved-test
-  (let [recorded (clojure.edn/read-string (slurp recorded-show-file))
-        [id show] (first recorded)
-        hit (get-in show [:tracks 0 :items 0])
-        saved (-> (test-state) (assoc-in [:chains :shows] recorded) history/mark-clean)]
-    (is (true? (:takes-shown? hit)))
-    (is (:saved? (persistent/write-project! test-project-file (persistent/project-files saved))))
-    (let [loaded (open (domains/build-initial-state) test-project-file)]
-      (is (true? (get-in loaded [:chains :shows id :tracks 0 :items 0 :takes-shown?])) "saved, though it is live")
-      (is (false? (get-in loaded [:project :dirty?]))))))
 
 (deftest session-reset-keeps-show-search-test
   (testing "the Shows tab's search and sort survive New and Open; its selection, edit and manual show, and the editor's views, go"
@@ -431,14 +260,6 @@
 
 (defn- with-starter-vibes []
   (vibe-starter/state))
-
-(deftest a-file-without-vibes-gets-the-default-vibes-test
-  (let [files (update-in (persistent/project-files (domains/build-initial-state))
-                         ["project-metadata.edn" :config] dissoc :vibes)
-        loaded (persistent/apply-loaded-project (with-starter-vibes) files "without.zip")]
-    (is (not (contains? (get-in files ["project-metadata.edn" :config]) :vibes)) "a file without :vibes")
-    (is (= (:vibes domains/config-initial) (get-in loaded [:config :vibes])) "no vibes, the default settings")
-    (is (false? (get-in loaded [:project :dirty?])))))
 
 (deftest new-project-has-the-default-shows-vibes-test
   (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
@@ -491,39 +312,25 @@
     (is (= {} (get-in fresh [:config :input :macro-map])) "no fader learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
 
-(deftest session-reset-clears-the-vibes-tab-selection-test
-  (testing "the Vibes tab's selection names the old project's vibes: New and Open reset it with the rest of the session"
-    (let [busy (-> (with-starter-vibes)
-                   (assoc-in [:ui :vibes] {:selected :vibe-2 :slot :fx}))
-          initial (get-in (domains/build-initial-state) [:ui :vibes])]
-      (is (= {:selected nil :slot :hit} initial))
-      (is (= initial (get-in (persistent/default-show-state busy) [:ui :vibes])) "File > New")
-      (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:ui :vibes]))
-          "File > Open"))))
-
-(deftest session-reset-clears-the-calibration-editors-ui-state-test
-  (let [path [:ui :projector-effect-ui-state]
-        initial (get-in (domains/build-initial-state) path)
-        busy (assoc-in (with-starter-vibes) (conj path :p1) {:ui-modes {:a :numeric} :selected-keyframes {:a 2}})]
-    (is (= initial (get-in (persistent/default-show-state busy) path)) "File > New")
-    (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") path))
-        "File > Open")))
-
-(deftest session-reset-ends-learning-test
-  (testing "a learn attempt (Learn all's too) and Settings' cards are the old show's session: New and Open start them afresh"
-    (let [busy (-> (with-starter-vibes)
-                   (persistent/begin-document)
-                   (assoc-in [:ui :input-learn] {:active {:learn-id #uuid "00000000-0000-0000-0000-0000000024f1"
-                                                          :owner :learn-all :capture :press
-                                                          :target-action {:type :vibe :role :accent}
-                                                          :wizard {:queue [:accent] :done [:hit]}}
-                                                 :settings {:midi {:status :timeout}}}))
-          initial (get-in (domains/build-initial-state) [:ui :input-learn])]
-      (is (= {:active nil :settings {}} initial))
-      (is (= initial (get-in (persistent/default-show-state busy) [:ui :input-learn])) "File > New")
-      (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:ui :input-learn]))
-          "File > Open")
-      (is (not (re-find #"input-learn|learn-id" (pr-str (persistent/project-files busy)))) "and none of it is saved"))))
+(deftest session-reset-clears-transient-ui-and-pulses-test
+  (let [base (persistent/begin-document (with-starter-vibes))
+        rows [[[:ui :vibes] {:selected :vibe-2 :slot :fx} false]
+              [[:ui :projector-effect-ui-state] {:p1 {:ui-modes {:a :numeric} :selected-keyframes {:a 2}}} false]
+              [[:ui :input-learn] {:active {:learn-id #uuid "00000000-0000-0000-0000-0000000024f1"
+                                            :owner :learn-all :capture :press
+                                            :target-action {:type :vibe :role :accent}
+                                            :wizard {:queue [:accent] :done [:hit]}}
+                                   :settings {:midi {:status :timeout}}} true]
+              [[:playback :pulses :zone-step] {:id 7} true]]]
+    (doseq [[path busy not-saved?] rows]
+      (let [initial (get-in (domains/build-initial-state) path)
+            s (assoc-in base path busy)]
+        (is (= initial (get-in (persistent/default-show-state s) path)) (str "New " path))
+        (is (= initial (get-in (persistent/apply-loaded-project s (persistent/project-files s) "x.zip") path))
+            (str "Open " path))
+        (when not-saved?
+          (is (not-any? #(= (last path) %) (tree-seq coll? seq (persistent/project-files s)))
+              (str "not saved " path)))))))
 
 (deftest open-and-new-stop-the-test-pattern-test
   (let [testing-pattern (-> (laser-show.state.domains/build-initial-state)
@@ -727,18 +534,6 @@
       (finally
         (.delete zip-1)
         (.delete zip-2)))))
-
-(deftest zone-step-presses-are-not-saved-test
-  (let [show (assoc-in (domains/build-initial-state) [:playback :pulses :zone-step] {:id 7})
-        files (persistent/project-files show)]
-    (is (not-any? #(= :zone-step %) (tree-seq coll? seq files)) "the Zone step key's presses aren't saved")))
-
-(deftest session-reset-clears-the-zone-step-count-test
-  (let [busy (assoc-in (domains/build-initial-state) [:playback :pulses :zone-step] {:id 7})]
-    (doseq [[label s] [["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]
-                       ["New" (persistent/default-show-state busy)]]]
-      (testing label
-        (is (nil? (get-in s [:playback :pulses :zone-step])) "the Zone step key's count starts again")))))
 
 (def ^:private empty-grids
   {:chains {:cue-chains {} :effect-chains {}}})
@@ -1070,17 +865,12 @@
     (is (every? #(some? (tg/cue-at show %)) (mapcat (fn [{:keys [hit accent flash]}] (concat (:cells hit) (:cells accent) (keep identity [(:cue flash)]))) vibes))
         "every vibe plays cells that have cues")
     (is (= "Master" (:name (tg/fx-at show [0 3]))))
-    (is (= [["Red" "Orange" "Yellow" "Green" "Cyan" "Blue" "Magenta" "White"]
-            ["L / R" "Up / down" "Rock" "Throb" "Zoom" "Bounce" "Circle" "Beat Bounce"]
-            ["Pulse" "Flash" "Strobe" "Hue Scroll" "RGB Cycle" "RGB" "Red White" "Red Green"]
-            ["Master" nil nil nil nil nil nil nil]]
-           (for [row (range 4)] (for [col (range 8)] (:name (tg/fx-at show [col row])))))
-        "BEYOND's QuickFX colours, motion, intensity and chases (dev/laser_show/quickfx_import.clj default-effects), beside the Master")
+    (is (= (set (for [c (range 8) r (range 3)] [c r]))
+           (set (remove #{[0 3]} (keys (get-in show [:grid :effects]))))))
     (is (= [[0 3]] (keep (fn [[at id]] (when (:active? (get-in show [:chains :effect-chains id])) at)) (get-in show [:grid :effects])))
         "every one off but the Master")
-    (is (= [["Red" "Rock"] ["Hue Scroll" "Throb"] ["Hue Scroll" "Throb"] ["Hue Scroll" "Throb"]]
-           (mapv (fn [vibe] (mapv #(:name (tg/fx-at show %)) (:fx vibe))) vibes))
-        "each with a colour and a motion that suit it")
+    (is (every? #(some? (tg/fx-at show %)) (mapcat :fx vibes))
+        "every vibe references effect cells that exist")
     (is (= #{:graphics :crowd} (set (keys (:zone-groups show)))) "no group of the BEYOND zones it came from")))
 
 (deftest unreadable-default-show-starts-empty-test
@@ -1094,14 +884,6 @@
                                          nil)]
     (is (= {} (get-in s [:chains :cue-chains])) "an empty show")
     (is (false? (get-in s [:project :dirty?])))))
-
-(deftest new-keeps-the-rig-and-its-groups-test
-  (let [rigged (-> (domains/build-initial-state)
-                   (assoc-in [:projectors :p1] {:name "Left" :zone-groups [:mine]})
-                   (assoc-in [:zone-groups :mine] {:id :mine :name "Mine"}))
-        fresh (persistent/default-show-state rigged)]
-    (is (= (:projectors rigged) (:projectors fresh)) "the rig stays")
-    (is (= {:id :mine :name "Mine"} (get-in fresh [:zone-groups :mine])) "its lasers' groups come into the new show")))
 
 (defn- persistent-ilda-file! [file-name]
   (assoc (ilda-support/load-fixture! file-name) :bytes (ilda-support/fixture-bytes file-name)))

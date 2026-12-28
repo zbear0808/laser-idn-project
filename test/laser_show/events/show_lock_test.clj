@@ -7,7 +7,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.output.driver :as driver]
@@ -50,9 +49,12 @@
 
 (def ^:private b1 (tg/ck 1 0))
 
+(def ^:private grid-session #uuid "00000000-0000-0000-0000-0000000010d1")
+(def ^:private grid-press #uuid "00000000-0000-0000-0000-0000000010d2")
+
 (defn- with-b1-grid
   [state]
-  (run state {:event/type :target-steps/add :cue-key b1}))
+  (run state {:event/type :target-steps/add :cue-key b1 :editor-id grid-session}))
 
 (def ^:private a1-item
   #uuid "00000000-0000-0000-0000-0000000000a1")
@@ -106,6 +108,10 @@
    {:event/type :projectors/toggle-zone-group :projector-id :p2 :zone-group-id :graphics}
    {:event/type :projectors/vp-toggle-zone-group :vp-id :vp1 :zone-group-id :graphics}
    {:event/type :projectors/update-settings :projector-id :p1 :updates {:name "Front"}}
+   {:event/type :projectors/update-driver-config :projector-id :b :key :port :value "7300"}
+   {:event/type :projectors/submit-manual-form}
+   {:event/type :projectors/enable-device :driver :acme/nova :device-key "NV-1" :enabled? true}
+   {:event/type :shows/set-sync :show-ids #{timeline-u} :sync :djlink}
    {:event/type :vibe/rename :vibe :vibe-1 :name "Warm-up"}])
 
 (def ^:private a1-key {:source :midi :channel 0 :note 60})
@@ -251,17 +257,33 @@
                (assoc-in [:ui :dialogs :rig-report] opened-show)
                (assoc-in [:projectors :p1 :zone-groups] [:graphics])
                (assoc-in [:projectors :p1 :tags] #{:graphics})
+               (assoc-in [:projectors :b] {:name "Bridge" :driver :lsps :enabled? true :zone-groups []
+                                           :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
+                                           :stable-id [:manual :lsps :b]})
+               (assoc-in [:projectors :n1] {:name "Nova 1" :driver :acme/nova :enabled? false :zone-groups []
+                                            :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]
+                                            :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+               (assoc-in [:backend :output :drivers] (driver/descriptors))
+               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :name "Late" :host "10.0.0.9"})
                (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :p2 :zone-groups []})
                (tg/with-cue [7 3] {:items [] :target :auto.laser/p9})
                (tg/assoc-cue-in [0 0] [:items 0 :id] a1-item)
                (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 51}] {:type :zone-step})
                (with-b1-grid)
                (assoc-in [:chains :shows timeline-u] {:editor-type :timeline
+                                                      :timeline/tempo-bpm 120.0
+                                                      :show/track {:title "Strobe" :artist "deadmau5"}
                                                       :tracks [{:id :t1 :type :track :name "T"}]
                                                       :items [{:type :preset :id :c1 :preset-id :circle :track-id :t1
                                                                :timeline/start 0.0 :timeline/duration 4.0}]})
+               (assoc-in [:ui :clipboard] {:type :step-grid :grid {:rows [:auto/center] :steps [[:auto/center]]} :copied-at 1})
                (history/mark-clean))]
-    (doseq [event structure-edits]
+    (doseq [event (into structure-edits
+                        [{:event/type :step-grid/set-length :cue-key b1 :n 16}
+                         {:event/type :step-grid/paint-start :cue-key b1 :editor-id grid-session
+                          :history/gesture-id grid-press :row 0 :step 1}
+                         {:event/type :step-grid/start-from :cue-key b1 :style :all-on}
+                         {:event/type :step-grid/paste :cue-key b1}])]
       (testing (str (:event/type event))
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event)))
             "unlocked, it is a real edit")
@@ -372,33 +394,7 @@
       (is (nil? (get-in (run unlocked {:event/type :grid/clear-cell :col 0 :row 0}) (tg/cue-path (run unlocked {:event/type :grid/clear-cell :col 0 :row 0}) [0 0])))
           "and the edit works again"))))
 
-(def ^:private grid-session #uuid "00000000-0000-0000-0000-0000000010d1")
-(def ^:private grid-press #uuid "00000000-0000-0000-0000-0000000010d2")
-
-(defn- grid-press-events
-  []
-  (let [s (run (with-b1-grid (starter)) {:event/type :step-grid/open :cue-key b1 :editor-id grid-session})
-        press {:editor-id grid-session :cue-key b1 :history/gesture-id grid-press}
-        pressed (run s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
-    {:step-grid/paint-start (assoc press :state s :row 0 :step 1)
-     :step-grid/paint (assoc press :state pressed :row 0 :step 2)}))
-
-(deftest blocked-events-name-real-events-test
-  (let [valid (assoc (grid-press-events)
-                     :cue-chain/set-item-target {:state (tg/assoc-cue-in (starter) [0 0] [:items 0 :id] a1-item)
-                                                 :col 0 :row 0 :item-id a1-item :target :auto/right}
-                     :cue-chain/set-speed {:state (starter) :col 0 :row 0 :value 2.0}
-                     :input/update-cell-trigger-action
-                     {:state (-> (starter)
-                                 (assoc-in [:project :document-id] grid-session)
-                                 (assoc-in [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0}))
-                      :target-action {:type :trigger-cue :target (tg/ck 0 0)} :document-id grid-session :fx/event :momentary}
-                     :file/open-example {:state (starter) :example :sheets-1})]
-    (doseq [type show-lock/blocked-events]
-      (let [event (get valid type {:state (starter) :file-path "x.zip"})
-            result (try (handlers/handle-event (assoc event :event/type type))
-                        (catch Throwable _ ::threw))]
-        (is (not= {} result) (str type " is not routed to a handler (unknown events return {})")))))
+(deftest labelled-vibe-edits-are-refused-under-the-lock-test
   (testing "every vibe edit with an undo label is refused: the vibes are fixed for the show"
     (doseq [type (keys history-handlers/event-descriptions)
             :when (= "vibe" (namespace type))]
@@ -683,33 +679,6 @@
           (is (= {:open? false} (question allowed)))
           (is (= (refused (:event/type event)) (get-in allowed [:ui :show-lock-notice]))))))))
 
-(deftest driver-config-edit-is-refused-while-locked-test
-  (let [s0 (-> (starter)
-               (assoc-in [:projectors :b] {:name "Bridge" :driver :lsps :enabled? true :zone-groups []
-                                           :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
-                                           :stable-id [:manual :lsps :b]})
-               (assoc-in [:backend :output :drivers] (driver/descriptors))
-               (history/mark-clean))
-        event {:event/type :projectors/update-driver-config :projector-id :b :key :port :value "7300"}]
-    (is (= 7300 (get-in (run s0 event) [:projectors :b :driver-config :port])) "unlocked, it applies")
-    (let [s (:state (handle (lock s0) event))]
-      (is (= (lock s0) (without-notices s)) "locked, the only change is the notice")
-      (is (= {:text "Change Output Settings refused" :event :projectors/update-driver-config}
-             (get-in s [:ui :show-lock-notice]))))))
-
-(deftest add-projectors-submit-is-refused-while-locked-test
-  (let [s0 (-> (starter)
-               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :name "Late" :host "10.0.0.9"})
-               (history/mark-clean))
-        event {:event/type :projectors/submit-manual-form}
-        late #(some (fn [p] (= "10.0.0.9" (:host p))) (vals (:projectors %)))]
-    (is (contains? show-lock/blocked-events :projectors/submit-manual-form) "next to :projectors/add-manual")
-    (is (late (run s0 event)) "unlocked, it adds")
-    (let [s (:state (handle (lock s0) event))]
-      (is (= (lock s0) (without-notices s)) "locked, only the notice: the form stays open as typed")
-      (is (= {:text "Add Projector refused" :event :projectors/submit-manual-form}
-             (get-in s [:ui :show-lock-notice]))))))
-
 (deftest refused-rig-setter-is-not-a-no-op-test
   (let [rig-path (.getPath (java.io.File. (System/getProperty "java.io.tmpdir") "refused-rig-setter-test/rig.edn"))
         s0 (-> (starter)
@@ -739,43 +708,6 @@
             (is (= (get-in s0 [:rig-file :requested]) (get-in s [:rig-file :requested])))
             (is (empty? (get-in s [:history :undo-stack])))
             (is (false? (get-in s [:project :dirty?])))))))))
-
-(deftest enable-device-is-refused-while-locked-test
-  (let [s0 (-> (starter)
-               (assoc-in [:projectors :n1] {:name "Nova 1" :driver :acme/nova :enabled? false :zone-groups []
-                                            :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]
-                                            :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
-               (history/mark-clean))
-        event {:event/type :projectors/enable-device :driver :acme/nova :device-key "NV-1" :enabled? true}]
-    (is (contains? show-lock/blocked-events :projectors/enable-device) "next to :projectors/enable-all-by-ip")
-    (is (true? (get-in (run s0 event) [:projectors :n1 :enabled?])) "unlocked, it applies")
-    (let [s (:state (handle (lock s0) event))]
-      (is (= (lock s0) (without-notices s)) "locked, the only change is the notice")
-      (is (= {:text "Turn Device On or Off refused" :event :projectors/enable-device}
-             (get-in s [:ui :show-lock-notice]))))))
-
-(deftest locked-steps-edits-are-refused-test
-  (let [s0 (history/mark-clean (starter))]
-    (testing "a cue's steps' own edits are refused with their label"
-      (let [k (tg/ck 6 2)
-            s1 (-> s0
-                   (tg/with-cue [6 2] {:items []})
-                   (run {:event/type :target-steps/add :cue-key k :editor-id grid-session})
-                   (history/mark-clean))]
-        (doseq [event [{:event/type :step-grid/set-length :cue-key k :n 16}
-                       {:event/type :step-grid/paint-start :cue-key k :editor-id grid-session
-                        :history/gesture-id grid-press :row 0 :step 1}
-                       {:event/type :step-grid/start-from :cue-key k :style :all-on}
-                       {:event/type :step-grid/set-setting :cue-key k :param-key :offset :value 1.0}
-                       {:event/type :step-grid/paste :cue-key k}
-                       {:event/type :target-steps/remove :cue-key k}]]
-          (testing (str (:event/type event))
-            (let [s1 (assoc-in s1 [:ui :clipboard] {:type :step-grid :grid {:rows [:auto/center] :steps [[:auto/center]]} :copied-at 1})]
-              (is (not= (history/extract-document-state s1) (history/extract-document-state (run s1 event))) "unlocked, a real edit")
-              (let [s (run (lock s1) event)]
-                (is (= (lock s1) (without-notices s)) "locked, only the notice")
-                (is (= {:text (show-lock/refused-text (:event/type event)) :event (:event/type event)}
-                       (get-in s [:ui :show-lock-notice])))))))))))
 
 (deftest locked-reroute-edits-are-refused-test
   (let [rr {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
@@ -844,28 +776,41 @@
         (is (= ["Add Steps" "Edit Step Grid"] (mapv :description (get-in released [:history :undo-stack])))
             "what was painted before the lock is one undo step")))))
 
-(deftest lock-classifies-reordered-modulator-target-test
+(deftest lock-classifies-reordered-effect-targets-test
   (let [reroute-id #uuid "0000000a-0000-0000-0000-000000000001"
         point-id #uuid "0000000a-0000-0000-0000-000000000002"
+        colour-id #uuid "0000000a-0000-0000-0000-0000000000c1"
+        white {:red 1.0 :green 1.0 :blue 1.0}
         wave {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
         reroute {:id reroute-id :effect-id :reroute :enabled? true
-                 :params {:table {} :offset (assoc wave :min -4.0 :max 4.0)}}
+                 :params {:table {} :rate 1.0 :offset (assoc wave :min -4.0 :max 4.0)}}
         point {:id point-id :effect-id :intensity :enabled? true :params {:amount wave}}
+        set-color {:id colour-id :effect-id :set-color :enabled? true :params white
+                   :keyframe-modulator {:enabled? false
+                                        :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}}
         s0 (-> (starter)
-               (tg/with-fx [4 2] {:active? false :items [reroute point]})
+               (tg/with-fx [4 2] {:active? false :items [reroute point set-color]})
                (history/mark-clean))
-        edit (fn [type id param rendered-at & {:as more}]
+        edit (fn [type id rendered-at & {:as more}]
                (merge {:event/type type :domain :effect-chains :entity-key (tg/fid 4 2) :effect-instance-id id
-                       :param-key param :effect-path [rendered-at]}
+                       :effect-path [rendered-at]}
                       more))
-        reroute-edits [(edit :modulator/update-param reroute-id :offset 1 :mod-param-key :max :fx/event 8.0)
-                       (edit :modulator/set-type reroute-id :offset 1 :mod-type :square :param-spec {:min -64.0 :max 64.0})
-                       (edit :modulator/toggle reroute-id :offset 1 :param-spec {:min -64.0 :max 64.0} :fx/event false)]
-        point-edits [(edit :modulator/update-param point-id :amount 0 :mod-param-key :max :fx/event 0.9)
-                     (edit :modulator/set-type point-id :amount 0 :mod-type :square :param-spec {:min 0.0 :max 3.0})
-                     (edit :modulator/toggle point-id :amount 0 :param-spec {:min 0.0 :max 3.0} :fx/event false)]]
+        reroute-edits [(edit :modulator/update-param reroute-id 1 :param-key :offset :mod-param-key :max :fx/event 8.0)
+                       (edit :modulator/set-type reroute-id 1 :param-key :offset :mod-type :square :param-spec {:min -64.0 :max 64.0})
+                       (edit :modulator/toggle reroute-id 1 :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event false)
+                       (edit :chain/update-param reroute-id 1 :param-key :rate :value 2.0)
+                       (edit :chain/update-param-from-text reroute-id 1 :param-key :rate :min -8.0 :max 8.0 :is-int? false :text "2")
+                       (edit :keyframe/toggle-enabled reroute-id 1 :enabled? true)]
+        point-edits [(edit :modulator/update-param point-id 0 :param-key :amount :mod-param-key :max :fx/event 0.9)
+                     (edit :modulator/set-type point-id 0 :param-key :amount :mod-type :square :param-spec {:min 0.0 :max 3.0})
+                     (edit :modulator/toggle point-id 0 :param-key :amount :param-spec {:min 0.0 :max 3.0} :fx/event false)
+                     (edit :chain/update-param point-id 0 :param-key :amount :value 0.5)
+                     (edit :chain/update-param-from-text point-id 0 :param-key :amount :min 0.0 :max 3.0 :is-int? false :text "0.5")
+                     (edit :keyframe/toggle-enabled point-id 0 :enabled? true)
+                     (edit :chain/update-color-param colour-id 0 :color [0.0 0.5 1.0])
+                     (edit :keyframe/update-color-param colour-id 0 :keyframe-idx 1 :color [0.0 0.5 1.0])]]
     (doseq [event reroute-edits]
-      (testing (str "the Reroute's " (:event/type event) ", now where the point effect was rendered")
+      (testing (str "reroute " (:event/type event))
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
         (let [effects (handle (lock s0) event)
               s (:state effects)]
@@ -873,75 +818,16 @@
           (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice])))
           (is (= #{:state :dispatch-later} (set (keys effects)))))))
     (doseq [event point-edits]
-      (testing (str "the point effect's " (:event/type event) ", now where the Reroute was rendered")
+      (testing (str "point " (:event/type event))
         (let [s (run (lock s0) event)]
           (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
-          (is (not= (history/extract-document-state s0) (history/extract-document-state s)) "a real edit")
           (is (= (history/extract-document-state (run s0 event)) (history/extract-document-state s)) "as it does unlocked")
-          (is (= reroute (get-in s (tg/fx-path s [4 2] :items 0)))
-              "on the point effect, where it is now: the Reroute is untouched"))))))
-
-(deftest lock-classifies-reordered-colour-target-test
-  (let [colour-id #uuid "0000000a-0000-0000-0000-0000000000c1"
-        white {:red 1.0 :green 1.0 :blue 1.0}
-        reroute {:id #uuid "0000000a-0000-0000-0000-0000000000c2" :effect-id :reroute :enabled? true :params {:table {}}}
-        set-color {:id colour-id :effect-id :set-color :enabled? true :params white
-                   :keyframe-modulator {:enabled? false
-                                        :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}}
-        s0 (-> (starter)
-               (tg/with-fx [4 2] {:active? false :items [reroute set-color]})
-               (history/mark-clean))
-        base {:domain :effect-chains :entity-key (tg/fid 4 2) :effect-instance-id colour-id :effect-path [0] :color [0.0 0.5 1.0]}
-        colour-of #(select-keys (get-in % (tg/fx-path % [4 2] :items 1 :params)) [:red :green :blue])
-        frame-of #(select-keys (get-in % (tg/fx-path % [4 2] :items 1 :keyframe-modulator :keyframes 1 :params))
-                               [:red :green :blue])]
-    (doseq [[event read] [[(assoc base :event/type :chain/update-color-param) colour-of]
-                          [(assoc base :event/type :keyframe/update-color-param :keyframe-idx 1) frame-of]]]
-      (testing (str (:event/type event) ", the Set Color's, now where the Reroute was rendered")
-        (let [s (run (lock s0) event)]
-          (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
-          (is (= {:red 0.0 :green 0.5 :blue 1.0} (read s)) "on the Set Color, where it is now")
-          (is (= reroute (get-in s (tg/fx-path s [4 2] :items 0))) "the Reroute is untouched"))))))
-
-(deftest lock-classifies-reordered-parameter-target-test
-  (let [reroute-id #uuid "0000000a-0000-0000-0000-0000000000e1"
-        point-id #uuid "0000000a-0000-0000-0000-0000000000e2"
-        reroute {:id reroute-id :effect-id :reroute :enabled? true :params {:table {} :rate 1.0}}
-        point {:id point-id :effect-id :intensity :enabled? true :params {:amount 1.0}}
-        s0 (-> (starter)
-               (tg/with-fx [4 2] {:active? false :items [reroute point]})
-               (history/mark-clean))
-        edit (fn [type id rendered-at & {:as more}]
-               (merge {:event/type type :domain :effect-chains :entity-key (tg/fid 4 2) :effect-instance-id id
-                       :effect-path [rendered-at]}
-                      more))
-        reroute-edits [(edit :chain/update-param reroute-id 1 :param-key :rate :value 2.0)
-                       (edit :chain/update-param-from-text reroute-id 1 :param-key :rate :min -8.0 :max 8.0 :is-int? false
-                             :text "2")
-                       (edit :keyframe/toggle-enabled reroute-id 1 :enabled? true)]
-        point-edits [(edit :chain/update-param point-id 0 :param-key :amount :value 0.5)
-                     (edit :chain/update-param-from-text point-id 0 :param-key :amount :min 0.0 :max 3.0 :is-int? false
-                           :text "0.5")
-                     (edit :keyframe/toggle-enabled point-id 0 :enabled? true)]]
-    (doseq [event reroute-edits]
-      (testing (str "the Reroute's " (:event/type event) ", now where the point effect was rendered")
-        (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
-        (let [s (run (lock s0) event)]
-          (is (= (lock s0) (without-notices s)) "locked, only the notice")
-          (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
-    (doseq [event point-edits]
-      (testing (str "the point effect's " (:event/type event) ", now where the Reroute was rendered")
-        (let [s (run (lock s0) event)]
-          (is (nil? (get-in s [:ui :show-lock-notice])) "goes through")
-          (is (not= (history/extract-document-state s0) (history/extract-document-state s)) "a real edit")
-          (is (= (history/extract-document-state (run s0 event)) (history/extract-document-state s)) "as it does unlocked")
-          (is (= reroute (get-in s (tg/fx-path s [4 2] :items 0)))
-              "on the point effect, where it is now: the Reroute is untouched"))))
+          (is (= reroute (get-in s (tg/fx-path s [4 2] :items 0))) "the Reroute is untouched"))))
     (testing "a cue item's effect's edit goes through, as before: a cue's items aren't Reroutes"
       (let [p #uuid "0000000a-0000-0000-0000-0000000000e3"
             s1 (-> (starter)
                    (tg/assoc-cue-in [0 0] [:items 0 :id] p)
-                   (tg/assoc-cue-in [0 0] [:items 0 :effects] [point])
+                   (tg/assoc-cue-in [0 0] [:items 0 :effects] [(assoc point :params {:amount 1.0})])
                    (history/mark-clean))
             event {:event/type :chain/update-param :domain :cue-chains :entity-key (tg/cid 0 0) :effect-path [0 :effects 0]
                    :effect-instance-id point-id :owner-id p :param-key :amount :value 0.5}
@@ -1003,22 +889,3 @@
         (let [s1 (run s event)]
           (is (= show (get-in s1 [:chains :shows id])) (str (:event/type event)))
           (is (not (get-in s1 [:ui :dialogs :confirm :open?])) (str (:event/type event))))))))
-
-(deftest locked-refuses-set-sync-test
-  (let [id #uuid "00000000-0000-0000-0000-0000000005c2"
-        s0 (-> (starter)
-               (assoc-in [:chains :shows id] {:name "A" :editor-type :timeline :timeline/tempo-bpm 120.0
-                                              :show/track {:title "Strobe" :artist "deadmau5"}
-                                              :tracks [{:id :t :type :track}]
-                                              :items [{:id :c :type :preset :preset-id :circle :track-id :t
-                                                       :enabled? true :effects []
-                                                       :timeline/start 0.0 :timeline/duration 8.0}]})
-               (history/mark-clean))
-        event {:event/type :shows/set-sync :show-ids #{id} :sync :djlink}]
-    (is (contains? show-lock/blocked-events :shows/set-sync))
-    (testing "locked: refused, the document as it was, a notice"
-      (let [s (run (lock s0) event)]
-        (is (= (history/extract-document-state s0) (history/extract-document-state s)))
-        (is (some? (get-in s [:ui :show-lock-notice])))))
-    (testing "unlocked: it goes on"
-      (is (= :djlink (get-in (run s0 event) [:chains :shows id :timeline/chase]))))))

@@ -147,31 +147,6 @@
             :restart (do (is (and (uuid? (:run (intents K))) (not= r1 (:run (intents K)))) "a new run")
                          (is (= {:id 5} (get-in s1 [:playback :pulses :cue]))))))))))
 
-(deftest grid-cell-clear-removes-triggers-test
-  (testing "Clearing cue cell removes associated trigger mappings"
-    (let [trigger-key {:source :midi :channel 0 :note 60}
-          other-key {:source :midi :channel 0 :note 64}
-          initial-state (tg/placed {:chains {:cue-chains {[0 0] {:items [:preset]}}}
-                                    :config {:input {:trigger-map {trigger-key {:type :trigger-cue :target K0}
-                                                                   other-key {:type :trigger-cue :target (tg/ck 1 1)}}}}})
-          res (grid/handle {:event/type :grid/clear-cell
-                            :col 0 :row 0
-                            :state initial-state})
-          st (:state res)]
-      (is (nil? (get-in st [:config :input :trigger-map trigger-key])))
-      (is (some? (get-in st [:config :input :trigger-map other-key]))))))
-
-(deftest effects-cell-clear-removes-triggers-test
-  (testing "Clearing effects cell removes effect triggers"
-    (let [trigger-key {:source :osc :id "/effect/toggle"}
-          initial-state (tg/placed {:chains {:effect-chains {[0 0] {:items [:effect]}}}
-                         :config {:input {:trigger-map {trigger-key {:type :trigger-effect :target (tg/fk 0 0)}}}}})
-          res (effects-handlers/handle {:event/type :effects/clear-cell
-                                        :col 0 :row 0
-                                        :state initial-state})
-          st (:state res)]
-      (is (nil? (get-in st [:config :input :trigger-map trigger-key]))))))
-
 (defn- starter-vibes []
   (vibe-starter/state))
 

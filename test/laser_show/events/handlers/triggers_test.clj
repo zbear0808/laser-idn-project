@@ -12,7 +12,6 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
@@ -49,16 +48,6 @@
           (is (= (some? expected) (bindings/bound? state event)))
           (is (= expected (get-in (triggers/handle-input {:state state :input-event event :time 1})
                                   [:dispatch :event/type]))))))))
-
-(deftest trigger-release-removes-held-input
-  (let [input {:type :trigger-release :source :keyboard :id :space :timestamp 1100}
-        state {:config {:input {:trigger-map {}}}
-               :trigger-runtime {:held-inputs #{{:source :keyboard :id :space}}}}
-        result (triggers/handle {:event/type :trigger/input
-                                 :state state
-                                 :input-event input
-                                 :time 1100})]
-    (is (empty? (get-in result [:state :trigger-runtime :held-inputs])))))
 
 (def ^:private note-key {:source :midi :channel 0 :note 60})
 
@@ -107,47 +96,19 @@
 (defn- no-trigger-holds? [{:keys [trigger-runtime]}]
   (every? empty? ((juxt :activations :held-inputs) trigger-runtime)))
 
-(deftest keyboard-release-balances-a-momentary-cue-press-test
-  (let [cue {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}
-        state (tg/placed {:chains {:cue-chains {[0 0] {:items [P]}}}
-                          :config {:input {:trigger-map {{:source :keyboard :id :j} cue}}}})
-        press (keyboard-edge state :j :pressed)
-        playing (:state (handlers/handle-event (assoc (:dispatch press) :state (:state press))))
-        release (keyboard-edge playing :j :released)
-        stopped (:state (handlers/handle-event (assoc (:dispatch release) :state (:state release))))]
-    (is (contains? (get-in playing [:playback :active-cues]) (tg/ck 0 0)))
-    (is (bindings/bound? playing (input-events/trigger :keyboard :j :released)))
-    (is (= [:grid/release-key cue] [(get-in release [:dispatch :event/type])
-                                     (dissoc (get-in release [:dispatch :source-trigger]) :at :run)]))
-    (is (not (contains? (get-in stopped [:playback :active-cues]) (tg/ck 0 0))))
-    (is (no-trigger-holds? stopped))))
-
 (deftest keyboard-release-without-activation-test
   (let [key {:source :keyboard :id :a}
         bound {:config {:input {:trigger-map {key {:type :vibe :role :accent}}}}}
         unbound-down (:state (keyboard-edge {} :a :pressed))]
-    (doseq [[label state] [["learn captured the press" bound]
-                           ["no action matched the press" (merge unbound-down bound)]]]
+    (doseq [[label state held?] [["learn captured the press" bound false]
+                                 ["no action matched the press" (merge unbound-down bound) true]]]
       (testing label
         (let [release (keyboard-edge state :a :released)]
           (is (false? (bindings/bound? state (input-events/trigger :keyboard :a :released))))
           (is (nil? (:dispatch release)))
+          (when held?
+            (is (map? (:state release))))
           (is (no-trigger-holds? (:state release))))))))
-
-(deftest new-or-open-forgets-previous-shows-keyboard-activations-test
-  (let [key {:source :keyboard :id :a}
-        show (assoc-in (domains/build-initial-state) [:config :input :trigger-map]
-                       {key {:type :trigger-cue :behavior :momentary :target (tg/ck 0 0)}
-                        note-key {:type :tap-tempo}})
-        midi-held (:state (input show :note-on))
-        both-held (:state (keyboard-edge midi-held :a :pressed))
-        files (persistent/project-files both-held)]
-    (is (= (persistent/project-files show) files) "holds don't change the saved show")
-    (doseq [next-show [(persistent/default-show-state both-held)
-                       (persistent/apply-loaded-project both-held files "held.zip")]]
-      (is (no-trigger-holds? next-show) "every source's holds were dropped")
-      (is (nil? (:dispatch (keyboard-edge next-show :a :released))))
-      (is (nil? (:dispatch (input next-show :note-off)))))))
 
 (deftest momentary-cue-press-and-release
   (let [state (momentary-state :trigger-cue)

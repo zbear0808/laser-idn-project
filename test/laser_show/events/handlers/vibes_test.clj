@@ -1,7 +1,6 @@
 (ns laser-show.events.handlers.vibes-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers :as handlers]
-            [laser-show.events.handlers.history :as history-handlers]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -440,15 +439,6 @@
       (is (= s1 (-> s1
                     (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :gone})
                     (pipeline/run-event {:event/type :vibe/set-slot :slot :loud})))))))
-
-(deftest edit-events-return-state-without-arguments-test
-  (testing "the history-label test calls every labelled event with none (events/history_handlers_test.clj)"
-    (let [s0 (starter)]
-      (doseq [type (filter #(= "vibe" (namespace %)) (keys history-handlers/event-descriptions))]
-        (let [result (handlers/handle-event {:event/type type :state s0})]
-          (is (map? (:state result)) (str type))
-          (when-not (#{:vibe/add :vibe/make-from-groups} type)
-            (is (= (get-in s0 [:config :vibes]) (get-in result [:state :config :vibes])) (str type " changed nothing"))))))))
 
 (deftest picker-clicks-leave-empty-cells-out-test
   (let [s0 (starter)

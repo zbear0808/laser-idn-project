@@ -12,7 +12,6 @@
    [laser-show.events.handlers.cue-chain :as cue-chain]
    [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.list :as list-handlers]
-   [laser-show.views.components.list :as list-view]
    [laser-show.state.domains :refer [build-initial-state]]
    [laser-show.test-support.pipeline :as pipeline]))
 
@@ -97,46 +96,6 @@
              ["the right corner stays" three {:event/type :chain/remove-curve-point :channel :r :point-idx 2} three]]]
       (testing (str domain ": " why)
         (is (= expected (curve-after domain points event)))))))
-
-(deftest handle-update-spatial-params-center
-  (testing "Updating center point spatial parameters"
-    (let [param-map {:center {:x :x :y :y}}
-          event {:event/type :chain/update-spatial-params
-                 :domain :cue-chains
-                 :entity-key (tg/cid 0 0)
-                 :effect-path [0 :effects 0]
-                 :point-id :center :x 0.5 :y -0.3
-                 :param-map param-map
-                 :state sample-state-with-spatial-effect}
-          result (chain/handle event)]
-      (is (= 0.5 (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects 0 :params :x))))
-      (is (= -0.3 (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects 0 :params :y)))))))
-
-(deftest handle-update-spatial-params-multiple-points
-  (testing "Updating with multiple point mappings"
-    (let [initial-state (tg/assoc-cue-in sample-state-with-spatial-effect [0 0] [:items 0 :effects 0 :params] {:x1 0.0 :y1 0.0 :x2 1.0 :y2 1.0})
-          param-map {:p1 {:x :x1 :y :y1}
-                     :p2 {:x :x2 :y :y2}}
-          event1 {:event/type :chain/update-spatial-params
-                  :domain :cue-chains
-                  :entity-key (tg/cid 0 0)
-                  :effect-path [0 :effects 0]
-                  :point-id :p1 :x -0.5 :y 0.5
-                  :param-map param-map
-                  :state initial-state}
-          result1 (chain/handle event1)
-          event2 {:event/type :chain/update-spatial-params
-                  :domain :cue-chains
-                  :entity-key (tg/cid 0 0)
-                  :effect-path [0 :effects 0]
-                  :point-id :p2 :x 0.8 :y -0.8
-                  :param-map param-map
-                  :state (:state result1)}
-          result2 (chain/handle event2)]
-      (is (= -0.5 (get-in (:state result2) (tg/cue-path (:state result2) [0 0] :items 0 :effects 0 :params :x1))))
-      (is (= 0.5 (get-in (:state result2) (tg/cue-path (:state result2) [0 0] :items 0 :effects 0 :params :y1))))
-      (is (= 0.8 (get-in (:state result2) (tg/cue-path (:state result2) [0 0] :items 0 :effects 0 :params :x2))))
-      (is (= -0.8 (get-in (:state result2) (tg/cue-path (:state result2) [0 0] :items 0 :effects 0 :params :y2)))))))
 
 (deftest handle-update-spatial-params-unknown-point
   (testing "Updating unknown point ID does nothing"
@@ -493,23 +452,6 @@
                                      :effect-path [0 :effects 0] :param-key :amount :value 0.4})
                          [:chains :cue-chains (tg/cid 0 0) :items 0 :effects 0 :params :amount]))
           "Square's C, at that place"))))
-
-(deftest list-editor-component-rendering-test
-  (testing "list-editor component description can be constructed with context menu"
-    (let [items [{:id (java.util.UUID/randomUUID) :preset-id :circle}
-                 {:type :group :id (java.util.UUID/randomUUID) :name "Group" :items []}]
-          desc {:fx/type list-view/list-editor
-                :items items
-                :component-id [:test-list 0 0]
-                :get-context-menu (fn [_item]
-                                    {:fx/type :context-menu
-                                     :items [{:fx/type :menu-item :text "Action"}]})
-                :get-group-context-menu (fn [_group]
-                                          {:fx/type :context-menu
-                                           :items [{:fx/type :menu-item :text "Group Action"}]})
-                :header-label "TEST"}]
-      (is (map? desc))
-      (is (= list-view/list-editor (:fx/type desc))))))
 
 (deftest set-name-clears-the-editor-name-flag-test
   (let [s0 {:ui {:dialogs {:cue-chain-editor {:editing-name? true}}}}

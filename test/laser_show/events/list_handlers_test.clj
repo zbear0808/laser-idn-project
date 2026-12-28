@@ -9,14 +9,15 @@
             [laser-show.test-support.grid :as tg]))
 
 (deftest select-item-modes-test
-  (doseq [[why [selected last] event [selected' last']]
-          [["a click replaces the selection" [#{:a :b} :b] {:item-id :c :mode :single} [#{:c} :c]]
-           ["Ctrl+click adds" [#{:a} :a] {:item-id :b :mode :ctrl} [#{:a :b} :b]]
-           ["Ctrl+click on a selected one removes it" [#{:a :b} :b] {:item-id :b :mode :ctrl} [#{:a} :b]]
-           ["Shift+click takes the range it brings and keeps the anchor" [#{:a} :a]
+  (doseq [[why init event [selected' last']]
+          [["missing component state starts fresh" {} {:item-id :a :mode :single} [#{:a} :a]]
+           ["a click replaces the selection" {:test-list {:selected-ids #{:a :b} :last-selected-id :b}} {:item-id :c :mode :single} [#{:c} :c]]
+           ["Ctrl+click adds" {:test-list {:selected-ids #{:a} :last-selected-id :a}} {:item-id :b :mode :ctrl} [#{:a :b} :b]]
+           ["Ctrl+click on a selected one removes it" {:test-list {:selected-ids #{:a :b} :last-selected-id :b}} {:item-id :b :mode :ctrl} [#{:a} :b]]
+           ["Shift+click takes the range it brings and keeps the anchor" {:test-list {:selected-ids #{:a} :last-selected-id :a}}
             {:item-id :d :mode :shift :selected-ids-override #{:a :b :c :d} :last-id-override :a} [#{:a :b :c :d} :a]]]]
     (testing why
-      (let [state {:list-ui {:test-list {:selected-ids selected :last-selected-id last}}}
+      (let [state {:list-ui init}
             after (:state (list-handlers/handle (assoc event :event/type :list/select-item :component-id :test-list :state state)))]
         (is (= [selected' last'] ((juxt :selected-ids :last-selected-id) (get-in after [:list-ui :test-list]))))))))
 
@@ -155,55 +156,17 @@
       (is (nil? (get-in result [:state :list-ui :test-list :last-selected-id])))
       (is (nil? (get-in result [:state :list-ui :test-list :renaming-id]))))))
 
-(deftest start-drag-selected-item-test
-  (testing "Dragging selected item drags all selected"
-    (let [state {:list-ui {:test-list {:selected-ids #{:a :b}
-                                       :last-selected-id :b}}}
-          event {:event/type :list/start-drag
-                 :component-id :test-list
-                 :item-id :a
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:a :b} (get-in result [:state :list-ui :test-list :dragging-ids])))
-      (is (= #{:a :b} (get-in result [:state :list-ui :test-list :selected-ids]))))))
-
-(deftest start-drag-unselected-item-test
-  (testing "Dragging unselected item selects and drags only that item"
-    (let [state {:list-ui {:test-list {:selected-ids #{:a :b}
-                                       :last-selected-id :b}}}
-          event {:event/type :list/start-drag
-                 :component-id :test-list
-                 :item-id :c
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:c} (get-in result [:state :list-ui :test-list :dragging-ids])))
-      (is (= #{:c} (get-in result [:state :list-ui :test-list :selected-ids])))
-      (is (= :c (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
-(deftest update-drop-target-test
-  (testing "Update drop target sets target and position"
-    (let [state {:list-ui {:test-list {}}}
-          event {:event/type :list/update-drop-target
-                 :component-id :test-list
-                 :target-id :b
-                 :drop-position :before
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= :b (get-in result [:state :list-ui :test-list :drop-target-id])))
-      (is (= :before (get-in result [:state :list-ui :test-list :drop-position]))))))
-
-(deftest clear-drag-test
-  (testing "Clear drag resets drag state"
-    (let [state {:list-ui {:test-list {:dragging-ids #{:a}
-                                       :drop-target-id :b
-                                       :drop-position :before}}}
-          event {:event/type :list/clear-drag
-                 :component-id :test-list
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (nil? (get-in result [:state :list-ui :test-list :dragging-ids])))
-      (is (nil? (get-in result [:state :list-ui :test-list :drop-target-id])))
-      (is (nil? (get-in result [:state :list-ui :test-list :drop-position]))))))
+(deftest drag-lifecycle-test
+  (let [base {:list-ui {:test-list {:selected-ids #{:a :b} :last-selected-id :b}}}
+        handle #(list-handlers/handle (assoc % :component-id :test-list))
+        sel-drag (:state (handle {:event/type :list/start-drag :item-id :a :state base}))
+        unsel-drag (:state (handle {:event/type :list/start-drag :item-id :c :state base}))
+        targeted (:state (handle {:event/type :list/update-drop-target :target-id :b :drop-position :before :state sel-drag}))
+        cleared (:state (handle {:event/type :list/clear-drag :state targeted}))]
+    (is (= [#{:a :b} #{:a :b}] ((juxt :dragging-ids :selected-ids) (get-in sel-drag [:list-ui :test-list]))))
+    (is (= [#{:c} #{:c} :c] ((juxt :dragging-ids :selected-ids :last-selected-id) (get-in unsel-drag [:list-ui :test-list]))))
+    (is (= [:b :before] ((juxt :drop-target-id :drop-position) (get-in targeted [:list-ui :test-list]))))
+    (is (= [nil nil nil] ((juxt :dragging-ids :drop-target-id :drop-position) (get-in cleared [:list-ui :test-list]))))))
 
 (deftest perform-drop-no-items-test
   (testing "Perform drop with no items just clears drag state"
@@ -254,35 +217,11 @@
         (is (= 3 (count new-items)))
         (is (= [id-b id-a id-c] (mapv :id new-items)))))))
 
-(deftest start-rename-test
-  (testing "Start rename sets renaming-id"
-    (let [state {:list-ui {:test-list {}}}
-          event {:event/type :list/start-rename
-                 :component-id :test-list
-                 :item-id :a
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= :a (get-in result [:state :list-ui :test-list :renaming-id]))))))
-
-(deftest cancel-rename-test
-  (testing "Cancel rename clears renaming-id"
-    (let [state {:list-ui {:test-list {:renaming-id :a}}}
-          event {:event/type :list/cancel-rename
-                 :component-id :test-list
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (nil? (get-in result [:state :list-ui :test-list :renaming-id]))))))
-
-(deftest empty-component-state-test
-  (testing "Handlers work with missing component state"
-    (let [state {:list-ui {}}
-          event {:event/type :list/select-item
-                 :component-id :new-list
-                 :item-id :a
-                 :mode :single
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:a} (get-in result [:state :list-ui :new-list :selected-ids]))))))
+(deftest rename-lifecycle-test
+  (let [started (:state (list-handlers/handle {:event/type :list/start-rename :component-id :test-list :item-id :a :state {:list-ui {:test-list {}}}}))
+        cancelled (:state (list-handlers/handle {:event/type :list/cancel-rename :component-id :test-list :state started}))]
+    (is (= :a (get-in started [:list-ui :test-list :renaming-id])))
+    (is (nil? (get-in cancelled [:list-ui :test-list :renaming-id])))))
 
 (deftest perform-drop-with-explicit-items-path-test
   (testing "Perform drop uses explicit items-path when provided"
