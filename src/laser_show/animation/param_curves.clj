@@ -3,7 +3,8 @@
    of the declared range: what they are worth at a beat, the values they
    stand for, and thinning them. Pure, and value-at allocates nothing: a
    show reads it every frame."
-  (:require [laser-show.animation.cue-timing :as cue-timing]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.interpolation :as interpolation]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -29,23 +30,23 @@
 
 (defn apply-curve
   "Bend normalized segment progress t (0..1) by shape: :step holds 0.0, a
-   finite numeric tension in -1..1 bends via power curve, nil or 0 returns t.
-   Allocates nothing."
+   keyframe's curve (interpolation-fns) bends as it does there, a finite
+   tension in -1..1 bends via power curve, nil or 0 returns t. Allocates nothing."
   ^double [^double t shape]
-  (if (nil? shape)
-    t
-    (if (= :step shape)
-      0.0
-      (if-let [f (cue-timing/finite shape)]
-        (let [c (Math/clamp (double f) -1.0 1.0)]
-          (if (zero? c)
-            t
-            (Math/pow t (Math/exp (* -2.0 c)))))
-        t))))
+  (cond
+    (nil? shape) t
+    (identical? :step shape) 0.0
+    (keyword? shape) (interpolation/apply-interpolation t shape)
+    :else (if-let [f (cue-timing/finite shape)]
+            (let [c (Math/clamp (double f) -1.0 1.0)]
+              (if (zero? c)
+                t
+                (Math/pow t (Math/exp (* -2.0 c)))))
+            t)))
 
 (defn value-at
   "What pts (normal form, at least one point) are worth at beat: linear
-   between points (or stepped for :step, bent for numeric tension in -1..1),
+   between points (or stepped or bent by a point's shape: apply-curve),
    held past the ends, the later point at a jump (C-4.3). Allocates nothing."
   ^double [pts ^double beat]
   (let [n (count pts)
@@ -209,8 +210,8 @@
 
 (defn onward
   "pts (normal form, at least one point) from beat on, the first at beat:
-   what plays after beat is unchanged, but the rest of a segment bent by a
-   tension becomes straight pieces within thin-epsilon of it."
+   what plays after beat is unchanged, but the rest of a bent segment
+   becomes straight pieces within thin-epsilon of it."
   [pts ^double beat]
   (let [pts (vec pts)
         k (index-after pts beat)

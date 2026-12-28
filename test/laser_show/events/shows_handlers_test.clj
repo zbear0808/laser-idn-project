@@ -3,6 +3,8 @@
             [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
+            [laser-show.animation.effects.shape]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.shows :as shows-handlers]
@@ -148,6 +150,36 @@
       (is (= :shows (get-in s1 [:ui :active-tab])))
       (is (= #{id} (get-in s1 [:ui :shows :selected])))
       (is (= [true id] ((juxt :open? :show-id) (get-in s1 [:ui :dialogs :timeline-cue-editor])))))))
+
+(defn- keyframed-cue
+  [km]
+  {:items [{:id c1 :type :preset :preset-id :circle
+            :effects [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                       :keyframe-modulator (merge kf/default-config
+                                                  {:enabled? true
+                                                   :keyframes [{:position 0.0 :params {:x-scale 1.0} :interpolation :linear}
+                                                               {:position 1.0 :params {:x-scale 3.0} :interpolation :linear}]}
+                                                  km)}]}]})
+
+(deftest new-from-cue-converts-keyframes-test
+  (let [show-from (fn [km]
+                    (let [s0 (tg/with-cue (history/mark-clean (base)) [3 1] (keyframed-cue km))
+                          s1 (pipeline/run-event s0 {:event/type :shows/new-from-cue :col 3 :row 1})]
+                      {:before s0 :after s1 :fx (get-in (first (vals (get-in s1 [:chains :shows]))) [:items 0 :effects 0])}))]
+    (testing "timed keyframes: a curve that fills the 16-beat clip, and no notice"
+      (let [{:keys [before after fx]} (show-from {})]
+        (is (= 8 (count (get-in fx [:automation :x-scale]))) "four cycles of two points")
+        (is (not (contains? fx :keyframe-modulator)))
+        (is (nil? (get-in after [:ui :notice])))
+        (is (= 1 (pipeline/undo-depth after)))
+        (is (some? (get-in after (tg/cue-path after [3 1] :items 0 :effects 0 :keyframe-modulator))) "the cue keeps its keyframes")
+        (is (= (get-in before [:chains :cue-chains]) (get-in after [:chains :cue-chains])))))
+    (testing "keyframes across the shape stay, and the notice says so"
+      (let [{:keys [after fx]} (show-from {:driver :pos-x})]
+        (is (= :pos-x (get-in fx [:keyframe-modulator :driver])))
+        (is (nil? (:automation fx)))
+        (is (= "Some keyframes stayed keyframes: they run across the shape, not over time." (get-in after [:ui :notice :text])))
+        (is (true? (get-in after [:ui :dialogs :timeline-cue-editor :open?])) "the editor still opens")))))
 
 (deftest new-from-cue-names-and-targets-test
   (let [s (-> (base)
