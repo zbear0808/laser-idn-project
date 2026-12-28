@@ -519,6 +519,13 @@
     (is (= [160.0 (env-y 0.55)] ((juxt :x :y) (:readout (near 190)))) "the readout sits at the point it names, point 0")
     (is (= (near 185) (near 190)) "the same while the pointer moves along it: nothing to redraw")))
 
+(deftest a-stepped-segment-highlights-as-drawn-test
+  (let [cue (update-in env-cue [:items 0 :effects 0 :automation :x-scale 0] conj :step)
+        rows (layout/with-envelope-row (layout/rows (:tracks cue) (:items cue)) cue env-edit)
+        line (get-in (input/on-hover 200 (env-y 0.55) (env-value :cue cue :rows rows) nil) [:hover-draw :segment])]
+    (is (= [[160 (env-y 0.55)] [240 (env-y 0.55)] [240 (env-y 0.7)]]
+           (mapv (fn [[x y]] [(Math/round (double x)) (/ (Math/round (* 1e6 (double y))) 1e6)]) line)))))
+
 (deftest a-readout-stays-on-the-canvas-test
   (is (= [108.0 78.0] (take 2 (draw/readout-box 100 100 "X 1.00" 36 1000 400))) "above and right of its point")
   (let [[x _ w] (draw/readout-box 990 100 "X 1.00" 36 1000 400)]

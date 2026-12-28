@@ -597,10 +597,43 @@
   (let [origin (double origin)]
     (mapv (fn [p] [(beat->x view (+ origin (double (nth p 0)))) (value-y view row (nth p 1))]) pts)))
 
+(def ^:private ^:const curve-samples 12)
+
+(defn drawn-segment
+  "The canvas points the segment from envelope point p at [x0 y0] to [x1 y1]
+   is drawn through after its first: a step's corner, a bend's samples."
+  [p [x0 y0] [x1 y1]]
+  (let [shape (nth p 2 nil)
+        x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)]
+    (cond
+      (nil? shape) [[x1 y1]]
+      (= :step shape) [[x1 y0] [x1 y1]]
+      :else (mapv (fn [k]
+                    (let [t (/ (double k) (double curve-samples))]
+                      [(+ x0 (* t (- x1 x0))) (+ y0 (* (curves/apply-curve t shape) (- y1 y0)))]))
+                  (range 1 (inc curve-samples))))))
+
+(defn curve-line
+  "pts (own beat 0 at origin) on automation row row as the canvas points
+   [[x y] …] of the line through them, each segment as drawn-segment has it."
+  [view row origin pts]
+  (let [xys (envelope-points view row origin pts)]
+    (into (vec (take 1 xys))
+          (mapcat (fn [[p a b]] (drawn-segment p a b)))
+          (map vector pts xys (rest xys)))))
+
+(defn points-across
+  "[from to), the indices of the points of pts (in normal form, own beat 0 at origin)
+   the line from canvas x0 to x1 runs through: those between, and the next on each side."
+  [view origin pts x0 x1]
+  (let [own-beat (fn [x] (- (double (x->beat view x)) (double origin)))]
+    [(max 0 (dec (curves/index-after pts (own-beat x0))))
+     (min (count pts) (inc (curves/index-after pts (own-beat x1))))]))
+
 (defn segment-line
-  "[[x0 y0] [x1 y1]], the canvas ends of segment i of pts (own beat 0 at
-   origin) on automation row row; a held end runs to lo or hi, and with no
-   pts the line is at static."
+  "The canvas points [[x y] …] of segment i of pts (own beat 0 at origin) on
+   automation row row, as curve-line has it; a held end runs to lo or hi, and with
+   no pts the line is at static."
   [view row origin pts i [lo hi] static]
   (let [n (count pts)
         i (long i)
@@ -609,7 +642,7 @@
       (zero? n) [[(beat->x view lo) (value-y view row static)] [(beat->x view hi) (value-y view row static)]]
       (neg? i) (let [[x y] (xy 0)] [[(min (double x) (beat->x view lo)) y] [x y]])
       (>= (inc i) n) (let [[x y] (xy (dec n))] [[x y] [(max (double x) (beat->x view hi)) y]])
-      :else [(xy i) (xy (inc i))])))
+      :else (curve-line view row origin (subvec pts i (+ i 2))))))
 
 (defn automation-points
   "The curve of a fader's span as it records (recording-takes/fader-spans) as
@@ -679,22 +712,6 @@
 
 (def ^:private held-px
   1.0e9)
-
-(def ^:private ^:const curve-samples 12)
-
-(defn drawn-segment
-  "The canvas points the segment from envelope point p at [x0 y0] to [x1 y1]
-   is drawn through after its first: a step's corner, a bend's samples."
-  [p [x0 y0] [x1 y1]]
-  (let [shape (nth p 2 nil)
-        x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)]
-    (cond
-      (nil? shape) [[x1 y1]]
-      (= :step shape) [[x1 y0] [x1 y1]]
-      :else (mapv (fn [k]
-                    (let [t (/ (double k) (double curve-samples))]
-                      [(+ x0 (* t (- x1 x0))) (+ y0 (* (curves/apply-curve t shape) (- y1 y0)))]))
-                  (range 1 (inc curve-samples))))))
 
 (defn- drawn-distance
   [x y p a b]
