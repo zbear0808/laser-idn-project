@@ -365,3 +365,21 @@ P4 also needs a frame contact sheet before and after (`contact-sheet/cue-sheet!`
   - *Blocks:* P4.
 
 Reply **all ★**, or name the ids you'd change.
+
+## As built: P0
+
+Tests only, on branch `keyframe-editor-visuals/p0`; nothing under `src/` changed. All of T1 to T8 passed on today's code at the first run, so §1.1's claims about them hold.
+
+- **Where the presses live.** NEW `laser-show.ui-test.keyframe-lane` is the one place that knows the canvas's selector, its margins, a keyframe's height and which press does what: `select!`, `add!`, `delete!`, `hold!`, `release!`, `drag!`, `hover!`, `leave!`, `hand?`, `positions-named`, and `drag-label` ("Canvas Edit" today). `modulator-editor-test` and the tour use only these, its older tests too. P2 changes the coordinates there; P3 changes `add!`, `delete!` and `drag-label`.
+- **Still with coordinates of their own:** `compact-editors-test/each-timeline-card-keeps-its-own-selected-keyframe-test` and `canvas-interaction-test/the-keyframe-dragged-past-another-stays-highlighted-test`. P0 didn't own them.
+- **T6** reads the hover text by recording `keyframe-timeline/position-text` while the pointer moves, since text on a canvas can't be queried. It holds while the readout uses that fn and nothing else does on a hover.
+- **T2** also pins Grid Warp (fixed, no panel) and Blackout (one on/off, has the panel).
+- **T8** goes through the list's own copy and paste handlers, and the OS clipboard's text.
+- **The tour** writes the eight shots of §8. `08-narrow` is the Cue Chain editor at 960 × 640, the only editor of these with a minimum size. `04-timeline-card` makes its lanes from the same keyframes with `keyframe-curves/converted`, so both editors show the same movement. No shot needed a guard: 07 holds the drag through `keyframe-lane`.
+
+Seen in the pictures, and not in §1.1:
+
+1. During a drag, "Selected: Keyframe 2 @ 50%" keeps the old position until the release; only the marker moves.
+2. "Ease In-Out" doesn't fit `#keyframe-interp` and reads "Ease In…", so it can be taken for "Ease In".
+
+Runs, macOS arm64, headless: `modulator-editor-test` 35 tests, `sizing-test` with `keyframe-handlers-test` and `clipboard-test` 52 tests, all green; the tour with `LASER_SHOW_VISUAL=1`; kondo on `src test` clean. The before pictures are in `test-output/keyframes-before/` of the P0 worktree (gitignored).
