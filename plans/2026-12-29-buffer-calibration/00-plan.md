@@ -1,6 +1,6 @@
 # Buffer calibration: measure how much buffer this computer needs
 
-**Status:** In progress (2026-12-29: P1 only; P2 waits on the answers below)   **Last verified against:** `749b367ad`
+**Status:** In progress (2026-12-29: P1 and P2 built, not landed)   **Last verified against:** `749b367ad`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-24-buffered-pacing/` BP2 (what FB3 and FB4 still draw after a BLACKOUT)
 
 Paths are under `src/laser_show/` unless they start with another folder. **NEW** marks what doesn't exist yet. "Lead" is the card's name for the buffer: how many ms of points a laser's queue is kept filled with (`output/fields.clj:55`, 5 to 250, default 30).
@@ -14,36 +14,20 @@ The app plays its cues on this computer into sessions that reach no device, wait
 | Phase | What | State |
 |---|---|---|
 | P1 | The rule and the measuring service, from a REPL | done, see As built |
-| P2 | The setting, the button in Settings, how lasers take the number | blocked on BC1 to BC4 |
+| P2 | The setting, the button in Settings, how lasers take the number | done, see As built: P2 |
 
-**Next is** the owner's answers, then P2 (and the full suites, by the integrator).
+**Next is** the integrator's review, the full suites and the land.
 
-### Questions for the owner
+### The owner's answers (2026-12-29)
 
-- **BC1 · Where does the measured buffer live, and what about a laser whose Lead you typed yourself?** Today each laser has its own Lead, kept with the rig, and a saved show carries a copy of it. A number measured on this computer is wrong on another one. Blocks P2.
-  - ★ A: it's a setting of this computer, never in a show or rig. Every laser follows it, unless you typed a Lead on that laser's card: that one stays yours, and the card gets a "Use this computer's" button. Costs one change you'll notice: lasers already in your rig all have a saved 30, which counts as typed, so you press that button once on each.
-  - B: the test writes its number into every laser's own Lead. Simplest, but it overwrites what you typed, and the number travels to other computers with the show.
-  - C: the test only tells you the number, and you type it in. Nothing can go wrong, but it is work on every laser.
-- **BC2 · When the test ends, does the new buffer apply by itself?** A longer buffer makes lasers react later. Blocks P2.
-  - ★ A: no. It shows the result with a "Use 45 ms" button, so you decide. Costs one click.
-  - B: yes, at once. Costs a rig that reacts differently without you having chosen it.
-- **BC3 · How long may the test make the buffer?** FB3 and FB4 can't throw away what is queued, so after E-STOP or BLACKOUT they still draw about one buffer plus the picture in progress. Past the limit, the app says this computer needs more than it allows, and to close other programs or use fewer lasers. You can still type up to 250 on a card. Blocks P2; P1 uses ★ meanwhile.
-  - ★ A: 60 ms. Twice today's 30, so up to 30 ms more light after E-STOP. On the 4-core test laptop, 64 lasers never used more than 27 ms in 2 hours, and 96 went past 60 about once an hour.
-  - B: 40 ms. Only 10 ms more light after E-STOP, but 96 lasers there went past it about 3 times an hour.
-  - C: 100 ms. Covers more stalls. Costs up to 70 ms more light after E-STOP, and every cue reacts that much later.
-- **BC4 · May the test suggest less than 30 ms on a fast computer?** Less means lasers react sooner. Blocks P2; P1 uses ★ meanwhile.
-  - ★ A: no, 30 is the least. Ten quiet minutes can't show that a rare stall won't come during a show.
-  - B: yes, down to 20 ms. Reacts up to 10 ms sooner. Costs a bigger chance of a short dark gap.
-- **BC5 · How long does the test run?** Many stalls come from other programs that wake once a minute, so a short test misses them. At 96 lasers, 4-minute runs peaked at 22 ms, and 10-minute runs reached 198. Blocks only P2's text and button.
-  - ★ A: 10 minutes, after 1 minute of warming up. It passes ten full minutes on the clock. Costs 11 minutes without output.
-  - B: 3 minutes and the warm-up. Quick, but it misses more, so its number is worth less.
-  - C: 30 minutes and the warm-up. Finds more. Good before a big show, too long for most people.
-- **BC6 · What does the test play?** It decides which rig the number is right for. Blocks only P2's text.
-  - ★ A: as many lasers as your rig has turned on, of the same types, each drawing the whole picture of your open show's cues, one cue after another (built-in cues fill up a short show). Close to your show, a bit heavier per laser. Costs a new test when the rig grows.
-  - B: the same, with half as many lasers again. Leaves room to grow, but may suggest a longer buffer than you need.
-  - C: always 96 lasers. One number for any rig, but far too long a buffer for a small one.
-
-Reply all ★, or name the ids you'd change.
+| Id | Decided |
+|---|---|
+| BC1 | The number is this computer's setting, never in a show or rig. A laser with a Lead typed on its card keeps it; "Use this computer's" on the card lets go of it. Lasers saved with 30 before this count as typed |
+| BC2 | The test changes nothing by itself: it offers "Use 15 ms" |
+| BC3 | At most 60 ms |
+| BC4 | **Down to 15 ms**: "we should allow buffers less than 30 ms. that's actually the goal. ideally we could get down to 15ms". A computer never tested stays at 30 |
+| BC5 | 10 minutes after 1 minute of warming up |
+| BC6 | The rig's own lasers that are on, playing the open show's cues |
 
 ## 1. Current behaviour (file:line)
 
@@ -64,7 +48,7 @@ How late a thread runs is the computer's doing (cores, other programs, the OS), 
 | `services/warm_up.clj` `dry-config` `:52`, `output-kind` `:60`, `dry-driver` `:80`, `engines` `:94`, `cues` `:141`, `stop-engines!` `:175`, `cancel!` `:200`, `stop!` `:207` | moved to **NEW** `services/dry_run.clj`, used by both. One slot holds the one dry run there is, so one `cancel!` ends either |
 | `offline-render/play!` (`services/offline_render.clj:111`) | renders each cue tick by tick as it is played, so the rendering's load is there throughout |
 | `samples-since` (`profiling/frame_profiler.clj:40`) | read for one ring, by **NEW** `sends-since` |
-| `fields/lead-ms` (`output/fields.clj:55`) | the least the rule suggests is its `:default` |
+| `fields/lead-ms` (`output/fields.clj:55`) | its `:default` is a computer's lead until a tested one is used |
 | settings.edn (`state/settings_file.clj`, `domains/machine-config-keys` `:479`) | P2: where a computer's own settings already live |
 
 ## 4. Changes per namespace
@@ -77,28 +61,29 @@ How late a thread runs is the computer's doing (cores, other programs, the OS), 
 - `laser-show.profiling.frame-profiler`: **NEW** `sends-since [ring from-ns]`.
 - `laser-show.app`: gives `dry-run/cancel!` to `output-runtime/open!`, in `start-test!` too, so a run from a test-mode REPL also ends on Stream.
 
-**P2, on the ★ answers**
-- `state/domains.clj`: **NEW** `[:config :output]`, in `machine-config-keys`; and how the running test shows, **NEW** `[:backend :buffer-calibration]`.
-- `events/handlers/projector.clj`: a new laser has no `:lead-ms`; a cleared field removes it.
-- `backend/multi_engine.clj`: `engine-inputs` (`:34`) carries this computer's lead, and `lead-ms-of` reads the laser's, then this computer's, then 30. No safety-stage fn changes.
-- `views/tabs/projectors.clj`: the card says which of the two it is, with "Use this computer's".
-- `views/tabs/settings.clj`: a Buffer section under OUTPUT with Test, Stop, the result and "Use N ms". The app never offers the test by itself.
+**P2**
+- `state/domains.clj`: **NEW** `[:config :output]`, in `machine-config-keys`, and `[:backend :lead-test]`. `state/extractors.clj`: **NEW** `computer-lead-ms`, the one reader, clamped and finite-checked.
+- `events/handlers/projector.clj`: a new laser has no `:lead-ms`; `:updates {:lead-ms nil}` removes one.
+- `backend/multi_engine.clj`: `engine-inputs` carries this computer's lead, and `lead-ms-of` reads the laser's, then this computer's, then 30.
+- `events/handlers/lead_test.clj` (**NEW**), `status/lead_test.clj` (**NEW**, the words, pure), `views/components/buffer_settings.clj` (**NEW**), the laser's card in `views/tabs/projectors.clj`.
+- `events/show_lock.clj`: refuses `:lead-test/use` and `:lead-test/use-default`, as it does a Lead typed on a card (`:projectors/update-settings`). Running the test isn't locked: it changes nothing.
 
 ## 5. State placement
 
 | Key / path | Lives in | Written by | Undo/dirty? |
 |---|---|---|---|
 | the running dry run (P1) | an atom in `services/dry_run.clj` | `start!`, `stop!` | no |
-| `[:config :output :lead-ms]`, `:lead-test` (**NEW**, P2) | settings.edn: this computer's | the "Use N ms" handler | no, as the other machine settings |
-| `[:backend :buffer-calibration]` (**NEW**, P2) `{:run-id :state :result}` | runtime state, not saved | the start handler, then the completion event, ignored unless its `:run-id` is the current one | no |
+| `[:config :output]` `{:lead-ms :lead-test {:at-ms :worst-ms :lasers}}` (**NEW**, P2) | settings.edn: this computer's | `:lead-test/use`, `:lead-test/use-default` | no, as the other machine settings |
+| `[:backend :lead-test]` (**NEW**, P2) `{:phase :run-id :done-secs :total-secs :result}` | runtime state, not saved | `:lead-test/start`, then `/progress` and `/done`, ignored unless their `:run-id` is the current one | no |
 | `[:projectors id :lead-ms]` (existing) | the rig | `:projectors/update-settings`, as now | yes, as now |
 
 ## 6. Events and effects (P2)
 
 | Key | Exists? | From | Pure? |
 |---|---|---|---|
-| `:output/test-buffer`, `:output/stop-buffer-test`, `:output/buffer-tested`, `:output/use-tested-lead` | **NEW** | the Settings section; `buffer-tested` from the effect | yes |
-| effect `:output/run-buffer-test` | **NEW**: `buffer-calibration/start!` off the event thread, dispatches `buffer-tested` | the first handler | no |
+| `:lead-test/start`, `/cancel`, `/progress`, `/done`, `/use`, `/use-default` | **NEW** | the Settings section; `progress` and `done` from the effect | yes |
+| effect `:lead-test/run` | **NEW**: `buffer-calibration/start!`, which returns at once; dispatches `progress` at most every 5 s and `done` | `start` | no |
+| effect `:lead-test/cancel` | **NEW**: `dry-run/cancel!` | `cancel` | no |
 | `:settings/write` | yes (`events/core.clj:831`) | as now | no |
 
 ## 7. The rule, data and invariants
@@ -107,28 +92,31 @@ How late a thread runs is the computer's doing (cores, other programs, the OS), 
 
 **The test's lead is the limit (60),** not 30: a queue can't show a stall longer than itself, and nothing over the limit is ever suggested.
 
-**The suggestion** = worst + the larger of 10 ms and half the worst, rounded up to 5, then held between the least (30) and the limit (60).
+**The suggestion** = worst + the larger of 5 ms and half the worst, rounded up to 5, then held between 15 and 60. The verdict compares it with the lead in use (30 here).
 
 | Worst used, ms | With margin | Suggests | Verdict |
 |---|---|---|---|
-| 8 | 18 | 30 | `:enough` |
-| 16 (4 to 48 lasers, laptop) | 26 | 30 | `:enough` |
-| 21.9 (96 lasers, a 4-minute run) | 32.9 → 35 | 35 | `:longer` |
-| 27 (64 lasers, the worst of 2 h) | 40.5 → 45 | 45 | `:longer` |
+| 5 | 10 | 15 | `:shorter` |
+| 9.4 | 14.4 → 15 | 15 | `:shorter`: "This computer can use 15 ms. Lasers react 15 ms sooner." |
+| 12 | 18 → 20 | 20 | `:shorter` |
+| 16 | 24 → 25 | 25 | `:shorter` |
+| 20 | 30 | 30 | `:same` |
+| 22 | 33 → 35 | 35 | `:longer` |
+| 29 | 43.5 → 45 | 45 | `:longer` |
 | 40 | 60 | 60 | `:longer` |
 | 41 | 61.5 → 65 | 60 | `:too-slow`: needs more than the limit |
 | no reading | – | nil | nothing had a queue |
 
-**Why that margin.** The least, 10 ms, covers what a reading can't see: FB3 and FB4 count points they still hold back as queued, up to about 5.5 ms of a 500-point picture. Half the worst is for stalls rarer than the test is long. It is a judgement, *unverified*: at 96 lasers on the laptop the stalls thin out about 2.7 times every 14 ms (37 episodes of 20 ms or more in 2 h, 18 of 30, 6 of 40, 2 of 60), so an honest 2-hour promise from 10 minutes would need about 34 ms more, over any limit worth having.
+**Why that margin.** Half the worst is for stalls rarer than the test is long; it is a judgement, *unverified*. The 5 ms also has to cover the points FB3 and FB4 still hold back but count as queued: see As built: P2.
 
-**What the user is told (P2):** "During this test your computer needed up to 27 ms. 45 ms leaves room for a bit more. It can't promise that nothing slower happens during a show: test again after you add lasers, or on the show computer with the programs you'll have open." With `:too-slow`: "This computer needs more than the 60 ms allowed. Close other programs, or run fewer lasers." It also names the time of the worst stall, since one on a full minute points at another program.
+**What the user is told (P2):** the verdict, the slowest moment with its time and laser count, how often the lead in use would have run dry, and always: "A shorter buffer makes lasers react sooner, but they go dark for a moment if this computer stalls for longer than it did in the test. Test again after you add lasers or change what else runs on this computer." A longer one also says that FB3 and FB4 draw for that much longer after E-STOP or BLACKOUT.
 
 **A result:**
 
 ```clojure
-{:outcome :measured :verdict :longer :lead-ms 45 :needs-ms 45 :worst-ms 27.0
- :worst-at-ms 1798545660031 :stalls 1   ; times a 30 ms buffer would have run dry
- :lasers 64 :measured 64 :left-out 0 :secs 600}
+{:outcome :measured :verdict :shorter :lead-ms 15 :needs-ms 15 :worst-ms 9.4 :current-ms 30
+ :worst-at-ms 1798545660031 :stalls 0   ; times the lead in use would have run dry
+ :lasers 16 :measured 16 :left-out 0 :secs 600}
 {:outcome :no-queue}   ; IDN only, or no driver that knows its queue
 {:outcome :streaming}  ; not started: output is on
 {:outcome :stopped}    ; Stream was pressed, or stop!: no number from part of a test
@@ -142,19 +130,20 @@ How late a thread runs is the computer's doing (cores, other programs, the OS), 
 Invariants:
 1. Only `:open-dry` is called, with no address; nothing in the status, the registry, the error list or app state.
 2. The suggestion is a multiple of 5 within the limits, and never falls when the worst rises.
-3. `:needs-ms` is at least 10 ms over the worst.
+3. `:needs-ms` is at least 5 ms over the worst.
 4. A stopped or refused test gives no number.
 
 **What it can't tell:** the network, USB and the DAC's own clock (dry sessions stay on this machine); a device whose queue is shorter than 60 ms, or a picture too long for the room left beside 60 ms of points (over about 1,880 at 30,000 pts/s on FB3 and FB4), both of which read as using more than they did; stalls rarer than the test is long. LSPS isn't measured: no bridge answers a dry session.
 
-**P2's contract:** settings.edn gains `:output {:lead-ms 45 :lead-test {:at-ms 1798545720000 :worst-ms 27.0 :lasers 64}}`. A `:lead-ms` that is missing or not a number is none; others are clamped (`fields/clamp-lead-ms`). It is never in a show zip or rig file. Pinned first: `persistent_test`'s show and rig round trips.
+**P2's contract:** settings.edn gains `:output {:lead-ms 15 :lead-test {:at-ms 1798545720000 :worst-ms 9.4 :lasers 16}}`. A `:lead-ms` that is missing or not a number is none; others are clamped (`fields/clamp-lead-ms`). It is never in a show zip or rig file. Pinned first: `persistent_test/no-machine-key-ships-in-a-show-test`.
 
 | Laser's own | This computer's | Lead |
 |---|---|---|
 | – | – | 30 |
-| – | 45 | 45 |
-| 30 | 45 | 30 |
-| `##NaN` | 45 | 45 |
+| – | 15 | 15 |
+| 30 | 15 | 30 |
+| `##NaN` | 15 | 15 |
+| – | `##NaN` | 30 |
 
 ## 8. Tests
 
@@ -163,7 +152,7 @@ P1, unit:
 - `laser-show.services.warm-up-test` (existing) holds that no dry run reaches a device.
 - **NEW** `laser-show.services.buffer-calibration-test`: a fake queue is measured, and a stall made on purpose shows; only `:open-dry` is called; Stream ends it with `:stopped`; it refuses while streaming; a rig of IDN alone gives `:no-queue` at once.
 
-P2: rows in `multi_engine_test/lead-ms-of-reads-the-newest-snapshot-test`, `projector_handlers_test/lead-ms-clamps-test`, `persistent_test` (settings.edn has it, a show and a rig don't) and the open sweep's fixture; one **NEW** TestFX test of the Settings section with the service stubbed.
+P2: rows in `multi_engine_test/lead-ms-of-reads-the-newest-snapshot-test`, `projector_handlers_test/lead-ms-clamps-test`, `persistent_test/no-machine-key-ships-in-a-show-test` and `settings_file_test/round-trip-test`; **NEW** `events.lead-test-handlers-test` (one run at a time, a stale run's reports, use and back, the show lock), `status.lead-test-test` (the words, a bad settings.edn) and `ui-test.buffer-settings-test` (the main path with a real short test on a fake queue).
 
 By hand, when a machine is quiet: the test on `pop-os` with 64 and 96 simulated FB4s, beside the probe's numbers.
 
