@@ -547,7 +547,7 @@
     (choose! "#keyframe-interp" :step)
     (is (ui/wait-for! #(= [:step :step :step] (shapes))))
     (events/dispatch! {:event/type :edit/undo})
-    (is (ui/wait-for! #(= [:ease-in-out :ease-in-out :linear] (shapes))))
+    (is (ui/wait-for! #(and (= [:ease-in-out :ease-in-out :linear] (shapes)) (empty? (ui/combo-text "#keyframe-interp")))))
     (is (= "Selected: 3 keyframes, value of 2" (selection-text)) "still selected")
     (lane/select! 1.0)
     (is (ui/wait-for! #(= "Selected: Keyframe 3 @ 100%" (selection-text))) "a click selects just it")))

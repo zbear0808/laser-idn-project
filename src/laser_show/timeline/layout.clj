@@ -190,10 +190,10 @@
          {:label (off-label label off?)}))
 
 (defn- effect-lane
-  [owner-kind fx k spec]
+  [label fx k spec]
   {:effect-id (:id fx)
    :key k
-   :label (automation/lane-label owner-kind (:name (effects/get-effect (:effect-id fx))) (:label spec))
+   :label label
    :points (get-in fx [:automation k] [])
    :spec spec
    :static (curves/unscaled (automation/static-value fx k spec) spec)})
@@ -209,9 +209,8 @@
 
 (defn- clip-lane-row
   [under clip fx [k spec]]
-  (envelope-row under (assoc (effect-lane :clip fx k spec)
+  (envelope-row under (assoc (effect-lane (:label spec) fx k spec)
                              :id (automation/envelope-lane (:id clip) (:id fx) k)
-                             :label (:label spec)
                              :track-id (:track-id clip)
                              :clip-id (:id clip)
                              :off? (contains? (:automation-off fx) k)
@@ -302,7 +301,7 @@
     (for [[e k] (lanes-in-view automated id view)
           :let [{fx :effect :keys [spec]} (automation/track-envelope-of cue id e k)]
           :when fx]
-      (envelope-row row (merge (effect-lane kind fx k spec)
+      (envelope-row row (merge (effect-lane (automation/lane-label kind (:name (effects/get-effect (:effect-id fx))) (:label spec)) fx k spec)
                                show-beats
                                {:id (automation/track-envelope-lane id e k)
                                 :track-envelope? true

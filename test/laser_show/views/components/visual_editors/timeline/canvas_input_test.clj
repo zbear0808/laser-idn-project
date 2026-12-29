@@ -343,7 +343,8 @@
   (let [point {:lane env-lane :beat 4.0 :index 1}
         deletes (fn [& extra] (:event/type (:dispatch (key-result KeyCode/DELETE {} (apply env-value extra)))))]
     (is (= :timeline/delete-point (deletes :auto-point point)))
-    (is (= :timeline/delete-selection (deletes :auto-point (assoc point :beat 5.0))) "no point is there any more")
+    (is (= :timeline/delete-point (deletes :auto-point (assoc point :beat 5.0))) "gone already: a second Delete never takes the clip")
+    (is (= :timeline/delete-selection (deletes :auto-point point :time-selection {:from 0.0 :to 2.0 :lanes [{:track :t1}]})))
     (is (= :timeline/delete-automation-selection (deletes :auto-point point :auto-selection {:lanes [env-lane] :start 9.0 :end 11.0})))))
 
 (deftest escape-leaves-a-clips-effects-open-test

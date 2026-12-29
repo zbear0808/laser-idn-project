@@ -101,6 +101,10 @@
              (:dispatch (keyframe-timeline/on-release events (:drag-updates shift-b)))))
       (is (nil? (keyframe-timeline/on-release events (merge (:drag-updates shift-b)
                                                             (:drag-updates (drag s shift-b (x-of 3.0) (y-of 3.0) :shift? true)))))))
+    (testing "the press after it forgets it"
+      (doseq [[x y & more] [[(x-of 1.0) 100.0] [(x-of 1.0) 80.0 :alt? true] [(x-of 4.0) (y-of 0.0)]]
+              :let [next-press (:drag-updates (apply press s x y more))]]
+        (is (nil? (keyframe-timeline/on-release events (merge (:drag-updates shift-b) next-press))) (pr-str more))))
     (testing "a drag over empty lane selects those it crosses"
       (let [from (press s (x-of 1.0) 100.0)]
         (is (= {:event/type :select :keyframe-idx 0} (:dispatch from)) "the press leaves only the one edited")

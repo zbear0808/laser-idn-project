@@ -214,7 +214,11 @@
       {})))
 
 (defn handle
-  "Handles a :modulator/* event while its owner is there (for-owner); in a
-   show, the param it changes is overridden when automated."
+  "Handles a :modulator/* event while its owner is there (for-owner); in a show, the param it changes is
+   overridden when automated, but a switched-off modulator's static value is any value's edit
+   (chain/value-edit)."
   [event]
-  (chain/with-automation-override event (chain-helpers/for-owner handle-modulator-event event)))
+  (let [handler (partial chain-helpers/for-owner handle-modulator-event)]
+    (if (= :modulator/update-static-value (:event/type event))
+      (chain/value-edit event handler)
+      (chain/with-automation-override event (handler event)))))

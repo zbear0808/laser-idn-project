@@ -86,15 +86,12 @@
   "A press at mx, my: the events it sends at once and the gesture it starts (primary
    button only), by the lane it lands in."
   [mx my button value {:keys [modifiers] :as drag-info}]
-  (cond
-    (not= button MouseButton/PRIMARY) nil
-    (effect-press value (hit value mx my)) {:dispatch (effect-press value (hit value mx my)) :drag-updates {:last-press-kind nil}}
-    (second-click-of-an-edit? value drag-info) {:dispatch [] :drag-updates {:last-press-kind nil}}
-    :else
+  (when (= button MouseButton/PRIMARY)
     (let [{:keys [show-id view]} value
           h (hit value mx my)
+          at-once (or (effect-press value h) (when (second-click-of-an-edit? value drag-info) []))
           pointer (assoc modifiers :x mx :y my)
-          g (gesture/start h pointer (:cue value) (gesture-view value))
+          g (when-not at-once (gesture/start h pointer (:cue value) (gesture-view value)))
           beat (max 0.0 (layout/x->beat view mx))
           select-track (when-let [r (when-not (= :envelope (:type h)) (:row h))]
                          {:event/type :timeline/select-track :show-id show-id :track-id (row-track-id r)})
@@ -115,7 +112,10 @@
                        (conj {:event/type :timeline/clear-selection :show-id show-id})
                        true (conj {:event/type :timeline/set-cursor-beat :show-id show-id :beat beat})
                        select-track (conj select-track))))]
-      (when-not (and (= :envelope (:type h)) (nil? g))
+      (cond
+        at-once {:dispatch at-once :drag-updates {:last-press-kind nil}}
+        (and (= :envelope (:type h)) (nil? g)) nil
+        :else
         (cond-> {:dispatch events :drag-updates {:last-press-kind (:kind g)}}
           g (assoc :drag-start true
                    :drag-id (or (:clip-id g) (:kind g))
@@ -498,7 +498,7 @@
       {:dispatch {:event/type (cond
                                 (and shortcut? shift?) :timeline/delete-time
                                 (shown-selection value) :timeline/delete-automation-selection
-                                (and (automation/point-index cue (:auto-point value)) (not (active-time-selection? value))) :timeline/delete-point
+                                (and (:auto-point value) (not (active-time-selection? value))) :timeline/delete-point
                                 :else :timeline/delete-selection)
                   :show-id show-id}
        :consumed? true}

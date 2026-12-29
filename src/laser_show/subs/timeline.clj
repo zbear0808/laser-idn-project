@@ -15,6 +15,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.marker :as marker]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.param-recording :as param-recording]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.library :as library]))
@@ -114,13 +115,22 @@
   (when (contains? (fx/sub-ctx context automated-params show-id) [effect-id k])
     (if (contains? (fx/sub-ctx context overridden-params show-id) [effect-id k]) :off :on)))
 
+(defn records-params?
+  "Does a hand edit of effect effect-id in show-id record now (param-recording/records?)?"
+  [context show-id effect-id]
+  (let [recording {:recording (fx/sub-val context :recording)}]
+    (boolean (and (param-recording/arm-on? recording)
+                  (= show-id (get-in recording [:recording :session :show-id]))
+                  (contains? (param-recording/recorded-effects (fx/sub-ctx context subs/show-cue show-id)) effect-id)))))
+
 (defn marker-edit
   "What a card of effect effect-id in show-id edits at the insert marker: {:values
-   (marker/values-at) :beat (marker/place's) :write? is it in :write-curves}."
+   (marker/values-at), nil while its edits record, :beat (marker/place's) :write? is it in
+   :write-curves}."
   [context show-id effect-id]
   (let [cue (fx/sub-ctx context subs/show-cue show-id)
         {:keys [cursor-beat write-curves]} (fx/sub-ctx context timeline-ui show-id)]
-    {:values (marker/values-at cue effect-id cursor-beat)
+    {:values (when-not (fx/sub-ctx context records-params? show-id effect-id) (marker/values-at cue effect-id cursor-beat))
      :beat (:beat (marker/place cue effect-id cursor-beat))
      :write? (contains? write-curves effect-id)}))
 

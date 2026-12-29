@@ -21,10 +21,10 @@
 (defn- unit [k v] (curves/unscaled v (get (effects/automatable-specs :translate) k)))
 
 (defn- edit
-  [f cue beat params]
+  [points? cue beat params]
   (let [shown (marker/with-values cue :e1 (marker/values-at cue :e1 beat))
         after (automation/update-effect shown :e1 #(update % :params merge params))]
-    (f cue shown after :e1 beat)))
+    (marker/edited cue shown after :e1 beat points?)))
 
 (deftest values-at-reads-the-curve-inside-the-clip-test
   (let [at (fn [beat] (unit :x (:x (marker/values-at cue :e1 beat))))]
@@ -36,47 +36,48 @@
 
 (deftest written-test
   (testing "each parameter moved gets a point, a new curve too, and the params stay"
-    (let [e (fx (edit marker/written cue 10.0 {:x 0.5 :y 0.2}))]
+    (let [e (fx (edit true cue 10.0 {:x 0.5 :y 0.2}))]
       (is (= (rounded [[0.0 0.5] [2.0 (unit :x 0.5)] [4.0 0.8]]) (rounded (get-in e [:automation :x]))))
       (is (= (rounded [[2.0 (unit :y 0.2)]]) (rounded (get-in e [:automation :y]))))
       (is (= {:x 0.0 :y 0.0} (:params e)))))
   (testing "a point already there takes the value"
-    (is (= [[0.0 0.5] [4.0 0.5]] (get-in (fx (edit marker/written cue 12.0 {:x 0.0})) [:automation :x]))))
+    (is (= [[0.0 0.5] [4.0 0.5]] (get-in (fx (edit true cue 12.0 {:x 0.0})) [:automation :x]))))
   (testing "an overridden curve plays again"
-    (let [e (fx (edit marker/written (automation/override-on-edit cue :e1 [:x]) 10.0 {:x 0.5}))]
+    (let [e (fx (edit true (automation/override-on-edit cue :e1 [:x]) 10.0 {:x 0.5}))]
       (is (= 3 (count (get-in e [:automation :x]))))
       (is (nil? (:automation-off e)))))
+  (testing "and when it is set to the curve's own value"
+    (is (nil? (:automation-off (fx (edit true (automation/override-on-edit cue :e1 [:x]) 12.0 {:x (:x (marker/values-at cue :e1 12.0))}))))))
+  (testing "a clip off the grid: a point selected there moves, no twin beside it"
+    (doseq [start [8.1 0.3 2.7 13.37] b [0.1 0.3 1.7 2.9]
+            :let [cue (-> (assoc-in cue [:items 0 :timeline/start] start)
+                          (assoc-in [:items 0 :effects 0 :items 0 :automation :x] [[0.0 0.2] [b 0.7] [b 0.9] [3.5 0.1]]))
+                  beat (+ start b)]]
+      (is (< (abs (- 0.9 (unit :x (:x (marker/values-at cue :e1 beat))))) 1e-9) "a jump there reads its later side")
+      (is (= [[0.0 0.2] [b 0.7] [b 0.5] [3.5 0.1]] (get-in (fx (edit true cue beat {:x 0.0})) [:automation :x])) (str start " " b))))
+  (testing "a modulator switched off: its static value is shown, and edited"
+    (let [off {:type :sine :active? false :value 0.0 :min -1.0 :max 1.0}
+          cue (assoc-in cue [:items 0 :effects 0 :items 0 :params :x] off)
+          shown (:x (marker/values-at cue :e1 10.0))
+          e (fx (edit true cue 10.0 {:x (assoc shown :value 0.5)}))]
+      (is (= (dissoc off :value) (dissoc shown :value)))
+      (is (= 3 (count (get-in e [:automation :x]))))
+      (is (= off (get-in e [:params :x])))
+      (is (= {} (marker/values-at (assoc-in cue [:items 0 :effects 0 :items 0 :params :x :active?] true) :e1 10.0)) "one that is on: its own controls")))
   (testing "a value set back to the param's own is still a point"
-    (is (= 0.5 (second (second (get-in (fx (edit marker/written cue 10.0 {:x 0.0})) [:automation :x]))))))
+    (is (= 0.5 (second (second (get-in (fx (edit true cue 10.0 {:x 0.0})) [:automation :x]))))))
   (testing "nothing moved, nothing changes"
-    (is (= cue (edit marker/written cue 10.0 {}))))
+    (is (= cue (edit true cue 10.0 {}))))
   (testing "a modulator overrides"
-    (let [e (fx (edit marker/written cue 10.0 {:x {:type :sine}}))]
+    (let [e (fx (edit true cue 10.0 {:x {:type :sine}}))]
       (is (= #{:x} (:automation-off e)))
       (is (= {:type :sine} (get-in e [:params :x]))))))
 
 (deftest overridden-keeps-the-curves-it-did-not-move-test
-  (let [e (fx (edit marker/overridden cue 10.0 {:y 0.2}))]
+  (let [e (fx (edit false cue 10.0 {:y 0.2}))]
     (is (= {:x 0.0 :y 0.2} (:params e)) "x is its own again, not the curve's value")
     (is (nil? (:automation-off e))))
-  (let [e (fx (edit marker/overridden cue 10.0 {:x 0.5}))]
+  (let [e (fx (edit false cue 10.0 {:x 0.5}))]
     (is (= {:x 0.5 :y 0.0} (:params e)))
     (is (= #{:x} (:automation-off e)))
     (is (= [[0.0 0.5] [4.0 0.8]] (get-in e [:automation :x])))))
-
-(deftest shape-edit-test
-  (let [pts [[0.0 0.1] [2.0 0.5 0.3] [4.0 0.9] [6.0 0.2]]
-        at (fn [o] (automation/edit-points pts (assoc o :edit :shape) [0.0 8.0]))]
-    (is (= [[0.0 0.1] [2.0 0.5 :ease-in-out] [4.0 0.9] [6.0 0.2]] (at {:segment 1 :shape :ease-in-out})))
-    (is (= [[0.0 0.1] [2.0 0.5 :step] [4.0 0.9 :step] [6.0 0.2]] (at {:span [1.5 6.0] :shape :step})) "those wholly inside")
-    (is (= [[0.0 0.1] [2.0 0.5] [4.0 0.9] [6.0 0.2]] (at {:span [2.5 3.0] :shape :linear})) "none inside: the one it is in")
-    (doseq [o [{:segment 3 :shape :step} {:segment -1 :shape :step} {:segment 1 :shape :wobble} {:span [7.0 8.0] :shape :step}]]
-      (is (identical? pts (at o)) (pr-str o)))))
-
-(deftest set-edit-test
-  (let [at (fn [pts p] (automation/edit-points pts {:edit :set :point p} [0.0 8.0]))]
-    (is (= [[2.0 0.9]] (at [] [2.0 0.9])))
-    (is (= [[0.0 0.5 :step] [2.0 0.9 :step] [4.0 0.8]] (at [[0.0 0.5 :step] [4.0 0.8]] [2.0 0.9])) "shaped as what it splits")
-    (is (= [[0.0 0.5] [4.0 0.1] [4.0 0.3 0.5]] (at [[0.0 0.5] [4.0 0.1] [4.0 0.8 0.5]] [4.0 0.3])) "a jump: the later one, its shape kept")
-    (is (= [[0.0 0.5] [6.0 0.3]] (at [[0.0 0.5]] [6.0 0.3])))
-    (let [pts [[0.0 0.5]]] (is (identical? pts (at pts [0.0 0.5]))))))

@@ -64,6 +64,13 @@
         :else (view-assoc state show-id :auto-selection (assoc sel :lanes lanes))))
     state))
 
+(defn prune-auto-point
+  [state show-id cue]
+  (if-let [{:keys [lane]} (view-get state show-id :auto-point)]
+    (cond-> state
+      (not (contains? (shown-lanes state show-id cue) lane)) (update-in (view-path show-id) dissoc :auto-point))
+    state))
+
 (defn set-selection
   [state show-id selection]
   (-> (view-assoc state show-id :selection selection)
@@ -111,7 +118,8 @@
         valid-tracks (when (seq soloed) (set (map :id (tree-seq model/track-group? #(:items % []) {:type :group :items tracks}))))
         soloed' (when (seq soloed) (into #{} (filter valid-tracks) soloed))
         open (view-get state show-id :open-clips)
-        open' (into {} (filter (fn [[_ c]] (some #(= c (:id %)) items))) open)]
+        opened (set (vals open))
+        open' (into {} (comp (filter #(contains? opened (:id %))) (map (juxt :track-id :id))) items)]
     (cond-> state
       (not= sel sel') (set-selection show-id sel')
       (not range-ok?) (update-in (view-path show-id) dissoc :range)
@@ -119,7 +127,8 @@
       (and (seq soloed) (not= soloed soloed')) (view-assoc show-id :soloed soloed')
       (not= open open') (view-assoc show-id :open-clips open')
       true (prune-time-selection show-id cue)
-      true (prune-auto-selection show-id cue))))
+      true (prune-auto-selection show-id cue)
+      true (prune-auto-point show-id cue))))
 
 (defn apply-op-to-state
   [state show-id op]

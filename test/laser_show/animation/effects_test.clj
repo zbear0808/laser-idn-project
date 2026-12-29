@@ -221,7 +221,7 @@
            :projector-effects {:p1 {:items [{:effect-id :rgb-curves}]}}
            :shows {:s {:items [{:effects [{:effect-id :acme/mask}]}]}}}))
       "at any depth, enabled or not, each id once")
-  (is (= #{} (effects/unknown-effect-ids {:automation-edit {:effect-id #uuid "00000000-0000-4000-8000-000000000001"}}))
+  (is (= #{} (effects/unknown-effect-ids {:somewhere {:effect-id #uuid "00000000-0000-4000-8000-000000000001"}}))
       "only a keyword names an effect"))
 
 (deftest a-nan-parameter-is-reported-once-per-effect-test

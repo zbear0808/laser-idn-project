@@ -25,6 +25,8 @@
    Intensity at full, as the fader rests; Morph at its bottom."
   {:slider-1 1.0 :slider-2 0.0})
 
+(def ^:private ^:const same-beat 1.0e-6)
+
 (defn- normal-point
   [p]
   (when (and (sequential? p) (<= 2 (count p) 3) (curves/finite-point? p))
@@ -285,7 +287,7 @@
    index, else the last there; nil for none."
   [cue lane beat index]
   (when-let [{:keys [points origin]} (lane-target cue lane)]
-    (let [here? (fn [i] (< (Math/abs (- (+ (double origin) (double (nth (nth points i) 0))) (double beat))) 1.0e-6))
+    (let [here? (fn [i] (< (Math/abs (- (+ (double origin) (double (nth (nth points i) 0))) (double beat))) same-beat))
           i (if (some? index)
               index
               (last (filter here? (range (count points)))))]
@@ -307,10 +309,10 @@
     (if (integer? x) (str x) (format "%.2f" (double x)))))
 
 (defn lane-label
-  "An automation lane's header: its kind (:clip, :track or :folder), then
-   curve-name, \"Clip · Scale · X Scale\"."
+  "A track's or folder's automation lane's header: its kind (:track or :folder), then
+   curve-name, \"Track · Scale · X Scale\"."
   [kind effect-name param-label]
-  (str (case kind :clip "Clip" :track "Track" :folder "Folder") " · " (curve-name effect-name param-label)))
+  (str (case kind :track "Track" :folder "Folder") " · " (curve-name effect-name param-label)))
 
 (defn- point-in
   [[b v] [lo hi]]
@@ -328,10 +330,18 @@
         q (if (and (pos? i) (= :step (nth (nth pts (dec i)) 2 nil))) (conj q :step) q)]
     (into (conj (subvec pts 0 i) q) (subvec pts i))))
 
+(defn own-beat
+  "beat, or the beat of the point of pts within a millionth of it: a show beat less its
+   clip's origin isn't quite the point's own."
+  ^double [pts ^double beat]
+  (let [i (curves/index-after pts (+ beat same-beat))
+        b (when (pos? i) (beat-of (nth pts (dec i))))]
+    (if (and b (<= (- beat same-beat) (double b))) (double b) beat)))
+
 (defn- with-point-set
   [pts p window]
   (let [pts (vec pts)
-        [b v :as q] (point-in p window)
+        [b v :as q] (update (point-in p window) 0 #(own-beat pts %))
         i (curves/index-after pts (double b))
         n (count pts)
         before (when (pos? i) (nth pts (dec i)))
@@ -715,6 +725,11 @@
       cue
       (update-effect cue e #(with-off % (fn [off] (into off ks)))))))
 
+(defn effect-of
+  "Effect instance e of show cue, on its items or its tracks; nil when gone."
+  [cue e]
+  (u/seek #(= e (:id %)) (mapcat effects-in (concat (:items cue) (:tracks cue)))))
+
 (defn- changed-keys
   [was now]
   (filter #(not= (get was %) (get now %)) (distinct (concat (keys was) (keys now)))))
@@ -724,9 +739,8 @@
    cues before and after: in its :params, or in a keyframe's (keyframe i's
    before against keyframe i's after)."
   [before after e]
-  (let [fx-of (fn [cue] (u/seek #(= e (:id %)) (mapcat effects-in (concat (:items cue) (:tracks cue)))))
-        was (fx-of before)
-        now (fx-of after)
+  (let [was (effect-of before e)
+        now (effect-of after e)
         keyframes #(mapv :params (get-in % [:keyframe-modulator :keyframes]))]
     (distinct (concat (changed-keys (:params was) (:params now))
                       (mapcat changed-keys (keyframes was) (keyframes now))))))

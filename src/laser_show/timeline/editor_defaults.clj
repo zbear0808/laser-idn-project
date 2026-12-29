@@ -17,9 +17,9 @@
   0.02)
 
 (def default-view
-  "A show's editor view before it is touched ([:ui :timeline-editor id]). :shown-lanes and
-   :hidden-lanes are {track or clip id [[effect-id key] …] :master [slot …]}, :open-clips
-   {track-id clip-id}, :write-curves the effects whose edits set points at the marker."
+  "A show's editor view before it is touched ([:ui :timeline-editor id]): lanes shown and hidden
+   {track or clip id [[effect-id key] …] :master [slot …]}, :open-clips {track-id clip-id}, and
+   the effects open, the groups folded and those whose edits set points (:write-curves)."
   {:selection #{}
    :cursor-beat 0.0
    :shown-lanes {}

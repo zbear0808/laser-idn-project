@@ -121,7 +121,11 @@
         row-y #(+ 11.0 (layout/row-y canvas-view (some (fn [r] (when (= e1 (:node-id r)) r)) (shown-rows))))
         disclosure-x (+ 6.0 (canvas-x 8.0) 8.0)
         title-y (+ (:ruler-h layout/metrics) 9.0)]
-    (show-editor/open-show! show-id (assoc-in automation-show [:items 0 :effects 0 :automation] {:x-scale [[0.0 0.6] [8.0 0.8]]}))
+    (show-editor/open-show! show-id
+                            (update-in automation-show [:items 0 :effects]
+                                       (fn [[scale]]
+                                         (conj (mapv (fn [_] {:id (random-uuid) :effect-id :rotation :enabled? true :params {:angle 0.0}}) (range 5))
+                                               (assoc scale :automation {:x-scale [[0.0 0.6] [8.0 0.8]]})))))
     (wide-automation-editor!)
     (click-canvas! robot disclosure-x title-y)
     (ui/wait-for! #(= {t1 c1} (view-state :open-clips)))
@@ -129,7 +133,8 @@
     (is (nil? (ui/query x-scale-lane)))
     (click-canvas! robot (canvas-x 12.0) (row-y))
     (ui/wait-for! #(= #{c1} (view-state :selection)))
-    (ui/wait-for! #(some? (ui/query "#timeline-device-name-0")))
+    (is (ui/wait-for! #(some-> ^javafx.scene.control.ScrollPane (ui/query "#timeline-device-scroll") .getHvalue (> 0.9)))
+        "its card, the last, scrolled into view")
     (ui/click! robot (str "#timeline-effect-row-open-" e1))
     (ui/wait-for! #(some? (ui/query x-scale-lane)))
     (ui/click! robot (str "#timeline-clip-lane-hide-clip-" e1 "-x-scale"))
@@ -188,7 +193,7 @@
     (is (= [8.0 0.0] (first (hue-pts))) "added at beat 8")
     (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :curve 0.0) (canvas-x 2.0) (- (row-value-y :curve 1.0) (row-value-y :curve 0.0)) {:steps 6})
     (ui/wait-for! #(= [10.0 1.0] (first (hue-pts))))
-    (is (= 10.0 (view-state :cursor-beat)) "the marker went with it")
+    (is (ui/wait-for! #(= 10.0 (view-state :cursor-beat))) "the marker went with it")
     (ui/focus! robot "#timeline-canvas")
     (ui/press! robot KeyCode/DELETE)
     (ui/wait-for! #(empty? (hue-pts)))))
@@ -354,7 +359,7 @@
       (is (some? (first (:items (show)))) "Delete took the selection's automation, not the clip"))
     (ui/press! robot KeyCode/ESCAPE)
     (ui/wait-for! #(nil? (view-state :auto-selection)))
-    (is (some? (ui/query x-scale-lane)) "Escape cleared the time selection, the lane stays")))
+    (is (some #(= lane (layout/lane-id %)) (shown-rows)) "Escape cleared the time selection, the lane stays")))
 
 (deftest automation-mode-edits-without-selecting-test
   (let [robot (ui/robot)

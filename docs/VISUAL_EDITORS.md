@@ -136,7 +136,8 @@ same functions (`timeline/draw`), snapped and Shift-dragged by the same ones
   lane selects those it crosses, the shortcut key with A all. Interp, the menu's
   shapes and Delete act on all of them; values and Left and Right on the one
   clicked last (`:selected-keyframes`; the others are `:marked-keyframes`, by position).
-- Right-click: the menu. Delete, Backspace, Left, Right: the selected one.
+  Keyframes at one position are selected together.
+- Right-click: the menu.
 - The playhead shows only where the position is known: beats, from its cue's
   or clip's start, in a cue or a show.
 

@@ -24,7 +24,8 @@
         show (fx/sub-ctx ctx subs/show-cue dialog-u1)
         ui (fx/sub-ctx ctx timeline-subs/timeline-ui dialog-u1)]
     (is (= "One" (:name show)))
-    (is (= {:selection #{} :cursor-beat 0.0 :shown-lanes {} :hidden-lanes {} :folded-lanes #{} :soloed #{} :track-heights {}
+    (is (= {:selection #{} :cursor-beat 0.0 :shown-lanes {} :hidden-lanes {} :folded-lanes #{} :open-clips {} :open-effects #{} :folded-groups #{} :write-curves #{}
+             :soloed #{} :track-heights {}
             :audition {}} ui))
     (testing "the show clock's status doesn't invalidate the dialog's subs"
       (let [ctx' (status-write ctx)]

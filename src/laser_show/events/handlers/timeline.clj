@@ -117,7 +117,8 @@
 
 (defn- handle-select-track
   [{:keys [show-id track-id state]}]
-  {:state (tc/select-track-in-sidebar state show-id track-id)})
+  {:state (-> (tc/select-track-in-sidebar state show-id track-id)
+              (update-in (tc/view-path show-id) dissoc :auto-point))})
 
 (defn- handle-set-cursor-beat
   [{:keys [show-id beat snap? state]}]
@@ -519,14 +520,14 @@
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
   (let [timing (active-timing state show-id)]
-    (if (and timing (not (:paused? timing)))
+    (if (playback/running? timing)
       (handle-stop event)
       (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat))))))
 
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]
   (let [timing (active-timing state show-id)]
-    (if (and timing (not (:paused? timing)))
+    (if (playback/running? timing)
       (handle-pause event)
       (handle-play (dissoc event :from)))))
 

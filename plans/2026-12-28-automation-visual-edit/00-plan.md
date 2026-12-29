@@ -46,7 +46,7 @@ The automation lane has no "current point". The keyframe editor has one, the sel
 
 ### P1. Visual editors edit the curve at the insert marker
 
-- While the show isn't playing, a card shows each automated parameter's value **at the marker**. Moving the marker moves the handles.
+- A card shows each automated parameter's value **at the marker**. Moving the marker moves the handles.
 - A **◆** button on the card, off at first. Off, an edit overrides the curve, as a knob does in Ableton and as today.
 - On, while the show isn't playing, an edit sets a point at the marker, on every parameter it moves, starting a curve where there is none. One drag of a Corner Pin corner sets its two curves in one undo step. Setting a point re-enables an overridden curve, as any point edit does.
 - While ◆ is on the card's header says where it writes: "◆ 3.2".
@@ -101,8 +101,8 @@ A ▸ on the clip's title strip (and Automate, which opens it at that parameter)
 |---|---|---|---|
 | `:automation` of an effect | Document, format unchanged | `:chain/*` edits (P1), `:timeline/apply-op` | Yes |
 | `:write-curves #{effect-id}`, ◆ on (NEW) | `[:ui :timeline-editor show-id]`, through `timeline-subs/timeline-ui` | NEW `:timeline/toggle-write-curves` | No |
-| `:marked-keyframes {effect-id #{position}}` (NEW) | beside `:selected-keyframes` at the editor's `:ui-path`, through `subs/effect-editor-ui` | `:keyframe/select` with `:mode`, NEW `:keyframe/select-span` | No. By position, so an undo or a reorder never marks a different keyframe |
-| `:open-clips {track-id clip-id}`, `:open-effects #{effect-id}` (NEW) | `[:ui :timeline-editor show-id]` | NEW `:timeline/toggle-clip-effects`, `:timeline/toggle-effect-lanes`; `:timeline/edit-envelope` | No |
+| `:marked-keyframes {effect-id #{position}}` (NEW) | beside `:selected-keyframes` at the editor's `:ui-path`, through `subs/effect-editor-ui` | `:keyframe/select` with `:mode`, NEW `:keyframe/select-many` | No. By position, so an undo or a reorder never marks a different keyframe |
+| `:open-clips {track-id clip-id}`, `:open-effects #{effect-id}` (NEW) | `[:ui :timeline-editor show-id]` | NEW `:timeline/toggle-clip-effects`, `:timeline/toggle-effect-row`, `:timeline/reveal-effect`; `:timeline/edit-envelope` | No |
 | `:shown-lanes`, `:hidden-lanes` | same place, now with clip ids as owners too | existing show and hide events | No |
 
 All new handlers are pure and return `:state`. No new effect keys.

@@ -160,7 +160,7 @@
 (defn- handle-select-many
   [state config effect-path positions]
   (let [keyframes (:keyframes (get-keyframe-modulator state config effect-path))
-        idxs (keep-indexed (fn [i kf] (when (contains? positions (:position kf)) i)) keyframes)
+        idxs (kf/indices-at keyframes positions)
         selected (kf/selected-index keyframes (get-in state (selection-path state config effect-path)))]
     (if (seq idxs)
       (mark state config effect-path idxs (if (some #{selected} idxs) selected (first idxs)))

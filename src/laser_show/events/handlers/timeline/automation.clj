@@ -1,8 +1,7 @@
 (ns laser-show.events.handlers.timeline.automation
   "Timeline automation event handlers: inline/Master lanes, clip envelopes,
    automation mode, draw mode, shapes, clipboard, and re-enable."
-  (:require [laser-show.animation.chains :as chains]
-            [laser-show.animation.cue-timing :as cue-timing]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.timeline.common :as tc]
@@ -24,7 +23,10 @@
 
 (defn- prune-to-view
   [state show-id]
-  (tc/prune-auto-selection state show-id (shows/show-at state show-id)))
+  (let [cue (shows/show-at state show-id)]
+    (-> state
+        (tc/prune-auto-selection show-id cue)
+        (tc/prune-auto-point show-id cue))))
 
 (defn- update-lanes
   [state show-id k owner f]
@@ -171,10 +173,9 @@
       (tc/op-effects state show-id (assoc op :edit :clear))
       {:state state})))
 
-(defn- group-ids
+(defn- node-ids
   [node]
-  (into #{} (comp (filter #(and (map? %) (chains/group? %))) (map :id))
-        (tree-seq map? #(concat (:effects %) (:items %)) node)))
+  (into #{} (map :id) (tree-seq map? #(concat (:effects %) (:items %)) node)))
 
 (defn handle-edit-envelope
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
@@ -183,7 +184,7 @@
                 (tc/set-selection show-id #{clip-id})
                 (tc/view-assoc show-id :open-clips (assoc (tc/view-get state show-id :open-clips) (:track-id clip) clip-id))
                 (tc/view-assoc show-id :open-effects (conj (tc/view-get state show-id :open-effects) effect-instance-id))
-                (tc/view-assoc show-id :folded-groups (reduce disj (tc/view-get state show-id :folded-groups) (group-ids clip)))
+                (tc/view-assoc show-id :folded-groups (reduce disj (tc/view-get state show-id :folded-groups) (node-ids clip)))
                 (show-lane show-id clip-id [effect-instance-id param-key]))}
     {:state state}))
 
@@ -221,11 +222,13 @@
 (defn handle-select-point
   [{:keys [state show-id lane beat index]}]
   (let [cue (shows/show-at state show-id)
-        point (automation/point-at cue lane beat index)
         [lo hi] (:lit (automation/lane-target cue lane))]
-    {:state (cond-> state
-              lo (tc/view-assoc show-id :cursor-beat (Math/clamp (double beat) (double lo) (double hi)))
-              point (tc/view-assoc show-id :auto-point point))}))
+    {:state (if lo
+              (let [beat (Math/clamp (double beat) (double lo) (double hi))]
+                (-> state
+                    (tc/view-assoc show-id :cursor-beat beat)
+                    (tc/view-assoc show-id :auto-point (automation/point-at cue lane beat index))))
+              state)}))
 
 (defn handle-delete-point
   [{:keys [state show-id]}]

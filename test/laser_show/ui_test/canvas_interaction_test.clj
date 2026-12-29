@@ -496,9 +496,9 @@
         x-of (fn [p] (+ 10.0 (* p 400.0)))
         draw-keyframes! keyframe-timeline/draw-keyframes!]
     (with-redefs-fn {#'keyframe-timeline/draw-keyframes!
-                     (fn [gc lane keyframes selected-idx hover-idx]
+                     (fn [gc lane keyframes selected-idx marked hover-idx]
                        (swap! selected conj selected-idx)
-                       (draw-keyframes! gc lane keyframes selected-idx hover-idx))}
+                       (draw-keyframes! gc lane keyframes selected-idx marked hover-idx))}
       (fn []
         (with-redefs [events/dispatch! (fn [_])]
           (with-component {:fx/type @#'keyframe-timeline/lane-canvas :width 420.0 :selected-idx 1 :specs {} :all-specs [] :param-key nil

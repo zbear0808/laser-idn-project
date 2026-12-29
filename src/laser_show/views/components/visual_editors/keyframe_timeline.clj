@@ -203,7 +203,7 @@
         alt? {:drag-start true
               :transaction-label "Bend Keyframes"
               :drag-id segment
-              :drag-updates {:lane-drag nil :sweep nil :bend {:y y :from (:interpolation (nth keyframes segment) :linear)}}}
+              :drag-updates {:lane-drag nil :sweep nil :toggle nil :bend {:y y :from (:interpolation (nth keyframes segment) :linear)}}}
 
         (and idx shift?) (assoc-in (pressed lane keyframes idx on x y) [:drag-updates :toggle] idx)
 
@@ -217,7 +217,7 @@
         :else {:drag-start true
                :transaction-label "Select Keyframes"
                :drag-id nil
-               :drag-updates {:lane-drag nil :bend nil :sweep {:from x :to x}}
+               :drag-updates {:lane-drag nil :bend nil :toggle nil :sweep {:from x :to x}}
                :dispatch (when (next marked) (assoc on-select :keyframe-idx selected-idx))}))))
 
 (defn- swept

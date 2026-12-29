@@ -1,8 +1,7 @@
 (ns laser-show.timeline.marker
   "Editing a show's effects at the insert marker: what an effect's curves are
    worth there, which its editor shows, and a hand edit turned into points
-   there (written) or, as a knob in Ableton, an override of its curves
-   (overridden)."
+   there or, as a knob in Ableton, an override of its curves (edited)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
@@ -38,18 +37,24 @@
            :origin 0.0
            :beat (max 0.0 beat)}))))
 
+(defn- shown-param
+  [own v]
+  (if (reg/modulated? own) (assoc own :value v) v))
+
 (defn values-at
-  "{key value} of effect instance e's curves in show cue at the marker, beat:
-   what its editor shows in place of those params. Not an overridden one's,
-   nor a parameter's that has a modulator."
+  "{key param} of effect instance e's curves in show cue at the marker, beat: what its editor
+   shows for those params, a switched-off modulator's with that static value. Not an
+   overridden curve's, nor one's whose parameter has a modulator on."
   [cue e beat]
   (let [{:keys [effect origin beat]} (place cue e beat)
         specs (effects/automatable-specs (:effect-id effect))
         off (:automation-off effect)]
     (reduce-kv (fn [acc k pts]
-                 (let [spec (get specs k)]
-                   (if (and spec (seq pts) (not (contains? off k)) (not (reg/modulated? (get-in effect [:params k]))))
-                     (assoc acc k (curves/scaled (curves/value-at pts (- (double beat) (double origin))) spec))
+                 (let [spec (get specs k)
+                       own (get-in effect [:params k])]
+                   (if (and spec (seq pts) (not (contains? off k)) (not (reg/active-modulator? own)))
+                     (let [at (automation/own-beat pts (- (double beat) (double origin)))]
+                       (assoc acc k (shown-param own (curves/scaled (curves/value-at pts at) spec))))
                      acc)))
                {}
                (:automation effect))))
@@ -62,56 +67,42 @@
     cue
     (automation/update-effect cue e #(update % :params merge values))))
 
-(defn- params-of
-  [cue e beat]
-  (:params (:effect (place cue e beat))))
-
-(defn- moved-keys
-  [shown after e beat]
-  (let [was (params-of shown e beat)
-        now (params-of after e beat)]
-    (filterv #(not= (get was %) (get now %)) (distinct (concat (keys was) (keys now))))))
-
 (defn- with-own-params
-  [after before e beat ks]
-  (let [own (params-of before e beat)]
+  [after before e ks]
+  (let [own (:params (automation/effect-of before e))]
     (automation/update-effect after e
                               (fn [fx]
-                                (assoc fx :params
-                                       (reduce (fn [ps k] (if (contains? own k) (assoc ps k (get own k)) (dissoc ps k)))
-                                               (:params fx) ks))))))
+                                (update fx :params
+                                        #(reduce (fn [ps k] (if (contains? own k) (assoc ps k (get own k)) (dissoc ps k))) % ks))))))
 
-(defn overridden
-  "after, show cue before after a hand edit of effect instance e made from
-   shown (with-values): each parameter it moved overridden
-   (automation/override-on-edit), the others' params their own again."
-  [before shown after e beat]
-  (let [moved (moved-keys shown after e beat)
-        still (remove (set moved) (moved-keys shown before e beat))]
-    (automation/override-on-edit (with-own-params after before e beat still) e moved)))
+(defn- point-value
+  [spec param]
+  (when (and spec (not (reg/active-modulator? param)))
+    (let [v (reg/get-static-value param (:default spec))]
+      (when (or (:step? spec) (cue-timing/finite v))
+        (curves/unscaled v spec)))))
 
-(defn- writable?
-  [spec v]
-  (and (some? spec) (not (reg/modulated? v))
-       (or (:step? spec) (some? (cue-timing/finite v)))))
+(defn- point-edits
+  [after e beat ks]
+  (let [{:keys [effect op origin beat]} (place after e beat)
+        specs (effects/automatable-specs (:effect-id effect))]
+    (into []
+          (keep (fn [k]
+                  (when-let [v (point-value (get specs k) (get-in effect [:params k]))]
+                    (assoc op :param-key k :edit :set :point [(- (double beat) (double origin)) v]))))
+          ks)))
 
-(defn written
-  "after, show cue before after a hand edit of e made from shown (with-values), each parameter it
-   moved a point at the marker, starting its curve when it has none, and its param as it was.
-   One automation can't drive keeps its param; a modulator overrides its curve."
-  [before shown after e beat]
-  (let [{:keys [op origin beat]} (place after e beat)
-        specs (effects/automatable-specs (:effect-id (:effect (place after e beat))))
-        values (params-of after e beat)
-        ks (filterv #(writable? (get specs %) (get values %)) (moved-keys shown after e beat))
-        edits (mapv (fn [k]
-                      (assoc op :param-key k :edit :set
-                             :point [(- (double beat) (double origin)) (curves/unscaled (get values k) (get specs k))]))
-                    ks)
-        rest-overridden (overridden before shown (with-own-params after shown e beat ks) e beat)
-        kept (with-own-params rest-overridden before e beat ks)]
-    (if (seq edits)
-      (reduce (fn [cue k] (automation/re-enabled cue e k))
-              (model/apply-op kept {:op :edit-automation :edits edits})
-              ks)
-      kept)))
+(defn edited
+  "after, show cue before after a hand edit of e made from shown (with-values): each parameter
+   it moved a point at the marker, its param as it was, with points?; else, and where
+   automation can't drive it, its curve overridden (automation/override-on-edit)."
+  [before shown after e beat points?]
+  (let [moved (automation/edited-keys shown after e)
+        edits (if points? (point-edits after e beat moved) [])
+        written (into #{} (map :param-key) edits)
+        still (remove (set moved) (automation/edited-keys before shown e))
+        kept (-> (with-own-params after before e (concat written still))
+                 (automation/override-on-edit e (remove written moved)))]
+    (reduce #(automation/re-enabled %1 e %2)
+            (if (seq edits) (model/apply-op kept {:op :edit-automation :edits edits}) kept)
+            written)))
