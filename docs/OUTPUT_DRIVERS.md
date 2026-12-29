@@ -402,7 +402,9 @@ The driver looks the host up at `:open` and after a failed send. Its socket has 
 
 ### 1.15 The warm-up (`:open-dry`)
 
-The JVM runs slow code until it has compiled it, so without a warm-up the first seconds after Stream leave queues dry. At launch the app plays 60 cues, two ticks each (about 2 s), through real streaming engines into 96 **dry sessions** shared among the drivers of the lasers that are on (`services/warm_up.clj`; IDN's when none of them has an `:open-dry`). It runs in the background and ends by itself. Stream ends it at once, without waiting for its sessions to close.
+The JVM runs slow code until it has compiled it, so without a warm-up the first seconds after Stream leave queues dry. At launch the app plays 60 cues, two ticks each, through real streaming engines into 96 **dry sessions** shared among the drivers of the lasers that are on (`services/warm_up.clj`; IDN's when none of them has an `:open-dry`). It runs in the background and ends by itself. Stream ends it at once, without waiting for its sessions to close.
+
+Measured on a Windows laptop with simulated FB4s and a 20 ms lead (2026-12-29): it takes 3.4 to 4.0 s. With 96 lasers, the first 5 s of a cold start left queues dry 20,756 times; after a warm-up that had played the cue, 0 (one run each); after one that hadn't, 3,993 to 6,565, all in the first second. So the open show's own cues are played first, and a show's cues past the 60th start cold. It makes no difference later in the show.
 
 The app can warm its own code; only your driver can open a session that warms its encoder and socket code. Without `:open-dry` a driver is left out, and its first seconds stay cold. **The frames are lit**: a byte that reached a laser would make light nobody asked for.
 
