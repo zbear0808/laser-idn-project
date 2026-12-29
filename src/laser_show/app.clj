@@ -12,6 +12,7 @@
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.build-info :as build-info]
             [laser-show.common.log-file :as log-file]
+            [laser-show.common.process-priority :as process-priority]
             [laser-show.common.util :as u]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -473,15 +474,16 @@
       (log/error t "Couldn't stop after the failed start"))))
 
 (defn -main
-  "start!, logging to the log file (log-file/attach!, timbre and uncaught
-   exceptions too), first the version, OS and Java. When start! throws: logs it,
-   stop!, shows why and where the log is, then exits the JVM with 1."
+  "start!, logging to the log file (uncaught exceptions too), after the version, OS and Java
+   and process-priority/raise!. When start! throws: logs it, stop!, shows why and where the
+   log is, then exits the JVM with 1."
   [& _args]
   (let [log-dir (app-dirs/logs-dir)
         log-path (log-file/attach! (assoc log-file/standard :dir log-dir))]
     (log-file/route-timbre!)
     (log-file/log-uncaught!)
     (log/info (start-line log-path))
+    (process-priority/raise!)
     (try
       (start!)
       (catch Throwable t
