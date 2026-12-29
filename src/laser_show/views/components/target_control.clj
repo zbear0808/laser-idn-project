@@ -113,15 +113,16 @@
 
 (defn chip-text
   "What a chip says: a cue's steps (target-steps/describe) when it has them,
-   else the target the level ends up with (its own, else the inherited one, in
-   brackets); compact? (the timeline's rows) just the names."
+   else the target the level ends up with (its own, else the inherited one, in brackets);
+   compact? (the timeline's rows) just the names, or (Steps) for the show's steps."
   [names own inherited compact? steps]
   (if steps
     (target-steps/describe steps names)
     (let [t (or (targets/normalize-target own) (:target inherited))
-          text (if compact?
-                 (str/join " + " (map #(targets/ref-name names %) (targets/target-refs t)))
-                 (targets/target-text names t))
+          text (cond
+                 (and compact? (nil? (targets/normalize-target own)) (= :steps (:from inherited))) "Steps"
+                 compact? (str/join " + " (map #(targets/ref-name names %) (targets/target-refs t)))
+                 :else (targets/target-text names t))
           text (if (str/blank? text) "All" text)]
       (if (some? (targets/normalize-target own)) text (str "(" text ")")))))
 
