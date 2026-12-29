@@ -219,7 +219,7 @@
     [(-> world
          (assoc-in [:on :kept] {:presets (frame-service/preset-frames (:presets memos))
                                 :chains (frame-service/chain-frames (:chains memos))})
-         (update :kept-runs + (count (frame-service/chain-frames (:chains memos))))
+         (update :kept-runs + (count (remove #(= :join (first %)) (keys (frame-service/chain-frames (:chains memos))))))
          (assoc-in [:on :errors] on-errors)
          (assoc-in [:off :errors] off-errors))
      problems]))

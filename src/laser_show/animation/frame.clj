@@ -169,11 +169,12 @@
 
 (defn blanked-at?
   "Whether point i of f is dark: every colour below 1e-6 by channel, a NaN
-   counting as dark."
+   counting as dark. Reads every channel, as t/blanked-rgb? explains; throws
+   as x does."
   [f ^long i]
-  (not (or (>= (channel f i t/R) 1e-6)
-           (>= (channel f i t/G) 1e-6)
-           (>= (channel f i t/B) 1e-6))))
+  (let [at (slot f i 0)
+        ^doubles a (.-a ^Frame f)]
+    (dark-at? a at)))
 
 (defmacro drawn?
   "Whether the preview and the rasterizer draw the point x y r g b: all
