@@ -138,10 +138,9 @@
     (fx/sub-ctx context routing-subs/cue-steps cue-key)))
 
 (defn target-chip
-  "The Target chip: what the target ends up as (dim and bracketed when inherited), or
-   a cue's steps, opening menu-items of its :scope; :compact? for the timeline's rows, cut to
-   its room and whole in its tooltip, on several lines with :wrap?; :cue-key the cue's playback
-   key (:scope :cue), for its Steps rows."
+  "The Target chip: what the target ends up as (dim and bracketed when inherited), or a cue's steps
+   (:cue-key), opening menu-items of its :scope; :compact? for the timeline's rows, cut to its room
+   and whole in its tooltip, on several lines with :wrap?."
   [{:keys [fx/context id scope own inherited on-set tooltip compact? wrap? cue-key]}]
   (let [{:keys [names] :as ctx} (menu-context context)
         steps (cue-steps context scope cue-key)

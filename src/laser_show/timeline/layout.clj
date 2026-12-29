@@ -115,10 +115,9 @@
   (if (zero? (long lines)) h (max (double h) (+ 28.0 (* 16.0 (long lines))))))
 
 (defn rows
-  "The display rows of the tracks tree, top to bottom: [{:id :kind (:track,
-   :folder, :take) :index :depth :y :h :color :muted? :target :target-lines :clips
-   :summary-clips} …], take rows under shown takes. mx's :show-target is what a track
-   with none of its own, nor a folder's, plays on."
+  "The display rows of the tracks tree, top to bottom: [{:id :kind (:track, :folder, :take) :index
+   :depth :y :h :color :muted? :target :target-lines :clips :summary-clips} …], take rows under
+   shown takes. mx's :show-target is what a track plays on with none of its own or a folder's."
   ([tracks clips] (rows tracks clips metrics))
   ([tracks clips {:keys [track-h folder-h row-gap track-heights show-target] :as mx}]
    (let [{lane-items true main-items false} (group-by #(some? (:take-id %)) clips)
