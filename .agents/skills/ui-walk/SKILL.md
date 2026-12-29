@@ -22,13 +22,13 @@ UI_WALK_RULES=.agents/skills/ui-walk/replay-rules.md UI_WALK_INPUTS=220 .agents/
 
 ## What a walk leaves
 
-| File | Holds |
-|---|---|
-| `result.txt`, `report.json` | The outcome and inputs of each try, and the agent's findings |
-| `log.jsonl` | Every tool call, with the inputs used so far. Counts come from here, not from the agent |
-| `shots/` | Every picture, numbered as the report cites them |
-| `ctl/pass-1.edn`, `pass-2.edn` | The shows as they were at the end of each try, to check a "done" |
-| `app.log`, `agent.err`, `session/` | For when something broke |
+In its output folder:
+
+- **The result and the report:** the outcome and inputs of each try, and the agent's findings, as JSON.
+- **The log:** every tool call, with the inputs used so far. Counts come from here, not from the agent.
+- **The shots:** every picture, numbered as the report cites them.
+- **The dumps under ctl:** the shows as they were at the end of each try, as EDN, to check a "done".
+- **The app's log, the agent's errors and its session:** for when something broke.
 
 ## Read the results
 
