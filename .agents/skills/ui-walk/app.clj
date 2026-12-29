@@ -2,6 +2,7 @@
          '[laser-show.app :as app]
          '[laser-show.common.timing :as timing]
          '[laser-show.events.core :as events]
+         '[laser-show.input.mapper :as input-mapper]
          '[laser-show.probe :as probe]
          '[laser-show.services.show-clock :as show-clock])
 
@@ -25,6 +26,8 @@
   (wait-until app-window 30000)
   (add-lasers!)
   (show-clock/start!)
+  (input-mapper/set-dispatch-fn! events/dispatch!)
+  (input-mapper/start-mapper!)
   (events/flush!))
 
 (defn dump! [name]

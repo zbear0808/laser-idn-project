@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# One walk: walk.sh <job> <out-dir> <display-number> [--rig-only]
+# One walk: walk.sh <job, or a card file> <out-dir> <display-number> [--rig-only]
+# UI_WALK_RULES names another system prompt, UI_WALK_INPUTS another limit.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../.." && pwd)"
 job="$1"; out="$(mkdir -p "$2" && cd "$2" && pwd)"; num="$3"; mode="${4:-}"
-card="$here/jobs/$job.md"; [ -f "$card" ] || { echo "no job $job" >&2; exit 1; }
+card="$here/jobs/$job.md"; [ -f "$job" ] && card="$(realpath "$job")"; [ -f "$card" ] || { echo "no job $job" >&2; exit 1; }
 tools="$("$here/setup.sh")"; root="$tools/root"
 model="${UI_WALK_MODEL:-us.anthropic.claude-opus-5-6}"; provider="${UI_WALK_PROVIDER:-amazon-bedrock}"
-mkdir -p "$out/ctl" "$out/shots" "$out/empty"; rm -f "$out"/ctl/*
+mkdir -p "$out/ctl" "$out/shots" "$out/empty"; rm -f "$out"/ctl/* "$out/state.json" "$out/result.txt" "$out/agent.jsonl"
 export DISPLAY=":$num"
 xenv=(env -u WAYLAND_DISPLAY "LD_LIBRARY_PATH=$root/usr/lib/x86_64-linux-gnu" "PATH=$root/usr/bin:$PATH")
 pids=()
@@ -32,8 +33,15 @@ git -C "$repo" rev-parse HEAD > "$out/commit"
 if [ "$mode" = --rig-only ]; then echo "ready on $DISPLAY"; wait $app; exit 0; fi
 export UI_WALK_OUT="$out" UI_WALK_ROOT="$root"
 cd "$out/empty"
-timeout "${UI_WALK_TIMEOUT:-5400}" pi -p --mode json --provider "$provider" --model "$model" --thinking medium \
+agent() { timeout "${UI_WALK_TIMEOUT:-5400}" pi -p --mode json --provider "$provider" --model "$model" --thinking medium \
   --no-builtin-tools --no-mcp --no-extensions --no-skills --no-prompt-templates --no-context-files --no-approve \
-  --session-dir "$out/session" --system-prompt "$(cat "$here/persona-rules.md")" -e "$here/hands.ts" \
-  "$(cat "$card")" > "$out/agent.jsonl" 2> "$out/agent.err" || echo "pi exited $?" >&2
+  --session-dir "$out/session" --system-prompt "$(cat "${UI_WALK_RULES:-$here/persona-rules.md}")" -e "$here/hands.ts" \
+  "$@" >> "$out/agent.jsonl" 2>> "$out/agent.err" || echo "pi exited $?" >&2; }
+agent "$(cat "$card")"
+# A request that fails (credentials, a dropped connection) ends pi: the app is still up, so go on from there.
+for try in $(seq 8); do
+  [ -e "$out/result.txt" ] && break
+  echo "resuming, try $try" >&2; sleep 15
+  agent --continue "You were interrupted for a moment. The program is as you left it. Look, and go on."
+done
 echo "walk $job: $(cat "$out/result.txt" 2>/dev/null || echo 'no result')"

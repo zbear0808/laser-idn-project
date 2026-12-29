@@ -7,13 +7,16 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const OUT = process.env.UI_WALK_OUT!, ROOT = process.env.UI_WALK_ROOT!;
-const W = 1536, H = 960, MAX_INPUTS = 120, IMAGES_HIGH = 60, IMAGES_LOW = 30;
+const W = 1536, H = 960, MAX_INPUTS = Number(process.env.UI_WALK_INPUTS ?? 120), IMAGES_HIGH = 60, IMAGES_LOW = 30;
 const xenv = { ...process.env, LD_LIBRARY_PATH: `${ROOT}/usr/lib/x86_64-linux-gnu` };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const xdo = (...args: (string | number)[]) => run(`${ROOT}/usr/bin/xdotool`, args.map(String), { env: xenv });
 
 let pass = 1, inputs = 0, shot = 0, over = false;
 const totals: any[] = [];
+const STATE = `${OUT}/state.json`;
+if (existsSync(STATE)) { const s = JSON.parse(readFileSync(STATE, "utf8")); pass = s.pass; inputs = s.inputs; shot = s.shot; over = s.over; totals.push(...s.totals); }
+const save = () => writeFileSync(STATE, JSON.stringify({ pass, inputs, shot, over, totals }));
 const log = (entry: object) => appendFileSync(`${OUT}/log.jsonl`, JSON.stringify({ t: Date.now(), pass, inputs, ...entry }) + "\n");
 const text = (t: string) => ({ type: "text" as const, text: t });
 
@@ -54,8 +57,8 @@ export default function (pi: ExtensionAPI) {
   const tool = (name: string, description: string, params: any, execute: (p: any) => Promise<any>) =>
     pi.registerTool({ name, label: name, description, parameters: Type.Object(params), executionMode: "sequential",
       async execute(_id: string, p: any) {
-        try { const r = await execute(p); log({ tool: name, p, shot }); return r; }
-        catch (e: any) { log({ tool: name, p, error: String(e.message ?? e) }); throw e; }
+        try { const r = await execute(p); save(); log({ tool: name, p, shot }); return r; }
+        catch (e: any) { save(); log({ tool: name, p, error: String(e.message ?? e) }); throw e; }
       } } as any);
   const area = Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), w: Type.Number(), h: Type.Number() },
     { description: "Only this part of the screen, enlarged" }));

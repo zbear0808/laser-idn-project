@@ -12,6 +12,7 @@ Each walk is one agent, one job and one app. The app runs in real windows on a v
 ```sh
 .agents/skills/ui-walk/walk.sh E2 ~/bench/ui-walks/<run>/E2 91              # job, output folder, a free display number
 .agents/skills/ui-walk/walk.sh E2 ~/bench/ui-walks/<run>/E2 91 --rig-only   # the app alone, until ctl/quit exists
+UI_WALK_RULES=.agents/skills/ui-walk/replay-rules.md UI_WALK_INPUTS=220 .agents/skills/ui-walk/walk.sh checks.md <out> 91   # replay a list of claims
 ```
 
 - `java` 25 and `clojure` must be on `PATH`, with `JAVA_HOME` set. The first run unpacks Xvfb, openbox and xdotool into `~/.cache/ui-walk`, without root.
@@ -34,7 +35,7 @@ Each walk is one agent, one job and one app. The app runs in real windows on a v
 1. Check each "done" against the saved show and the pictures. An agent can believe it succeeded.
 2. Drop findings that come from the agent's aim, eyesight or speed, and any the rig causes.
 3. Hard only on the first try means hard to find. Still long on the second means tedious.
-4. Replay every High from a fresh app before reporting it.
+4. Replay every High from a fresh app before reporting it (`replay-rules.md`, with a card that lists the claims). Before calling a command missing, look for it in the code: it may exist with no menu.
 5. Only then read the code for the cause, and mark what `plans/` or an unmerged branch already has.
 
 ## Add a job
