@@ -1,7 +1,7 @@
 (ns laser-show.services.chain-cache-test
   "The chain memo: a static item or group chain's output kept per slot
    [cell item-id zone], the very frame while its input frame, effects and the
-   effect registry stay; never one frame for two slots; a NaN's report and a
+   effect registry stay, a group's input being the kept join of its children; never one frame for two slots; a NaN's report and a
    deferred clamp made again on a hit."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects :as effects]
@@ -103,13 +103,35 @@
         (is (= #{[[0 0] (u 5) :all] [[0 0] (u 3) :all]} (set (keys (:chains ka)))))
         (is (identical? (get-in a [[0 0] :all]) (get-in b [[0 0] :all])))
         (is (= 2 (count (:chains kb))))))
-    (testing "a group with two children gets a new merged frame each tick: a miss"
+    (testing "a group with two children: their join is kept while both frames are, so it hits too"
       (let [g {:items [{:id (u 3) :type :group :enabled? true :effects [(fx 4 :translate {:x 0.1 :y 0.0})]
                         :items [(item 5 [scale-08]) (item 6 [])]}]}
             [a ka] (cue-tick {[0 0] g} nil)
-            [b] (cue-tick {[0 0] g} ka)]
+            [[b kb] runs] (runs-of #(cue-tick {[0 0] g} ka))
+            edited (assoc-in g [:items 0 :items 1 :params :radius] 0.4)
+            [c] (cue-tick {[0 0] edited} kb)]
         (is (= (memo-off g) (get a [0 0]) (get b [0 0])))
-        (is (not (identical? (get-in a [[0 0] :all]) (get-in b [[0 0] :all]))))))
+        (is (identical? (get-in a [[0 0] :all]) (get-in b [[0 0] :all])))
+        (is (zero? runs) "and no chain ran")
+        (is (= (memo-off edited) (get c [0 0])) "one child edited: joined again")
+        (is (not= (get b [0 0]) (get c [0 0])))))
+    (testing "a group with no effects inside one with some: the inner join is kept, so the outer hits"
+      (let [g {:items [{:id (u 3) :type :group :enabled? true :effects [(fx 4 :translate {:x 0.1 :y 0.0})]
+                        :items [{:id (u 7) :type :group :enabled? true :effects []
+                                 :items [(item 5 []) (item 6 [])]}]}]}
+            [a ka] (cue-tick {[0 0] g} nil)
+            [b] (cue-tick {[0 0] g} ka)]
+        (is (= (memo-off g) (get b [0 0])))
+        (is (identical? (get-in a [[0 0] :all]) (get-in b [[0 0] :all])))))
+    (testing "one group id in two zones of one cue: each slot joins its own"
+      (let [group (fn [target] {:id (u 3) :type :group :enabled? true :target target :effects []
+                                :items [(item 5 []) (item 6 [])]})
+            g {:items [(group :auto/left) (group :auto/right)]}
+            [a ka] (cue-tick {[0 0] g} nil)
+            [b] (cue-tick {[0 0] g} ka)]
+        (doseq [t [a b]]
+          (is (= (memo-off g) (get t [0 0])))
+          (is (not (identical? (get-in t [[0 0] :auto/left]) (get-in t [[0 0] :auto/right])))))))
     (testing "nothing playing: nothing kept"
       (is (zero? (count (:chains (second (cue-tick {} k3)))))))))
 

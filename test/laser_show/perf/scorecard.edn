@@ -47,6 +47,9 @@
 ;; (tick-show-param-curves 261,445 -> 241,530, tick-static-200 461,855 -> 437,529).
 ;; JDK 27 (2026-12-25): every baseline counted again on Temurin 27.0.1.1, whose
 ;; objects have 8-byte headers by default, on macOS arm64 alone.
+;; Joined once (2026-12-28, Linux x86-64): a zone's frames join in one copy,
+;; not pair by pair, which lowered every tick whose show layers clips in a
+;; zone (tick-show-plain 130,653 -> 106,030).
 ;; A metric fails above 115 %
 ;; of its baseline, and below 85 % with the number to lower it to. Lower one
 ;; in the commit that claims the gain; raise one only with the reason in the
@@ -100,14 +103,14 @@
                   ;; (722,296 -> 626,484: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (616,867 -> 220,527)
-                  :tick-show-plain 130653
+                  :tick-show-plain 106030
                   ;; The plain show with an envelope on two tracks' clips and
                   ;; one on a third's Scale (parameter automation
                   ;; P1): counted on macOS arm64 only, 2026-12-11, in the
                   ;; commit that adds it
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (807,915 -> 325,885)
-                  :tick-show-param-curves 220332
+                  :tick-show-param-curves 193516
                   ;; The same show with three takes a track: counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
@@ -117,7 +120,7 @@
                   ;; Lowered when a show's end was worked out once per version of
                   ;; the show, and the timeline's tick files boxed less
                   ;; (2026-12-24, macOS arm64): 167,113 -> 135,257
-                  :tick-show-takes 132008
+                  :tick-show-takes 107384
                   ;; The plain show with a recording session open:
                   ;; counted on macOS arm64 only, 2026-12-04, in the
                   ;; commit that adds it
@@ -128,7 +131,7 @@
                   ;; changes only its runtime's :last
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (774,300 -> 476,911)
-                  :tick-recording 167418
+                  :tick-recording 156386
                   ;; A recorded show replaying, its presses and look under
                   ;; an FX set: counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it (1,750,357).
@@ -158,7 +161,7 @@
                   ;; (719,640 -> 626,485: its effects and generators box less)
                   ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
                   ;; show's clip that isn't at the beat gets no clip context (616,866 -> 220,529)
-                  :tick-capture 130653
+                  :tick-capture 106029
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03. The four
                   ;; lowered on macOS arm64 alone at frame-copying phase 5,
@@ -218,4 +221,10 @@
                   ;; The 200-laser stress tick with every rotation a still 30°
                   ;; (packed-frame P3, macOS arm64, 2026-12-20): 14,199,160
                   ;; before the chain memo, measured at a3a866d0
-                  :tick-static-200 405418}}
+                  :tick-static-200 399050
+                  ;; Six circles in one zone, moving, and the same six still
+                  ;; in a group with a Scale: before a zone's frames were
+                  ;; joined once and a still group's join kept, 276,499 and
+                  ;; 259,530 (Linux x86-64, 2026-12-28)
+                  :tick-layers 160587
+                  :tick-group-still 43362}}

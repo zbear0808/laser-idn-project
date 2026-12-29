@@ -4,6 +4,7 @@
             [laser-show.test-support.points :as points]
             [laser-show.animation.frames :as frames]
             [laser-show.animation.types :as t]
+            [laser-show.services.frame-service :as frame-service]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom]))
 
@@ -90,3 +91,31 @@
                                    (when-not (meta (first lit)) (is (identical? (first lit) out) why)))
             :else (do (is (frame/frame? out) why)
                       (is (= (points/frame-bits want) (points/frame-bits out)) why))))))))
+
+(defn- merged-pairwise
+  [frame-maps]
+  (reduce (fn [acc by-zone]
+            (reduce-kv (fn [m zone f]
+                         (assoc m zone (if-let [so-far (get m zone)] (frames/concatenate-frames [so-far f]) f)))
+                       acc by-zone))
+          {} frame-maps))
+
+(deftest zones-merge-as-joining-pair-by-pair-does-test
+  (doseq [seed (walk/seeds "JOINS_FUZZ" [20261226])]
+    (let [rng (SplittableRandom. (long seed))]
+      (dotimes [_ 200]
+        (let [maps (vec (repeatedly (.nextInt rng 0 6)
+                                    (fn [] (into {} (repeatedly (.nextInt rng 0 12)
+                                                                (fn [] [(.nextInt rng 14)
+                                                                        (frame/from-vectors (joins-points rng (.nextInt rng 1 6)))]))))))
+              want (merged-pairwise maps)
+              out (#'frame-service/merge-key-frames maps)]
+          (is (= (keys want) (keys out)) (str "seed " seed ": the zones, in the same order"))
+          (is (= (update-vals want points/frame-bits) (update-vals out points/frame-bits)) (str "seed " seed))))))
+  (testing "a zone's frames are joined once, a lone one not at all"
+    (let [joins (atom [])
+          join frames/concatenate-frames
+          f (frame/from-vectors [p1 p2])]
+      (with-redefs [frames/concatenate-frames (fn [fs] (swap! joins conj (count fs)) (join fs))]
+        (is (identical? f (:b (#'frame-service/merge-key-frames [{:a f} {:a f :b f} {:a f} {:a f}])))))
+      (is (= [4] @joins)))))
