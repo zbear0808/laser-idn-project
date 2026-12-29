@@ -28,7 +28,7 @@
   [:open :send-frame! :close!])
 
 (def ^:private optional-fns
-  [:ready? :on-error :discover :describe :status :buffer-state :session-info])
+  [:open-dry :ready? :on-error :discover :describe :status :buffer-state :session-info])
 
 (defonce ^:private !drivers
   (atom {}))

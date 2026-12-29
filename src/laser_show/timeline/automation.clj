@@ -189,15 +189,20 @@
           master
           {:automation auto'})))))
 
+(defn plain-value
+  "stored, a parameter as an effect or keyframe holds it, as spec's plain value: a modulator's
+   static one, an on/off or a choice as it is, spec's :default for none or a bad number."
+  [stored spec]
+  (let [v (if (reg/modulated? stored) (reg/get-static-value stored (:default spec)) stored)]
+    (if (if (:step? spec) (some? v) (cue-timing/finite v)) v (:default spec))))
+
 (defn static-value
-  "Parameter k of effect fx's value without automation, in its own units:
-   its first keyframe's while on, else its :params (a modulator's static
-   value), else spec's :default. Where a new curve starts."
+  "Parameter k of effect fx's value without automation, in its own units: its first
+   keyframe's while on, else its :params (plain-value)."
   [fx k spec]
   (let [km (:keyframe-modulator fx)
-        kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))
-        v (if (some? kf) kf (reg/get-static-value (get-in fx [:params k]) (:default spec)))]
-    (or (cue-timing/finite v) (:default spec))))
+        params (if (:enabled? km) (get-in km [:keyframes 0 :params]) (:params fx))]
+    (plain-value (get params k) spec)))
 
 (defn envelope-window
   "[from to], the own beats a clip shows of its envelope: from its offset

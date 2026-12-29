@@ -128,7 +128,11 @@
     (testing "the timeline's compact chip: just the names"
       (is (= "Graphics + Left" (target-control/chip-text names [:auto/left :graphics] nil true nil))
           "in the target's own order (normal form)")
-      (is (= "Graphics" (target-control/chip-text names :graphics nil true nil))))
+      (is (= "Graphics" (target-control/chip-text names :graphics nil true nil)))
+      (let [stepped {:target [:auto/left :auto/right] :from :steps}]
+        (is (= "(Steps)" (target-control/chip-text names nil stepped true nil))
+            "a track the show's steps move isn't on all their groups at once")
+        (is (= "Left" (target-control/chip-text names :auto/left stepped true nil)) "one with its own target is")))
     (testing "a cue with steps: what they are (target-steps/describe)"
       (is (= "Steps · 4 · Left Graphics · 2 a beat"
              (target-control/chip-text names nil {:target :auto/left} false

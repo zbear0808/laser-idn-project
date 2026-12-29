@@ -32,6 +32,7 @@
             [laser-show.animation.registries :as registries]
             [laser-show.animation.show-time :as show-time]
             [laser-show.services.show-clock :as show-clock]
+            [laser-show.services.warm-up :as warm-up]
             [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.output.addons :as addons]
@@ -236,8 +237,8 @@
 
 (defn start!
   "Starts the app, after stopping the one that runs: this machine's rig, the show last opened (else the
-   default) and its recovery copy's offer, add-ons before the output runtime, the UI with the laser-safety notice, a scan and
-   :input/sync. macOS tells Java of a MIDI change on the first listing's run loop: the FX thread lists first."
+   default) and its recovery copy's offer, add-ons before the output runtime, the UI with the laser-safety notice, a scan,
+   :input/sync and the output's warm-up. macOS tells Java of a MIDI change on the first listing's run loop: the FX thread lists first."
   []
   (stop!)
   (timbre/merge-config!
@@ -257,7 +258,7 @@
         loaded-addons (load-addons {:dir (addons/addons-dir)})]
     (state/init-state! (:state rig))
 
-    (output-runtime/open!)
+    (output-runtime/open! warm-up/cancel!)
     (output-runtime/install-shutdown-hook!)
     (devices/open!)
     (link/open!)
@@ -295,6 +296,8 @@
 
   (gamepad/start! router/dispatch!
                   #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?] true))
+
+  (warm-up/start! (state/get-raw-state))
 
   (log/info "Laser Show application started, JavaFX" (System/getProperty "javafx.runtime.version"))
   @*app)
@@ -335,7 +338,7 @@
     (rig-store/unlock!)))
 
 (defn stop!
-  "Stops the app and every service it owns (UI, clock, inputs, engines, kill
+  "Stops the app and every service it owns (UI, clock, inputs, warm-up, engines, kill
    latch, add-ons, devices, Link, CDJs, learn, rig file, alarm, live edits),
    retiring the instance before the rig's last write. Writes no state; idempotent."
   []
@@ -346,6 +349,7 @@
     (show-clock/stop!)
     (input-mapper/stop-mapper!)
     (gamepad/stop!)
+    (warm-up/stop!)
     (stop-streaming!)
     (dark-latch/release! (dark-latch/generation))
     (addons/unload-all!)

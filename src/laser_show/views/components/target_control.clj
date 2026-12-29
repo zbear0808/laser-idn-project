@@ -113,15 +113,16 @@
 
 (defn chip-text
   "What a chip says: a cue's steps (target-steps/describe) when it has them,
-   else the target the level ends up with (its own, else the inherited one, in
-   brackets); compact? (the timeline's rows) just the names."
+   else the target the level ends up with (its own, else the inherited one, in brackets);
+   compact? (the timeline's rows) just the names, or (Steps) for the show's steps."
   [names own inherited compact? steps]
   (if steps
     (target-steps/describe steps names)
     (let [t (or (targets/normalize-target own) (:target inherited))
-          text (if compact?
-                 (str/join " + " (map #(targets/ref-name names %) (targets/target-refs t)))
-                 (targets/target-text names t))
+          text (cond
+                 (and compact? (nil? (targets/normalize-target own)) (= :steps (:from inherited))) "Steps"
+                 compact? (str/join " + " (map #(targets/ref-name names %) (targets/target-refs t)))
+                 :else (targets/target-text names t))
           text (if (str/blank? text) "All" text)]
       (if (some? (targets/normalize-target own)) text (str "(" text ")")))))
 
@@ -138,29 +139,31 @@
     (fx/sub-ctx context routing-subs/cue-steps cue-key)))
 
 (defn target-chip
-  "The Target chip: what the target ends up as (dim and bracketed when inherited), or
-   a cue's steps, opening menu-items of its :scope; :compact? for the timeline's rows,
-   :cue-key the cue's playback key (:scope :cue), for its Steps rows."
-  [{:keys [fx/context id scope own inherited on-set tooltip compact? cue-key]}]
+  "The Target chip: what the target ends up as (dim and bracketed when inherited), or a cue's steps
+   (:cue-key), opening menu-items of its :scope; :compact? for the timeline's rows, cut to its room
+   and whole in its tooltip, on several lines with :wrap?."
+  [{:keys [fx/context id scope own inherited on-set tooltip compact? wrap? cue-key]}]
   (let [{:keys [names] :as ctx} (menu-context context)
         steps (cue-steps context scope cue-key)
         rows (menu-model (assoc ctx :scope scope :own own :inherited inherited
                                 :cue-key (when (= :cue scope) cue-key) :steps? (some? steps)))
-        own (targets/normalize-target own)]
+        own (targets/normalize-target own)
+        text (if (and (nil? own) (= :show scope))
+               "All"
+               (chip-text names own inherited compact? steps))]
     (cond-> {:fx/type :menu-button
-             :text (if (and (nil? own) (= :show scope))
-                     "All"
-                     (chip-text names own inherited compact? steps))
+             :text text
              :style-class (cond-> ["menu-button" "target-chip"]
                             compact? (conj "target-chip-compact")
                             (and (nil? own) (nil? steps) (not= :show scope)) (conj "target-chip-inherited")
                             (some :missing? rows) (conj "target-chip-missing"))
              :focus-traversable false
-             :min-width :use-pref-size
+             :min-width (if compact? 40 :use-pref-size)
              :items (menu-items rows on-set)}
-      compact? (assoc :max-width 96)
+      compact? (assoc :max-width (if wrap? Double/MAX_VALUE 96))
+      wrap? (assoc :wrap-text true :max-height :use-pref-size)
       id (assoc :id id)
-      tooltip (assoc :tooltip {:fx/type :tooltip :text tooltip}))))
+      tooltip (assoc :tooltip {:fx/type :tooltip :text (cond->> tooltip compact? (str text "\n"))}))))
 
 (defn target-field
   "\"Target:\", the chip, then, dim, where an inherited target comes from

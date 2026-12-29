@@ -18,24 +18,6 @@
    [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
    [laser-show.views.components.visual-editors.sizing :as sizing]))
 
-(def driver-options
-  "Available driver types for keyframe modulation."
-  [{:id :time :label "Time"}
-   {:id :point-index :label "Point Index"}
-   {:id :pos-x :label "Position X"}
-   {:id :pos-y :label "Position Y"}
-   {:id :radial :label "Radial"}])
-
-(defn- driver-display-name
-  [driver]
-  (case driver
-    :time "Time"
-    :point-index "Point Index"
-    :pos-x "Position X"
-    :pos-y "Position Y"
-    :radial "Radial"
-    "Time"))
-
 (def edge-behavior-options
   "What plays before the first keyframe and after the last."
   [{:id :clamp :label "Clamp (stay at edges)"}
@@ -83,7 +65,7 @@
 
 (defn- driver-dropdown
   [{:keys [driver on-driver-change enabled?]}]
-  (assoc (labelled-choice "Driver:" "keyframe-driver" 130 (mapv :id driver-options) driver-display-name
+  (assoc (labelled-choice "Driver:" "keyframe-driver" 130 (mapv first kf/driver-names) kf/driver-name
                           [on-driver-change :driver] driver
                           (fn [d] (when (some? d) (assoc on-driver-change :fx/event d))))
          :disable (not enabled?)))

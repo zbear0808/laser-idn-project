@@ -146,6 +146,9 @@
      :stop-deadline (atom 0)
      :thumbnail (atom nil)}))
 
+(defn- lifecycle-level []
+  (if output-errors/*reporting?* :info :debug))
+
 (defonce ^:private ^AtomicLong owner-tokens (AtomicLong.))
 
 (defn- next-token [] (.incrementAndGet owner-tokens))
@@ -468,7 +471,7 @@
                                          (/ (- (long sent) (long at-ns)) 1000.0)))}
         self-opts (assoc clock-opts :prepare (fn [f] (await-gap!) f))]
     
-    (log/info (format "Streaming loop started: %s @ %d FPS" (describe engine) fps))
+    (log/logp (lifecycle-level) (format "Streaming loop started: %s @ %d FPS" (describe engine) fps))
     
     (while (and @running? (nil? @dead))
       (let [paced? (clock-paced?)]
@@ -604,7 +607,7 @@
                       (timing/park-until (min due-ns (+ (System/nanoTime) (max gap-ns drain-ns))) keep-running?))
                     sent (vreset! last-attempt sent)
                     :else (attempted!))))]
-    (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
+    (log/logp (lifecycle-level) (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
     (while (and @running? (nil? @dead))
       (let [now (System/nanoTime)
             due-ns (+ (long @last-attempt) keepalive-ns)]
@@ -751,9 +754,9 @@
         (retire-run! engine run)))))
 
 (defn start!
-  "Start a new run of the engine's thread, which opens the session open-after-ms
-   later (at once in the 1-arity; a stop before then opens nothing) and streams.
-   Calls no driver, so never blocks (C-7); returns engine."
+  "Start a new run of the engine's thread, which opens the session open-after-ms later (at once in
+   the 1-arity; a stop before then opens nothing) and streams; within output-errors/without-reports
+   the run reports nothing either. Calls no driver, so never blocks (C-7); returns engine."
   ([engine] (start! engine 0))
   ([engine open-after-ms]
     (when @(:running? engine)
@@ -766,13 +769,17 @@
     (reset! (:stats engine) initial-stats)
     (let [run (claim-run! engine)
           {:keys [running? stop-deadline]} engine
-          thread (worker/daemon-thread (thread-name engine) #(run-engine engine run open-after-ms))]
+          stream #(run-engine engine run open-after-ms)
+          thread (worker/daemon-thread (thread-name engine)
+                                       (if output-errors/*reporting?*
+                                         stream
+                                         #(output-errors/without-reports (stream))))]
       (locking stop-deadline
         (reset! running? true))
       (reset! (:thread engine) thread)
       (.start thread))
 
-    (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
+    (log/logp (lifecycle-level) (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
     engine))
 
 (def STOP_JOIN_MS
@@ -784,7 +791,7 @@
   (when-let [session (first (reset-vals! (:session engine) nil))]
     (close-session! engine session))
   (reset! (:thread engine) nil)
-  (log/info "Streaming engine stopped:" (:id engine)))
+  (log/logp (lifecycle-level) "Streaming engine stopped:" (:id engine)))
 
 (defn- stop-engine!
   [engine deadline]

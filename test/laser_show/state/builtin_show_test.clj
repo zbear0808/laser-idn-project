@@ -5,7 +5,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.multi-engine :as me]
-            [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.domains :as domains]
@@ -51,15 +50,23 @@
   [state beat]
   (set (lit-lasers state (get (ticks state [beat]) beat))))
 
-(deftest uses-the-groups-any-rig-has-test
-  (let [show (the-show)
-        targets (into #{} (mapcat targets/target-refs) (keep :target (tree-seq coll? seq show)))
-        lit-by-steps (set (targets/steps-reach (targets/cue-steps show)))]
-    (is (= #{:all :graphics :auto/left :auto/right :auto/odd :auto/even} targets))
-    (is (= (set rig/auto-refs) lit-by-steps) "the steps go through every automatic group")
-    (is (= {:graphics :auto/center} (get-in show [:reroutes 0 :params :table])))
-    (is (every? (conj (set rig/auto-refs) :all) (disj targets :graphics))
-        "Graphics is rerouted, and nothing goes to Crowd Scanning")))
+(deftest each-track-is-one-place-test
+  (let [{:keys [tracks items] :as show} (the-show)]
+    (is (= [["Graphics" :graphics] ["Everywhere" :all] ["Left" :auto/left] ["Right" :auto/right] ["Odd" :auto/odd] ["Even" :auto/even]]
+           (mapv (juxt :name :target) tracks))
+        "never Crowd Scanning")
+    (is (= (set (map :id tracks)) (set (map :track-id items))) "no track is empty")
+    (is (every? #(nil? (:target %)) items) "a clip draws where its track says")
+    (is (nil? (targets/cue-steps show)))
+    (is (= {:graphics :auto/center} (get-in show [:reroutes 0 :params :table])))))
+
+(deftest one-split-of-the-rig-at-a-time-test
+  (let [{:keys [tracks items]} (the-show)
+        target-of (into {} (map (juxt :id :target)) tracks)
+        playing (fn [beat] (into #{} (comp (filter #(model/active-at? % beat)) (map (comp target-of :track-id))) items))]
+    (doseq [beat (range 0.5 256.0)
+            :let [on (playing beat)]]
+      (is (not (and (some #{:auto/left :auto/right} on) (some #{:auto/odd :auto/even} on))) (str "beat " beat)))))
 
 (deftest reroute-sends-graphics-to-the-center-test
   (let [path (shows/show-path (key (first (shipped))))
@@ -72,13 +79,6 @@
                               (assoc-in [:projectors :p4 :zone-groups] [:graphics]))
                           middle-of-ring))
         "with the Reroute off it draws on a rig's own Graphics laser")))
-
-(deftest the-chase-steps-through-the-groups-test
-  (let [path (shows/show-path (key (first (shipped))))
-        chase (some #(when (= "Chasing spiral" (:name %)) %) (:items (the-show)))
-        alone (assoc-in (on-lasers 4) (conj path :items) [chase])]
-    (is (= [#{:p1 :p2} #{:p2 :p3} #{:p3 :p4} #{:p2 :p3} #{:p1 :p3} #{:p2 :p4} #{:p1 :p3} #{:p2 :p4}]
-           (mapv #(lit-at alone (+ 97.0 (* 2.0 (double %)))) (range 8))))))
 
 (deftest dark-only-where-meant-test
   (let [beats (mapv #(+ 0.5 (double %)) (range 258))]

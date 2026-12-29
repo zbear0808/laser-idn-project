@@ -50,7 +50,7 @@
 
 (defn automatable-params
   "[{:key :label}] of effect-def's parameters automation can drive, in order:
-   its Automate menu; [] for a zone-effect?."
+   [] for a zone-effect?."
   [effect-def]
   (let [specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))]
     (into []
