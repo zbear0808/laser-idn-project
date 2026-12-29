@@ -21,8 +21,11 @@
      :pulses (count (get-in state [:playback :pulses])) :undo (count (get-in state [:history :undo-stack]))
      :printed (count (pr-str rt))}))
 
-(def ^:private bounds
-  {:bags 8 :voices 4 :held 4 :duck 3 :fx-on 3 :intents 14 :pulses 5 :undo 50 :printed 12000})
+(def ^:private bag-roles [:hit :accent])
+
+(defn- bounds
+  [state]
+  {:bags (* (count bag-roles) (count (get-in state [:config :vibes :library]))) :voices 4 :held 4 :duck 3 :fx-on 3 :intents 14 :pulses 5 :undo 50 :printed 12000})
 
 (defn- median [xs]
   (let [v (vec (sort xs))]
@@ -30,9 +33,10 @@
 
 (deftest ^:performance engine-soak-test
   (let [rng (SplittableRandom. (long seed))
+        start (fuzz/new-world)
         press-ns (ArrayList.)
         started (System/nanoTime)]
-    (loop [world (fuzz/new-world)
+    (loop [world start
            i 0
            maxima {}]
       (if (< i events-to-walk)
@@ -54,7 +58,7 @@
           (println (format "soak: %,d events in %.0f s, seed %d; %,d presses, median %.1f µs (first 1,000) and %.1f µs (last 1,000); at most %s"
                            events-to-walk (/ (- (System/nanoTime) started) 1e9) seed (count presses)
                            (/ first-k 1e3) (/ last-k 1e3) (pr-str maxima)))
-          (doseq [[k ceiling] bounds]
+          (doseq [[k ceiling] (bounds (:state start))]
             (is (<= (get maxima k 0) ceiling) (str k " grew to " (get maxima k) ", past " ceiling)))
           (is (<= 2000 (count presses)) "enough presses to compare")
           (is (<= last-k (* 3 first-k)) (str "the last 1,000 presses cost " last-k " ns, the first " first-k)))))))
