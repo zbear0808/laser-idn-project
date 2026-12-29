@@ -198,23 +198,20 @@
         (aset xs i (double (layout/beat->x view (nth p 0))))
         (aset ys i (layout/value-y view row (nth p 1)))))
     (when (< c0 c1)
-      (.save gc)
-      (.beginPath gc)
-      (.rect gc c0 y (- c1 c0) h)
-      (.clip gc)
-      (let [x0 (aget xs 0)
-            x1 (aget xs (dec n))]
-        (.setFill gc cc/tl-record-cover)
-        (.fillRect gc x0 y (- x1 x0) h)
-        (.setFill gc cc/tl-record-band)
-        (.fillRect gc x0 y (- x1 x0) h))
-      (if (= 1 n)
-        (do (.setFill gc cc/tl-record-run)
-            (.fillOval gc (- (aget xs 0) 3.0) (- (aget ys 0) 3.0) 6.0 6.0))
-        (do (.setStroke gc cc/tl-record-run)
-            (.setLineWidth gc 1.5)
-            (.strokePolyline gc xs ys n)))
-      (.restore gc))
+      (draw/clipped! gc c0 y (- c1 c0) h
+        (fn []
+          (let [x0 (aget xs 0)
+                x1 (aget xs (dec n))]
+            (.setFill gc cc/tl-record-cover)
+            (.fillRect gc x0 y (- x1 x0) h)
+            (.setFill gc cc/tl-record-band)
+            (.fillRect gc x0 y (- x1 x0) h))
+          (if (= 1 n)
+            (do (.setFill gc cc/tl-record-run)
+                (.fillOval gc (- (aget xs 0) 3.0) (- (aget ys 0) 3.0) 6.0 6.0))
+            (do (.setStroke gc cc/tl-record-run)
+                (.setLineWidth gc 1.5)
+                (.strokePolyline gc xs ys n))))))
     {:lane (:id row) :n n :clip [c0 c1]
      :from [(aget xs 0) (aget ys 0)] :to [(aget xs (dec n)) (aget ys (dec n))]}))
 
@@ -248,32 +245,28 @@
         half-mark (/ (/ (double (:mark-px layout/metrics)) 2.0) (double (:zoom view)))
         rows (into [] (comp (filter :roles) (map :row)) targets)]
     (.clearRect gc 0 0 width height)
-    (.save gc)
-    (.beginPath gc)
-    (.rect gc 0 ruler-h width (- height ruler-h))
-    (.clip gc)
-    (try
-     (let [shown (mapv (fn [{:keys [pass start end open? acc]}]
-                         (when (= :replace mode)
-                           (.setFill gc cc/tl-record-quiet)
-                           (doseq [r rows] (fill-span! gc view r start end width)))
-                         (when open?
-                           (.setFill gc cc/tl-record-band)
-                           (doseq [r rows] (fill-span! gc view r start end width)))
-                         (let [{on-lane true on-track false}
-                               (group-by #(contains? lanes (:slot %))
-                                         (recording-takes/fader-spans (get samples pass) (:routes session) start end
-                                                                      b0 b1 (:zoom view)))
-                               spans (sort-by :timeline/start
-                                              (into (recording-takes/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
-                                                    (map #(assoc % :open? open?))
-                                                    on-track))]
-                           (doseq [t targets] (draw-target! gc view t spans height))
-                           {:pass pass :spans spans
-                            :runs (draw-runs! gc view lanes (merge (get runs pass) (fader-runs on-lane)) width)}))
-                       passes)]
-       (.put (.getProperties canvas) ::shown shown))
-     (finally (.restore gc)))))
+    (draw/clipped! gc 0 ruler-h width (- height ruler-h)
+      (fn []
+        (let [shown (mapv (fn [{:keys [pass start end open? acc]}]
+                            (when (= :replace mode)
+                              (.setFill gc cc/tl-record-quiet)
+                              (doseq [r rows] (fill-span! gc view r start end width)))
+                            (when open?
+                              (.setFill gc cc/tl-record-band)
+                              (doseq [r rows] (fill-span! gc view r start end width)))
+                            (let [{on-lane true on-track false}
+                                  (group-by #(contains? lanes (:slot %))
+                                            (recording-takes/fader-spans (get samples pass) (:routes session) start end
+                                                                         b0 b1 (:zoom view)))
+                                  spans (sort-by :timeline/start
+                                                 (into (recording-takes/pass-view-spans acc (- (double b0) half-mark) (+ (double b1) half-mark) end)
+                                                       (map #(assoc % :open? open?))
+                                                       on-track))]
+                              (doseq [t targets] (draw-target! gc view t spans height))
+                              {:pass pass :spans spans
+                               :runs (draw-runs! gc view lanes (merge (get runs pass) (fader-runs on-lane)) width)}))
+                          passes)]
+          (.put (.getProperties canvas) ::shown shown))))))
 
 (defn- pass-values
   [rec passes known open k]
