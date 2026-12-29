@@ -1,0 +1,29 @@
+name: Windows wake probe
+on:
+  push:
+    branches: ['windows-wake/**']
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '27'}
+      - run: |
+          cd scratch/windows-wake && javac Wake.java
+          J="java -XX:+UseZGC --enable-native-access=ALL-UNNAMED Wake"
+          echo "cores $(nproc) os $(uname -a)"
+          arms="default timer1 timer1-keep timer1-hidden timer1-prio timer1-class timer1-prio-class"
+          [ "$RUNNER_OS" = Linux ] && arms="default prio"
+          echo "## one thread, idle machine"; for a in $arms; do $J run $a 15 1; done
+          for r in 1 2; do
+            echo "## 64 lasers, no other load, round $r"; for a in $arms; do $J run $a 20 64; done
+            echo "## 64 lasers, another program bursts, round $r"
+            for a in $arms; do $J burst 26 8 > bursts.txt & $J run $a 25 64; wait; done
+          done
