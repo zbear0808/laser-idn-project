@@ -135,10 +135,14 @@
                        (cue-timing/finite (nth p 1))))
                 points))))
 
+(defn- pose-value?
+  [v]
+  (or (boolean? v) (keyword? v) (some? (cue-timing/finite v))))
+
 (defn- valid-poses?
   [{:keys [poses]}]
   (boolean (and (vector? poses) (seq poses)
-                (every? #(and (map? %) (map? (:params %)) (some-> (cue-timing/finite (:beat %)) double (>= 0.0))) poses))))
+                (every? #(and (map? %) (map? (:params %)) (every? pose-value? (vals (:params %))) (some-> (cue-timing/finite (:beat %)) double (>= 0.0))) poses))))
 
 (defn- parts-hold?
   [{:keys [type data region] :as clip}]

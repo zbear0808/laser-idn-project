@@ -597,10 +597,9 @@
                               :effect-id (:effect-id r) :param-key (:key r)})}])}))
 
 (defn- pose-header-row
-  [{:keys [show-id pose-params]} {:keys [effect-id depth h] :as r}]
+  [{:keys [show-id]} {:keys [effect-id depth h spec automatable] :as r}]
   (let [indent (+ 4 (* (:indent-px layout/metrics) (inc (long depth))))
-        effect-def (effects/get-effect (:param-of r))
-        labels (into {nil "All values"} (map (juxt :key :label)) (effects/automatable-params effect-def))]
+        choices (into [[nil "All values"]] (map (juxt :key :label)) automatable)]
     {:fx/type :h-box
      :fx/key (:id r)
      :style-class ["tl-header-row" "tl-header-row-envelope"]
@@ -617,17 +616,17 @@
                  :id (str "timeline-pose-param-" effect-id)
                  :style-class ["menu-button" "tl-pose-param"]
                  :focus-traversable false
-                 :text (get labels (get pose-params effect-id))
+                 :text (if spec (:label spec) "All values")
                  :tooltip {:fx/type :tooltip :text "Draw one value's curve through the poses"}
                  :items (mapv (fn [[k label]]
                                 {:fx/type :menu-item
                                  :id (str "timeline-pose-param-" effect-id "-" (if k (name k) "all"))
                                  :text label
                                  :on-action {:event/type :timeline/show-pose-param :show-id show-id :effect-id effect-id :param-key k}})
-                              (cons [nil "All values"] (map (juxt :key :label) (effects/automatable-params effect-def))))}]}))
+                              choices)}]}))
 
 (defn- effect-header-row
-  [{:keys [show-id]} {:keys [node-id clip-id name depth group? open? on? curves pose-beats lanes? h] :as r}]
+  [{:keys [show-id]} {:keys [node-id clip-id name depth group? open? on? curves pose-marks lanes? h] :as r}]
   (let [indent (+ 4 (* (:indent-px layout/metrics) (long depth)))
         n (count curves)]
     {:fx/type :h-box
@@ -661,7 +660,7 @@
                 :max-width Double/MAX_VALUE
                 :h-box/hgrow :always
                 :on-mouse-clicked {:event/type :timeline/reveal-effect :show-id show-id :clip-id clip-id :node-id node-id}}
-               (when (seq pose-beats)
+               (when (seq pose-marks)
                  {:fx/type :label
                   :id (str "timeline-effect-row-poses-" node-id)
                   :style-class ["tl-lane-kind" "tl-lane-kind-clip"]

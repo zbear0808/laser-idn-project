@@ -417,19 +417,16 @@
 
 (defn draw-pose-row!
   "A clip effect's pose lane across width: lit over the clip, a stem and a diamond a pose,
-   joined in a line or on the curve of the parameter drawn, those of later loops dim, those
-   picked larger; swept [from to] (show beats, or nil) under them."
+   joined in a line or on the curve of the parameter drawn, a dot where a loop repeats one,
+   those picked larger; swept [from to] (show beats, or nil) under them."
   [^GraphicsContext gc view row picked swept width]
   (let [y (double (layout/row-y view row))
         h (double (:h row))
-        origin (double (:origin row))
-        [w0 w1] (:window row)
-        [ls le] (:lit row)
         middle (+ y (/ h 2.0))
-        x-of (fn [own] (double (layout/beat->x view (+ origin (double own)))))
-        xys (mapv #(layout/pose-xy view row %) (range (count (:beats row))))
-        inside? (fn [own] (<= (- (double w0) 1.0e-6) (double own) (+ (double w1) 1.0e-6)))
-        near? (fn [x] (<= -8.0 (double x) (+ (double width) 8.0)))
+        [ls le] (:lit row)
+        {again true once false} (group-by :again? (:marks row))
+        x-of (fn ^double [mark] (double (first (layout/pose-xy view row mark))))
+        near? (fn [mark] (<= -8.0 (x-of mark) (+ (double width) 8.0)))
         x0 (max 0.0 (double (layout/beat->x view ls)))
         x1 (min (double width) (double (layout/beat->x view le)))]
     (draw-lane-back! gc view row width)
@@ -438,33 +435,27 @@
     (draw-lane-edges! gc view row width)
     (clipped! gc x0 y (- x1 x0) h
               (fn []
-                (if (:spec row)
-                  (draw-lane-curve! gc view row (:points row) width)
-                  (when (next xys)
-                    (.setStroke gc cc/tl-curve-dim)
-                    (.setLineWidth gc 1.5)
-                    (.strokeLine gc (x-of (reduce min (:beats row))) middle (x-of (reduce max (:beats row))) middle)))
-                (when-let [end (:loop-end row)]
-                  (.setStroke gc cc/tl-auto-edge)
-                  (.setLineWidth gc 1.0)
-                  (.setLineDashes gc (double-array [4.0 3.0]))
-                  (.strokeLine gc (crisp (x-of end)) y (crisp (x-of end)) (+ y h))
-                  (.setLineDashes gc (double-array 0)))
-                (.setFill gc cc/tl-curve-dim)
-                (doseq [own (when-not (:spec row) (:again row)) :let [x (x-of own)] :when (near? x)]
-                  (.fillOval gc (- x 2.0) (- middle 2.0) 4.0 4.0))))
-    (doseq [[i [x py]] (map-indexed vector xys) :when (and (inside? (nth (:beats row) i)) (near? x))]
-      (.setStroke gc (if (contains? picked i) cc/tl-auto-point cc/tl-grid-bar))
+                (cond
+                  (:spec row) (draw-lane-curve! gc view row (:points row) width)
+                  (next (:marks row)) (do (.setStroke gc cc/tl-curve-dim)
+                                          (.setLineWidth gc 1.5)
+                                          (.strokeLine gc (x-of (first (:marks row))) middle (x-of (peek (:marks row))) middle)))
+                (.setFont gc cc/tl-font-small)
+                (.setTextAlign gc TextAlignment/LEFT)
+                (.setFill gc cc/tl-ghost-text)
+                (when (empty? (:marks row))
+                  (.fillText gc "Double-click to add a pose" (+ x0 8.0) (+ middle 4.0)))))
+    (.setFill gc cc/tl-curve)
+    (doseq [mark again :when (near? mark)
+            :let [[x py] (layout/pose-xy view row mark)]]
+      (.fillOval gc (- (double x) 2.5) (- (double py) 2.5) 5.0 5.0))
+    (doseq [{:keys [pose] :as mark} once :when (near? mark)
+            :let [[x py] (layout/pose-xy view row mark)
+                  picked? (contains? picked pose)]]
+      (.setStroke gc (if picked? cc/tl-auto-point cc/tl-grid-bar))
       (.setLineWidth gc 1.0)
       (.strokeLine gc (crisp x) y (crisp x) (+ y h))
-      (draw-diamond! gc x py 4.5 (contains? picked i)))
-    (when (empty? xys)
-      (clipped! gc x0 y (- x1 x0) h
-                (fn []
-                  (.setFont gc cc/tl-font-small)
-                  (.setTextAlign gc TextAlignment/LEFT)
-                  (.setFill gc cc/tl-ghost-text)
-                  (.fillText gc "Double-click to add a pose" (+ x0 8.0) (+ middle 4.0)))))))
+      (draw-diamond! gc x py 4.5 picked?))))
 
 (defn draw-effect-row!
   "A clip effect's row across width: a bar over the clip while the effect is on, its
@@ -492,7 +483,7 @@
                   #(doseq [pts (:curves row)
                            :let [[from to] (layout/points-across view (:origin row) pts 0.0 reach)]]
                      (polyline! gc (held-line view row (:origin row) (subvec pts from to) 0.0 reach))))
-        (doseq [own (:pose-beats row)
+        (doseq [{own :beat} (:pose-marks row)
                 :let [x (double (layout/beat->x view (+ (double (:origin row)) (double own))))]
                 :when (<= (max 0.0 x0) x (min reach x1))]
           (draw-diamond! gc x (+ y (/ h 2.0)) 3.0 false))))))

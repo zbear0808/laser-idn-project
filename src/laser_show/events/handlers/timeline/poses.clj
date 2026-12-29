@@ -34,10 +34,16 @@
   (let [at (fn [k] (get-in state (ui-path show-id (:id effect) k)))]
     (poses/picked effect (at :selected-keyframes) (at :marked-keyframes))))
 
+(defn- in-lane
+  [state show-id lane picked?]
+  (-> state
+      (update-in (tc/view-path show-id) dissoc :time-selection :auto-selection :range)
+      (tc/view-assoc show-id :auto-point {:lane lane :picked? picked?})))
+
 (defn- with-picks
   [state show-id {:keys [lane effect]} idxs edited]
   (let [positions (into #{} (map #(:position (nth (:keyframes (:keyframe-modulator effect)) %))) idxs)]
-    (cond-> (tc/view-assoc state show-id :auto-point {:lane lane :picked? (boolean (seq idxs))})
+    (cond-> (in-lane state show-id lane (boolean (seq idxs)))
       (seq idxs) (-> (assoc-in (ui-path show-id (:id effect) :selected-keyframes) edited)
                      (assoc-in (ui-path show-id (:id effect) :marked-keyframes) positions)))))
 
@@ -48,21 +54,23 @@
     (:state (ta/handle-reveal-effect {:state state :show-id show-id :clip-id clip-id :node-id e}))))
 
 (defn- marker-on
-  [state show-id {:keys [origin effect]} idx]
-  (tc/view-assoc state show-id :cursor-beat (max 0.0 (+ (double origin) (double (nth (poses/beats effect) idx))))))
+  [state show-id {:keys [origin clip effect]} idx]
+  (if-let [{:keys [beat]} (u/seek #(= idx (:pose %)) (poses/marks effect (automation/envelope-window clip)))]
+    (tc/view-assoc state show-id :cursor-beat (max 0.0 (+ (double origin) (double beat))))
+    state))
 
 (defn handle-select-poses
-  [{:keys [state show-id lane idxs edited toggle?]}]
+  [{:keys [state show-id lane idxs edited beat toggle?]}]
   (if-let [{:keys [effect] :as at} (lane-of state show-id lane)]
     (let [n (count (:keyframes (:keyframe-modulator effect)))
           idxs (into (sorted-set) (filter #(< -1 (long %) n)) idxs)
-          before (when (and toggle? (= lane (:lane (tc/view-get state show-id :auto-point)))) (picks-of state show-id at))
+          before (when (and toggle? (= {:lane lane :picked? true} (tc/view-get state show-id :auto-point))) (picks-of state show-id at))
           left (when (contains? before edited) (disj before edited))
           idxs (cond (seq left) left before (into before idxs) :else idxs)
           edited (if (contains? idxs edited) edited (first idxs))]
       {:state (if (seq idxs)
                 (-> (on-clip state show-id at)
-                    (marker-on show-id at edited)
+                    (as-> s (if beat (tc/view-assoc s show-id :cursor-beat (max 0.0 (double beat))) (marker-on s show-id at edited)))
                     (with-picks show-id at idxs edited))
                 state)})
     {:state state}))
@@ -72,7 +80,7 @@
   {:state (if-let [at (lane-of state show-id lane)]
             (-> (on-clip state show-id at)
                 (tc/view-assoc show-id :cursor-beat (max 0.0 (model/snap beat (tc/snap-opts state))))
-                (tc/view-assoc show-id :auto-point {:lane lane :picked? false}))
+                (in-lane show-id lane false))
             state)})
 
 (defn handle-edit-poses
@@ -150,10 +158,11 @@
           result)))))
 
 (defn handle-set-lane-style
-  [{:keys [state show-id clip-id effect-instance-id style]}]
+  [{:keys [state show-id clip-id effect-instance-id lanes]}]
   {:state (-> state
-              (tc/view-assoc show-id :lane-styles (assoc (tc/view-get state show-id :lane-styles) effect-instance-id style))
-              (ta/open-lanes show-id clip-id effect-instance-id))})
+              (tc/view-assoc show-id :lane-styles (assoc (tc/view-get state show-id :lane-styles) effect-instance-id lanes))
+              (ta/open-lanes show-id clip-id effect-instance-id)
+              (as-> s (tc/prune-auto-point s show-id (shows/show-at s show-id))))})
 
 (defn handle-show-pose-param
   [{:keys [state show-id effect-id param-key]}]

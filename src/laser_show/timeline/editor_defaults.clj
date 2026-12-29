@@ -17,10 +17,9 @@
   0.02)
 
 (def default-view
-  "A show's editor view before it is touched ([:ui :timeline-editor id]): lanes shown and hidden
-   {track or clip id [[effect-id key] …] :master [slot …]}, :open-clips {track-id clip-id}, and
-   effects open, groups folded, whose edits set points (:write-curves), an empty one's lanes
-   (:lane-styles) and the parameter a pose lane draws (:pose-params)."
+  "A show's editor view before it is touched ([:ui :timeline-editor id]).
+   Unset: :auto-point, the point picked in a lane, {:lane :beat :index}, or {:lane :picked?} in
+   a pose lane, whose picks are the card's selected keyframes."
   {:selection #{}
    :cursor-beat 0.0
    :shown-lanes {}

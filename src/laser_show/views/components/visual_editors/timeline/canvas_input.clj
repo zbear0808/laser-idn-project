@@ -7,6 +7,7 @@
   (:require [laser-show.animation.interpolation :as interpolation]
             [laser-show.common.util :as u]
             [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.poses :as poses]
@@ -66,9 +67,9 @@
       :else value)))
 
 (defn hit
-  "What is under canvas point x, y (layout/hit-test)."
+  "What is under canvas point x, y (hits/hit-test)."
   [value x y]
-  (layout/hit-test (:rows value) (:cue value) (:view value) x y (:selection value)))
+  (hits/hit-test (:rows value) (:cue value) (:view value) x y (:selection value)))
 
 (defn- row-track-id
   [r]
@@ -82,7 +83,7 @@
 (defn- second-click-of-an-edit?
   [{:keys [draw-mode?]} {:keys [modifiers last-press-kind]}]
   (and (some? (:click-count modifiers)) (>= (long (:click-count modifiers)) 2)
-       (contains? (if draw-mode? #{:point :add-point} #{:add-point}) last-press-kind)))
+       (contains? (if draw-mode? #{:point :add-point :pose-click} #{:add-point :pose-click}) last-press-kind)))
 
 (defn- effect-press
   [{:keys [show-id]} {:keys [type part clip row beat]}]
@@ -341,14 +342,14 @@
 
 (defn- pose-menu-items
   [{:keys [show-id cue pose-picks]} {:keys [row pose beat]}]
-  (let [{:keys [clip-id effect-id beats origin loop-end]} row
+  (let [{:keys [clip-id effect-id marks origin loop-every]} row
         clip (u/seek #(= clip-id (:id %)) (:items cue))
         fx (automation/effect-in clip effect-id)
         own (- (double beat) (double origin))
         at (or pose (poses/segment-at fx own))
         picks (get pose-picks effect-id)
         idxs (cond (nil? at) nil (contains? picks at) (set picks) :else #{at})
-        last-beat (double (reduce max 0.0 beats))
+        last-beat (double (if (poses/posed? fx) (reduce max (poses/beats fx)) 0.0))
         event (fn [op] {:event/type :timeline/edit-poses :show-id show-id
                         :op (merge {:op :edit-poses :clip-id clip-id :effect-instance-id effect-id} op)})
         ticked (fn [on? text] (str (when on? "● ") text))]
@@ -365,16 +366,16 @@
       :items (mapv (fn [[shape text]]
                      {:id (keyword (str "timeline-pose-shape-" (name shape))) :text text :event (event {:edit :shape :idxs idxs :shape shape})})
                    interpolation/shape-names)}
-     {:id :timeline-pose-loop :text "Loop" :disable? (empty? beats)
-      :items (into [{:id :timeline-pose-loop-off :text (ticked (nil? loop-end) "Off") :event (event {:edit :loop :every nil})}]
+     {:id :timeline-pose-loop :text "Loop" :disable? (empty? marks)
+      :items (into [{:id :timeline-pose-loop-off :text (ticked (nil? loop-every) "Off") :event (event {:edit :loop :every nil})}]
                    (map (fn [n]
                           {:id (keyword (str "timeline-pose-loop-" n))
-                           :text (ticked (and loop-end (== (double loop-end) (double n))) (str "Every " n (if (= 1 n) " beat" " beats")))
+                           :text (ticked (and loop-every (== (double loop-every) (double n))) (str "Every " n (if (= 1 n) " beat" " beats")))
                            :disable? (< (double n) (- last-beat 1.0e-6))
                            :event (event {:edit :loop :every n})}))
                    loop-lengths)}
      :separator
-     {:id :timeline-pose-split :text "Split into Curves" :disable? (empty? beats)
+     {:id :timeline-pose-split :text "Split into Curves" :disable? (empty? marks)
       :event {:event/type :timeline/split-poses :show-id show-id :clip-id clip-id :effect-instance-id effect-id}}]))
 
 (defn on-context-menu

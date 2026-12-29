@@ -31,6 +31,8 @@
   (testing "moved past another, picked where it lands"
     (is (= {:effect [[0.0 0.0] [4.0 0.0] [5.0 1.0]] :idxs #{2}} (edit three {:edit :move :idxs #{1} :by [3.0 0.0]})))
     (is (= {:effect [[4.0 0.0] [6.0 1.0] [8.0 0.0]] :idxs #{0 1 2}} (edit three {:edit :move :idxs #{0 1 2} :by [99.0 0.0]})) "together, to the clip's end"))
+  (testing "onto another: it takes that one's place"
+    (is (= {:effect [[0.0 0.0] [4.0 1.0]] :idxs #{1}} (edit three {:edit :move :idxs #{1} :by [2.0 0.0]}))))
   (testing "up and down sets the value drawn, and no other"
     (let [{:keys [effect]} (poses/edited three {:edit :move :idxs #{1} :by [0.0 -0.1] :param-key :x} window)
           {:keys [min max]} (:x (effects/automatable-specs :translate))]
@@ -51,11 +53,24 @@
     (is (nil? (:keyframe-modulator effect)))
     (is (= 0.7 (get-in effect [:params :x])) "the effect stays as it looked")))
 
+(deftest keyframes-switched-off-come-back-test
+  (let [off (assoc-in three [:keyframe-modulator :enabled?] false)]
+    (is (= [[0.0 0.0] [2.0 1.0] [3.0 0.5] [4.0 0.0]] (shown (:effect (poses/edited off {:edit :add :beat 3.0} window)))) "none of them lost")
+    (is (= 4 (count (shown (:effect (poses/edited off {:edit :paste :beat 3.0 :poses (poses/copied three #{1})} window)))))))
+  (let [spatial (assoc-in three [:keyframe-modulator :driver] :pos-x)]
+    (doseq [o [{:edit :add :beat 1.0} {:edit :paste :beat 1.0 :poses (poses/copied three #{1})}]]
+      (is (= spatial (:effect (poses/edited spatial o window))) "keyframes across the shape aren't replaced"))))
+
 (deftest looping-poses-test
   (let [looping (:effect (poses/edited three {:edit :loop :every 6.0} window))]
     (is (= (shown three) (shown looping)) "no pose moves")
     (is (= [6.0 true] [(poses/period looping) (poses/loops? looping)]))
-    (is (= [6.0 8.0] (poses/drawn-beats looping 0.0 8.0)))
+    (is (= [[0 0.0 false] [1 2.0 false] [2 4.0 false] [0 6.0 true] [1 8.0 true]] (mapv (juxt :pose :beat :again?) (poses/marks looping [0.0 8.0]))))
+    (testing "a clip trimmed or split past the first loop: every pose shown, edited by its place in the loop"
+      (is (= [[1 8.0 false] [2 10.0 false] [0 12.0 false]] (mapv (juxt :pose :beat :again?) (poses/marks looping [7.0 13.0]))))
+      (doseq [w [[2.0 14.0] [7.0 19.0]]]
+        (is (= [[0.0 0.0] [1.0 0.5] [2.0 1.0] [4.0 0.0]] (shown (:effect (poses/edited looping {:edit :add :beat 13.0} w)))) (pr-str w))
+        (is (= [[0.25 0.0] [2.0 1.0] [4.0 0.0]] (shown (:effect (poses/edited looping {:edit :move :idxs #{0} :by [0.25 0.0]} w)))) (pr-str w))))
     (is (= {:effect [[0.0 0.0] [1.0 0.5] [2.0 1.0] [4.0 0.0]] :idxs #{1}} (edit looping {:edit :add :beat 7.0})) "in a later loop: the pose it repeats")
     (is (= 6.0 (peek (mapv first (:effect (edit looping {:edit :move :idxs #{2} :by [9.0 0.0]}))))) "no further than the loop")
     (is (= looping (:effect (poses/edited looping {:edit :loop :every 3.0} window))) "never shorter than its last pose")
@@ -66,6 +81,7 @@
     (is (= [[0.0 1.0] [2.0 0.0]] (mapv (juxt :beat (comp :x :params)) copied)))
     (is (= {:effect [[0.0 0.0] [2.0 1.0] [4.0 1.0] [6.0 0.0]] :idxs #{2 3}} (edit three {:edit :paste :beat 4.0 :poses copied})) "over the one there")
     (is (= [[0.0 0.0] [2.0 1.0] [4.0 0.0] [7.0 1.0]] (:effect (edit three {:edit :paste :beat 7.0 :poses copied}))) "none past the clip")
+    (is (= [2.0 4.0] (mapv first (take 2 (:effect (update (poses/edited {:id :e :effect-id :translate} {:edit :paste :beat -8.0 :poses copied} [2.0 8.0]) :effect shown))))) "a marker before the clip: from its start")
     (is (= #{:x :y} (set (keys (:params (first (get-in (poses/edited three {:edit :paste :beat 0.0 :poses [{:beat 0.0 :params {:x 1.0 :angle 4.0}}]} window)
                                                        [:effect :keyframe-modulator :keyframes]))))))
         "another effect's: only the values this one has")))

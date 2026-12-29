@@ -135,6 +135,12 @@
     (is (pr-close? [[4.0 0.5]] (second (run-points p4 hue))))
     (is (= 90.0 (:from (second (get-in p4 [:runs hue])))))))
 
+(deftest an-effect-playing-keyframes-is-not-recorded-test
+  (let [e (get-in pr-show [:tracks 0 :effects 0 :id])
+        posed (assoc-in pr-show [:tracks 0 :effects 0 :keyframe-modulator] {:enabled? true :keyframes [{:position 0.0 :params {:hue 270.0}}]})]
+    (is (contains? (param-recording/recorded-effects pr-show) e))
+    (is (not (contains? (param-recording/recorded-effects posed) e)) "its curve would hold one keyframe's value and win over them all")))
+
 (deftest undo-and-keyframes-never-read-as-a-touch-test
   (let [kf (assoc-in pr-show [:tracks 0 :effects 0 :keyframe-modulator]
                      {:enabled? true :keyframes [{:position 0.0 :params {:hue 270.0}}]})

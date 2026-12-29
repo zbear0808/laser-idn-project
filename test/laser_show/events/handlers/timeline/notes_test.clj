@@ -118,22 +118,22 @@
     (is (= 3 (count (into #{:inner} (map #(get-in % [:items 0 :id])) clips))))))
 
 (deftest a-grid-cues-keyframes-become-automation-over-each-note-test
-  (let [scale {:id :e :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
+  (let [turn {:id :e :effect-id :rotation :enabled? true :params {:angle 0.0}
                :keyframe-modulator (assoc kf/default-config
                                           :enabled? true :loop-mode :loop :period 0.5
-                                          :keyframes [{:position 0.0 :params {:x-scale 1.0} :interpolation :linear}
-                                                      {:position 1.0 :params {:x-scale 2.0} :interpolation :linear}])}
+                                          :keyframes [{:position 0.0 :params {:angle 0.0} :interpolation :linear}
+                                                      {:position 1.0 :params {:angle 90.0} :interpolation :linear}])}
         convert (fn [effect]
                   (send-event (assoc-in (note-state #{:n1 :n2}) [:chains :cue-chains grid-id :items 0 :effects] [effect])
                               {:event/type :timeline/convert-notes :item {:kind :grid :id grid-id}}))
         effect-of (fn [result id] (get-in (by-id result id) [:items 0 :effects 0]))
-        result (convert scale)]
+        result (convert turn)]
     (is (not-any? #(contains? (effect-of result %) :keyframe-modulator) [:n1 :n2]))
-    (is (= [1.0 0.5] (mapv #(first (peek (get-in (effect-of result %) [:automation :x-scale]))) [:n1 :n2]))
+    (is (= [1.0 0.5] (mapv #(first (peek (get-in (effect-of result %) [:automation :angle]))) [:n1 :n2]))
         "each to its own note's end")
     (is (nil? (get-in result [:state :ui :notice])))
     (is (= "Some keyframes stayed keyframes: they restart on a press."
-           (get-in (convert (assoc-in scale [:keyframe-modulator :restart-on] :hit)) [:state :ui :notice :text])))))
+           (get-in (convert (assoc-in turn [:keyframe-modulator :restart-on] :hit)) [:state :ui :notice :text])))))
 
 (deftest what-cant-be-a-clip-changes-nothing-test
   (let [state (note-state #{:n1})]

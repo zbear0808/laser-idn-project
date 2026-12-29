@@ -20,9 +20,8 @@
     (vec effect-path)))
 
 (defn effect-parameter-editor
-  "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
-   effect) with the effect's :id is how each edit finds it; :effect-ui, its editor's
-   {:ui-modes :selected-keyframes :marked-keyframes :keyframe-params} (chain-paths :ui-path); :size :compact drops the title and shares one
+  "An effect's parameter editor. :owner-id (what holds the effect) with the effect's :id is how each
+   edit finds it; :effect-ui, its editor's UI state (chain-paths :ui-path); :size :compact shares one
    scroll pane; :lane-elsewhere? leaves out the keyframe lane, shown on the timeline."
   [{:keys [domain entity-key effect-path item-path owner-id
            effect effect-def effect-ui size lane-elsewhere?]}]

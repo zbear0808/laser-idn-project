@@ -61,11 +61,11 @@
     (cond
       posed? [(item "split-poses" "Split into Curves" {:event/type :timeline/split-poses}) {:fx/type :separator-menu-item}]
       (or (seq (:automation effect)) (get-in effect [:keyframe-modulator :enabled?])) []
-      (= :poses style) [(item "use-curves" "Use Curves" {:event/type :timeline/set-lane-style :style :curves}) {:fx/type :separator-menu-item}]
-      :else [(item "use-poses" "Use Poses" {:event/type :timeline/set-lane-style :style :poses}) {:fx/type :separator-menu-item}])))
+      (= :poses style) [(item "use-curves" "Use Curves" {:event/type :timeline/set-lane-style :lanes :curves}) {:fx/type :separator-menu-item}]
+      :else [(item "use-poses" "Use Poses" {:event/type :timeline/set-lane-style :lanes :poses}) {:fx/type :separator-menu-item}])))
 
 (defn- automate-menu
-  [{:keys [fx/context show-id target idx effect effect-def style]}]
+  [{:keys [fx/context show-id target idx effect effect-def lanes]}]
   (let [params (effects/automatable-params effect-def)
         automated (fx/sub-ctx context timeline-subs/automated-params show-id)
         overridden (fx/sub-ctx context timeline-subs/overridden-params show-id)
@@ -79,22 +79,22 @@
      :disable (empty? params)
      :tooltip {:fx/type :tooltip :text (if hidden?
                                          "Expand the folder to edit its automation"
-                                         "Draw a curve for one of this effect's parameters")}
-     :items (into (if (= :clip (:kind target)) (pose-items show-id (:id (:entity target)) idx effect style) [])
+                                         (if (= :clip (:kind target)) "Pose this effect, or draw a curve for one of its parameters" "Draw a curve for one of this effect's parameters"))}
+     :items (into (if (= :clip (:kind target)) (pose-items show-id (:id (:entity target)) idx effect lanes) [])
                   (map (fn [{:keys [key label]}]
-                    (let [off? (contains? overridden [(:id effect) key])]
-                      {:fx/type :menu-item
-                       :id (str "timeline-device-automate-" idx "-" (name key))
-                       :text (cond
-                               off? (str "Re-enable " label)
-                               (contains? automated [(:id effect) key]) (str "● " label)
-                               :else label)
-                       :disable (and hidden? (not off?))
-                       :on-action (if off?
-                                    {:event/type :timeline/apply-op :show-id show-id
-                                     :op {:op :re-enable-automation :effect-instance-id (:id effect) :param-key key}}
-                                    (automate-event show-id target effect key))})))
-                  params)}))
+                           (let [off? (contains? overridden [(:id effect) key])]
+                          {:fx/type :menu-item
+                           :id (str "timeline-device-automate-" idx "-" (name key))
+                           :text (cond
+                                   off? (str "Re-enable " label)
+                                   (contains? automated [(:id effect) key]) (str "● " label)
+                                   :else label)
+                           :disable (and hidden? (not off?))
+                           :on-action (if off?
+                                        {:event/type :timeline/apply-op :show-id show-id
+                                         :op {:op :re-enable-automation :effect-instance-id (:id effect) :param-key key}}
+                                        (automate-event show-id target effect key))})))
+                       params)}))
 
 (defn- write-button
   [{:keys [show-id idx effect effect-def beat write?]}]
@@ -186,12 +186,12 @@
                              :else (str (some-> (:effect-id effect) name)))}
                     (when effect-def
                       (if (= :poses style)
-                      {:fx/type pose-button :show-id show-id :clip-id (:id (:entity target)) :idx idx :effect effect :beat beat}
-                      {:fx/type write-button :show-id show-id :idx idx :effect effect :effect-def effect-def
-                       :beat beat :write? write?}))
+                        {:fx/type pose-button :show-id show-id :clip-id (:id (:entity target)) :idx idx :effect effect :beat beat}
+                        {:fx/type write-button :show-id show-id :idx idx :effect effect :effect-def effect-def
+                         :beat beat :write? write?}))
                     (when effect-def
                       {:fx/type automate-menu :show-id show-id :target target :idx idx
-                       :effect effect :effect-def effect-def :style style})
+                       :effect effect :effect-def effect-def :lanes style})
                     (when-not within
                       (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
                                     :on-action (ev {:op :move-effect :to (dec idx)})}))

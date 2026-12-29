@@ -357,10 +357,13 @@
       (is (= ["● Off" [true true false]] [(:text (first loops)) (mapv :disable? (take 3 (rest loops)))]) "no loop shorter than its last pose"))
     (is (true? (:disable? (:timeline-pose-delete (items 300)))))
     (is (= 7.0 (get-in (items 300) [:timeline-pose-add :event :op :beat])))
+    (testing "the third click of a double-click's edit does nothing"
+      (is (= {:dispatch [] :drag-updates {:last-press-kind nil}}
+             (input/on-press 240 124.0 MouseButton/PRIMARY v {:modifiers {:click-count 3} :last-press-kind :pose-click}))))
     (testing "a drag's preview shows what its release writes, the same poses picked"
       (let [p (input/on-press 240 124.0 MouseButton/PRIMARY v {:modifiers {}})
             shown (:preview-value (input/on-drag 280 124.0 v (assoc (:drag-updates p) :modifiers {})))]
-        (is (= [2.0 6.0] (:beats (some #(when (= :pose (:kind %)) %) (:rows shown)))))
+        (is (= [2.0 6.0] (mapv :beat (:marks (some #(when (= :pose (:kind %)) %) (:rows shown))))))
         (is (= #{0 1} (get-in shown [:pose-picks :e1])))))))
 
 (deftest delete-removes-the-selected-point-test

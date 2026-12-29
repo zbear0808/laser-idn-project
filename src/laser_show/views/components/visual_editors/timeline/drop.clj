@@ -74,7 +74,7 @@
       nil)))
 
 (defn drop-target
-  "{:event :preview} of dropping payload on hit (layout/hit-test's with :beat, a header or
+  "{:event :preview} of dropping payload on hit (hits/hit-test's with :beat, a header or
    a chain position), or nil where it can't land; a preset or grid cue on a MIDI note
    makes the note a clip, and under the last row starts a new track. Never throws."
   [payload hit {:keys [show-id] :as opts}]

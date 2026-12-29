@@ -13,6 +13,7 @@
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.poses :as poses]
@@ -724,7 +725,7 @@
   [s payload x y]
   (let [cue (show-of s)
         rows (layout/rows (:tracks cue) (:items cue))
-        h (assoc (layout/hit-test rows cue drop-view x y #{}) :beat (layout/x->beat drop-view x))]
+        h (assoc (hits/hit-test rows cue drop-view x y #{}) :beat (layout/x->beat drop-view x))]
     (drop/drop-target payload h {:show-id u :tracks (:tracks cue)
                                  :snap (get-in s [:ui :timeline-prefs :snap] {:enabled? true :value 0.25})})))
 
@@ -1842,6 +1843,12 @@
         (is (= [[0.0 2.25 4.25] #{1 2}] [(pose-beats nudged) (pose-picks nudged)]))
         (is (= [[0.0 2.0 4.0 5.0 7.0] #{3 4} 1] [(pose-beats pasted) (pose-picks pasted) (steps pasted)]))
         (is (= (show-of s0) (show-of (pose-run pasted {:event/type :edit/undo}))))))
+    (testing "a time or automation selection from before is let go, so Delete means the pose"
+      (let [s1 (pose-run (update-in opened [:ui :timeline-editor u] assoc :time-selection {:from 0.0 :to 2.0 :lanes [{:track pa-t1}]} :auto-selection {:lanes [] :start 0.0 :end 1.0}))]
+        (doseq [e [(select 1) {:event/type :timeline/focus-poses :lane pose-lane :beat start} (op {:edit :add :beat 1.0})]]
+          (is (= [nil nil] ((juxt :time-selection :auto-selection) (get-in (pose-run s1 e) [:ui :timeline-editor u]))) (str (:event/type e))))))
+    (testing "a Shift-click after one on empty lane starts from none"
+      (is (= #{2} (pose-picks (pose-run opened (select 0) {:event/type :timeline/focus-poses :lane pose-lane :beat start} (select 2 :toggle? true))))))
     (testing "a moved pose stays the one picked, held in the clip"
       (let [s1 (pose-run opened (select 1) (op {:edit :move :idxs #{1} :by [99.0 0.0]}))]
         (is (= #{2} (pose-picks s1)))
@@ -1868,34 +1875,34 @@
     (is (= #{pa-e1} (get-in s1 [:ui :timeline-editor u :open-effects])) "its lane opens")
     (is (= [[0.0 3.0] #{1}] [(pose-beats s2) (pose-picks s2)]))
     (is (= [0.0 3.0] (pose-beats (pose-run s2 add))) "one there already: picked")
-    (is (= :curves (get-in (pose-run s0 {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :style :curves})
+    (let [focused (pose-run s0 {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :poses}
+                            {:event/type :timeline/focus-poses :lane pose-lane :beat start})]
+      (is (some? (get-in focused [:ui :timeline-editor u :auto-point])))
+      (is (nil? (get-in (pose-run focused {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :curves})
+                        [:ui :timeline-editor u :auto-point])) "its lane gone, no key means it"))
+    (is (= :curves (get-in (pose-run s0 {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :curves})
                            [:ui :timeline-editor u :lane-styles pa-e1])))))
 
 (deftest add-grid-cue-converts-keyframes-test
   (let [gid #uuid "00000000-0000-4000-8000-000000000998"
-        added (fn [effect-id km]
-                (let [values (if (= :scale effect-id) [{:x-scale 1.0} {:x-scale 3.0}] [{:angle 0.0} {:angle 90.0}])
-                      s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
+        added (fn [km]
+                (let [s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
                                    {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
-                                             :effects [{:id (random-uuid) :effect-id effect-id :enabled? true :params {}
+                                             :effects [{:id (random-uuid) :effect-id :rotation :enabled? true :params {}
                                                         :keyframe-modulator
                                                         (merge kf/default-config
                                                                {:enabled? true
-                                                                :keyframes [{:position 0.0 :params (first values)}
-                                                                            {:position 1.0 :params (second values)}]}
+                                                                :keyframes [{:position 0.0 :params {:angle 0.0}}
+                                                                            {:position 1.0 :params {:angle 90.0}}]}
                                                                km)}]}]})
                       res (run s0 {:event/type :timeline/add-grid-cue-to-track :item-id gid :track-id pa-t1 :start 4.0})]
                   {:res res :fx (get-in (last (:items (show-of (:state res)))) [:items 0 :effects 0])}))]
-    (let [{:keys [res fx]} (added :rotation {})]
+    (let [{:keys [res fx]} (added {})]
       (is (= [0.0 4.0] (mapv first (get-in fx [:automation :angle]))))
       (is (not (contains? fx :keyframe-modulator)))
       (is (= "Add Grid Cue" (:history/description res)))
       (is (nil? (get-in res [:state :ui :notice]))))
-    (let [{:keys [res fx]} (added :scale {})]
-      (is (poses/posed? fx) "set by a visual editor: poses")
-      (is (nil? (:automation fx)))
-      (is (nil? (get-in res [:state :ui :notice]))))
-    (let [{:keys [res fx]} (added :rotation {:restart-on :hit})]
+    (let [{:keys [res fx]} (added {:restart-on :hit})]
       (is (some? (:keyframe-modulator fx)))
       (is (= "Some keyframes stayed keyframes: they restart on a press." (get-in res [:state :ui :notice :text])))
       (is (= :ui/clear-notice (get-in res [:dispatch-later :event :event/type]))))))
