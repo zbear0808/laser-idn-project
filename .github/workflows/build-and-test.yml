@@ -243,7 +243,7 @@ jobs:
     # quoting works in bash and pwsh (clojure.exe on Windows).
     - name: Run add-on loader tests
       if: ${{ !cancelled() && matrix.shard == 1 && matrix.platform != 'linux' }}
-      run: clojure '-M:${{ matrix.platform }}:test:test-ui-headless' -n laser-show.output.addons-test --times-file test-results/test-times-addons.tsv
+      run: clojure '-M:${{ matrix.platform }}:test:test-ui-headless' -n laser-show.output.addons-test -n laser-show.common.process-priority-test --times-file test-results/test-times-addons.tsv
 
     # Dev mode with render validation (the :dev alias: -Dlaser-show.dev=true,
     # dev/ and cljfx.dev; :dev-validate: -Dlaser-show.dev.validate=true)
