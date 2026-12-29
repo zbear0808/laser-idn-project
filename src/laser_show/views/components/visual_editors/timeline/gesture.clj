@@ -156,6 +156,25 @@
 
       :else common)))
 
+(defn- pose-start
+  [base {:keys [row pose on-point? beat lit?]} {:keys [shift? click-count shortcut?]} view]
+  (let [double? (and (some? click-count) (>= (long click-count) 2))
+        op {:op :edit-poses :clip-id (:clip-id row) :effect-instance-id (:effect-id row)}
+        picked (get-in view [:pose-picks (:effect-id row)])
+        origin (double (:origin row))
+        common (assoc base :lane (:id row) :target op :row row :zoom (double (:zoom view)))]
+    (cond
+      (not lit?) nil
+      (and pose double?) (assoc common :kind :pose-click :click-op (assoc op :edit :delete :idxs #{pose}))
+      pose (let [idxs (if (and (contains? picked pose) (not shift?)) (set picked) #{pose})
+                 at (+ origin (double (nth (:beats row) pose)))]
+             (assoc common :kind :pose :pose pose :idxs idxs :shift? shift? :point [at 0.0]
+                    :value? (boolean (and on-point? (:spec row) (= 1 (count idxs))))
+                    :axis (axis-px row)
+                    :others (into [] (keep-indexed (fn [i b] (when-not (contains? idxs i) (+ origin (double b))))) (:beats row))))
+      double? (assoc common :kind :pose-click :click-op (assoc op :edit :add :beat (- (snapped view beat shortcut?) origin)))
+      :else (assoc common :kind :pose-sweep :anchor (double beat)))))
+
 (defn- time-select-start
   [base hit row view clear-selection?]
   (assoc base :kind :time-select
@@ -215,6 +234,9 @@
 
       (= :envelope (:type hit))
       nil
+
+      (= :pose (:type hit))
+      (pose-start base hit pointer view)
 
       (and (= :lane (:type hit)) (= :take row-kind))
       (if (or alt? (:range view))
@@ -366,6 +388,25 @@
                             :shown-beat (+ (double (:value-beat g)) (double db)))))
       (assoc g :op nil))))
 
+(defn- pose-step
+  [g pointer view]
+  (let [[db dv] (lane-delta g pointer)
+        at (double (first (:point g)))
+        beat (if (zero? (double db)) at (moved-beat g view (+ at (double db)) (:shortcut? pointer)))
+        by [(- (double beat) at) (if (:value? g) dv 0.0)]]
+    (assoc g :guide-beat beat
+           :op (cond-> (assoc (:target g) :edit :move :idxs (:idxs g) :by by)
+                 (:value? g) (assoc :param-key (get-in g [:row :spec :key]))))))
+
+(defn- pose-sweep-step
+  [g {:keys [x]} view]
+  (let [a (double (:anchor g))
+        b (double (layout/x->beat view x))
+        origin (double (get-in g [:row :origin]))]
+    (assoc g :swept {:lane (:lane g) :start (min a b) :end (max a b)
+                     :idxs (into [] (keep-indexed (fn [i own] (when (<= (min a b) (+ origin (double own)) (max a b)) i)))
+                                 (get-in g [:row :beats]))})))
+
 (defn- time-select-step
   [g {:keys [x y]} view]
   (let [rows (:rows view)
@@ -442,6 +483,8 @@
                                tension (Math/clamp (+ (double (:base-tension g)) (/ dy (double (:axis g)))) -1.0 1.0)]
                            (assoc g :op (assoc (:target g) :edit :curve :segment (:curve-index g) :tension tension)))
           :time-select (time-select-step g pointer view)
+          :pose (pose-step g pointer view)
+          :pose-sweep (pose-sweep-step g pointer view)
           :clip-time-select (clip-time-select-step g pointer view)
           :marquee (assoc g :marquee-ids (marquee-ids g pointer view))
           :range (let [b (max 0.0 (layout/x->beat view x))
@@ -449,6 +492,18 @@
                    (assoc g :range {:track-id (:track-id g) :take-id (:take-id g)
                                     :start (min a b) :end (max a b)}))
           g))))))
+
+(defn- pose-result
+  [{:keys [kind moved? op lane pose shift? swept anchor click-op]}]
+  (case kind
+    :pose (cond
+            (and moved? op) {:edit-poses op}
+            moved? nil
+            :else {:select-poses {:lane lane :idxs #{pose} :edited pose :toggle? (boolean shift?)}})
+    :pose-click {:edit-poses click-op}
+    :pose-sweep (if moved?
+                  (when-let [idxs (seq (:idxs swept))] {:select-poses {:lane lane :idxs (set idxs) :edited (first idxs)}})
+                  {:focus-poses {:lane lane :beat anchor}})))
 
 (defn- picked-point
   [{:keys [kind samples span-targets lane point guide-beat index moved?]}]
@@ -486,6 +541,9 @@
       (not-empty (cond-> {}
                    (:op gesture) (assoc :op (:op gesture))
                    (picked-point gesture) (assoc :select-point (picked-point gesture))))
+
+      (#{:pose :pose-click :pose-sweep} (:kind gesture))
+      (pose-result gesture)
 
       (= :segment (:kind gesture))
       (when-not (:moved? gesture)

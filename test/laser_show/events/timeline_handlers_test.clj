@@ -15,6 +15,7 @@
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
@@ -1794,26 +1795,107 @@
     (testing "nothing to add: no empty track"
       (is (= s0 (:state (run s0 {:event/type :timeline/add-grid-cue-to-track :item-id (random-uuid) :new-track? true})))))))
 
+(def ^:private pose-lane [:poses pa-c1 pa-e1])
+
+(defn- posed-state []
+  (assoc (show-state (assoc-in (pa-show) [:items 0 :effects 0]
+                               {:id pa-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
+                                :keyframe-modulator (merge kf/default-config
+                                                           {:enabled? true :loop-mode :once :period 4.0
+                                                            :keyframes (mapv (fn [p v] {:position p :params {:x-scale v :y-scale v} :interpolation :linear})
+                                                                             [0.0 0.5 1.0] [1.0 2.0 3.0])})}))
+         :history {:undo-stack [] :redo-stack [] :transaction nil}))
+
+(defn- pose-beats [s] (poses/beats (get-in (show-of s) [:items 0 :effects 0])))
+
+(defn- pose-picks [s]
+  (let [ui (get-in s [:ui :dialogs :timeline-cue-editor :effect-ui :items])]
+    (poses/picked (get-in (show-of s) [:items 0 :effects 0]) (get-in ui [:selected-keyframes pa-e1]) (get-in ui [:marked-keyframes pa-e1]))))
+
+(defn- pose-run
+  [s & events]
+  (reduce (fn [s e] (pipeline/run-event s (assoc e :show-id u))) s events))
+
+(deftest picking-and-editing-poses-test
+  (let [s0 (posed-state)
+        start (double (get-in (show-of s0) [:items 0 :timeline/start]))
+        select (fn [i & more] (merge {:event/type :timeline/select-poses :lane pose-lane :idxs #{i} :edited i} (apply hash-map more)))
+        op (fn [o] {:event/type :timeline/edit-poses :op (merge {:op :edit-poses :clip-id pa-c1 :effect-instance-id pa-e1} o)})
+        view (fn [s k] (get-in s [:ui :timeline-editor u k]))
+        opened (pose-run s0 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1} {:event/type :timeline/toggle-effect-row :node-id pa-e1})]
+    (testing "a click selects the clip too, so its card edits the pose, and puts the marker there"
+      (let [s1 (pose-run opened (select 1))]
+        (is (= [#{1} #{pa-c1} (+ start 2.0)] [(pose-picks s1) (view s1 :selection) (view s1 :cursor-beat)]))
+        (is (= (show-of s0) (show-of s1)))
+        (is (= 9.0 (get-in (show-of (pose-run s1 (merge clip-fx {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :x-scale :value 9.0})))
+                           [:items 0 :effects 0 :keyframe-modulator :keyframes 1 :params :x-scale])))
+        (is (= #{1 2} (pose-picks (pose-run s1 (select 2 :toggle? true)))))
+        (is (= #{2} (pose-picks (pose-run s1 (select 2 :toggle? true) (select 1 :toggle? true)))))))
+    (testing "Delete, arrows, copy and paste act on those picked, each one undo step"
+      (let [picked (pose-run opened (select 1) (select 2 :toggle? true))
+            deleted (pose-run picked {:event/type :timeline/delete-poses})
+            nudged (pose-run picked {:event/type :timeline/nudge-poses :direction :right})
+            pasted (pose-run picked {:event/type :timeline/copy-poses} {:event/type :timeline/set-cursor-beat :beat (+ start 5.0)}
+                             {:event/type :timeline/paste-poses :lane pose-lane})]
+        (is (= [[0.0] 1] [(pose-beats deleted) (steps deleted)]))
+        (is (= (pose-beats deleted) (pose-beats (pose-run deleted {:event/type :timeline/delete-poses}))) "a second Delete takes nothing, nor the clip")
+        (is (= [[0.0 2.25 4.25] #{1 2}] [(pose-beats nudged) (pose-picks nudged)]))
+        (is (= [[0.0 2.0 4.0 5.0 7.0] #{3 4} 1] [(pose-beats pasted) (pose-picks pasted) (steps pasted)]))
+        (is (= (show-of s0) (show-of (pose-run pasted {:event/type :edit/undo}))))))
+    (testing "a moved pose stays the one picked, held in the clip"
+      (let [s1 (pose-run opened (select 1) (op {:edit :move :idxs #{1} :by [99.0 0.0]}))]
+        (is (= #{2} (pose-picks s1)))
+        (is (= (- (view s1 :cursor-beat) start) (peek (pose-beats s1))))))
+    (testing "a shape leaves the marker where it is"
+      (let [s1 (pose-run opened (select 0) {:event/type :timeline/set-cursor-beat :beat (+ start 3.0)} (op {:edit :shape :idxs #{0 1} :shape :step}))]
+        (is (= [:step :step :linear] (mapv :interpolation (get-in (show-of s1) [:items 0 :effects 0 :keyframe-modulator :keyframes]))))
+        (is (= (+ start 3.0) (view s1 :cursor-beat)))))
+    (testing "split into curves: a curve each, no poses"
+      (let [s1 (pose-run opened {:event/type :timeline/split-poses :clip-id pa-c1 :effect-instance-id pa-e1})
+            fx (get-in (show-of s1) [:items 0 :effects 0])]
+        (is (= #{:x-scale :y-scale} (set (keys (:automation fx)))))
+        (is (nil? (:keyframe-modulator fx)))))
+    (testing "poses once closed or their clip deselected aren't what Delete means"
+      (is (nil? (view (pose-run opened (select 1) {:event/type :timeline/toggle-effect-row :node-id pa-e1}) :auto-point))))))
+
+(deftest add-pose-at-the-marker-test
+  (let [s0 (assoc-in (assoc (show-state (pa-show)) :history {:undo-stack [] :redo-stack [] :transaction nil}) [:ui :timeline-editor u :cursor-beat] 0.0)
+        start (double (get-in (show-of s0) [:items 0 :timeline/start]))
+        add {:event/type :timeline/add-pose :clip-id pa-c1 :effect-instance-id pa-e1}
+        s1 (pose-run s0 add)
+        s2 (pose-run s1 {:event/type :timeline/set-cursor-beat :beat (+ start 3.0)} add)]
+    (is (= [0.0] (pose-beats s1)) "a marker before the clip: its start")
+    (is (= #{pa-e1} (get-in s1 [:ui :timeline-editor u :open-effects])) "its lane opens")
+    (is (= [[0.0 3.0] #{1}] [(pose-beats s2) (pose-picks s2)]))
+    (is (= [0.0 3.0] (pose-beats (pose-run s2 add))) "one there already: picked")
+    (is (= :curves (get-in (pose-run s0 {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :style :curves})
+                           [:ui :timeline-editor u :lane-styles pa-e1])))))
+
 (deftest add-grid-cue-converts-keyframes-test
   (let [gid #uuid "00000000-0000-4000-8000-000000000998"
-        added (fn [km]
-                (let [s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
+        added (fn [effect-id km]
+                (let [values (if (= :scale effect-id) [{:x-scale 1.0} {:x-scale 3.0}] [{:angle 0.0} {:angle 90.0}])
+                      s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
                                    {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
-                                             :effects [{:id (random-uuid) :effect-id :scale :enabled? true :params {}
+                                             :effects [{:id (random-uuid) :effect-id effect-id :enabled? true :params {}
                                                         :keyframe-modulator
                                                         (merge kf/default-config
                                                                {:enabled? true
-                                                                :keyframes [{:position 0.0 :params {:x-scale 1.0}}
-                                                                            {:position 1.0 :params {:x-scale 3.0}}]}
+                                                                :keyframes [{:position 0.0 :params (first values)}
+                                                                            {:position 1.0 :params (second values)}]}
                                                                km)}]}]})
                       res (run s0 {:event/type :timeline/add-grid-cue-to-track :item-id gid :track-id pa-t1 :start 4.0})]
                   {:res res :fx (get-in (last (:items (show-of (:state res)))) [:items 0 :effects 0])}))]
-    (let [{:keys [res fx]} (added {})]
-      (is (= [[0.0 0.6] [4.0 0.8]] (get-in fx [:automation :x-scale])))
+    (let [{:keys [res fx]} (added :rotation {})]
+      (is (= [0.0 4.0] (mapv first (get-in fx [:automation :angle]))))
       (is (not (contains? fx :keyframe-modulator)))
       (is (= "Add Grid Cue" (:history/description res)))
       (is (nil? (get-in res [:state :ui :notice]))))
-    (let [{:keys [res fx]} (added {:restart-on :hit})]
+    (let [{:keys [res fx]} (added :scale {})]
+      (is (poses/posed? fx) "set by a visual editor: poses")
+      (is (nil? (:automation fx)))
+      (is (nil? (get-in res [:state :ui :notice]))))
+    (let [{:keys [res fx]} (added :rotation {:restart-on :hit})]
       (is (some? (:keyframe-modulator fx)))
       (is (= "Some keyframes stayed keyframes: they restart on a press." (get-in res [:state :ui :notice :text])))
       (is (= :ui/clear-notice (get-in res [:dispatch-later :event :event/type]))))))

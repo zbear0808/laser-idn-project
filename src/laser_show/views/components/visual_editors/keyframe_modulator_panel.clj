@@ -350,7 +350,7 @@
   "The keyframe panel of :keyframe-modulator (nil before it is made): its lane, showing
    parameter :shown-param, then Value of keyframe :selected-idx and Interp of it and those at :marks, then the
    settings. Its events name the effect by :effect-keys, so they find it when handled."
-  [{:keys [fx/context effect-def keyframe-modulator selected-idx marks effect-keys shown-param size]}]
+  [{:keys [fx/context effect-def keyframe-modulator selected-idx marks effect-keys shown-param size lane-elsewhere?]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)
         enabled? (:enabled? keyframe-modulator false)
@@ -379,7 +379,9 @@
                        :on-driver-change (event :keyframe/set-driver)
                        :on-toggle-event (event :keyframe/toggle-enabled)}]
                      (when enabled?
-                       [{:fx/type lane-section
+                       (filterv some?
+                       [(when-not lane-elsewhere?
+                         {:fx/type lane-section
                          :config keyframe-modulator
                          :params params
                          :all-specs (:parameters effect-def)
@@ -393,7 +395,7 @@
                                   :on-add (event :keyframe/add)
                                   :on-move (event :keyframe/move)
                                   :on-delete (event :keyframe/delete)
-                                  :on-shape (event :keyframe/set-interpolation)}}
+                                  :on-shape (event :keyframe/set-interpolation)}})
                         {:fx/type actions-row
                          :dims dims
                          :keyframes keyframes
@@ -419,4 +421,4 @@
                           (assoc settings
                                  :fx/type time-settings-row
                                  :loop-mode (:loop-mode keyframe-modulator)
-                                 :restart-on (:restart-on keyframe-modulator :own)))]))}))
+                                 :restart-on (:restart-on keyframe-modulator :own)))])))}))

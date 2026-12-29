@@ -339,6 +339,30 @@
   (is (= [] (:dispatch (env-press (env-value) 240 (env-y 0.7)))) "on a point")
   (is (not-any? #(= :timeline/select-track (:event/type %)) (:dispatch (env-press (env-value) 200 (env-y 0.2))))))
 
+(deftest a-pose-lanes-keys-and-menu-test
+  (let [cue (assoc-in env-cue [:items 0 :effects 0]
+                      {:id :e1 :effect-id :scale :enabled? true :params {}
+                       :keyframe-modulator {:enabled? true :driver :time :time-unit :beats :loop-mode :once :edge-behavior :clamp :period 8.0
+                                            :keyframes (mapv (fn [p] {:position p :params {:x-scale 1.0}}) [0.0 0.5])}})
+        v (env-value :cue cue :rows (layout/shown-rows cue env-open) :pose-picks {:e1 #{0 1}} :auto-point {:lane [:poses :c1 :e1] :picked? true})
+        sent (fn [code mods] (:event/type (:dispatch (key-result code mods v))))
+        items (fn [x] (into {} (comp (filter map?) (map (juxt :id identity))) (:menu (input/on-context-menu x 124.0 v nil))))]
+    (is (= [:timeline/delete-poses :timeline/nudge-poses :timeline/copy-poses :timeline/paste-poses]
+           [(sent KeyCode/DELETE {}) (sent KeyCode/RIGHT {}) (sent KeyCode/C {:shortcut? true}) (sent KeyCode/V {:shortcut? true})]))
+    (let [on-pose (items 240)
+          shape (first (:items (:timeline-pose-shape on-pose)))
+          loops (:items (:timeline-pose-loop on-pose))]
+      (is (= "Delete 2 Poses" (:text (:timeline-pose-delete on-pose))))
+      (is (= #{0 1} (get-in shape [:event :op :idxs])))
+      (is (= ["● Off" [true true false]] [(:text (first loops)) (mapv :disable? (take 3 (rest loops)))]) "no loop shorter than its last pose"))
+    (is (true? (:disable? (:timeline-pose-delete (items 300)))))
+    (is (= 7.0 (get-in (items 300) [:timeline-pose-add :event :op :beat])))
+    (testing "a drag's preview shows what its release writes, the same poses picked"
+      (let [p (input/on-press 240 124.0 MouseButton/PRIMARY v {:modifiers {}})
+            shown (:preview-value (input/on-drag 280 124.0 v (assoc (:drag-updates p) :modifiers {})))]
+        (is (= [2.0 6.0] (:beats (some #(when (= :pose (:kind %)) %) (:rows shown)))))
+        (is (= #{0 1} (get-in shown [:pose-picks :e1])))))))
+
 (deftest delete-removes-the-selected-point-test
   (let [point {:lane env-lane :beat 4.0 :index 1}
         deletes (fn [& extra] (:event/type (:dispatch (key-result KeyCode/DELETE {} (apply env-value extra)))))]

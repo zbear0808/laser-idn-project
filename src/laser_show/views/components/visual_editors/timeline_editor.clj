@@ -126,7 +126,7 @@
     (.strokeLine gc (draw/crisp x1) y (draw/crisp x1) (+ y (:h r)))))
 
 (defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id audience-ids
-                                                audition cue auto-selection time-selection open-clips] sel-range :range} width height]
+                                                audition cue auto-selection time-selection open-clips pose-picks pose-swept] sel-range :range} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
         half-mark (/ (/ (double (:mark-px m)) 2.0) (double (:zoom view)))
         visible? (fn [c] (and (< (- (double (model/clip-start c)) half-mark) b1)
@@ -141,6 +141,7 @@
             :when (and (< y height) (> (+ y (:h r)) (:ruler-h m)))]
       (case (:kind r)
         :effect (draw/draw-effect-row! gc view r width)
+        :pose (draw/draw-pose-row! gc view r (get pose-picks (:effect-id r)) (when (= (:id r) (:lane pose-swept)) ((juxt :start :end) pose-swept)) width)
         :envelope (draw/draw-envelope-row! gc view r width (layout/selection-band view r auto-selection))
         :folder
         (doseq [c (:summary-clips r) :when (visible? c)]
@@ -497,6 +498,7 @@
            :audition audition
            :soloed soloed
            :automation-mode? (boolean (:automation-mode? timeline-ui))
+           :pose-params (:pose-params timeline-ui)
            :folded-lanes (:folded-lanes timeline-ui)}
           {:fx/type fx/ext-on-instance-lifecycle
            :h-box/hgrow :always
@@ -545,6 +547,7 @@
                         :time-selection (:time-selection timeline-ui)
                         :auto-selection (:auto-selection timeline-ui)
                         :auto-point (:auto-point timeline-ui)
+                        :pose-picks (fx/sub-ctx context timeline-subs/pose-picks show-id)
                         :draw-mode? (boolean (:draw-mode? timeline-ui))
                         :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)})
                :render! render-lanes!

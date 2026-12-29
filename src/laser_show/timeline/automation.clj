@@ -725,6 +725,11 @@
       cue
       (update-effect cue e #(with-off % (fn [off] (into off ks)))))))
 
+(defn effect-in
+  "Effect instance e of item clip, in its groups and children too; nil when gone."
+  [clip e]
+  (u/seek #(= e (:id %)) (effects-in clip)))
+
 (defn effect-of
   "Effect instance e of show cue, on its items or its tracks; nil when gone."
   [cue e]

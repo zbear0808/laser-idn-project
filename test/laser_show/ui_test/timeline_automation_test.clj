@@ -148,6 +148,40 @@
         [w h] (ui/on-fx-thread (fn [] (let [^javafx.scene.canvas.Canvas c (ui/query canvas)] [(.getWidth c) (.getHeight c)])))]
     (ui/drag-by! robot canvas (* w fx0) (* h fy0) (* w (- fx1 fx0)) (* h (- fy1 fy0)) {:steps 4})))
 
+(deftest pose-lane-test
+  (let [robot (ui/robot)
+        fx #(get-in (first (:items (show))) [:effects 0])
+        poses #(mapv :params (get-in (fx) [:keyframe-modulator :keyframes]))
+        lane-y #(let [r (some (fn [r] (when (= :pose (:kind r)) r)) (shown-rows))] (+ (layout/row-y canvas-view r) (/ (:h r) 2.0)))
+        double-click! (fn [beat] (doseq [n [1 2]] (show-editor/fire-at-canvas! (canvas-x beat) (lane-y) MouseButton/PRIMARY false [:press :release] n)))]
+    (show-editor/open-show! show-id
+                            (assoc-in automation-show [:items 0 :effects 0] {:id e1 :effect-id :translate :enabled? true :params {:x 0.0 :y 0.0}}))
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
+    (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 8.0})
+    (ui/assert-text! "#timeline-device-pose-0" "+◆ 3.1.1")
+    (ui/click! robot "#timeline-device-pose-0")
+    (ui/wait-for! #(= 1 (count (poses))))
+    (ui/assert-text! (str "#timeline-pose-lane-" e1) "Poses")
+    (is (nil? (ui/query "#timeline-device-cards #keyframe-lane")) "the card doesn't draw them again")
+    (double-click! 12.0)
+    (ui/wait-for! #(= 2 (count (poses))))
+    (ui/wait-for! #(= "Selected: Keyframe 2 @ 50%" (ui/node-text "#keyframe-selected")))
+    (drag-in-card! robot [0.5 0.5] [0.75 0.25])
+    (ui/wait-for! #(< 0.5 (:x (second (poses)))))
+    (is (= {:x 0.0 :y 0.0} (first (poses))) "the other pose stays")
+    (is (pos? (:y (second (poses)))) "both values in one")
+    (is (nil? (:automation (fx))))
+    (ui/drag-by! robot "#timeline-canvas" (canvas-x 12.0) (lane-y) (canvas-x 2.0) 0 {:steps 4})
+    (ui/wait-for! #(= 0.75 (get-in (fx) [:keyframe-modulator :keyframes 1 :position])))
+    (is (some? (ui/fire-menu-item! (str "#timeline-pose-param-" e1) {:id (str "timeline-pose-param-" e1 "-x")})))
+    (ui/wait-for! #(= :x (get (view-state :pose-params) e1)))
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot KeyCode/DELETE)
+    (ui/wait-for! #(= [{:x 0.0 :y 0.0}] (poses)))
+    (events/dispatch! {:event/type :edit/undo})
+    (ui/wait-for! #(= 2 (count (poses))))))
+
 (deftest a-visual-editor-sets-both-curves-at-the-marker-test
   (let [robot (ui/robot)
         fx #(get-in (first (:items (show))) [:effects 0])
@@ -157,6 +191,7 @@
                             (assoc-in automation-show [:items 0 :effects 0]
                                       {:id e1 :effect-id :translate :enabled? true :params {:x 0.0 :y 0.0}}))
     (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/set-lane-style :show-id show-id :clip-id c1 :effect-instance-id e1 :style :curves})
     (click-canvas! robot (canvas-x 10.0) body-y)
     (ui/wait-for! #(and (= #{c1} (view-state :selection)) (= 10.0 (view-state :cursor-beat))))
     (ui/wait-for! #(some? (ui/query "#timeline-device-write-0")))

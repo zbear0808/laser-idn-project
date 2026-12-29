@@ -16,6 +16,7 @@
             [laser-show.timeline.marker :as marker]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.param-recording :as param-recording]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.library :as library]))
@@ -133,6 +134,20 @@
     {:values (when-not (fx/sub-ctx context records-params? show-id effect-id) (marker/values-at cue effect-id cursor-beat))
      :beat (:beat (marker/place cue effect-id cursor-beat))
      :write? (contains? write-curves effect-id)}))
+
+(defn pose-picks
+  "{effect-id #{index}} of the poses show-id's selected clips' cards have selected, for the
+   pose lanes to draw."
+  [context show-id]
+  (let [cue (fx/sub-ctx context subs/show-cue show-id)
+        selection (:selection (fx/sub-ctx context timeline-ui show-id))
+        {:keys [selected-keyframes marked-keyframes]} (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui :items])]
+    (into {}
+          (comp (filter #(contains? selection (:id %)))
+                (mapcat automation/effects-in)
+                (filter poses/posed?)
+                (map (fn [fx] [(:id fx) (poses/picked fx (get selected-keyframes (:id fx)) (get marked-keyframes (:id fx)))])))
+          (:items cue))))
 
 (defn param-automation-readout
   "What a card's readout of effect-id's params in show-id draws from:

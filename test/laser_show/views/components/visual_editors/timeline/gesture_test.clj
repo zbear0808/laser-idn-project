@@ -414,6 +414,37 @@
          (p3 {:selection #{}} [400 (curve-y 0.2) :alt? true] [440 (curve-y 0.2)])))
   (is (= {:auto-click {:beat 20.0 :clear-selection? false}} (p3 {:selection #{}} [400 (curve-y 0.2)]))))
 
+(deftest pose-gestures-test
+  (let [cue (assoc-in env-cue [:items 0 :effects 0]
+                      {:id :e1 :effect-id :scale :enabled? true :params {}
+                       :keyframe-modulator {:enabled? true :driver :time :time-unit :beats :loop-mode :once :edge-behavior :clamp :period 8.0
+                                            :keyframes (mapv (fn [p v] {:position p :params {:x-scale v}}) [0.0 0.5 1.0] [0.0 5.0 0.0])}})
+        run (fn [{:keys [param picks]} [x0 y0 & {:as mods0}] & points]
+              (let [v (assoc (env-view #{:c1}) :pose-picks {:e1 (or picks #{0})}
+                             :rows (layout/shown-rows cue {:open-clips {:t1 :c1} :open-effects #{:e1} :pose-params {:e1 param}}))]
+                (gesture/finish
+                 (reduce (fn [g [x y & {:as mods}]] (gesture/update g (merge {:x x :y y} mods) cue v))
+                         (gesture/start (layout/hit-test (:rows v) cue v x0 y0 #{:c1}) (merge {:x x0 :y y0} mods0) cue v)
+                         points))))
+        op {:op :edit-poses :clip-id :c1 :effect-instance-id :e1}
+        lane [:poses :c1 :e1]
+        y 124.0]
+    (is (= {:select-poses {:lane lane :idxs #{1} :edited 1 :toggle? false}} (run {} [240 y])))
+    (is (true? (get-in (run {} [240 y :shift? true]) [:select-poses :toggle?])))
+    (is (= {:edit-poses (assoc op :edit :move :idxs #{1} :by [1.0 0.0])} (run {} [240 y] [262 (- y 30)])) "snapped, and no value with none drawn")
+    (is (= {:edit-poses (assoc op :edit :move :idxs #{1 2} :by [-1.0 0.0])} (run {:picks #{1 2}} [240 y] [220 y])) "with those picked")
+    (is (= #{0} (get-in (run {:picks #{1 2}} [160 y] [180 y]) [:edit-poses :idxs])) "not one that isn't")
+    (is (= {:edit-poses (assoc op :edit :delete :idxs #{1})} (run {} [240 y :click-count 2])))
+    (is (= {:edit-poses (assoc op :edit :add :beat 2.0)} (run {} [201 y :click-count 2])))
+    (is (= {:focus-poses {:lane lane :beat 10.0}} (run {} [200 y])))
+    (is (= {:select-poses {:lane lane :idxs #{1 2} :edited 1}} (run {} [200 y] [320 y])))
+    (is (nil? (run {} [180 y] [220 y])) "a sweep over none")
+    (is (nil? (run {} [100 y])) "outside the clip")
+    (testing "a value drawn: the point moves it, the stem only the time"
+      (let [{:keys [edit-poses]} (run {:param :x-scale} [240 107.0] [240 152.0])]
+        (is (= [:x-scale 0.0 -0.5] [(:param-key edit-poses) (first (:by edit-poses)) (second (:by edit-poses))])))
+      (is (= [1.0 0.0] (get-in (run {:param :x-scale} [240 170.0] [260 120.0]) [:edit-poses :by]))))))
+
 (deftest no-move-onto-an-envelope-row-test
   (let [from [40 (+ t3-top 9.0)]]
     (is (= :t1 (:to-track (:op (gesture/finish (env-drag #{} from [40 54]))))) "onto a track: lands")

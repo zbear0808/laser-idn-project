@@ -19,7 +19,8 @@
 (def default-view
   "A show's editor view before it is touched ([:ui :timeline-editor id]): lanes shown and hidden
    {track or clip id [[effect-id key] …] :master [slot …]}, :open-clips {track-id clip-id}, and
-   the effects open, the groups folded and those whose edits set points (:write-curves)."
+   effects open, groups folded, whose edits set points (:write-curves), an empty one's lanes
+   (:lane-styles) and the parameter a pose lane draws (:pose-params)."
   {:selection #{}
    :cursor-beat 0.0
    :shown-lanes {}
@@ -29,6 +30,8 @@
    :open-effects #{}
    :folded-groups #{}
    :write-curves #{}
+   :lane-styles {}
+   :pose-params {}
    :soloed #{}
    :track-heights {}
    :audition {}})

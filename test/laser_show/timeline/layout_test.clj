@@ -1,5 +1,6 @@
 (ns laser-show.timeline.layout-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.animation.param-curves :as curves]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
             [laser-show.timeline.layout :as layout]))
@@ -282,7 +283,7 @@
 
 (defn- lane-open
   [{:keys [clip-id effect-id key]}]
-  (when clip-id {:open-clips {:t1 clip-id} :open-effects #{effect-id} :shown-lanes {clip-id [[effect-id key]]}}))
+  (when clip-id {:open-clips {:t1 clip-id} :open-effects #{effect-id} :lane-styles {effect-id :curves} :shown-lanes {clip-id [[effect-id key]]}}))
 
 (defn- env-rows [cue edit] (layout/shown-rows cue (lane-open edit)))
 
@@ -347,6 +348,35 @@
         (is (= 167.0 (at clip 20.0)))
         (is (nil? (at clip 2.0)))
         (is (nil? (at (dissoc clip :effects) 20.0)))))))
+
+(def ^:private hit-view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 800 :height 600})
+
+(deftest pose-row-and-its-hits-test
+  (let [posed {:id :e1 :effect-id :scale :enabled? true :params {}
+               :keyframe-modulator {:enabled? true :driver :time :time-unit :beats :loop-mode :loop :edge-behavior :clamp :period 4.0
+                                    :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 0.5 :params {:x-scale 5.0}}]}}
+        with (fn [fx] (assoc-in (env-cue) [:items 0 :effects 0] fx))
+        view {:open-clips {:t1 :c1} :open-effects #{:e1}}
+        rows (layout/shown-rows (with posed) view)
+        row (nth rows 2)
+        hit (fn [rows x y] (select-keys (layout/hit-test rows (with posed) hit-view x y #{}) [:type :pose :on-point? :lit?]))]
+    (is (= [[:t1 :track] [e1-row :effect] [[:poses :c1 :e1] :pose] [:t3 :track]] (mapv (juxt :id :kind) rows)) "one lane for them all")
+    (is (= [40 [0.0 2.0] [4.0 6.0 8.0]] ((juxt :h :beats :again) row)))
+    (is (= {:type :pose :pose 1 :on-point? true :lit? true} (hit rows 200.0 124.0)))
+    (is (= {:type :pose :lit? true} (hit rows 220.0 124.0)))
+    (is (= {:type :pose :lit? false} (hit rows 100.0 124.0)))
+    (testing "one value drawn: taller, on its curve, through every loop"
+      (let [rows (layout/shown-rows (with posed) (assoc view :pose-params {:e1 :x-scale}))
+            row (nth rows 2)]
+        (is (= 96 (:h row)))
+        (is (= [0.5 1.0] (:values row)))
+        (is (= 1.0 (curves/value-at (:points row) 6.0)))
+        (is (= {:type :pose :pose 1 :on-point? true :lit? true} (hit rows 200.0 107.0)))
+        (is (= {:type :pose :pose 1 :on-point? false :lit? true} (hit rows 200.0 180.0)) "its stem")))
+    (testing "an effect with neither: an empty pose lane, or none where curves are picked"
+      (let [bare (with {:id :e1 :effect-id :scale :params {}})]
+        (is (= [[] :pose] ((juxt :beats :kind) (nth (layout/shown-rows bare view) 2))))
+        (is (= [:track :effect :track] (mapv :kind (layout/shown-rows bare (assoc view :lane-styles {:e1 :curves})))))))))
 
 (def ^:private track-auto-cue
   {:editor-type :timeline
@@ -418,8 +448,6 @@
       (is (= left (lane-ids track-auto-cue (assoc auto-ui :hidden-lanes hidden))) (pr-str hidden)))
     (is (true? (:has-automation? (first (auto-rows track-auto-cue (assoc auto-ui :hidden-lanes {:t1 [[:e7 :hue]]})))))
         "the header's dot stays")))
-
-(def ^:private hit-view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 800 :height 600})
 
 (deftest envelope-hit-test-table-test
   (let [cue (env-cue)

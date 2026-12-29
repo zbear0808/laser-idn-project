@@ -68,7 +68,7 @@
   [state show-id cue]
   (if-let [{:keys [lane]} (view-get state show-id :auto-point)]
     (cond-> state
-      (not (contains? (shown-lanes state show-id cue) lane)) (update-in (view-path show-id) dissoc :auto-point))
+      (not-any? #(= lane (:id %)) (layout/shown-rows cue (editor-defaults/view (get-in state (view-path show-id))))) (update-in (view-path show-id) dissoc :auto-point))
     state))
 
 (defn set-selection

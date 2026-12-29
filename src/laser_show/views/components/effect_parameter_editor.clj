@@ -22,9 +22,10 @@
 (defn effect-parameter-editor
   "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
    effect) with the effect's :id is how each edit finds it; :effect-ui, its editor's
-   {:ui-modes :selected-keyframes :marked-keyframes :keyframe-params} (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
+   {:ui-modes :selected-keyframes :marked-keyframes :keyframe-params} (chain-paths :ui-path); :size :compact drops the title and shares one
+   scroll pane; :lane-elsewhere? leaves out the keyframe lane, shown on the timeline."
   [{:keys [domain entity-key effect-path item-path owner-id
-           effect effect-def effect-ui size]}]
+           effect effect-def effect-ui size lane-elsewhere?]}]
   (let [dims (sizing/dims size)
         full-effect-path (compute-full-effect-path domain item-path effect-path)
 
@@ -89,6 +90,7 @@
                            :effect-keys base-event-params
                            :shown-param (get-in effect-ui [:keyframe-params ui-key])
                            :effect-def effect-def
+                           :lane-elsewhere? lane-elsewhere?
                            :size size})
         header (when (:titles? dims)
                  {:fx/type :label
