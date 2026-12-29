@@ -121,14 +121,19 @@
           (is (= preview-value (get-in (stored s dispatch) [:params :r-curve-points])) (str from " to " to))))))
   (testing "keyframe timeline: keyframe #1 dragged past #2 inside one event"
     (let [kfs (mapv (fn [p] {:position p :params {:amount p}}) [0.0 0.4 0.6 1.0])
-          opts (opts-of keyframe-timeline/keyframe-timeline {:width 450 :height 60 :keyframes kfs :selected-idx 1
-                                                             :on-move (assoc address :event/type :keyframe/move)})
-          x-of (fn [p] (+ 30 (* p 390)))
+          amount {:key :amount :label "Amount" :type :float :min 0.0 :max 2.0 :default 1.0}
+          opts (opts-of @#'keyframe-timeline/lane-canvas
+                        {:width 420.0 :selected-idx 1 :specs {:amount amount} :all-specs [amount] :param-key :amount
+                         :config {:driver :time :period 4.0 :time-unit :beats :loop-mode :loop :edge-behavior :clamp :keyframes kfs}
+                         :events {:on-move (assoc address :event/type :keyframe/move)}})
+          x-of (fn [p] (+ 10 (* p 400)))
+          y-of (fn [v] (+ 39.0 (* 66.0 (- 1.0 (/ v 2.0)))))
           s (state-with {:effect-id :intensity :params {:amount 1.0}
                          :keyframe-modulator {:enabled? true :period 4.0 :time-unit :beats :loop-mode :loop
                                               :keyframes kfs}})
-          {:keys [preview-value dispatch drag-id]} (drag opts [(x-of 0.4) 34] [(x-of 0.7) 34])]
-      (is (= [0.0 0.6 0.7 1.0] (mapv :position preview-value)))
+          {:keys [preview-value dispatch drag-id]} (drag opts [(x-of 0.4) (y-of 0.4)] [(x-of 0.7) (y-of 1.0)])]
+      (is (= [0.0 0.6 0.6875 1.0] (mapv :position preview-value)) "on the nearest grid line")
+      (is (< (abs (- 1.0 (get-in preview-value [2 :params :amount]))) 1e-9) "and its value follows the pointer")
       (is (= 2 drag-id) "the dragged keyframe's index in the preview")
       (is (= preview-value (get-in (stored s dispatch) [:keyframe-modulator :keyframes])))))
   (testing "hue shift: a second drag adds to the shown value interactive-canvas gives it (the preview)"

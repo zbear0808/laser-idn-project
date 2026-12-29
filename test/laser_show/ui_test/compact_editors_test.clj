@@ -225,6 +225,19 @@
       (is (within-width? r) (str "a canvas is wider than its card " r))
       (is (no-sideways?) "the card scrolls sideways"))))
 
+(deftest the-keyframe-lane-shows-in-its-card-without-scrolling-test
+  (let [[show-id track-id] (open-show-with-track!)]
+    (set-track-effects! show-id track-id
+                        [{:id (random-uuid) :effect-id :rotation :enabled? true :params {:angle 0.0}
+                          :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop :edge-behavior :clamp
+                                               :keyframes [{:position 0.0 :params {:angle 0.0}} {:position 1.0 :params {:angle 90.0}}]}}])
+    (ui/wait-for! #(some? (some-> (card) (.lookup "#keyframe-lane"))))
+    (is (ui/wait-for! #(ui/on-fx-thread
+                        (fn [] (let [lane (.lookup (card) "#keyframe-lane")
+                                     pane (.lookup (card) ".scroll-pane-base")
+                                     in-scene (fn [^Node n] (.localToScene n (.getLayoutBounds n)))]
+                                 (<= (.getMaxY (in-scene lane)) (.getMaxY (in-scene pane))))))))))
+
 (defn- enclosing-scroll-pane
   ^ScrollPane [^Node n]
   (loop [^Node p (.getParent n)]
@@ -359,10 +372,10 @@
                                                          track-id))))]
     (set-track-effects! show-id track-id [(keyframed [0.1 0.2 0.3]) (keyframed [0.4 0.5 0.6])])
     (is (ui/wait-for! #(= ["Selected: Keyframe 1 @ 0%" "Selected: Keyframe 1 @ 0%"] (labels))))
-    (let [^Node canvas (second (ui/query-all ".keyframe-panel-timeline Canvas"))
+    (let [^Node canvas (second (ui/query-all "#keyframe-lane"))
           middle (ui/on-fx-thread #(/ (.getWidth (.getLayoutBounds canvas)) 2.0))]
-      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED middle 34.0)
-      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED middle 34.0))
+      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED middle 100.0)
+      (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED middle 100.0))
     (is (ui/wait-for! #(= ["Selected: Keyframe 1 @ 0%" "Selected: Keyframe 2 @ 50%"] (labels)))
         "the second card's, not the first's")
     (is (= [[0.1 0.2 0.3] [0.4 0.5 0.6]] (amounts)))))

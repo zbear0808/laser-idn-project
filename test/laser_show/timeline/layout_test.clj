@@ -523,3 +523,10 @@
         adaptive (layout/grid-ticks v {:enabled? true :value 0.5 :adaptive? true} {:mode :bars})]
     (is (= [0.0 0.5 1.0 1.5 2.0] (take 5 (map :beat fixed))) "fixed grid matches snap value")
     (is (= [0.0 1.0 2.0 3.0 4.0] (take 5 (map :beat adaptive))) "adaptive follows zoom")))
+
+(deftest grid-step-is-the-drawn-spacing-test
+  (doseq [[zoom value step] [[61.0 0.25 0.25] [20.0 0.25 0.5] [4.0 0.25 2.0] [0.1 0.25 16.0]]
+          :let [view {:zoom zoom :scroll-beat 0.0 :width 400}
+                beats (mapv :beat (layout/grid-ticks view {:value value} nil))]]
+    (is (= step (layout/grid-step view value)) (str "zoom " zoom))
+    (is (every? #(= step %) (map - (rest beats) beats)) (str "the lines at zoom " zoom))))

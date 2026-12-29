@@ -113,6 +113,11 @@
        ".tl-lane-kind"
        {:-fx-font-size 11
         :-fx-font-weight "bold"}
+       ".combo-box.keyframe-param"
+       {:-fx-border-color ["transparent" "transparent" "transparent" orange]
+        :-fx-border-width [0 0 0 2]
+        " > .list-cell" {:-fx-text-fill orange
+                         :-fx-font-weight "bold"}}
        ".tl-lane-kind-clip"
        {:-fx-text-fill orange}
        ".tl-lane-kind-track"

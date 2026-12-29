@@ -2,12 +2,13 @@
   "Keyframe modulator events. An effect's :keyframe-modulator {:enabled?
    :driver :period … :keyframes [{:position :params}]} drives all its params at once.
    Events find the chain by :domain :entity-key and the effect by :effect-path (a colour
-   edit by instance). Which keyframe is selected is UI state, never the show's: the
-   editor's (chain-paths :ui-path) :selected-keyframes {effect-id index}."
+   edit by instance). UI state at the editor's (chain-paths :ui-path), never the show's:
+   :selected-keyframes {effect-id index}, :keyframe-params {effect-id the lane's param}."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.animation.cue-timing :as cue-timing]
+   [laser-show.animation.effects :as effects]
    [laser-show.animation.keyframes :as kf]
    [laser-show.common.util :as u]
    [laser-show.animation.interpolation :as interp]
@@ -34,11 +35,15 @@
   [state config effect-path f & args]
   (apply update-in state (get-keyframe-modulator-path config effect-path) f args))
 
+(defn- effect-ui-path
+  [state config effect-path k]
+  (let [id (get-in state (conj (into (:items-path config) effect-path) :id))]
+    (conj (:ui-path config) k
+          (chain-paths/ui-key {:effect-instance-id id :effect-path effect-path}))))
+
 (defn- selection-path
   [state config effect-path]
-  (let [id (get-in state (conj (into (:items-path config) effect-path) :id))]
-    (conj (:ui-path config) :selected-keyframes
-          (chain-paths/ui-key {:effect-instance-id id :effect-path effect-path}))))
+  (effect-ui-path state config effect-path :selected-keyframes))
 
 (defn- select-keyframe
   [state config effect-path keyframe-idx]
@@ -49,10 +54,6 @@
   (let [items-path (:items-path config)
         effect (get-in state (into items-path (vec effect-path)))]
     (:params effect {})))
-
-(defn- sort-keyframes
-  [keyframes]
-  (vec (sort-by :position keyframes)))
 
 (defn- create-default-keyframes
   [params]
@@ -130,40 +131,37 @@
     (select-keyframe state config effect-path keyframe-idx)
     state))
 
+(defn- with-keyframes
+  [state config effect-path {:keys [keyframes idx]}]
+  (-> state
+      (update-keyframe-modulator config effect-path assoc :keyframes keyframes)
+      (select-keyframe config effect-path idx)))
+
+(defn- effect-specs
+  [state config effect-path]
+  (:parameters (effects/get-effect (:effect-id (get-in state (into (:items-path config) effect-path))))))
+
 (defn handle-add-keyframe
-  "Adds a keyframe at position (0..1) and selects it: with params, or the
-   nearest keyframe's when nil, and that one's :interpolation."
-  [state config effect-path position params]
-  (let [keyframe-mod (get-keyframe-modulator state config effect-path)
-        keyframes (:keyframes keyframe-mod [])
-        clamped-pos (clamp-position position)
-        nearest-kf (when (seq keyframes) (first (sort-by #(Math/abs (- (:position %) clamped-pos)) keyframes)))
-        kf-params (or params
-                      (if nearest-kf
-                        (:params nearest-kf)
-                        (get-effect-params state config effect-path)))
-        new-keyframe {:position clamped-pos :params kf-params :interpolation (:interpolation nearest-kf :linear)}
-        new-keyframes (sort-keyframes (conj keyframes new-keyframe))
-        new-idx (.indexOf ^java.util.List new-keyframes new-keyframe)]
-    (-> state
-        (update-keyframe-modulator config effect-path assoc :keyframes new-keyframes)
-        (select-keyframe config effect-path new-idx))))
+  "Adds a keyframe at position (0..1) and selects it: what plays there
+   (keyframes/added), with values ({param value}, or nil) over it; the
+   effect's own params when there is none yet."
+  [state config effect-path position values]
+  (let [keyframe-mod (get-keyframe-modulator state config effect-path)]
+    (with-keyframes state config effect-path
+      (if (seq (:keyframes keyframe-mod))
+        (kf/added keyframe-mod (effect-specs state config effect-path) position values)
+        {:keyframes [{:position (clamp-position position)
+                      :params (merge (get-effect-params state config effect-path) values)
+                      :interpolation :linear}]
+         :idx 0}))))
 
 (defn handle-move-keyframe
   "Moves a keyframe to a new position and selects it.
    new-position is 0.0-1.0; an invalid index changes nothing."
   [state config effect-path keyframe-idx new-position]
-  (let [keyframe-mod (get-keyframe-modulator state config effect-path)
-        keyframes (:keyframes keyframe-mod [])
-        clamped-pos (clamp-position new-position)]
-    (if (and (>= keyframe-idx 0) (< keyframe-idx (count keyframes)))
-      (let [updated-keyframe (assoc (nth keyframes keyframe-idx) :position clamped-pos)
-            updated-keyframes (sort-keyframes
-                               (assoc keyframes keyframe-idx updated-keyframe))
-            new-idx (.indexOf ^java.util.List updated-keyframes updated-keyframe)]
-        (-> state
-            (update-keyframe-modulator config effect-path assoc :keyframes updated-keyframes)
-            (select-keyframe config effect-path new-idx)))
+  (let [keyframe-mod (get-keyframe-modulator state config effect-path)]
+    (if (keyframe-index? keyframe-mod keyframe-idx)
+      (with-keyframes state config effect-path (kf/moved (:keyframes keyframe-mod) keyframe-idx new-position nil))
       state)))
 
 (defn- moved-keyframe-idx
@@ -215,6 +213,16 @@
                     (and (numeric-param? state config effect-path keyframe-idx param-key)
                          (nil? (cue-timing/finite value))))
         [(params/param-value (params/param-spec state config effect-path param-key) value)]))))
+
+(defn- edited-value
+  [state config {:keys [param-key] :as event}]
+  (when (and (some? param-key) (contains? event :value))
+    (when-let [[v] (update-param-value state config (assoc event :keyframe-idx 0))]
+      {param-key v})))
+
+(defn- handle-show-param
+  [state config effect-path param-key]
+  (assoc-in state (effect-ui-path state config effect-path :keyframe-params) param-key))
 
 (defn- interpolation-mode
   [{:keys [interpolation]}]
@@ -302,12 +310,15 @@
       {:state (handle-select-keyframe state config effect-path (:keyframe-idx event))}
 
       :keyframe/add
-      {:state (handle-add-keyframe state config effect-path (:position event) (:params event))}
+      {:state (handle-add-keyframe state config effect-path (:position event) (edited-value state config event))}
 
       :keyframe/move
       {:state (if-let [idx (moved-keyframe-idx state config effect-path event)]
                 (handle-move-keyframe state config effect-path idx (:new-position event))
                 state)}
+
+      :keyframe/show-param
+      {:state (handle-show-param state config effect-path (:fx/event event))}
 
       :keyframe/delete
       {:state (handle-delete-keyframe state config effect-path (:keyframe-idx event))}
@@ -366,11 +377,26 @@
   #{:keyframe/update-param :keyframe/update-spatial-params :keyframe/update-color-param
     :keyframe/reset-params})
 
-(defn handle
-  "Handles a :keyframe/* event while its owner is there (for-owner); in a
-   show, a keyframe value edit overrides its automated param."
+(defn- handle-edit
   [event]
   (let [result (chain-helpers/for-owner handle-keyframe-event event)]
     (if (contains? value-edits (:event/type event))
       (chain/with-automation-override event result)
       result)))
+
+(defn- handle-move-and-value
+  [{:keys [state domain entity-key effect-path] :as event}]
+  (if-let [idx (moved-keyframe-idx state (chain-paths/chain-config domain entity-key) effect-path event)]
+    (let [at (-> event (dissoc :keyframe) (assoc :keyframe-idx idx))
+          valued (handle-edit (assoc at :event/type :keyframe/update-param))]
+      (merge valued (handle-edit (-> at (dissoc :param-key :value) (assoc :state (:state valued state))))))
+    {:state state}))
+
+(defn handle
+  "Handles a :keyframe/* event while its owner is there (for-owner). In a
+   show a keyframe value edit overrides its automated param; a :keyframe/move
+   with a :value sets it before it moves, so only that param is overridden."
+  [event]
+  (if (and (= :keyframe/move (:event/type event)) (contains? event :value))
+    (handle-move-and-value event)
+    (handle-edit event)))

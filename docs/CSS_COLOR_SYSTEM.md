@@ -77,7 +77,7 @@ category-colors   the four category colors, by depth and by preset category
 | `:accent-warning` | `:orange` | Warnings, attention needed |
 | `:accent-danger` | `:red` | Destructive actions, errors |
 | `:selection-bg` | `:blue` | Selected items, active state |
-| `:canvas-*`, `:keyframe-*`, `:safety-*` | their own values, or a base one | The visual editors', the keyframe timeline's and the safety editor's canvases, which draw them as `css.canvas`'s `ve-*`, `kf-*` and `safety-*` |
+| `:canvas-*`, `:safety-*` | their own values, or a base one | The visual editors' and the safety editor's canvases, which draw them as `css.canvas`'s `ve-*` and `safety-*` |
 
 ### Computed Colors (`theme/computed-colors`)
 

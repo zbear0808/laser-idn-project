@@ -379,18 +379,23 @@
 
 (def ^:private ^:const beat-eps 1e-9)
 
+(defn grid-step
+  "The spacing in beats of the grid lines grid-ticks draws for a fixed grid
+   of value beats: value, doubled until its lines are 8 px apart."
+  ^double [view value]
+  (let [zoom (double (:zoom view))]
+    (loop [s (double value)]
+      (if (or (>= (* s zoom) 8.0) (>= s 16.0))
+        s
+        (recur (* s 2.0))))))
+
 (defn grid-ticks
   "Vertical grid lines matching snap-opts {:value :adaptive?} when fixed
    grid is active, or falling back to zoom-based ruler-ticks when adaptive."
   [view {:keys [value adaptive?]} ruler-opts]
   (let [step-val (when-not adaptive? (cue-timing/finite value))]
     (if (and step-val (pos? (double step-val)))
-      (let [step (double step-val)
-            zoom (double (:zoom view))
-            step (loop [s step]
-                   (if (or (>= (* s zoom) 8.0) (>= s 16.0))
-                     s
-                     (recur (* s 2.0))))
+      (let [step (grid-step view step-val)
             [b0 b1] (visible-beat-range view)
             first-i (long (Math/floor (/ b0 step)))
             last-i (long (Math/ceil (/ b1 step)))]

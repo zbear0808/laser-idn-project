@@ -758,3 +758,23 @@
     (is (== 1.0 (f 0.0 0.0 0)) "x 0 is position 0.5")
     (is (== 0.75 (f 0.5 0.0 0)) "between the last two")
     (is (Double/isNaN (f ##NaN 0.0 0)) "a NaN position reads between the last keyframe and the first, and stays NaN")))
+
+(deftest spatial-wrap-joins-the-ends-test
+  (let [at (fn [edge mode x]
+             (let [config {:param-key :a
+                           :keyframe-mod {:driver :pos-x :edge-behavior edge
+                                          :keyframes [{:position 0.25 :params {:a 0.0} :interpolation :linear}
+                                                      {:position 0.75 :params {:a 8.0} :interpolation mode}]}}
+                   compiled ((mod-eval/compile-unified-keyframe-param config 10 nil) x 0.0 0)
+                   interpreted ((:unified-keyframe-param mod-eval/modulator-evaluators) config {:x x :y 0.0})]
+               (is (== compiled interpreted) (pr-str edge mode x))
+               compiled))]
+    (testing "Wrap: position 0.75 to 1 and on to 0.25 is one segment, from the last value to the first"
+      (is (= [4.0 6.0 8.0 6.0 4.0] (mapv #(at :wrap :linear %) [-1.0 0.25 0.5 0.75 1.0])))
+      (is (= [4.0 2.0 0.0 4.0] (mapv #(at :wrap :linear %) [-1.0 -0.75 -0.5 0.0]))))
+    (testing "the last keyframe's :interpolation bends it"
+      (is (= [8.0 8.0 8.0 0.0] (mapv #(at :wrap :step %) [0.75 1.0 -0.75 -0.5])))
+      (is (approx= (- 8.0 (* 8.0 (Math/pow 0.25 2.5))) (at :wrap :exp-grow 0.75) 1e-12)))
+    (testing "Clamp, or no Edge, holds the ends"
+      (doseq [edge [:clamp nil]]
+        (is (= [0.0 0.0 4.0 8.0 8.0] (mapv #(at edge :step %) [-1.0 -0.5 0.0 0.5 1.0])) (pr-str edge))))))

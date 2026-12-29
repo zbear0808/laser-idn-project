@@ -10,6 +10,7 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
@@ -170,3 +171,29 @@
   (doseq [seed (walk/seeds "KEYFRAME_CURVES_FUZZ" (range 1 61))]
     (let [c (random-case seed)]
       (is (nil? (mismatch c)) (str "KEYFRAME_CURVES_FUZZ_SEED=" seed " " (pr-str c))))))
+
+(defn- lane-mismatch
+  [{:keys [km]}]
+  (let [km (assoc km :driver :time :period 1.0 :loop-mode :loop)
+        specs (effects/automatable-specs :scale)
+        shown (into {} (map (fn [k] [k (keyframe-curves/shown-curve km k (specs k))])) [:x-scale :y-scale :uniform?])]
+    (some (fn [i]
+            (let [p (/ (+ i 0.3) 97.0)
+                  played (merge (effects/get-default-params :scale) (kf/params-at km p))]
+              (some (fn [[k pts]]
+                      (let [v (curves/value-at pts p)
+                            want (curves/unscaled (played k) (specs k))]
+                        (when-not (< (Math/abs (- want v)) 1e-9) {:position p :key k :plays want :shown v})))
+                    shown)))
+          (range 97))))
+
+(deftest shown-curve-is-what-plays-test
+  (doseq [seed (walk/seeds "KEYFRAME_LANE_FUZZ" (range 1 61))]
+    (let [c (random-case seed)]
+      (is (nil? (lane-mismatch c)) (str "KEYFRAME_LANE_FUZZ_SEED=" seed " " (pr-str (:km c))))))
+  (testing "across a shape: a missing number is its default, an on/off keeps its first"
+    (let [specs (effects/automatable-specs :scale)
+          km {:driver :pos-x :edge-behavior :clamp
+              :keyframes [{:position 0.0 :params {:uniform? true}} {:position 1.0 :params {:x-scale 3.0 :uniform? false}}]}]
+      (is (same-points? [[0.0 0.6] [1.0 0.8]] (keyframe-curves/shown-curve km :x-scale (specs :x-scale))))
+      (is (every? #(= 1.0 (second %)) (keyframe-curves/shown-curve km :uniform? (specs :uniform?)))))))
