@@ -68,6 +68,24 @@
   (doseq [[id kind] [[:p :press] [:b :blackout] [:v1 :clip]]]
     (is (= kind (:kind (inspector/selection-target take-cue #{id} nil))) (str id))))
 
+(deftest note-section-names-the-note-and-converts-it-test
+  (let [note {:id :n :type :note :name "C4" :midi {:note 60 :channel 9 :velocity 100}
+              :track-id :t1 :timeline/start 9.0 :timeline/duration 1.0}
+        note-cue (update cue :items conj note)
+        shown (fn [selection browser-selected]
+                (let [target (inspector/selection-target note-cue selection nil)]
+                  (inspector/inspector {:show-id show-id :cue note-cue :tracks (:tracks note-cue) :target target
+                                        :global-bpm 120.0 :browser-selected browser-selected})))
+        button #(field % "timeline-convert-notes")
+        square {:kind :preset :id :square :name "Square"}]
+    (is (= "C4 · Ch 10 · Vel 100" (:text (field (shown #{:n} nil) "timeline-note-text"))))
+    (is (= ["Convert 1 Note" true] ((juxt :text :disable) (button (shown #{:n} nil)))))
+    (is (= ["Convert 1 Note to Square" false {:event/type :timeline/convert-notes :show-id show-id
+                                              :item {:kind :preset :id :square}}]
+           ((juxt :text :disable :on-action) (button (shown #{:n} square)))))
+    (is (= "Convert 1 Note to Square" (:text (button (shown #{:a :n} square)))) "clips and a note: the note")
+    (is (nil? (button (shown #{:a} square))))))
+
 (deftest clip-take-label-test
   (let [copy (some #(when (:take/source %) %) (:items take-cue))
         text (fn [item] (:text (field (#'inspector/clip-section {:show-id show-id :tracks (:tracks take-cue)} item)

@@ -246,6 +246,20 @@
       (is (= (ev :timeline/apply-op :op {:op :comp :track-id :t1 :take-id :k1 :start 3.0 :end 4.0})
              (:event (nth items 10)))))))
 
+(deftest note-menu-converts-to-the-browsers-item-or-a-preset-test
+  (let [note-value (update-in value [:cue :items] (partial mapv #(cond-> % (= :m1 (:id %)) (assoc :type :note))))
+        menu (fn [selected] (input/clip-menu-items (assoc note-value :browser-selected selected)
+                                                   (input/hit note-value (x-of 1.5) main-y) #{:m1}))
+        convert (fn [item] (ev :timeline/convert-notes :item item))]
+    (is (= [:timeline-note-convert :timeline-note-convert-to :separator :timeline-clip-cut]
+           (take 4 (item-ids (menu nil)))))
+    (is (:disable? (first (menu nil))))
+    (is (:disable? (first (menu {:kind :effect :id :scale :name "Scale"}))))
+    (is (= ["Convert to Square" false (convert {:kind :preset :id :square})]
+           ((juxt :text :disable? :event) (first (menu {:kind :preset :id :square :name "Square"})))))
+    (is (= (convert {:kind :preset :id :circle})
+           (:event (some #(when (= "timeline-note-convert-circle" (:id %)) %) (:items (second (menu nil)))))))))
+
 (deftest on-context-menu-test
   (testing "on an unselected clip: selects it, then the menu acts on it"
     (let [r (input/on-context-menu (x-of 1.5) main-y value nil)]

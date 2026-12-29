@@ -14,10 +14,10 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (def no-light-types
-  "Types that make no light of their own: a press replays a pulse, an FX
-   item changes the light of the show it is in, a blackout only takes it
-   away, and :automation is a recording overlay's span, never an item."
-  #{:press :fx :automation :blackout})
+  "Types that make no light of their own: a press replays a pulse, an FX item changes its
+   show's light, a blackout takes it away, a :note is a MIDI note's placeholder until it
+   becomes a clip, and :automation is a recording overlay's span, never an item."
+  #{:press :fx :automation :blackout :note})
 
 (def no-own-light-types
   "no-light-types but :fx: the others take no effect and draw no clip body;
