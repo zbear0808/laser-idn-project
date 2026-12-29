@@ -35,7 +35,8 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.rotation :as rotation]
-            [laser-show.vibes.watchdog :as watchdog]))
+            [laser-show.vibes.watchdog :as watchdog])
+  (:import [java.util.concurrent Callable ExecutorService Executors Future]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -114,9 +115,12 @@
                              :input-values (:input-values render-ctx))
        :render-us (/ render-ns 1000.0)})))
 
-(defn- frame-stats
-  []
-  (profiler/recent-stats (System/nanoTime)))
+(defonce ^:private stats-executor
+  (delay (Executors/newSingleThreadExecutor (worker/daemon-factory "frame-stats"))))
+
+(defn- submit-stats!
+  ^Future []
+  (.submit ^ExecutorService @stats-executor ^Callable (fn [] (profiler/recent-stats (System/nanoTime)))))
 
 (defn- cue-warnings
   [snapshot]
@@ -131,14 +135,17 @@
 (defn- stats-step
   [runtime now-ms]
   (try
-    (let [stats-at-ms (get-in runtime [:status :stats-at-ms])
-          due? (or (nil? stats-at-ms) (>= (- (double now-ms) (double stats-at-ms)) (double show-time/frame-stats-interval-ms)))]
+    (let [{:keys [stats-at-ms ^Future stats-job]} (:status runtime)
+          due? (or (nil? stats-at-ms) (>= (- (double now-ms) (double stats-at-ms)) (double show-time/frame-stats-interval-ms)))
+          done? (and stats-job (.isDone stats-job))]
       [(cond-> runtime
-         due? (update :status assoc :stats-at-ms now-ms :frame-stats (frame-stats)))
+         done? (update :status assoc :stats-job nil :frame-stats (.get stats-job))
+         due? (assoc-in [:status :stats-at-ms] now-ms)
+         (and due? (or done? (nil? stats-job))) (assoc-in [:status :stats-job] (submit-stats!)))
        due?])
     (catch Throwable e
       (output-errors/report! [:show-clock-status] e)
-      [runtime false])))
+      [(assoc-in runtime [:status :stats-job] nil) false])))
 
 (defn- status-step
   [runtime state snapshot timecode clock now-ms stats-due?]
