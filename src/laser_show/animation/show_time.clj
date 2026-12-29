@@ -88,9 +88,9 @@
   (update-vals status-paths #(get-in state %)))
 
 (def frame-stats-interval-ms
-  "The show clock recomputes the frame stats (its snapshot's :frame-stats)
-   at most this often, and the views that show them redraw at most this
-   often."
+  "The show clock asks for new frame stats (its snapshot's :frame-stats,
+   worked out on a thread of their own) at most this often, and the views
+   that show them redraw at most this often."
   250)
 
 (def ^:const report-interval-ms
