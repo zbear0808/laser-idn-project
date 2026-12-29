@@ -74,8 +74,8 @@
       (throw (ex-info (str "The default show isn't read from the jar: " url) {})))
     (when-not @persistent/default-show
       (throw (ex-info "The default show in the jar doesn't read" {})))
-    (when-not (= (get-in @persistent/default-show ["content.edn" :chains :cue-chains])
-                 (get-in (state/get-raw-state) [:chains :cue-chains]))
+    (when-not (= (select-keys (get-in @persistent/default-show ["content.edn" :chains]) [:cue-chains :shows])
+                 (select-keys (:chains (state/get-raw-state)) [:cue-chains :shows]))
       (throw (ex-info "The app didn't start on the default show" {})))
     url))
 
