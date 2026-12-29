@@ -148,6 +148,8 @@ Frame streaming with X/Y coordinates (16-bit) and RGB color (16-bit each). See [
 
 Every projector sends through an output driver. Two are built in: IDN, and **LSPS** (Laser Show Point Stream), a one-way UDP stream (default port 7266) for writing a bridge to other hardware in any language; add one with **Add Manual...** → Type: LSPS. More drivers load as add-on jars from the `addons` folder in the app folder (see [Where your files are](#where-your-files-are); **Settings → Add-ons → Install add-on…**, then restart). The app keeps the pacing, blanking and safety zones for every driver. See [`docs/OUTPUT_DRIVERS.md`](docs/OUTPUT_DRIVERS.md).
 
+FB3, FB4 and ILDAWave play from a buffer the app keeps filled, 30 ms at first. **Settings → Buffer → Test this computer** plays your cues for 11 minutes, without sending anything to a laser, and says how short this computer can make it (15 to 60 ms). Shorter reacts sooner, but a laser goes dark for a moment if the computer stalls for longer than it did in the test. The number is this computer's and isn't saved in shows; a Lead typed on a laser's card wins over it.
+
 An add-on can also bring **exporters**, which write a cue, a timeline show, the cue grid or an effects cell in another file format, from the **Export** menu on each. An exported file has no calibration or safety zone in it. See [`docs/EXPORTERS.md`](docs/EXPORTERS.md).
 
 ### Supported hardware

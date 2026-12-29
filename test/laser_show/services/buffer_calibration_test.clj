@@ -9,6 +9,7 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.output.driver :as driver]
+            [laser-show.output.lead-advice :as lead-advice]
             [laser-show.output.recording-driver :as rd]
             [laser-show.services.buffer-calibration :as calibration]
             [laser-show.services.dry-run :as dry-run]
@@ -49,17 +50,22 @@
 (def ^:private short-times {:warm-secs 1 :secs 1})
 
 (defn- result-of [state times]
-  (deref (calibration/start! state times) 30000 :timeout))
+  (deref (calibration/start! state times (constantly nil)) 30000 :timeout))
 
 (deftest a-stall-reaches-the-result-test
   (let [rec (register-fifo! {:block-send-ms #(when (= 99 (mod % 100)) 45)})]
     (driver/register! (:driver (rd/recording-driver {:id :test/no-dry})))
     (let [began (System/currentTimeMillis)
-          {:keys [worst-ms worst-at-ms stalls] :as result} (result-of (rig-state :test/fifo :test/fifo :test/no-dry :idn) short-times)]
+          reports (atom [])
+          {:keys [worst-ms worst-at-ms stalls] :as result} (deref (calibration/start! (-> (rig-state :test/fifo :test/fifo :test/no-dry :idn)
+                                                                                          (assoc-in [:config :output :lead-ms] 20))
+                                                                                      short-times #(swap! reports conj %))
+                                                                  30000 :timeout)]
+      (is (= [{:done-secs 0 :total-secs 2}] @reports) "one report in 5 s")
       (is (= {:outcome :measured :lasers 3 :measured 2 :left-out 1 :secs 1}
              (select-keys result [:outcome :lasers :measured :left-out :secs]))
           "IDN's laser plays along, unmeasured")
-      (is (= {:verdict :too-slow :lead-ms 60} (select-keys result [:verdict :lead-ms])))
+      (is (= {:verdict :too-slow :lead-ms 60 :current-ms 20} (select-keys result [:verdict :lead-ms :current-ms])))
       (is (<= 45.0 worst-ms))
       (is (<= (+ began 1000) worst-at-ms (System/currentTimeMillis)) "after the warm-up, on the wall clock")
       (is (pos? stalls))
@@ -89,7 +95,7 @@
     (let [rec (register-fifo! {})
           real (rd/recording-driver {:id :test/real})
           _ (driver/register! (:driver real))
-          result (calibration/start! (rig-state :test/fifo) calibration/standard-times)]
+          result (calibration/start! (rig-state :test/fifo) lead-advice/standard-times (constantly nil))]
       (is (wait/until #(some pos? (keep second (filter (comp #{:send} first) @(:calls rec)))) {:timeout-ms 20000}))
       (output-runtime/submit-sync! {:a {:driver :test/real :driver-config {}}})
       (is (= {:outcome :stopped} (deref result 10000 :timeout)))

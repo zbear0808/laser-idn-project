@@ -10,6 +10,7 @@
             [laser-show.output.exporter :as exporter]
             [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
+            [laser-show.output.lead-advice :as lead-advice]
             [laser-show.output.networks :as networks]
             [laser-show.state.core :as state]
             [laser-show.state.clipboard :as clipboard]
@@ -48,6 +49,8 @@
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.services.audition :as audition]
+            [laser-show.services.buffer-calibration :as calibration]
+            [laser-show.services.dry-run :as dry-run]
             [laser-show.services.export :as export]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.cell-file :as cell-file]
@@ -346,6 +349,22 @@
   [op]
   (fn [request dispatch]
     (djlink/submit! (assoc request :op op) dispatch)))
+
+(defn- effect-lead-test-run
+  [{:keys [run-id]} dispatch]
+  (let [result (calibration/start! (state/get-raw-state) lead-advice/standard-times
+                                   #(dispatch (assoc % :event/type :lead-test/progress :run-id run-id)))]
+    (async/submit! dispatch {:task :lead-test/run
+                             :on :pool
+                             :work #(deref result)
+                             :done #(hash-map :event/type :lead-test/done :run-id run-id :result %)
+                             :failed nil
+                             :level :warn
+                             :message "Lost the buffer test's result"})))
+
+(defn- effect-lead-test-cancel
+  [_ _dispatch]
+  (dry-run/cancel!))
 
 (defn- effect-addons-install
   [{:keys [file-path dir]} dispatch]
@@ -823,6 +842,8 @@
     :multi-engine/refresh effect-output-sync
     :output/write-status effect-output-write-status
     :output/error effect-output-error
+    :lead-test/run effect-lead-test-run
+    :lead-test/cancel effect-lead-test-cancel
     :output/release-dark-latch effect-release-dark-latch
     :project/save effect-save-project
     :project/load effect-load-project

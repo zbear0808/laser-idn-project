@@ -10,7 +10,8 @@
             [laser-show.output.lead-advice :as lead-advice]
             [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.routing.rig :as rig]
-            [laser-show.services.dry-run :as dry-run]))
+            [laser-show.services.dry-run :as dry-run]
+            [laser-show.state.extractors :as ex]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -20,11 +21,9 @@
    still holds all of its sends when they are read after it."
   30)
 
-(def standard-times
-  "How long start! warms up and then measures, in seconds: the warm-up plays
-   each cue twice, and the measuring passes ten full minutes on the clock, when
-   other programs like to wake."
-  {:warm-secs 60 :secs 600})
+(def ^:const PROGRESS_SECS
+  "The least time between two progress reports."
+  5)
 
 (defn- lit-provider
   [!tick id]
@@ -69,7 +68,7 @@
   (- (System/currentTimeMillis) (timing/nanos->ms (- (System/nanoTime) (long sent-ns)))))
 
 (defn- measure!
-  [engines cues secs !tick going?]
+  [engines cues secs !tick going? after-cue!]
   (let [!from (volatile! (System/nanoTime))
         !readings (volatile! [])]
     (play-for! cues secs !tick going?
@@ -77,21 +76,33 @@
                  (let [from @!from]
                    (vreset! !from (System/nanoTime))
                    (when-let [{:keys [sent-ns used-ms]} (worst-send engines from)]
-                     (vswap! !readings conj {:at-ms (wall-ms sent-ns) :used-ms used-ms})))))
+                     (vswap! !readings conj {:at-ms (wall-ms sent-ns) :used-ms used-ms})))
+                 (after-cue!)))
     @!readings))
 
 (defn- test-streaming!
-  [engines cues {:keys [warm-secs secs]} !tick going?]
+  [engines cues {:keys [warm-secs secs current-ms]} !tick going? after-cue!]
   (let [began (System/nanoTime)
-        cues (play-for! cues warm-secs !tick going? (constantly nil))
+        cues (play-for! cues warm-secs !tick going? after-cue!)
         queued (filterv #(seq (queued-sends % began)) engines)
-        readings (when (seq queued) (measure! queued cues secs !tick going?))]
-    (if-let [advice (lead-advice/advice readings lead-advice/limits)]
+        readings (when (seq queued) (measure! queued cues secs !tick going? after-cue!))]
+    (if-let [advice (lead-advice/advice readings lead-advice/limits current-ms)]
       (assoc advice :outcome :measured :measured (count queued) :secs secs)
       {:outcome :no-queue})))
 
+(defn- progress-reporter
+  [{:keys [warm-secs secs]} on-progress]
+  (let [total (+ (long warm-secs) (long secs))
+        began (System/nanoTime)
+        !next (volatile! 0)]
+    (fn []
+      (let [done (min total (quot (- (System/nanoTime) began) 1000000000))]
+        (when (>= done (long @!next))
+          (vreset! !next (+ done PROGRESS_SECS))
+          (on-progress {:done-secs done :total-secs total}))))))
+
 (defn- calibrate!
-  [{:keys [projectors] :as state} times going?]
+  [{:keys [projectors] :as state} times on-progress going?]
   (let [kinds (dry-run/laser-kinds projectors)]
     (if-not (some (comp :buffer-state :driver) kinds)
       {:outcome :no-queue}
@@ -99,7 +110,9 @@
             !tick (atom nil)
             engines (dry-run/engines ids kinds #(lit-provider !tick %) (:most-ms lead-advice/limits))
             result (dry-run/stream! engines going?
-                                    #(test-streaming! engines (cycle (dry-run/cues state ids)) times !tick going?))
+                                    #(test-streaming! engines (cycle (dry-run/cues state ids))
+                                                      (assoc times :current-ms (ex/computer-lead-ms state))
+                                                      !tick going? (progress-reporter times on-progress)))
             result (if (going?)
                      (assoc result
                             :lasers (count kinds)
@@ -110,7 +123,7 @@
 
 (defn start!
   "Measure the lead this computer needs for state's lasers that are on, playing its cues for times
-   (standard-times), as a dry run. A promise of {:outcome :measured} with lead-advice/advice's keys and what
-   was played, or of {:outcome :no-queue}, :stopped, :streaming or :failed, with no number."
-  [state times]
-  (dry-run/start! "buffer-calibration" #(calibrate! state times %)))
+   (lead-advice/standard-times), as a dry run; (on-progress {:done-secs :total-secs}) comes on its thread. A promise of
+   {:outcome :measured} with advice's keys and what was played, or :no-queue, :stopped, :streaming or :failed."
+  [state times on-progress]
+  (dry-run/start! "buffer-calibration" #(calibrate! state times on-progress %)))

@@ -187,28 +187,33 @@
   (some-> @!run :cancelled? (reset! true))
   nil)
 
+(defn- await-end!
+  [^Thread thread]
+  (when thread
+    (worker/join-fully thread STOP_MS)
+    (when (.isAlive thread)
+      (log/warn "The dry run is still closing its sessions after" STOP_MS "ms; leaving it behind"))))
+
 (defn stop!
   "cancel!, then wait up to STOP_MS for its threads to end and its sessions
    to close. Idempotent."
   []
   (cancel!)
-  (when-let [^Thread thread (:thread @!run)]
-    (worker/join-fully thread STOP_MS)
-    (when (.isAlive thread)
-      (log/warn "The dry run is still closing its sessions after" STOP_MS "ms; leaving it behind"))
-    (reset! !run nil)))
+  (when-let [{:keys [thread] :as run} @!run]
+    (await-end! thread)
+    (compare-and-set! !run run nil)))
 
 (defn- output-wanted?
   []
   (pos? (long (:wanted (output-runtime/status) 0))))
 
 (defn start!
-  "stop! the last dry run, then run (work going?), which ends soon after (going?) is false, on a thread
-   named thread-name. A promise of what it returns, of {:outcome :streaming} when output is wanted (work
+  "cancel! the last dry run and, once it has ended, run (work going?), which ends soon after (going?) is
+   false, on a thread named thread-name. Returns at once, a run cancel! ends from then on. A promise of what it returns, of {:outcome :streaming} when output is wanted (work
    isn't called), or of {:outcome :failed :message} when it throws."
   [thread-name work]
-  (stop!)
   (let [result (promise)
+        before (promise)
         cancelled? (atom false)
         going? (fn [] (not @cancelled?))
         thread (worker/daemon-thread
@@ -216,12 +221,15 @@
                 (fn []
                   (deliver result
                            (try
+                             (await-end! @before)
                              (if (output-wanted?)
                                {:outcome :streaming}
                                (output-errors/without-reports (work going?)))
                              (catch Throwable t
                                (log/warn t "The" thread-name "failed")
                                {:outcome :failed :message (output-errors/message t)})))))]
-    (reset! !run {:cancelled? cancelled? :thread thread})
+    (let [[old _] (reset-vals! !run {:cancelled? cancelled? :thread thread})]
+      (some-> (:cancelled? old) (reset! true))
+      (deliver before (:thread old)))
     (.start thread)
     result))

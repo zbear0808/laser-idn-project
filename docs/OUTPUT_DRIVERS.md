@@ -138,7 +138,7 @@ At 60 fps (16.7 ms a frame):
 
 ### 1.6a Buffered drivers (`:buffer-state`)
 
-A FIFO DAC (Ether Dream, Helios, Wi-Fi bridges) plays points from a queue. Give its driver a `:buffer-state`, and the app pulls instead of pushing: it keeps the queue about `:lead-ms` of points deep (the projector's Lead, 30 ms by default), and sends only what is missing.
+A FIFO DAC (Ether Dream, Helios, Wi-Fi bridges) plays points from a queue. Give its driver a `:buffer-state`, and the app pulls instead of pushing: it keeps the queue about `:lead-ms` of points deep (the projector's own Lead, else this computer's from Settings → Buffer, 30 ms by default), and sends only what is missing.
 
 - **Target.** `⌈scan-rate × lead-ms / 1000⌉` points. The scan rate is `:buffer-state`'s, else `:session-info`'s, else the projector's.
 - **Budget.** While the queue is under the target, the next frame asks for `target − queued` points, rounded up to a multiple of `:points-multiple`, then down when that passes the room left (`capacity − queued`) or the frame limit (the smaller of `:max-points-per-frame` in `:capabilities` and in `:session-info`). The frame provider repeats the whole frame until it has at least that many points, never more than the limit, before the safety zone; an empty frame stays empty.
@@ -406,11 +406,11 @@ The JVM runs slow code until it has compiled it, so without a warm-up the first 
 
 Measured on a Windows laptop with simulated FB4s and a 20 ms lead (2026-12-29): it takes 3.4 to 4.0 s. With 96 lasers, the first 5 s of a cold start left queues dry 20,756 times; after a warm-up that had played the cue, 0 (one run each); after one that hadn't, 3,993 to 6,565, all in the first second. So the open show's own cues are played first, and a show's cues past the 60th start cold. It makes no difference later in the show.
 
-The buffer calibration (`services/buffer_calibration.clj`, from a REPL only) opens one dry session per laser that is on, keeps each queue 60 ms deep for ten minutes after a minute of warm-up, and takes the most of it that any send used up. Your `:buffer-state` is what it reads, so a dry session's queue must drain as a real one's does. Stream ends it too, and neither starts while output is on. `start!` gives a promise of its `:outcome`:
+The buffer calibration (`services/buffer_calibration.clj`, **Settings → Buffer → Test this computer**) opens one dry session per laser that is on, keeps each queue 60 ms deep for ten minutes after a minute of warm-up, and takes the most of it that any send used up. Your `:buffer-state` is what it reads, so a dry session's queue must drain as a real one's does. Stream ends it too, and neither starts while output is on. `start!` gives a promise of its `:outcome`:
 
 | `:outcome` | When | With it |
 |---|---|---|
-| `:measured` | it ran to its end | `:verdict` `:lead-ms` `:needs-ms` `:worst-ms` `:worst-at-ms` `:stalls` (`output/lead_advice.clj`), `:lasers` played, how many were `:measured`, how many `:left-out` for want of an `:open-dry`, `:secs` |
+| `:measured` | it ran to its end | `:verdict` `:lead-ms` `:needs-ms` `:worst-ms` `:worst-at-ms` `:stalls` `:current-ms` (`output/lead_advice.clj`), `:lasers` played, how many were `:measured`, how many `:left-out` for want of an `:open-dry`, `:secs` |
 | `:no-queue` | no laser that is on has a driver that knows its queue | |
 | `:stopped` | Stream or `stop!` ended it: part of a test gives no number | |
 | `:streaming` | output was on, so it didn't start | |
