@@ -230,7 +230,7 @@
         {:state state}))))
 
 (defn handle-copy-move-clips
-  [{:keys [show-id clip-ids delta to-track to-take snap? state]}]
+  [{:keys [show-id clip-ids delta to-track to-take new-track? snap? state]}]
   (let [cue (shows/show-at state show-id)
         clips (filterv #(contains? (set clip-ids) (:id %)) (:items cue []))]
     (if (empty? clips)
@@ -251,7 +251,8 @@
                                                       (nil? to-take) (dissoc :take))
                                                    rws)))
                       copied)
-            {:keys [cue pasted-ids]} (region/paste-result cue copied' target dest-track)
+            dest-cue (cond-> cue new-track? (model/apply-op {:op :add-track :track-id to-track}))
+            {:keys [cue pasted-ids]} (region/paste-result dest-cue copied' target dest-track)
             norm (model/normalize-timeline-cue cue)]
         (if (empty? pasted-ids)
           {:state state}

@@ -65,6 +65,14 @@
   (is (= 0.0 (:scroll-beat (layout/scroll-by (assoc view :scroll-beat 2.0) -300 0))))
   (is (= [0.0 500.0] (layout/visible-beat-range (assoc view :zoom 2.0 :scroll-beat 0.0)))
       "long shows fit; there's no width cap")
+  (testing "the open area is under the last row, inside the canvas"
+    (let [rows [{:y 0 :h 40}]
+          v (assoc view :scroll-y 0.0 :height 200.0)
+          y0 (:ruler-h layout/metrics)]
+      (is (= [false false true false]
+             (mapv #(layout/below-rows? rows v %) [(dec y0) (+ y0 10) (+ y0 60) 200])))
+      (is (= 41 (:y (layout/new-track-row rows []))))
+      (is (zero? (:y (layout/new-track-row [] []))))))
   (testing "clamp-view keeps the scroll inside the content"
     (let [v (layout/clamp-view (assoc view :scroll-beat 90.0 :scroll-y 500.0) 64.0 200.0)]
       (is (= 44.0 (:scroll-beat v)) "64 beats of content, 20 visible")

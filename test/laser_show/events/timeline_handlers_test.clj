@@ -1733,6 +1733,24 @@
     (is (= "My Grid Cue" (:name added)))
     (is (= :triangle (get-in added [:items 0 :preset-id])))))
 
+(deftest content-dropped-under-the-tracks-lands-on-a-new-track-test
+  (let [gid #uuid "00000000-0000-4000-8000-000000000997"
+        s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
+                     {:items [{:id (random-uuid) :type :preset :preset-id :triangle :enabled? true :effects []}]})
+        source (first (:items (show-of s0)))
+        n-tracks (count (:tracks (show-of s0)))]
+    (doseq [event [{:event/type :timeline/add-preset-to-track :item-id :square :new-track? true :start 4.0}
+                   {:event/type :timeline/add-grid-cue-to-track :item-id gid :new-track? true :start 4.0}
+                   {:event/type :timeline/copy-move-clips :clip-ids #{(:id source)} :delta 0.0
+                    :to-track (random-uuid) :new-track? true}]
+            :let [after (show-of (:state (run s0 event)))
+                  added (last (:tracks after))]]
+      (is (= (inc n-tracks) (count (:tracks after))) (pr-str event))
+      (is (= 1 (count (filter #(= (:id added) (:track-id %)) (:items after)))) (pr-str event))
+      (is (= (inc (count (:items (show-of s0)))) (count (:items after))) (pr-str event)))
+    (testing "nothing to add: no empty track"
+      (is (= s0 (:state (run s0 {:event/type :timeline/add-grid-cue-to-track :item-id (random-uuid) :new-track? true})))))))
+
 (deftest add-grid-cue-converts-keyframes-test
   (let [gid #uuid "00000000-0000-4000-8000-000000000998"
         added (fn [km]

@@ -805,6 +805,17 @@
              (update-items-by-id tracks #{parent-id} #(update % :items (fnil conj []) track))
              (conj (vec tracks) track)))))
 
+(defn- with-new-track
+  [cue new-track? track-id]
+  (if new-track? (add-track cue {:track-id track-id}) cue))
+
+(defn- move-clips-op
+  [cue {:keys [new-track? to-track] :as o} snap-opts]
+  (let [moved (move-clips (with-new-track cue new-track? to-track) o snap-opts)]
+    (if (and new-track? (not-any? #(= to-track (:track-id %)) (:items moved)))
+      cue
+      moved)))
+
 (defn- move-tracks [cue {:keys [track-ids target-id position]}]
   (let [tracks (:tracks cue [])]
     (if (every? #(find-track tracks %) track-ids)
@@ -1099,7 +1110,7 @@
   (case op
     :group-tracks (group-tracks cue o)
     :ungroup-track (ungroup-track cue o)
-    :move-clips (move-clips cue o snap-opts)
+    :move-clips (move-clips-op cue o snap-opts)
     :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
     :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
                       #(trim-end % (if-some [length (:length o)]
@@ -1130,7 +1141,8 @@
                                         (when (and (number? (:start o)) (number? (:end o))) [(:start o) (:end o)])))
     (:rename-take :delete-take :delete-takes :move-take :insert-take :duplicate-take :show-takes)
     (edit-takes cue (:track-id o) #(takes/take-op %1 %2 o))
-    :add-clip (let [track-id (insert-track (:tracks cue []) (:track-id o))
+    :add-clip (let [cue (with-new-track cue (:new-track? o) (:track-id o))
+                    track-id (insert-track (:tracks cue []) (:track-id o))
                     clip (-> (cue-chains/create-preset-instance (:preset-id o) {:params (:params o)})
                              (assoc :id (or (:clip-id o) (random-uuid))
                                     :track-id track-id)
@@ -1305,11 +1317,14 @@
 
 (defn op-label
   "Undo label for an op, e.g. \"Move Clip\", \"Move 3 Clips\", \"Delete Track\"."
-  [{:keys [op clip-ids track-ids to-track to-take delta start pass] :as o}]
+  [{:keys [op clip-ids track-ids to-track to-take delta start pass new-track?] :as o}]
   (case op
-    :move-clips (if (and to-track (nil? start) (zero? (double (or delta 0.0))))
-                  (str "Move " (n-clips (count clip-ids)) (if (some? to-take) " to Take Lane" " to Track"))
-                  (str "Move " (n-clips (count clip-ids))))
+    :move-clips (str "Move " (n-clips (count clip-ids))
+                     (cond
+                       new-track? " to New Track"
+                       (not (and to-track (nil? start) (zero? (double (or delta 0.0))))) nil
+                       (some? to-take) " to Take Lane"
+                       :else " to Track"))
     :add-take (str "Record " (or (get-in o [:take :name]) takes/take-prefix))
     :split-clips (str "Split " (n-clips (count clip-ids)))
     :comp "Comp Take"

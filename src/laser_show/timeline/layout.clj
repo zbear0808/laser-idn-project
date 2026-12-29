@@ -366,6 +366,20 @@
   [rows]
   (if-let [r (peek rows)] (+ (:y r) (:h r)) 0))
 
+(defn scroll-height
+  "Height the lanes scroll over (content px): all rows, and room under the
+   last for a clip dropped there to start a new track."
+  [rows]
+  (+ (content-height rows) (:row-gap metrics) (:track-h metrics)))
+
+(defn new-track-row
+  "The row a new track at the end of tracks gets under rows."
+  [rows tracks]
+  {:kind :track
+   :y (if (seq rows) (+ (content-height rows) (:row-gap metrics)) 0)
+   :h (:track-h metrics)
+   :color (model/palette-color (count (model/leaf-track-ids tracks)))})
+
 (defn content-beats
   "Scrollable length in beats: the last clip, take span or loop end (at
    least 16), plus 16."
@@ -406,6 +420,13 @@
                              (when (< cy (+ (:y r) (:h r) (:row-gap metrics)))
                                [i r]))
                            rows)))))
+
+(defn below-rows?
+  "Is canvas y in the open lane area under the last row?"
+  [rows view y]
+  (and (>= (double y) (:ruler-h metrics))
+       (< (double y) (double (:height view)))
+       (nil? (row-at rows view y))))
 
 (defn- clamp [x lo hi] (-> (double x) (max (double lo)) (min (double hi))))
 

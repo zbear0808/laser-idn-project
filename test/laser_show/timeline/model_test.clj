@@ -437,6 +437,14 @@
       (is (= {:enabled? false :start 2.0 :duration 4.0} (:loop (model/apply-op c {:op :set-loop :start 2.0} q))))
       (is (= 1.5 (:timeline/tc-start (model/apply-op c {:op :set-tc-start :seconds 1.5} q)))))))
 
+(deftest move-clips-to-a-new-track-test
+  (let [c (op-cue (clip :a 0.0 4.0 :t1))
+        op {:op :move-clips :clip-ids #{:a} :delta 0.0 :to-track :new :new-track? true}
+        r (model/apply-op c op q)]
+    (is (= :new (:track-id (first (:items r))) (:id (last (:tracks r)))))
+    (is (= (inc (count (:tracks c))) (count (:tracks r))))
+    (is (identical? c (model/apply-op c (assoc op :clip-ids #{:gone}) q)) "no clip to move: no empty track")))
+
 (deftest move-clips-to-a-start-test
   (let [c (op-cue (clip :a 1.0 4.0 :t1) (clip :b 6.0 2.0 :t1))
         move #(model/apply-op %1 (merge {:op :move-clips :clip-ids #{:a :b} :anchor-id :b} %2) q)
@@ -546,6 +554,7 @@
   (is (= "Move Clip to Track" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 0.0 :to-track :t})))
   (is (= "Move Clip" (model/op-label {:op :move-clips :clip-ids #{:a} :start 2.0 :to-track :t}))
       "a start moves it, so it isn't only a change of track")
+  (is (= "Move Clip to New Track" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 1.0 :to-track :t :new-track? true})))
   (is (= "Trim Clip" (model/op-label {:op :trim-start})))
   (is (= "Delete Track" (model/op-label {:op :delete-tracks :track-ids #{:t}})))
   (is (= "Edit Loop" (model/op-label {:op :move-loop})))

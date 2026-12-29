@@ -201,9 +201,9 @@
          :snap? (not shortcut?)))
 
 (defn start
-  "The gesture a press on hit starts, or nil. A clip's title bar moves it (Alt copies);
-   its edges trim it; its body or a lane sets the insert marker or selects time across
-   tracks. Cmd/Ctrl bypasses snap."
+  "The gesture a press on hit starts, or nil. A clip's title bar moves it (Alt copies;
+   under the last row, to a new track); its edges trim it; its body or a lane sets the
+   insert marker or selects time across tracks. Cmd/Ctrl bypasses snap."
   [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
         selection (:selection view)
@@ -237,6 +237,7 @@
                    (clip-time-select-start base hit row pointer view)
                    {:body-clip-id id})
             (merge base
+                   {:new-track-id (random-uuid)}
                    (when (= :take row-kind)
                      {:lane {:track-id (:track-id row) :take-id (:take-id row)}})
                    {:clip-id id
@@ -418,12 +419,12 @@
           (:move :copy-move)
           (let [[row-idx row] (row-at view (:y pointer))
                 land (when (and (= 1 (count (:clip-ids g)))
-                                (some? row-idx)
                                 (not= row-idx (:origin-row g)))
                        (case (:kind row)
                          :track {:to-track (:id row)}
                          :take {:to-track (:track-id row) :to-take (:take-id row)}
-                         nil))]
+                         (when (layout/below-rows? (:rows view) view (:y pointer))
+                           {:to-track (:new-track-id g) :new-track? true})))]
             (if (= :copy-move (:kind g))
               (assoc g :copy-move (merge {:clip-ids (:clip-ids g) :delta delta :snap? snap?} land))
               (assoc g :op (merge {:op :move-clips :clip-ids (:clip-ids g) :anchor-id (:clip-id g)
