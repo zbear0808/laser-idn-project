@@ -38,7 +38,7 @@
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.zone])
-  (:import [java.util HashMap IdentityHashMap]))
+  (:import [java.util ArrayList HashMap IdentityHashMap]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -191,9 +191,9 @@
       frame)))
 
 (defn chain-memo
-  "A tick's memo of clean static-chain? runs over prev (the last chain-frames, or
-   nil), by [cell item-id zone]; a hit needs the very input, effects equal bit for
-   bit, the same registry. A slot seen twice a tick runs its own. One thread."
+  "A tick's memo over prev (the last chain-frames, or nil): clean static-chain? runs by [cell item-id zone],
+   for the very input, equal effects and registry; joined children by [:join cell group-id zone],
+   for the very frames. A slot seen twice a tick runs its own. One thread."
   [prev]
   {:prev prev :next (HashMap.)})
 
@@ -250,21 +250,51 @@
       memo (cached-chain memo [cell (:id item) zone] [:item-effects (:id item)] frame item-effects timing-ctx)
       :else (guarded-chain [:item-effects (:id item)] frame {:effects item-effects} timing-ctx))))
 
+(defn- same-frames?
+  [^ArrayList a ^ArrayList b]
+  (let [n (.size a)]
+    (and (== n (.size b))
+         (loop [i 0]
+           (or (== i n)
+               (and (identical? (.get a i) (.get b i))
+                    (recur (inc i))))))))
+
+(defn- kept-join
+  [{:keys [^HashMap prev ^HashMap next]} slot frames]
+  (if (.containsKey next slot)
+    (frames/concatenate-frames frames)
+    (let [was (when prev (.get prev slot))
+          kept (if (and was (same-frames? (:joined was) frames))
+                 was
+                 {:joined frames :out (frames/concatenate-frames frames)})]
+      (.put next slot kept)
+      (:out kept))))
+
+(defn- collect-frame
+  [by-zone zone frame]
+  (let [so-far (get by-zone zone)]
+    (cond
+      (nil? so-far) (assoc by-zone zone frame)
+      (instance? ArrayList so-far) (do (.add ^ArrayList so-far frame) by-zone)
+      :else (assoc by-zone zone (doto (ArrayList.) (.add so-far) (.add frame))))))
+
 (defn- merge-key-frames
-  [frame-maps]
-  (reduce
-   (fn [acc item-map]
-     (reduce-kv
-      (fn [m zone-id frame]
-        (update m zone-id
-                (fn [existing]
-                  (if existing
-                    (frames/concatenate-frames [existing frame])
-                    frame))))
-      acc
-      item-map))
-   {}
-   frame-maps))
+  ([frame-maps]
+   (merge-key-frames frame-maps (fn [_ frames] (frames/concatenate-frames frames))))
+  ([frame-maps join]
+   (let [by-zone (reduce #(reduce-kv collect-frame %1 %2) {} frame-maps)]
+     (reduce-kv (fn [acc zone frames]
+                  (if (instance? ArrayList frames)
+                    (assoc acc zone (join zone frames))
+                    acc))
+                by-zone
+                by-zone))))
+
+(defn- merge-group-frames
+  [frame-maps chain-memo cell group-id]
+  (if chain-memo
+    (merge-key-frames frame-maps #(kept-join chain-memo [:join cell group-id %1] %2))
+    (merge-key-frames frame-maps)))
 
 (defn- render-item-tree-by-zone
   [render-preset {:keys [chain-memo cell] :as cache} item parent timing-ctx by-track fallback]
@@ -294,7 +324,7 @@
               child-key-frames (u/keepv
                                #(render-item-tree-by-zone render-preset cache % inherited timing-ctx by-track fallback)
                                children)
-              merged-child-frames (merge-key-frames child-key-frames)]
+              merged-child-frames (merge-group-frames child-key-frames chain-memo cell (:id item))]
           (reduce-kv
            (fn [acc zone-id sub-frame]
              (let [processed-frame (apply-item-effects sub-frame item timing-ctx chain-memo cell zone-id)]
