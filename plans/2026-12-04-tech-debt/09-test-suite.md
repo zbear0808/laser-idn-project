@@ -12,6 +12,7 @@
 - **Useful early:** P1's `wait/until` and `wait/holds-for` (tech-debt/06, 07, 08), `pipeline/run-event` (02, 03, 04, 10) and `ui/holds-for!`. Sibling plans that add tests should use them instead of a sleep and an `is`, or a private `run`.
 - **Decisions:** D1–D4 at the end; "all ★" is a complete answer.
 - **Next is** P3 (it can use `ui/holds-for!` now), and P5, which adopts P1's helpers. P1, P2 and the replay flake are built (§ As built). Read first: `test/laser_show/ui_test/testfx.clj`, `test/laser_show/test_support/`, AGENTS.md § Testing, the targeted-ui-testing skill.
+- **Open, a rare macOS flake (2026-12-28):** a test with `fake-dac/with-checked-dac` can fail with "command 0x11: not an IDN-RT command", from the fake DAC's own port. macOS can give `hello/check-unit`'s socket (any address, a free port) the port the fake DAC holds on 127.0.0.1, about once in 16,000 sockets; the DAC's scan reply then comes back to itself. Seen once, in `output-lifecycle-test/drain-closes-every-engine-test`; reproduced by opening sockets until one gets the port. An explicit bind of that port is refused, so the test can't reserve it that way. Don't loosen the 0x11 rule for it: leave out only a datagram whose source port is the DAC's own.
 - Findings are *Read* unless marked *Ran*. *Ran*: `clj -M:mac-arm:test -n laser-show.services.reproduction-test` (1 test, 284 assertions, 0 failures), `git apply --check` of each `ci-macos-timing` commit, and read-only scans of `test/` from the scratch folder.
 
 ## 1. Current behaviour

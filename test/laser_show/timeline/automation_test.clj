@@ -462,3 +462,14 @@
                 new (automation/edit-points old edit [0.0 64.0])]
           beat (concat (range 0.0 8.0 0.5) (range 16.0 32.0 0.25))]
     (is (< (Math/abs (- (curves/value-at old beat) (curves/value-at new beat))) 0.006) (str label " " shape " at " beat))))
+
+(deftest automation-shape-and-curve-edits-test
+  (let [pts [[0.0 0.0] [4.0 1.0]]
+        curved (automation/edit-points pts {:edit :curve :segment 0 :tension 0.6} [0.0 8.0])
+        straight (automation/edit-points curved {:edit :curve :segment 0 :tension 0.0} [0.0 8.0])
+        sine (automation/edit-points [] {:edit :insert-shape :shape :sine :span [0.0 4.0] :cycles 1} [0.0 8.0])
+        cleared (automation/edit-points sine {:edit :clear} [0.0 8.0])]
+    (is (= 0.6 (nth (first curved) 2)))
+    (is (= 2 (count (first straight))))
+    (is (> (count sine) 10))
+    (is (= [] cleared))))

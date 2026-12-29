@@ -127,6 +127,8 @@
                    :reduced-pct 40 :dim-pct 0 :regions 0}}
            (status {:fit fit}))
         "rounded: tens of points, whole fps and percent")
+    (is (= 833 (get-in (status {:fit (assoc fit :effect-points 833.4 :low? false)}) [:load :effect-points]))
+        "Decimate's count, rounded whole")
     (is (false? (:low? (status {:fit (dissoc fit :low?)}))))
     (is (not (contains? (status {}) :load)) "a frame with no record: no load")))
 

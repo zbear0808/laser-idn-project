@@ -14,7 +14,7 @@
 
 (def blocked-events
   "The events the show lock refuses, each a routed event
-   (show-lock-test/blocked-events-name-real-events-test)."
+   (routing-contract-test/named-events-are-routed-branches-test)."
   #{:grid/move-cell :grid/clear-cell :grid/paste-cell :grid/cue-file-read
     :grid/drop-file :grid/ilda-dropped :grid/set-cue-group
     :effects/move-cell :effects/clear-cell :effects/paste-cell :effects/drop-file :effects/file-read

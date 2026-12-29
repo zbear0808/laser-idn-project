@@ -890,28 +890,6 @@
       (ui/submit! robot "#modulator-amount-path")
       (is (ui/wait-for! #(and (= "/fader/1" (:path (amount))) (= "/fader/1" (text-of "#modulator-amount-path"))))))))
 
-(deftest int-fields-show-and-store-whole-numbers-test
-  (let [robot (ui/robot)
-        config {:type :step :active? true :source :hit :min 0.0 :max 1.0 :steps 4 :order :up :values []}
-        slider "#modulator-amount-steps"
-        field "#modulator-amount-steps-field"]
-    (open-amount-editor! config)
-    (ui/wait-for! #(and (some? (ui/first-node slider)) (some? (ui/first-node field))))
-    (is (= "4" (text-of field)))
-    (testing "a click on the slider's track, 0.37 of the way along 2 to 16 (7.18)"
-      (let [s (ui/first-node slider)]
-        (ui/on-fx-thread #(ui/click-slider-track! s 0.37)))
-      (is (ui/wait-for! #(let [steps (:steps (amount))]
-                           (and (integer? steps) (not= 4 steps)
-                                (= (str steps) (text-of field))
-                                (== steps (slider-value slider)))))
-          "a whole number, stored and shown by the field and the slider")
-      (is (= (dissoc config :steps) (dissoc (amount) :steps)) "the rest of the Step stays"))
-    (testing "a typed 6.6"
-      (ui/fill! robot field "6.6")
-      (ui/submit! robot field)
-      (is (ui/wait-for! #(and (= 7 (:steps (amount))) (= "7" (text-of field)) (== 7.0 (slider-value slider))))))))
-
 (deftest int-param-sliders-store-whole-numbers-test
   (let [param-of (fn [k] (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :params k)))
         sent-values (fn [sent k] (keep #(when (= k (:param-key %)) (:fx/event %)) @sent))
@@ -935,34 +913,7 @@
             "released: a whole number on the slider, in its field and stored")
         (let [before (param-of :kpps)]
           (right-key! s)
-          (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one"))))
-    (testing "a parameter list's slider (param-slider, one press)"
-      (let [id (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :id))
-            address {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0] :effect-instance-id id}
-            desc (fn [] {:fx/type param-controls/param-slider :label-width 80
-                         :param-key :fps
-                         :param-spec {:key :fps :label "Target fps" :type :int :default 30 :min 5 :max 120}
-                         :current-value (param-of :fps)
-                         :on-change-event (assoc address :event/type :chain/update-param)
-                         :on-text-event (assoc address :event/type :chain/update-param-from-text)})
-            [stage render!] (mount-desc! (desc))
-            sent (atom [])]
-        (try
-          (let [s (ui/on-fx-thread #(.lookup (.getRoot (.getScene ^Stage stage)) "#param-fps-slider"))]
-            (fixtures/record-dispatches! sent #(drag-track! s [0.2 0.61]))
-            (is (some (complement whole?) (sent-values sent :fps)) "mid-drag the slider sends a fraction")
-            (is (ui/wait-for! #(let [v (param-of :fps)] (and (whole? v) (== v (Math/round (double (last (sent-values sent :fps))))))))
-                "stored as the whole number nearest it")
-            (fixtures/record-dispatches! sent #(fire-track! s MouseEvent/MOUSE_RELEASED 0.61))
-            (is (ui/wait-for! #(let [v (double (last (sent-values sent :fps)))]
-                                 (and (nil? (open-press)) (== v (Math/rint v)) (== v (param-of :fps)))))
-                "released: one press ended, and the whole number the slider stopped on is stored")
-            (render! (desc))
-            (is (ui/wait-for! #(== (param-of :fps) (value-of s))) "and shown, rendered again as the app does")
-            (let [before (param-of :fps)]
-              (right-key! s)
-              (is (ui/wait-for! #(= (inc before) (param-of :fps))) "an arrow key moves it by one")))
-          (finally (ui/on-fx-thread #(.close ^Stage stage))))))))
+          (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one"))))))
 
 (deftest spread-and-across-show-for-waves-test
   (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})

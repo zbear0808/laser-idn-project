@@ -108,6 +108,9 @@
              ["Enter with no range takes the key only" KeyCode/ENTER {} value {:consumed? true}]
              ["Delete deletes" KeyCode/DELETE {} value {:dispatch (ev :timeline/delete-selection) :consumed? true}]
              ["Backspace deletes" KeyCode/BACK_SPACE {} value {:dispatch (ev :timeline/delete-selection) :consumed? true}]
+             ["shortcut I inserts silence" KeyCode/I {:shortcut? true} value {:dispatch (ev :timeline/insert-silence) :consumed? true}]
+             ["shortcut Shift Backspace deletes time" KeyCode/BACK_SPACE {:shortcut? true :shift? true} value
+              {:dispatch (ev :timeline/delete-time) :consumed? true}]
              ["Left nudges by grid" KeyCode/LEFT {} value {:dispatch (ev :timeline/nudge-selection :direction :left :extend? false) :consumed? true}]
              ["Shift Left extends selection" KeyCode/LEFT {:shift? true} value
               {:dispatch (ev :timeline/nudge-selection :direction :left :extend? true) :consumed? true}]

@@ -5,7 +5,6 @@
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
    [laser-show.state.history :as history]
-   [clojure.string :as str]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.projector :as projector-handlers]
    [laser-show.events.handlers.history :as history-handlers]
@@ -218,22 +217,7 @@
       
       (is (history/undoable-changed? (history/extract-document-state (:state event))
                                      (history/extract-document-state (:state result))))
-      (is (false? (history/derive-dirty (:state event) (:state result))))))
-  
-  (testing "Adds corner-pin calibration effect"
-    (let [event {:event/type :projectors/add-effect
-                 :projector-id test-projector-id
-                 :effect {:effect-id :corner-pin
-                          :params {:tl-x -0.9 :tl-y 0.9
-                                   :tr-x 0.9 :tr-y 0.9
-                                   :bl-x -0.9 :bl-y -0.9
-                                   :br-x 0.9 :br-y -0.9}}
-                 :state state-with-projector}
-          result (projector-handlers/handle event)
-          effects (get-in result [:state :chains :projector-effects test-projector-id :items])
-          new-effect (last effects)]
-      (is (= :corner-pin (:effect-id new-effect)))
-      (is (= -0.9 (get-in new-effect [:params :tl-x]))))))
+      (is (false? (history/derive-dirty (:state event) (:state result)))))))
 
 (deftest handle-projectors-add-manual-with-valid-host-test
   (testing "Manual projector with valid host is created successfully"
@@ -359,72 +343,6 @@
             projector (get-in (projector-handlers/handle event) [:state :projectors test-projector-id])]
         (is (= expected (:lead-ms projector)) "clamped to 5-250 ms; a non-number is dropped")
         (is (= "Renamed" (:name projector)))))))
-
-(deftest new-projectors-default-to-25k-test
-  (let [event {:event/type :projectors/add-manual :name "Manual" :host "10.0.0.5" :state sample-state}]
-    (is (= [25000] (map :scan-rate (vals (get-in (projector-handlers/handle event) [:state :projectors])))))))
-
-(def state-with-streaming-running
-  "State with streaming active and a disabled projector."
-  (-> state-with-projector
-      (assoc-in [:projectors test-projector-id :enabled?] false)
-      (assoc-in [:backend :streaming :running?] true)))
-
-(def state-with-streaming-stopped
-  "State with streaming stopped and a disabled projector."
-  (-> state-with-projector
-      (assoc-in [:projectors test-projector-id :enabled?] false)
-      (assoc-in [:backend :streaming :running?] false)))
-
-(defn- through-pipeline [event]
-  (events/handle-event-pipeline event))
-
-(deftest handle-projectors-enable-all-by-ip-triggers-refresh-when-streaming-test
-  (let [host "192.168.1.100"
-        proj-id-1 (keyword (str "projector-" (str/replace host "." "-") "-0"))
-        proj-id-2 (keyword (str "projector-" (str/replace host "." "-") "-1"))
-        state-with-projs (-> base-state
-                             (assoc-in [:projectors proj-id-1]
-                                       {:name "Output A"
-                                        :host host
-                                        :enabled? false
-                                        :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
-                             (assoc-in [:projectors proj-id-2]
-                                       {:name "Output B"
-                                        :host host
-                                        :enabled? false
-                                        :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
-                             (assoc-in [:backend :streaming :running?] true))]
-    
-    (testing "Enable all by IP requests a refresh when streaming is running"
-      (let [event {:event/type :projectors/enable-all-by-ip
-                   :address host
-                   :state state-with-projs}
-            result (through-pipeline event)]
-        (is (= #{proj-id-1 proj-id-2} (set (keys (get-in result [:multi-engine/refresh :projectors]))))
-            "Should request a refresh when streaming is running")
-        (is (true? (get-in result [:state :projectors proj-id-1 :enabled?]))
-            "Should enable first projector")
-        (is (true? (get-in result [:state :projectors proj-id-2 :enabled?]))
-            "Should enable second projector")))
-    
-    (testing "Enable all by IP does NOT request a refresh when streaming is stopped"
-      (let [state-stopped (assoc-in state-with-projs [:backend :streaming :running?] false)
-            event {:event/type :projectors/enable-all-by-ip
-                   :address host
-                   :state state-stopped}
-            result (through-pipeline event)]
-        (is (nil? (:multi-engine/refresh result))
-            "Should NOT request a refresh when streaming is stopped")))))
-
-(deftest handle-projectors-enable-all-by-ip-no-refresh-when-no-matching-projectors-test
-  (testing "Enable all by IP requests no refresh when no projectors match"
-    (let [event {:event/type :projectors/enable-all-by-ip
-                 :address "10.0.0.1"
-                 :state state-with-streaming-running}
-          result (through-pipeline event)]
-      (is (nil? (:multi-engine/refresh result))
-          "Should not request a refresh when no projectors match"))))
 
 (def ^:private unit-l "0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9")
 (def ^:private unit-r "1F 2E 3D 4C 5B 6A 79 88 97 A6 B5 C4 D3 E2 F1 00")

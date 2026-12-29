@@ -23,7 +23,18 @@ Each lane starts in its own worktree, `../laser-idn-worktrees/<slug>-<lane>` on 
 2. `clj -M:kondo --lint src test scripts --parallel --fail-level warning`: the whole tree, at warning level, never piped through `grep error`. Two lanes' same-named helpers show up only as kondo's `:redefined-var`.
 3. The focused tests of that lane's area.
 
-Then review the whole diff against master and fix what the review finds, yourself or in a fix round to the lane (a `lane` agent). Use `reviewer` agents by area for correctness, plus one `reviewer` across all areas with the `quality-review` skill, since copies span areas. A branch with no lanes gets the `deslop` skill first.
+Before the review, print the branch's test and src line counts and its new `deftest`s:
+
+```sh
+base=$(git merge-base origin/master HEAD)
+git diff -M --shortstat ${base}..HEAD -- test
+git diff -M --shortstat ${base}..HEAD -- src
+git diff -U0 ${base}..HEAD -- test | grep -E '^(\+\+\+|\+\(deftest)'
+```
+
+When the net test lines outgrow the added src lines, the merge message says why in one line (an oracle, a pin, a walk, tests moved). It is a question, never a limit.
+
+Then review the whole diff against master and fix what the review finds, yourself or in a fix round to the lane (a `lane` agent). Use `reviewer` agents by area for correctness, plus one `reviewer` across all areas with the `quality-review` skill, since copies span areas. A branch with no lanes gets the `deslop` skill first. Group the findings by rule before a fix round: one test per rule, not per finding.
 
 ## The gate
 

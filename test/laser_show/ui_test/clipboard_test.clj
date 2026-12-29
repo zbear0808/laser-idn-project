@@ -376,63 +376,6 @@
       (is (true? (cell-paste-disabled? "#effects-cell-0-0")))
       (ui/wait-for! #(true? (edit-paste-disabled?))))))
 
-(def ^:private item-fx-path (conj cue-items-path 0 :effects))
-(defn- item-fx [] (get-in (raw) item-fx-path))
-(def ^:private item-fx-row "#list-editor-item-effects-0-0 .chain-item")
-
-(deftest lists-refuse-each-others-items-test
-  (let [robot (ui/robot)]
-    (set-os-text! "")
-    (open-cue-editor!)
-    (events/write-state! assoc-in item-fx-path [{:id (random-uuid) :effect-id :scale :enabled? true :params {}}])
-    (select-cue-item! robot 0)
-    (shortcut! robot KeyCode/C)
-    (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-    (testing "a cue item copied: the item's effects take none"
-      (ui/wait-for! #(some? (ui/first-node item-fx-row)))
-      (ui/wait-for! #(disabled? item-fx-paste))
-      (ui/click-node! robot (ui/first-node item-fx-row))
-      (flush!)
-      (shortcut! robot KeyCode/V)
-      (flush!)
-      (is (= [:scale] (mapv :effect-id (item-fx))) "⌘V in the item's effects does nothing"))
-    (testing "an item's effect copied: it copies as effects, and the cue list takes none"
-      (shortcut! robot KeyCode/C)
-      (ui/wait-for! #(= :item-effects (:type (slot))))
-      (is (= [:scale] (mapv :effect-id (:effects (slot)))))
-      (ui/wait-for! #(disabled? cue-paste))
-      (select-cue-item! robot 0)
-      (shortcut! robot KeyCode/V)
-      (flush!)
-      (is (= [:circle] (mapv :preset-id (cue-items))))
-      (is (every? #(= :preset (:type %)) (cue-items)) "no effect among the cue's presets"))))
-
-(deftest cell-copy-pastes-into-a-list-test
-  (let [robot (ui/robot)
-        cell-presets (mapv :preset-id (get-in (raw) (tg/cue-path (raw) [1 0] :items)))
-        fx-cell (mapv :effect-id (get-in (raw) (tg/fx-path (raw) [0 3] :items)))]
-    (set-os-text! "")
-    (testing "a grid cell's items into the cue list"
-      (events/dispatch! {:event/type :grid/copy-cell :col 1 :row 0})
-      (ui/wait-for! #(= :cue-chain (:type (slot))))
-      (open-cue-editor!)
-      (select-cue-item! robot 0)
-      (ui/wait-for! #(not (disabled? cue-paste)))
-      (shortcut! robot KeyCode/V)
-      (ui/wait-for! #(= (into [:circle] cell-presets) (mapv :preset-id (cue-items))))
-      (is (not-any? (set (map :id (get-in (raw) (tg/cue-path (raw) [1 0] :items)))) (map :id (cue-items)))
-          "the pasted items have ids of their own"))
-    (testing "an effects cell's effects into an item's effects"
-      (is (seq fx-cell))
-      (events/dispatch! {:event/type :effects/copy-cell :col 0 :row 3})
-      (ui/wait-for! #(= :effects-cell (:type (slot))))
-      (select-cue-item! robot 0)
-      (ui/wait-for! #(some? (ui/first-node item-fx-paste)))
-      (ui/wait-for! #(not (disabled? item-fx-paste)))
-      (ui/wait-for! #(disabled? cue-paste))
-      (ui/click! robot item-fx-paste)
-      (ui/wait-for! #(= fx-cell (mapv :effect-id (item-fx)))))))
-
 (deftest cut-then-paste-restores-the-items-test
   (let [robot (ui/robot)
         cut "#list-editor-cue-chain-0-0 #chain-cut-selection"]

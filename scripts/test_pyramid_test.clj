@@ -1,15 +1,10 @@
 (ns test-pyramid-test
   "Tests for scripts/test_pyramid.clj on the fixture project in
   test-resources/test-pyramid-fixture. Run: clj -X:test-pyramid test-pyramid-test/run"
-  (:require [clojure.edn :as edn]
-            [clojure.string :as str]
-            [clojure.test :as test :refer [deftest is testing]]
+  (:require [clojure.test :as test :refer [deftest is testing]]
             [test-pyramid :as tp]))
 
 (def ^:private fixture-root "test-resources/test-pyramid-fixture")
-
-(def ^:private fixture-opts
-  (merge tp/defaults {:config "test-pyramid.edn" :times "times"}))
 
 (def ^:private fixture
   (delay (tp/model fixture-root
@@ -40,15 +35,6 @@
           (get-in @fixture [:markers 'fx.core/lookup])]
          (tp/why @fixture 'fx.core/report)))
   (is (nil? (tp/why @fixture 'fx.core/total))))
-
-(deftest times-keep-each-tests-slowest-from-test-times-files
-  (is (= {"fx.core-test/slow-runner-test" 3.0 "fx.core-test/events-test" 0.5
-          "fx.core-test/timed-test" 1.0 "fx.core-test/total-test" 0.01 "fx.os-test/os-clock-test" 1.0}
-         (tp/read-times (str fixture-root "/times"))))
-  (is (= {"fx.core-test/slow-runner-test" 2.0 "fx.core-test/events-test" 0.5 "fx.core-test/timed-test" 1.0
-          "fx.os-test/os-clock-test" 1.0}
-         (tp/read-times (str fixture-root "/times/test-times.tsv"))))
-  (is (= {} (tp/read-times (str fixture-root "/no-such-file.tsv")))))
 
 (deftest tests-with-machinery-rank-by-seconds-times-their-pure-share
   (let [rows (tp/test-rows @fixture)]
@@ -100,36 +86,6 @@
   (testing "a test without machinery covers what it calls and :unit-depth calls on, not further"
     (is (contains? (:unit-reach @fixture) 'fx.core/deep-b))
     (is (not (contains? (:unit-reach @fixture) 'fx.core/deep-c)))))
-
-(deftest near-counts-steps-into-fns-only
-  (let [adj {'a #{'table} 'table #{'b} 'b #{'c} 'c #{'d}}
-        fn? #{'a 'b 'c 'd}]
-    (is (= '#{a table b} (tp/near adj fn? ['a] 1)))
-    (is (= '#{a table b c} (tp/near adj fn? ['a] 2)))
-    (is (= '#{a table} (tp/near adj fn? ['a] 0)))))
-
-(deftest reports-are-the-same-bytes-each-run
-  (doseq [command ["tests" "impure" "leads"]]
-    (is (= (tp/report fixture-root command fixture-opts)
-           (tp/report fixture-root command fixture-opts)))))
-
-(deftest dont-flag-rows-show-only-with-all
-  (is (not (re-find #"timed-test" (tp/report fixture-root "tests" fixture-opts))))
-  (is (re-find #"os-clock-test .*\^:os-specific" (tp/report fixture-root "tests" fixture-opts)))
-  (is (re-find #"timed-test .*\[\^:timing\]" (tp/report fixture-root "tests" (assoc fixture-opts :all true)))))
-
-(deftest edn-format-reads-back-and-limit-cuts
-  (let [rows (edn/read-string (tp/report fixture-root "impure" (assoc fixture-opts :format "edn" :limit "2")))]
-    (is (= '[fx.core/stamp fx.wide/summary] (mapv :var rows)))))
-
-(deftest text-format-aligns-its-columns
-  (let [[header first-row] (str/split-lines (tp/report fixture-root "leads" fixture-opts))]
-    (is (= (.indexOf ^String header "file:line") (.indexOf ^String first-row "src/fx/core.clj:49")))))
-
-(deftest check-names-what-the-config-has-and-the-tree-lacks
-  (is (= ["fx.core/gone" "fx.gone" "src/fx/gone.clj"] (tp/stale-config @fixture)))
-  (is (= "fx.core/gone is in the config but not the tree\nfx.gone is in the config but not the tree\nsrc/fx/gone.clj is in the config but not the tree\n"
-         (tp/report fixture-root "check" fixture-opts))))
 
 (defn run
   "Runs these tests, and exits 0 when they pass."

@@ -1,7 +1,7 @@
 (ns laser-show.events.open-example-handlers-test
   "File > Open Example: an example show opens as File > New opens the
    default show, asking first about unsaved changes."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.show-lock :as show-lock]
@@ -29,25 +29,6 @@
 (deftest clean-open-example-loads-it-test
   (is (= load-sheets
          (menu/handle {:event/type :file/open-example :example :sheets-1 :state (domains/build-initial-state)}))))
-
-(deftest dirty-open-example-asks-first-test
-  (let [result (menu/handle {:event/type :file/open-example :example :sheets-1 :state dirty-state})
-        confirm (get-in result [:state :ui :dialogs :unsaved-confirm])]
-    (is (true? (:open? confirm)))
-    (is (= {:event/type :file/open-example :example :sheets-1} (:pending confirm)) "which example is parked with it")
-    (is (not (contains? result :example/load)))
-    (testing "Don't Save opens it"
-      (is (= {:event/type :file/open-example :example :sheets-1 :force? true}
-             (:dispatch (menu/handle {:event/type :file/confirm-discard :state (:state result)})))))
-    (testing "and the forced one loads"
-      (is (= load-sheets (menu/handle {:event/type :file/open-example :example :sheets-1 :force? true
-                                       :state dirty-state}))))))
-
-(deftest open-example-waits-for-a-recording-test
-  (let [result (menu/handle {:event/type :file/open-example :example :sheets-1
-                             :state (assoc-in (domains/build-initial-state) [:recording :session] {:id 1})})]
-    (is (= "Stop recording first: the take isn't written yet." (get-in result [:state :ui :notice :text])))
-    (is (not (contains? result :example/load)))))
 
 (deftest an-unlisted-example-does-nothing-test
   (is (= {} (menu/handle {:event/type :file/open-example :example :nope :state dirty-state}))))

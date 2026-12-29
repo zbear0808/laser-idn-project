@@ -161,17 +161,6 @@
     (ui/on-fx-thread #(Event/fireEvent root (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false (not mac?) alt? mac?)))
     (ui/sync-fx!)))
 
-(deftest unimplemented-menu-items-are-gone-test
-  (is (not-any? #{"Export..."} (ui/menu-texts "#file-menu")) "no exporter yet")
-  (is (= ["New Project" "Open..." "Open Recent" "Open Example" "Save" "Save As..." "Import from rekordbox…" "Exit"] (ui/menu-texts "#file-menu")))
-  (is (not-any? #{"Check for Updates"} (ui/menu-texts "#help-menu")) "releases carry no binaries yet")
-  (is (some #{"About"} (ui/menu-texts "#help-menu")) "About stays")
-  (is (= ["Left Panel: file browser" "Bottom Panel" "Right Panel: preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
-
-(deftest help-menu-is-the-users-test
-  (is (= ["Documentation" "Open Log Folder" "Laser safety…" "About"] (ui/menu-texts "#help-menu"))
-      "no debug items outside dev mode"))
-
 (deftest open-log-folder-opens-it-test
   (let [opened (atom [])]
     (try

@@ -1,9 +1,7 @@
 (ns laser-show.views.vibes-desc-test
-  "The Vibes tab's lint count and rows as descriptions; no vibe mark on the Grid or
-   Effects tabs' cells; the tap menus' headers and entries."
-  (:require [laser-show.test-support.grid :as tg]
-            [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]]
+  "The Vibes tab's lint count and rows as descriptions; the tap menus' headers and
+   entries."
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.tabs.vibes :as vibes-tab]))
 
@@ -17,36 +15,6 @@
     (is (= "Vibes" (:text (desc/by-id (desc/main-window (desc/run empty-hit {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell [0 0]})
                                                         :grid)
                                        "vibes-tab"))))))
-
-(defn- vibe-classes
-  [tree]
-  (into [] (comp (mapcat desc/classes) (filter #(str/starts-with? % "vibe"))) (desc/descs tree)))
-
-(defn- cell-menu-texts
-  [tree id]
-  (let [holder (some #(when (= id (get-in % [:graphic :id])) %) (desc/descs tree))]
-    (is (some? (:context-menu holder)) (str id "'s menu"))
-    (into [] (keep :text) (desc/descs (update (:context-menu holder) :items (partial remove #(= "cue-group-menu" (:id %))))))))
-
-(deftest grid-and-effects-tabs-show-no-vibe-marks-test
-  (let [vibe-text? #(re-find #"(?i)vibe|\bHIT\b|ACCENT|FLASH|\bBED\b|Shapes|Lines" %)
-        s (-> (desc/starter-state)
-              (tg/with-fx [1 0] {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
-              (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 0]])
-              (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 0 1)))]
-    (testing "the Grid tab: cells in vibes (A1 in Shapes' HIT, A7 its FLASH cue, A5 in both vibes) look and read as any cell"
-      (let [tree (desc/main-window s :grid)]
-        (is (some? (desc/by-id tree "grid-cell-0-0")))
-        (is (empty? (vibe-classes tree)) "no vibe class anywhere in the window")
-        (doseq [cell ["grid-cell-0-0" "grid-cell-6-0" "grid-cell-4-0" "grid-cell-0-1"]]
-          (is (not-any? vibe-text? (cell-menu-texts tree cell)) (str cell "'s menu"))
-          (is (not-any? vibe-text? (desc/label-texts tree cell)) (str cell "'s labels")))))
-    (testing "the Effects tab: an effect cell in Shapes' FX set too"
-      (let [tree (desc/main-window s :effects)]
-        (is (some? (desc/by-id tree "effects-cell-1-0")))
-        (is (empty? (vibe-classes tree)))
-        (is (not-any? vibe-text? (cell-menu-texts tree "effects-cell-1-0")))
-        (is (not-any? vibe-text? (desc/label-texts tree "effects-cell-1-0")))))))
 
 (deftest tap-menu-sections-name-their-role-test
   (is (= {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"}

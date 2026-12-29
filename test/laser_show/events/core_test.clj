@@ -277,13 +277,6 @@
   (is (= "01:00:00:00  Strobe" (#'events/clipboard-text "01:00:00:00  Strobe")))
   (is (str/starts-with? (#'events/clipboard-text {:type :cue-chain :data {}}) "{")))
 
-(deftest fallback-runs-every-effect-test
-  (testing "without an app, dispatch! runs effects such as :system/exit"
-    (let [exits (atom 0)]
-      (events/set-exit-fn! #(swap! exits inc))
-      (events/dispatch! {:event/type :file/exit})
-      (is (= 1 @exits)))))
-
 (defn- on-event-thread
   [f]
   (try

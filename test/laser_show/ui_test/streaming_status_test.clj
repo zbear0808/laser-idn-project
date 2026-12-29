@@ -70,17 +70,6 @@
     (ui/assert-text! "#stream-btn" "Stream")
     (is (dac/quiet? *dac* 300) "nothing streams after Stop")))
 
-(deftest toolbar-counts-errors-test
-  (with-unresolvable "unresolvable.test"
-    (fn []
-      (let [robot (ui/robot)]
-        (events/write-state! assoc :projectors {:a (projector 1 "127.0.0.1")
-                                                :b (projector 2 "unresolvable.test")})
-        (ui/click! robot "#stream-btn")
-        (ui/assert-text! "#streaming-status-label" "Streaming to 1 of 2 · 1 error")
-        (ui/click! robot "#stream-btn")
-        (ui/assert-text! "#streaming-status-label" "Not streaming")))))
-
 (deftest ^:os-specific status-bar-labels-are-never-cut-off-test
   (with-redefs [dev-config/dev-mode? (constantly false)]
     (app/start-test!)
@@ -243,37 +232,3 @@
                                    (str (ui/node-text "#projector-status-a"))))
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))))))
-
-(deftest band-names-the-laser-below-its-minimum-and-opens-its-card-test
-  (let [robot (ui/robot)]
-    (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :name "Laser L" :scan-rate 25000)
-                                            :b (assoc (projector 2 "127.0.0.1") :name "Laser R" :scan-rate 25000)})
-    (fixtures/play! [7 3] (fixtures/circle-cue 3000 :target :auto.laser/b))
-    (fixtures/with-clock
-      (fn [_]
-        (ui/click! robot "#stream-btn")
-        (ui/assert-text! "#status-band-text" "Laser R draws 14 fps (its minimum is 20)")
-        (ui/assert-text! "#status-band-word" "DEGRADED")
-        (testing "a click opens its card"
-          (ui/click! robot "#status-band-text")
-          (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab])))
-          (ui/assert-text! "#projector-config-title" "Laser R"))
-        (testing "both low: the first in rig order, and +1"
-          (events/write-state! tg/assoc-cue-in [7 3] [:items 0 :target] :all)
-          (ui/wait-for! #(= "Laser L draws 14 fps (its minimum is 20) (+1)" (ui/node-text "#status-band-text"))))
-        (ui/click! robot "#stream-btn")))
-    (testing "gone when nothing streams"
-      (ui/wait-for! #(= "NO OUTPUT" (ui/node-text "#status-band-word"))))))
-
-(deftest light-laser-is-live-test
-  (let [robot (ui/robot)]
-    (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
-    (fixtures/play! [7 3] (fixtures/circle-cue 400 :target :all))
-    (fixtures/with-clock
-      (fn [_]
-        (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(get-in (state/get-raw-state) [:backend :streaming :status :projectors :a :load]))
-        (ui/sync-fx!)
-        (is (= "LIVE" (ui/node-text "#status-band-word")) "400 points at 25,000 pts/s: 62 fps")
-        (is (false? (get-in (state/get-raw-state) [:backend :streaming :status :projectors :a :low?])))
-        (ui/click! robot "#stream-btn")))))

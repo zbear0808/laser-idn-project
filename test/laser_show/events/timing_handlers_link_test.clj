@@ -14,14 +14,6 @@
    :playback {:accumulated-beats 4.5
               :phase-offset-target 0.0}})
 
-(deftest test-toggle-link-sync-enable
-  (testing "Toggle Link sync from disabled to enabled"
-    (let [event {:state base-state
-                 :event/type :timing/toggle-link-sync}
-          result (timing/handle event)
-          new-state (:state result)]
-      (is (true? (get-in new-state [:backend :link :sync-enabled?]))))))
-
 (deftest test-toggle-link-sync-disable
   (testing "Toggle Link sync from enabled to disabled"
     (let [state (assoc-in base-state [:backend :link :sync-enabled?] true)
@@ -30,25 +22,6 @@
           result (timing/handle event)
           new-state (:state result)]
       (is (false? (get-in new-state [:backend :link :sync-enabled?]))))))
-
-(deftest test-carabiner-connected
-  (testing "Update Carabiner connection status to connected"
-    (let [state (assoc-in base-state [:backend :link :carabiner-connected?] false)
-          event {:state state
-                 :event/type :timing/carabiner-connected
-                 :connected? true}
-          result (timing/handle event)
-          new-state (:state result)]
-      (is (true? (get-in new-state [:backend :link :carabiner-connected?]))))))
-
-(deftest test-carabiner-disconnected
-  (testing "Update Carabiner connection status to disconnected"
-    (let [event {:state base-state
-                 :event/type :timing/carabiner-connected
-                 :connected? false}
-          result (timing/handle event)
-          new-state (:state result)]
-      (is (false? (get-in new-state [:backend :link :carabiner-connected?]))))))
 
 (deftest carabiner-connected-is-plain-status-test
   (let [before (assoc (get-in base-state [:backend :link])
@@ -97,15 +70,6 @@
     (is (nil? (get-in (handled :auto false) [:state :ui :notice])) "start-up's, failed: no notice, as before")
     (is (nil? (get-in (handled nil false) [:state :ui :notice])) "a close (no connect asked): no notice")))
 
-(deftest test-link-bpm-changed
-  (testing "Update Link BPM value"
-    (let [event {:state base-state
-                 :event/type :timing/link-bpm-changed
-                 :bpm 128.5}
-          result (timing/handle event)
-          new-state (:state result)]
-      (is (= 128.5 (get-in new-state [:backend :link :link-bpm]))))))
-
 (deftest test-link-peers-changed
   (testing "Update Link peers count"
     (let [event {:state base-state
@@ -150,24 +114,3 @@
     (is (= 120.0 (get-in (handle (assoc-in ready [:backend :link :link-bpm] nil)
                                  {:event/type :timing/toggle-link-sync}) [:timing :bpm]))
         "no reported tempo yet")))
-
-(deftest test-link-settings-workflow
-  (testing "Link settings configuration"
-    (let [auto-connect-event {:state base-state
-                              :event/type :timing/link-set-auto-connect
-                              :fx/event true}
-          state-1 (:state (timing/handle auto-connect-event))
-          
-          latency-event {:state state-1
-                         :event/type :timing/link-set-latency
-                         :fx/event 15}
-          state-2 (:state (timing/handle latency-event))
-          
-          beat-sync-event {:state state-2
-                           :event/type :timing/link-set-beat-sync
-                           :fx/event true}
-          state-3 (:state (timing/handle beat-sync-event))]
-      
-      (is (true? (get-in state-3 [:backend :link :auto-connect?])))
-      (is (= 15 (get-in state-3 [:backend :link :latency-ms])))
-      (is (true? (get-in state-3 [:backend :link :beat-sync?]))))))

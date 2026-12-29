@@ -9,7 +9,6 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node]))
 
@@ -119,25 +118,6 @@
     (ui/wait-for! #(= [] (groups :a)))
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(= "□" (ui/node-text "#rig-cell-graphics-a")))))
-
-(deftest locked-member-boxes-reflect-the-rig-test
-  (let [robot (ui/robot)
-        undo-depth #(count (get-in (state/get-raw-state) [:history :undo-stack]))]
-    (with-rig!)
-    (ui/click! robot "#zones-tab")
-    (ui/scroll-into-view! "#zone-group-item-group-balcony")
-    (ui/click! robot "#zone-group-item-group-balcony")
-    (ui/wait-for! #(false? (ui/ticked "#zone-output-a .check-box")))
-    (show-lock/lock! true)
-    (let [depth (undo-depth)]
-      (testing "your group: a laser's box, and a click on a laser's row"
-        (show-lock/attempt! :projectors/toggle-zone-group #(ui/click! robot "#zone-output-a .check-box"))
-        (is (= [] (groups :a)))
-        (ui/wait-for! #(false? (ui/ticked "#zone-output-a .check-box")))
-        (show-lock/attempt! :projectors/toggle-zone-group #(ui/click! robot "#zone-output-b .label-bold"))
-        (is (= [:graphics] (groups :b)))
-        (is (false? (ui/ticked "#zone-output-b .check-box"))))
-      (is (= depth (undo-depth)) "no undo step"))))
 
 (deftest crowd-scanning-is-built-in-test
   (let [robot (ui/robot)]

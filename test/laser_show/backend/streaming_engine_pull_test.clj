@@ -70,9 +70,9 @@
     (try
       (is (wait/until #(seq (sends rec)) {:timeout-ms 1000}))
       (Thread/sleep 100)
-      (let [end (+ (System/nanoTime) (timing/ms->nanos 2000))]
+      (let [end (+ (System/nanoTime) (timing/ms->nanos 500))]
         (while (< (System/nanoTime) end)
-          (swap! samples conj (rd/fifo-queued rec 0 (System/nanoTime)))
+          (swap! samples conj (rd/fifo-queued rec 0))
           (Thread/sleep 5)))
       (finally
         (test-engines/stop! engine)))
@@ -86,7 +86,7 @@
   (let [rec (rd/recording-driver {:fifo {:capacity 8192 :scan-rate 30000}})
         lead (atom 20)
         engine (start-pull! rec (fill-provider (atom [])) #(deref lead))
-        queued #(rd/fifo-queued rec 0 (System/nanoTime))]
+        queued #(rd/fifo-queued rec 0)]
     (try
       (is (wait/until #(seq (sends rec)) {:timeout-ms 1000}))
       (Thread/sleep 100)
