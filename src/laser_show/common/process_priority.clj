@@ -8,7 +8,6 @@
             SymbolLookup ValueLayout ValueLayout$OfInt]
            [java.lang.invoke MethodHandle]))
 
-;; Win32 processthreadsapi.h: priority classes, PROCESS_INFORMATION_CLASS and PROCESS_POWER_THROTTLING_STATE
 (def ^:private ^:const ABOVE_NORMAL_PRIORITY_CLASS 0x8000)
 (def ^:private ^:const ProcessPowerThrottling 4)
 (def ^:private ^:const POWER_THROTTLING_VERSION 1)
