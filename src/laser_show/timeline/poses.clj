@@ -181,7 +181,7 @@
   [fx {:keys [beat poses]} window]
   (when-let [base (ready fx beat window)]
     (let [[_ hi :as within] (bounds base window)
-          at (held (in-loop base beat) within)
+          at (held (in-loop base (held beat window)) within)
           first-made? (nil? (:keyframes (:keyframe-modulator fx)))
           known (map :key (:parameters (effects/get-effect (:effect-id fx))))
           values (:params (first (:keyframes (:keyframe-modulator base))))

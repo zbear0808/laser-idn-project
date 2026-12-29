@@ -367,6 +367,11 @@
     (is (= {:type :pose :pose 1 :on-point? true :lit? true} (hit rows 200.0 124.0)))
     (is (= {:type :pose :lit? true} (hit rows 220.0 124.0)))
     (is (= {:type :pose :lit? false} (hit rows 100.0 124.0)))
+    (testing "where a loop ends on a pose, that one, not the first come round again"
+      (let [posed (assoc-in posed [:keyframe-modulator :keyframes 1 :position] 1.0)
+            rows (layout/shown-rows (with posed) view)]
+        (is (= 1 (:pose (hits/hit-test rows (with posed) hit-view 240.0 124.0 #{}))))
+        (is (= 1 (:pose (hits/hit-test rows (with posed) hit-view 243.0 124.0 #{}))))))
     (testing "one value drawn: taller, on its curve, through every loop"
       (let [rows (layout/shown-rows (with posed) (assoc view :pose-params {:e1 :x-scale}))
             row (nth rows 2)]

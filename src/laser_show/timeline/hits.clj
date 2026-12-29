@@ -94,9 +94,10 @@
         lit? (<= (double ls) beat (double le))
         reach (double (:mark-px layout/metrics))
         away (fn [mark] (Math/abs (- (double x) (double (first (layout/pose-xy view row mark))))))
-        near (when (and lit? (seq (:marks row))) (apply min-key away (:marks row)))]
+        within (when lit? (filter #(<= (double (away %)) reach) (:marks row)))
+        near (first (sort-by (juxt :again? away) within))]
     (cond-> {:type :pose :row-idx idx :row row :beat beat :lit? lit?}
-      (and near (<= (double (away near)) reach))
+      near
       (assoc :pose (:pose near)
              :own-beat (:beat near)
              :on-point? (<= (Math/abs (- (double y) (double (second (layout/pose-xy view row near))))) reach)))))

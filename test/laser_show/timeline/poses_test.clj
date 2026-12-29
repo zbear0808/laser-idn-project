@@ -68,6 +68,7 @@
     (is (= [[0 0.0 false] [1 2.0 false] [2 4.0 false] [0 6.0 true] [1 8.0 true]] (mapv (juxt :pose :beat :again?) (poses/marks looping [0.0 8.0]))))
     (testing "a clip trimmed or split past the first loop: every pose shown, edited by its place in the loop"
       (is (= [[1 8.0 false] [2 10.0 false] [0 12.0 false]] (mapv (juxt :pose :beat :again?) (poses/marks looping [7.0 13.0]))))
+      (is (= [1.0 1.0] (last (shown (:effect (poses/edited (fx {:loop-mode :loop :period 6.0} [0.0 0.0]) {:edit :paste :beat -9.0 :poses (poses/copied three #{1})} [7.0 9.0]))))) "pasted from a marker before it: at its start")
       (doseq [w [[2.0 14.0] [7.0 19.0]]]
         (is (= [[0.0 0.0] [1.0 0.5] [2.0 1.0] [4.0 0.0]] (shown (:effect (poses/edited looping {:edit :add :beat 13.0} w)))) (pr-str w))
         (is (= [[0.25 0.0] [2.0 1.0] [4.0 0.0]] (shown (:effect (poses/edited looping {:edit :move :idxs #{0} :by [0.25 0.0]} w)))) (pr-str w))))
