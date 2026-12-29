@@ -75,6 +75,14 @@
            (get-in (drop/drop-target square (assoc-in (hit 150 49) [:clip :type] :note) opts) [:event :event/type]))
         "a folder's summary bar isn't the note")))
 
+(deftest drop-under-the-last-row-makes-a-track-test
+  (is (= {:event (assoc add-clip :new-track? true :start 8.25)
+          :preview {:ghost {:new-track? true :start 8.25 :length 4.0}}}
+         (drop-at square 413 200)))
+  (is (= :timeline/add-grid-cue-to-track
+         (get-in (drop-at {:kind :grid :id show-id} 413 200) [:event :event/type])))
+  (is (nil? (drop-at scale 413 200)) "an effect needs a clip or track"))
+
 (deftest preset-on-header-uses-cursor-test
   (is (= {:event (assoc add-clip :track-id :t2)}
          (drop/drop-target square {:type :header :track-id :t2} opts)))
@@ -113,11 +121,11 @@
       "the chain of a clip is that clip"))
 
 (deftest rejected-hits-and-payloads-test
-  (testing "ruler, loop, end marker, below the rows"
+  (testing "ruler, loop, end marker"
     (doseq [[what h] [["ruler" (hit 150 20)]
                       ["loop" {:type :loop :edge :center}]
                       ["end" {:type :end :beat 16.0}]
-                      ["empty" (hit 150 200)]
+                      ["empty, no beat" {:type :empty}]
                       ["nil" nil]
                       ["odd" {:type :clip}]
                       ["odd lane" {:type :lane :beat 1.0}]

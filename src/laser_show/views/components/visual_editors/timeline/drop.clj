@@ -37,6 +37,12 @@
       (when track-id
         {:event (assoc base :track-id track-id)})
 
+      :empty
+      (when (number? beat)
+        (let [start (max 0.0 (model/snap (double beat) snap))]
+          {:event (assoc base :new-track? true :start start)
+           :preview {:ghost {:new-track? true :start start :length model/default-clip-length}}}))
+
       nil)))
 
 (defn- note-target
@@ -70,7 +76,7 @@
 (defn drop-target
   "{:event :preview} of dropping payload on hit (layout/hit-test's with :beat, a header or
    a chain position), or nil where it can't land; a preset or grid cue on a MIDI note
-   makes the note a clip. Never throws."
+   makes the note a clip, and under the last row starts a new track. Never throws."
   [payload hit {:keys [show-id] :as opts}]
   (try
     (when (and (valid-payload? payload) (map? hit))
