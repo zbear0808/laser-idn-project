@@ -11,7 +11,7 @@ On Windows, another program's burst of CPU use can hold up the threads that send
 
 - **The whole process rises, not only the senders.** E-STOP, the UI, MIDI input, the JIT compiler and the garbage collector keep their place beside the senders. Raising only the senders can starve the rest: on a Mac it starved the compiler, and refills at the start took up to 0.5 s.
 - **Above normal, not high or real-time,** so the desktop and audio programs still go first.
-- **It can't help when the app itself needs more CPU than the machine has,** or with a cold start, when the JVM is still compiling.
+- **It can't help when the app itself needs more CPU than the machine has,** or with a cold start, when the JVM is still compiling: the warm-up at launch is for that (`docs/OUTPUT_DRIVERS.md` §1.15).
 
 ## Is it on?
 

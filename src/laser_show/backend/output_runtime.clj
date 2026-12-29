@@ -138,12 +138,19 @@
     (when (register-and-start! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)} open-after-ms)
       (swap! !intent update :failed dissoc id))))
 
+(defn- before-start!
+  []
+  (when-let [f (:before-start @!runtime)]
+    (f)))
+
 (defn- sync!
   [projectors]
   (let [want (wanted projectors)
         have @!registry
         stale (keep (fn [[id {fp :fingerprint}]] (when (not= fp (get want id)) id)) have)
         fresh (filter (fn [[id fp]] (not= fp (get-in have [id :fingerprint]))) want)]
+    (when (seq fresh)
+      (before-start!))
     (stop-engines! stale)
     (swap! !intent update :failed select-keys (keys want))
     (doseq [[k [id fp]] (map-indexed vector fresh)]
@@ -337,11 +344,14 @@
 
 (defn open!
   "Allow submits again after drain! (app/start!). The threads start on the
-   next submit."
-  []
-  (with-lock
-    (when (closed?)
-      (reset! !runtime {:state :idle}))))
+   next submit. before-start, until the next drain!: a no-arg fn a sync calls
+   on the lifecycle thread before it starts an engine; it must return at once."
+  ([] (open! nil))
+  ([before-start]
+   (with-lock
+     (when (closed?)
+       (reset! !runtime {:state :idle}))
+     (swap! !runtime assoc :before-start before-start))))
 
 (defn- await-termination
   [^ExecutorService executor ms]
