@@ -1,11 +1,11 @@
 ---
 name: maintain-formal-verification-skill
-description: Bring a verify skill's model back in line with the code after the code changed without it - find the commits since its sync commit that touched covered code, update the model, step table or invariants to describe the code as it is now, rerun clj -M:tlc, and say whether each failure is drift in the model or a bug in the code. Use when clj -M:tlc lists covered code changed since sync, when asked whether a model is still true to the code, or after merges and refactors that touched covered code without rechecking it.
+description: Bring a verify skill's model back in line with code that changed without it, and tell model drift from a code bug. Use when clj -M:tlc lists covered code changed since sync, or after merges or refactors that touched covered code.
 ---
 
 # Maintain a formal verification skill
 
-Adapted from cursor/plugins `maintain-formal-verification-skill`. A formal check proves a property of what it describes. When the code changes and the model doesn't, the check can keep passing while it describes code that no longer exists. That pass is the dangerous case, because it looks like a proof. This skill is the upkeep loop for a verify skill that the `create-formal-verification-skill` skill generated. The verify skill handles a change an agent makes while it uses that skill; this one handles the changes that skipped it: merges, edits made without the skill, and drift that built up across many commits. `docs/FORMAL_VERIFICATION.md` lists the seven kinds of change that need a model change, and the ones that don't.
+A check can keep passing while it describes code that no longer exists: that pass looks like a proof. This is the upkeep for changes that skipped the verify skill (merges, edits made without it, drift). `docs/FORMAL_VERIFICATION.md` lists the seven kinds of change that need a model change.
 
 ## Outcomes
 
@@ -42,7 +42,7 @@ Edit only the verification: the `.tla` and `.cfg` files, the step table, invaria
 
 6. **Update the verify skill.** Update the coverage list, the step table, the bounds, the assumptions, the Recorded cells, and the sync commit: set it to the commit you checked.
 
-   **Moving a Recorded cell.** A Recorded cell is the result at the sync commit: `holds` or `BREAKS in N steps, trace XXXXXXXX`, copied from the report (the `create-formal-verification-skill` skill has the grammar). Change one only with the replay that explains the change, never to make the run exit 0 or 1 again:
+   **Moving a Recorded cell.** A Recorded cell is the result at the sync commit: `holds` or `BREAKS in N steps, trace XXXXXXXX`, copied from the report ([the grammar](../create-formal-verification-skill/references/tlc-record.md)). Change one only with the replay that explains the change, never to make the run exit 0 or 1 again:
    - a break that now holds: the commit whose fix closes it, and the break shown again by undoing that fix in a scratch change (step 5's pass check);
    - a hold that now breaks: the replay of its trace against the real code, a bug or a model fix (step 5's fail check);
    - the same result with another step count or trace id: the replay of the new trace, or the model change that moved the shortest path (TLC prints only the shortest trace, so a new path can hide behind an old count).

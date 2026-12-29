@@ -1,11 +1,11 @@
 ---
 name: architecture-review
-description: Find deepening opportunities - shallow modules, pass-throughs, one concept spread over several namespaces, pure code reaching into handlers, god namespaces - using the deletion test and churn-first scoping, as a lens of review-plan that writes findings and owner questions, never code. Use when the user asks about architecture, module structure, coupling, or which refactors would pay off.
+description: "review-plan's architecture lens: shallow modules, pass-throughs, spread concepts, leaking dependencies, god namespaces; findings and owner questions, never code. Use for questions about architecture, module structure, coupling or which refactors pay off."
 ---
 
 # Architecture review
 
-Adapted from mattpocock/skills `improve-codebase-architecture`. It runs as a **lens of the `review-plan` skill**: follow review-plan's Setup, Check the High findings and Overview as written, with `SLUG` set to `architecture-review`, and the changes below. It proposes no code. Its output is findings in review-plan's shape, plus the owner's decisions as planning-guide rule-13 questions, not an interview.
+A **lens of the `review-plan` skill**: follow its Setup, Check the High findings and Overview, with `SLUG` = `architecture-review` and the changes below. No code: findings in review-plan's shape, plus the owner's decisions as planning-guide rule-13 questions, not an interview.
 
 The skill always finds candidates. A review whose findings are all Speculative found nothing, and says so.
 

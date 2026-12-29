@@ -1,17 +1,17 @@
 ---
 name: create-formal-verification-skill
-description: Generate a project-local verify skill (.agents/skills/verify-<area>/) that model-checks the part of this app where a bug costs the most and tests reach the least - a race between threads, a stop or close ordering, a state machine - with TLA+ and TLC through clj -M:tlc, or another tool when the question needs one. Use only when the user asks to create a formal verification skill, to model-check a race, or to prove an invariant that seeded walks only reach by chance.
+description: Generate a verify-<area> skill that model-checks (TLA+/TLC via clj -M:tlc) a race, shutdown ordering or state machine. Use only when asked to create one, to model-check a race, or to prove an invariant seeded walks reach only by chance.
 ---
 
 # Create a formal verification skill
 
-Adapted from cursor/plugins `create-formal-verification-skill`. A test checks the cases someone thought to write. Formal verification checks every case in a stated scope: every order of steps in a model, every input up to a bound, or every input. This skill finds the part of the repo where that matters most, verifies one property of it, and leaves a verify skill that lets the next agent check a change against that property. Write that skill for an agent who reads it cold, mid-change, and has never seen your work. The owner must be able to trust the result and act on it without learning TLA+. `docs/FORMAL_VERIFICATION.md` is the plain account of what a model is here and when it changes: read it first.
+Verify one property of the part of the repo where it matters most, and leave a verify skill that lets the next agent, reading it cold mid-change, check against that property. The owner must be able to act on the result without learning TLA+. Read `docs/FORMAL_VERIFICATION.md` first.
 
 ## Choose the target from the code
 
 Answer from the codebase, and ask the owner only what you can't observe. If the owner named an area or a bug, start there.
 
-A good target is a promise the code makes, where a break harms a show or a person and tests rarely reach the case that breaks it. Choose the strongest such target in the repo, not the one that is easiest to verify. Where to look here:
+A good target is a promise whose break harms a show or a person and that tests rarely reach: take the strongest, not the easiest to verify. Where to look:
 - the planning guide's tier-2 list (`.agents/rules/planning-guide.md`): lifecycle code, the output drivers' contract, the safety stage;
 - open findings in the latest `*-improvement-review/` and `*-tech-debt*` plans under `plans/`;
 - a seeded walk that fails 1 seed in 100 and passes alone (`laser-show.backend.output-runtime-walk-test` is one): a race the walk samples but can't name.
@@ -20,7 +20,7 @@ Fan the survey out to `reviewer` agents, by area, as the `review-plan` skill doe
 
 ## Let the question choose the tool
 
-Pick the tool that answers the question at the lowest cost. Whether threads can take their steps in a bad order suits a model checker over a small model of the design, and TLA+ with TLC is the default here: `clj -M:tlc <skill dir>` runs it on the JDK every machine and CI job already has, from one pinned jar. Whether a pure fn behaves for every input suits a table test or a seeded property over the real fn (`laser-show.test-support.walk/shrink`), not a hand model of it. A property that must hold at every size, where a bound isn't enough, can need a proof. A tool that needs a new dependency or install needs the owner's yes. Tell the owner why you chose the tool.
+Default to TLA+ with TLC for bad thread orderings (`clj -M:tlc <skill dir>`, one pinned jar, on the JDK every machine and CI job has). For a pure fn's behaviour on every input, use a table test or seeded property over the real fn (`laser-show.test-support.walk/shrink`), not a hand model. A property needing every size can need a proof. A new dependency or install needs the owner's yes. Tell the owner why you chose the tool.
 
 ## What makes it good
 
@@ -28,7 +28,7 @@ Pick the tool that answers the question at the lowest cost. Whether threads can 
 - **Able to fail.** A check you have never seen fail proves nothing. Show each invariant failing on a broken variant of the code it guards, such as a removed check or a reordered step.
 - **Findings stay findings.** When the current code breaks the property, report it with the counterexample in the code's words. Don't weaken the property or the model until it passes, and don't change product code unless the owner asks.
 - **Honest about scope.** Say what is verified, under which bounds and assumptions, and what is left out. A pass covers the model and its bounds, not the whole app.
-- **Readable without the tool.** State the property and the harm in one plain sentence each. Tell a counterexample as a short numbered list of steps in the code's words.
+- **Readable without the tool.** The property and the harm in one plain sentence each; a counterexample as numbered steps in the code's words.
 - **Cheap to rerun.** One command, `clj -M:tlc .agents/skills/verify-<area>`, and a run short enough that the next agent uses it on every change to covered code: seconds, not minutes.
 - **Kept in step with the code.** Record which files each check covers, and the commit at which you last confirmed that the model describes them. When covered code changes after that commit, the runner says so.
 
@@ -39,27 +39,7 @@ Write `.agents/skills/verify-<area>/SKILL.md`, with frontmatter (`name` and `des
 - add one line for it to AGENTS.md § Skills and Commands;
 - tell the next agent to move the sync commit forward only after it confirms that the model describes the code at the new commit, and to do it in a commit of its own.
 
-### The record `clj -M:tlc` reads
-
-`scripts/tlc.clj` reads these from the verify skill's folder. Its test (`scripts/tlc_test.clj`) and a working example (`test-resources/tlc-fixture/SKILL.md`) pin this grammar.
-
-1. **Specs.** Every `Name.tla` in the folder with a `Name.cfg` beside it is run; a `.tla` with no `.cfg` is a module the others may `EXTEND` (it's copied into the run too). TLC runs with one worker and no deadlock check, so a state with no step out is a valid end, with no stutter action needed. Check promises as `INVARIANT` or `INVARIANTS` in the `.cfg`: each invariant gets its own result. The first run gets the `.cfg` as written; when an invariant breaks, TLC runs again on a copy with only that name cut from its clause (strings, comments and the other clauses kept). A broken `PROPERTY` (a temporal one), or any break that doesn't name an invariant the `.cfg` lists and no earlier run reported, is a TLC error, exit 2: TLC calls a broken `[]x` "Invariant x".
-2. **The step table.** The first Markdown table whose header row starts `| Action | Step in the code |` (more columns after these are free, such as `Covers`), then its separator row, then one row per action, up to the first line that doesn't start with `|`. The first cell holds the action's TLA+ name in backticks; one row can name several, as `` `JoinEnds` / `JoinTimesOut` ``. The second cell is what the report prints for that step, with its backticks dropped: write it in the code's words, and backtick the fn it names in full (`laser-show.backend.streaming-engine/stop-all!`), so the docs test fails when the fn is renamed or moved. Every action in `Next` needs a row: a trace step with none prints "(no row in the step table: a modelling error)".
-3. **The invariant table.** A table whose header row is `| Invariant | Property | Recorded |`, then free columns (the finding, the plain sentence, the harm). The first cell is the invariant's name as the `.cfg` has it, in backticks; write `Spec.Invariant` (`` `StopRace.NoSendAfterClose` ``) when two specs check one name, since a bare name serves every spec. The second is a short id (P1), printed beside the name. The **Recorded** cell is the result at the sync commit, exactly one of:
-   - `holds`
-   - `BREAKS in N steps, trace XXXXXXXX`: N the trace's steps after the start state (0 for a break in the initial state), XXXXXXXX the first 8 lowercase hex digits of the SHA-256 of the UTF-8 string made of steps 1..N's action names, in order, joined by a single space. Copy it from the report, which prints it beside every break.
-
-   Each invariant has one row and one table: the Recorded column is the skill's only copy of today's results, findings included (their names go in a free column). A row a `.cfg` no longer checks is a change too.
-4. **The sync line.** The first line that starts `Sync:`, then the commit (7 to 40 hex digits, backticks allowed). The rest of the line is free.
-5. **The coverage list.** A line that starts `Covers:`, and the indented lines right under it: comma-separated items, each one's first word a path from the repo's root, in backticks so the docs test fails when the file moves. Words after the path (a section mark, `§1.7`) are free, but a comma always starts a new item, and one like `§1.7` reads as a file with an extension (`gone:` in the report): write `§1.4 and §1.7`. An item with no `/` and no extension is skipped. Write these two lines outside a code fence: the docs test skips fenced lines.
-
-Other lines (`Bounds:`, `Time:`, `Left out:`) are for the reader; the runner ignores them. It runs git in the current folder, so run it from the repo's root. Its report, for each spec: the state count, each invariant's `holds` or `BREAKS in N steps, trace XXXXXXXX` with the trace, then `as recorded` or `CHANGED (recorded: …)` against its Recorded cell; a count of the CHANGED rows; then `Covered code changed since sync <commit>:` with each file and commit (untracked files under a covered path too), or `none`. Exit codes, where 2 wins over 3 and 3 over 1:
-- **0**: every invariant holds, as recorded.
-- **1**: at least one breaks, and every result is as recorded: the known findings only.
-- **3**: a result differs from its Recorded cell (a hold that breaks, a break that holds, another step count or trace id), or an invariant has no row or no Recorded cell, or a row has no result. This is what the integrator reads.
-- **2**: a tool error: a parse error, a TLC crash or a non-zero exit without TLC's completion banner, a break that isn't an unchecked configured invariant, a sync commit git doesn't know or a git that fails, a jar whose sha256 is wrong, any I/O failure.
-
-If pstack's `statechart` skill is installed (in Claude Code, the pstack plugin), it can draw a passing model as a chart: give it the jar `clj -M:tlc --jar` prints as `TLA2TOOLS`. Name it only that way: its commands and paths change between releases, so copy none of them into the verify skill.
+Read [references/tlc-record.md](references/tlc-record.md) before writing the specs or the tables, and when a run exits 2 or 3: it is the grammar `clj -M:tlc` reads and what its report and exit codes mean.
 
 ## Prove it before you hand off
 
