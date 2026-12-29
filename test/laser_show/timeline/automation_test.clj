@@ -52,11 +52,15 @@
   [^SplittableRandom rng]
   (let [b (if (zero? (.nextInt rng 6)) (random-value rng) (double (/ (.nextInt rng 64) 4.0)))
         v (random-value rng)]
-    (case (.nextInt rng 6)
+    (case (.nextInt rng 10)
       0 [b v :ease-in-out]
       1 [b v :bogus]
       2 (list b v)
       3 [b]
+      4 [b v (random-value rng)]
+      5 [b v (- (* 3.0 (.nextDouble rng)) 1.5)]
+      6 [(.nextInt rng 16) (.nextInt rng 2)]
+      7 [b v :step]
       [b v])))
 
 (defn- normal-form-failure
@@ -69,6 +73,18 @@
       (not (every? #(<= 0.0 (double (nth % 1)) 1.0) out)) {:why "a value is outside 0..1"}
       (not (or (empty? out) (apply <= (map #(double (nth % 0)) out)))) {:why "beats aren't ascending"}
       (not (identical? env (automation/normal-envelope env))) {:why "not idempotent"})))
+
+(deftest points-in-normal-form-are-kept-as-they-are-test
+  (doseq [seed (walk/seeds "AUTOMATION_FUZZ" [20261228 5 611])
+          :let [rng (SplittableRandom. (long seed))]
+          _ (range 400)
+          :let [made (vec (repeatedly (.nextInt rng 5) #(random-point rng)))
+                pts (if (.nextBoolean rng) made (automation/normal-points made))
+                rebuilt (automation/normal-points (apply list pts))
+                out (automation/normal-points pts)
+                why (str "AUTOMATION_FUZZ_SEED=" seed " " (pr-str pts))]]
+    (is (= rebuilt out) (str why ": a vector and a list of the same points have one normal form"))
+    (is (= (and (= rebuilt pts) (every? vector? pts)) (identical? pts out)) (str why ": itself when nothing changes"))))
 
 (defn- random-edit
   [^SplittableRandom rng]
@@ -403,7 +419,11 @@
     (let [off (automation/override-on-edit override-cue e1 [:x-scale])
           gone (update-in off [:items 0 :effects 0] dissoc :automation)]
       (is (= #{} (off-of (automation/without-stale-off gone))))
-      (is (identical? off (automation/without-stale-off off))))))
+      (is (identical? off (automation/without-stale-off off)))
+      (doseq [[why item] [["in an effect group" {:effects [{:type :group :items [{:id e1 :automation-off #{:x-scale}}]}]}]
+                          ["on a group clip's child" {:type :group :items [{:effects [{:id e1 :automation-off #{:x-scale}}]}]}]]]
+        (is (= #{} (off-of (automation/without-stale-off {:items [item]}))) why)
+        (is (= #{} (off-of (automation/without-stale-off {:tracks [item]}))) (str why ", in :tracks"))))))
 
 (deftest master-automation-is-in-normal-form-test
   (let [master {:automation {:slider-1 [[0.0 "x"] [##NaN 0.2] [4.0 1.4] [2.0 0.5]]
