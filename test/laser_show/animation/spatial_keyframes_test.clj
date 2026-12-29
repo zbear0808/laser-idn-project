@@ -47,7 +47,7 @@
      :keyframes (vec (repeatedly (inc (.nextInt rng 5))
                                  #(hash-map :position (pick [0.0 0.25 0.5 0.75 1.0 (.nextDouble rng)])
                                             :params {:a (- (* 4.0 (.nextDouble rng)) 2.0)}
-                                            :interpolation (pick [nil :linear :exp-decay :exp-grow :ease-in-out :step]))))}))
+                                            :interpolation (pick [nil :linear :exp-decay :exp-grow :ease-in-out :sine :step]))))}))
 
 (defn- first-disagreement
   [seed]

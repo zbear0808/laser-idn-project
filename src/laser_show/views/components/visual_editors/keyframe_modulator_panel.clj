@@ -48,7 +48,7 @@
     "Clamp"))
 
 (def ^:private interpolation-modes
-  [:linear :exp-decay :exp-grow :ease-in-out :step])
+  [:linear :exp-decay :exp-grow :ease-in-out :sine :step])
 
 (defn- interpolation-display-name
   [mode]
@@ -57,6 +57,7 @@
     :exp-decay "Ease Out"
     :exp-grow "Ease In"
     :ease-in-out "Ease In-Out"
+    :sine "Sine"
     :step "Step"
     nil ""
     (name mode)))
