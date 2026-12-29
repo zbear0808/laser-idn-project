@@ -254,17 +254,21 @@
     (when-let [hint (.lookup chain "#timeline-device-hint")]
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
+(defn- scroll-to-card!
+  [^ScrollPane pane effect-id]
+  (when-let [root (some-> (.getScene pane) .getRoot)]
+    (.applyCss root)
+    (.layout root)
+    (let [content ^Parent (.getContent pane)]
+      (when-let [^Node card (u/seek (fn [^Node card] (= effect-id (.getUserData card))) (.getChildrenUnmodifiable content))]
+        (let [spare (- (.getWidth (.getLayoutBounds content)) (.getWidth (.getViewportBounds pane)))]
+          (when (pos? spare)
+            (.setHvalue pane (Math/clamp (/ (.getMinX (.getBoundsInParent card)) spare) 0.0 1.0))))))))
+
 (defn- reveal!
   [^ScrollPane pane {:keys [effect-id]}]
   (when effect-id
-    (Platform/runLater
-     #(let [content ^Parent (.getContent pane)]
-        (when-let [^Node card (u/seek (fn [^Node card] (= effect-id (.getUserData card))) (.getChildrenUnmodifiable content))]
-          (.applyCss content)
-          (.layout content)
-          (let [spare (- (.getWidth (.getLayoutBounds content)) (.getWidth (.getViewportBounds pane)))]
-            (when (pos? spare)
-              (.setHvalue pane (Math/clamp (/ (.getMinX (.getBoundsInParent card)) spare) 0.0 1.0)))))))))
+    (Platform/runLater #(scroll-to-card! pane effect-id))))
 
 (def ^:private ext-revealed
   (fx/make-ext-with-props {:reveal (prop/make (mutator/setter reveal!) lifecycle/scalar :default nil)}))
