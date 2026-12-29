@@ -7051,13 +7051,12 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000001",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000002",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000003",
         :effect-id :intensity,
         :params {:amount 1.0},
         :enabled? true,
         :automation {:amount [[0.0 0.0] [16.0 0.3333]]}}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000002",
-      :target :graphics}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000001"}
      {:preset-id :abstraction,
       :name "Braid everywhere",
       :timeline/duration 16.0,
@@ -7177,31 +7176,6 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000003",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000003",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sawtooth,
-          :min 0.7,
-          :max -0.7,
-          :period 4.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
-     {:preset-id :horizontal-line,
-      :name "Rising line",
-      :timeline/duration 4.0,
-      :params
-      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
-      :type :preset,
-      :timeline/start 36.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000004",
-      :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000004",
         :effect-id :translate,
         :params
@@ -7216,16 +7190,16 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 4.0,
       :params
-      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
+      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 40.0,
+      :timeline/start 36.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000005",
+      :id #uuid "73686f77-0000-0002-0000-000000000004",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000005",
         :effect-id :translate,
@@ -7241,16 +7215,16 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 4.0,
       :params
-      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
+      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 44.0,
+      :timeline/start 40.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000006",
+      :id #uuid "73686f77-0000-0002-0000-000000000005",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000006",
         :effect-id :translate,
@@ -7266,16 +7240,16 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
       :name "Rising line",
-      :timeline/duration 2.0,
+      :timeline/duration 4.0,
       :params
-      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
+      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 48.0,
+      :timeline/start 44.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000007",
+      :id #uuid "73686f77-0000-0002-0000-000000000006",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000007",
         :effect-id :translate,
@@ -7285,22 +7259,22 @@
          {:type :sawtooth,
           :min 0.7,
           :max -0.7,
-          :period 2.0,
+          :period 4.0,
           :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 2.0,
       :params
-      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
+      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 50.0,
+      :timeline/start 48.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000008",
+      :id #uuid "73686f77-0000-0002-0000-000000000007",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000008",
         :effect-id :translate,
@@ -7316,16 +7290,16 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 2.0,
       :params
-      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
+      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 52.0,
+      :timeline/start 50.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000009",
+      :id #uuid "73686f77-0000-0002-0000-000000000008",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000009",
         :effect-id :translate,
@@ -7341,16 +7315,16 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 2.0,
       :params
-      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
+      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 54.0,
+      :timeline/start 52.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000000a",
+      :id #uuid "73686f77-0000-0002-0000-000000000009",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-00000000000a",
         :effect-id :translate,
@@ -7366,16 +7340,16 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
       :name "Rising line",
-      :timeline/duration 1.0,
+      :timeline/duration 2.0,
       :params
-      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
+      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 56.0,
+      :timeline/start 54.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000000b",
+      :id #uuid "73686f77-0000-0002-0000-00000000000a",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-00000000000b",
         :effect-id :translate,
@@ -7385,23 +7359,22 @@
          {:type :sawtooth,
           :min 0.7,
           :max -0.7,
-          :period 1.0,
+          :period 2.0,
           :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005",
-      :target :auto/odd}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 1.0,
       :params
-      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
+      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 57.0,
+      :timeline/start 56.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000000c",
+      :id #uuid "73686f77-0000-0002-0000-00000000000b",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-00000000000c",
         :effect-id :translate,
@@ -7417,17 +7390,16 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006",
-      :target :auto/even}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 1.0,
       :params
-      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
+      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 58.0,
+      :timeline/start 57.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000000d",
+      :id #uuid "73686f77-0000-0002-0000-00000000000c",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-00000000000d",
         :effect-id :translate,
@@ -7443,17 +7415,16 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005",
-      :target :auto/odd}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 1.0,
       :params
-      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
+      {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
-      :timeline/start 59.0,
+      :timeline/start 58.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000000e",
+      :id #uuid "73686f77-0000-0002-0000-00000000000d",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-00000000000e",
         :effect-id :translate,
@@ -7469,8 +7440,32 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006",
-      :target :auto/even}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :horizontal-line,
+      :name "Rising line",
+      :timeline/duration 1.0,
+      :params
+      {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
+      :type :preset,
+      :timeline/start 59.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000000e",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000000f",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sawtooth,
+          :min 0.7,
+          :max -0.7,
+          :period 1.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
       :name "Rising line",
       :timeline/duration 3.0,
@@ -7481,7 +7476,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-00000000000f",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000000f",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000010",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7495,7 +7490,7 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000007"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000002"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -7510,7 +7505,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000010",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000010",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000011",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7524,11 +7519,11 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000011",
+       {:id #uuid "73686f77-0000-0003-0000-000000000012",
         :effect-id :rotation,
         :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -7543,7 +7538,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000011",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000012",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000013",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7557,11 +7552,11 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000013",
+       {:id #uuid "73686f77-0000-0003-0000-000000000014",
         :effect-id :rotation,
         :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -7576,7 +7571,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000012",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000014",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000015",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7590,11 +7585,11 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000015",
+       {:id #uuid "73686f77-0000-0003-0000-000000000016",
         :effect-id :rotation,
         :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -7609,7 +7604,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000013",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000016",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000017",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7623,11 +7618,11 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000017",
+       {:id #uuid "73686f77-0000-0003-0000-000000000018",
         :effect-id :rotation,
         :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -7642,7 +7637,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000014",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000018",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000019",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7656,11 +7651,11 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000019",
+       {:id #uuid "73686f77-0000-0003-0000-00000000001a",
         :effect-id :rotation,
         :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -7675,7 +7670,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000015",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000001a",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000001b",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7689,11 +7684,11 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000001b",
+       {:id #uuid "73686f77-0000-0003-0000-00000000001c",
         :effect-id :rotation,
         :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -7708,7 +7703,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000016",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000001c",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000001d",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7722,11 +7717,11 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000001d",
+       {:id #uuid "73686f77-0000-0003-0000-00000000001e",
         :effect-id :rotation,
         :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -7741,7 +7736,7 @@
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000017",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000001e",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000001f",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7755,112 +7750,266 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000001f",
+       {:id #uuid "73686f77-0000-0003-0000-000000000020",
         :effect-id :rotation,
         :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
+      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
       :params
-      {:red 0.1,
+      {:red 1.0,
        :green 1.0,
-       :blue 0.3,
-       :num-points 8,
-       :repeats-per-beam 3},
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
       :type :preset,
       :timeline/start 96.0,
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000018",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000020",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000021",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000021",
         :effect-id :rotation,
         :params
         {:angle
-         {:type :sine,
-          :min -30.0,
-          :max 30.0,
-          :period 8.0,
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
           :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009",
-      :target :auto/left}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
       :params
-      {:red 0.0,
-       :green 0.9,
+      {:red 1.0,
+       :green 1.0,
        :blue 1.0,
-       :num-points 8,
-       :repeats-per-beam 3},
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
       :type :preset,
-      :timeline/start 96.0,
+      :timeline/start 100.0,
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-000000000019",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000022",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000023",
         :effect-id :rotation,
         :params
         {:angle
-         {:type :sine,
-          :min -30.0,
-          :max 30.0,
-          :period 8.0,
-          :phase 0.5,
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a",
-      :target :auto/right}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
       :params
-      {:red 0.1,
+      {:red 1.0,
        :green 1.0,
-       :blue 0.3,
-       :num-points 5,
-       :repeats-per-beam 3},
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
       :type :preset,
       :timeline/start 104.0,
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-00000000001a",
       :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000023",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 108.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000001b",
+      :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000024",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 112.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000001c",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000025",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 116.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000001d",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000026",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 120.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000001e",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000027",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 124.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000001f",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000028",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 96.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000020",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000029",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7874,7 +8023,7 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000025",
+       {:id #uuid "73686f77-0000-0003-0000-00000000002a",
         :effect-id :rotation,
         :params
         {:angle
@@ -7887,11 +8036,52 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009",
-      :target :auto/left}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :beam-fan,
       :name "Fan",
-      :timeline/duration 8.0,
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 100.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000021",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000002b",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-00000000002c",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sine,
+          :min -30.0,
+          :max 30.0,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 4.0,
       :params
       {:red 0.0,
        :green 0.9,
@@ -7901,52 +8091,9 @@
       :type :preset,
       :timeline/start 104.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000001b",
+      :id #uuid "73686f77-0000-0002-0000-000000000022",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000026",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000027",
-        :effect-id :rotation,
-        :params
-        {:angle
-         {:type :sine,
-          :min -30.0,
-          :max 30.0,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a",
-      :target :auto/right}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
-       :num-points 8,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 112.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000001c",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000028",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000002d",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7960,7 +8107,7 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000029",
+       {:id #uuid "73686f77-0000-0003-0000-00000000002e",
         :effect-id :rotation,
         :params
         {:angle
@@ -7973,23 +8120,64 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009",
-      :target :auto/left}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :beam-fan,
       :name "Fan",
-      :timeline/duration 8.0,
+      :timeline/duration 4.0,
       :params
       {:red 0.0,
        :green 0.9,
        :blue 1.0,
-       :num-points 8,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 108.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000023",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000002f",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000030",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sine,
+          :min -30.0,
+          :max 30.0,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
        :repeats-per-beam 3},
       :type :preset,
       :timeline/start 112.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000001d",
+      :id #uuid "73686f77-0000-0002-0000-000000000024",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000002a",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000031",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -7998,12 +8186,12 @@
           :min -0.5,
           :max 0.5,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000002b",
+       {:id #uuid "73686f77-0000-0003-0000-000000000032",
         :effect-id :rotation,
         :params
         {:angle
@@ -8011,28 +8199,27 @@
           :min -30.0,
           :max 30.0,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a",
-      :target :auto/right}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :beam-fan,
       :name "Fan",
-      :timeline/duration 8.0,
+      :timeline/duration 4.0,
       :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
        :num-points 5,
        :repeats-per-beam 3},
       :type :preset,
-      :timeline/start 120.0,
+      :timeline/start 116.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000001e",
+      :id #uuid "73686f77-0000-0002-0000-000000000025",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000002c",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000033",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8046,7 +8233,7 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000002d",
+       {:id #uuid "73686f77-0000-0003-0000-000000000034",
         :effect-id :rotation,
         :params
         {:angle
@@ -8059,11 +8246,10 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009",
-      :target :auto/left}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :beam-fan,
       :name "Fan",
-      :timeline/duration 8.0,
+      :timeline/duration 4.0,
       :params
       {:red 0.0,
        :green 0.9,
@@ -8073,9 +8259,9 @@
       :type :preset,
       :timeline/start 120.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000001f",
+      :id #uuid "73686f77-0000-0002-0000-000000000026",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000002e",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000035",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8084,12 +8270,12 @@
           :min -0.5,
           :max 0.5,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000002f",
+       {:id #uuid "73686f77-0000-0003-0000-000000000036",
         :effect-id :rotation,
         :params
         {:angle
@@ -8097,13 +8283,54 @@
           :min -30.0,
           :max 30.0,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a",
-      :target :auto/right}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 124.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000027",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000037",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000038",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sine,
+          :min -30.0,
+          :max 30.0,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :circle,
       :name "Breathing ring",
       :timeline/duration 32.0,
@@ -8112,9 +8339,9 @@
       :type :preset,
       :timeline/start 64.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000020",
+      :id #uuid "73686f77-0000-0002-0000-000000000028",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000030",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000039",
         :effect-id :scale,
         :params
         {:x-scale
@@ -8130,7 +8357,7 @@
          :uniform? true,
          :smart? false},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000b"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000001"}
      {:preset-id :star,
       :name "Turning star",
       :timeline/duration 32.0,
@@ -8145,9 +8372,9 @@
       :type :preset,
       :timeline/start 96.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000021",
+      :id #uuid "73686f77-0000-0002-0000-000000000029",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000031",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000003a",
         :effect-id :rotation,
         :params
         {:angle
@@ -8159,98 +8386,21 @@
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000b"}
-     {:preset-id :spiral,
-      :name "Chasing spiral",
-      :timeline/duration 32.0,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :turns 3,
-       :start-radius 0.1,
-       :end-radius 0.45,
-       :num-points 120},
-      :type :preset,
-      :timeline/start 96.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000022",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000032",
-        :effect-id :rotation,
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-00000000003b",
+        :effect-id :hue-shift,
         :params
-        {:angle
-         {:type :sawtooth,
-          :min 0.0,
-          :max 360.0,
-          :period 4.0,
+        {:degrees
+         {:type :sine,
+          :min -40.0,
+          :max 40.0,
+          :period 16.0,
           :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000d"}
-     {:preset-id :spiral,
-      :name "Chasing spiral",
-      :timeline/duration 16.0,
-      :params
-      {:red 0.0,
-       :green 0.9,
-       :blue 1.0,
-       :turns 3,
-       :start-radius 0.1,
-       :end-radius 0.45,
-       :num-points 120},
-      :type :preset,
-      :timeline/start 144.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000023",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000033",
-        :effect-id :rotation,
-        :params
-        {:angle
-         {:type :sawtooth,
-          :min 0.0,
-          :max 360.0,
-          :period 4.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000d"}
-     {:preset-id :spiral,
-      :name "Chasing spiral",
-      :timeline/duration 32.0,
-      :params
-      {:red 1.0,
-       :green 1.0,
-       :blue 1.0,
-       :turns 3,
-       :start-radius 0.1,
-       :end-radius 0.45,
-       :num-points 120},
-      :type :preset,
-      :timeline/start 224.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000024",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000034",
-        :effect-id :rotation,
-        :params
-        {:angle
-         {:type :sawtooth,
-          :min 0.0,
-          :max 360.0,
-          :period 4.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000d"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000001"}
      {:preset-id :abstract,
       :name "Drawn flower",
       :timeline/duration 32.0,
@@ -8273,14 +8423,14 @@
       :type :preset,
       :timeline/start 128.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000025",
+      :id #uuid "73686f77-0000-0002-0000-00000000002a",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000035",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000003c",
         :effect-id :reveal,
         :params {:start 0.0, :end 1.0, :offset 0.0, :along :frame},
         :enabled? true,
         :automation {:end [[0.0 0.02] [16.0 1.0]]}}
-       {:id #uuid "73686f77-0000-0003-0000-000000000036",
+       {:id #uuid "73686f77-0000-0003-0000-00000000003d",
         :effect-id :rotation,
         :params
         {:angle
@@ -8293,19 +8443,138 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000003",
-      :target :graphics}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000001"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 144.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000002b",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000003e",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 148.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000002c",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000003f",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 152.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000002d",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000040",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 156.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000002e",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000041",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 4.0,
       :params
       {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 160.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000026",
+      :id #uuid "73686f77-0000-0002-0000-00000000002f",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000037",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000042",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8319,22 +8588,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000038",
+       {:id #uuid "73686f77-0000-0003-0000-000000000043",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 4.0,
       :params
       {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 164.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000027",
+      :id #uuid "73686f77-0000-0002-0000-000000000030",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000039",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000044",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8348,22 +8617,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000003a",
+       {:id #uuid "73686f77-0000-0003-0000-000000000045",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 4.0,
       :params
       {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 168.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000028",
+      :id #uuid "73686f77-0000-0002-0000-000000000031",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000003b",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000046",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8377,22 +8646,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000003c",
+       {:id #uuid "73686f77-0000-0003-0000-000000000047",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 4.0,
       :params
       {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 172.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000029",
+      :id #uuid "73686f77-0000-0002-0000-000000000032",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000003d",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000048",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8406,22 +8675,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000003e",
+       {:id #uuid "73686f77-0000-0003-0000-000000000049",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 2.0,
       :params
       {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 176.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000002a",
+      :id #uuid "73686f77-0000-0002-0000-000000000033",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000003f",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000004a",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8435,22 +8704,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000040",
+       {:id #uuid "73686f77-0000-0003-0000-00000000004b",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 2.0,
       :params
       {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 178.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000002b",
+      :id #uuid "73686f77-0000-0002-0000-000000000034",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000041",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000004c",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8464,22 +8733,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000042",
+       {:id #uuid "73686f77-0000-0003-0000-00000000004d",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 2.0,
       :params
       {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 180.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000002c",
+      :id #uuid "73686f77-0000-0002-0000-000000000035",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000043",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000004e",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8493,22 +8762,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000044",
+       {:id #uuid "73686f77-0000-0003-0000-00000000004f",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 2.0,
       :params
       {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 182.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000002d",
+      :id #uuid "73686f77-0000-0002-0000-000000000036",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000045",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000050",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8522,22 +8791,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000046",
+       {:id #uuid "73686f77-0000-0003-0000-000000000051",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 1.0,
       :params
       {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 184.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000002e",
+      :id #uuid "73686f77-0000-0002-0000-000000000037",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000047",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000052",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8551,23 +8820,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000048",
+       {:id #uuid "73686f77-0000-0003-0000-000000000053",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005",
-      :target :auto/odd}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 1.0,
       :params
       {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 185.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000002f",
+      :id #uuid "73686f77-0000-0002-0000-000000000038",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000049",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000054",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8581,23 +8849,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000004a",
+       {:id #uuid "73686f77-0000-0003-0000-000000000055",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006",
-      :target :auto/even}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 1.0,
       :params
       {:red 0.0, :green 0.9, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 186.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000030",
+      :id #uuid "73686f77-0000-0002-0000-000000000039",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000004b",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000056",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8611,23 +8878,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000004c",
+       {:id #uuid "73686f77-0000-0003-0000-000000000057",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000005",
-      :target :auto/odd}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 1.0,
       :params
       {:red 1.0, :green 0.0, :blue 0.7, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 187.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000031",
+      :id #uuid "73686f77-0000-0002-0000-00000000003a",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000004d",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000058",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8641,23 +8907,22 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000004e",
+       {:id #uuid "73686f77-0000-0003-0000-000000000059",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000006",
-      :target :auto/even}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :horizontal-line,
-      :name "Rising line",
+      :name "Sweeping line",
       :timeline/duration 3.0,
       :params
       {:red 1.0, :green 1.0, :blue 1.0, :length 1.6, :num-points 96},
       :type :preset,
       :timeline/start 188.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000032",
+      :id #uuid "73686f77-0000-0002-0000-00000000003b",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000004f",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000005a",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -8671,11 +8936,11 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000050",
+       {:id #uuid "73686f77-0000-0003-0000-00000000005b",
         :effect-id :rotation,
         :params {:angle 90.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000007"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000002"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
@@ -8687,317 +8952,10 @@
        :repeats-per-beam 3},
       :type :preset,
       :timeline/start 192.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000033",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000051",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000052",
-        :effect-id :rotation,
-        :params {:angle 0.0},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.0,
-       :green 0.9,
-       :blue 1.0,
-       :num-points 8,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 192.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000034",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000053",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000054",
-        :effect-id :rotation,
-        :params {:angle 0.0},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
-       :num-points 5,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 200.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000035",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000055",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000056",
-        :effect-id :rotation,
-        :params {:angle 0.0},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.0,
-       :green 0.9,
-       :blue 1.0,
-       :num-points 5,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 200.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000036",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000057",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000058",
-        :effect-id :rotation,
-        :params {:angle 0.0},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
-       :num-points 8,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 208.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000037",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000059",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000005a",
-        :effect-id :rotation,
-        :params {:angle 0.0},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.0,
-       :green 0.9,
-       :blue 1.0,
-       :num-points 8,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 208.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000038",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000005b",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000005c",
-        :effect-id :rotation,
-        :params {:angle 0.0},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
-       :num-points 5,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 216.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000039",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000005d",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000005e",
-        :effect-id :rotation,
-        :params {:angle 0.0},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.0,
-       :green 0.9,
-       :blue 1.0,
-       :num-points 5,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 216.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000003a",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000005f",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000060",
-        :effect-id :rotation,
-        :params {:angle 0.0},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a"}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
-       :num-points 8,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 224.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000003b",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000061",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000062",
-        :effect-id :rotation,
-        :params
-        {:angle
-         {:type :sine,
-          :min -30.0,
-          :max 30.0,
-          :period 8.0,
-          :phase 0.0,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009",
-      :target :auto/left}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.0,
-       :green 0.9,
-       :blue 1.0,
-       :num-points 8,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 224.0,
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-00000000003c",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000063",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000005c",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -9006,41 +8964,64 @@
           :min -0.5,
           :max 0.5,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000064",
+       {:id #uuid "73686f77-0000-0003-0000-00000000005d",
         :effect-id :rotation,
-        :params
-        {:angle
-         {:type :sine,
-          :min -30.0,
-          :max 30.0,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
+        :params {:angle 0.0},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a",
-      :target :auto/right}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
      {:preset-id :beam-fan,
       :name "Fan",
       :timeline/duration 8.0,
       :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
-       :num-points 5,
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 8,
        :repeats-per-beam 3},
       :type :preset,
-      :timeline/start 232.0,
+      :timeline/start 192.0,
       :enabled? true,
       :id #uuid "73686f77-0000-0002-0000-00000000003d",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000065",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000005e",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.5,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-00000000005f",
+        :effect-id :rotation,
+        :params {:angle 0.0},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 8.0,
+      :params
+      {:red 0.1,
+       :green 1.0,
+       :blue 0.3,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 200.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000003e",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000060",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -9054,7 +9035,445 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000066",
+       {:id #uuid "73686f77-0000-0003-0000-000000000061",
+        :effect-id :rotation,
+        :params {:angle 0.0},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 8.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 200.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000003f",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000062",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.5,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000063",
+        :effect-id :rotation,
+        :params {:angle 0.0},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 8.0,
+      :params
+      {:red 0.1,
+       :green 1.0,
+       :blue 0.3,
+       :num-points 8,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 208.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000040",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000064",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000065",
+        :effect-id :rotation,
+        :params {:angle 0.0},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 8.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 8,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 208.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000041",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000066",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.5,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000067",
+        :effect-id :rotation,
+        :params {:angle 0.0},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 8.0,
+      :params
+      {:red 0.1,
+       :green 1.0,
+       :blue 0.3,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 216.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000042",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000068",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000069",
+        :effect-id :rotation,
+        :params {:angle 0.0},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000005"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 8.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 216.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000043",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000006a",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.5,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-00000000006b",
+        :effect-id :rotation,
+        :params {:angle 0.0},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000006"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 224.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000044",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000006c",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 228.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000045",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000006d",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 232.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000046",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000006e",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 236.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000047",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000006f",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 240.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000048",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000070",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 244.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000049",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000071",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 248.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000004a",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000072",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :spiral,
+      :name "Spinning spiral",
+      :timeline/duration 4.0,
+      :params
+      {:red 1.0,
+       :green 1.0,
+       :blue 1.0,
+       :turns 3,
+       :start-radius 0.1,
+       :end-radius 0.45,
+       :num-points 120},
+      :type :preset,
+      :timeline/start 252.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000004b",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000073",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 0.0,
+          :max 360.0,
+          :period 4.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 224.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000004c",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000074",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000075",
         :effect-id :rotation,
         :params
         {:angle
@@ -9067,11 +9486,52 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009",
-      :target :auto/left}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :beam-fan,
       :name "Fan",
-      :timeline/duration 8.0,
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 228.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000004d",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000076",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000077",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sine,
+          :min -30.0,
+          :max 30.0,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 4.0,
       :params
       {:red 0.0,
        :green 0.9,
@@ -9081,52 +9541,9 @@
       :type :preset,
       :timeline/start 232.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000003e",
+      :id #uuid "73686f77-0000-0002-0000-00000000004e",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000067",
-        :effect-id :translate,
-        :params
-        {:x 0.0,
-         :y
-         {:type :sine,
-          :min -0.5,
-          :max 0.5,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000068",
-        :effect-id :rotation,
-        :params
-        {:angle
-         {:type :sine,
-          :min -30.0,
-          :max 30.0,
-          :period 8.0,
-          :phase 0.5,
-          :loop-mode :loop,
-          :time-unit :beats,
-          :active? true}},
-        :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a",
-      :target :auto/right}
-     {:preset-id :beam-fan,
-      :name "Fan",
-      :timeline/duration 8.0,
-      :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
-       :num-points 8,
-       :repeats-per-beam 3},
-      :type :preset,
-      :timeline/start 240.0,
-      :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-00000000003f",
-      :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000069",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000078",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -9140,7 +9557,7 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000006a",
+       {:id #uuid "73686f77-0000-0003-0000-000000000079",
         :effect-id :rotation,
         :params
         {:angle
@@ -9153,23 +9570,64 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009",
-      :target :auto/left}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :beam-fan,
       :name "Fan",
-      :timeline/duration 8.0,
+      :timeline/duration 4.0,
       :params
       {:red 0.0,
        :green 0.9,
        :blue 1.0,
-       :num-points 8,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 236.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-00000000004f",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-00000000007a",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-00000000007b",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sine,
+          :min -30.0,
+          :max 30.0,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
        :repeats-per-beam 3},
       :type :preset,
       :timeline/start 240.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000040",
+      :id #uuid "73686f77-0000-0002-0000-000000000050",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000006b",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000007c",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -9178,12 +9636,12 @@
           :min -0.5,
           :max 0.5,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000006c",
+       {:id #uuid "73686f77-0000-0003-0000-00000000007d",
         :effect-id :rotation,
         :params
         {:angle
@@ -9191,28 +9649,27 @@
           :min -30.0,
           :max 30.0,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a",
-      :target :auto/right}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
      {:preset-id :beam-fan,
       :name "Fan",
-      :timeline/duration 8.0,
+      :timeline/duration 4.0,
       :params
-      {:red 0.1,
-       :green 1.0,
-       :blue 0.3,
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
        :num-points 5,
        :repeats-per-beam 3},
       :type :preset,
-      :timeline/start 248.0,
+      :timeline/start 244.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000041",
+      :id #uuid "73686f77-0000-0002-0000-000000000051",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000006d",
+      [{:id #uuid "73686f77-0000-0003-0000-00000000007e",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -9226,7 +9683,7 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-00000000006e",
+       {:id #uuid "73686f77-0000-0003-0000-00000000007f",
         :effect-id :rotation,
         :params
         {:angle
@@ -9239,11 +9696,10 @@
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-000000000009",
-      :target :auto/left}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :beam-fan,
       :name "Fan",
-      :timeline/duration 8.0,
+      :timeline/duration 4.0,
       :params
       {:red 0.0,
        :green 0.9,
@@ -9253,9 +9709,9 @@
       :type :preset,
       :timeline/start 248.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000042",
+      :id #uuid "73686f77-0000-0002-0000-000000000052",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-00000000006f",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000080",
         :effect-id :translate,
         :params
         {:x 0.0,
@@ -9264,12 +9720,12 @@
           :min -0.5,
           :max 0.5,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}
-       {:id #uuid "73686f77-0000-0003-0000-000000000070",
+       {:id #uuid "73686f77-0000-0003-0000-000000000081",
         :effect-id :rotation,
         :params
         {:angle
@@ -9277,13 +9733,54 @@
           :min -30.0,
           :max 30.0,
           :period 8.0,
-          :phase 0.5,
+          :phase 0.0,
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000a",
-      :target :auto/right}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000004"}
+     {:preset-id :beam-fan,
+      :name "Fan",
+      :timeline/duration 4.0,
+      :params
+      {:red 0.0,
+       :green 0.9,
+       :blue 1.0,
+       :num-points 5,
+       :repeats-per-beam 3},
+      :type :preset,
+      :timeline/start 252.0,
+      :enabled? true,
+      :id #uuid "73686f77-0000-0002-0000-000000000053",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000082",
+        :effect-id :translate,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min -0.5,
+          :max 0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000083",
+        :effect-id :rotation,
+        :params
+        {:angle
+         {:type :sine,
+          :min -30.0,
+          :max 30.0,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
+        :enabled? true}],
+      :track-id #uuid "73686f77-0000-0001-0000-000000000003"}
      {:preset-id :circle,
       :name "Breathing ring",
       :timeline/duration 32.0,
@@ -9292,9 +9789,9 @@
       :type :preset,
       :timeline/start 192.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000043",
+      :id #uuid "73686f77-0000-0002-0000-000000000054",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000071",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000084",
         :effect-id :scale,
         :params
         {:x-scale
@@ -9310,7 +9807,7 @@
          :uniform? true,
          :smart? false},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000b"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000001"}
      {:preset-id :star,
       :name "Turning star",
       :timeline/duration 32.0,
@@ -9325,9 +9822,9 @@
       :type :preset,
       :timeline/start 224.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000044",
+      :id #uuid "73686f77-0000-0002-0000-000000000055",
       :effects
-      [{:id #uuid "73686f77-0000-0003-0000-000000000072",
+      [{:id #uuid "73686f77-0000-0003-0000-000000000085",
         :effect-id :rotation,
         :params
         {:angle
@@ -9339,8 +9836,21 @@
           :loop-mode :loop,
           :time-unit :beats,
           :active? true}},
+        :enabled? true}
+       {:id #uuid "73686f77-0000-0003-0000-000000000086",
+        :effect-id :hue-shift,
+        :params
+        {:degrees
+         {:type :sine,
+          :min -40.0,
+          :max 40.0,
+          :period 16.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}},
         :enabled? true}],
-      :track-id #uuid "73686f77-0000-0001-0000-00000000000b"}
+      :track-id #uuid "73686f77-0000-0001-0000-000000000001"}
      {:preset-id :abstraction,
       :name "Ribbon",
       :timeline/duration 64.0,
@@ -9447,112 +9957,63 @@
       :type :preset,
       :timeline/start 192.0,
       :enabled? true,
-      :id #uuid "73686f77-0000-0002-0000-000000000045",
+      :id #uuid "73686f77-0000-0002-0000-000000000056",
       :effects [],
       :track-id #uuid "73686f77-0000-0001-0000-000000000002"}],
     :tracks
     [{:id #uuid "73686f77-0000-0001-0000-000000000001",
-      :type :group,
-      :name "Atmosphere",
+      :type :track,
+      :name "Graphics",
+      :collapsed? false,
+      :target :graphics,
+      :color "#4A90D9"}
+     {:id #uuid "73686f77-0000-0001-0000-000000000002",
+      :type :track,
+      :name "Everywhere",
       :collapsed? false,
       :target :all,
-      :items
-      [{:id #uuid "73686f77-0000-0001-0000-000000000002",
-        :type :track,
-        :name "Waves",
-        :collapsed? false,
-        :color "#4A90D9"}
-       {:id #uuid "73686f77-0000-0001-0000-000000000003",
-        :type :track,
-        :name "Loops",
-        :collapsed? false,
-        :color "#E67E22"}]}
+      :color "#E67E22"}
+     {:id #uuid "73686f77-0000-0001-0000-000000000003",
+      :type :track,
+      :name "Left",
+      :collapsed? false,
+      :target :auto/left,
+      :color "#9B59B6"}
      {:id #uuid "73686f77-0000-0001-0000-000000000004",
-      :type :group,
-      :name "Build",
+      :type :track,
+      :name "Right",
       :collapsed? false,
-      :items
-      [{:id #uuid "73686f77-0000-0001-0000-000000000005",
-        :type :track,
-        :name "Left",
-        :collapsed? false,
-        :target :auto/left,
-        :color "#9B59B6"}
-       {:id #uuid "73686f77-0000-0001-0000-000000000006",
-        :type :track,
-        :name "Right",
-        :collapsed? false,
-        :target :auto/right,
-        :color "#2EAD8F"}
-       {:id #uuid "73686f77-0000-0001-0000-000000000007",
-        :type :track,
-        :name "Both",
-        :collapsed? false,
-        :target :all,
-        :color "#D9B84A"}]}
-     {:id #uuid "73686f77-0000-0001-0000-000000000008",
-      :type :group,
-      :name "Drop",
+      :target :auto/right,
+      :color "#2EAD8F"}
+     {:id #uuid "73686f77-0000-0001-0000-000000000005",
+      :type :track,
+      :name "Odd",
       :collapsed? false,
-      :items
-      [{:id #uuid "73686f77-0000-0001-0000-000000000009",
-        :type :track,
-        :name "Fans, odd",
-        :collapsed? false,
-        :target :auto/odd,
-        :color "#D9577A"}
-       {:id #uuid "73686f77-0000-0001-0000-00000000000a",
-        :type :track,
-        :name "Fans, even",
-        :collapsed? false,
-        :target :auto/even,
-        :color "#6C8CD5"}
-       {:id #uuid "73686f77-0000-0001-0000-00000000000b",
-        :type :track,
-        :name "Feature",
-        :collapsed? false,
-        :target :graphics,
-        :color "#7CB342"}],
+      :target :auto/odd,
+      :color "#D9B84A",
       :effects
       [{:id #uuid "73686f77-0000-0003-0000-000000000001",
         :effect-id :hue-shift,
         :params {:degrees 0.0},
         :enabled? true,
         :automation
-        {:degrees
-         [[64.0 0.5]
-          [96.0 0.5]
-          [128.0 0.85]
-          [192.0 0.5]
-          [240.0 0.15]]}}]}
-     {:id #uuid "73686f77-0000-0001-0000-00000000000c",
-      :type :group,
-      :name "Chase",
+        {:degrees [[64.0 0.5] [96.0 0.85] [192.0 0.5] [224.0 0.15]]}}]}
+     {:id #uuid "73686f77-0000-0001-0000-000000000006",
+      :type :track,
+      :name "Even",
       :collapsed? false,
-      :items
-      [{:id #uuid "73686f77-0000-0001-0000-00000000000d",
-        :type :track,
-        :name "Chase, on the show's steps",
-        :collapsed? false,
-        :color "#4A90D9"}]}],
+      :target :auto/even,
+      :color "#D9577A",
+      :effects
+      [{:id #uuid "73686f77-0000-0003-0000-000000000002",
+        :effect-id :hue-shift,
+        :params {:degrees 0.0},
+        :enabled? true,
+        :automation
+        {:degrees
+         [[64.0 0.5] [96.0 0.85] [192.0 0.5] [224.0 0.15]]}}]}],
     :editor-type :timeline,
     :name "First Light",
-    :target-steps
-    {:rows [:auto/left :auto/center :auto/right :auto/odd :auto/even],
-     :steps
-     [[:auto/left]
-      [:auto/center]
-      [:auto/right]
-      [:auto/center]
-      [:auto/odd]
-      [:auto/even]
-      [:auto/odd]
-      [:auto/even]],
-     :rate 0.5,
-     :offset 0.0,
-     :step-on :clock,
-     :clock :cue,
-     :restart-on :own},
     :reroutes
     [{:effect-id :reroute,
       :enabled? true,

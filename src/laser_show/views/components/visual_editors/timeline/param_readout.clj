@@ -35,7 +35,7 @@
        :style-class ["label" "hint"]
        :min-width :use-pref-size
        :text "○"
-       :tooltip {:fx/type :tooltip :text "Overridden by hand: Re-Enable it in its lane or its Automate menu"}}
+       :tooltip {:fx/type :tooltip :text "Overridden by hand: Re-Enable it in its lane or its + Automation menu"}}
       {:fx/type clock-view/ext-clock-redraw
        :redraw! #'redraw!
        :desc {:fx/type :label

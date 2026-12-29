@@ -42,17 +42,48 @@
   [pts]
   (or (empty? pts) (apply <= (map #(double (nth % 0)) pts))))
 
+(defn- normal-shape?
+  [shape]
+  (or (= :step shape)
+      (contains? interpolation/interpolation-fns shape)
+      (and (instance? Double shape) (<= -1.0 (double shape) 1.0))))
+
+(defn- in-normal-form?
+  [pts]
+  (and (vector? pts)
+       (let [n (count pts)]
+         (loop [i 0 before Double/NEGATIVE_INFINITY]
+           (if (= i n)
+             true
+             (let [p (nth pts i)
+                   size (if (vector? p) (count p) 0)
+                   b (when (<= 2 size 3) (nth p 0))
+                   v (when (<= 2 size 3) (nth p 1))]
+               (if (and (instance? Double b)
+                        (instance? Double v)
+                        (Double/isFinite (double b))
+                        (<= before (double b))
+                        (<= 0.0 (double v) 1.0)
+                        (or (= 2 size) (normal-shape? (nth p 2))))
+                 (recur (inc i) (double b))
+                 false)))))))
+
+(defn- rebuilt-points
+  [pts]
+  (let [out (into [] (keep normal-point) pts)
+        out (if (ascending? out) out (vec (sort-by #(double (nth % 0)) out)))]
+    (if (and (vector? pts) (every? vector? pts) (= out pts))
+      pts
+      out)))
+
 (defn normal-points
   "pts in normal form (normal-envelope's rules for one key), [] when it isn't
    a list of points; pts itself when nothing changes."
   [pts]
-  (if-not (sequential? pts)
-    []
-    (let [out (into [] (keep normal-point) pts)
-          out (if (ascending? out) out (vec (sort-by #(double (nth % 0)) out)))]
-      (if (and (vector? pts) (every? vector? pts) (= out pts))
-        pts
-        out))))
+  (cond
+    (not (sequential? pts)) []
+    (in-normal-form? pts) pts
+    :else (rebuilt-points pts)))
 
 (defn normal-envelope
   "env (an :automation) in C-4.5's normal form: finite points with a known
@@ -158,15 +189,20 @@
           master
           {:automation auto'})))))
 
+(defn plain-value
+  "stored, a parameter as an effect or keyframe holds it, as spec's plain value: a modulator's
+   static one, an on/off or a choice as it is, spec's :default for none or a bad number."
+  [stored spec]
+  (let [v (if (reg/modulated? stored) (reg/get-static-value stored (:default spec)) stored)]
+    (if (if (:step? spec) (some? v) (cue-timing/finite v)) v (:default spec))))
+
 (defn static-value
-  "Parameter k of effect fx's value without automation, in its own units:
-   its first keyframe's while on, else its :params (a modulator's static
-   value), else spec's :default. Where a new curve starts."
+  "Parameter k of effect fx's value without automation, in its own units: its first
+   keyframe's while on, else its :params (plain-value)."
   [fx k spec]
   (let [km (:keyframe-modulator fx)
-        kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))
-        v (if (some? kf) kf (reg/get-static-value (get-in fx [:params k]) (:default spec)))]
-    (or (cue-timing/finite v) (:default spec))))
+        params (if (:enabled? km) (get-in km [:keyframes 0 :params]) (:params fx))]
+    (plain-value (get params k) spec)))
 
 (defn envelope-window
   "[from to], the own beats a clip shows of its envelope: from its offset
@@ -768,12 +804,23 @@
   [cue]
   (update-every-effect cue #(with-off % (constantly nil))))
 
+(defn- overridden-effect?
+  [fx]
+  (if (chains/group? fx)
+    (some overridden-effect? (:items fx))
+    (seq (:automation-off fx))))
+
+(defn- overridden-node?
+  [node]
+  (or (some overridden-effect? (:effects node))
+      (some overridden-node? (:items node))))
+
 (defn without-stale-off
   "cue with every :automation-off key that nothing automates any more
    (no clip or track envelope: automated-keys) dropped, and a set left
    empty gone (C-4.5)."
   [cue]
-  (if (empty? (off-keys cue))
+  (if-not (or (some overridden-node? (:items cue)) (some overridden-node? (:tracks cue)))
     cue
     (let [automated (automated-keys (:items cue) (:tracks cue))]
       (update-every-effect cue #(if (:automation-off %)

@@ -29,7 +29,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `routing/` | The rig as data, zones, zone groups, target steps and Reroute, the step grid; composes what each laser draws. No I/O |
 | `timeline/` | The timeline document, playback, the Shows library, timecode. Pure |
 | `vibes/` | Vibe mode: the vibes (`library.clj`), cue groups and what a group vibe plays (`groups.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
-| `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data), `offline_render.clj` (a cue played away from the clock: the .ild export and the contact sheet), `export.clj` (what an add-on's exporter is given, and the file it writes) |
+| `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data), `offline_render.clj` (a cue played away from the clock: the .ild export and the contact sheet), `export.clj` (what an add-on's exporter is given, and the file it writes), `warm_up.clj` (at launch, lit frames through real engines into sessions that reach no device, `docs/OUTPUT_DRIVERS.md` §1.15) |
 | `backend/` | `output_runtime.clj` (owns every engine), `streaming_engine.clj` (a thread per projector, sending through its output driver), `multi_engine.clj` (each projector's frame, ending in the safety stage) |
 | `output/` | Output drivers: the registry (`driver.clj`), the add-on API (`api.clj`) and loader (`addons.clj`), LSPS, discovery; the exporters add-ons bring (`exporter.clj`) |
 | `idn/` | The built-in IDN driver: Hello, Stream encoding, bit depths, the frame sanitizer (`frame_rules.clj`) |
@@ -39,7 +39,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
 | `status/` | What state the show is in: the status band (`band.clj`), the problems (`problems.clj`), the words for what went wrong (`words.clj`). Pure |
 | `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
-| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
+| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread), `process_priority.clj` (Windows: the app above other programs, unthrottled) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
 
@@ -196,5 +196,6 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `docs/EXPORTERS.md`: the exporter contract: what an add-on that writes other file formats gets and gives back
 - `docs/CSS_COLOR_SYSTEM.md`: the theme's colours and their accessors
 - `docs/PROFILING.md`: the frame profiler, clj-async-profiler and JFR
+- `docs/PROCESS_PRIORITY.md`: why the Windows app runs above normal priority, how to check it, what it measured
 - `docs/VISUAL_EDITORS.md`: the drawn parameter editors and the canvas they share
 - `docs/FORMAL_VERIFICATION.md`: what a TLA+ model is here, when and why it has to change with the code, and what to do when TLC goes red
