@@ -203,7 +203,8 @@
     (trigger! 0 0)
     (show-clock/start!)
     (Thread/sleep 100)
-    (with-redefs [reload/discover-namespaces (constantly [])]
+    (with-redefs [reload/discover-namespaces (constantly '[laser-show.profiling.jfr-profiler
+                                                           laser-show.profiling.frame-profiler])]
       (is (:success? (reload/reload-app-code!))))
     (let [tick (:tick @show-time/!runtime)
           beats (position (tg/ck 0 0))]
