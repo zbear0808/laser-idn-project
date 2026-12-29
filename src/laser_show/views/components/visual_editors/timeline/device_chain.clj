@@ -136,6 +136,7 @@
         ev #(op-event show-id target (assoc % :effect-instance-id (:id effect)))]
     {:fx/type :v-box
      :style-class (cond-> ["tl-device"] (not enabled?) (conj "tl-device-off"))
+     :user-data (:id effect)
      :children
      [{:fx/type :h-box
        :style-class "tl-device-header"
@@ -225,11 +226,11 @@
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
 (defn- reveal!
-  [^ScrollPane pane {:keys [index]}]
-  (when index
+  [^ScrollPane pane {:keys [effect-id]}]
+  (when effect-id
     (Platform/runLater
      #(let [content ^Parent (.getContent pane)]
-        (when-let [^Node card (nth (vec (.getChildrenUnmodifiable content)) index nil)]
+        (when-let [^Node card (u/seek (fn [^Node card] (= effect-id (.getUserData card))) (.getChildrenUnmodifiable content))]
           (.applyCss content)
           (.layout content)
           (let [spare (- (.getWidth (.getLayoutBounds content)) (.getWidth (.getViewportBounds pane)))]
@@ -246,8 +247,6 @@
   [{:keys [fx/context show-id target]}]
   (let [kind (:kind target)
         cards (when (#{:clip :track} kind) (device-cards target))
-        revealed (:revealed (fx/sub-ctx context timeline-subs/timeline-ui show-id))
-        reveal (assoc (select-keys revealed [:n]) :index (u/index-where #(= (:effect-id revealed) (:id (:effect %))) cards))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"
                          :style-class "hint"
@@ -290,7 +289,7 @@
         :else
         {:fx/type ext-revealed
          :v-box/vgrow :always
-         :props {:reveal reveal}
+         :props {:reveal (:revealed (fx/sub-ctx context timeline-subs/timeline-ui show-id))}
          :desc
          {:fx/type :scroll-pane
          :id "timeline-device-scroll"

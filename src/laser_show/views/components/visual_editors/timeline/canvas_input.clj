@@ -73,21 +73,22 @@
   (and (some? (:click-count modifiers)) (>= (long (:click-count modifiers)) 2)
        (contains? (if draw-mode? #{:point :add-point} #{:add-point}) last-press-kind)))
 
+(defn- effect-press
+  [{:keys [show-id]} {:keys [type part clip row beat]}]
+  (cond
+    (= :disclosure part) [{:event/type :timeline/toggle-clip-effects :show-id show-id :clip-id (:id clip)}]
+    (= :effect type) (let [{:keys [clip-id node-id lit]} row]
+                       (if (<= (double (first lit)) (double beat) (double (second lit)))
+                         [{:event/type :timeline/reveal-effect :show-id show-id :clip-id clip-id :node-id node-id}]
+                         []))))
+
 (defn on-press
   "A press at mx, my: the events it sends at once and the gesture it starts (primary
    button only), by the lane it lands in."
   [mx my button value {:keys [modifiers] :as drag-info}]
   (cond
     (not= button MouseButton/PRIMARY) nil
-    (= :disclosure (:part (hit value mx my)))
-    {:dispatch [{:event/type :timeline/toggle-clip-effects :show-id (:show-id value) :clip-id (:id (:clip (hit value mx my)))}]
-     :drag-updates {:last-press-kind nil}}
-    (= :effect (:type (hit value mx my)))
-    (let [{{:keys [clip-id node-id lit]} :row :keys [beat]} (hit value mx my)]
-      {:dispatch (if (<= (double (first lit)) (double beat) (double (second lit)))
-                   [{:event/type :timeline/reveal-effect :show-id (:show-id value) :clip-id clip-id :node-id node-id}]
-                   [])
-       :drag-updates {:last-press-kind nil}})
+    (effect-press value (hit value mx my)) {:dispatch (effect-press value (hit value mx my)) :drag-updates {:last-press-kind nil}}
     (second-click-of-an-edit? value drag-info) {:dispatch [] :drag-updates {:last-press-kind nil}}
     :else
     (let [{:keys [show-id view]} value
