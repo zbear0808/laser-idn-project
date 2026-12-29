@@ -146,6 +146,9 @@
      :stop-deadline (atom 0)
      :thumbnail (atom nil)}))
 
+(defn- lifecycle-level []
+  (if output-errors/*reporting?* :info :debug))
+
 (defonce ^:private ^AtomicLong owner-tokens (AtomicLong.))
 
 (defn- next-token [] (.incrementAndGet owner-tokens))
@@ -468,7 +471,7 @@
                                          (/ (- (long sent) (long at-ns)) 1000.0)))}
         self-opts (assoc clock-opts :prepare (fn [f] (await-gap!) f))]
     
-    (log/info (format "Streaming loop started: %s @ %d FPS" (describe engine) fps))
+    (log/logp (lifecycle-level) (format "Streaming loop started: %s @ %d FPS" (describe engine) fps))
     
     (while (and @running? (nil? @dead))
       (let [paced? (clock-paced?)]
@@ -604,7 +607,7 @@
                       (timing/park-until (min due-ns (+ (System/nanoTime) (max gap-ns drain-ns))) keep-running?))
                     sent (vreset! last-attempt sent)
                     :else (attempted!))))]
-    (log/info (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
+    (log/logp (lifecycle-level) (format "Pull loop started: %s, lead %s ms" (describe engine) (lead-ms-of)))
     (while (and @running? (nil? @dead))
       (let [now (System/nanoTime)
             due-ns (+ (long @last-attempt) keepalive-ns)]
@@ -776,7 +779,7 @@
       (reset! (:thread engine) thread)
       (.start thread))
 
-    (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
+    (log/logp (lifecycle-level) (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
     engine))
 
 (def STOP_JOIN_MS
@@ -788,7 +791,7 @@
   (when-let [session (first (reset-vals! (:session engine) nil))]
     (close-session! engine session))
   (reset! (:thread engine) nil)
-  (log/info "Streaming engine stopped:" (:id engine)))
+  (log/logp (lifecycle-level) "Streaming engine stopped:" (:id engine)))
 
 (defn- stop-engine!
   [engine deadline]

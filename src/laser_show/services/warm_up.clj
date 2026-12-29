@@ -174,7 +174,7 @@
 
 (defn- stop-engines!
   [dry-engines]
-  (let [threads (mapv (fn [engine] (worker/daemon-thread "warm-up-stop" #(se/stop-all! [engine]))) dry-engines)]
+  (let [threads (mapv (fn [engine] (worker/daemon-thread "warm-up-stop" (bound-fn* #(se/stop-all! [engine])))) dry-engines)]
     (run! (fn [^Thread thread] (.start thread)) threads)
     (run! (fn [^Thread thread] (.join thread)) threads)))
 
