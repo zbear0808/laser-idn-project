@@ -11,6 +11,7 @@
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
             [laser-show.output.fields :as fields]
+            [laser-show.output.loopback :as loopback]
             [laser-show.profiling.jfr-profiler :as jfr])
   (:import [java.net DatagramPacket DatagramSocket InetAddress]
            [java.nio ByteBuffer]))
@@ -101,6 +102,9 @@
         (.close socket)
         (throw t)))))
 
+(def ^:private dry-defaults
+  {:channel-id DEFAULT_CHANNEL_ID :service-id 0 :output-config output-config/standard-config})
+
 (def ^:private stream-log-counter (atom 0))
 (def ^:const STREAM_LOG_INTERVAL 300)
 
@@ -175,8 +179,11 @@
 (defn- close!
   [session]
   (let [socket (:socket session)]
-    (send-close-pair! session socket)
-    (.close ^DatagramSocket socket)))
+    (try
+      (send-close-pair! session socket)
+      (.close ^DatagramSocket socket)
+      (finally
+        (loopback/close-sink! session)))))
 
 (def driver
   "The :idn driver map. Each function calls through its var, so a
@@ -191,6 +198,7 @@
    :capabilities {:scan-rate stream/scan-rate-capabilities
                   :max-points-per-frame nil}
    :open (fn [config ctx] (open config ctx))
+   :open-dry (fn [config ctx] (loopback/open-dry open (merge dry-defaults config) ctx))
    :send-frame! (fn [session frame ctx] (send-frame! session frame ctx))
    :close! (fn [session] (close! session))
    :on-error (fn [session throwable] (on-error session throwable))
