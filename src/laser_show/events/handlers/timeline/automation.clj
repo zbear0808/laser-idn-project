@@ -2,6 +2,7 @@
   "Timeline automation event handlers: inline/Master lanes, clip envelopes,
    automation mode, draw mode, shapes, clipboard, and re-enable."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.timeline.common :as tc]
             [laser-show.events.handlers.timeline.region :as tr]
@@ -145,6 +146,21 @@
                      (assoc op :edit :insert-shape
                             :span [(- s (double origin)) (- e (double origin))]
                             :shape shape :cycles cyc))
+      {:state state})))
+
+(defn handle-shape-automation
+  [{:keys [show-id lane beat shape state]}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lanes start end]} (tc/view-get state show-id :auto-selection)
+        beat (double beat)
+        edits (if (and (some #{lane} lanes) (<= (double start) beat (double end)))
+                (into [] (comp (mapcat #(automation/lane-targets cue % start end))
+                               (map (fn [{:keys [op span]}] (assoc op :edit :shape :span span :shape shape))))
+                      lanes)
+                (when-let [{:keys [op origin points]} (automation/lane-target cue lane)]
+                  [(assoc op :edit :shape :segment (dec (curves/index-after points (- beat (double origin)))) :shape shape)]))]
+    (if (seq edits)
+      (tc/op-effects state show-id {:op :edit-automation :edits edits})
       {:state state})))
 
 (defn handle-clear-automation

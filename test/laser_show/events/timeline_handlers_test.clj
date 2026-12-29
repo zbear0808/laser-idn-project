@@ -1506,6 +1506,20 @@
     (is (nil? (:auto-point (view (pipeline/run-event s1 {:event/type :timeline/set-cursor-beat :show-id u :beat 6.0})))))
     (is (nil? (:automation (marker-fx (pipeline/run-event s1 {:event/type :timeline/delete-point :show-id u})))))))
 
+(deftest a-shape-is-of-the-selection-or-of-the-segment-test
+  (let [start (double (get-in (show-of (automated-state)) [:items 0 :timeline/start]))
+        pts [[0.0 0.1] [1.0 0.5] [2.0 0.9]]
+        s0 (-> (automated-state)
+               (assoc-in [:chains :shows u :items 0 :effects 0 :automation] {:x-scale pts :y-scale pts}))
+        [x y :as lanes] (mapv #(vector :envelope pa-c1 pa-e1 %) [:x-scale :y-scale])
+        shapes (fn [s k] (mapv #(nth % 2 nil) (get-in (marker-fx s) [:automation k])))
+        shape {:event/type :timeline/shape-automation :show-id u :lane x :shape :exp-grow}
+        selected (assoc-in s0 [:ui :timeline-editor u :auto-selection] {:lanes lanes :start start :end (+ start 2.0)})]
+    (is (= [[nil :exp-grow nil] [nil nil nil]] (mapv #(shapes (pipeline/run-event s0 (assoc shape :beat (+ start 1.5))) %) [:x-scale :y-scale])))
+    (let [s1 (pipeline/run-event selected (assoc shape :beat (+ start 0.5) :lane y))]
+      (is (= [[:exp-grow :exp-grow nil] [:exp-grow :exp-grow nil]] (mapv #(shapes s1 %) [:x-scale :y-scale])))
+      (is (= 1 (steps s1))))))
+
 (deftest a-recorded-effect-is-not-overridden-test
   (let [recording (fn [s arm?] (-> s
                                    (assoc-in [:recording :settings :automation-arm?] arm?)

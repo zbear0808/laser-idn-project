@@ -4,7 +4,8 @@
    callbacks). Pure: the canvas's :value and the input in, the events to
    dispatch, the drag state, the preview and the menu out. Gestures come from
    timeline.gesture; this namespace turns their results into events."
-  (:require [laser-show.timeline.automation :as automation]
+  (:require [laser-show.animation.interpolation :as interpolation]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.region :as region]
@@ -281,7 +282,7 @@
              :event {:event/type :timeline/delete-selection :show-id show-id}}))))
 
 (defn- envelope-menu-items
-  [{:keys [show-id]} row]
+  [{:keys [show-id]} row beat]
   (let [lane (layout/lane-id row)
         shape-item (fn [id label shape]
                      {:id id :text label
@@ -292,6 +293,14 @@
      {:id :timeline-auto-paste
       :text (str "Paste Automation (" (shortcuts/shortcut-text :v) ")")
       :event {:event/type :timeline/paste-automation :show-id show-id :lane lane}}
+     :separator
+     {:id :timeline-auto-segment-shape
+      :text "Shape"
+      :disable? (nil? (next (:points row)))
+      :items (mapv (fn [[shape text]]
+                     {:id (keyword (str "timeline-auto-segment-" (name shape))) :text text
+                      :event {:event/type :timeline/shape-automation :show-id show-id :lane lane :beat beat :shape shape}})
+                   interpolation/shape-names)}
      :separator
      (shape-item :timeline-auto-shape-sine "Insert Sine" :sine)
      (shape-item :timeline-auto-shape-triangle "Insert Triangle" :triangle)
@@ -311,7 +320,7 @@
 (defn on-context-menu
   "A menu asked for at mx, my: on a clip, the clip menu (selecting the clip
    first unless already selected); on an editable automation lane, the lane
-   menu (copy, paste, insert shape, clear); otherwise nothing."
+   menu (copy, paste, shape, insert shape, clear); otherwise nothing."
   [mx my value _]
   (let [{:keys [show-id selection]} value
         h (hit value mx my)]
@@ -328,7 +337,7 @@
       (:editable? h)
       {:dispatch []
        :menu-id :timeline-automation-menu
-       :menu (envelope-menu-items value (:row h))}
+       :menu (envelope-menu-items value (:row h) (:beat h))}
 
       :else nil)))
 

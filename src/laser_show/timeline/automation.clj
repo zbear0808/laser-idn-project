@@ -553,6 +553,25 @@
         (assoc pts i p'))
       pts)))
 
+(defn- shape-at
+  [pts i shape]
+  (let [p (nth pts i)
+        plain (subvec (vec p) 0 2)]
+    (assoc pts i (if (= :linear shape) plain (conj plain shape)))))
+
+(defn- shaped-segments
+  [pts {:keys [segment span shape]} window]
+  (let [pts (vec pts)
+        segments (range (dec (count pts)))
+        [lo hi] (when-not segment (finite-span span window))
+        ends (fn [i] [(beat-of (nth pts i)) (beat-of (nth pts (inc (long i))))])
+        idxs (cond
+               segment (filter #{segment} segments)
+               lo (or (seq (filter (fn [i] (let [[a b] (ends i)] (and (<= (double lo) (double a)) (<= (double b) (double hi))))) segments))
+                      (filter (fn [i] (let [[a b] (ends i)] (and (< (double a) (double hi)) (< (double lo) (double b))))) segments)))
+        out (if (contains? interpolation/interpolation-fns shape) (reduce #(shape-at %1 %2 shape) pts idxs) pts)]
+    (if (= out pts) pts out)))
+
 (defn- scaled-span
   [pts {:keys [span value-scale time-scale]} window]
   (let [pts (vec pts)
@@ -578,7 +597,8 @@
 (defn edit-points
   "pts after an op's :edit inside window [lo hi] own beats (clamped); pts
    itself for one that can't apply or changes nothing. :set gives the last point at
-   :point's beat its value, or adds one shaped as the segment it splits. :replace keeps the old
+   :point's beat its value, or adds one shaped as the segment it splits; :shape gives
+   :segment, or those inside :span (else those it touches), :shape. :replace keeps the old
    values at its edges, unless :hold-end? and nothing follows its span."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
@@ -594,6 +614,7 @@
       :move-span (span-moved pts o window)
       :simplify (simplified pts o window)
       :curve (curved-segment pts segment tension)
+      :shape (shaped-segments pts o window)
       :insert-shape (if-let [sp (finite-span span window)]
                       (if-let [spts (generate-shape shape sp cycles)]
                         (replaced pts {:span sp :points spts} window)

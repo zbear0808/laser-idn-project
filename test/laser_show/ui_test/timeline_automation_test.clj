@@ -459,6 +459,15 @@
     (is (some (fn [[b v]] (and (= 9.0 b) (= 0.9 v))) (master-pts)) "outside the selection: kept")
     (is (some? (first (:items (show)))) "and the clip")))
 
+(deftest shape-from-the-lane-menu-test
+  (let [pts [[0.0 0.25] [8.0 0.75] [16.0 0.25]]]
+    (open-master-show! pts)
+    (show-editor/fire-at-canvas! (canvas-x 4.0) (row-value-y :master 0.1) MouseButton/SECONDARY false [:press :menu :release])
+    (ui/wait-for! #(some? (ui/showing-context-menu "timeline-automation-menu")))
+    (is (some? (ui/fire-menu-item! (ui/menu-item (ui/showing-context-menu "timeline-automation-menu") {:id "timeline-auto-segment-shape"})
+                                   {:id "timeline-auto-segment-ease-in-out"})))
+    (ui/wait-for! #(= [[0.0 0.25 :ease-in-out] [8.0 0.75] [16.0 0.25]] (master-pts)))))
+
 (deftest master-lane-hides-and-shows-with-its-points-test
   (let [robot (ui/robot)
         pts [[0.0 0.5] [16.0 0.8]]]

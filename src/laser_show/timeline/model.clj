@@ -1372,6 +1372,7 @@
                                                                                      :remove "Delete Automation Point"
                                                                                      :draw "Draw Automation"
                                                                                      :curve "Curve Automation"
+                                                                                     :shape "Shape Automation"
                                                                                      :insert-shape "Insert Shape"
                                                                                      :scale-span "Transform Automation"
                                                                                      :simplify "Simplify Automation"

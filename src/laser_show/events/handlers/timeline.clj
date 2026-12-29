@@ -783,6 +783,7 @@
    :timeline/copy-automation ta/handle-copy-automation
    :timeline/paste-automation ta/handle-paste-automation
    :timeline/insert-shape ta/handle-insert-shape
+   :timeline/shape-automation ta/handle-shape-automation
    :timeline/simplify-automation ta/handle-simplify-automation
    :timeline/clear-automation ta/handle-clear-automation
 

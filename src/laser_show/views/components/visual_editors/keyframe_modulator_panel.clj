@@ -10,6 +10,7 @@
    [laser-show.timeline.shows :as shows]
    [laser-show.views.components.text :as text]
    [laser-show.animation.cue-timing :as cue-timing]
+   [laser-show.animation.interpolation :as interpolation]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
@@ -47,19 +48,9 @@
     :wrap "Wrap"
     "Clamp"))
 
-(def ^:private interpolation-modes
-  [:linear :exp-decay :exp-grow :ease-in-out :step])
-
 (defn- interpolation-display-name
   [mode]
-  (case mode
-    :linear "Linear"
-    :exp-decay "Ease Out"
-    :exp-grow "Ease In"
-    :ease-in-out "Ease In-Out"
-    :step "Step"
-    nil ""
-    (name mode)))
+  (if mode (get (into {} interpolation/shape-names) mode (name mode)) ""))
 
 (defn- numeric-value-factory
   [{:keys [type default min max]} stored-value]
@@ -264,7 +255,7 @@
                        (fn [k] (str (when (keyframe-timeline/varies? keyframes k) "● ") (get labels k))))}))
 
 (defn- lane-section
-  [{:keys [config params all-specs param-key selected-idx playing events on-show-param]}]
+  [{:keys [config params all-specs param-key selected-idx marked playing events on-show-param]}]
   {:fx/type :v-box
    :style-class "keyframe-panel-timeline"
    :children (filterv some?
@@ -280,17 +271,20 @@
                         :all-specs all-specs
                         :param-key param-key
                         :selected-idx selected-idx
+                        :marked marked
                         :playing playing
-                        :shapes (mapv (juxt identity interpolation-display-name) interpolation-modes)
+                        :shapes interpolation/shape-names
                         :events events}])})
 
 (defn- actions-row
-  [{:keys [keyframes selected-idx enabled? param-spec param-key
+  [{:keys [keyframes selected-idx marked enabled? param-spec param-key
            on-update-param on-set-interpolation dims]}]
   (let [selected-kf (when (and selected-idx
                                (>= selected-idx 0)
                                (< selected-idx (count keyframes)))
                       (nth keyframes selected-idx))
+        many? (some? (next marked))
+        modes (into #{} (map #(:interpolation (nth keyframes %) :linear)) (when selected-kf marked))
         value-factory (when (and selected-kf param-key)
                         (numeric-value-factory param-spec (get-in selected-kf [:params param-key])))]
     (assoc
@@ -298,10 +292,12 @@
       dims "keyframe-panel-actions" (:actions-gap dims)
       (filterv some?
                 [{:fx/type :label
-                  :text (if selected-kf
-                          (str "Selected: Keyframe " (inc selected-idx)
-                               " @ " (keyframe-timeline/position-text (:position selected-kf)))
-                          "Click a keyframe to select it")
+                  :id "keyframe-selected"
+                  :text (cond
+                          (and selected-kf many?) (str "Selected: " (count marked) " keyframes, value of " (inc selected-idx))
+                          selected-kf (str "Selected: Keyframe " (inc selected-idx)
+                                           " @ " (keyframe-timeline/position-text (:position selected-kf)))
+                          :else "Click a keyframe to select it")
                   :style-class "label-secondary"}
                  
                  (when value-factory
@@ -327,12 +323,12 @@
                                {:fx/type applied-value/applied-control
                                 :property :value
                                 :address [on-set-interpolation :interpolation]
-                                :value (:interpolation selected-kf :linear)
-                                :on-change (fn [mode] (when (some? mode) (assoc on-set-interpolation :interpolation mode)))
+                                :value (when-not (next modes) (first modes))
+                                :on-change (fn [mode] (when (some? mode) (cond-> (assoc on-set-interpolation :interpolation mode) many? (assoc :marked? true))))
                                 :desc (text/combo {:fx/type :combo-box
                                                    :id "keyframe-interp"
                                                    :pref-width 125
-                                                   :items interpolation-modes}
+                                                   :items (mapv first interpolation/shape-names)}
                                                   interpolation-display-name)}]})]))
      :disable (not enabled?))))
 
@@ -352,13 +348,14 @@
 
 (defn keyframe-modulator-panel
   "The keyframe panel of :keyframe-modulator (nil before it is made): its lane, showing
-   parameter :shown-param, then Value and Interp of keyframe :selected-idx, then the
+   parameter :shown-param, then Value of keyframe :selected-idx and Interp of it and those at :marks, then the
    settings. Its events name the effect by :effect-keys, so they find it when handled."
-  [{:keys [fx/context effect-def keyframe-modulator selected-idx effect-keys shown-param size]}]
+  [{:keys [fx/context effect-def keyframe-modulator selected-idx marks effect-keys shown-param size]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)
         enabled? (:enabled? keyframe-modulator false)
         keyframes (:keyframes keyframe-modulator [])
+        marked (kf/marked-indices keyframes marks selected-idx)
         drawable (curves/automatable-specs effect-def)
         params (into [] (keep #(get drawable (:key %))) (:parameters effect-def))
         param-key (lane-param params shown-param)
@@ -388,9 +385,11 @@
                          :all-specs (:parameters effect-def)
                          :param-key param-key
                          :selected-idx selected-idx
+                         :marked marked
                          :playing (playing-of context effect-keys)
                          :on-show-param (event :keyframe/show-param)
                          :events {:on-select (event :keyframe/select)
+                                  :on-select-many (event :keyframe/select-many)
                                   :on-add (event :keyframe/add)
                                   :on-move (event :keyframe/move)
                                   :on-delete (event :keyframe/delete)
@@ -399,6 +398,7 @@
                          :dims dims
                          :keyframes keyframes
                          :selected-idx selected-idx
+                         :marked marked
                          :enabled? enabled?
                          :param-spec (u/seek #(= value-key (:key %)) (:parameters effect-def))
                          :param-key value-key

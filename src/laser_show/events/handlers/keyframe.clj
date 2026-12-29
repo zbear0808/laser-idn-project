@@ -3,7 +3,8 @@
    :driver :period … :keyframes [{:position :params}]} drives all its params at once.
    Events find the chain by :domain :entity-key and the effect by :effect-path (a colour
    edit by instance). UI state at the editor's (chain-paths :ui-path), never the show's:
-   :selected-keyframes {effect-id index}, :keyframe-params {effect-id the lane's param}."
+   :selected-keyframes {effect-id index}, :marked-keyframes {effect-id #{position}} (more
+   selected with it), :keyframe-params {effect-id the lane's param}."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
@@ -47,7 +48,23 @@
 
 (defn- select-keyframe
   [state config effect-path keyframe-idx]
-  (assoc-in state (selection-path state config effect-path) keyframe-idx))
+  (let [marks (effect-ui-path state config effect-path :marked-keyframes)]
+    (-> (assoc-in state (selection-path state config effect-path) keyframe-idx)
+        (update-in (pop marks) dissoc (peek marks)))))
+
+(defn- marked
+  [state config effect-path]
+  (let [keyframes (:keyframes (get-keyframe-modulator state config effect-path) [])]
+    (kf/marked-indices keyframes
+                       (get-in state (effect-ui-path state config effect-path :marked-keyframes))
+                       (kf/selected-index keyframes (get-in state (selection-path state config effect-path))))))
+
+(defn- mark
+  [state config effect-path idxs selected]
+  (let [keyframes (:keyframes (get-keyframe-modulator state config effect-path))
+        positions (into #{} (map #(:position (nth keyframes %))) idxs)]
+    (cond-> (select-keyframe state config effect-path selected)
+      (next idxs) (assoc-in (effect-ui-path state config effect-path :marked-keyframes) positions))))
 
 (defn- get-effect-params
   [state config effect-path]
@@ -131,6 +148,26 @@
     (select-keyframe state config effect-path keyframe-idx)
     state))
 
+(defn- handle-toggle-marked
+  [state config effect-path keyframe-idx]
+  (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
+    (let [now (marked state config effect-path)]
+      (if-not (contains? now keyframe-idx)
+        (mark state config effect-path (conj now keyframe-idx) keyframe-idx)
+        (if-let [left (seq (disj now keyframe-idx))]
+          (mark state config effect-path left (first left))
+          state)))
+    state))
+
+(defn- handle-select-many
+  [state config effect-path positions]
+  (let [keyframes (:keyframes (get-keyframe-modulator state config effect-path))
+        idxs (keep-indexed (fn [i kf] (when (contains? positions (:position kf)) i)) keyframes)
+        selected (kf/selected-index keyframes (get-in state (selection-path state config effect-path)))]
+    (if (seq idxs)
+      (mark state config effect-path idxs (if (some #{selected} idxs) selected (first idxs)))
+      state)))
+
 (defn- with-keyframes
   [state config effect-path {:keys [keyframes idx]}]
   (-> state
@@ -186,6 +223,16 @@
             (update-keyframe-modulator config effect-path assoc :keyframes new-keyframes)
             (select-keyframe config effect-path new-selected)))
       state)))
+
+(defn- handle-delete-marked
+  [state config effect-path]
+  (let [keyframes (:keyframes (get-keyframe-modulator state config effect-path))
+        gone (marked state config effect-path)
+        kept (if (= (count gone) (count keyframes)) #{(first gone)} (into #{} (remove gone) (range (count keyframes))))]
+    (-> state
+        (update-keyframe-modulator config effect-path assoc :keyframes
+                                   (into [] (keep-indexed (fn [i kf] (when (contains? kept i) kf))) keyframes))
+        (select-keyframe config effect-path (max 0 (dec (count (filter #(<= % (first gone)) kept))))))))
 
 (defn handle-update-keyframe-param
   "Update a specific parameter in the selected keyframe.
@@ -307,7 +354,10 @@
                                      (:fx/event event))}
 
       :keyframe/select
-      {:state (handle-select-keyframe state config effect-path (:keyframe-idx event))}
+      {:state ((if (:toggle? event) handle-toggle-marked handle-select-keyframe) state config effect-path (:keyframe-idx event))}
+
+      :keyframe/select-many
+      {:state (handle-select-many state config effect-path (:positions event))}
 
       :keyframe/add
       {:state (handle-add-keyframe state config effect-path (:position event) (edited-value state config event))}
@@ -321,7 +371,9 @@
       {:state (handle-show-param state config effect-path (:fx/event event))}
 
       :keyframe/delete
-      {:state (handle-delete-keyframe state config effect-path (:keyframe-idx event))}
+      {:state (if (:marked? event)
+                (handle-delete-marked state config effect-path)
+                (handle-delete-keyframe state config effect-path (:keyframe-idx event)))}
 
       :keyframe/update-param
       (if-let [[value] (update-param-value state config event)]
@@ -347,7 +399,9 @@
       :keyframe/set-interpolation
       (if-let [mode (interpolation-mode event)]
         (keyframe-edit state
-                       (handle-set-interpolation state config effect-path (:keyframe-idx event) mode)
+                       (reduce #(handle-set-interpolation %1 config effect-path %2 mode)
+                               state
+                               (if (:marked? event) (marked state config effect-path) [(:keyframe-idx event)]))
                        config effect-path)
         {})
 
@@ -394,7 +448,8 @@
 
 (defn handle
   "Handles a :keyframe/* event while its owner is there (for-owner). In a
-   show a keyframe value edit overrides its automated param; a :keyframe/move
+   show a keyframe value edit overrides its automated param. A shape or a delete with
+   :marked? is of every keyframe selected; a :keyframe/move
    with a :value sets it before it moves, so only that param is overridden."
   [event]
   (if (and (= :keyframe/move (:event/type event)) (contains? event :value))

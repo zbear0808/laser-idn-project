@@ -22,7 +22,7 @@
   (ui/first-node "#keyframe-lane"))
 
 (defn- fire!
-  [event-type button position & {:keys [clicks y] :or {clicks 1 y keyframe-y}}]
+  [event-type button position & {:keys [clicks y shift?] :or {clicks 1 y keyframe-y}}]
   (let [^Canvas canvas (canvas)]
     (ui/on-fx-thread
      #(let [x (+ side-margin (* (double position) (- (.getWidth canvas) (* 2.0 side-margin))))
@@ -30,7 +30,7 @@
             screen (.localToScreen canvas x (double y))
             down? (contains? #{MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_DRAGGED} event-type)]
         (Event/fireEvent canvas (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                             button (int clicks) false false false false
+                                             button (int clicks) (boolean shift?) false false false
                                              (and down? (= button MouseButton/PRIMARY)) false
                                              (and down? (= button MouseButton/SECONDARY))
                                              false false false nil))))))
@@ -45,6 +45,12 @@
   [position]
   (click! MouseButton/PRIMARY position))
 
+(defn select-also!
+  "Shift-clicks the keyframe at position: selects it with the others, or takes it out."
+  [position]
+  (fire! MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY position :shift? true)
+  (fire! MouseEvent/MOUSE_RELEASED MouseButton/PRIMARY position :shift? true))
+
 (defn add!
   "Adds a keyframe at position, where there is none."
   [position]
@@ -53,10 +59,14 @@
   (fire! MouseEvent/MOUSE_RELEASED MouseButton/PRIMARY position :clicks 2))
 
 (defn key!
-  "Presses key on the lane, as its focus owner gets it."
-  [^KeyCode key]
-  (let [canvas (canvas)]
-    (ui/on-fx-thread #(Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" key false false false false)))))
+  "Presses key on the lane, as its focus owner gets it; with shortcut?, the shortcut key
+   held."
+  ([key] (key! key false))
+  ([^KeyCode key shortcut?]
+   (let [canvas (canvas)
+         mac? (.contains (.toLowerCase (System/getProperty "os.name")) "mac")]
+     (ui/on-fx-thread #(Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" key false
+                                                          (boolean (and shortcut? (not mac?))) false (boolean (and shortcut? mac?))))))))
 
 (defn delete!
   "Deletes the keyframe at position: selects it and presses Delete."
