@@ -51,6 +51,9 @@ async function ask(request: string, arg = "") {
   writeFileSync(`${OUT}/ctl/${request}`, arg);
   for (let i = 0; i < 300 && !existsSync(done); i++) await sleep(200);
   if (!existsSync(done)) throw new Error(`the program did not answer ${request}`);
+  await sleep(200);
+  const answer = readFileSync(done, "utf8");
+  if (answer !== "ok") throw new Error(`the program could not ${request}: ${answer}`);
 }
 
 export default function (pi: ExtensionAPI) {
