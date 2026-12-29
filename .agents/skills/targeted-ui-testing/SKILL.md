@@ -33,6 +33,8 @@ Use this workflow whenever a change affects JavaFX views, UI event handlers, sub
 
 6. While you work, run focused tests locally (steps 3–5); a lane never runs the full suites. Whoever integrates runs them once on the merged tree, locally, and CI's Linux and Windows jobs on the integration branch gate the land; its macOS jobs don't (the `integrate` skill). CI runs the UI and unit matrix again after the push (on macOS only the `:os-specific` UI tests on a push; all of them nightly and on a branch run). A red run gets looked at, not re-run (Red CI, below).
 
+Steps 3 to 5 go faster in the checkout's warm JVM, which runs unit and UI tests and reloads what changed: `clj -M:warm -n laser-show.ui-test.<feature>-test [part-of-test-name]` (AGENTS.md § Development Commands). Give `-n`: a name pattern alone first loads every test namespace.
+
 Always include a platform alias (`:win`, `:mac`, `:mac-arm` or `:linux`); without one the tests run against a different JavaFX version than the app ships. Keep `:test-ui-headless` on for UI runs: it uses JavaFX's built-in headless platform, so tests run in the background with no display, no Xvfb and no mouse movement on Windows, macOS and Linux. Drop it only to watch a test in real windows (on macOS that needs Accessibility permission for the terminal/IDE).
 
 ## Selection guidance
