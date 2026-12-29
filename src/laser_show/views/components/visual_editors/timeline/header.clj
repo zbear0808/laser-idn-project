@@ -219,6 +219,7 @@
    :inherited (get-in explain [:track-inherits (:id r)])
    :on-set (track-on-set show-id r)
    :compact? true
+   :wrap? (pos? (long (:target-lines r)))
    :tooltip (if (= :folder (:kind r))
               "Where this folder's clips go, unless a track or a clip in it sets its own"
               "Where this track's clips go, unless a clip sets its own")})
@@ -354,7 +355,18 @@
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
         selected? (= selected-track-id (:id r))
-        track-id (:id r)]
+        track-id (:id r)
+        own-line? (pos? (long (:target-lines r)))
+        lines (fn [children]
+                (if-not own-line?
+                  children
+                  [{:fx/type :v-box
+                    :h-box/hgrow :always
+                    :alignment :center-left
+                    :spacing 2
+                    :min-width 0
+                    :children [{:fx/type :h-box :alignment :center-left :spacing 4 :children children}
+                               (target-chip props idx r)]}]))]
     {:fx/type fx/ext-on-instance-lifecycle
      :fx/key track-id
      :on-created (fn [node]
@@ -386,15 +398,17 @@
                               (events/dispatch! {:event/type :timeline/select-track
                                                  :show-id show-id :track-id track-id}))))
       :children
-      (filterv some?
-               [{:fx/type :region
-                 :min-width 4 :pref-width 4 :max-width 4
-                 :max-height Double/MAX_VALUE
-                 :style (str "-fx-background-color: " (or (:color r) "#555555") ";")}
-                {:fx/type :region
-                 :min-width (* (:indent-px layout/metrics) (:depth r))
-                 :pref-width (* (:indent-px layout/metrics) (:depth r))}
-                (if folder?
+      (into
+       [{:fx/type :region
+         :min-width 4 :pref-width 4 :max-width 4
+         :max-height Double/MAX_VALUE
+         :style (str "-fx-background-color: " (or (:color r) "#555555") ";")}
+        {:fx/type :region
+         :min-width (* (:indent-px layout/metrics) (:depth r))
+         :pref-width (* (:indent-px layout/metrics) (:depth r))}]
+       (lines
+        (filterv some?
+               [(if folder?
                   {:fx/type :button
                    :style-class ["button" "tl-chevron"]
                    :focus-traversable false
@@ -437,7 +451,7 @@
                                 :selected folded?
                                 :tooltip {:fx/type :tooltip :text (if folded? "Show automation lanes" "Hide automation lanes")}
                                 :on-action {:event/type :timeline/toggle-fold-lanes :show-id show-id :track-id track-id}}])}))
-                (target-chip props idx r)
+                (when-not own-line? (target-chip props idx r))
                 (when (and (not folder?) (seq (get-in r [:track :takes])))
                   (let [shown? (true? (get-in r [:track :takes-shown?]))]
                     {:fx/type :toggle-button
@@ -467,7 +481,7 @@
                  :tooltip {:fx/type :tooltip :text "Mute"}
                  :on-action (fn [_]
                               (apply-op! show-id {:op :set-track-muted :track-id track-id
-                                                  :muted? (not (true? (get-in r [:track :muted?])))}))}])}}}))
+                                                  :muted? (not (true? (get-in r [:track :muted?])))}))}])))}}}))
 
 (defn- take-name-node
   [{:keys [show-id renaming-id swap-state]} r label]

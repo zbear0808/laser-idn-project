@@ -163,6 +163,7 @@
     (ui/assert-text! "#timeline-device-pose-0" "+◆ 3.1.1")
     (ui/wait-for! #(= 1 (count (poses))))
     (ui/assert-text! (str "#timeline-pose-lane-" e1) "Poses")
+    (ui/assert-text! (str "#timeline-pose-param-" e1) "Draw: all values")
     (is (ui/wait-for! #(and (some? (ui/query "#pose-selected")) (nil? (ui/query "#timeline-device-cards #keyframe-lane")))) "the card doesn't draw them again")
     (double-click! 12.0)
     (ui/wait-for! #(= 2 (count (poses))))
@@ -459,6 +460,29 @@
 (def ^:private folder-hide-id (str "#timeline-track-lane-hide-0-" e9 "-hue"))
 
 (defn- folder-hue-pts [] (get-in (show) [:tracks 0 :effects 0 :automation :hue]))
+
+(deftest a-track-with-many-destinations-keeps-its-name-and-buttons-test
+  (let [two (random-uuid)
+        long-name (random-uuid)
+        shown (fn [idx]
+                (ui/on-fx-thread
+                 (fn []
+                   (let [bounds (fn [id] (let [^javafx.scene.Node n (ui/query id)] (.localToScene n (.getLayoutBounds n))))
+                         header (bounds (str "#timeline-track-header-" idx))]
+                     {:name (.getWidth ^javafx.scene.layout.Region (first (.lookupAll ^javafx.scene.Node (ui/query (str "#timeline-track-header-" idx)) ".tl-header-name")))
+                      :inside? (every? #(.contains header (bounds (str % idx)))
+                                       ["#timeline-track-target-" "#timeline-track-mute-" "#timeline-track-solo-" "#timeline-track-add-lane-" "#timeline-track-fold-lanes-"])
+                      :below? (>= (.getMinY (bounds (str "#timeline-track-target-" idx))) (.getMaxY (bounds (str "#timeline-track-mute-" idx))))}))))]
+    (show-editor/open-show! show-id
+                            (update automation-show :tracks
+                                    (fn [[t]] [(assoc t :target [:auto/left :auto/center :auto/right :every-laser])
+                                               (assoc t :id two :target [:auto/left :auto/right] :effects (assoc-in (:effects t) [0 :id] (random-uuid)))
+                                               (assoc t :id long-name :target [:auto/left] :effects (assoc-in (:effects t) [0 :id] (random-uuid)))])))
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
+    (ui/wait-for! #(some? (ui/query "#timeline-track-fold-lanes-2")))
+    (doseq [[idx below?] [[0 true] [1 true] [2 false]]]
+      (is (ui/wait-for! #(let [s (shown idx)] (and (< 25.0 (:name s)) (:inside? s) (= below? (:below? s))))) (str idx " " (shown idx))))))
 
 (deftest folder-effect-lane-test
   (let [robot (ui/robot)]

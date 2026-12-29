@@ -101,12 +101,26 @@
   (letfn [(leaves [fxs] (mapcat #(if (chains/group? %) (leaves (:items %)) [%]) fxs))]
     (leaves (:effects track))))
 
+(def ^:private targets-a-line 3)
+
+(defn target-lines
+  "How many lines a track's or folder's header gives target under its name: none for one
+   destination, which fits beside it, else one for each three."
+  ^long [target]
+  (let [n (count (targets/target-refs target))]
+    (if (< n 2) 0 (quot (+ n (dec (long targets-a-line))) (long targets-a-line)))))
+
+(defn- height-for
+  [h lines]
+  (if (zero? (long lines)) h (max (double h) (+ 28.0 (* 16.0 (long lines))))))
+
 (defn rows
   "The display rows of the tracks tree, top to bottom: [{:id :kind (:track,
-   :folder, :take) :index :depth :y :h :color :muted? :target :clips
-   :summary-clips} …], take rows under shown takes."
+   :folder, :take) :index :depth :y :h :color :muted? :target :target-lines :clips
+   :summary-clips} …], take rows under shown takes. mx's :show-target is what a track
+   with none of its own, nor a folder's, plays on."
   ([tracks clips] (rows tracks clips metrics))
-  ([tracks clips {:keys [track-h folder-h row-gap track-heights] :as mx}]
+  ([tracks clips {:keys [track-h folder-h row-gap track-heights show-target] :as mx}]
    (let [{lane-items true main-items false} (group-by #(some? (:take-id %)) clips)
          by-track (group-by :track-id main-items)
          by-lane (group-by (juxt :track-id :take-id) lane-items)
@@ -124,9 +138,10 @@
        (if-let [[track depth parent-target] (first todo)]
          (let [folder? (model/track-group? track)
                custom-h (when-let [ch (get track-heights (:id track))] (clamp-track-height ch))
-               h (cond folder? folder-h custom-h custom-h :else track-h)
                own (targets/normalize-target (:target track))
                target (or own parent-target)
+               lines (target-lines (if target target show-target))
+               h (height-for (cond folder? folder-h custom-h custom-h :else track-h) lines)
                row {:id (:id track)
                     :kind (if folder? :folder :track)
                     :index index
@@ -138,6 +153,7 @@
                     :muted? (contains? muted (:id track))
                     :has-automation? (boolean (some #(seq (:automation %)) (track-effects track)))
                     :target target
+                    :target-lines lines
                     :target-inherited? (nil? own)
                     :clips (if folder? [] (sort-clips (get by-track (:id track))))
                     :summary-clips (if folder? (descendant-clips track) [])}
@@ -403,7 +419,7 @@
   "The rows the editor shows of cue in view (row-view-keys): its tracks at their
    heights, the open clips' effects and the automation lanes."
   [cue view]
-  (-> (rows (:tracks cue []) (:items cue []) (assoc metrics :track-heights (:track-heights view)))
+  (-> (rows (:tracks cue []) (:items cue []) (assoc metrics :track-heights (:track-heights view) :show-target (:target cue)))
       (with-clip-effect-rows cue view)
       (with-track-automation-rows cue view)))
 
