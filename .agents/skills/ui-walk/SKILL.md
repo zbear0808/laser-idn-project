@@ -1,0 +1,42 @@
+---
+name: ui-walk
+description: Have agents do real jobs in the app as a person would, with only a screen, a mouse and a keyboard and no way to read the code, to find common tasks that take more work than they should. Use when the user asks for a usability run, a UI walk, or blind agents trying the app. Linux only.
+---
+
+# UI walks
+
+Each walk is one agent, one job and one app. The app runs in real windows on a virtual display, in a sandbox with no network and its own home folder. The agent is a `pi` process whose only tools are those in `hands.ts`: look, mouse, keys, play, watch, note, finish, report.
+
+## Run one
+
+```sh
+.agents/skills/ui-walk/walk.sh E2 ~/bench/ui-walks/<run>/E2 91              # job, output folder, a free display number
+.agents/skills/ui-walk/walk.sh E2 ~/bench/ui-walks/<run>/E2 91 --rig-only   # the app alone, until ctl/quit exists
+```
+
+- `java` 25 and `clojure` must be on `PATH`, with `JAVA_HOME` set. The first run unpacks Xvfb, openbox and xdotool into `~/.cache/ui-walk`, without root.
+- `UI_WALK_MODEL` and `UI_WALK_PROVIDER` pick the model (default Opus 5.6 on Bedrock).
+- An app takes about 1 GB and up to 3 cores: two walks at once on 8 cores, and none beside a benchmark or a timed test run.
+- Run every walk of a batch from one commit.
+
+## What a walk leaves
+
+| File | Holds |
+|---|---|
+| `result.txt`, `report.json` | The outcome and inputs of each try, and the agent's findings |
+| `log.jsonl` | Every tool call, with the inputs used so far. Counts come from here, not from the agent |
+| `shots/` | Every picture, numbered as the report cites them |
+| `ctl/pass-1.edn`, `pass-2.edn` | The shows as they were at the end of each try, to check a "done" |
+| `app.log`, `agent.err`, `session/` | For when something broke |
+
+## Read the results
+
+1. Check each "done" against the saved show and the pictures. An agent can believe it succeeded.
+2. Drop findings that come from the agent's aim, eyesight or speed, and any the rig causes.
+3. Hard only on the first try means hard to find. Still long on the second means tedious.
+4. Replay every High from a fresh app before reporting it.
+5. Only then read the code for the cause, and mark what `plans/` or an unmerged branch already has.
+
+## Add a job
+
+A file in `jobs/`: who the person is, what they need and how they'll know it worked. Don't name the app's features or controls. The app starts with First Light and two lasers, Stage Left and Stage Right (`app.clj`).

@@ -1,13 +1,13 @@
 # Timeline user walks: blind agents do real jobs in the timeline editor
 
-**Status:** Proposed (2026-12-28)   **Last verified against:** ef5f93918
+**Status:** In progress (2026-12-29)   **Last verified against:** ef5f93918
 **Depends on:** none   **Supersedes:** plans/2026-12-12-agent-usability-runs   **Related findings:** 2026-12-03-ux-review 03 (TS-1 to TS-20) and 09
 
 ## Start here
 
 Fourteen agents each get one job a laser operator would really do with the timeline, and a mouse, a keyboard and a screen to do it with. They have no way to read the code. We collect the jobs that took more work than they should, replay the worst ones to be sure, and hand you a ranked list.
 
-A probe on this machine showed the setup works (§1). Nothing else is built. **Next is** your answers to §8, then P1.
+A probe on this machine showed the setup works (§1). P1 is built: `.agents/skills/ui-walk/`. Its check passed: an agent dragged a clip, played, undid and sent timed keys through the tools, and could not read a file. The owner took every ★ in §8 (2026-12-29), with one change: the walks use Opus 5.6 (`us.anthropic.claude-opus-5-6` on Bedrock). **Next is** P2.
 
 ## 1. What the probe showed
 
@@ -97,7 +97,7 @@ Example record:
 ```
 
 - **Counts come from the tool's log**, not from the agent. A drag counts as one input, and `look`, `watch` and `note` count as none.
-- **"Done" is checked.** `finish` saves the show and a strip of it playing. I compare both with the job, since an agent can believe it succeeded.
+- **"Done" is checked.** `finish` saves the show's data and a picture. I compare them, and the pictures taken while it played, with the job, since an agent can believe it succeeded.
 - **Agents' own trouble is thrown out.** They misread small icons and miss small targets, and they're slow, so no finding rests on speed. A finding that depends on one of these is dropped, or kept only if a person would plausibly hit it too.
 - **Everything ranked High is replayed** from a fresh app by a second agent that sees only the steps. If it doesn't happen again, it isn't reported as High.
 - **Only then does anyone read code**, to name the cause and the `file:line`, and to mark what `plans/` already tracks or an unmerged branch already fixes.
@@ -136,7 +136,7 @@ Left out: other tabs except where a job leads there; MIDI controllers and CDJs (
   - ★ Only their persona's background and what's on screen, so missing guidance shows up.
   - The README's timeline section too. Fairer to a user who reads manuals, but hides things that are hard to find.
 - **D2. Which model walks?** Blocks P2.
-  - ★ A strong one, Opus 5.5, for all fourteen. Weaker ones misread the screen more, and that noise costs checking time.
+  - **Decided: Opus 5.6 for all fourteen.** ★ was a strong one, Opus 5.5. Weaker ones misread the screen more, and that noise costs checking time.
   - A cheaper one, such as Sonnet 5.5. Token cost isn't known for either until P2.
 - **D3. What happens after the report?** Blocks nothing before P4.
   - ★ Stop there, and you pick what gets fixed.
