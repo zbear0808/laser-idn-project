@@ -58,6 +58,33 @@
   (testing "dragging onto the folder row keeps the track"
     (is (nil? (:to-track (:op (gesture/finish (drag [150 row1-y] [150 folder-y]))))))))
 
+(deftest drag-under-the-last-row-makes-a-track-test
+  (let [below-y 200
+        g (drag [150 row1-y] [150 row2-y] [200 below-y])
+        {:keys [op select-track]} (gesture/finish g)
+        after (model/apply-op cue op snap)
+        added (last (:tracks after))
+        [moved] (:items after)]
+    (is (true? (:new-track? op)))
+    (is (= (:to-track op) select-track (:id added) (:track-id moved)))
+    (is (= 3.0 (:timeline/start moved)))
+    (is (= [:f :t2] (map :id (butlast (:tracks after)))) "at the end, outside any folder")
+    (is (= after (gesture/preview cue g snap)) "the preview is what the release commits"))
+  (testing "back onto a row before the release: no new track"
+    (let [{:keys [op]} (gesture/finish (drag [150 row1-y] [150 200] [150 row2-y]))]
+      (is (= :t2 (:to-track op)))
+      (is (not (contains? op :new-track?)))))
+  (testing "past the canvas's bottom edge isn't the open area"
+    (is (nil? (:to-track (:op (gesture/finish (drag [150 row1-y] [150 450])))))))
+  (testing "several clips keep their tracks, as between rows"
+    (let [v (assoc view :selection #{:a :b})]
+      (is (nil? (:to-track (:op (gesture/finish (drag-in v [150 row1-y] [150 200]))))))))
+  (testing "Alt copies onto the new track"
+    (let [start (gesture/start (hit view 150 row1-y) {:x 150 :y row1-y :alt? true} cue view)
+          {:keys [copy-move]} (gesture/finish (gesture/update start {:x 150 :y 200 :alt? true} cue view))]
+      (is (true? (:new-track? copy-move)))
+      (is (uuid? (:to-track copy-move))))))
+
 (deftest scrolled-view-test
   (testing "moves are the same under a scrolled viewport"
     (let [v (assoc view :scroll-beat 1.0)]

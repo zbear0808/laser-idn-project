@@ -203,7 +203,7 @@
                  12 (+ (layout/row-y view r) (/ (:h r) 2.0) 4)))))
 
 (defn- draw-drop-preview!
-  [^GraphicsContext gc {:keys [rows view]} preview width height]
+  [^GraphicsContext gc {:keys [rows view cue]} preview width height]
   (when preview
     (let [ruler-h (:ruler-h m)
           row-by-id (fn [id] (u/seek #(= id (:id %)) rows))]
@@ -222,12 +222,15 @@
           (.setStroke gc cc/tl-drop-target)
           (.setLineWidth gc 2.0)
           (.strokeRect gc (+ x 1) (+ y 1) (- w 2) (- h 2))))
-      (when-let [{:keys [row-id start length]} (:ghost preview)]
+      (when-let [{:keys [row-id new-track? start length]} (:ghost preview)]
         (let [x (draw/crisp (layout/beat->x view start))]
           (.setStroke gc cc/tl-snap-guide)
           (.setLineWidth gc 1.0)
           (.strokeLine gc x ruler-h x height)
-          (when-let [r (row-by-id row-id)]
+          (when-let [r (if new-track? (layout/new-track-row rows (:tracks cue [])) (row-by-id row-id))]
+            (when new-track?
+              (.setFill gc cc/tl-drop-lane)
+              (.fillRect gc 0 (layout/row-y view r) width (:h r)))
             (let [[cx cy cw ch] (layout/clip-rect view r {:timeline/start start :timeline/duration length})
                   hex (or (:color r) "#808080")]
               (.setFill gc (cc/color hex 0.35))
@@ -429,7 +432,7 @@
                  (layout/with-track-automation-rows cue timeline-ui))
         soloed (:soloed timeline-ui)
         content-beats (layout/content-beats cue)
-        content-height (layout/content-height rows)
+        content-height (layout/scroll-height rows)
         view (layout/clamp-view (:view state) content-beats content-height)
         follow? (:follow? state true)
         viewport {:swap-state swap-state :content-beats content-beats :content-height content-height}

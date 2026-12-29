@@ -651,6 +651,33 @@
               (ui/sync-fx!)
               (is (= 1 (count (filter #(and (= :square (:preset-id %)) (= cursor (:timeline/start %))) (items)))))))))))
 
+(deftest ^:os-specific timeline-drag-under-the-tracks-makes-a-track-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [id (add-clip-at-zero!)
+          n-tracks (count (tracks))
+          undo-before (fixtures/undo-depth)
+          canvas (ui/query "#timeline-canvas")
+          open-y (+ first-track-y 80)
+          on-last? (fn [n clip?] (and (= n (count (tracks)))
+                                      (some #(and (clip? %) (= (:id (last (tracks))) (:track-id %))) (items))))]
+      (testing "a clip dragged there moves to a new track, as one undo step"
+        (ui/drag-by! robot "#timeline-canvas" 100 first-track-y 100 80 {:steps 6})
+        (ui/wait-for! #(on-last? (inc n-tracks) (fn [c] (= id (:id c)))))
+        (is (= 2.0 (clip-start id)))
+        (is (= (inc undo-before) (fixtures/undo-depth)))
+        (is (= "Move Clip to New Track" (undo-label)))
+        (is (= #{(:id (last (tracks)))}
+               (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :selected-ids]))))
+      (testing "a preset dropped there starts another"
+        (let [square (bank-content :preset :square :geometric)
+              y (+ open-y 50)]
+          (is (:accepted? (ui/fire-drop! canvas square 413 y :drop? false :exit? false)))
+          (is (= {:ghost {:new-track? true :start 8.25 :length 4.0}} (canvas-drop-preview)))
+          (is (:completed? (ui/fire-drop! canvas square 413 y)))
+          (ui/wait-for! #(on-last? (+ 2 n-tracks) (fn [c] (= 8.25 (:timeline/start c)))))
+          (is (= (+ 2 undo-before) (fixtures/undo-depth))))))))
+
 (defn- effect-ids [entity] (mapv :effect-id (:effects entity)))
 
 (defn- clip-by-id [id] (some #(when (= id (:id %)) %) (items)))

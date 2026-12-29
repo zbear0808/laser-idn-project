@@ -362,9 +362,11 @@
               (update-in [:ui :timeline-prefs :add-panel :search-focus-n] (fnil inc 0)))})
 
 (defn- handle-add-grid-cue-to-track
-  [{:keys [show-id item-id track-id take-id start state]}]
+  [{:keys [show-id item-id track-id take-id new-track? start state]}]
   (let [content (tc/grid-cue-content state item-id)
-        cue (shows/show-at state show-id)]
+        track-id (if new-track? (random-uuid) track-id)
+        cue (cond-> (shows/show-at state show-id)
+              new-track? (model/apply-op {:op :add-track :track-id track-id}))]
     (if (or (nil? content) (nil? cue))
       {:state state}
       (let [dest-track (model/insert-track (:tracks cue []) track-id)
@@ -399,13 +401,15 @@
            (max takes/min-clip-length)))
 
 (defn- handle-add-preset-to-track
-  [{:keys [show-id item-id track-id take-id start params state]}]
+  [{:keys [show-id item-id track-id take-id new-track? start params state]}]
   (let [clip-id (random-uuid)
+        track-id (if new-track? (random-uuid) track-id)
         cursor (tc/view-get state show-id :cursor-beat)
         length (clip-length state show-id item-id params)
         new-state (tc/apply-op-to-state state show-id (cond-> {:op :add-clip :clip-id clip-id :preset-id item-id
                                                             :track-id track-id :start (or start cursor)}
                                                      take-id (assoc :take-id take-id)
+                                                     new-track? (assoc :new-track? true)
                                                      (some? params) (assoc :params params)
                                                      (some? length) (assoc :length length)))
         clip (item-tree/find-by-id (get-in new-state (conj (shows/show-path show-id) :items) []) clip-id)]
