@@ -13,10 +13,10 @@ The app plays its cues on this computer into sessions that reach no device, wait
 
 | Phase | What | State |
 |---|---|---|
-| P1 | The rule and the measuring service, from a REPL | see As built |
+| P1 | The rule and the measuring service, from a REPL | done, see As built |
 | P2 | The setting, the button in Settings, how lasers take the number | blocked on BC1 to BC4 |
 
-**Next is** the owner's answers, then P2.
+**Next is** the owner's answers, then P2 (and the full suites, by the integrator).
 
 ### Questions for the owner
 
@@ -174,3 +174,30 @@ By hand, when a machine is quiet: the test on `pop-os` with 64 and 96 simulated 
 - **A synthetic load instead of the app's cues:** measures the wrong code.
 - **Measuring at 30 ms:** any stall past 30 would read as about 30, so "needs 45" and "needs 200" would look the same.
 - Refactor in place: `warm_up.clj` splits, its behaviour stays.
+
+## As built: P1 (2026-12-29, branch `buffer-calibration/plan`)
+
+| Commit | What |
+|---|---|
+| `08bf9cf15` | `output/lead_advice.clj`: the rule of § 7 and its table test |
+| `363d64e5f` | `services/dry_run.clj` out of `warm_up.clj`; the profiler's `sends-since`; the app gives `dry-run/cancel!` to the output runtime |
+| `9b79c95f6` | `services/buffer_calibration.clj`, its tests, `docs/OUTPUT_DRIVERS.md` §1.15, AGENTS.md's table |
+
+**From a REPL,** with output off, in the app or its test mode (11 minutes):
+
+```clojure
+(require '[laser-show.services.buffer-calibration :as calibration])
+(def result (calibration/start! (laser-show.state.core/get-raw-state) calibration/standard-times))
+(deref result 0 :running)
+(laser-show.services.dry-run/cancel!)   ; or press Stream
+```
+
+**Tests, green:** `lead-advice-test`, `buffer-calibration-test`, `warm-up-test`, `docs-test`, `comments-test`, `or-defaults-test`, the profiler's, and the headless `start-loads-addons-before-the-scan-test`; kondo on `src test scripts`, and the reflection check. Red with the code broken on purpose: without the lit repeat `a-dark-cue-is-no-stall-test`, without the stopped check `no-number-test`, without the ring read `a-stall-reaches-the-result-test`.
+
+**Smoke on the Mac** with the Pangolin add-on's real dry sessions (`latency-bench`'s checkout), 30 s and 30 s, other programs running, so not evidence of speed: 4 FB4s, 16 FB4s and 4 FB3s all measured, worst 10.1, 7.5 and 13.4 ms, no false stall over the 60 cues; IDN alone gave `:no-queue` at once; no thread, engine or status left behind.
+
+**Different from § 4:**
+- The warm-up now renders each cue's second tick while the first plays, not both before. Same cues, ticks and pace; its effect on the first second of output is *unverified* and was last measured on the Windows laptop before this.
+- `start-test!` gives the runtime `dry-run/cancel!` too.
+
+**Left:** P2. The full 10 minutes has not been run, nor anything at 64 or 96 lasers; both wait for a quiet machine. Nothing here touches the safety stage.
