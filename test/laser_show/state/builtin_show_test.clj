@@ -1,11 +1,12 @@
 (ns laser-show.state.builtin-show-test
   "The timeline show the default show ships (resources/default-show/): one named show,
-   on the automatic groups only, whose every clip draws, dark only before each drop and
+   on the automatic groups and Graphics (rerouted to the Center), whose every clip draws, dark only before each drop and
    after its end, on one laser as on four."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.multi-engine :as me]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.targets :as targets]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
@@ -44,10 +45,40 @@
     (is (nil? (:timeline/chase show)) "Sync is Off: it plays by hand")
     (is (every? (comp seq :name) (:items show)) "each clip is named")))
 
-(deftest targets-only-automatic-groups-test
-  (let [targets (into #{} (keep :target) (tree-seq coll? seq (the-show)))]
-    (is (contains? targets :auto/left))
-    (is (every? (conj (set rig/auto-refs) :all) targets))))
+(def ^:private middle-of-ring 80.0)
+
+(defn- lit-at
+  [state beat]
+  (set (lit-lasers state (get (ticks state [beat]) beat))))
+
+(deftest uses-the-groups-any-rig-has-test
+  (let [show (the-show)
+        targets (into #{} (mapcat targets/target-refs) (keep :target (tree-seq coll? seq show)))
+        lit-by-steps (set (targets/steps-reach (targets/cue-steps show)))]
+    (is (= #{:all :graphics :auto/left :auto/right :auto/odd :auto/even} targets))
+    (is (= (set rig/auto-refs) lit-by-steps) "the steps go through every automatic group")
+    (is (= {:graphics :auto/center} (get-in show [:reroutes 0 :params :table])))
+    (is (every? (conj (set rig/auto-refs) :all) (disj targets :graphics))
+        "Graphics is rerouted, and nothing goes to Crowd Scanning")))
+
+(deftest reroute-sends-graphics-to-the-center-test
+  (let [path (shows/show-path (key (first (shipped))))
+        ring (some #(when (= "Breathing ring" (:name %)) %) (:items (the-show)))
+        alone (assoc-in (on-lasers 4) (conj path :items) [ring])]
+    (is (= #{:p2 :p3} (lit-at alone middle-of-ring)))
+    (is (= #{} (lit-at (update-in alone path dissoc :reroutes) middle-of-ring)) "no laser is in Graphics")
+    (is (= #{:p4} (lit-at (-> alone
+                              (update-in path dissoc :reroutes)
+                              (assoc-in [:projectors :p4 :zone-groups] [:graphics]))
+                          middle-of-ring))
+        "with the Reroute off it draws on a rig's own Graphics laser")))
+
+(deftest the-chase-steps-through-the-groups-test
+  (let [path (shows/show-path (key (first (shipped))))
+        chase (some #(when (= "Chasing spiral" (:name %)) %) (:items (the-show)))
+        alone (assoc-in (on-lasers 4) (conj path :items) [chase])]
+    (is (= [#{:p1 :p2} #{:p2 :p3} #{:p3 :p4} #{:p2 :p3} #{:p1 :p3} #{:p2 :p4} #{:p1 :p3} #{:p2 :p4}]
+           (mapv #(lit-at alone (+ 97.0 (* 2.0 (double %)))) (range 8))))))
 
 (deftest dark-only-where-meant-test
   (let [beats (mapv #(+ 0.5 (double %)) (range 258))]

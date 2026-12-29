@@ -391,9 +391,10 @@ With a laser streaming, open the Grid tab's Browser and press an example's laser
 
 With a new project and a laser streaming, double-click **First Light** in the Shows tab and watch it through. TAP a faster tempo halfway.
 
-- The lines, fans, ring, star and flower are clean, with no bright tails or flicker in the last section, where four pictures share a laser.
+- The lines, fans, ring, star and flower are clean, with no bright tails or flicker in the last section, where up to five pictures share a laser.
 - It goes dark for one beat before each drop (beat 4 of bars 16 and 48), fades out over the last four bars and stays dark.
-- With two or more lasers, the lines swap between left and right, and the fans between odd and even.
+- With two or more lasers, the lines swap between left and right, the fans between odd and even, and the spiral (from bar 25) steps left, center, right, center, odd, even.
+- The ring, star and flower are on the middle lasers. With a laser in Graphics and the show's Reroute off, they're on that one instead.
 - It follows the tapped tempo.
 
 **If not:** note the bar and which picture, and change the score in `dev/laser_show/builtin_show.clj`.
