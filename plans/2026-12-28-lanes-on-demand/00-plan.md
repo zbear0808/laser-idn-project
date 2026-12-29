@@ -1,6 +1,6 @@
 # An effect's lanes: only what moves it, "Add automation" for the rest, and modulators drawn
 
-**Status:** Proposed (2026-12-28)   **Last verified against:** `55949e27d`
+**Status:** In progress (2026-12-28)   **Last verified against:** `55949e27d`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `2026-12-25-ui-audit-2` L4 (branch `ui-audit-2/review`: the Automate button is too big for its header); P1 replaces that button.
 
 ## Start here
@@ -12,7 +12,7 @@ The owner's report (2026-12-28), after the pose lane landed:
 3. Don't default to a pose lane. An effect may use number curves or modulation instead.
 4. Draw modulation (sine, triangle and so on) in the editor.
 
-Nothing is built. Next is the owner's answers to D1–D3, then P1.
+The owner answered D1–D3, all ★ (2026-12-28). Next is P1, then P2 on the same branch, landed together.
 
 Short names, under `src/laser_show/`: **layout** `timeline/layout.clj`, **poses** `timeline/poses.clj`, **pose events** `events/handlers/timeline/poses.clj`, **lane events** `events/handlers/timeline/automation.clj`; under `views/components/visual_editors/timeline/`: **header** `header.clj`, **cards** `device_chain.clj`, **draw** `draw.clj`, **input** `canvas_input.clj`.
 
