@@ -25,6 +25,16 @@
       (some-> (:preset-id clip) name)
       ""))
 
+(defn- clipped!
+  [^GraphicsContext gc x y w h f]
+  (when (> (double w) 0.0)
+    (.save gc)
+    (.beginPath gc)
+    (.rect gc x y w h)
+    (.clip gc)
+    (f)
+    (.restore gc)))
+
 (defn- draw-hatch!
   [^GraphicsContext gc x y w h]
   (.save gc)
@@ -157,6 +167,29 @@
     (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h))
     (draw-outline! gc x y w h opts)))
 
+(defn draw-note!
+  "A MIDI note's placeholder: a dashed outline in its track's colour, nearly
+   empty, and its name."
+  [^GraphicsContext gc view r item {:keys [dimmed? color] :as opts}]
+  (let [[x y w h] (layout/clip-rect view r item)
+        ^Color base (if color (cc/color color) cc/tl-text-muted)
+        ink (cc/with-alpha base (if dimmed? 0.45 1.0))]
+    (.setFill gc (cc/with-alpha base (if (:selected? opts) 0.30 0.12)))
+    (.fillRect gc x y w h)
+    (.setStroke gc ink)
+    (.setLineWidth gc 1.0)
+    (.setLineDashes gc (double-array [3.0 3.0]))
+    (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h))
+    (.setLineDashes gc (double-array 0))
+    (when (> w 24)
+      (clipped! gc (+ x 4) y (- w 8) h
+                (fn []
+                  (.setFont gc cc/tl-font-small)
+                  (.setTextAlign gc TextAlignment/LEFT)
+                  (.setFill gc ink)
+                  (.fillText gc (clip-label item) (+ x 6) (+ y (/ h 2.0) 4)))))
+    (draw-outline! gc x y w h opts)))
+
 (defn draw-overlaps!
   "Hatch spans where clips on the same track row overlap (they all play).
    A press sits on the clip it started, a curve or a blackout over the
@@ -238,16 +271,6 @@
   [^GraphicsContext gc xys]
   (when (seq xys)
     (.strokePolyline gc (double-array (map first xys)) (double-array (map second xys)) (count xys))))
-
-(defn- clipped!
-  [^GraphicsContext gc x y w h f]
-  (when (> (double w) 0.0)
-    (.save gc)
-    (.beginPath gc)
-    (.rect gc x y w h)
-    (.clip gc)
-    (f)
-    (.restore gc)))
 
 (defn draw-point-handles!
   "A curve's points at canvas xys: white squares ringed in the curve's colour."
