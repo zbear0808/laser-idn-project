@@ -1,0 +1,54 @@
+# A picture inside the timeline editor
+
+**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #2; 2026-12-03-ux-review TS-6
+
+Tier 1: a view, a side panel and a render that is never sent. No saved show, wire format or safety code changes. Nothing is built; nothing here was run. **Next is** P1, once D1 and D2 are answered; D3 blocks only P2. Paths are under `src/laser_show/`; `timeline_editor.clj` is in `views/components/visual_editors/`.
+
+**Now.** The editor is a 1280 × 760 window (`views/dialogs/timeline_cue_editor.clj:61`) over the main window, whose Preview sits at the right (`views/root.clj:93`). Its body has a toolbar, browser, lanes and detail panel, and no picture (`timeline_editor.clj:358-365`, `:448-485`). Walkers shrank it, dragged it off the screen or closed it to see anything. A stopped show draws nothing anywhere: the clock renders only while playing (`services/show_clock.clj:281`), so even a clear view of the Preview shows a moment only by playing it, to the lasers if Stream is on.
+
+**An earlier design** (the audition plan, P3) was retired unanswered on 2026-12-18 (`fd2cefaaf`). This one is much smaller, because two parts have been built since: side panels (`views/components/side_panel.clj`) and browser items drawn on screen only (`services/audition.clj:132`).
+
+## P1. See the show while it plays (small)
+- **The panel.** `:timeline/preview` (**NEW**) in `specs` (`state/panels.clj:15`): 300 px, min 180, shown by default, `:inside :timeline/detail`. In `places` (`:37`) it is the editor's `:right`. `detail-panel` (`timeline_editor.clj:358`) puts it right of the effects, where two 320 px effect cards still fit. Drag, hide, size and the toolbar button come with `side-panel` and `panel-buttons`.
+- **The key: Ctrl+Alt+V**, Live's Video Window key (from memory, not checked). Ctrl+Alt+B stays the browser's. Add it to `key-slot` (`panels.clj:51`), `slot-keys` and `on-key` (`views/components/panel_buttons.clj:15`, `:63`). The canvas must let it go: its Paste (`timeline/canvas_input.clj:524`) doesn't check Alt.
+- **The panes.** `views/components/editor_preview.clj` (**NEW**; `preview.clj` is the main window's, with its picker and ids). It uses the main Preview's layout and targets (`subs/preview-grid-layout`, `preview-cell-config`), `canvas-side` and `draw-preview`, without the picker. One painter for all panes, at most 30 times a second (`clock-view/ext-clock-redraw`), so the show's data is built once per draw.
+- **The data.** `services/editor_picture.clj` (**NEW**; views may not require `offline-render`, `.clj-kondo/config.edn:178`): `picture [state snapshot show-id]`. It keeps only this show's entry of the tick's `:cues` and gives it to `frame-service/preview-data` and `laser-frames` (`services/frame_service.clj:608-619`). Other cues that play stay out.
+- Empty panes use `preview/empty-message` (`:123`), so the words `2026-12-29-master-in-sight` adds there show here too.
+
+## P2. See the moment while it's stopped (medium)
+- `offline-render/still [state k beat inputs play-opts]` (**NEW**, beside `play!`): the tick you'd get by pressing Play at that beat. It takes one paused `show-time/step` from `:start-beat`, not every step from bar 1 as `play!` does. It honours the editor's soloed tracks and auditioned take, drops any recording session, and reports no errors to the live status (`output-errors/without-reports`).
+- `picture` uses it when the tick has no entry for this show. It draws again only when app state or a fader changed. It never enters the snapshot, so no engine can send it.
+- **Which moment:** the cursor, unless it is outside every selected clip; then the middle of the first one. Adding a clip selects it and moves the cursor to its end (`events/handlers/timeline.clj:419`), and a click on a clip's title doesn't move the cursor, so the cursor alone would often show black.
+
+| Selected clips (beats) | Cursor | Picture at | Caption |
+|---|---|---|---|
+| none | 64 | 64 | "17.1.1 · not sent" |
+| 0–4, just added | 4 | 2 | "1.3.1 · not sent" |
+| 0–4 and 8–12 | 9 | 9 | "3.2.1 · not sent" |
+| any | any, show playing | the live tick | "Playing" |
+| none | 300, past the end | the show's end | "Nothing here" in the panes |
+
+- A moment that can't be drawn (a bad saved number) says "Can't draw this moment"; the painter goes on. Movement on the Effects grid stands at its start in a still.
+- **Cost, unverified.** It runs on the FX thread, never the clock's. Before landing, alone on the machine: First Light and a 200-clip show, dragging a slider. Over 8 ms at p95, `still` moves to a low-priority worker, as the browser's thumbnails do.
+
+**State.** The panel's size and hidden flag go in `[:config :window :panels]` with the others: this computer's settings, never undone. The last picture is kept on the canvas node. New, Open and undo need nothing: the next draw reads the state they leave. No new events.
+
+**Tests** (existing ones get rows first)
+- P1: `panels-test/key-slot-test`, a row for Ctrl+Alt+V. `resizable-panels-test/shortcuts-test`, the key with the lanes focused, and nothing pasted. `timeline-toolbar-test`'s `inspector-toggle-right` reads the new last button. **NEW** `editor-picture-test/only-this-show-test`: a grid cue in the same tick stays out. **NEW** `ui-test.timeline-editor-test/preview-pane-draws-the-show-test`: Play lights pane 0; hiding the panel removes its canvases.
+- P2: **NEW** `offline-render-test/still-is-the-played-moment-test`: over First Light, `still` equals `cue-ticks` at the same beats. **NEW** `editor-picture-test/moment-test`: the table. The UI test gets a stopped case: moving the cursor changes the picture and `[:playback]` doesn't change. `open-sweep-test` also calls `picture` on each bad number.
+- Run too: `compact-editors-test` (cards in a narrower row) and `child-context-retention-test`.
+- README `:76` and `:195`, and `docs/images/timeline-editor.png`.
+
+**Walk again:** E1 and E4 (`.agents/skills/ui-walk/jobs/`). Inputs spent moving, shrinking or closing the editor to see: 0. Totals drop only a little (E1 took 68, E4 37); the gain is that E1 sees each part as it builds it, which its notes should say.
+
+**Out of scope:** why the picture is black with the Master at zero (`2026-12-29-master-in-sight`); showing E-STOP and BLACKOUT here (`2026-12-29-escape-blackout`); playing a stopped show on screen only; pictures in the cue and effect editors; a pane picker in the editor.
+
+## Questions
+- **D1. Where does the picture go?** Blocks P1. ★ Bottom right, beside the effects: that space is often empty and the tracks keep their full width, but hiding the bottom panel hides it. Or right of the tracks: always there, but about 300 px less timeline.
+- **D2. One picture or several?** Blocks P1. ★ The same panes as the main Preview (Master, Left, Right and Center at first), as Left and Right lie on top of each other in one picture. Each is about 130 px until you widen the panel. Or one large picture of everything, with left and right mixed.
+- **D3. May a stopped show draw its moment in the editor, without sending it?** Blocks P2. ★ Yes, a still that follows the cursor or the selected clip: you see a look without lighting the room. Or no: the panes stay empty until you press Space, and P2 goes.
+
+Reply "all ★", or name the ones you'd change.
+
+**As built:** nothing yet.
