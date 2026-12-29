@@ -101,10 +101,9 @@
     (let [[track effect env] (shown-rows)]
       (is (= [t1 :effect :envelope] [(:id track) (:kind effect) (:kind env)]) "right after t1's row")
       (is (= [8.0 16.0] (:lit env)) "lit over c1's span"))
+    (is (= [[0.0 0.6]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale])) "its first point, X scale 1.0 at the marker")
     (click-canvas! robot (canvas-x 12.0) (row-value-y :envelope 0.6))
-    (ui/wait-for! #(= 1 (count (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))))
-    (is (= [[4.0 0.6]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))
-        "own beat 4, on the line at the parameter's own value (X scale 1.0)")
+    (is (ui/wait-for! #(= [[0.0 0.6] [4.0 0.6]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))) "own beat 4, on the line")
     (let [before (show)
           selection (view-state :selection)]
       (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
@@ -159,8 +158,9 @@
     (wide-automation-editor!)
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 8.0})
+    (is (ui/wait-for! #(some? (ui/query "#timeline-device-write-0"))) "no poses yet: its card offers none by itself")
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-poses"})))
     (ui/assert-text! "#timeline-device-pose-0" "+◆ 3.1.1")
-    (ui/click! robot "#timeline-device-pose-0")
     (ui/wait-for! #(= 1 (count (poses))))
     (ui/assert-text! (str "#timeline-pose-lane-" e1) "Poses")
     (is (ui/wait-for! #(and (some? (ui/query "#pose-selected")) (nil? (ui/query "#timeline-device-cards #keyframe-lane")))) "the card doesn't draw them again")
@@ -180,6 +180,34 @@
     (events/dispatch! {:event/type :edit/undo})
     (ui/wait-for! #(= 2 (count (poses))))))
 
+(deftest add-automation-from-the-row-test
+  (let [robot (ui/robot)
+        add (str "#timeline-effect-row-add-" e1)
+        chevron (str "#timeline-effect-row-open-" e1)
+        choose! (fn [text]
+                  (let [^javafx.scene.control.MenuButton button (ui/query add)]
+                    (ui/click! robot add)
+                    (ui/wait-for! #(ui/on-fx-thread (fn [] (.isShowing button))))
+                    (let [item (ui/on-fx-thread (fn [] (some #(when (= text (.getText ^javafx.scene.control.MenuItem %)) %) (.getItems button))))]
+                      (is (some? item) text)
+                      (ui/click-node! robot (ui/on-fx-thread (fn [] (.getStyleableNode ^javafx.scene.control.MenuItem item)))))))
+        kinds #(mapv :kind (rest (shown-rows)))]
+    (open-automation-show!)
+    (events/dispatch! {:event/type :timeline/toggle-clip-effects :show-id show-id :clip-id c1})
+    (ui/wait-for! #(some? (ui/query add)))
+    (is (nil? (ui/query chevron)) "nothing moves it: no ▸")
+    (choose! "Wave for Y Scale")
+    (is (ui/wait-for! #(= [:effect :wave] (kinds))))
+    (ui/assert-text! (str "#timeline-wave-lane-" e1 "-y-scale") "Y Scale · Sine")
+    (choose! "Curve for X Scale")
+    (is (ui/wait-for! #(= [:effect :envelope :wave] (kinds))))
+    (is (some? (ui/query chevron)))
+    (choose! "Poses (all values together)")
+    (is (ui/wait-for! #(= [:effect :pose :envelope] (kinds))) "poses switch its wave off")
+    (is (nil? (some #(= "Poses (all values together)" (.getText ^javafx.scene.control.MenuItem %))
+                    (ui/on-fx-thread (fn [] (vec (.getItems ^javafx.scene.control.MenuButton (ui/query add)))))))
+        "there already")))
+
 (deftest a-visual-editor-sets-both-curves-at-the-marker-test
   (let [robot (ui/robot)
         fx #(get-in (first (:items (show))) [:effects 0])
@@ -189,7 +217,6 @@
                             (assoc-in automation-show [:items 0 :effects 0]
                                       {:id e1 :effect-id :translate :enabled? true :params {:x 0.0 :y 0.0}}))
     (wide-automation-editor!)
-    (events/dispatch! {:event/type :timeline/set-lane-style :show-id show-id :clip-id c1 :effect-instance-id e1 :lanes :curves})
     (click-canvas! robot (canvas-x 10.0) body-y)
     (ui/wait-for! #(and (= #{c1} (view-state :selection)) (= 10.0 (view-state :cursor-beat))))
     (ui/wait-for! #(some? (ui/query "#timeline-device-write-0")))

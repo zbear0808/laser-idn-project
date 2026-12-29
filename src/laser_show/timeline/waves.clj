@@ -1,0 +1,103 @@
+(ns laser-show.timeline.waves
+  "What drives a clip effect without a curve or a pose lane: its parameters'
+   modulators, and keyframes that don't run on the clip's beats, as the timeline
+   draws them. A wave timed from the clip's start is drawn as it plays; what the show
+   can't know ahead is a band between its ends, with why. Pure."
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.keyframes :as kf]
+            [laser-show.animation.modulation :as mod]
+            [laser-show.animation.modulator-registry :as reg]
+            [laser-show.animation.modulators :as modulators]
+            [laser-show.animation.param-curves :as curves]
+            [laser-show.timeline.poses :as poses]))
+
+(set! *warn-on-reflection* true)
+(set! *unchecked-math* :warn-on-boxed)
+
+(defn- filled
+  [config]
+  (merge (reg/get-defaults (:type config)) (into {} (filter (comp some? val)) config)))
+
+(defn- places
+  [config]
+  (get {:x "X" :y "Y" :radius "Radius" :angle "Angle"} (:across config) "Points"))
+
+(defn- why-band
+  [{:keys [type restart-on source channel cc path] :as config}]
+  (let [{:keys [category]} (reg/get-modulator type)
+        source-name (fn [k] (get modulators/source-labels k "a press"))]
+    (cond
+      (= :midi type) (str "follows CC " cc " on channel " channel)
+      (= :osc type) (str "follows OSC " path)
+      (= :macro type) (str "follows fader " (if (= :slider-2 (:slot config)) 2 1))
+      (= :external category) "follows a control"
+      (= :pulse category) (str "plays on " (source-name source))
+      (= :special category) "across the shape"
+      (not (contains? #{nil :own} restart-on)) (str "restarts on " (source-name restart-on))
+      (some mod/knob? (vals config)) "its settings follow a control"
+      (not= :wave category) "changes live")))
+
+(defn- end-value
+  [v fallback]
+  (or (cue-timing/finite v) fallback))
+
+(defn- wave-of
+  [param {lo :min hi :max :as spec}]
+  (let [config (filled param)
+        band (why-band config)
+        ends (map #(curves/unscaled % spec) [(end-value (:min config) lo) (end-value (:max config) hi)])]
+    {:param param
+     :spec spec
+     :name (:name (reg/get-modulator (:type param)))
+     :band? (some? band)
+     :spread? (boolean (mod/spreads? param))
+     :note (cond band band
+                 (mod/spreads? param) (str "spreads across " (places config)))
+     :lo (reduce min ends)
+     :hi (reduce max ends)
+     :cycle (when-not band [(double (end-value (or (:period config) (:duration config)) 1.0)) (:time-unit config)])}))
+
+(defn- keyframe-note
+  [km]
+  (let [driver (kf/setting km :driver)]
+    (cond
+      (kf/spatial-driver? driver) (str "across " (get {:pos-x "Position X" :pos-y "Position Y" :radial "Radial"} driver "Point Index"))
+      (not (contains? #{nil :own} (:restart-on km))) (str "restart on " (get modulators/source-labels (:restart-on km) "a press"))
+      :else "timed in seconds")))
+
+(defn waves
+  "{key wave} of what moves effect fx beside curves and poses, in its parameters' order: each
+   switched-on modulator no curve plays over ({:param :spec :name :note :band? :lo :hi :cycle}),
+   or :keyframes for ones with no pose lane."
+  [fx]
+  (let [km (:keyframe-modulator fx)
+        effect-def (effects/get-effect (:effect-id fx))
+        specs (effects/number-specs (:effect-id fx))
+        curved? (fn [k] (and (seq (get-in fx [:automation k])) (not (contains? (:automation-off fx) k))))]
+    (cond
+      (poses/posed? fx) {}
+      (:enabled? km) (if (seq (:keyframes km))
+                       {:keyframes {:name "Keyframes" :band? true :note (keyframe-note km) :lo 0.0 :hi 1.0}}
+                       {})
+      :else (into (array-map)
+                  (keep (fn [{k :key}]
+                          (let [v (get-in fx [:params k])
+                                spec (get specs k)]
+                            (when (and spec (mod/modulator-config? v) (reg/active-modulator? v) (not (curved? k)))
+                              [k (wave-of v spec)]))))
+                  (:parameters effect-def)))))
+
+(defn value-at
+  "What wave plays at own beat beat and tempo bpm, 0 to 1 of its parameter's range: its first
+   point's when it spreads; nil for no number."
+  [{:keys [param] {lo :min hi :max :as spec} :spec} beat bpm]
+  (let [ms (* (double beat) (/ 60000.0 (double bpm)))
+        v (mod/resolve-param (mod/bounded param lo hi) (mod/make-context {:accumulated-beats beat :accumulated-ms ms}))]
+    (when (cue-timing/finite v) (curves/unscaled v spec))))
+
+(defn cycle-beats
+  "The beats one cycle of wave takes at bpm; nil for a band."
+  [{:keys [cycle]} bpm]
+  (when-let [[length unit] cycle]
+    (if (= :seconds unit) (* (double length) (/ (double bpm) 60.0)) (double length))))

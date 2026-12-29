@@ -87,14 +87,21 @@
                                                        [:effect :keyframe-modulator :keyframes]))))))
         "another effect's: only the values this one has")))
 
-(deftest style-test
-  (is (= :poses (poses/style {:effect-id :warp} nil)))
-  (is (= :curves (poses/style {:effect-id :rotation} nil)))
-  (is (= [:curves :poses] (map #(poses/style {:effect-id %1} %2) [:warp :rotation] [:curves :poses])) "picked, while it has neither")
-  (is (= :poses (poses/style three :curves)) "what it has decides")
-  (is (= :curves (poses/style {:effect-id :warp :automation {:x-0-0 [[0.0 0.5]]}} :poses)))
-  (doseq [other [{:driver :pos-x} {:time-unit :seconds} {:restart-on :tap}]]
+(deftest posed-test
+  (is (poses/posed? three))
+  (doseq [other [{:driver :pos-x} {:time-unit :seconds} {:restart-on :tap} {:enabled? false} {:keyframes []}]]
     (is (not (poses/posed? (update three :keyframe-modulator merge other))) (pr-str other))))
+
+(deftest addable-test
+  (let [listed (fn [fx] (update-vals (poses/addable fx) #(if (coll? %) (mapv :key %) %)))
+        bare {:id :e :effect-id :translate :params {:x 0.0 :y 0.0}}]
+    (is (= {:poses? true :curves [:x :y] :waves [:x :y]} (listed bare)))
+    (is (= {:poses? true :curves [:y] :waves [:y]} (listed (assoc bare :automation {:x [[0.0 0.5]]}))) "a wave under a curve wouldn't play")
+    (is (= {:poses? true :curves [:x :y] :waves [:y]} (listed (assoc-in bare [:params :x] {:type :sine :active? true}))))
+    (is (= [:x :y] (:waves (listed (assoc-in bare [:params :x] {:type :sine :active? false :value 0.0})))) "one switched off can come back")
+    (is (= {:poses? false :curves [:x :y] :waves []} (listed three)) "keyframes switch waves off")
+    (is (= {:poses? false :curves [:angle] :waves [:angle]} (listed {:effect-id :rotation})))
+    (is (= {:poses? false :curves [] :waves []} (listed {:effect-id :no-such-effect})))))
 
 (deftest posable-test
   (is (= #{:translate :scale :corner-pin :warp :set-color}

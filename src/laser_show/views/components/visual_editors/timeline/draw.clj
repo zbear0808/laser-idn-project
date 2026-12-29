@@ -9,7 +9,8 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.takes :as takes])
+            [laser-show.timeline.takes :as takes]
+            [laser-show.timeline.waves :as waves])
   (:import [javafx.scene.canvas GraphicsContext]
            [javafx.scene.paint Color]
            [javafx.scene.text TextAlignment]))
@@ -457,10 +458,63 @@
       (.strokeLine gc (crisp x) y (crisp x) (+ y h))
       (draw-diamond! gc x py 4.5 picked?))))
 
+(def ^:private ^:const most-waves-kept 128)
+
+(defonce ^:private waves-drawn
+  (atom {}))
+
+(defn- wave-points
+  [wave view origin bpm x0 x1]
+  (let [k [wave (:zoom view) (:scroll-beat view) origin bpm x0 x1]]
+    (or (get @waves-drawn k)
+        (let [pts (into []
+                        (keep (fn [x]
+                                (let [x (min (double x) (double x1))]
+                                  (when-let [v (waves/value-at wave (- (double (layout/x->beat view x)) (double origin)) bpm)]
+                                    [x v]))))
+                        (range x0 (+ (double x1) 2.0) 2.0))]
+          (swap! waves-drawn #(assoc (if (< (count %) (long most-waves-kept)) % {}) k pts))
+          pts))))
+
+(defn- draw-wave!
+  [^GraphicsContext gc view {:keys [lo hi band? spread?] :as wave} origin bpm y-of x0 x1]
+  (let [top (double (y-of hi))
+        bottom (double (y-of lo))
+        cycle (waves/cycle-beats wave bpm)
+        dense? (and cycle (< (* (double cycle) (double (:zoom view))) 4.0))]
+    (when (or band? spread? dense?)
+      (.setFill gc cc/tl-auto-selection)
+      (.fillRect gc x0 top (- (double x1) (double x0)) (max 1.0 (- bottom top))))
+    (when-not (or band? dense?)
+      (.setStroke gc cc/tl-curve)
+      (.setLineWidth gc 1.0)
+      (polyline! gc (mapv (fn [[x v]] [x (y-of v)]) (wave-points wave view origin bpm x0 x1))))))
+
+(defn draw-wave-row!
+  "A clip effect's wave lane across width at tempo bpm: what it plays over the clip, or a
+   band between its ends where that isn't known, and why."
+  [^GraphicsContext gc view row width bpm]
+  (let [y (double (layout/row-y view row))
+        h (double (:h row))
+        [ls le] (:lit row)
+        x0 (max 0.0 (double (layout/beat->x view ls)))
+        x1 (min (double width) (double (layout/beat->x view le)))
+        {:keys [note] :as wave} (:wave row)]
+    (draw-lane-back! gc view row width)
+    (draw-lane-edges! gc view row width)
+    (clipped! gc x0 y (- x1 x0) h
+              (fn []
+                (draw-wave! gc view wave (:origin row) bpm #(layout/value-y view row %) x0 x1)
+                (when note
+                  (.setFont gc cc/tl-font-small)
+                  (.setTextAlign gc TextAlignment/LEFT)
+                  (.setFill gc cc/tl-text-light)
+                  (.fillText gc note (+ x0 8.0) (+ y 13.0)))))))
+
 (defn draw-effect-row!
   "A clip effect's row across width: a bar over the clip while the effect is on, its
-   curves small in it, or only an outline while it is off."
-  [^GraphicsContext gc view row width]
+   curves, waves (at tempo bpm) and poses small in it, or only an outline while it is off."
+  [^GraphicsContext gc view row width bpm]
   (let [y (double (layout/row-y view row))
         h (double (:h row))
         [ls le] (:lit row)
@@ -478,6 +532,11 @@
       (.setLineWidth gc 1.0)
       (.strokeRect gc (crisp x0) (crisp (+ y 3.0)) (- x1 x0 1.0) (- h 7.0))
       (when (:on? row)
+        (let [from (max 0.0 x0)
+              to (min reach x1)]
+          (clipped! gc from y (- to from) h
+                    #(doseq [wave (:waves row)]
+                       (draw-wave! gc view wave (:origin row) bpm (fn [v] (layout/value-y view row v)) from to))))
         (.setStroke gc cc/tl-curve)
         (clipped! gc (max 0.0 x0) y (- (min reach x1) (max 0.0 x0)) h
                   #(doseq [pts (:curves row)

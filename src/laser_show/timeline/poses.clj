@@ -7,6 +7,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]))
 
@@ -28,17 +29,6 @@
   [fx]
   (let [km (:keyframe-modulator fx)]
     (boolean (and (:enabled? km) (timed? km)))))
-
-(defn style
-  "The lanes effect fx opens to: :poses or :curves. What it has decides; with neither, picked
-   (the editor's choice for it), else its kind (effects/posable?)."
-  [fx picked]
-  (cond
-    (posed? fx) :poses
-    (or (seq (:automation fx)) (:enabled? (:keyframe-modulator fx))) :curves
-    picked picked
-    (effects/posable? (effects/get-effect (:effect-id fx))) :poses
-    :else :curves))
 
 (defn period
   "The beats fx's poses run over, once or in each loop."
@@ -123,6 +113,11 @@
         (let [specs (:parameters (effects/get-effect (:effect-id fx)))
               {:keys [keyframes idx]} (kf/added (:keyframe-modulator fx) specs (min 1.0 (/ b (period fx))) nil)]
           (placed fx (conj (tagged fx) [b (nth keyframes idx) :new]) #{:new}))))))
+
+(defn params-at
+  "What fx's poses play at own beat b, {param value}."
+  [fx b]
+  (kf/params-at (:keyframe-modulator fx) (Math/clamp (/ (in-loop fx b) (period fx)) 0.0 1.0)))
 
 (defn- moved-value
   [kf dv k spec]
@@ -249,6 +244,20 @@
   [fx b]
   (when (posed? fx)
     (kf/segment-index (:keyframe-modulator fx) (Math/clamp (/ (in-loop fx b) (period fx)) 0.0 1.0))))
+
+(defn addable
+  "What could move fx and doesn't yet: {:poses? :curves [spec …] :waves [spec …]}. Waves only
+   for numbers no curve plays over, and none beside keyframes, which switch them off."
+  [fx]
+  (let [effect-def (effects/get-effect (:effect-id fx))
+        ordered (fn [specs] (into [] (keep #(get specs (:key %))) (:parameters effect-def)))
+        curve? (fn [{k :key}] (seq (get-in fx [:automation k])))]
+    {:poses? (and (effects/posable? effect-def) (not (posed? fx)))
+     :curves (into [] (remove curve?) (ordered (effects/automatable-specs (:effect-id fx))))
+     :waves (if (:enabled? (:keyframe-modulator fx))
+              []
+              (into [] (remove #(or (curve? %) (false? (:modulatable? %)) (reg/active-modulator? (get-in fx [:params (:key %)]))))
+                    (ordered (effects/number-specs (:effect-id fx)))))}))
 
 (defn picked
   "The indices of fx's poses its editor has selected: selected, the keyframe its card edits,

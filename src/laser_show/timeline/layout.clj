@@ -15,7 +15,8 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.poses :as poses]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.timecode :as tc]))
+            [laser-show.timeline.timecode :as tc]
+            [laser-show.timeline.waves :as waves]))
 
 (def metrics
   {:ruler-h 36
@@ -254,8 +255,7 @@
 (defn- pose-row
   [under clip fx param-key]
   (let [window (automation/envelope-window clip)
-        posed? (poses/posed? fx)
-        spec (when posed? (get (effects/automatable-specs (:effect-id fx)) param-key))
+        spec (get (effects/automatable-specs (:effect-id fx)) param-key)
         value (fn [kf] (curves/unscaled (keyframe-curves/shown-value kf param-key spec) spec))]
     (merge (effect-row under clip fx {:depth (:depth under)})
            {:kind :pose
@@ -264,11 +264,23 @@
             :automatable (effects/automatable-params (effects/get-effect (:effect-id fx)))
             :h (if spec (:automation-h metrics) (:pose-h metrics))
             :window window
-            :marks (if posed? (poses/marks fx window) [])
-            :loop-every (when (and posed? (poses/loops? fx)) (poses/period fx))
+            :marks (poses/marks fx window)
+            :loop-every (when (poses/loops? fx) (poses/period fx))
             :spec spec
             :points (when spec (looped-points fx param-key spec window))
             :values (when spec (mapv value (:keyframes (:keyframe-modulator fx))))})))
+
+(defn- wave-row
+  [under clip fx [k wave]]
+  (merge (effect-row under clip fx {:depth (:depth under)})
+         {:kind :wave
+          :id [:wave (:id clip) (:id fx) k]
+          :effect-id (:id fx)
+          :owner-id (:owner-id under)
+          :key k
+          :h (:pose-h metrics)
+          :wave wave
+          :label (if-let [spec (:spec wave)] (str (:label spec) " · " (:name wave)) (:name wave))}))
 
 (defn clip-effects?
   "Does item clip have effects, its own or a group clip's children's: what its ▸ opens?"
@@ -276,42 +288,46 @@
   (boolean (seq (automation/effects-in clip))))
 
 (defn- clip-effect-rows
-  [under clip {:keys [open-effects folded-groups lane-styles pose-params] :as view}]
-  (let [clip-lanes (lanes-in-view (for [fx (automation/effects-in clip) k (keys (:automation fx))] [(:id fx) k]) (:id clip) view)
-        leaf (fn [fx depth on?]
+  [under clip {:keys [open-effects folded-groups pose-params hidden-lanes]}]
+  (let [hidden? (set (get hidden-lanes (:id clip)))
+        leaf (fn [fx owner-id depth on?]
                (let [specs (effects/automatable-specs (:effect-id fx))
                      on? (and on? (:enabled? fx true))
-                     open? (contains? open-effects (:id fx))
-                     poses? (= :poses (poses/style fx (get lane-styles (:id fx))))
+                     posed? (poses/posed? fx)
+                     waves (waves/waves fx)
+                     lanes (for [{k :key} (:parameters (effects/get-effect (:effect-id fx)))
+                                 :let [spec (get specs k)]
+                                 :when (and spec (seq (get-in fx [:automation k])) (not (hidden? [(:id fx) k])))]
+                             [k spec])
+                     lanes? (boolean (or posed? (seq waves) (seq lanes)))
+                     open? (and lanes? (contains? open-effects (:id fx)))
                      row (effect-row under clip fx
-                                     {:depth depth :on? on? :open? open?
+                                     {:depth depth :on? on? :open? open? :lanes? lanes? :effect fx :owner-id owner-id
+                                      :waves (vals waves)
                                       :name (or (:name (effects/get-effect (:effect-id fx))) (some-> (:effect-id fx) name))
                                       :curves (into [] (comp (filter (fn [[k pts]] (and (seq pts) (contains? specs k) (not (contains? (:automation-off fx) k)))))
                                                              (map val))
                                                     (:automation fx))
-                                      :pose-marks (when (poses/posed? fx) (poses/marks fx (automation/envelope-window clip)))
-                                      :lanes? (boolean (seq specs))})]
+                                      :pose-marks (when posed? (poses/marks fx (automation/envelope-window clip)))})]
                  (cons row (when open?
                              (concat
-                              (when poses? [(pose-row row clip fx (get pose-params (:id fx)))])
-                              (for [[e k] clip-lanes
-                                    :let [spec (when (= e (:id fx)) (get specs k))]
-                                    :when spec]
-                                (clip-lane-row row clip fx [k spec])))))))
+                              (when posed? [(pose-row row clip fx (get pose-params (:id fx)))])
+                              (map #(clip-lane-row row clip fx %) lanes)
+                              (map #(wave-row row clip fx %) waves))))))
         group (fn [node node-name depth on? rows-inside]
                 (let [open? (not (contains? folded-groups (:id node)))
                       on? (and on? (:enabled? node true))]
                   (cons (effect-row under clip node {:depth depth :on? on? :open? open? :name node-name :group? true :curves [] :lanes? true})
                         (when open? (rows-inside (inc (long depth)) on?)))))]
-    (letfn [(of-effects [fxs depth on?]
+    (letfn [(of-effects [fxs owner-id depth on?]
               (mapcat (fn [fx]
                         (cond
                           (not (map? fx)) nil
-                          (chains/group? fx) (group fx (:name fx) depth on? #(of-effects (:items fx) %1 %2))
-                          :else (leaf fx depth on?)))
+                          (chains/group? fx) (group fx (:name fx) depth on? #(of-effects (:items fx) owner-id %1 %2))
+                          :else (leaf fx owner-id depth on?)))
                       fxs))
             (of-item [item depth on?]
-              (concat (of-effects (:effects item) depth on?)
+              (concat (of-effects (:effects item) (:id item) depth on?)
                       (mapcat (fn [child]
                                 (when (clip-effects? child)
                                   (group child (or (:name child) (presets/item-name child)) depth on? #(of-item child %1 %2))))
@@ -320,7 +336,7 @@
 
 (defn with-clip-effect-rows
   "rows with the effects of each clip in view's :open-clips ({track-id clip-id}) after its
-   row: a row an effect, over its lanes while it is in :open-effects, and one a group,
+   row: a row an effect, over what moves it while it is in :open-effects, and one a group,
    over what it holds unless it is in :folded-groups. None for a clip with no row."
   [rows cue {:keys [open-clips] :as view}]
   (reduce (fn [rows clip-id]
@@ -366,7 +382,7 @@
 
 (def row-view-keys
   "What shown-rows reads of a show's editor view (editor-defaults/view)."
-  [:track-heights :open-clips :open-effects :folded-groups :lane-styles :pose-params
+  [:track-heights :open-clips :open-effects :folded-groups :pose-params
    :automation-mode? :shown-lanes :hidden-lanes :folded-lanes])
 
 (defn with-track-automation-rows
@@ -397,7 +413,7 @@
    effect rows and lanes never swap the stripes below them."
   [rows]
   (into #{}
-        (comp (remove #(contains? #{:envelope :effect :pose} (:kind %))) (keep-indexed (fn [i r] (when (odd? i) (:id r)))))
+        (comp (remove #(contains? #{:envelope :effect :pose :wave} (:kind %))) (keep-indexed (fn [i r] (when (odd? i) (:id r)))))
         rows))
 
 (defn content-height

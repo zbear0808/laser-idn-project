@@ -1142,6 +1142,8 @@
   (let [s0 (-> (show-state (pa-show)) (assoc-in [:ui :timeline-editor u :selection] #{pa-c1}))]
     (:state (run s0 {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale}))))
 
+(defn- steps [s] (count (get-in s [:history :undo-stack])))
+
 (deftest edit-envelope-opens-its-clips-effects-test
   (let [s1 (opened)
         lane [:envelope pa-c1 pa-e1 :x-scale]
@@ -1149,7 +1151,26 @@
         view (fn [s k] (get-in s [:ui :timeline-editor u k]))]
     (is (= #{lane} (open-lanes s1)))
     (is (= [{pa-t1 pa-c1} #{pa-e1}] [(view s1 :open-clips) (view s1 :open-effects)]))
-    (is (= (pa-show) (show-of s1)) "opening writes nothing to the show")
+    (testing "adding a curve writes its first point at the marker, at the value it has now: one step, nothing else changed"
+      (let [s0 (assoc-in (assoc (show-state (pa-show)) :history {:undo-stack [] :redo-stack [] :transaction nil}) [:ui :timeline-editor u :cursor-beat] 10.0)
+            start (double (get-in (pa-show) [:items 0 :timeline/start]))
+            edit {:event/type :timeline/edit-envelope :show-id u :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale}
+            added (pipeline/run-event s0 edit)
+            again (pipeline/run-event added edit)
+            back (pipeline/run-event added {:event/type :edit/undo})]
+        (is (= {:x-scale [[(- 10.0 start) 0.6]]} (get-in (show-of added) [:items 0 :effects 0 :automation])))
+        (is (= (pa-show) (update-in (show-of added) [:items 0 :effects 0] dissoc :automation)))
+        (is (= [1 "Add Automation"] [(steps added) (:description (peek (get-in added [:history :undo-stack])))]))
+        (is (= 0 (get-in added [:ui :timeline-editor u :auto-point :index])) "picked")
+        (is (= (show-of added) (show-of again)) "one there: only opened")
+        (is (= (pa-show) (show-of back)))))
+    (testing "a curve added over poses starts where they are"
+      (let [posed (assoc-in (show-state (assoc-in (pa-show) [:items 0 :effects 0 :keyframe-modulator]
+                                                  (merge kf/default-config {:enabled? true :loop-mode :once :period 4.0
+                                                                            :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 1.0 :params {:x-scale 5.0}}]})))
+                            [:ui :timeline-editor u :cursor-beat] (+ 2.0 (double (get-in (pa-show) [:items 0 :timeline/start]))))]
+        (is (= [[2.0 0.75]] (get-in (show-of (:state (run posed {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale})))
+                                    [:items 0 :effects 0 :automation :x-scale])))))
     (doseq [[why e] [["an effect that isn't one of c1's" {:effect-instance-id :inner}]
                      ["an unknown parameter" {:param-key :no-such-param}]
                      ["another clip's" {:clip-id pa-c2}]]]
@@ -1253,9 +1274,11 @@
 (def ^:private track-lane [:track-envelope pa-t1 pa-e7 :x-scale])
 
 (defn- auto-sel-state []
-  (let [cue (model/apply-op (pa-show) {:op :set-track-envelope :track-id pa-t1 :effect-instance-id pa-e7 :param-key :x-scale
+  (let [opened (opened)
+        cue (model/apply-op (show-of opened) {:op :set-track-envelope :track-id pa-t1 :effect-instance-id pa-e7 :param-key :x-scale
                                        :edit :add :point [0.0 0.7]})]
-    (-> (show-state (opened) cue)
+    (-> (show-state opened cue)
+        (update-in [:ui :timeline-editor u] dissoc :auto-point)
         (assoc-in [:ui :timeline-editor u :automation-mode?] true)
         (assoc-in [:ui :timeline-editor u :shown-lanes pa-t1] [[pa-e7 :x-scale]])
         (assoc-in [:ui :timeline-prefs :snap] {:enabled? true :value 0.25}))))
@@ -1422,8 +1445,6 @@
     (assoc (show-state cue) :history {:undo-stack [] :redo-stack [] :transaction nil})))
 
 (defn- off-keys [s] (automation/off-keys (show-of s)))
-
-(defn- steps [s] (count (get-in s [:history :undo-stack])))
 
 (def ^:private clip-fx
   {:domain :timeline-items :entity-key [:show u] :effect-path [0 :effects 0] :effect-instance-id pa-e1 :owner-id pa-c1})
@@ -1874,14 +1895,17 @@
     (is (= [0.0] (pose-beats s1)) "a marker before the clip: its start")
     (is (= #{pa-e1} (get-in s1 [:ui :timeline-editor u :open-effects])) "its lane opens")
     (is (= [[0.0 3.0] #{1}] [(pose-beats s2) (pose-picks s2)]))
-    (is (= [0.0 3.0] (pose-beats (pose-run s2 add))) "one there already: picked")
-    (let [focused (pose-run s0 {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :poses}
-                            {:event/type :timeline/focus-poses :lane pose-lane :beat start})]
-      (is (some? (get-in focused [:ui :timeline-editor u :auto-point])))
-      (is (nil? (get-in (pose-run focused {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :curves})
-                        [:ui :timeline-editor u :auto-point])) "its lane gone, no key means it"))
-    (is (= :curves (get-in (pose-run s0 {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :curves})
-                           [:ui :timeline-editor u :lane-styles pa-e1])))))
+    (is (= [0.0 3.0] (pose-beats (pose-run s2 add))) "one there already: picked")))
+
+(deftest a-wave-from-the-timeline-test
+  (let [s0 (assoc (show-state (pa-show)) :history {:undo-stack [] :redo-stack [] :transaction nil})
+        wave (fn [on?] {:event/type :timeline/set-wave :clip-id pa-c1 :owner-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale :on? on?})
+        x-scale (fn [s] (get-in (show-of s) [:items 0 :effects 0 :params :x-scale]))
+        s1 (pose-run s0 (wave true))]
+    (is (= [:sine true] ((juxt :type :active?) (x-scale s1))) "as its card's ∿ makes it")
+    (is (= [#{pa-e1} #{pa-c1} 1] [(get-in s1 [:ui :timeline-editor u :open-effects]) (get-in s1 [:ui :timeline-editor u :selection]) (steps s1)]))
+    (is (false? (:active? (x-scale (pose-run s1 (wave false))))))
+    (is (= (show-of s0) (show-of (pose-run s0 (assoc (wave true) :effect-instance-id (random-uuid))))) "its effect gone")))
 
 (deftest add-grid-cue-converts-keyframes-test
   (let [gid #uuid "00000000-0000-4000-8000-000000000998"

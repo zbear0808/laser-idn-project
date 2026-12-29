@@ -9,6 +9,7 @@
             [laser-show.common.util :as u]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.tracks :as tracks]))
 
@@ -58,6 +59,16 @@
                      acc)))
                {}
                (:automation effect))))
+
+(defn value-now
+  "What parameter k of effect instance e plays at own beat own without a curve, 0 to 1 of its
+   range, where a new one starts: its poses' value there, else automation/static-value."
+  [cue e k own]
+  (let [fx (automation/effect-of cue e)
+        spec (get (effects/automatable-specs (:effect-id fx)) k)
+        posed (when (poses/posed? fx) (get (poses/params-at fx own) k))
+        plays? (if (:step? spec) (some? posed) (cue-timing/finite posed))]
+    (curves/unscaled (if plays? posed (automation/static-value fx k spec)) spec)))
 
 (defn with-values
   "cue with effect instance e's params as its editor shows them, values

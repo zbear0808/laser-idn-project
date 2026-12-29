@@ -18,6 +18,7 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
             [laser-show.views.components.target-control :as target-control]
+            [laser-show.views.components.visual-editors.timeline.add-automation :as add-automation]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
             [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
   (:import [javafx.application Platform]
@@ -616,7 +617,7 @@
                  :id (str "timeline-pose-param-" effect-id)
                  :style-class ["menu-button" "tl-pose-param"]
                  :focus-traversable false
-                 :text (if spec (:label spec) "All values")
+                 :text (str "Draw: " (if spec (:label spec) "all"))
                  :tooltip {:fx/type :tooltip :text "Draw one value's curve through the poses"}
                  :items (mapv (fn [[k label]]
                                 {:fx/type :menu-item
@@ -626,7 +627,7 @@
                               choices)}]}))
 
 (defn- effect-header-row
-  [{:keys [show-id]} {:keys [node-id clip-id name depth group? open? on? curves pose-marks lanes? h] :as r}]
+  [{:keys [show-id hidden-lanes]} {:keys [node-id clip-id owner-id name depth group? open? on? curves pose-marks waves lanes? effect h] :as r}]
   (let [indent (+ 4 (* (:indent-px layout/metrics) (long depth)))
         n (count curves)]
     {:fx/type :h-box
@@ -640,18 +641,18 @@
      :children
      (filterv some?
               [{:fx/type :region :min-width indent :pref-width indent}
-               {:fx/type :button
-                :id (str "timeline-effect-row-open-" node-id)
-                :style-class ["button" "tl-chevron"]
-                :focus-traversable false
-                :disable (not lanes?)
-                :graphic {:fx/type fa/icon :name (if open? :chevron-down :chevron-right) :size 9}
-                :tooltip {:fx/type :tooltip :text (cond
-                                                    group? (if open? "Fold this group" "Show what is in this group")
-                                                    open? "Hide its automation lanes"
-                                                    (pos? n) "Show its automation lanes"
-                                                    :else "No automation yet: add some from the Automate menu on its card")}
-                :on-action {:event/type :timeline/toggle-effect-row :show-id show-id :node-id node-id :group? (boolean group?)}}
+               (if-not lanes?
+                 {:fx/type :region :min-width 18 :pref-width 18}
+                 {:fx/type :button
+                  :id (str "timeline-effect-row-open-" node-id)
+                  :style-class ["button" "tl-chevron"]
+                  :focus-traversable false
+                  :graphic {:fx/type fa/icon :name (if open? :chevron-down :chevron-right) :size 9}
+                  :tooltip {:fx/type :tooltip :text (cond
+                                                      group? (if open? "Fold this group" "Show what is in this group")
+                                                      open? "Hide what moves it"
+                                                      :else "Show what moves it")}
+                  :on-action {:event/type :timeline/toggle-effect-row :show-id show-id :node-id node-id :group? (boolean group?)}})
                {:fx/type :label
                 :id (str "timeline-effect-row-" node-id)
                 :style-class (cond-> ["tl-header-name" "tl-header-name-take"] (not on?) (conj "tl-header-name-muted"))
@@ -673,7 +674,37 @@
                   :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
                   :min-width :use-pref-size
                   :text (str "● " n)
-                  :tooltip {:fx/type :tooltip :text (if (= 1 n) "1 automated parameter" (str n " automated parameters"))}})])}))
+                  :tooltip {:fx/type :tooltip :text (if (= 1 n) "1 automated parameter" (str n " automated parameters"))}})
+               (when (seq waves)
+                 {:fx/type :label
+                  :id (str "timeline-effect-row-waves-" node-id)
+                  :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
+                  :min-width :use-pref-size
+                  :text "∿"
+                  :tooltip {:fx/type :tooltip :text "Moved by a wave or a control"}})
+               (when effect
+                 {:fx/type add-automation/add-menu
+                  :id (str "timeline-effect-row-add-" node-id)
+                  :text "+"
+                  :style-class ["menu-button" "tl-mute"]
+                  :show-id show-id :effect effect :clip-id clip-id :owner-id owner-id
+                  :shows (let [specs (effects/automatable-specs (:effect-id effect))]
+                           (into [] (comp (filter (fn [[e k]] (and (= e node-id) (seq (get-in effect [:automation k])))))
+                                          (keep (fn [[_ k]] (get specs k))))
+                                 (get hidden-lanes clip-id)))})])}))
+
+(defn- wave-header-row
+  [_ {:keys [depth h label] :as r}]
+  (let [indent (+ 4 (* (:indent-px layout/metrics) (inc (long depth))))]
+    {:fx/type :h-box
+     :fx/key (:id r)
+     :style-class ["tl-header-row" "tl-header-row-envelope"]
+     :alignment :center-left
+     :min-height h :pref-height h :max-height h
+     :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+     :max-width (:header-w layout/metrics)
+     :children [{:fx/type :region :min-width indent :pref-width indent}
+                (lane-kind-label (str "timeline-wave-lane-" (:effect-id r) "-" (name (:key r))) "tl-lane-kind-clip" label)]}))
 
 (def ^:private ext-scrolled
   (fx/make-ext-with-props (select-keys fx.node/props [:translate-y])))
@@ -694,6 +725,7 @@
                          :envelope (envelope-header-row props r)
                          :effect (effect-header-row props r)
                          :pose (pose-header-row props r)
+                         :wave (wave-header-row props r)
                          (header-row props (:index r) r)))
                      rows)}))
 

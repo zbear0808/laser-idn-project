@@ -10,6 +10,7 @@
             [laser-show.state.clipboard :as clipboard]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.marker :as marker]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]))
 
@@ -187,14 +188,27 @@
         (tc/view-assoc show-id :folded-groups (reduce disj (tc/view-get state show-id :folded-groups) (node-ids clip))))
     state))
 
+(defn- with-first-point
+  [state show-id clip-id e k]
+  (let [cue (shows/show-at state show-id)
+        lane (automation/envelope-lane clip-id e k)
+        {:keys [op origin points]} (automation/lane-target cue lane)
+        {:keys [beat]} (marker/place cue e (tc/view-get state show-id :cursor-beat))]
+    (if (seq points)
+      {:state state}
+      (let [own (- (double beat) (double origin))]
+        (-> (tc/op-effects state show-id (assoc op :edit :set :point [own (marker/value-now cue e k own)]))
+            (assoc :history/description "Add Automation")
+            (update :state #(tc/view-assoc % show-id :auto-point (automation/point-at (shows/show-at % show-id) lane beat nil))))))))
+
 (defn handle-edit-envelope
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
   (if-let [{:keys [clip]} (automation/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)]
-    {:state (-> state
-                (tc/set-selection show-id #{(:id clip)})
-                (open-lanes show-id clip-id effect-instance-id)
-                (tc/view-assoc show-id :lane-styles (assoc (tc/view-get state show-id :lane-styles) effect-instance-id :curves))
-                (show-lane show-id clip-id [effect-instance-id param-key]))}
+    (-> state
+        (tc/set-selection show-id #{(:id clip)})
+        (open-lanes show-id clip-id effect-instance-id)
+        (update-lanes show-id :hidden-lanes clip-id (without-lane [effect-instance-id param-key]))
+        (with-first-point show-id clip-id effect-instance-id param-key))
     {:state state}))
 
 (defn handle-toggle-clip-effects
