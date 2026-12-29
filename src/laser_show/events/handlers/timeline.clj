@@ -772,7 +772,7 @@
    :timeline/copy-poses tp/handle-copy-poses
    :timeline/paste-poses tp/handle-paste-poses
    :timeline/split-poses tp/handle-split-poses
-   :timeline/set-lane-style tp/handle-set-lane-style
+   :timeline/set-wave ta/handle-set-wave
    :timeline/show-pose-param tp/handle-show-pose-param
    :timeline/select-point ta/handle-select-point
    :timeline/delete-point ta/handle-delete-point

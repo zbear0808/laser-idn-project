@@ -89,10 +89,11 @@
   [{:keys [show-id]} {:keys [type part clip row beat]}]
   (cond
     (= :disclosure part) [{:event/type :timeline/toggle-clip-effects :show-id show-id :clip-id (:id clip)}]
-    (= :effect type) (let [{:keys [clip-id node-id lit]} row]
-                       (if (<= (double (first lit)) (double beat) (double (second lit)))
-                         [{:event/type :timeline/reveal-effect :show-id show-id :clip-id clip-id :node-id node-id}]
-                         []))))
+    (#{:effect :wave} type)
+    (let [{:keys [clip-id node-id lit]} row]
+      (if (<= (double (first lit)) (double beat) (double (second lit)))
+        [{:event/type :timeline/reveal-effect :show-id show-id :clip-id clip-id :node-id node-id}]
+        []))))
 
 (defn on-press
   "A press at mx, my: the events it sends at once and the gesture it starts (primary
@@ -234,7 +235,7 @@
                                        (case (:part h) :body "text" :disclosure "hand" "move"))
                                :loop (case (:edge h) :left "w-resize" :right "e-resize" "move")
                                :end "e-resize"
-                               (:ruler :effect) "hand"
+                               (:ruler :effect :wave) "hand"
                                "default"))}
       (seq hover) (assoc :hover-draw hover))))
 
@@ -338,6 +339,14 @@
       :text "Clear Automation"
       :event {:event/type :timeline/clear-automation :show-id show-id :lane lane}}]))
 
+(defn- wave-menu-items
+  [{:keys [show-id]} {:keys [clip-id owner-id effect-id key wave]}]
+  (cond-> [{:id :timeline-wave-card :text "Show on Card"
+            :event {:event/type :timeline/reveal-effect :show-id show-id :clip-id clip-id :node-id effect-id}}]
+    (:param wave) (conj {:id :timeline-wave-off :text "Turn Off"
+                         :event {:event/type :timeline/set-wave :show-id show-id :clip-id clip-id :owner-id owner-id
+                                 :effect-instance-id effect-id :param-key key :on? false}})))
+
 (def ^:private loop-lengths [1 2 4 8 16])
 
 (defn- pose-menu-items
@@ -399,6 +408,9 @@
       {:dispatch []
        :menu-id :timeline-automation-menu
        :menu (envelope-menu-items value (:row h) (:beat h))}
+
+      (and (= :wave (:type h)) (<= (double (first (:lit (:row h)))) (double (:beat h)) (double (second (:lit (:row h))))))
+      {:dispatch [] :menu-id :timeline-wave-menu :menu (wave-menu-items value (:row h))}
 
       (and (= :pose (:type h)) (:lit? h))
       {:dispatch (when (and (:pose h) (not (contains? (get-in value [:pose-picks (:effect-id (:row h))]) (:pose h))))
