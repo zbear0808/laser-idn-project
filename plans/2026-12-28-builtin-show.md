@@ -1,6 +1,6 @@
 # A built-in timeline show
 
-**Status:** Proposed (2026-12-28)   **Last verified against:** 5eb90846d
+**Status:** In progress (2026-12-28; owner: all ★)   **Last verified against:** 5eb90846d
 **Depends on:** none   **Supersedes:** none   **Related findings:** none
 
 Tier 1: content in the existing show format, no new saved key, event or state. **Next is** the owner's answers (B1 to B3), then one phase on `builtin-show/build`. Paths are under `src/laser_show/` unless they start with another top folder.
