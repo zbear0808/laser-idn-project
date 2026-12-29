@@ -52,9 +52,13 @@
 (def ^:private spread
   {:key :spread :label "Spread" :type :float :min -8.0 :max 8.0 :default 0.0 :knob? true})
 
+(def across-labels
+  "What a wave's Across is called, by its choice."
+  {:points "Points" :x "X" :y "Y" :radius "Radius" :angle "Angle"})
+
 (def ^:private across
   {:key :across :label "Across" :type :choice :choices [:points :x :y :radius :angle]
-   :labels {:points "Points" :x "X" :y "Y" :radius "Radius" :angle "Angle"} :default :points})
+   :labels across-labels :default :points})
 
 (def ^:private wave-params (conj timed phase spread across restart-on-param))
 
