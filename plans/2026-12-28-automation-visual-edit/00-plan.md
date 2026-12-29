@@ -1,6 +1,6 @@
 # Automation: set values with the visual editors, shape many points at once, see a clip's effects
 
-**Status:** Proposed (2026-12-28)   **Last verified against:** `5eb90846d`
+**Status:** In progress (2026-12-28)   **Last verified against:** `5eb90846d`
 **Depends on:** none   **Supersedes:** none   **Related findings:** none. `2026-12-28-timeline-drag-cost` (branch `timeline-drag-cost/plan`) makes `normal-points` cheaper and touches no code this plan changes.
 
 ## Start here
@@ -11,7 +11,12 @@ Three things the owner asked for (2026-12-28):
 2. Select several keyframes and set their interpolation in one go.
 3. Open a clip on the timeline to see its effects, and when their automation acts.
 
-Nothing is built. Next is the owner's answers to D1–D5, then P1.
+The owner answered D1–D5 (2026-12-28): D2, D3, D4 ★; D1 "the same as moving a knob in Ableton when there's automation"; D5 "include nested subfolders". So:
+
+- **D1:** an edit overrides the curve until Re-Enable, stopped or playing, as today. Only ◆ (D2) makes a stopped edit set points.
+- **D5:** read as the folders inside the clip (effect groups, a group clip's children), as a tree that folds. The track's and its folders' own effects stay in Automation Mode.
+
+Next is P1.
 
 Short names, all under `src/laser_show/`: **automation** `timeline/automation.clj`, **layout** `timeline/layout.clj`, **handlers** `events/handlers/timeline/automation.clj`, **chain** `events/handlers/chain/core.clj`, and in `views/components/visual_editors/`: **cards** `timeline/device_chain.clj`, **gesture** `timeline/gesture.clj`, **input** `timeline/canvas_input.clj`, **lane** `keyframe_timeline.clj`, **panel** `keyframe_modulator_panel.clj`.
 
@@ -42,10 +47,10 @@ The automation lane has no "current point". The keyframe editor has one, the sel
 ### P1. Visual editors edit the curve at the insert marker
 
 - While the show isn't playing, a card shows each automated parameter's value **at the marker**. Moving the marker moves the handles.
-- An edit there sets a point at the marker instead of switching the curve off. One drag of a Corner Pin corner sets its two curves in one undo step.
-- A **◆** button on the card also starts curves for parameters that have none yet, only the ones you move.
-- The card's header says where it writes: "◆ at 3.2".
-- A parameter already overridden (○) stays under the hand until Re-Enable, as today. While playing, an edit overrides, and with Automation Arm it records, both as today.
+- A **◆** button on the card, off at first. Off, an edit overrides the curve, as a knob does in Ableton and as today.
+- On, while the show isn't playing, an edit sets a point at the marker, on every parameter it moves, starting a curve where there is none. One drag of a Corner Pin corner sets its two curves in one undo step. Setting a point re-enables an overridden curve, as any point edit does.
+- While ◆ is on the card's header says where it writes: "◆ 3.2".
+- While playing, an edit overrides with ◆ on too, and with Automation Arm it records, both as today.
 - With keyframes switched on for the effect, its card edits the selected keyframe, as today.
 - Clicking a point moves the marker onto it, so click a point, then drag the visual editor, is the keyframe editor's workflow.
 - A clip's marker position is held inside the clip's window: a marker before the clip edits its start, and the header names the beat used.
@@ -73,14 +78,14 @@ A ▸ on the clip's title strip (and Automate, which opens it at that parameter)
 
 - An effect row is 22 px: a bar over the clip's length while the effect is on, with its curves drawn small on top. ▸ opens its lanes, those with points and any opened from Automate.
 - Clicking an effect row's bar selects the clip and scrolls to that effect's card.
-- An effect in a group clip or an effect group has a row too, named as its card is.
+- An effect group and a group clip's child are folders: a row of their own that folds, their effects indented under it, to any depth.
 - This replaces the single clip lane: `:automation-edit` goes, and changing the selection no longer closes anything.
 
 ## 4. Changes per namespace
 
 | Phase | Where | What |
 |---|---|---|
-| P1 | automation | NEW edit `:set {:point [b v]}` in `edit-points` (:544): the last point at that beat takes `v` and keeps its shape, else a point is added with the shape of the segment it splits. NEW `params-at [cue e beat]`: `{key value}` of e's curves that aren't overridden, through `curves/value-at` and `scaled`. NEW `written-at [before after e beat new-curves?]`: an edit moved from `:params` into points, through `:edit-automation` (`model.clj:941`) |
+| P1 | automation | NEW edit `:set {:point [b v]}` in `edit-points` (:544): the last point at that beat takes `v` and keeps its shape, else a point is added with the shape of the segment it splits. NEW `params-at [cue e beat]`: `{key value}` of e's curves that aren't overridden, through `curves/value-at` and `scaled`. NEW `written-at [before after e beat]`: an edit moved from `:params` into points, through `:edit-automation` (`model.clj:941`) |
 | P1 | chain | `with-automation-override` gets one branch between recording and override: `:chain/*` edit, show not playing. It is the one place every visual editor, slider, field and colour edit passes |
 | P1 | cards | overlay `params-at` on the effect given to the editor; ◆ and its beat in the header |
 | P1 | gesture, input | click selects a point, Delete or double-click deletes it; a body click keeps the clip selected (D3) |
@@ -88,7 +93,7 @@ A ▸ on the clip's title strip (and Automate, which opens it at that parameter)
 | P2 | automation, input | NEW edit `:shape {:span :shape}` in `edit-points`; the submenu |
 | P3 | layout | NEW `clip-effect-rows`; NEW `shown-rows`, replacing the same three steps written out in `timeline_editor.clj:427-429`, input:24-31 and `layout/shown-lanes`; `with-envelope-row` goes |
 | P3 | `draw.clj`, `header.clj`, `timeline_editor.clj` | the effect row, its header, the clip's ▸ |
-| All | `docs/RECORDED_SHOWS.md` | C-4.3 (a hand edit while stopped sets a point), C-4.4 (`:set`, `:shape`) |
+| All | `docs/RECORDED_SHOWS.md` | C-4.3 (a hand edit with ◆ on, while stopped, sets a point), C-4.4 (`:set`, `:shape`) |
 
 ## 5. State placement
 
@@ -108,11 +113,11 @@ Translate on a clip starting at beat 8, `:x` from −1 to 1, `:automation {:x [[
 
 | # | Input | Result |
 |---|---|---|
-| 1 | Marker 10, drag to x 0.5, y 0.2 | `:x [[0.0 0.5] [2.0 0.75] [4.0 0.8]]`; `:y` has no curve, so `:params` y is 0.2 |
-| 2 | The same with ◆ on | as 1, but `:automation :y [[2.0 0.6]]` and `:params` y unchanged |
-| 3 | Marker 12 (on a point), x 0.0 | `:x [[0.0 0.5] [4.0 0.5]]` |
-| 4 | `:x` overridden (○), x 0.5 | `:params` x is 0.5, the curve unchanged |
-| 5 | Playing, x 0.5 | as today: `:params` x 0.5 and `:x` in `:automation-off` |
+| 1 | ◆ on, marker 10, drag to x 0.5, y 0.2 | `:x [[0.0 0.5] [2.0 0.75] [4.0 0.8]]`, `:y [[2.0 0.6]]`, `:params` unchanged |
+| 2 | ◆ off, the same | as today: `:params` x 0.5 and y 0.2, `:x` in `:automation-off` |
+| 3 | ◆ on, marker 12 (on a point), x 0.0 | `:x [[0.0 0.5] [4.0 0.5]]` |
+| 4 | ◆ on, `:x` overridden (○), x 0.5 | as 1 for `:x`, and `:x` plays its curve again |
+| 5 | ◆ on, playing, x 0.5 | as 2 |
 | 6 | `:set [2.0 0.9]` into `[[0.0 0.5 :step] [4.0 0.8]]` | `[[0.0 0.5 :step] [2.0 0.9 :step] [4.0 0.8]]` |
 
 1. After an edit at the marker, the card shows the value set, held to the parameter's range.
@@ -122,7 +127,7 @@ Translate on a clip starting at beat 8, `:x` from −1 to 1, `:automation {:x [[
 
 ## 7. Tests
 
-- **P1:** `automation-test/set-edit-test` (6, a jump, no points), `automation-test/written-at-test` (1–4), `timeline-handlers-test/a-stopped-edit-sets-a-point-at-the-marker-test` (spatial, colour, reset, typed text; a grouped effect; a track effect), `…/a-playing-edit-still-overrides-test`, `live-edits-test/render-state-equals-the-commit-test` with a marker edit, `gesture-test/click-selects-a-point-test`. TestFX: `timeline-automation-test/corner-drag-sets-both-curves-at-the-marker-test`, `…/clicking-in-a-clip-keeps-its-cards-test`. `override-and-re-enable-test` now edits while playing.
+- **P1:** `automation-test/set-edit-test` (6, a jump, no points), `automation-test/written-at-test` (1–4), `timeline-handlers-test/a-stopped-edit-sets-a-point-at-the-marker-test` (spatial, colour, reset, typed text; a grouped effect; a track effect), `…/an-edit-overrides-without-write-curves-or-while-playing-test`, `live-edits-test/render-state-equals-the-commit-test` with a marker edit, `gesture-test/click-selects-a-point-test`. TestFX: `timeline-automation-test/corner-drag-sets-both-curves-at-the-marker-test`, `…/clicking-in-a-clip-keeps-its-cards-test`.
 - **P2:** `keyframe-timeline-test/shift-click-and-sweep-select-test`, `keyframe-handlers-test/shape-and-delete-many-test`, `…/marks-survive-undo-test`, `automation-test/shape-edit-test`, `canvas-input-test/shape-menu-acts-on-the-selection-test`. TestFX: `modulator-editor-test/interp-sets-every-selected-keyframe-test` (`^:os-specific`, Cmd/Ctrl+A).
 - **P3:** `layout-test/clip-effect-rows-test`, `layout-test/shown-rows-is-one-composition-test`. TestFX: `timeline-automation-test/a-clip-opens-to-its-effects-test`. Tests naming `:automation-edit` move to the new keys.
 - `timeline-visual-test` and `keyframe-screenshot` tours before and after each phase. Playback code doesn't change, so frame sheets must be identical.
@@ -135,29 +140,6 @@ P1, P2, P3, one agent, one branch: all three change gesture, input and the lane 
 
 **Considered:** one combined lane per effect with keyframe-like points holding every parameter. It is closest to the keyframe editor, but needs a second saved form beside per-parameter curves, and recording writes per parameter. Editing at the marker gives the same workflow on today's data.
 
-## 9. Decisions for the owner
+## 9. Decisions
 
-- **D1. What does moving a visual editor do to a parameter that already has a curve?** Today it switches the curve off.
-  - ★ Stopped: it sets a point at the insert marker. Playing: it overrides, as today, so you can still take over by hand during a show.
-  - It sets a point at the marker in both cases. Simpler to remember, but you lose taking over by hand while playing.
-  - Only with ◆ on. Nothing changes until you ask, but it's one more thing to switch on for each effect.
-  - *Blocks:* P1.
-- **D2. How does a parameter without a curve get one from the visual editor?**
-  - ★ A ◆ button on the effect's card, off at first. While on, what you move starts a curve.
-  - Always, on any edit. No button, but every ordinary tweak in a show becomes automation.
-  - Only from the Automate menu, as today. Corner Pin then needs eight menu picks.
-  - *Blocks:* P1.
-- **D3. What do clicks do in the timeline?** Now a click deletes an automation point, as in Ableton, and a click inside a clip deselects it.
-  - ★ A click on a point selects it and moves the marker there; double-click or Delete removes it. A click inside a clip selects the clip. This matches the keyframe lane, and differs from Ableton.
-  - Keep click-deletes, and only fix the click inside a clip. You then place the marker beside a point or on the ruler to edit it.
-  - *Blocks:* P1.
-- **D4. How many clips can be open on one track?**
-  - ★ One. Opening another closes the first, so the track stays short.
-  - Any number, stacked. You can compare clips, but the timeline gets tall quickly.
-  - *Blocks:* P3.
-- **D5. Which effects does an open clip show?**
-  - ★ The clip's own. Track and folder effects keep their lanes in Automation Mode (A).
-  - Its own, then its track's and folders', since those act on it too. Complete, but the same rows repeat under every clip.
-  - *Blocks:* P3.
-
-Reply all ★, or name the ids you'd change.
+Answered; see Start here. The options as asked are in `8c73b3db1`.
