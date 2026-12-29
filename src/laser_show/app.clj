@@ -31,6 +31,7 @@
             [laser-show.views.root :as root]
             [laser-show.animation.registries :as registries]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.services.dry-run :as dry-run]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.services.warm-up :as warm-up]
             [laser-show.backend.dark-latch :as dark-latch]
@@ -258,7 +259,7 @@
         loaded-addons (load-addons {:dir (addons/addons-dir)})]
     (state/init-state! (:state rig))
 
-    (output-runtime/open! warm-up/cancel!)
+    (output-runtime/open! dry-run/cancel!)
     (output-runtime/install-shutdown-hook!)
     (devices/open!)
     (link/open!)
@@ -349,7 +350,7 @@
     (show-clock/stop!)
     (input-mapper/stop-mapper!)
     (gamepad/stop!)
-    (warm-up/stop!)
+    (dry-run/stop!)
     (stop-streaming!)
     (dark-latch/release! (dark-latch/generation))
     (addons/unload-all!)
@@ -400,7 +401,7 @@
                          {:addons [] :dir (.getAbsolutePath (addons/addons-dir))})]
      (state/init-state! (:state rig))
      (show-time/reset-runtime!)
-     (output-runtime/open!)
+     (output-runtime/open! dry-run/cancel!)
      (devices/open!)
      (link/open!)
      (djlink/open!)

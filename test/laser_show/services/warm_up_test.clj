@@ -14,6 +14,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.profiling.frame-profiler :as profiler]
+            [laser-show.services.dry-run :as dry-run]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.services.warm-up :as warm-up]
             [laser-show.state.core :as state]
@@ -31,7 +32,7 @@
   (try
     (f)
     (finally
-      (warm-up/stop!)
+      (dry-run/stop!)
       (output-runtime/drain! 2000)
       (output-runtime/open!)
       (run! driver/unregister! driver-ids))))
@@ -62,24 +63,24 @@
   (assoc (domains/build-initial-state) :projectors projectors))
 
 (defn- warm-up-threads []
-  (into [] (comp (map #(.getName ^Thread %)) (filter #(str/includes? % "warm-up"))) (keys (Thread/getAllStackTraces))))
+  (into [] (comp (map #(.getName ^Thread %)) (filter #(re-find #"warm-up|dry-run" %))) (keys (Thread/getAllStackTraces))))
 
 (defn- ended? []
   (wait/until #(empty? (warm-up-threads)) {:timeout-ms 20000}))
 
 (defn- playing-cues
   [n f]
-  (let [cues warm-up/cues]
-    (with-redefs [warm-up/cues (fn [state] (take n (cycle (cues state))))]
+  (let [cues dry-run/cues]
+    (with-redefs [dry-run/cues (fn [state ids] (take n (cycle (cues state ids))))]
       (f))))
 
 (def ^:private endless 100000)
 
 (deftest dry-config-withholds-what-can-name-a-device-test
-  (is (= {:port 3348 :display-time :immediate :fast? false} (warm-up/dry-config {:id :test/dry :fields fields} config))
+  (is (= {:port 3348 :display-time :immediate :fast? false} (dry-run/dry-config {:id :test/dry :fields fields} config))
       "no :host, no :string, no key without a field")
   (is (= {:port 7255 :service-id 2 :output-config (output-config/make-config 16 16)}
-         (warm-up/dry-config (driver/lookup :idn)
+         (dry-run/dry-config (driver/lookup :idn)
                              (second (driver/projector-config {:host "192.0.2.7" :service-id 2
                                                                :output-config {:color-bit-depth 16 :xy-bit-depth 16}}))))
       "IDN's bit depths, which choose its encoder"))
@@ -144,7 +145,7 @@
         lit? #(pos? (count @(:frames %)))]
     (register-dry! :test/dry dry opened)
     (driver/register! (:driver real))
-    (output-runtime/open! warm-up/cancel!)
+    (output-runtime/open! dry-run/cancel!)
     (playing-cues endless
      (fn []
        (warm-up/start! (rig-state {:a {:driver :test/dry :driver-config config}}))
@@ -166,7 +167,7 @@
      (fn []
        (warm-up/start! (rig-state {:a {:driver :test/dry :driver-config config}}))
        (is (wait/until #(pos? (count @(:frames rec))) {:timeout-ms 10000}))
-       (warm-up/stop!)
+       (dry-run/stop!)
        (is (= [] (warm-up-threads)))
        (is (every? #(= 1 (:closes %)) (vals (rd/sessions rec))))
-       (warm-up/stop!)))))
+       (dry-run/stop!)))))
