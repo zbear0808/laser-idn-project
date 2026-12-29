@@ -1,19 +1,22 @@
 (ns laser-show.views.components.visual-editors.sizing-test
-  "The visual editors' sizes (sizing/dims), and that each editor draws its
-   canvas at the size its host gives. Pure: the descriptions only."
+  "The visual editors' sizes (sizing/dims), that each editor draws its canvas at the size
+   its host gives, and which effects get a keyframe panel. Pure: the descriptions only."
   (:require [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
+            [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.effects.zone]
             [laser-show.test-support.grid :as tg]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.curve-canvas :as curve-canvas]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
             [laser-show.views.components.visual-editors.hue-canvas :as hue-canvas]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
-            [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
+            [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
             [laser-show.views.components.visual-editors.sizing :as sizing]
@@ -30,7 +33,7 @@
     (is (= (set (keys full)) (set (keys compact))))
     (doseq [k [:square :spacing :padding]]
       (is (< (k compact) (k full)) (str k)))
-    (doseq [k [:hue-strip :hue-shift-strip :keyframe-timeline :swatch]]
+    (doseq [k [:hue-strip :hue-shift-strip :swatch]]
       (is (every? true? (map <= (k compact) (k full))) (str k)))))
 
 (defn- descs
@@ -124,10 +127,6 @@
     (is (true? (:labels? (canvas-of :full editor))) editor)
     (is (false? (:labels? (canvas-of :compact editor))) editor)))
 
-(deftest the-keyframe-timeline-holds-its-markers-test
-  (doseq [size [:full :compact]]
-    (is (<= keyframe-timeline/drawn-height (second (:keyframe-timeline (sizing/dims size)))) (str size))))
-
 (deftest a-modulated-hue-says-so-at-each-size-test
   (let [sine {:type :sine :min 0.0 :max 360.0 :enabled? true}]
     (doseq [size [:full :compact]]
@@ -176,3 +175,18 @@
                                                      :effect-def (effects/get-effect :rotation)
                                                      :effect-ui {} :size size})]
         (is (= title? (contains? (strings d) "PARAMETERS: Rotation")))))))
+
+(deftest a-fixed-effect-has-no-keyframe-panel-test
+  (doseq [[effect-id panels why] [[:reroute 0 "its one parameter is fixed"]
+                                  [:grid-warp 0 "its mesh is fixed"]
+                                  [:rotation 1 "its angle can be driven"]
+                                  [:blackout 1 "its one parameter, an on/off, can be driven"]]
+          size [:full :compact]]
+    (let [effect-def (effects/get-effect effect-id)
+          d (param-editor/effect-parameter-editor {:domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
+                                                   :effect {:id (random-uuid) :effect-id effect-id
+                                                            :params (effects/get-default-params effect-id)}
+                                                   :effect-def effect-def
+                                                   :effect-ui {} :size size})]
+      (is (some? effect-def) (str effect-id))
+      (is (= panels (count (of-type d keyframe-panel/keyframe-modulator-panel))) (str effect-id " " size ": " why)))))

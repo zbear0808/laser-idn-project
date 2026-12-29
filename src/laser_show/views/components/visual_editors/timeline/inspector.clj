@@ -20,7 +20,8 @@
             [laser-show.views.components.figure-view :as figure-view]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.show-sync :as show-sync]
-            [laser-show.views.components.target-control :as target-control]))
+            [laser-show.views.components.target-control :as target-control]
+            [laser-show.views.components.visual-editors.timeline.notes :as notes]))
 
 (defn- op-event [show-id op]
   {:event/type :timeline/apply-op :show-id show-id :op op})
@@ -51,7 +52,7 @@
   (filterv model/leaf-track? (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
 (defn selection-target
-  "What the detail panel and browser act on: {:kind :clip}, {:kind :press or :blackout},
+  "What the detail panel and browser act on: {:kind :clip}, {:kind :press, :blackout or :note},
    {:kind :clips :ids}, {:kind :track} or {:kind :timeline}."
   [cue selection selected-track-id]
   (let [items (vec (:items cue))
@@ -79,6 +80,7 @@
     :clip (clip-name entity)
     :press "Press"
     :blackout "Blackout"
+    :note "Note"
     :clips (str (count ids) " clips")
     :track (:name entity (if (model/track-group? entity) "Folder" "Track"))
     "Timeline"))
@@ -115,10 +117,21 @@
 
 (defn- track-text [track] (:name track "Track"))
 
+(defn- track-combo
+  [show-id tracks item]
+  (let [leaves (leaf-tracks tracks)]
+    (text/combo {:fx/type :combo-box
+                 :items leaves
+                 :value (or (u/seek #(= (:id %) (:track-id item)) leaves) (model/find-track tracks (:track-id item)))
+                 :max-width Double/MAX_VALUE
+                 :on-value-changed (fn [t]
+                                     (when (and t (not= (:id t) (:track-id item)))
+                                       (apply-op! show-id {:op :set-clip-track :clip-id (:id item) :track-id (:id t)})))}
+                track-text)))
+
 (defn- clip-section
   [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
-        leaves (leaf-tracks tracks)
         take-label (take-text track clip)]
     [(title (if (= :fx (:type clip)) "FX" "CLIP"))
      {:fx/type :label
@@ -129,14 +142,7 @@
        {:fx/type :region :managed false})
      (timing-grid show-id clip "Length")
      (field-label "Track")
-     (text/combo {:fx/type :combo-box
-                  :items leaves
-                  :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
-                  :max-width Double/MAX_VALUE
-                  :on-value-changed (fn [t]
-                                      (when (and t (not= (:id t) (:track-id clip)))
-                                        (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
-                 track-text)
+     (track-combo show-id tracks clip)
      (if (= :fx (:type clip))
        {:fx/type :region :managed false}
        {:fx/type target-control/target-field
@@ -182,13 +188,40 @@
       true
       (conj (timing-grid show-id item (if (= :press kind) "Held" "Length"))))))
 
-(defn- clips-section [{:keys [show-id]} clip-ids]
-  [(title "CLIPS")
-   {:fx/type :label :text (str (count clip-ids) " clips selected") :style-class "tl-inspector-name"}
-   {:fx/type :button
-    :text "Delete"
-    :style-class ["button"]
-    :on-action {:event/type :timeline/delete-selection :show-id show-id}}])
+(defn- convert-controls
+  [{:keys [show-id browser-selected]} n]
+  (let [ready? (notes/becomes-clip? browser-selected)]
+    [{:fx/type :button
+      :id "timeline-convert-notes"
+      :text (str "Convert " (phrases/count-text n "Note" "Notes")
+                 (when ready? (str " to " (:name browser-selected))))
+      :disable (not ready?)
+      :style-class ["button"]
+      :on-action (notes/convert-event show-id browser-selected)}
+     {:fx/type :label
+      :id "timeline-convert-hint"
+      :style-class "field-label"
+      :wrap-text true
+      :text "Select a preset or grid cue in the browser, or drag one onto a note. A note makes no light until then."}]))
+
+(defn- note-section
+  [{:keys [show-id tracks] :as props} item]
+  (into [(title "MIDI NOTE")
+         {:fx/type :label :id "timeline-note-text" :text (notes/note-text item) :style-class "tl-inspector-name"}
+         (timing-grid show-id item "Length")
+         (field-label "Track")
+         (track-combo show-id tracks item)]
+        (convert-controls props 1)))
+
+(defn- clips-section [{:keys [show-id cue] :as props} clip-ids]
+  (let [n (count (notes/selected-notes cue clip-ids))]
+    (cond-> [(title "CLIPS")
+             {:fx/type :label :text (str (count clip-ids) " clips selected") :style-class "tl-inspector-name"}]
+      (pos? n) (into (convert-controls props n))
+      true (conj {:fx/type :button
+                  :text "Delete"
+                  :style-class ["button"]
+                  :on-action {:event/type :timeline/delete-selection :show-id show-id}}))))
 
 (defn- track-section [{:keys [show-id explain]} track]
   (let [folder? (model/track-group? track)]
@@ -399,7 +432,8 @@
 
 (defn inspector
   "Props: :show-id :cue (the show) :tracks :explain (how the show's levels
-   resolve: routing-subs/target-explain) :target (selection-target) :global-bpm"
+   resolve: routing-subs/target-explain) :target (selection-target) :global-bpm
+   :browser-selected (what a note converts to)"
   [{:keys [target] :as props}]
   {:fx/type :scroll-pane
    :id "timeline-inspector"
@@ -412,6 +446,7 @@
                          :clip (into (clip-section props (:entity target))
                                      (clip-params-section (:show-id props) (:entity target)))
                          (:press :blackout) (no-light-section props (:kind target) (:entity target))
+                         :note (note-section props (:entity target))
                          :clips (clips-section props (:ids target))
                          :track (track-section props (:entity target))
                          (timeline-section props))}})

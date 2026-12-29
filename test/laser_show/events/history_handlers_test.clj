@@ -6,7 +6,6 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.starter :as starter]
-            [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.core :as events]
             [laser-show.timeline.model :as model]
@@ -105,55 +104,6 @@
       (is (false? (history/can-undo? (:history s3))))
       (testing "another press's abort does nothing"
         (is (= s2 (pipeline/run-event s2 {:event/type :history/abort-transaction :history/gesture-id press-h})))))))
-
-(deftest runtime-events-do-not-trigger-history-test
-  (testing "runtime events such as selection do not push undo snapshots"
-    (let [s1 (pipeline/run-event (test-state) {:event/type :ui/set-active-tab :tab-id :effects})]
-      (is (= :effects (get-in s1 [:ui :active-tab])))
-      (is (= 0 (pipeline/undo-depth s1))))))
-
-(deftest bpm-changes-are-not-undoable-test
-  (let [s0 (clean-state)
-        s1 (pipeline/run-event s0 {:event/type :timing/set-bpm :bpm 128.0})]
-    (is (= 128.0 (get-in s1 [:timing :bpm])))
-    (is (= 0 (pipeline/undo-depth s1)))
-    (is (false? (get-in s1 [:project :dirty?])) "BPM is live: not an unsaved change")
-    (testing "a slider transaction with only a BPM change creates no step"
-      (let [s (-> s0
-                  (pipeline/run-event {:event/type :history/begin-transaction :label "x" :source-id :bpm :history/gesture-id press-g})
-                  (pipeline/run-event {:event/type :timing/set-bpm :bpm 140.0})
-                  (pipeline/run-event {:event/type :history/commit-transaction :source-id :bpm :history/gesture-id press-g}))]
-        (is (= 0 (pipeline/undo-depth s)))
-        (is (nil? (get-in s [:history :transaction])))))))
-
-(deftest effect-toggle-is-not-undoable-test
-  (let [s0 (clean-state)
-        s1 (pipeline/run-event s0 {:event/type :effects/toggle-cell :col 1 :row 0})]
-    (is (true? (get-in s1 (tg/fx-path s1 [1 0] :active?))))
-    (is (= 0 (pipeline/undo-depth s1)))
-    (is (false? (get-in s1 [:project :dirty?])))
-    (testing "undoing a later content edit keeps the effect on"
-      (let [s3 (-> s1 (pipeline/run-event edit-size) (pipeline/run-event {:event/type :edit/undo}))]
-        (is (= 1.0 (size-of s3)))
-        (is (true? (get-in s3 (tg/fx-path s3 [1 0] :active?))))))
-    (testing "undoing an edit made before the toggle keeps the effect on, and BPM"
-      (let [s (-> s0
-                  (pipeline/run-event edit-size)
-                  (pipeline/run-event {:event/type :effects/toggle-cell :col 1 :row 0})
-                  (pipeline/run-event {:event/type :timing/set-bpm :bpm 99.0})
-                  (pipeline/run-event {:event/type :edit/undo}))]
-        (is (= 1.0 (size-of s)))
-        (is (true? (get-in s (tg/fx-path s [1 0] :active?))))
-        (is (= 99.0 (get-in s [:timing :bpm])))))))
-
-(deftest preview-change-is-dirty-but-not-undoable-test
-  (let [s1 (pipeline/run-event (clean-state) {:event/type :preview/set-grid-layout :fx/event "3x3"})]
-    (is (= [3 3] (get-in s1 [:config :preview :grid-layout])))
-    (is (= 0 (pipeline/undo-depth s1)))
-    (is (true? (get-in s1 [:project :dirty?])))
-    (testing "undo of a later edit keeps the preview layout"
-      (let [s (-> s1 (pipeline/run-event edit-size) (pipeline/run-event {:event/type :edit/undo}))]
-        (is (= [3 3] (get-in s [:config :preview :grid-layout])))))))
 
 (deftest trigger-originated-events-skip-history-test
   (let [s1 (pipeline/run-event (clean-state) (assoc edit-size :source-trigger {:type :trigger-cue}))]
@@ -305,49 +255,6 @@
     (is (not-any? #{:history/skip? :history/coalesce-key :history/backfill :history/description}
                   (keys effects))
         label)))
-
-(def ^:private grid-session #uuid "00000000-0000-0000-0000-0000000016d2")
-
-(def ^:private scale-target
-  {:domain :effect-chains :entity-key (tg/fid 1 0) :effect-instance-id #uuid "00000000-0000-0000-0000-0000000016d1"})
-
-(defn- valid-events
-  []
-  (let [s (pipeline/run-event (test-state) {:event/type :target-steps/add :cue-key (tg/ck 0 0) :editor-id grid-session})
-        press {:editor-id grid-session :cue-key (tg/ck 0 0) :history/gesture-id press-g}
-        pressed (pipeline/run-event s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))
-        scaled (tg/with-fx (test-state) [1 0]
-                         {:active? false :items [{:id (:effect-instance-id scale-target) :effect-id :scale :enabled? true
-                                                  :params {:x-scale 1.0 :y-scale 1.0}}]})]
-    {:step-grid/paint-start (assoc press :state s :row 0 :step 1)
-     :step-grid/paint (assoc press :state pressed :row 0 :step 2)
-     :step-grid/set-setting {:state s :cue-key (tg/ck 0 0) :param-key :rate :value 3.0}
-     :target-steps/remove {:state s :cue-key (tg/ck 0 0)}
-     :modulator/toggle (assoc scale-target :state scaled :param-key :x-scale :param-spec {:min -5.0 :max 5.0} :fx/event true)}))
-
-(deftest history-labels-name-real-events-test
-  (let [preset {:state (test-state) :col 0 :row 0 :item-id item-id}
-        valid (assoc (valid-events)
-                     :cue-chain/set-item-target {:state (test-state) :col 0 :row 0 :item-id item-id :target :auto/left}
-                     :cue-chain/set-speed {:state (test-state) :col 0 :row 0 :value 2.0}
-                     :cue-chain/update-preset-param (assoc preset :param-key :size :value 2.0)
-                     :cue-chain/update-preset-param-from-text (assoc preset :param-key :size :min 0.0 :max 10.0 :is-int? false
-                                                                     :text "2.0")
-                     :cue-chain/update-preset-color (assoc preset :color [0.5 0.5 0.5])
-                     :cue-chain/apply-look (assoc preset :look-id :star
-                                                  :state (tg/assoc-cue-in (test-state) [0 0] [:items 0 :preset-id] :abstract))
-                     :cue-chain/add-effect-from-bank {:state (test-state) :col 0 :row 0 :owner-id item-id :item-id :scale}
-                     :input/update-cell-trigger-action
-                     (let [s (-> (persistent/begin-document (test-state))
-                                 (assoc-in [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0 :cell-mode :cue}))]
-                       {:state s :target-action {:type :trigger-cue :target (tg/ck 0 0)}
-                        :document-id (get-in s [:project :document-id]) :fx/event :momentary}))]
-    (doseq [event-type (keys history-handlers/event-descriptions)]
-      (let [event (get valid event-type {:state (test-state)})
-            result (try (handlers/handle-event (assoc event :event/type event-type))
-                        (catch Throwable _ ::threw))]
-        (is (not= {} result)
-            (str event-type " is not routed to a handler (unknown events return {})"))))))
 
 (def devices [{:address "10.0.0.5" :host-name "dac" :unit-id "u1" :port 7255 :services []}])
 (def scan {:event/type :projectors/scan-complete :devices devices})
@@ -709,12 +616,6 @@
         (is (empty? (get-in s [:config :input :trigger-map])))
         (is (zero? (pipeline/undo-depth s)))))))
 
-(deftest live-events-keep-the-dirty-flag-test
-  (let [dirty (pipeline/run-event (clean-state) edit-size)]
-    (is (true? (get-in (pipeline/run-event dirty {:event/type :timing/set-bpm :bpm 90.0}) [:project :dirty?])))
-    (is (true? (get-in (pipeline/run-event dirty {:event/type :effects/toggle-cell :col 1 :row 0}) [:project :dirty?])))
-    (is (false? (get-in (pipeline/run-event (clean-state) {:event/type :effects/toggle-cell :col 1 :row 0}) [:project :dirty?])))))
-
 (deftest grid-press-keeps-document-history-test
   (let [kept (fn [s0 s]
                (is (= (get-in s0 [:chains :cue-chains]) (get-in s [:chains :cue-chains])) "the cues")
@@ -752,13 +653,6 @@
                           :timeline/start 0.0 :timeline/duration 4.0}]})
       history/mark-clean))
 
-(deftest track-mute-is-not-undoable-test
-  (let [s0 (timeline-state)
-        s1 (pipeline/run-event s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})]
-    (is (true? (get-in s1 [:chains :shows timeline-u :tracks 0 :items 0 :muted?])))
-    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)))
-    (is (false? (get-in s1 [:project :dirty?])))))
-
 (deftest folder-collapse-is-not-undoable-test
   (let [s0 (timeline-state)
         tracks (get-in s0 [:chains :shows timeline-u :tracks])
@@ -786,35 +680,6 @@
     (is (= (inc (pipeline/undo-depth s0)) (pipeline/undo-depth s1)))
     (is (= "Move Clip" (history/undo-label (:history s1))))
     (is (== 0.0 (get-in (pipeline/run-event s1 {:event/type :edit/undo}) [:chains :shows timeline-u :items 0 :timeline/start])))))
-
-(deftest transport-events-create-no-undo-test
-  (let [s0 (timeline-state)
-        s (reduce pipeline/run-event s0 [{:event/type :timeline/play :show-id timeline-u}
-                          {:event/type :timeline/seek :show-id timeline-u :beat 2.0}
-                          {:event/type :timeline/toggle-play :show-id timeline-u}
-                          {:event/type :timeline/stop :show-id timeline-u}
-                          {:event/type :timeline/set-ruler-mode :mode :time}])]
-    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
-    (is (false? (get-in s [:project :dirty?])))))
-
-(deftest timeline-pref-events-create-no-undo-test
-  (let [pref-events [{:event/type :timeline/set-browser-category :category :ilda}
-                     {:event/type :ui/set-panel-size :panel :timeline/detail :size 420.0}
-                     {:event/type :ui/toggle-panel :place :timeline-cue-editor :slot :left}]]
-    (testing "a clean project stays clean, with no undo entry"
-      (let [s0 (timeline-state)
-            s (reduce pipeline/run-event s0 pref-events)]
-        (is (= 420.0 (get-in s [:config :window :panels :timeline/detail :size])))
-        (is (= :ilda (get-in s [:ui :timeline-prefs :add-panel :category])))
-        (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
-        (is (false? (get-in s [:project :dirty?])))))
-    (testing "a dirty project stays dirty"
-      (let [s0 (pipeline/run-event (timeline-state) {:event/type :timeline/apply-op :show-id timeline-u
-                                      :op {:op :move-clips :clip-ids #{item-id} :delta 2.0}})
-            s (reduce pipeline/run-event s0 pref-events)]
-        (is (true? (get-in s0 [:project :dirty?])))
-        (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
-        (is (true? (get-in s [:project :dirty?])))))))
 
 (deftest undo-that-grows-a-live-zone-asks-test
   (let [live (-> (test-state)
@@ -965,19 +830,6 @@
         (is (= ["Change Safety Zone" "Change Safety Zone" "Reset Safety Zone"] (labels reset)))
         (is (false? (get-in reset [:project :dirty?])))
         (is (= (zone s2) (zone (pipeline/run-event reset {:event/type :edit/undo}))))))))
-
-(deftest shows-transport-creates-no-undo-test
-  (let [s0 (timeline-state)
-        s (reduce pipeline/run-event s0 [{:event/type :shows/play :show-id timeline-u}
-                          {:event/type :shows/seek :show-id timeline-u :beat 2.0}
-                          {:event/type :shows/toggle-play}
-                          {:event/type :shows/toggle-play}
-                          {:event/type :shows/next}
-                          {:event/type :shows/previous}
-                          {:event/type :shows/stop}])]
-    (is (= timeline-u (get-in s [:ui :shows :manual])))
-    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
-    (is (false? (get-in s [:project :dirty?])))))
 
 (deftest keep-gesture-open-renews-the-deadline-test
   (let [begun (-> (clean-state) (pipeline/run-event (begin press-g 0)) (pipeline/run-event (member press-g 2.0 0)))

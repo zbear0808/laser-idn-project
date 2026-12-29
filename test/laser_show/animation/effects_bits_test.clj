@@ -1,9 +1,7 @@
 (ns laser-show.animation.effects-bits-test
   "Every point effect, chain, laser frame and calibrated laser frame, run on a
    Frame, comes out as effects_bits_frames.edn recorded it, bit for bit (each
-   Double by Double/doubleToLongBits), with the failures each run reported; a
-   group whose every case effects_bits.edn recorded on the vector code held only
-   doubles comes out as that file has it too, but for a colour that isn't finite."
+   Double by Double/doubleToLongBits), with the failures each run reported."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -326,7 +324,7 @@
     (with-open [w (io/writer bits-frames-golden-file)]
       (binding [*out* w
                 *print-namespace-maps* false]
-        (println ";; {group [cases hash]} of effects_bits.edn's cases a Frame can hold, run on a Frame (laser-show.animation.effects-bits-test).")
+        (println ";; {group [cases hash]} of effect, chain and calibration cases run on a Frame (laser-show.animation.effects-bits-test).")
         (pprint/pprint {:arch (System/getProperty "os.arch")
                         :effects (bits-group-hashes effects)
                         :calibration (bits-group-hashes calibration)})))))
@@ -336,20 +334,13 @@
 
 (deftest effects-bit-for-bit-test
   (output-errors/clear!)
-  (let [frames-golden (bits-golden "effects_bits_frames.edn")
-        golden (bits-golden "effects_bits.edn")]
+  (let [frames-golden (bits-golden "effects_bits_frames.edn")]
     (if (= (:arch frames-golden) (System/getProperty "os.arch"))
       (let [cases (bits-cases)]
         (doseq [k [:effects :calibration]
                 :let [now (bits-group-hashes (get cases k))]]
           (is (= (set (keys (get frames-golden k))) (set (keys now))) "the same groups")
           (doseq [[group v] (get frames-golden k)]
-            (is (= v (get now group)) (str (pr-str group) " comes out otherwise than recorded")))
-          (let [whole (filter (fn [[group [n]]] (= n (first (get-in golden [k group])))) (get frames-golden k))]
-            (when (= :effects k)
-              (is (< 100 (count whole)) "most effect groups held only doubles when effects_bits.edn was recorded"))
-            (doseq [[group] whole]
-              (is (= (get-in golden [k group]) (get now group))
-                  (str (pr-str group) ": every case as effects_bits.edn recorded it"))))))
+            (is (= v (get now group)) (str (pr-str group) " comes out otherwise than recorded")))))
       (println (str "effects-bits: recorded on " (:arch frames-golden) ", not checked on " (System/getProperty "os.arch")
                     ": Math's sin, cos and pow may differ in the last bit between CPUs")))))

@@ -506,9 +506,9 @@
 
 (defn effect-editor-ui
   "What dialog-id, an effect editor, keeps for its parameter editor: {:ui-modes
-   :selected-keyframes}, each by effect (chain-paths/ui-key)."
+   :selected-keyframes :marked-keyframes :keyframe-params}, each by effect (chain-paths/ui-key)."
   [context dialog-id]
-  (select-keys (fx/sub-ctx context dialog-data dialog-id) [:ui-modes :selected-keyframes]))
+  (select-keys (fx/sub-ctx context dialog-data dialog-id) [:ui-modes :selected-keyframes :marked-keyframes :keyframe-params]))
 
 (def ^:private max-preview-side
   8)

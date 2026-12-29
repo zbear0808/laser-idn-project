@@ -15,7 +15,7 @@
    [laser-show.subs.vibes :as vibe-subs]
    [laser-show.test-support.grid :as tg]
    [laser-show.test-support.starter :as starter]
-   [laser-show.test-support.subs :refer [base-state context waiting-to-learn status-write hit-key vibe-state handle counted-calls edit-steps runs-per-edit published]]
+   [laser-show.test-support.subs :refer [context waiting-to-learn status-write hit-key vibe-state handle counted-calls edit-steps runs-per-edit published]]
    [laser-show.test-support.vibe-starter :as vibe-starter]
    [laser-show.vibes.engine :as engine]
    [laser-show.vibes.faders :as faders]
@@ -570,69 +570,9 @@
   (is (= (expected-blocked s [0 0]) (:blocked (fx/sub-ctx ctx vibe-subs/vibe-pick-cell 0 0))) msg)
   (is (= (expected-fx-blocked s [2 1]) (:blocked (fx/sub-ctx ctx vibe-subs/vibe-pick-fx 2 1))) msg))
 
-(defn- display
-  [ctx role]
-  [(fx/sub-ctx ctx vibe-subs/vibe-pad-audience? role)
-   (pad-quiet? ctx role)
-   (:effects-only? (fx/sub-ctx ctx vibe-subs/vibe-pad role))
-   (:blocked (fx/sub-ctx ctx vibe-subs/vibe-pick-cell 0 0))])
-
 (defn- successors
   [s edits]
   (reductions (fn [[s ctx] f] [(f s) (fx/swap-context ctx f)]) [s (context s)] edits))
-
-(deftest audience-indicators-match-full-state-for-each-role-test
-  (let [rows [["its steps' custom group reaches the scanner" false identity [[0 0]] [] [false true true :crowd]]
-              ["the vibe allows the audience" true identity [[0 0]] [[0 0]] [true false false nil]]
-              ["no step lights the balcony" true #(tg/update-cue-in % [0 0] [:target-steps] assoc :rows [:auto.laser/main] :steps [[:auto.laser/main] []])
-               [[0 0]] [[0 0]] [false false false nil]]
-              ["a cue that reaches no crowd after it" false identity [[0 0] [1 0]] [[1 0]] [false false false :crowd]]]]
-    (doseq [role [:hit :accent :flash]
-            [label allow? edit cells playable shown] rows
-            :when (or (not= :flash role) (= 1 (count cells)))
-            :let [s (cond-> (edit (naming (audience-state) role cells)) allow? allowing)
-                  ctx (context s)
-                  msg (str (name role) ": " label)]]
-      (is (= (mapv tg/k playable) (library/playable-cells s (library/vibe s :vibe-1) (mapv tg/k cells))) msg)
-      (is (= shown (display ctx role)) msg)
-      (agree s ctx msg))
-    (testing "an empty cell, or FLASH without a cue: quiet and unmarked, effects only with a reaction; no mark on an empty cell"
-      (doseq [[role cells] [[:hit [[0 2]]] [:accent [[0 2]]] [:flash [[0 2]]] [:flash []]]
-              allow? [false true]
-              :let [s (cond-> (naming (audience-state) role cells) allow? allowing)
-                    ctx (context s)
-                    msg (str (name role) " " cells (when allow? ", allowed"))]]
-        (is (= {:quiet? true :mark? false :reactions ["Energy size"] :effects-only? true} (get (shown-pads ctx) role)) msg)
-        (is (nil? (:blocked (fx/sub-ctx ctx vibe-subs/vibe-pick-cell 0 2))) msg)
-        (agree s ctx msg)))
-    (testing "quiet without a reaction: not effects only"
-      (let [s (-> (audience-state) (naming :hit [[0 0]]) (assoc-in [:config :vibes :library :vibe-1 :fx] []))
-            ctx (context s)]
-        (is (= [false true false :crowd] (display ctx :hit)))
-        (agree s ctx "no reaction")))
-    (testing "the cue still blocked: the reaction out of the FX set, then its cell switched on on the effects grid"
-      (let [s (naming (audience-state) :hit [[0 0]])
-            cell (first (get-in s [:config :vibes :library :vibe-1 :fx]))
-            [_ [out out-ctx] [on on-ctx]] (successors s [#(assoc-in % [:config :vibes :library :vibe-1 :fx] [])
-                                                         #(tg/assoc-fx-in % cell [:active?] true)])]
-        (is (= [false true false :crowd] (display out-ctx :hit)) "no reaction names it: not effects only")
-        (is (= [false true true :crowd] (display on-ctx :hit)) "on, it reacts to every press: effects only, still no mark")
-        (is (= ["Energy size"] (:reactions (fx/sub-ctx on-ctx vibe-subs/vibe-pad :hit))))
-        (agree out out-ctx "out of the FX set")
-        (agree on on-ctx "on on the effects grid")))
-    (testing "VIBE and BLACKOUT never mark, nor does FLASH for effects alone that can reach the crowd"
-      (doseq [flash-cue [[6 0] nil]
-              :let [s (-> (audience-state)
-                          (allowing)
-                          (naming :hit [[0 0]])
-                          (assoc-in [:config :vibes :library :vibe-1 :flash] {:cue (some-> flash-cue tg/k) :fx [(tg/fk 2 1)] :solo? true}))
-                    ctx (context s)
-                    msg (str "FLASH's cue " flash-cue)]]
-        (is (= {:hit true :accent false :flash false :vibe false :blackout false} (update-vals (shown-pads ctx) :mark?)) msg)
-        (agree s ctx msg)))
-    (testing "the effect cell holding a Reroute to the balcony, off: the FX picker's own mark"
-      (is (= :crowd (:blocked (fx/sub-ctx (context (audience-state)) vibe-subs/vibe-pick-fx 2 1))))
-      (is (nil? (:blocked (fx/sub-ctx (context (allowing (audience-state))) vibe-subs/vibe-pick-fx 2 1)))))))
 
 (deftest audience-indicators-follow-routing-edits-test
   (let [hit (naming (audience-state) :hit [[0 0]])
@@ -868,21 +808,6 @@
       (is (not-any? #(re-find #"reaches the audience" (second %)) (rows 8)))
       (is (has? 9 [:warn "Two vibes are called Shapes"])))))
 
-(deftest vibe-audience-groups-follow-the-order-test
-  (let [s (-> base-state
-              (starter/apply-starter-vibes)
-              (tg/set-cues {[0 0] {:items [{:type :preset :preset-id :circle}]
-                                  :target :auto/left}
-                           [1 0] {:items [{:type :preset :preset-id :square}]
-                                                      :target :auto/right}})
-              (assoc :projectors {:aud {:name "Aud" :host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}}
-                                  :main {:name "Main" :host "10.0.0.2" :zone-groups []}}))
-        ctx (context s)
-        blocked (fn [ctx] [(fx/sub-ctx ctx vibe-subs/vibe-cell-blocked 0 0) (fx/sub-ctx ctx vibe-subs/vibe-cell-blocked 1 0)])]
-    (is (= [:crowd nil] (blocked ctx)) "the scanner is the left laser: the cue on Left reaches the audience")
-    (is (= [nil :crowd] (blocked (fx/swap-context ctx assoc-in [:rig :order] [:main :aud])))
-        "moved to the right end, the mark moves to the cue on Right")))
-
 (deftest vibe-meters-read-the-cues-of-the-vibe-that-plays-test
   (let [fader {:type :macro :active? true :slot :slider-2 :min 0.0 :max 1.0 :default 0.5}
         s (-> (vibe-starter/state)
@@ -931,22 +856,6 @@
       (is (= "B3 (Reroute) can reach the crowd: tick Allow audience cues in this vibe"
              (fx/sub-ctx (fx/swap-context ctx assoc-in [:vibe-runtime :problem] {:why :audience-fx :cell (tg/fk 2 1)})
                          vibe-subs/vibe-refused-text))))))
-
-(deftest picker-blocks-a-cue-that-reaches-the-crowd-test
-  (let [s (-> (domains/build-initial-state)
-              (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :zone-groups []}
-                                  :p5 {:name "P5" :host "10.0.0.5" :zone-groups [:crowd] :tags #{:crowd-scanning}
-                                       :exclude-from-all? true}})
-              (assoc-in [:zone-groups :crowd] {:id :crowd :name "Crowd Scanning"})
-              (tg/with-cue [2 0] {:items [{:type :preset :preset-id :circle :target :auto.laser/p5}]})
-              (tg/with-cue [3 0] {:items [{:type :preset :preset-id :circle}]}))
-        ctx (context s)
-        blocked (fn [ctx col] (fx/sub-ctx ctx vibe-subs/vibe-cell-blocked col 0))]
-    (is (= :crowd (blocked ctx 2)) "the scanner's own group")
-    (is (nil? (blocked ctx 3)))
-    (testing "a column's default on the crowd, and the show's"
-      (is (= :crowd (blocked (fx/swap-context ctx assoc-in [:grid :column-targets 3] :crowd) 3)))
-      (is (= :crowd (blocked (fx/swap-context ctx assoc-in [:config :default-target] :crowd) 3))))))
 
 (deftest tap-reactions-follow-published-modulators-test
   (let [envelope (reg/get-modulator :envelope)

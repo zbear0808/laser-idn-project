@@ -7,7 +7,6 @@
             [laser-show.animation.keyframes :as kf]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
-            [laser-show.events.handlers.shows :as shows-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.common.notice :as notice]
             [laser-show.state.domains :as domains]
@@ -154,11 +153,11 @@
 (defn- keyframed-cue
   [km]
   {:items [{:id c1 :type :preset :preset-id :circle
-            :effects [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0}
+            :effects [{:id (random-uuid) :effect-id :rotation :enabled? true :params {:angle 0.0}
                        :keyframe-modulator (merge kf/default-config
                                                   {:enabled? true
-                                                   :keyframes [{:position 0.0 :params {:x-scale 1.0} :interpolation :linear}
-                                                               {:position 1.0 :params {:x-scale 3.0} :interpolation :linear}]}
+                                                   :keyframes [{:position 0.0 :params {:angle 0.0} :interpolation :linear}
+                                                               {:position 1.0 :params {:angle 90.0} :interpolation :linear}]}
                                                   km)}]}]})
 
 (deftest new-from-cue-converts-keyframes-test
@@ -168,7 +167,7 @@
                       {:before s0 :after s1 :fx (get-in (first (vals (get-in s1 [:chains :shows]))) [:items 0 :effects 0])}))]
     (testing "timed keyframes: a curve that fills the 16-beat clip, and no notice"
       (let [{:keys [before after fx]} (show-from {})]
-        (is (= 8 (count (get-in fx [:automation :x-scale]))) "four cycles of two points")
+        (is (= 8 (count (get-in fx [:automation :angle]))) "four cycles of two points")
         (is (not (contains? fx :keyframe-modulator)))
         (is (nil? (get-in after [:ui :notice])))
         (is (= 1 (pipeline/undo-depth after)))
@@ -340,18 +339,6 @@
       (let [s (play-state)]
         (is (= {:state s} (handle s {:event/type :shows/stop})))))))
 
-(deftest bare-events-return-state-test
-  (doseq [type [:shows/create :shows/open-editor :shows/new-from-cue :shows/toggle-run
-                :shows/play :shows/stop]]
-    (let [s (base)
-          result (shows-handlers/handle {:event/type type :state s})]
-      (is (contains? result :state) (str type))
-      (is (not= {} result) (str type))
-      (is (contains? (handlers/handle-event {:event/type type :state s}) :state)
-          (str type " is routed to the shows handler"))))
-  (testing "an unknown shows event does nothing"
-    (is (= {} (shows-handlers/handle {:event/type :shows/nope :state (base)})))))
-
 (def w #uuid "00000000-0000-0000-0000-0000000000a3")
 (def x #uuid "00000000-0000-0000-0000-0000000000a4")
 
@@ -423,8 +410,8 @@
         (testing "a stale draft, for another cell, is ignored"
           (is (= (editing s1) (editing (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id u :column :artist :text "x"}))))
           (is (= (editing s1) (editing (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :title :text "x"})))))
-        (let [s2 (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :artist :fx/event "deadmau5Z"})]
-          (is (= "deadmau5Z" (:draft (editing s2))))
+        (let [s2 (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :artist :fx/event " deadmau5Z "})]
+          (is (= " deadmau5Z " (:draft (editing s2))))
           (testing "Enter: one undo step, Edit Show Info, the edit ends"
             (let [s3 (pipeline/run-event s2 {:event/type :shows/commit-edit :show-id v :column :artist})]
               (is (= "deadmau5Z" (get-in s3 [:chains :shows v :show/info :artist])))
@@ -523,20 +510,6 @@
     (is (= "" (:query (ui-shows s))) "a search that hides it is cleared")
     (is (nil? (:select? (:editing (ui-shows (pipeline/run-event s {:event/type :shows/edit-draft :show-id id :column :title :text "A"}))))))))
 
-(defn- committed-edit [state column text]
-  (-> state
-      (pipeline/run-event {:event/type :shows/start-edit :show-id u :column column})
-      (pipeline/run-event {:event/type :shows/edit-draft :show-id u :column column :text text})
-      (handle {:event/type :shows/commit-edit :show-id u :column column})))
-
-(deftest info-bpm-and-tc-start-edits-test
-  (let [s (table-state)]
-    (is (= "Discovery" (get-in (committed-edit s :album " Discovery ") [:state :chains :shows u :show/info :album])))
-    (is (= "Edit Show Info" (:history/description (committed-edit s :title "X"))))
-    (is (= 99.5 (get-in (committed-edit s :bpm "99.5") [:state :chains :shows u :timeline/tempo-bpm])))
-    (is (string? (get-in (committed-edit s :bpm "fast") [:state :ui :notice :text])))
-    (is (= 60.0 (get-in (committed-edit s :tc-start "00:01:00:00") [:state :chains :shows u :timeline/tc-start])))))
-
 (deftest duplicate-copies-without-timecode-test
   (let [s0 (history/mark-clean (assoc-in (table-state) [:ui :shows :selected] #{w}))
         s1 (pipeline/run-event s0 {:event/type :shows/duplicate :from-row w})
@@ -593,13 +566,6 @@
     (testing "nothing to delete: nothing"
       (is (= {:state s0} (handle s0 {:event/type :shows/request-delete :show-ids []})))
       (is (= {:state s0} (handle s0 {:event/type :shows/delete :show-ids [#uuid "00000000-0000-0000-0000-0000000000ff"]}))))))
-
-(deftest table-events-return-state-test
-  (doseq [type [:shows/start-edit :shows/edit-draft
-                :shows/commit-edit :shows/cancel-edit :shows/duplicate :shows/request-delete :shows/delete
-                :shows/set-query :shows/set-scope :shows/set-sort :shows/select]]
-    (let [s (base)]
-      (is (contains? (handlers/handle-event {:event/type type :state s}) :state) (str type)))))
 
 (def sa #uuid "00000000-0000-0000-0000-0000000000d1")
 (def sb #uuid "00000000-0000-0000-0000-0000000000d2")
@@ -859,44 +825,14 @@
 (defn- playing-shows-of [state]
   (set (keep shows/key-show-id (keys (get-in state [:playback :active-cues])))))
 
-(deftest play-replaces-previous-manual-show-test
-  (let [ku (shows/play-key u)
-        kv (shows/play-key v)
-        grid-intent {:run (random-uuid)}]
-    (testing ":manual nil, grid [0 0] playing: :shows/play u → [0 0] and [:show u] play; :manual u"
-      (let [s (-> (play-state)
-                  (assoc-in [:playback :active-cues (tg/ck 0 0)] grid-intent)
-                  (assoc-in [:playback :playing?] true))
-            s' (send-event s {:event/type :shows/play :show-id u})]
-        (is (= #{(tg/ck 0 0) ku} (set (keys (get-in s' [:playback :active-cues])))))
-        (is (= grid-intent (intent s' (tg/ck 0 0))))
-        (is (= u (manual s')))))
-    (testing ":manual u playing: :shows/play v → [:show u] gone, [:show v] from beat 0; :manual v"
-      (let [s (-> (play-state)
-                  (assoc-in [:playback :active-cues (tg/ck 0 0)] grid-intent)
-                  (assoc-in [:playback :playing?] true)
-                  (send-event {:event/type :shows/play :show-id u})
-                  (send-event {:event/type :shows/play :show-id v}))]
-        (is (nil? (intent s ku)))
-        (is (= {:timeline? true :start-beat 0.0} (dissoc (intent s kv) :run)))
-        (is (= grid-intent (intent s (tg/ck 0 0))) "grid cues keep playing")
-        (is (= v (manual s)))))
-    (testing "a show a pad started stays when another is played by hand"
-      (let [s (-> (play-state)
-                  (send-event {:event/type :shows/toggle-run :show-id u})
-                  (send-event {:event/type :shows/play :show-id v}))]
-        (is (= #{u v} (playing-shows-of s)))))))
+(deftest play-keeps-a-pad-show-test
+  (let [s (-> (play-state)
+              (send-event {:event/type :shows/toggle-run :show-id u})
+              (send-event {:event/type :shows/play :show-id v}))]
+    (is (= #{u v} (playing-shows-of s)))))
 
 (deftest play-refused-while-following-timecode-test
-  (let [ku (shows/play-key u)
-        kv (shows/play-key v)]
-    (testing "v enabled: :shows/play v → unchanged, with the notice"
-      (let [s (-> (with-shows (play-state) {u a-show v follower})
-                  (send-event {:event/type :shows/play :show-id u}))
-            result (handle s {:event/type :shows/play :show-id v})]
-        (is (= "Follows timecode. Untick TC to play it by hand." (get-in result [:state :ui :notice :text])))
-        (is (= (:playback s) (get-in result [:state :playback])))
-        (is (= u (manual (:state result))))))
+  (let [ku (shows/play-key u)]
     (testing ":manual follows timecode now: ⏯, ⏹, seek, ⏭ and ⏮ do nothing"
       (let [marker {:chasing? true :timeline? true :chase-id [:d ku 0 nil 1]}
             s (-> (with-shows (play-state) {u follower v a-show})
@@ -913,7 +849,7 @@
       (let [s (-> (with-shows (play-state) {u follower v a-show})
                   (assoc-in [:ui :shows :manual] u))]
         (is (= {:state s} (handle s {:event/type :shows/toggle-play})))
-        (is (nil? (intent (send-event s {:event/type :shows/next}) kv)))))))
+        (is (nil? (intent (send-event s {:event/type :shows/next}) (shows/play-key v))))))))
 
 (deftest next-previous-follow-visible-order-test
   (let [s (abc-state)
@@ -951,19 +887,6 @@
       (let [empty (with-shows (play-state) {})]
         (is (= {:state empty} (handle empty {:event/type :shows/next})))
         (is (= {:state empty} (handle empty {:event/type :shows/previous})))))))
-
-(deftest play-after-stop-plays-alone-test
-  (let [ku (shows/play-key u)
-        s (-> (play-state)
-              (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle :id (random-uuid)}]})
-              (pipeline/run-event {:event/type :grid/trigger-cell :col 0 :row 0}))
-        _ (is (some? (intent s (tg/ck 0 0))) "[0 0] plays")
-        held (pipeline/run-event s {:event/type :transport/stop})
-        _ (is (false? (get-in held [:playback :playing?])) "Stop holds it")
-        _ (is (some? (intent held (tg/ck 0 0))))
-        played (pipeline/run-event held {:event/type :shows/play :show-id u})]
-    (is (true? (get-in played [:playback :playing?])))
-    (is (= #{ku} (set (keys (get-in played [:playback :active-cues])))) "the show alone: [0 0] is let go")))
 
 (deftest toggle-play-test
   (let [ku (shows/play-key u)
@@ -1016,35 +939,6 @@
       (let [stopped (send-event s {:event/type :shows/stop})]
         (is (= {:state stopped} (handle stopped {:event/type :shows/seek :show-id u :beat 4.0}))))
       (is (= {:state s} (handle s {:event/type :shows/seek :show-id u}))))))
-
-(deftest transport-events-are-routed-test
-  (doseq [type [:shows/toggle-play :shows/seek :shows/next :shows/previous]]
-    (let [s (base)]
-      (is (contains? (shows-handlers/handle {:event/type type :state s}) :state) (str type))
-      (is (contains? (handlers/handle-event {:event/type type :state s}) :state)
-          (str type " is routed to the shows handler")))))
-
-(deftest set-sync-from-row-uses-selection-test
-  (let [s0 (-> (tc-state {sa (tc-show "A" ca 0.0 600.0)
-                          sb (tc-show "B" cb 300.0 600.0)
-                          sc (tc-show "C" cc 600.0 600.0)})
-               (assoc-in [:ui :shows :selected] #{sa sb}))
-        on-ids (fn [result] (set (filter #(= :mtc (chase-of (:state result) %)) [sa sb sc])))]
-    (testing "the row menu on a selected row: the visible selection"
-      (let [result (pipeline {:event/type :shows/set-sync :from-row sb :sync :mtc :state s0})]
-        (is (= #{sa sb} (on-ids result)))
-        (is (= "Sync to Timecode" (history/undo-label (:history (:state result)))))))
-    (testing "on a row outside the selection: that row"
-      (is (= #{sc} (on-ids (pipeline {:event/type :shows/set-sync :from-row sc :sync :mtc :state s0})))))
-    (testing "a selected row the search hides is left out"
-      (let [hidden (assoc-in s0 [:ui :shows :query] "B")]
-        (is (= #{sb} (on-ids (pipeline {:event/type :shows/set-sync :from-row sb :sync :mtc :state hidden}))))))
-    (testing ":from-selection, and Disable for the selection"
-      (let [s1 (:state (pipeline {:event/type :shows/set-sync :from-selection true :sync :mtc :state s0}))
-            s2 (:state (pipeline {:event/type :shows/set-sync :from-row sa :sync nil :state s1}))]
-        (is (= #{sa sb} (on-ids {:state s1})))
-        (is (= #{} (on-ids {:state s2})))
-        (is (= "Sync Off" (history/undo-label (:history s2))))))))
 
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 

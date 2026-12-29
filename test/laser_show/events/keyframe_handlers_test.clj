@@ -8,6 +8,7 @@
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
+            [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
@@ -62,15 +63,6 @@
   [state]
   (get-in state (conj selections-path (:id sample-effect-with-keyframes))))
 
-(deftest clamp-position-test
-  (testing "Clamps position to valid range"
-    (let [clamp-position #'keyframe/clamp-position]
-      (is (= 0.5 (clamp-position 0.5)) "Value in range stays unchanged")
-      (is (= 0.0 (clamp-position -0.5)) "Negative value clamps to 0.0")
-      (is (= 1.0 (clamp-position 1.5)) "Value > 1.0 clamps to 1.0")
-      (is (= 0.0 (clamp-position 0.0)) "Edge case: exactly 0.0")
-      (is (= 1.0 (clamp-position 1.0)) "Edge case: exactly 1.0"))))
-
 (deftest handle-toggle-enabled-test
   (testing "Enabling creates new keyframe modulator when none exists"
     (let [state (make-test-state [sample-effect])
@@ -82,6 +74,7 @@
       (is (= :beats (:time-unit kf-mod)) "Should have default time-unit")
       (is (= :loop (:loop-mode kf-mod)) "Should have default loop-mode")
       (is (= 2 (count (:keyframes kf-mod))) "Should have 2 default keyframes")
+      (is (every? #(= :linear (:interpolation %)) (:keyframes kf-mod)) "Default keyframes use :linear interpolation")
       (is (= 0.0 (-> kf-mod :keyframes first :position)) "First keyframe at 0.0")
       (is (= 1.0 (-> kf-mod :keyframes second :position)) "Second keyframe at 1.0")
       (is (= {:x 0.5 :y 0.3 :z 0.0} (-> kf-mod :keyframes first :params)) 
@@ -132,6 +125,17 @@
     (is (= :back (:moves (km-of (keyframe/handle-update-setting state sample-config [0] :moves :back))))
         "a setting default-config doesn't hold is stored as given")))
 
+(deftest driver-edge-and-normalize-are-stored-test
+  (doseq [[event-type setting values] [[:keyframe/set-driver :driver [:point-index :pos-x :pos-y :radial :time]]
+                                       [:keyframe/set-edge-behavior :edge-behavior [:wrap :clamp]]
+                                       [:keyframe/set-normalize :normalize? [false true]]]
+          value values
+          :let [state (make-test-state [sample-effect-with-keyframes])
+                result (keyframe/handle {:event/type event-type :domain :effect-chains :entity-key (tg/fid 0 0)
+                                         :effect-path [0] :fx/event value :state state})]]
+    (is (= {:state (tg/assoc-fx-in state [0 0] [:items 0 :keyframe-modulator setting] value)} result)
+        (str (name setting) " " value ": that setting, and nothing else"))))
+
 (deftest handle-select-keyframe-test
   (testing "Selects a keyframe by index"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -152,7 +156,8 @@
           kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))
           keyframes (:keyframes kf-mod)]
       (is (= 4 (count keyframes)) "Should have 4 keyframes now")
-      (is (= [0.0 0.25 0.5 1.0] (mapv :position keyframes)))))
+      (is (= [0.0 0.25 0.5 1.0] (mapv :position keyframes)))
+      (is (= :linear (:interpolation (nth keyframes 1))))))
   
   (testing "Adds keyframe with provided params"
     (let [state (make-test-state [sample-effect-with-keyframes])
@@ -239,20 +244,6 @@
   (testing "Returns state unchanged for invalid index"
     (let [state (make-test-state [sample-effect-with-keyframes])
           result (keyframe/handle-delete-keyframe state sample-config [0] -1)]
-      (is (= state result)))))
-
-(deftest handle-update-keyframe-param-test
-  (testing "Updates a single parameter in keyframe"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-update-keyframe-param state sample-config [0] 0 :x 0.8)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))
-          first-kf (first (:keyframes kf-mod))]
-      (is (= 0.8 (get-in first-kf [:params :x])))
-      (is (= 0.5 (get-in first-kf [:params :y])) "Other params should be preserved")))
-  
-  (testing "Returns state unchanged for invalid index"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-update-keyframe-param state sample-config [0] 10 :x 0.8)]
       (is (= state result)))))
 
 (def keyframed-intensity
@@ -446,6 +437,34 @@
     (testing "a pick for an effect that is gone changes nothing"
       (is (identical? clean (select clean (assoc fx-address :effect-instance-id (random-uuid)) 1))))))
 
+(deftest shape-and-delete-many-test
+  (let [effect-id (:id panel-effect)
+        address (assoc (first (first panel-targets)) :effect-instance-id effect-id)
+        run (fn [state event] (second (pipeline state (merge address event))))
+        kfs (fn [s] (get-in s [:chains :effect-chains (:entity-key address) :items 0 :keyframe-modulator :keyframes]))
+        shapes (fn [s] (mapv #(:interpolation % :linear) (kfs s)))
+        clean (panel-state)
+        n (count (kfs clean))
+        all (run clean {:event/type :keyframe/select-many :positions (into #{} (map :position) (kfs clean))})
+        shaped (run all {:event/type :keyframe/set-interpolation :keyframe-idx 0 :marked? true :interpolation :step})]
+    (is (= 3 n))
+    (is (= (repeat n :step) (shapes shaped)))
+    (is (= (shapes clean) (shapes (run shaped {:event/type :edit/undo}))) "one step")
+    (testing "marks survive an undo, and a click or an edit of the keyframes drops them"
+      (is (= (repeat n :linear)
+             (-> shaped (run {:event/type :edit/undo})
+                 (run {:event/type :keyframe/set-interpolation :keyframe-idx 0 :marked? true :interpolation :linear}) shapes)))
+      (is (= (assoc (shapes clean) 1 :step)
+             (-> all (run {:event/type :keyframe/select :keyframe-idx 1})
+                 (run {:event/type :keyframe/set-interpolation :keyframe-idx 1 :marked? true :interpolation :step}) shapes))))
+    (testing "toggled one at a time"
+      (let [two (-> clean (run {:event/type :keyframe/select :keyframe-idx 0}) (run {:event/type :keyframe/select :keyframe-idx 2 :toggle? true}))
+            delete {:event/type :keyframe/delete :keyframe-idx 0 :marked? true}]
+        (is (= [(nth (kfs clean) 1)] (kfs (run two delete))))
+        (is (= (subvec (kfs clean) 0 2)
+               (kfs (-> two (run {:event/type :keyframe/select :keyframe-idx 0 :toggle? true}) (run delete)))) "0 taken out again: only 2 goes")
+        (is (= 1 (count (kfs (run all delete)))) "never the last one")))))
+
 (deftest undo-and-redo-select-what-was-selected-test
   (let [id (:id panel-effect)
         other-id #uuid "88888888-8888-8888-8888-000000000002"
@@ -523,138 +542,40 @@
                   (with-selected 1))]
     (is (= 0 (selected-of (keyframe/handle-toggle-enabled state sample-config [0] true))))))
 
-(deftest handle-dispatch-test
-  (testing "Dispatches :keyframe/toggle-enabled"
-    (let [state (make-test-state [sample-effect])
-          event {:event/type :keyframe/toggle-enabled
-                 :domain :effect-chains
-                 :entity-key (tg/fid 0 0)
-                 :effect-path [0]
-                 :enabled? true
-                 :state state}
-          result (keyframe/handle event)]
-      (is (some? (get-in (:state result) (tg/fx-path (:state result) [0 0] :items 0 :keyframe-modulator))))))
-  
-  (testing "Dispatches :keyframe/select"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          event {:event/type :keyframe/select
-                 :domain :effect-chains
-                 :entity-key (tg/fid 0 0)
-                 :effect-path [0]
-                 :keyframe-idx 2
-                 :state state}
-          result (keyframe/handle event)]
-      (is (= 2 (selected-of (:state result))))))
-  
-  (testing "Dispatches :keyframe/add"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          event {:event/type :keyframe/add
-                 :domain :effect-chains
-                 :entity-key (tg/fid 0 0)
-                 :effect-path [0]
-                 :position 0.25
-                 :state state}
-          result (keyframe/handle event)
-          kf-mod (get-in (:state result) (tg/fx-path (:state result) [0 0] :items 0 :keyframe-modulator))]
-      (is (= 4 (count (:keyframes kf-mod))))))
-  
-  (testing "Dispatches :keyframe/move"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          event {:event/type :keyframe/move
-                 :domain :effect-chains
-                 :entity-key (tg/fid 0 0)
-                 :effect-path [0]
-                 :keyframe-idx 1
-                 :new-position 0.75
-                 :state state}
-          result (keyframe/handle event)
-          kf-mod (get-in (:state result) (tg/fx-path (:state result) [0 0] :items 0 :keyframe-modulator))
-          positions (mapv :position (:keyframes kf-mod))]
-      (is (= [0.0 0.75 1.0] positions))))
-  
-  (testing "Dispatches :keyframe/delete"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          event {:event/type :keyframe/delete
-                 :domain :effect-chains
-                 :entity-key (tg/fid 0 0)
-                 :effect-path [0]
-                 :keyframe-idx 1
-                 :state state}
-          result (keyframe/handle event)
-          kf-mod (get-in (:state result) (tg/fx-path (:state result) [0 0] :items 0 :keyframe-modulator))]
-      (is (= 2 (count (:keyframes kf-mod))))))
-  
-  (testing "Dispatches :keyframe/update-param"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          event {:event/type :keyframe/update-param
-                 :domain :effect-chains
-                 :entity-key (tg/fid 0 0)
-                 :effect-path [0]
-                 :keyframe-idx 0
-                 :param-key :x
-                 :value 0.9
-                 :state state}
-          result (keyframe/handle event)
-          kf-mod (get-in (:state result) (tg/fx-path (:state result) [0 0] :items 0 :keyframe-modulator))]
-      (is (= 0.9 (get-in kf-mod [:keyframes 0 :params :x])))))
-  
-  (testing "Unknown event type returns empty map"
-    (let [event {:event/type :keyframe/unknown-type
-                 :domain :effect-chains
-                 :entity-key (tg/fid 0 0)
-                 :effect-path [0]
-                 :state {}}
-          result (keyframe/handle event)]
-      (is (= {} result)))))
+(deftest add-on-the-curve-plays-the-same-test
+  (let [km (fn [mode] {:enabled? true :driver :time :period 4.0 :edge-behavior :clamp
+                       :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0} :interpolation mode}
+                                   {:position 0.5 :params {:x-scale 3.0 :y-scale -1.0} :interpolation :exp-decay}
+                                   {:position 1.0 :params {:x-scale 0.0 :y-scale 1.0} :interpolation :linear}]})
+        added (fn [mode event]
+                (let [s (make-test-state [{:id (random-uuid) :effect-id :scale :enabled? true :params {} :keyframe-modulator (km mode)}])
+                      s' (:state (keyframe/handle (merge {:event/type :keyframe/add :domain :effect-chains :entity-key (tg/fid 0 0)
+                                                          :effect-path [0] :state s} event)))]
+                  (get-in s' (tg/fx-path s' [0 0] :items 0 :keyframe-modulator))))]
+    (is (= {:position 0.25 :params {:x-scale 2.0 :y-scale 0.0} :interpolation :linear}
+           (get-in (added :linear {:position 0.25}) [:keyframes 1])))
+    (doseq [mode [:linear :step]
+            p (range 0.0 1.0 0.01)]
+      (is (every? true? (map (fn [[_ a] [_ b]] (< (abs (- (double a) (double b))) 1e-9))
+                             (kf/params-at (km mode) p) (kf/params-at (added mode {:position 0.25}) p)))
+          (str mode " at " p)))
+    (testing "with a value, that parameter's own"
+      (is (= {:x-scale -2.0 :y-scale 0.0} (get-in (added :linear {:position 0.25 :param-key :x-scale :value -2.0}) [:keyframes 1 :params]))))))
 
-(deftest handle-set-interpolation-test
-  (testing "Sets interpolation mode on keyframe"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-set-interpolation state sample-config [0] 0 :exp-decay)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))
-          first-kf (first (:keyframes kf-mod))]
-      (is (= :exp-decay (:interpolation first-kf)))))
-  
-  (testing "Invalid keyframe index returns unchanged state"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-set-interpolation state sample-config [0] 10 :exp-decay)]
-      (is (= state result))))
-  
-  (testing "Marks project dirty"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-set-interpolation state sample-config [0] 0 :step)]
-      (is (history/derive-dirty state result)))))
-
-(deftest handle-add-keyframe-with-interpolation-test
-  (testing "New keyframes have default :interpolation :linear"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          result (keyframe/handle-add-keyframe state sample-config [0] 0.25 nil)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))
-          new-kf (u/seek #(= 0.25 (:position %)) (:keyframes kf-mod))]
-      (is (= :linear (:interpolation new-kf))))))
-
-(deftest create-default-keyframes-with-interpolation-test
-  (testing "Default keyframes have :interpolation :linear"
-    (let [state (make-test-state [sample-effect])
-          result (keyframe/handle-toggle-enabled state sample-config [0] true)
-          kf-mod (get-in result (tg/fx-path result [0 0] :items 0 :keyframe-modulator))
-          keyframes (:keyframes kf-mod)]
-      (is (every? #(= :linear (:interpolation %)) keyframes)))))
-
-(deftest handle-dispatch-set-interpolation-test
-  (testing "Dispatches :keyframe/set-interpolation"
-    (let [state (make-test-state [sample-effect-with-keyframes])
-          event {:event/type :keyframe/set-interpolation
-                 :domain :effect-chains
-                 :entity-key (tg/fid 0 0)
-                 :effect-path [0]
-                 :keyframe-idx 1
-                 :interpolation :exp-grow
-                 :state state}
-          result (keyframe/handle event)
-          kf-mod (get-in (:state result) (tg/fx-path (:state result) [0 0] :items 0 :keyframe-modulator))
-          second-kf (nth (:keyframes kf-mod) 1)]
-      (is (= :exp-grow (:interpolation second-kf))))))
+(deftest move-with-a-value-test
+  (let [b {:position 0.5 :params {:x-scale 3.0 :y-scale -1.0} :interpolation :exp-decay}
+        s (make-test-state [{:id (:id sample-effect-with-keyframes) :effect-id :scale :enabled? true :params {}
+                             :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0}} b
+                                                                             {:position 0.6 :params {:x-scale 0.0 :y-scale 1.0}}]}}])
+        move (fn [event]
+               (let [s' (:state (keyframe/handle (merge {:event/type :keyframe/move :domain :effect-chains :entity-key (tg/fid 0 0)
+                                                         :effect-path [0] :state s :keyframe b :new-position 0.75} event)))]
+                 [(get-in s' (tg/fx-path s' [0 0] :items 0 :keyframe-modulator :keyframes)) (selected-of s')]))]
+    (is (= [{:position 0.75 :params {:x-scale 2.0 :y-scale -1.0} :interpolation :exp-decay} 2]
+           (let [[kfs idx] (move {:param-key :x-scale :value 2.0})] [(peek kfs) idx])))
+    (is (identical? (:params b) (:params (peek (first (move {}))))) "sideways only: its values untouched")
+    (is (= [0.0 0.5 0.6] (mapv :position (first (move {:keyframe {:position 0.9} :param-key :x-scale :value 2.0}))))
+        "a keyframe that is gone: nothing moves")))
 
 (deftest nested-effect-path-test
   (testing "Works with nested effect paths in groups"

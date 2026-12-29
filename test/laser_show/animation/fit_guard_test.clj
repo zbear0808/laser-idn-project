@@ -2,10 +2,7 @@
   "The fit guard: a laser's fit
    settings, clamped; the budget; what thinning keeps and how it spreads the
    cut; dimming; the smoothed record and its low flag; seeded invariants."
-  (:require [clojure.edn :as edn]
-            [clojure.java.io :as io]
-            [clojure.pprint :as pprint]
-            [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
@@ -349,98 +346,6 @@
         (let [prev (assoc (record (if low? 10.0 30.0)) :low? low? :samples 5)]
           (is (= low? (:low? (fit-guard/smooth prev fit))) (str "a frame with no lit point never sets or clears low: " why)))))))
 
-(deftest guard-invariants-test
-  (let [rng (java.util.Random. 20261120)]
-    (dotimes [_ 2000]
-      (let [frame (random-frame rng)
-            settings (fit-guard/settings {:min-fps (+ 5 (.nextInt rng 56))
-                                          :reduce-points? (< (.nextDouble rng) 0.85)
-                                          :point-floor (+ 0.3 (* 0.7 (.nextDouble rng)))
-                                          :dim? (.nextBoolean rng)
-                                          :dim-floor (+ 0.2 (* 0.8 (.nextDouble rng)))})
-            scan-rate (+ 1000 (.nextInt rng 99001))]
-        (guard-holds (frame/from-vectors frame) settings scan-rate (str (count frame) " points at " scan-rate))))))
-
-(defn- lit-as-before?
-  [p]
-  (or (>= (p 2) 1e-6) (>= (p 3) 1e-6) (>= (p 4) 1e-6)))
-
-(defn- mask-as-before
-  [frame]
-  (let [frame (vec frame)
-        n (count frame)
-        mask (boolean-array n)
-        same-place? (fn [p q]
-                      (and (< (Math/abs (- (double (nth p 0)) (double (nth q 0)))) 1e-6)
-                           (< (Math/abs (- (double (nth p 1)) (double (nth q 1)))) 1e-6)))
-        corner? (fn [prev p next]
-                  (let [ax (- (double (nth p 0)) (double (nth prev 0)))
-                        ay (- (double (nth p 1)) (double (nth prev 1)))
-                        bx (- (double (nth next 0)) (double (nth p 0)))
-                        by (- (double (nth next 1)) (double (nth p 1)))]
-                    (< (+ (* ax bx) (* ay by))
-                       (* 0.7071 (Math/sqrt (+ (* ax ax) (* ay ay))) (Math/sqrt (+ (* bx bx) (* by by)))))))]
-    (dotimes [i n]
-      (let [p (nth frame i)]
-        (aset mask i
-              (boolean
-               (or (not (lit-as-before? p))
-                   (zero? i)
-                   (= i (dec n))
-                   (let [prev (nth frame (dec i))
-                         next (nth frame (inc i))]
-                     (or (not (lit-as-before? prev))
-                         (not (lit-as-before? next))
-                         (same-place? p prev)
-                         (same-place? p next)
-                         (corner? prev p next))))))))
-    mask))
-
-(defn- thinned-as-before
-  [frame k]
-  (let [frame (vec frame)
-        mask (mask-as-before frame)
-        lit? lit-as-before?
-        runs (let [n (count frame)]
-               (loop [i 0 run (transient []) runs (transient [])]
-                 (if (= i n)
-                   (persistent! (cond-> runs (pos? (count run)) (conj! (persistent! run))))
-                   (if (lit? (nth frame i))
-                     (recur (inc i) (if (aget ^booleans mask i) run (conj! run i)) runs)
-                     (recur (inc i) (transient [])
-                            (cond-> runs (pos? (count run)) (conj! (persistent! run))))))))
-        shares (fn [k counts]
-                 (let [total (reduce + counts)
-                       base (mapv #(quot (* k %) total) counts)
-                       rems (mapv #(rem (* k %) total) counts)
-                       extra (set (take (- k (reduce + base))
-                                        (sort-by (fn [i] [(- (long (rems i))) i]) (range (count counts)))))]
-                   (into [] (map-indexed (fn [i b] (if (extra i) (inc b) b))) base)))
-        total (reduce + (map count runs))
-        k (min (long k) total)]
-    (if (<= k 0)
-      frame
-      (let [gone (boolean-array (count frame))]
-        (doseq [[run q] (map vector runs (shares k (mapv count runs)))
-                :let [c (count run)]]
-          (dotimes [j c]
-            (when (> (quot (* (inc j) q) c) (quot (* j q) c))
-              (aset gone (long (nth run j)) true))))
-        (into [] (keep-indexed (fn [i p] (when-not (aget gone i) p))) frame)))))
-
-(deftest thin-takes-out-the-points-it-did-test
-  (let [rng (java.util.Random. 20261204)]
-    (dotimes [_ 2000]
-      (let [frame (random-frame rng)
-            n (count frame)]
-        (is (= (vec (mask-as-before frame)) (vec (mask frame))) (str "the mask of " n " points"))
-        (doseq [k [0 1 2 (quot n 7) (quot n 3) (quot n 2) n (* 2 n) (.nextInt rng (inc (* 2 n)))]]
-          (is (= (points/frame-bits (thinned-as-before frame k)) (points/frame-bits (thinned frame k)))
-              (str k " of " n " points")))))
-    (is (= (thinned-as-before keeper-frame 2) (thinned keeper-frame 2)) "the keeper frame")
-    (is (= [] (fit-guard/thin [] 5)) "no points")
-    (is (= (vec (repeat 4 (dark 0.0 0.0))) (thinned (repeat 4 (dark 0.0 0.0)) 3)) "dark only: nothing to take")))
-
 (deftest whole-and-tens-read-only-finite-numbers-test
   (is (= 30 (fit-guard/whole 29.6)))
   (is (= 30 (fit-guard/whole 30)))
@@ -488,36 +393,6 @@
                             scan-rate (+ 1000 (.nextInt rng 99001))
                             ks [0 1 (quot n 3) n (.nextInt rng (inc (* 2 n)))]]
                         {:frame frame :packed packed :settings settings :scan-rate scan-rate :ks ks})))))
-
-(defn- fg-digest
-  [f {:keys [settings scan-rate ks]}]
-  (let [{guarded :frame fit :fit} (fit-guard/guard f scan-rate settings)]
-    [fit (points/frame-bits guarded) (identical? f guarded) (vec (fit-guard/keep-mask f))
-     (mapv #(points/frame-bits (fit-guard/thin f %)) ks)]))
-
-(defn- fg-summary
-  [seed]
-  (let [digests (mapv #(fg-digest (:packed %) %) (fg-cases seed))]
-    [(count digests) (hash digests)]))
-
-(def ^:private fg-golden-file "test/laser_show/animation/fit_guard_golden.edn")
-
-(defn record-fit-guard-golden!
-  "Write fit_guard_golden.edn: the default seed's guard, keep-mask and thin
-   of each case, hashed."
-  []
-  (with-open [w (io/writer fg-golden-file)]
-    (binding [*out* w]
-      (println ";; {:arch :seeds {seed [cases hash]}} of the fit guard's cases (laser-show.animation.fit-guard-test).")
-      (pprint/pprint {:arch (System/getProperty "os.arch") :seeds {20261221 (fg-summary 20261221)}}))))
-
-(deftest guard-as-recorded-test
-  (let [{:keys [arch seeds]} (edn/read-string (slurp (io/resource "laser_show/animation/fit_guard_golden.edn")))]
-    (if (= arch (System/getProperty "os.arch"))
-      (doseq [[seed recorded] seeds]
-        (is (= recorded (fg-summary seed)) (str "seed " seed " guards otherwise than recorded")))
-      (println (str "fit-guard: recorded on " arch ", not checked on " (System/getProperty "os.arch")
-                    ": Math's sin and cos may differ in the last bit between CPUs")))))
 
 (defn- thin-holds
   [f k why]

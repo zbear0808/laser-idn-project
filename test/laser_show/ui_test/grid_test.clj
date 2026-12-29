@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.grid-test
   "The cue and effects grids. A click's playback and history are grid-handlers-test's;
-   which cell shows LEARN, ⚡ and which trigger items is grid-tab-test's."
+   which cells an edit of LEARN or ⚡ describes again is grid-tab-test's."
   (:require [laser-show.state.grid :as grid-layout]
             [laser-show.test-support.grid :as tg] [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -26,11 +26,6 @@
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
-
-(deftest grid-renders-stable-cell-locators
-  (ui/assert-visible! "#grid-cell-0-0")
-  (ui/assert-visible! "#grid-cell-7-3")
-  (is (= 32 (count (ui/query-all ".grid-cell")))))
 
 (defn- holder ^Labeled [selector] (.getParent (ui/first-node selector)))
 

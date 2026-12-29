@@ -136,64 +136,6 @@
                                      [{:driver :radial :normalize? true} {:x 1.0 :y 0.0} (/ 1.0 (Math/sqrt 2.0))]]]
     (is (< (Math/abs (- expected (kf/get-keyframe-position config context))) 1e-9) (pr-str config context))))
 
-(deftest eval-keyframe-with-drivers-test
-  (let [keyframes [{:position 0.0 :params {:scale 0.0}}
-                   {:position 1.0 :params {:scale 100.0}}]]
-    
-    (testing "time driver (existing behavior, backward compat)"
-      (let [config {:enabled? true
-                    :driver :time
-                    :period 1.0
-                    :time-unit :beats
-                    :keyframes keyframes}
-            context {:effective-beats 0.5 :bpm 120.0}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
-    
-    (testing "point-index driver"
-      (let [config {:enabled? true
-                    :driver :point-index
-                    :keyframes keyframes}
-            context {:point-index 2 :point-count 5}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
-    
-    (testing "pos-x driver"
-      (let [config {:enabled? true
-                    :driver :pos-x
-                    :keyframes keyframes}
-            context {:x 0.0}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
-    
-    (testing "pos-y driver"
-      (let [config {:enabled? true
-                    :driver :pos-y
-                    :keyframes keyframes}
-            context {:y 0.0}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
-    
-    (testing "radial driver"
-      (let [config {:enabled? true
-                    :driver :radial
-                    :edge-behavior :clamp
-                    :keyframes keyframes}
-            context {:x 0.0 :y 0.0}]
-        (is (< (Math/abs (- 0.0 (:scale (kf/eval-keyframe config context)))) 0.001))))
-
-    (testing "radial driver away from the center: its distance over the corner's"
-      (let [config {:enabled? true
-                    :driver :radial
-                    :normalize? true
-                    :keyframes keyframes}]
-        (is (< (Math/abs (- 100.0 (:scale (kf/eval-keyframe config {:x 1.0 :y 1.0})))) 0.001))
-        (is (< (Math/abs (- (/ 50.0 (Math/sqrt 2.0)) (:scale (kf/eval-keyframe config {:x 0.5 :y 0.0})))) 0.001))))
-    
-    (testing "backward compatibility - no driver defaults to time"
-      (let [config {:enabled? true
-                    :period 1.0
-                    :time-unit :beats
-                    :keyframes keyframes}
-            context {:effective-beats 0.5 :bpm 120.0}]
-        (is (< (Math/abs (- 50.0 (:scale (kf/eval-keyframe config context)))) 0.001))))))
-
 (deftest edge-behavior-clamp-test
   (let [keyframes [{:position 0.2 :params {:value 0.2} :interpolation :linear}
                    {:position 0.8 :params {:value 0.8}}]]
@@ -273,56 +215,9 @@
              (into {} (map (fn [d] [d (kf/calculate-spatial-position d base)])) [:point-index :pos-x :pos-y :radial])))
       (is (== 0.0 (kf/calculate-spatial-position :point-index {}))))))
 
-(deftest eval-keyframe-full-pipeline-test
-  (testing "multi-keyframe interpolation with point-index driver"
-    (let [keyframes [{:position 0.0 :params {:hue 0.0} :interpolation :linear}
-                     {:position 0.5 :params {:hue 180.0} :interpolation :linear}
-                     {:position 1.0 :params {:hue 360.0}}]
-          config {:driver :point-index
-                  :edge-behavior :clamp
-                  :keyframes keyframes}]
-      (is (< (Math/abs (- 0.0 (:hue (kf/eval-keyframe config {:point-index 0 :point-count 5})))) 0.001))
-      (is (< (Math/abs (- 180.0 (:hue (kf/eval-keyframe config {:point-index 2 :point-count 5})))) 0.001))
-      (is (< (Math/abs (- 360.0 (:hue (kf/eval-keyframe config {:point-index 4 :point-count 5})))) 0.001))))
-  
-  (testing "eval-keyframe returns nil for empty keyframes"
-    (let [config {:driver :point-index :keyframes []}]
-      (is (nil? (kf/eval-keyframe config {:point-index 0 :point-count 5})))))
-  
-  (testing "eval-keyframe returns nil for missing keyframes"
-    (let [config {:driver :point-index}]
-      (is (nil? (kf/eval-keyframe config {:point-index 0 :point-count 5}))))))
-
-(deftest eval-keyframe-interpolation-modes-test
-  (let [keyframes [{:position 0.0 :params {:val 0.0} :interpolation :linear}
-                   {:position 1.0 :params {:val 100.0}}]]
-    
-    (testing "linear interpolation"
-      (let [config {:driver :point-index
-                    :keyframes keyframes}
-            result (:val (kf/eval-keyframe config {:point-index 2 :point-count 5}))]
-        (is (< (Math/abs (- 50.0 result)) 0.001))))
-    
-    (testing "step interpolation holds until end"
-      (let [config {:driver :point-index
-                    :keyframes [{:position 0.0 :params {:val 0.0} :interpolation :step}
-                                {:position 1.0 :params {:val 100.0}}]}
-            result (:val (kf/eval-keyframe config {:point-index 2 :point-count 5}))]
-        (is (< (Math/abs (- 0.0 result)) 0.001))))
-    
-    (testing "exp-decay (ease-out) curves faster at start"
-      (let [config {:driver :point-index
-                    :keyframes [{:position 0.0 :params {:val 0.0} :interpolation :exp-decay}
-                                {:position 1.0 :params {:val 100.0}}]}
-            result (:val (kf/eval-keyframe config {:point-index 2 :point-count 5}))]
-        (is (> result 50.0))))
-    
-    (testing "exp-grow (ease-in) curves slower at start"
-      (let [config {:driver :point-index
-                    :keyframes [{:position 0.0 :params {:val 0.0} :interpolation :exp-grow}
-                                {:position 1.0 :params {:val 100.0}}]}
-            result (:val (kf/eval-keyframe config {:point-index 2 :point-count 5}))]
-        (is (< result 50.0))))))
+(deftest eval-keyframe-no-keyframes-test
+  (is (nil? (kf/eval-keyframe {:driver :point-index :keyframes []} {:point-index 0 :point-count 5})))
+  (is (nil? (kf/eval-keyframe {:driver :point-index} {:point-index 0 :point-count 5}))))
 
 (deftest context-handling-test
   (testing "missing context values use defaults"

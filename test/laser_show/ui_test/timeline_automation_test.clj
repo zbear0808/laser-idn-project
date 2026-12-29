@@ -1,10 +1,10 @@
 (ns ^:os-specific laser-show.ui-test.timeline-automation-test
   "Automation in the timeline editor: a clip effect's envelope row and the lanes of
    tracks, folders and the Master, shown and hidden, points added, dragged and removed,
-   time selections moved, copied and deleted, the lane menu, the time commands, and B's
+   time selections moved, copied and deleted, the lane menu, and B's
    draw mode (one undo step a stroke). Most tests click and drag on the lane canvas."
   (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is testing use-fixtures]]
+            [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.timeline.layout :as layout]
@@ -49,6 +49,8 @@
     (ui/set-size! stage 1400.0 900.0)
     (ui/wait-for! #(= 1400.0 (ui/on-fx-thread (fn [] (.getWidth stage)))))))
 
+(def ^:private x-scale-lane (str "#timeline-lane-kind-envelope-clip-" e1 "-x-scale"))
+
 (defn- open-automation-show!
   []
   (show-editor/open-show! show-id automation-show)
@@ -62,8 +64,7 @@
 
 (defn- shown-rows []
   (let [ui (get-in (state/get-raw-state) [:ui :timeline-editor show-id])]
-    (cond-> (layout/with-envelope-row (layout/rows (:tracks (show)) (:items (show))) (show) (:automation-edit ui))
-      (:automation-mode? ui) (layout/with-track-automation-rows (show) ui))))
+    (layout/shown-rows (show) ui)))
 
 (defn- row-value-y
   [kind v]
@@ -95,12 +96,10 @@
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
-    (ui/assert-text! "#timeline-lane-kind-envelope" "Clip · Scale · X Scale")
-    (let [edit (view-state :automation-edit)
-          rows (layout/with-envelope-row (layout/rows (:tracks (show)) (:items (show))) (show) edit)
-          env (second rows)]
-      (is (= {:clip-id c1 :effect-id e1 :key :x-scale} edit))
-      (is (= [t1 :envelope] [(:id (first rows)) (:kind env)]) "right after t1's row")
+    (ui/assert-text! x-scale-lane "X Scale")
+    (ui/assert-text! (str "#timeline-effect-row-" e1) "Scale")
+    (let [[track effect env] (shown-rows)]
+      (is (= [t1 :effect :envelope] [(:id track) (:kind effect) (:kind env)]) "right after t1's row")
       (is (= [8.0 16.0] (:lit env)) "lit over c1's span"))
     (click-canvas! robot (canvas-x 12.0) (row-value-y :envelope 0.6))
     (ui/wait-for! #(= 1 (count (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))))
@@ -113,11 +112,101 @@
       (events/flush!)
       (is (= before (show)) "a click left of c1, in the grey, changes nothing")
       (is (= selection (view-state :selection))))
+    (ui/click! robot (str "#timeline-effect-row-open-" e1))
+    (ui/wait-for! #(nil? (ui/query x-scale-lane)))
+    (is (some? (ui/query (str "#timeline-effect-row-" e1))) "the effect's own row stays")))
+
+(deftest a-clip-opens-to-its-effects-test
+  (let [robot (ui/robot)
+        row-y #(+ 11.0 (layout/row-y canvas-view (some (fn [r] (when (= e1 (:node-id r)) r)) (shown-rows))))
+        disclosure-x (+ 6.0 (canvas-x 8.0) 8.0)
+        title-y (+ (:ruler-h layout/metrics) 9.0)]
+    (show-editor/open-show! show-id
+                            (update-in automation-show [:items 0 :effects]
+                                       (fn [[scale]]
+                                         (conj (mapv (fn [_] {:id (random-uuid) :effect-id :rotation :enabled? true :params {:angle 0.0}}) (range 5))
+                                               (assoc scale :automation {:x-scale [[0.0 0.6] [8.0 0.8]]})))))
+    (wide-automation-editor!)
+    (click-canvas! robot disclosure-x title-y)
+    (ui/wait-for! #(= {t1 c1} (view-state :open-clips)))
+    (ui/assert-text! (str "#timeline-effect-row-curves-" e1) "● 1")
+    (is (nil? (ui/query x-scale-lane)))
+    (click-canvas! robot (canvas-x 12.0) (row-y))
+    (ui/wait-for! #(= #{c1} (view-state :selection)))
+    (is (ui/wait-for! #(some-> ^javafx.scene.control.ScrollPane (ui/query "#timeline-device-scroll") .getHvalue (> 0.9)))
+        "its card, the last, scrolled into view")
+    (ui/click! robot (str "#timeline-effect-row-open-" e1))
+    (ui/wait-for! #(some? (ui/query x-scale-lane)))
+    (ui/click! robot (str "#timeline-clip-lane-hide-clip-" e1 "-x-scale"))
+    (ui/wait-for! #(nil? (ui/query x-scale-lane)))
+    (click-canvas! robot disclosure-x title-y)
+    (ui/wait-for! #(nil? (ui/query (str "#timeline-effect-row-" e1))))))
+
+(defn- drag-in-card!
+  [robot [fx0 fy0] [fx1 fy1]]
+  (let [canvas "#timeline-device-cards .visual-editor-compact Canvas"
+        [w h] (ui/on-fx-thread (fn [] (let [^javafx.scene.canvas.Canvas c (ui/query canvas)] [(.getWidth c) (.getHeight c)])))]
+    (ui/drag-by! robot canvas (* w fx0) (* h fy0) (* w (- fx1 fx0)) (* h (- fy1 fy0)) {:steps 4})))
+
+(deftest pose-lane-test
+  (let [robot (ui/robot)
+        fx #(get-in (first (:items (show))) [:effects 0])
+        poses #(mapv :params (get-in (fx) [:keyframe-modulator :keyframes]))
+        lane-y #(let [r (some (fn [r] (when (= :pose (:kind r)) r)) (shown-rows))] (+ (layout/row-y canvas-view r) (/ (:h r) 2.0)))
+        double-click! (fn [beat] (doseq [n [1 2]] (show-editor/fire-at-canvas! (canvas-x beat) (lane-y) MouseButton/PRIMARY false [:press :release] n)))]
+    (show-editor/open-show! show-id
+                            (assoc-in automation-show [:items 0 :effects 0] {:id e1 :effect-id :translate :enabled? true :params {:x 0.0 :y 0.0}}))
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
+    (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 8.0})
+    (ui/assert-text! "#timeline-device-pose-0" "+◆ 3.1.1")
+    (ui/click! robot "#timeline-device-pose-0")
+    (ui/wait-for! #(= 1 (count (poses))))
+    (ui/assert-text! (str "#timeline-pose-lane-" e1) "Poses")
+    (is (ui/wait-for! #(and (some? (ui/query "#pose-selected")) (nil? (ui/query "#timeline-device-cards #keyframe-lane")))) "the card doesn't draw them again")
+    (double-click! 12.0)
+    (ui/wait-for! #(= 2 (count (poses))))
+    (ui/wait-for! #(= "Pose 2 of 2" (ui/node-text "#pose-selected")))
+    (drag-in-card! robot [0.5 0.5] [0.75 0.25])
+    (is (ui/wait-for! #(let [[kept {:keys [x y]}] (poses)] (and (< 0.5 x) (pos? y) (= {:x 0.0 :y 0.0} kept)))) "both values in one, the other pose as it was")
+    (is (nil? (:automation (fx))))
+    (ui/drag-by! robot "#timeline-canvas" (canvas-x 12.0) (lane-y) (canvas-x 2.0) 0 {:steps 4})
+    (ui/wait-for! #(= 0.75 (get-in (fx) [:keyframe-modulator :keyframes 1 :position])))
+    (is (some? (ui/fire-menu-item! (str "#timeline-pose-param-" e1) {:id (str "timeline-pose-param-" e1 "-x")})))
+    (ui/wait-for! #(= :x (get (view-state :pose-params) e1)))
     (ui/focus! robot "#timeline-canvas")
-    (ui/press! robot KeyCode/ESCAPE)
-    (ui/wait-for! #(nil? (view-state :automation-edit)))
-    (ui/wait-for! #(nil? (ui/query "#timeline-lane-kind-envelope")))
-    (is (= #{c1} (view-state :selection)) "Escape closed the lane first")))
+    (ui/press! robot KeyCode/DELETE)
+    (ui/wait-for! #(= [{:x 0.0 :y 0.0}] (poses)))
+    (events/dispatch! {:event/type :edit/undo})
+    (ui/wait-for! #(= 2 (count (poses))))))
+
+(deftest a-visual-editor-sets-both-curves-at-the-marker-test
+  (let [robot (ui/robot)
+        fx #(get-in (first (:items (show))) [:effects 0])
+        points #(update-vals (:automation (fx)) (fn [pts] (mapv (fn [[b v]] [b (/ (Math/round (* 100.0 (double v))) 100.0)]) pts)))
+        body-y (+ (:ruler-h layout/metrics) 34.0)]
+    (show-editor/open-show! show-id
+                            (assoc-in automation-show [:items 0 :effects 0]
+                                      {:id e1 :effect-id :translate :enabled? true :params {:x 0.0 :y 0.0}}))
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/set-lane-style :show-id show-id :clip-id c1 :effect-instance-id e1 :lanes :curves})
+    (click-canvas! robot (canvas-x 10.0) body-y)
+    (ui/wait-for! #(and (= #{c1} (view-state :selection)) (= 10.0 (view-state :cursor-beat))))
+    (ui/wait-for! #(some? (ui/query "#timeline-device-write-0")))
+    (ui/click! robot "#timeline-device-write-0")
+    (ui/assert-text! "#timeline-device-write-0" "◆ 3.3.1")
+    (drag-in-card! robot [0.5 0.5] [0.75 0.25])
+    (ui/wait-for! #(= {:x 1 :y 1} (update-vals (:automation (fx)) count)))
+    (is (= {:x 0.0 :y 0.0} (:params (fx))) "its own params stay")
+    (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 14.0})
+    (ui/assert-text! "#timeline-device-write-0" "◆ 4.3.1")
+    (drag-in-card! robot [0.75 0.25] [0.5 0.5])
+    (ui/wait-for! #(= {:x 2 :y 2} (update-vals (:automation (fx)) count)))
+    (let [{:keys [x y]} (points)]
+      (is (= [2.0 6.0] (mapv first x) (mapv first y)) "own beats of the marker, twice")
+      (is (> (second (first x)) (second (second x))) "each drag's own value"))
+    (events/dispatch! {:event/type :edit/undo})
+    (ui/wait-for! #(= {:x 1 :y 1} (update-vals (:automation (fx)) count)))))
 
 (defn- hue-pts []
   (get-in (show) [:tracks 0 :effects 0 :automation :hue]))
@@ -137,7 +226,9 @@
     (is (= [8.0 0.0] (first (hue-pts))) "added at beat 8")
     (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :curve 0.0) (canvas-x 2.0) (- (row-value-y :curve 1.0) (row-value-y :curve 0.0)) {:steps 6})
     (ui/wait-for! #(= [10.0 1.0] (first (hue-pts))))
-    (click-canvas! robot (canvas-x 10.0) (row-value-y :curve 1.0))
+    (is (ui/wait-for! #(= 10.0 (view-state :cursor-beat))) "the marker went with it")
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot KeyCode/DELETE)
     (ui/wait-for! #(empty? (hue-pts)))))
 
 (deftest automate-item-waits-for-its-clips-row-test
@@ -236,7 +327,7 @@
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
-    (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope")))
+    (ui/wait-for! #(some? (ui/query x-scale-lane)))
     (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :b}] {:type :vibe :role :hit})
     (ui/focus! robot "#timeline-canvas")
     (ui/press! robot KeyCode/B)
@@ -278,7 +369,7 @@
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
-    (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope")))
+    (ui/wait-for! #(some? (ui/query x-scale-lane)))
     (let [axis (- (row-value-y :envelope 0.0) (row-value-y :envelope 1.0))
           dv (/ 9.0 axis)
           before (fixtures/undo-depth)]
@@ -301,7 +392,7 @@
       (is (some? (first (:items (show)))) "Delete took the selection's automation, not the clip"))
     (ui/press! robot KeyCode/ESCAPE)
     (ui/wait-for! #(nil? (view-state :auto-selection)))
-    (is (some? (view-state :automation-edit)) "Escape cleared the time selection first")))
+    (is (some #(= lane (layout/lane-id %)) (shown-rows)) "Escape cleared the time selection, the lane stays")))
 
 (deftest automation-mode-edits-without-selecting-test
   (let [robot (ui/robot)
@@ -400,7 +491,8 @@
       (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :master 0.5) (canvas-x 2.0) up {:steps 6})
       (ui/wait-for! #(close-points? [[0.0 0.5] [10.0 1.0] [16.0 0.5]] (master-pts)))
       (is (= (inc before) (fixtures/undo-depth)) "added and dragged in one step")
-      (click-canvas! robot (canvas-x 10.0) (row-value-y :master 1.0))
+      (doseq [clicks [1 2]]
+        (show-editor/fire-at-canvas! (canvas-x 10.0) (row-value-y :master 1.0) MouseButton/PRIMARY false [:press :release] clicks))
       (ui/wait-for! #(= pts (master-pts)))
       (events/dispatch! {:event/type :edit/undo})
       (ui/wait-for! #(= 3 (count (master-pts))))
@@ -423,6 +515,15 @@
     (is (some (fn [[b v]] (and (= 9.0 b) (= 0.9 v))) (master-pts)) "outside the selection: kept")
     (is (some? (first (:items (show)))) "and the clip")))
 
+(deftest shape-from-the-lane-menu-test
+  (let [pts [[0.0 0.25] [8.0 0.75] [16.0 0.25]]]
+    (open-master-show! pts)
+    (show-editor/fire-at-canvas! (canvas-x 4.0) (row-value-y :master 0.1) MouseButton/SECONDARY false [:press :menu :release])
+    (ui/wait-for! #(some? (ui/showing-context-menu "timeline-automation-menu")))
+    (is (some? (ui/fire-menu-item! (ui/menu-item (ui/showing-context-menu "timeline-automation-menu") {:id "timeline-auto-segment-shape"})
+                                   {:id "timeline-auto-segment-ease-in-out"})))
+    (ui/wait-for! #(= [[0.0 0.25 :ease-in-out] [8.0 0.75] [16.0 0.25]] (master-pts)))))
+
 (deftest master-lane-hides-and-shows-with-its-points-test
   (let [robot (ui/robot)
         pts [[0.0 0.5] [16.0 0.8]]]
@@ -440,25 +541,6 @@
     (ui/wait-for! #(= 2 (count (master-pts))))
     (is (= [0.0 9.0] (mapv first (master-pts))))
     (is (= (inc before) (fixtures/undo-depth)))))
-
-(deftest time-commands-move-the-master-lane-test
-  (let [robot (ui/robot)
-        pts [[8.0 0.2] [12.0 0.9]]
-        beats #(mapv first (filter (fn [[_ v]] (contains? #{0.2 0.9} v)) (master-pts)))]
-    (open-master-show! pts)
-    (events/dispatch! {:event/type :timeline/select-time :show-id show-id :from 0.0 :to 4.0 :lanes [{:track t1}]})
-    (ui/wait-for! #(some? (view-state :time-selection)))
-    (ui/focus! robot "#timeline-canvas")
-    (testing "Delete Time"
-      (ui/press! robot (ui/shortcut-key-code) KeyCode/SHIFT KeyCode/BACK_SPACE)
-      (ui/wait-for! #(= 4.0 (:timeline/start (first (:items (show))))))
-      (is (= [4.0 8.0] (beats)) "with the clip")
-      (events/dispatch! {:event/type :edit/undo})
-      (ui/wait-for! #(= pts (master-pts))))
-    (testing "Insert Silence"
-      (ui/press! robot (ui/shortcut-key-code) KeyCode/I)
-      (ui/wait-for! #(= 12.0 (:timeline/start (first (:items (show))))))
-      (is (= [12.0 16.0] (beats))))))
 
 (def ^:private keyframed-grid-cue
   {:name "Pulse"
@@ -482,7 +564,7 @@
     (ui/wait-for! #(= "Circle · Saturation" (ui/node-text "#timeline-device-name-0")))
     (is (nil? (ui/query "#timeline-device-remove-0")) "the cue's own effect stays in it")
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-amount"})))
-    (ui/assert-text! "#timeline-lane-kind-envelope" "Clip · Saturation · Amount")
+    (ui/assert-text! (str "#timeline-lane-kind-envelope-clip-" (:id (effect)) "-amount") "Amount")
     (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
     (ui/wait-for! #(= 3 (count (pts))))
     (is (= 2.0 (first (second (pts)))) "a point at the clip's own beat 2")

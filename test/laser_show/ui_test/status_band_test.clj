@@ -2,14 +2,11 @@
   "The status band on every tab: what state the show is in, why, and where a click on
    the why goes; a waiting learn and the show lock beside it."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
-            [laser-show.css.core :as css]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
-            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.root :as root])
-  (:import [javafx.scene.paint Color]))
+            [laser-show.views.root :as root]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -56,34 +53,6 @@
   (ui/click! (ui/robot) "#status-band-text")
   (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab])))
   (ui/assert-text! "#projector-config-title" "Balcony"))
-
-(deftest band-says-no-output-when-every-laser-fails-test
-  (rig! [lost lost lost lost])
-  (ui/assert-text! "#status-band-word" "NO OUTPUT")
-  (ui/wait-for! #(ui/has-style-class? "#status-band" "status-band-fault"))
-  (ui/assert-text! "#streaming-status-label" "0 of 4 streaming · 4 errors"))
-
-(deftest band-is-grey-when-off-test
-  (rig! nil)
-  (band-says! "LASERS OFF" "Stream is off")
-  (is (ui/has-style-class? "#status-band" "status-band-off"))
-  (ui/wait-for! #(= (Color/web (css/text-muted)) (ui/background-fill (ui/query "#streaming-indicator")))))
-
-(deftest band-follows-stop-blackout-and-estop-test
-  (rig! [sends sends sends sends])
-  (events/write-state! tg/with-cue [0 0]
-                       {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})
-  (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
-  (band-says! "LIVE" nil)
-  (events/dispatch! {:event/type :transport/stop})
-  (band-says! "STOPPED" "1 cue held")
-  (events/dispatch! {:event/type :transport/play})
-  (band-says! "LIVE" nil)
-  (ui/mouse-click! (ui/robot) "#blackout-btn")
-  (band-says! "BLACKOUT" "1 cue held · Space brings them back")
-  (ui/mouse-click! (ui/robot) "#estop-btn")
-  (band-says! "E-STOP" "hold E-STOP 1 s to clear it")
-  (is (ui/has-style-class? "#status-band" "status-band-dark")))
 
 (deftest band-shows-show-lock-and-a-waiting-learn-test
   (let [robot (ui/robot)

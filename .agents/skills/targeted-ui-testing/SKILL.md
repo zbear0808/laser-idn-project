@@ -10,7 +10,7 @@ Use this workflow whenever a change affects JavaFX views, UI event handlers, sub
 ## Required order
 
 1. Identify the smallest existing UI test namespace that covers the changed behavior.
-2. If the behavior has no regression test, add one before relying on the broader suite.
+2. If no test at any layer covers the behavior, add one at the lowest layer that can see it (AGENTS.md § Testing). A UI test is for what needs the scene graph.
 3. During implementation, run only the affected feature namespace (`clj -M:test-ui:win:test-ui-headless --list` shows every UI test grouped by namespace):
 
    ```powershell
@@ -86,8 +86,6 @@ By default each laser that's on gets two rows under the master view, labelled wi
 - `{:stages [:sent]}` draws one row per laser. Any subset of the three, in any order, works.
 
 The sheet plays the cue as if no laser showed the test pattern or Identify. The mismatch sheet of `test/laser_show/routing/rig_shows_test.clj` has two rows per laser, then a row per preview cell. Its `composed` row is what the golden compares: the composed frame before the fit guard, not `cue-sheet!`'s render row, which is after it. Its `sent` row is what the laser is sent. A change to the fit guard therefore shows only in its sent row.
-
-`LASER_SHOW_VISUAL=1 clj -M:test-ui:<platform>:test-ui-headless timeline-screenshot` writes the timeline tour (`test/laser_show/ui_test/timeline_visual_test.clj`) to `test-output/timeline/`; it asserts nothing. In PowerShell, set `$env:LASER_SHOW_VISUAL = "1"` first.
 
 ## Red CI
 

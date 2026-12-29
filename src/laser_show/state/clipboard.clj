@@ -14,7 +14,7 @@
 
 (def clipboard-types
   "The types copy writes; a clip of any other type is read as nothing."
-  #{:cue-chain-items :item-effects :cue-chain :effects-cell :step-grid :timeline-region :automation-points})
+  #{:cue-chain-items :item-effects :cue-chain :effects-cell :step-grid :timeline-region :automation-points :poses})
 
 (defn- valid-clipboard-type?
   [type]
@@ -100,6 +100,12 @@
        :length (if (and l (>= (double l) 0.0)) (double l) 0.0)
        :copied-at now})))
 
+(defn poses-clip
+  "The clip a copy of a pose lane's poses makes (timeline.poses/copied); nil for none."
+  [poses now]
+  (when (seq poses)
+    {:type :poses :poses (vec poses) :copied-at now}))
+
 (defn ->system-text
   "clip as the OS clipboard's text: one line of EDN."
   [clip]
@@ -129,6 +135,15 @@
                        (cue-timing/finite (nth p 1))))
                 points))))
 
+(defn- pose-value?
+  [v]
+  (or (boolean? v) (keyword? v) (some? (cue-timing/finite v))))
+
+(defn- valid-poses?
+  [{:keys [poses]}]
+  (boolean (and (vector? poses) (seq poses)
+                (every? #(and (map? %) (map? (:params %)) (every? pose-value? (vals (:params %))) (some-> (cue-timing/finite (:beat %)) double (>= 0.0))) poses))))
+
 (defn- parts-hold?
   [{:keys [type data region] :as clip}]
   (case type
@@ -138,6 +153,7 @@
     :item-effects (u/maps-or-nil? (:effects clip))
     :timeline-region (valid-region-data? region)
     :automation-points (valid-automation-clip? clip)
+    :poses (valid-poses? clip)
     true))
 
 (defn <-system-text
@@ -189,6 +205,7 @@
     (= :step-grid target) (when (= :step-grid (:type clip)) (:grid clip))
     (= :timeline-region target) (when (= :timeline-region (:type clip)) (:region clip))
     (= :automation-points target) (when (= :automation-points (:type clip)) (select-keys clip [:points :length]))
+    (= :poses target) (when (= :poses (:type clip)) (:poses clip))
     :else nil))
 
 (defn accepts?

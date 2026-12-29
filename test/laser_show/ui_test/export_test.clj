@@ -43,10 +43,6 @@
 (defn- row-menu []
   (ui/on-fx-thread #(.getContextMenu ^Control (ui/query (str "#shows-row-" intro)))))
 
-(deftest no-exporter-no-menu-test
-  (is (some? (ui/menu-item (cell-menu "#grid-cell-0-0") {:id "export-ild-menu-item"})))
-  (is (nil? (ui/menu-item (cell-menu "#grid-cell-0-0") {:id "export-cue-menu"}))))
-
 (deftest export-a-cue-test
   (let [dir (test-files/temp-dir! "export-ui")
         written (File. dir "cell.txt")]

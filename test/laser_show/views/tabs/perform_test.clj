@@ -65,15 +65,21 @@
                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0) (tg/ck 0 1)]))
         allowed (desc/run s0 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})]
     (testing "Shapes doesn't allow audience cues: its HIT pool's crowd cue never plays"
-      (let [tree (perform-tab s0)]
+      (let [tree (perform-tab s0)
+            pick (desc/by-id (desc/main-window s0 :vibes) "vibe-pick-0-1-roles")]
         (is (not (desc/visible? tree "vibe-header-audience")))
-        (is (not (desc/visible? tree "vibe-pad-hit-audience")))))
+        (is (not (desc/visible? tree "vibe-pad-hit-audience")))
+        (is (= "audience" (:text pick)))
+        (is (= "vibe-pick-blocked" (:style-class pick)))))
     (testing "allowed: the badge, and the mark on HIT, whose pool reaches the crowd, not ACCENT"
-      (let [tree (perform-tab allowed)]
+      (let [tree (perform-tab allowed)
+            pick (desc/by-id (desc/main-window allowed :vibes) "vibe-pick-0-1-roles")]
         (is (desc/visible? tree "vibe-header-audience"))
         (is (= "AUDIENCE ALLOWED" (:text (desc/by-id tree "vibe-header-audience"))))
         (is (desc/visible? tree "vibe-pad-hit-audience"))
-        (is (not (desc/visible? tree "vibe-pad-accent-audience")))))
+        (is (not (desc/visible? tree "vibe-pad-accent-audience")))
+        (is (not= "vibe-pick-blocked" (:style-class pick)))
+        (is (= "" (:text pick)))))
     (testing "another vibe: its own rule"
       (let [tree (perform-tab (desc/run allowed {:event/type :vibe/select :vibe :vibe-2}))]
         (is (not (desc/visible? tree "vibe-header-audience")))

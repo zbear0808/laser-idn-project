@@ -66,6 +66,7 @@ Each has `:kind`, `:name` and `:config` (the fields' checked values, defaults fi
             :by-point {:driver :point-index        ; or :pos-x :pos-y :radial
                        :repeats 1.0 :scroll 0.1    ; cycles per :time-unit
                        :time-unit :beats           ; or :seconds
+                       :edge-behavior :clamp       ; or :wrap: the last keyframe blends into the first
                        :keyframes [{:position 0.0 :interpolation :linear :params {:red 1.0 :green 0.0 :blue 0.0}} …]}}
            {:effect-id :translate :name "Translate" :samples […] :by-point-params [:x]}]}
 ```

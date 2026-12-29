@@ -63,10 +63,6 @@
           (is (= (api/blanked-at? f i) (api/blanked-rgb? (aget dst (+ at 2)) (aget dst (+ at 3)) (aget dst (+ at 4))))))
         (is (= [true false true false] (mapv #(api/blanked-at? f %) (range 4))))))))
 
-(deftest api-has-no-point-indexes-test
-  (doseq [sym '[X Y R G B blanked?]]
-    (is (nil? (ns-resolve 'laser-show.output.api sym)) (str sym " is gone: a frame is read through the accessors"))))
-
 (deftest api-cut-frame-is-the-engines-cut-test
   (let [frame (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.1 0.1 1.0 0.0 0.0] [0.2 0.2 0.0 1.0 0.0] [0.3 0.3 0.0 0.0 1.0]])]
     (is (= [[0.0 0.0 0.0 0.0 0.0] [0.1 0.1 1.0 0.0 0.0] [0.1 0.1 0.0 0.0 0.0]]

@@ -16,7 +16,6 @@
   {:full {:square full-side
           :hue-strip [420.0 60.0]
           :hue-shift-strip [420.0 100.0]
-          :keyframe-timeline [450.0 60.0]
           :swatch [60.0 40.0]
           :scale-margin 30.0
           :scale-pick-radius 15.0
@@ -39,7 +38,6 @@
    :compact {:square compact-side
              :hue-strip [264.0 54.0]
              :hue-shift-strip [264.0 76.0]
-             :keyframe-timeline [264.0 52.0]
              :swatch [32.0 32.0]
              :scale-margin (scaled 30.0)
              :scale-pick-radius 9.0

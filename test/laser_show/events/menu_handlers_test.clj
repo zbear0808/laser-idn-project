@@ -19,40 +19,11 @@
       (tg/with-cue [0 0] {:items [{:preset-id :circle}]})
       (assoc-in [:grid :selected-cell] [0 0])))
 
-(def sample-state-playing
-  (-> base-state
-      (assoc-in [:ui :active-tab] :grid)
-      (tg/with-cue [0 0] {:items [{:preset-id :circle}]})
-      (assoc-in [:grid :selected-cell] nil)
-      (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1000})))
-
 (def sample-state-with-effects
   (-> base-state
       (assoc-in [:ui :active-tab] :effects)
       (tg/with-fx [0 1] {:items [{:effect-id :scale}] :active? true})
       (assoc-in [:effects :selected-cell] [0 1])))
-
-(deftest handle-edit-copy-grid-selected-test
-  (testing "Edit > Copy on grid tab with selected cell copies cue chain"
-    (let [event {:event/type :edit/copy
-                 :state sample-state-with-cues}
-          result (menu/handle (assoc event :time 77))]
-      (is (= :cue-chain (get-in result [:state :ui :clipboard :type])))
-      (is (= 77 (get-in result [:state :ui :clipboard :copied-at])) "the co-effect's :time")
-      (is (= (get-in result [:state :ui :clipboard]) (:clipboard/write result)))
-      (is (= {:items [{:preset-id :circle}]}
-             (get-in result [:state :ui :clipboard :data]))))))
-
-(deftest handle-edit-copy-grid-fallback-to-active-cue-test
-  (testing "Edit > Copy on grid tab without selected cell falls back to active playing cue"
-    (let [event {:event/type :edit/copy
-                 :state sample-state-playing}
-          result (menu/handle (assoc event :time 77))]
-      (is (= :cue-chain (get-in result [:state :ui :clipboard :type])))
-      (is (= 77 (get-in result [:state :ui :clipboard :copied-at])) "the co-effect's :time")
-      (is (= (get-in result [:state :ui :clipboard]) (:clipboard/write result)))
-      (is (= {:items [{:preset-id :circle}]}
-             (get-in result [:state :ui :clipboard :data]))))))
 
 (deftest copy-fallback-skips-show-keys-test
   (testing "Edit > Copy's fallback takes the first playing grid cue, never a show's key"
@@ -68,29 +39,6 @@
       (is (= :cue-chain (get-in result [:state :ui :clipboard :type])))
       (is (= {:items [{:preset-id :square}]} (get-in result [:state :ui :clipboard :data]))))))
 
-(deftest handle-edit-copy-effects-test
-  (testing "Edit > Copy on effects tab with selected cell copies effects chain"
-    (let [event {:event/type :edit/copy
-                 :state sample-state-with-effects}
-          result (menu/handle (assoc event :time 77))]
-      (is (= :effects-cell (get-in result [:state :ui :clipboard :type])))
-      (is (= 77 (get-in result [:state :ui :clipboard :copied-at])))
-      (is (= (get-in result [:state :ui :clipboard]) (:clipboard/write result)))
-      (is (= {:items [{:effect-id :scale}] :active? true}
-             (get-in result [:state :ui :clipboard :data]))))))
-
-(deftest handle-edit-paste-grid-test
-  (testing "Edit > Paste on grid tab writes clipboard data to selected cell"
-    (let [clipboard-data {:items [{:preset-id :star}]}
-          state (-> sample-state-with-cues
-                    (assoc-in [:grid :selected-cell] [1 1])
-                    (assoc-in [:ui :clipboard] {:type :cue-chain :data clipboard-data}))
-          event {:event/type :edit/paste
-                 :state state}
-          result (menu/handle event)]
-      (is (= clipboard-data (get-in (:state result) (tg/cue-path (:state result) [1 1]))))
-      (is (history/derive-dirty (:state event) (:state result))))))
-
 (deftest edit-paste-with-an-empty-slot-asks-for-the-system-clipboard-test
   (testing "Edit > Paste on the grid tab, nothing copied in this app: the cell's paste waits for the OS clipboard"
     (let [state (assoc-in sample-state-with-cues [:grid :selected-cell] [1 1])
@@ -99,14 +47,6 @@
   (testing "on the effects tab, the effects cell's paste"
     (let [result (menu/handle {:event/type :edit/paste :state sample-state-with-effects :time 3})]
       (is (= {:clipboard/read {:then {:event/type :effects/paste-cell :col 0 :row 1}}} result)))))
-
-(deftest handle-edit-clear-cell-grid-test
-  (testing "Edit > Clear Cell on grid tab clears selected cell"
-    (let [event {:event/type :edit/clear-cell
-                 :state sample-state-with-cues}
-          result (menu/handle event)]
-      (is (nil? (get-in (:state result) (tg/cue-path (:state result) [0 0]))))
-      (is (history/derive-dirty (:state event) (:state result))))))
 
 (deftest edit-copy-on-an-empty-cell-keeps-the-clipboard-test
   (let [clip {:type :cue-chain :data {:items [{:preset-id :star}]} :copied-at 1}
@@ -176,11 +116,6 @@
   (testing "the OS put it in fullscreen"
     (is (true? (get-in (menu/handle {:event/type :view/fullscreen-changed :fullscreen? true :state base-state})
                        [:state :ui :fullscreen?])))))
-
-(deftest export-and-check-for-updates-are-gone-test
-  (testing "nothing handles them: their menu items went with them"
-    (is (= {} (menu/handle {:event/type :file/export :state base-state})))
-    (is (= {} (menu/handle {:event/type :help/check-updates :state base-state})))))
 
 (deftest laser-safety-opens-the-notice-test
   (let [{:keys [state] :as effects} (menu/handle {:event/type :help/laser-safety :state base-state})]

@@ -6,7 +6,6 @@
    show. UI at [:ui :timeline-editor id], tracks at [:chains :shows id :tracks]."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
-            [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
@@ -18,6 +17,8 @@
             [laser-show.events.handlers.djlink :as djlink-handlers]
             [laser-show.events.handlers.timeline.automation :as ta]
             [laser-show.events.handlers.timeline.common :as tc]
+            [laser-show.events.handlers.timeline.notes :as tn]
+            [laser-show.events.handlers.timeline.poses :as tp]
             [laser-show.events.handlers.timeline.region :as tr]
             [laser-show.events.helpers :as h]
             [laser-show.routing.targets :as targets]
@@ -117,13 +118,15 @@
 
 (defn- handle-select-track
   [{:keys [show-id track-id state]}]
-  {:state (tc/select-track-in-sidebar state show-id track-id)})
+  {:state (-> (tc/select-track-in-sidebar state show-id track-id)
+              (update-in (tc/view-path show-id) dissoc :auto-point))})
 
 (defn- handle-set-cursor-beat
   [{:keys [show-id beat snap? state]}]
   (if-let [b (cue-timing/finite beat)]
     (let [val (if (false? snap?) (max 0.0 (double b)) (max 0.0 (model/snap b (tc/snap-opts state))))]
-      {:state (tc/view-assoc state show-id :cursor-beat val)})
+      {:state (-> (tc/view-assoc state show-id :cursor-beat val)
+                  (update-in (tc/view-path show-id) dissoc :auto-point))})
     {:state state}))
 
 (defn- handle-escape-or-estop
@@ -131,9 +134,6 @@
   (cond
     (tc/view-get state show-id :auto-selection)
     {:state (update-in state (tc/view-path show-id) dissoc :auto-selection)}
-
-    (tc/view-get state show-id :automation-edit)
-    {:state (update-in state (tc/view-path show-id) dissoc :automation-edit)}
 
     (or (seq (tc/view-get state show-id :selection))
         (tc/view-get state show-id :time-selection)
@@ -362,10 +362,12 @@
               (update-in [:ui :timeline-prefs :add-panel :search-focus-n] (fnil inc 0)))})
 
 (defn- handle-add-grid-cue-to-track
-  [{:keys [show-id item-id track-id take-id start state]}]
-  (let [grid-cue (get-in state [:chains :cue-chains item-id])
-        cue (shows/show-at state show-id)]
-    (if (or (not (map? grid-cue)) (empty? (:items grid-cue)) (nil? cue))
+  [{:keys [show-id item-id track-id take-id new-track? start state]}]
+  (let [content (tc/grid-cue-content state item-id)
+        track-id (if new-track? (random-uuid) track-id)
+        cue (cond-> (shows/show-at state show-id)
+              new-track? (model/apply-op {:op :add-track :track-id track-id}))]
+    (if (or (nil? content) (nil? cue))
       {:state state}
       (let [dest-track (model/insert-track (:tracks cue []) track-id)
             cursor (tc/view-get state show-id :cursor-beat)
@@ -373,14 +375,11 @@
             dur model/default-clip-length
             clip-id (random-uuid)
             bpm (playback/cue-bpm cue (ex/bpm state))
-            clip (cond-> {:id clip-id
-                          :type :group
-                          :name (or (:name grid-cue) "Grid Cue")
-                          :enabled? true
-                          :track-id dest-track
-                          :timeline/start at
-                          :timeline/duration dur
-                          :items (chains/deep-copy-items (vec (:items grid-cue [])))}
+            clip (cond-> (assoc content
+                                :id clip-id
+                                :track-id dest-track
+                                :timeline/start at
+                                :timeline/duration dur)
                    take-id (assoc :take-id take-id))
             {clip :item notes :notes} (keyframe-curves/item-converted clip bpm)
             norm (-> cue
@@ -402,13 +401,15 @@
            (max takes/min-clip-length)))
 
 (defn- handle-add-preset-to-track
-  [{:keys [show-id item-id track-id take-id start params state]}]
+  [{:keys [show-id item-id track-id take-id new-track? start params state]}]
   (let [clip-id (random-uuid)
+        track-id (if new-track? (random-uuid) track-id)
         cursor (tc/view-get state show-id :cursor-beat)
         length (clip-length state show-id item-id params)
         new-state (tc/apply-op-to-state state show-id (cond-> {:op :add-clip :clip-id clip-id :preset-id item-id
                                                             :track-id track-id :start (or start cursor)}
                                                      take-id (assoc :take-id take-id)
+                                                     new-track? (assoc :new-track? true)
                                                      (some? params) (assoc :params params)
                                                      (some? length) (assoc :length length)))
         clip (item-tree/find-by-id (get-in new-state (conj (shows/show-path show-id) :items) []) clip-id)]
@@ -520,21 +521,22 @@
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
   (let [timing (active-timing state show-id)]
-    (if (and timing (not (:paused? timing)))
+    (if (playback/running? timing)
       (handle-stop event)
       (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat))))))
 
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]
   (let [timing (active-timing state show-id)]
-    (if (and timing (not (:paused? timing)))
+    (if (playback/running? timing)
       (handle-pause event)
       (handle-play (dissoc event :from)))))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
   (let [beat (max 0.0 (double beat))]
-    {:state (cond-> (tc/view-assoc state show-id :cursor-beat beat)
+    {:state (cond-> (-> (tc/view-assoc state show-id :cursor-beat beat)
+                        (update-in (tc/view-path show-id) dissoc :auto-point))
               (active-timing state show-id)
               (update-in [:playback :active-cues (shows/play-key show-id)]
                          cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) beat) (random-uuid)))}))
@@ -747,13 +749,33 @@
 
    :timeline/add-preset-to-track handle-add-preset-to-track
    :timeline/add-grid-cue-to-track handle-add-grid-cue-to-track
+   :timeline/import-midi tn/handle-import-midi
+   :timeline/midi-chosen tn/handle-midi-chosen
+   :timeline/midi-loaded tn/handle-midi-loaded
+   :timeline/convert-notes tn/handle-convert-notes
    :timeline/update-clip-param handle-update-clip-param
    :timeline/update-clip-color handle-update-clip-color
    :timeline/apply-clip-look handle-apply-clip-look
    :timeline/add-effect-to-item handle-add-effect-to-timeline-item
 
    :timeline/edit-envelope ta/handle-edit-envelope
-   :timeline/close-envelope ta/handle-close-envelope
+   :timeline/toggle-clip-effects ta/handle-toggle-clip-effects
+   :timeline/toggle-effect-row ta/handle-toggle-effect-row
+   :timeline/reveal-effect ta/handle-reveal-effect
+   :timeline/toggle-write-curves ta/handle-toggle-write-curves
+   :timeline/select-poses tp/handle-select-poses
+   :timeline/focus-poses tp/handle-focus-poses
+   :timeline/edit-poses tp/handle-edit-poses
+   :timeline/delete-poses tp/handle-delete-poses
+   :timeline/nudge-poses tp/handle-nudge-poses
+   :timeline/add-pose tp/handle-add-pose
+   :timeline/copy-poses tp/handle-copy-poses
+   :timeline/paste-poses tp/handle-paste-poses
+   :timeline/split-poses tp/handle-split-poses
+   :timeline/set-lane-style tp/handle-set-lane-style
+   :timeline/show-pose-param tp/handle-show-pose-param
+   :timeline/select-point ta/handle-select-point
+   :timeline/delete-point ta/handle-delete-point
    :timeline/select-automation ta/handle-select-automation
    :timeline/clear-automation-selection ta/handle-clear-automation-selection
    :timeline/move-automation-selection ta/handle-move-automation-selection
@@ -777,6 +799,7 @@
    :timeline/copy-automation ta/handle-copy-automation
    :timeline/paste-automation ta/handle-paste-automation
    :timeline/insert-shape ta/handle-insert-shape
+   :timeline/shape-automation ta/handle-shape-automation
    :timeline/simplify-automation ta/handle-simplify-automation
    :timeline/clear-automation ta/handle-clear-automation
 

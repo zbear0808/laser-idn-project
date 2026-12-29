@@ -52,6 +52,7 @@
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.ilda-files :as ilda-files]
+            [laser-show.state.midi-files :as midi-files]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording-capture :as recording-capture])
   (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
@@ -562,6 +563,17 @@
                              :level :warn
                              :message (str "Couldn't read the ILDA file " what)})))
 
+(defn- effect-midi-file-read
+  [{:keys [path on-result]} dispatch]
+  (let [answer #(merge on-result {:file-name (ilda-files/file-name path)} %)]
+    (async/submit! dispatch {:task :midi-file/read
+                             :on :pool
+                             :work #(midi-files/read-file path)
+                             :done answer
+                             :failed #(answer {:error (read-error-sentence {:path path} %)})
+                             :level :warn
+                             :message (str "Couldn't read the MIDI file " path)})))
+
 (defn- effect-cell-file-read
   [{:keys [kind path on-result]} dispatch]
   (async/submit! dispatch {:task :cell-file/read
@@ -829,6 +841,7 @@
     :rekordbox/read effect-rekordbox-read
     :ilda/read effect-ilda-read
     :ilda/write effect-ilda-write
+    :midi-file/read effect-midi-file-read
     :export/write effect-export-write
     :cell-file/read effect-cell-file-read
     :cell-file/write effect-cell-file-write

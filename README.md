@@ -89,7 +89,7 @@ The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop
 
 ### Effects
 
-Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. The Master runs last and dims what every effect cell does, its own cell's other effects included, so a Threshold cuts by the level before the dim. A click never switches a Master off; the Active box in its editor does. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second.
+Effect cells change every cue that plays. Click one on or off; a new project has a **Master** cell, wired to the intensity fader, and three rows of BEYOND's QuickFX effects, all off: colours, motion, and intensity, hue and colour chases. The Master runs last and dims what every effect cell does, its own cell's other effects included, so a Threshold cuts by the level before the dim. A click never switches a Master off; the Active box in its editor does. Right-click an empty cell for **New Reroute cell** or **New tap reaction**. A keyframe animation on a spatial driver (point index, X, Y, radial) can **Repeat** its keyframes across the frame and **Scroll** them, in cycles per beat or second; its **Edge** holds the end keyframes (Clamp) or blends the last back into the first (Wrap).
 
 ![The Effects tab: Hue drift, Wobble and Master on](docs/images/effects.png)
 
@@ -182,6 +182,8 @@ Keys work in the main window and non-modal editors. Text fields keep what you ty
 
 The **Shows** tab is the project's library of timelines. Choose **+ New Show** for a blank timeline, or **New Show from Cue** in the cue chain editor to copy a grid cue. The original cue stays in the grid.
 
+A new project comes with one show, **First Light**: 64 bars, about two minutes at 120 BPM, at whatever BPM the app is at. Double-click it to play it, or right-click it and choose **Open in Editor** to see how it's made: tracks on Left, Right, Odd and Even, clips that go to another group than their track's, a **Chase** track that follows the show's **Steps…** through every automatic group, automation and an Intensity fade. Its big pictures are drawn into **Graphics**, and its **Reroute** sends Graphics to Center so they show on any rig: with a laser of your own in Graphics, turn the Reroute off. A show with steps or a Reroute can't be recorded into; remove both first. Delete its row if you don't want it.
+
 - **Find and edit:** type in the search field or click a column header to sort. To change metadata, select the cell, click it again, type, and press Enter. To edit tracks and clips, right-click the row and choose **Open in Editor**.
 - **Play by hand:** double-click a row, or select it and press Enter. Use the bar below the table to pause, seek, stop or move to the next show. Space in the table pauses or resumes the show.
 - **Follow timecode:** give the show a locked BPM, a duration and a **TC start**, then set **Sync** to **TC**. Beat zero falls at that start time. The project saves the setting, and overlapping shows can't both be enabled from the table. Set Sync to Off to play the show by hand. **Settings → Timecode** picks where timecode comes from: MIDI timecode (MTC), or SMPTE LTC on an audio input (pick the input and its channel; the signal meter says whether LTC arrives). It also sets an **offset** (−500 to 500 ms; positive runs the show earlier) and a **freewheel** (how long a lost signal carries on before the show goes dark, 500 to 5000 ms). Art-Net timecode joins the list once the app listens for Art-Net.
@@ -191,6 +193,8 @@ In the timeline editor, **Bars | Time** switches the ruler. Space plays from the
 ![The Shows tab: six shows, two following timecode, one playing](docs/images/shows-library.png)
 
 The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync.
+
+**Import MIDI notes:** the folder button in the timeline toolbar has **Import MIDI Notes…**, which reads a `.mid` file into a new folder, a track for each MIDI track that has notes. Notes land by beat from the start of the show; the file's tempo is ignored. A note is a placeholder: it makes no light, but moves, trims, snaps and quantizes like a clip. To make it a cue, drag a preset or grid cue from the browser onto it (every selected note converts when you drop on one of them), or select notes and use **Convert** in the inspector or the right-click menu.
 
 ![The timeline editor: three tracks of clips, a clip's effects in the inspector](docs/images/timeline-editor.png)
 

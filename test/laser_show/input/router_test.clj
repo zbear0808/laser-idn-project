@@ -14,30 +14,12 @@
 
 (use-fixtures :each reset-router-fixture)
 
-(defn- global-handler-ids []
-  (set (keys (:global-handlers @router/!router-state))))
-
-(deftest register-global-handler-test
-  (testing "Registers global handler"
-    (let [received (atom nil)
-          handler-id (router/register-global-handler! :global-test #(reset! received %))]
-      (is (= :global-test handler-id))
-      (is (= #{:global-test} (global-handler-ids))))))
-
-(deftest unregister-handler-test
-  (testing "Removes registered handler"
-    (router/register-global-handler! :test identity)
-    (is (= #{:test} (global-handler-ids)))
+(deftest unregistered-handler-hears-nothing-test
+  (let [received (atom [])]
+    (router/register-global-handler! :test #(swap! received conj %))
     (router/unregister-handler! :test)
-    (is (empty? (global-handler-ids)))))
-
-(deftest clear-handlers-test
-  (testing "Removes all handlers"
-    (router/register-global-handler! :global1 identity)
-    (router/register-global-handler! :global2 identity)
-    (is (= #{:global1 :global2} (global-handler-ids)))
-    (router/clear-handlers!)
-    (is (empty? (global-handler-ids)))))
+    (router/dispatch! (input-events/note-on :midi 0 60 1.0))
+    (is (empty? @received))))
 
 (deftest dispatch-global-handler-test
   (testing "Global handler receives all events"

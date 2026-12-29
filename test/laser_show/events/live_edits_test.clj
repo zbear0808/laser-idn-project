@@ -58,6 +58,8 @@
                   :param-map {:scale {:x :x-scale :y :y-scale}}))
    (tagged (assoc (address 2 #uuid "00000000-0000-0000-0000-0000000000b6")
                   :event/type :keyframe/move :keyframe (nth kfs 1) :new-position 0.7))
+   (tagged (assoc (address 2 #uuid "00000000-0000-0000-0000-0000000000b6")
+                  :event/type :keyframe/move :keyframe (nth kfs 1) :new-position 0.7 :param-key :amount :value 1.5))
    (tagged (assoc (address 3 #uuid "00000000-0000-0000-0000-0000000000b7")
                   :event/type :chain/update-spatial-params :point-id :center :x 0.25 :y -0.5
                   :param-map {:center {:x :x :y :y}}))])
@@ -75,6 +77,19 @@
               committed (pipeline/run-event s event)]
           (is (not= (doc-of s) (doc-of rendered)) "it changes what renders")
           (is (= (doc-of committed) (doc-of rendered))))))
+    (testing "a drag that sets points at the marker of a show"
+      (let [show-id #uuid "00000000-0000-0000-0000-0000000000c0"
+            fx-id #uuid "00000000-0000-0000-0000-0000000000c1"
+            s (-> s
+                  (assoc-in [:chains :shows show-id] {:editor-type :timeline :tracks [{:id :t1 :type :track}]
+                                                      :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :timeline/start 0.0 :timeline/duration 8.0
+                                                               :effects [{:id fx-id :effect-id :rotation :enabled? true :params {:angle 0.0}}]}]})
+                  (assoc-in [:ui :timeline-editor show-id] {:cursor-beat 2.0 :write-curves #{fx-id}}))
+            event (tagged {:event/type :chain/update-param :domain :timeline-items :entity-key [:show show-id] :effect-path [0 :effects 0]
+                           :effect-instance-id fx-id :owner-id :c1 :param-key :angle :value 90.0})
+            {rendered :state} (live-edits/render-state s {[:canvas :c1] (entry [event] 1)} 1000)]
+        (is (= [2.0] (mapv first (get-in rendered [:chains :shows show-id :items 0 :effects 0 :automation :angle]))))
+        (is (= (doc-of (pipeline/run-event s event)) (doc-of rendered)))))
     (testing "a spatial polygon drag's four events, in order"
       (let [events (mapv #(tagged (assoc (address 3 #uuid "00000000-0000-0000-0000-0000000000b7")
                                          :event/type :chain/update-spatial-params :point-id :center

@@ -37,7 +37,20 @@
       (when track-id
         {:event (assoc base :track-id track-id)})
 
+      :empty
+      (when (number? beat)
+        (let [start (max 0.0 (model/snap (double beat) snap))]
+          {:event (assoc base :new-track? true :start start)
+           :preview {:ghost {:new-track? true :start start :length model/default-clip-length}}}))
+
       nil)))
+
+(defn- note-target
+  [{:keys [kind] :as payload} {:keys [type row clip]} show-id]
+  (when (and (contains? #{:preset :grid} kind) (= :clip type) (not= :folder (:kind row)) (= :note (:type clip)))
+    {:event {:event/type :timeline/convert-notes :show-id show-id :clip-id (:id clip)
+             :item (select-keys payload [:kind :id :params])}
+     :preview {:highlight-clip (:id clip)}}))
 
 (defn- effect-target [base payload hit]
   (let [{:keys [type row clip track-id index target]} hit
@@ -61,19 +74,20 @@
       nil)))
 
 (defn drop-target
-  "{:event :preview} of dropping payload on hit (a layout/hit-test result with :beat, a
-   header or a chain position), or nil where it can't land (never an
-   automation lane). Never throws."
+  "{:event :preview} of dropping payload on hit (hits/hit-test's with :beat, a header or
+   a chain position), or nil where it can't land; a preset or grid cue on a MIDI note
+   makes the note a clip, and under the last row starts a new track. Never throws."
   [payload hit {:keys [show-id] :as opts}]
   (try
     (when (and (valid-payload? payload) (map? hit))
       (let [base {:show-id show-id :item-id (:id payload)}]
-        (case (:kind payload)
-          :preset (preset-target (cond-> (assoc base :event/type :timeline/add-preset-to-track)
-                                   (contains? payload :params) (assoc :params (:params payload)))
-                                 hit opts)
-          :grid (preset-target (assoc base :event/type :timeline/add-grid-cue-to-track) hit opts)
-          :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit))))
+        (or (note-target payload hit show-id)
+            (case (:kind payload)
+              :preset (preset-target (cond-> (assoc base :event/type :timeline/add-preset-to-track)
+                                       (contains? payload :params) (assoc :params (:params payload)))
+                                     hit opts)
+              :grid (preset-target (assoc base :event/type :timeline/add-grid-cue-to-track) hit opts)
+              :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit)))))
     (catch Exception _ nil)))
 
 (defn chain-insert-index

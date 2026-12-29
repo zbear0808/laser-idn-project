@@ -1,5 +1,6 @@
 (ns laser-show.views.components.visual-editors.timeline.drop-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]))
 
@@ -28,7 +29,7 @@
 
 (defn- hit
   [x y]
-  (assoc (layout/hit-test rows cue view x y #{}) :beat (layout/x->beat view x)))
+  (assoc (hits/hit-test rows cue view x y #{}) :beat (layout/x->beat view x)))
 
 (defn- drop-at [payload x y] (drop/drop-target payload (hit x y) opts))
 
@@ -60,6 +61,28 @@
   (is (= {:event (assoc add-clip :track-id :t1 :start 3.0)
           :preview {:ghost {:row-id :t1 :start 3.0 :length 4.0}}}
          (drop-at square 150 81))))
+
+(deftest a-preset-or-grid-cue-on-a-note-converts-it-test
+  (let [note-hit (assoc-in (hit 150 81) [:clip :type] :note)
+        cell #uuid "6f1c0000-0000-4000-8000-000000000002"
+        convert (fn [item] {:event {:event/type :timeline/convert-notes :show-id show-id :clip-id :a :item item}
+                            :preview {:highlight-clip :a}})]
+    (is (= (convert {:kind :preset :id :square}) (drop/drop-target square note-hit opts)))
+    (is (= (convert {:kind :preset :id :text :params {:text "HI"}})
+           (drop/drop-target {:kind :preset :id :text :params {:text "HI"}} note-hit opts)))
+    (is (= (convert {:kind :grid :id cell}) (drop/drop-target {:kind :grid :id cell} note-hit opts)))
+    (is (nil? (drop/drop-target scale note-hit opts)) "a note takes no effect")
+    (is (= :timeline/add-preset-to-track
+           (get-in (drop/drop-target square (assoc-in (hit 150 49) [:clip :type] :note) opts) [:event :event/type]))
+        "a folder's summary bar isn't the note")))
+
+(deftest drop-under-the-last-row-makes-a-track-test
+  (is (= {:event (assoc add-clip :new-track? true :start 8.25)
+          :preview {:ghost {:new-track? true :start 8.25 :length 4.0}}}
+         (drop-at square 413 200)))
+  (is (= :timeline/add-grid-cue-to-track
+         (get-in (drop-at {:kind :grid :id show-id} 413 200) [:event :event/type])))
+  (is (nil? (drop-at scale 413 200)) "an effect needs a clip or track"))
 
 (deftest preset-on-header-uses-cursor-test
   (is (= {:event (assoc add-clip :track-id :t2)}
@@ -99,11 +122,11 @@
       "the chain of a clip is that clip"))
 
 (deftest rejected-hits-and-payloads-test
-  (testing "ruler, loop, end marker, below the rows"
+  (testing "ruler, loop, end marker"
     (doseq [[what h] [["ruler" (hit 150 20)]
                       ["loop" {:type :loop :edge :center}]
                       ["end" {:type :end :beat 16.0}]
-                      ["empty" (hit 150 200)]
+                      ["empty, no beat" {:type :empty}]
                       ["nil" nil]
                       ["odd" {:type :clip}]
                       ["odd lane" {:type :lane :beat 1.0}]
@@ -151,7 +174,7 @@
 
 (defn- lane-drop [payload x y]
   (drop/drop-target payload
-                    (assoc (layout/hit-test lane-rows lane-cue view x y #{}) :beat (layout/x->beat view x))
+                    (assoc (hits/hit-test lane-rows lane-cue view x y #{}) :beat (layout/x->beat view x))
                     (assoc opts :tracks (:tracks lane-cue))))
 
 (defn- lane-row-y [pred]

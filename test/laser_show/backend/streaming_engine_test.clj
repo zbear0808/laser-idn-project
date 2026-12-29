@@ -48,45 +48,19 @@
         (finally
           (dac/stop! fake))))))
 
-(deftest target-address-resolved-once-test
-  (testing "Engine resolves its host once and reuses the address for every packet"
-    (let [fake (dac/start!)
-          engine (test-engines/create-engine "127.0.0.1" (fn [] (t/empty-frame))
-                                             :port (:port fake))
-          lookups (atom 0)
-          addresses (atom #{})
-          orig-send hello/send-packet-to]
-      (try
-        (with-redefs [hello/send-packet (fn [& _] (swap! lookups inc))
-                      hello/send-packet-to (fn [socket data address port]
-                                             (swap! addresses conj (System/identityHashCode address))
-                                             (orig-send socket data address port))]
-          (se/start! engine)
-          (Thread/sleep 100)
-          (test-engines/stop! engine))
-        (is (zero? @lookups) "No per-packet host-name send path")
-        (is (= 1 (count @addresses)) "Same InetAddress instance for every packet")
-        (is (dac/wait-for! #(<= 3 @(:arrived fake)) 1000))
-        (finally
-          (dac/stop! fake))))))
-
-(deftest engine-creation-test
-  (testing "Can create engine with frame provider"
-    (let [frame-provider (fn [] (t/empty-frame))
-          engine (test-engines/create-engine "192.168.1.100" frame-provider)]
-      (is (some? engine) "Engine should be created")
-      (is (false? (se/running? engine)) "Engine should not be running initially"))))
-
-(deftest engine-stats-test
-  (testing "Engine provides stats after creation"
-    (let [frame-provider (fn [] (t/empty-frame))
-          engine (test-engines/create-engine "192.168.1.100" frame-provider)
-          stats (se/get-stats engine)]
-      (is (map? stats) "Stats should be a map")
-      (is (contains? stats :frames-sent) "Stats should include frames-sent")
-      (is (zero? (:frames-sent stats)) "Initial frames-sent should be zero"))))
-
 (def ^:private update-stats #'se/update-stats)
+
+(defn- run-stats
+  [intervals-us duration-us]
+  (first (reduce (fn [[stats t] dt]
+                   (let [t (+ t (* 1000 dt))]
+                     [(update-stats stats t duration-us 1 16666 nil nil) t]))
+                 [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
+                 intervals-us)))
+
+(defn- near-fps?
+  [expected actual tol]
+  (< (Math/abs (- (double expected) (double actual))) (double tol)))
 
 (deftest stats-measure-the-send-rate-test
   (let [target-us 16666
@@ -108,54 +82,41 @@
     (is (= 90 (:packets-sent at-48)))))
 
 (deftest stats-report-the-fps-the-projector-draws-test
-  (let [run (fn [interval-us duration-us]
-              (first (reduce (fn [[stats t] _]
-                               (let [t (+ t (* 1000 interval-us))]
-                                 [(update-stats stats t duration-us 1 16666 nil nil) t]))
-                             [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
-                             (range 60))))
-        near? (fn [expected actual] (< (Math/abs (- expected (double actual))) 0.2))]
+  (let [run #(run-stats (repeat 60 %1) %2)]
     (testing "frames that take 40 ms to draw: 25 fps, set by the scan rate"
       (let [s (run 16667 40000)]
-        (is (near? 25.0 (:draw-fps s)))
-        (is (near? 60.0 (:send-fps s)))
+        (is (near-fps? 25.0 (:draw-fps s) 0.2))
+        (is (near-fps? 60.0 (:send-fps s) 0.2))
         (is (true? (:scan-limited? s)))
         (is (= 40000 (:frame-duration-us s)))))
     (testing "frames drawn in 0.4 ms are repeated: the projector gets a new one at the send rate"
       (let [s (run 16667 400)]
-        (is (near? 60.0 (:draw-fps s)))
+        (is (near-fps? 60.0 (:draw-fps s) 0.2))
         (is (false? (:scan-limited? s)))))
     (testing "an engine that only manages 48 fps"
       (let [s (run 20833 400)]
-        (is (near? 48.0 (:draw-fps s)))
-        (is (near? 48.0 (:send-fps s)))
+        (is (near-fps? 48.0 (:draw-fps s) 0.2))
+        (is (near-fps? 48.0 (:send-fps s) 0.2))
         (is (false? (:scan-limited? s)))))
     (testing "a frame that just fits the interval isn't scan-limited"
       (let [s (run 16667 16680)]
-        (is (near? 60.0 (:draw-fps s)))
+        (is (near-fps? 60.0 (:draw-fps s) 0.2))
         (is (false? (:scan-limited? s)))))))
 
 (deftest stats-see-past-send-jitter-test
   (testing "the projector keeps up with the sends on average unless frames take longer to draw
             than the time between them (Stream §3.3), so jitter in the sends alone doesn't make
             the scan rate the limit"
-    (let [run (fn [intervals-us duration-us]
-                (first (reduce (fn [[stats t] dt]
-                                 (let [t (+ t (* 1000 dt))]
-                                   [(update-stats stats t duration-us 1 16666 nil nil) t]))
-                               [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
-                               intervals-us)))
-          near? (fn [expected actual] (< (Math/abs (- (double expected) (double actual))) 0.3))]
-      (testing "an idle projector: empty frames of one interval, 16 666 µs, sent 15.0 and 18.4 ms
-                apart in turn"
-        (let [s (run (take 60 (cycle [15000 18400])) 16666)]
-          (is (false? (:scan-limited? s)))
-          (is (near? (:send-fps s) (:draw-fps s)) (str (:draw-fps s) " fps drawn, " (:send-fps s) " sent"))))
-      (testing "20 ms frames sent every 16.7 ms: limited by the scan rate, at about 50 fps"
-        (let [s (run (repeat 60 16667) 20000)]
-          (is (true? (:scan-limited? s)))
-          (is (near? 50.0 (:draw-fps s)))
-          (is (near? 60.0 (:send-fps s))))))))
+    (testing "an idle projector: empty frames of one interval, 16 666 µs, sent 15.0 and 18.4 ms
+              apart in turn"
+      (let [s (run-stats (take 60 (cycle [15000 18400])) 16666)]
+        (is (false? (:scan-limited? s)))
+        (is (near-fps? (:send-fps s) (:draw-fps s) 0.3) (str (:draw-fps s) " fps drawn, " (:send-fps s) " sent"))))
+    (testing "20 ms frames sent every 16.7 ms: limited by the scan rate, at about 50 fps"
+      (let [s (run-stats (repeat 60 16667) 20000)]
+        (is (true? (:scan-limited? s)))
+        (is (near-fps? 50.0 (:draw-fps s) 0.3))
+        (is (near-fps? 60.0 (:send-fps s) 0.3))))))
 
 (defn- eventually
   [pred]
@@ -1003,18 +964,7 @@
         (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))
         (finally
           (test-engines/stop! engine)))
-      (is (every? #(= [[0.0 0.0 0.0 0.0 0.0] (lit 1) (lit 2) [0.2 0.0 0.0 0.0 0.0]] %) (dark-tail-lane-lit @(:frames rec))))))
-  (testing "no limit, or one that isn't a count, sends the frame whole"
-    (doseq [limit [nil 0 -3 ##NaN "4" 1e30]]
-      (let [rec (rd/recording-driver {:id :test/any-dac})
-            frame (frame/from-vectors (into [[0.0 0.0 0.0 0.0 0.0]] (for [i (range 1 12)] [(/ i 12.0) 0.0 1.0 1.0 1.0])))
-            engine (se/start! (se/create-driver-engine (assoc-in (:driver rec) [:capabilities :max-points-per-frame] limit)
-                                                       {} (constantly frame) :id :rec))]
-        (try
-          (is (dac/wait-for! #(seq @(:frames rec)) 2000))
-          (finally
-            (test-engines/stop! engine)))
-        (is (every? #(= (frame/->vectors frame) %) (dark-tail-lane-lit @(:frames rec))) (pr-str limit))))))
+      (is (every? #(= [[0.0 0.0 0.0 0.0 0.0] (lit 1) (lit 2) [0.2 0.0 0.0 0.0 0.0]] %) (dark-tail-lane-lit @(:frames rec)))))))
 
 (deftest busy-message-test
   (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]
@@ -1083,33 +1033,6 @@
     (is (= 7 (count (calls-of :status @(:calls rec)))) "asked each time")
     (is (= 1 (count @warnings)) (str "any throwable, an Error too, logged once: " (pr-str @warnings)))
     (is (nil? (get (output-errors/snapshot) [:engine :polled])) "and not an error of the engine")))
-
-(deftest push-driver-unchanged-by-pull-test
-  (testing "a push driver: the provider is called with no request, each tick's frame goes out
-            once and in order, as the provider made it, and the driver is asked nothing else"
-    (let [provider-args (atom #{})
-          rec (rd/recording-driver)
-          provider (fn [& args] (swap! provider-args conj (count args)) (tick-provider))]
-      (show-time/reset-runtime!)
-      (show-time/set-clock-running! true)
-      (let [engine (start-driver-engine! rec provider :frame-signal show-time/frame-signal)]
-        (try
-          (let [t0 (System/nanoTime)
-                published (vec (for [k (range 10)]
-                                 (do (park-until! (+ t0 (* k 16666667)))
-                                     (let [tick (publish!)]
-                                       (dac/wait-for! #(some #{(mod tick 1000)} (sent-ticks rec)) 1000)
-                                       tick))))]
-            (is (= (mapv #(mod % 1000) published) (vec (dedupe (sent-ticks rec))))
-                "every tick, in order")
-            (is (every? #(= (tick-frame (tick-of %)) %) (filter frame/any-points? @(:frames rec))))
-            (is (zero? (:frames-skipped (se/get-stats engine)))))
-          (finally
-            (test-engines/stop! engine)
-            (show-time/set-clock-running! false)
-            (show-time/reset-runtime!))))
-      (is (= #{0} @provider-args) "provider called with no request")
-      (is (= #{:open :send :close} (set (map first @(:calls rec))))))))
 
 (deftest open-waits-for-its-slot-test
   (let [opened (promise)

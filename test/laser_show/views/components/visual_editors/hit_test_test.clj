@@ -22,11 +22,18 @@
     (is (nil? (hit 180.0 20.0 [{:id :a :x 0.0 :y 0.0}])))))
 
 (deftest keyframe-hit-test
-  (let [hit #(#'keyframe-timeline/find-closest-keyframe %1 %2 %3 300.0 15)]
-    (is (= 1 (hit 151.0 34.0 [{:position 0.0} {:position 0.5}])))
-    (is (= 0 (hit 151.0 34.0 [{:position 0.5} {:position 0.5}])) "the first of equals")
-    (is (nil? (hit 151.0 80.0 [{:position 0.5}])) "too far below the bar")
-    (is (nil? (hit 100.0 34.0 [{:position 0.9}])))))
+  (let [amount {:key :amount :type :float :min 0.0 :max 2.0 :default 1.0}
+        hit (fn [x y keyframes]
+              (keyframe-timeline/hit (keyframe-timeline/lane {:driver :time :period 4.0 :edge-behavior :clamp :keyframes keyframes}
+                                                             {:amount amount} :amount 300.0)
+                                     x y))
+        kf (fn [p v] {:position p :params {:amount v}})]
+    (is (= {:idx 1 :on :point} (hit 151.0 72.0 [(kf 0.0 1.0) (kf 0.5 1.0)])))
+    (is (= {:idx 0 :on :point} (hit 151.0 72.0 [(kf 0.5 1.0) (kf 0.5 1.0)])) "the first of equals")
+    (is (= {:idx 1 :on :stem} (hit 154.0 100.0 [(kf 0.0 1.0) (kf 0.5 1.0)])) "its stem, away from its point")
+    (is (= {:on :line} (hit 80.0 74.0 [(kf 0.0 1.0) (kf 0.5 1.0)])))
+    (is (= {:on :lane} (hit 80.0 100.0 [(kf 0.0 1.0) (kf 0.5 1.0)])))
+    (is (nil? (hit 150.0 20.0 [(kf 0.5 1.0)])) "the ruler")))
 
 (deftest scale-hit-test
   (testing "handles with no position are skipped; the first of equal ones"

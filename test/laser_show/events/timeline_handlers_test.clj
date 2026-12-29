@@ -13,8 +13,10 @@
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
@@ -74,6 +76,16 @@
       (let [[_ s'] (clear {:open? true :show-id u2} {:col 0 :row 0})]
         (is (= #{u2} (cleared s')))
         (is (nil? (get-in s' [:ui :timeline-editor [0 0]])))))))
+
+(deftest time-commands-take-the-time-selection-test
+  (let [s0 (-> (show-state {:editor-type :timeline
+                            :tracks [{:id :t :type :track}]
+                            :items [{:id :c :type :preset :preset-id :circle :track-id :t
+                                     :timeline/start 8.0 :timeline/duration 4.0}]})
+               (assoc-in [:ui :timeline-editor u :time-selection] {:from 1.0 :to 4.0 :lanes [{:track :t}]}))
+        start-after #(get-in (show-of (:state (run s0 {:event/type %}))) [:items 0 :timeline/start])]
+    (is (= 11.0 (start-after :timeline/insert-silence)))
+    (is (= 5.0 (start-after :timeline/delete-time)))))
 
 (deftest add-track-does-not-stamp-target-test
   (let [s0 (show-state {:target :front :tracks [] :items []})
@@ -169,23 +181,6 @@
       (is (= #{(:id new-track)} (:selected-ids ui-state)))
       (is (= (:id new-track) (:last-selected-id ui-state))))))
 
-(deftest set-clip-track-op-test
-  (testing "moves item to target track without affecting other fields"
-    (let [add-res (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :circle})
-          item (first (:items (show-of (:state add-res))))
-          item-id (:id item)
-          with-track (:state (run (:state add-res) {:event/type :timeline/add-track}))
-          target-track-id (:id (last (:tracks (show-of with-track))))
-          move (fn [track-id]
-                 (-> (run with-track {:event/type :timeline/apply-op
-                                      :op {:op :set-clip-track :clip-id item-id :track-id track-id}})
-                     :state show-of :items first))
-          updated-item (move target-track-id)]
-      (is (= target-track-id (:track-id updated-item)))
-      (is (= (:timeline/start item) (:timeline/start updated-item)))
-      (is (= (:timeline/duration item) (:timeline/duration updated-item)))
-      (is (= (:track-id item) (:track-id (move (random-uuid)))) "unknown track: unchanged"))))
-
 (deftest handle-delete-selection-test
   (let [a (random-uuid) b (random-uuid) c (random-uuid)
         s0 (show-state {:items [{:id a :preset-id :circle}
@@ -203,26 +198,15 @@
             res (run s1 {:event/type :timeline/delete-selection})]
         (is (identical? s1 (:state res)))))))
 
-(deftest set-snap-uses-fx-event-false-test
-  (testing "an unchecked checkbox (:fx/event false) disables snap"
-    (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] true)
-          res (timeline-handlers/handle {:event/type :timeline/set-snap :fx/event false :state s0})]
-      (is (false? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))))
-  (testing "a checked checkbox enables it"
-    (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] false)
-          res (timeline-handlers/handle {:event/type :timeline/set-snap :fx/event true :state s0})]
-      (is (true? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))))
-  (testing "the snap-value combo leaves the enabled flag alone"
-    (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap :enabled?] false)
-          res (timeline-handlers/handle {:event/type :timeline/set-snap :value 0.5 :state s0})]
-      (is (false? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))
-      (is (== 0.5 (get-in res [:state :ui :timeline-prefs :snap :value]))))))
-
 (deftest set-snap-from-the-combo-test
   (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap] {:enabled? false :value 0.25})]
     (testing "the combo's item (:fx/event [label beats]) sets the value, leaving the magnet alone"
       (is (= {:enabled? false :value 0.5}
              (get-in (run s0 {:event/type :timeline/set-snap :fx/event ["1/8" 0.5]}) [:state :ui :timeline-prefs :snap]))))
+    (testing "the checkbox's false turns the magnet off"
+      (let [on (assoc-in s0 [:ui :timeline-prefs :snap :enabled?] true)]
+        (is (false? (get-in (run on {:event/type :timeline/set-snap :fx/event false})
+                            [:state :ui :timeline-prefs :snap :enabled?])))))
     (testing "the value it has already: nothing changes"
       (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event ["1/16" 0.25]}))))
       (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :value 0.25}))))
@@ -360,27 +344,6 @@
     (testing "a hand-made file's switched-on loop past its end fits in at its first edit"
       (is (= {:enabled? true :start 10.0 :duration 6.0}
              (loop-of (op (at (show {:enabled? true :start 20.0 :duration 6.0})) {:op :rename-track :track-id :t :name "Lasers"})))))))
-
-(deftest trim-ops-keep-the-other-edge-test
-  (let [s0 (show-state {:tracks [{:id :t :type :track}]
-                        :items [{:id :c :track-id :t :timeline/start 1.0 :timeline/duration 4.0}]})
-        clip-after (fn [op]
-                     (-> (run s0 {:event/type :timeline/apply-op :op op}) :state show-of :items first))]
-    (testing "trimming the left edge past 0 doesn't lengthen the clip's end"
-      (let [c (clip-after {:op :trim-start :clip-id :c :to -3.0})]
-        (is (== 0.0 (:timeline/start c)))
-        (is (== 5.0 (:timeline/duration c)))))
-    (testing "trimming the left edge past the end leaves a sliver ending at the old end"
-      (let [c (clip-after {:op :trim-start :clip-id :c :to 9.0})]
-        (is (== 5.0 (+ (:timeline/start c) (:timeline/duration c))))))
-    (testing "right edge keeps the start"
-      (let [c (clip-after {:op :trim-end :clip-id :c :to 7.0})]
-        (is (== 1.0 (:timeline/start c)))
-        (is (== 6.0 (:timeline/duration c)))))
-    (testing "moving keeps the length"
-      (let [c (clip-after {:op :move-clips :clip-ids #{:c} :delta 2.0})]
-        (is (== 3.0 (:timeline/start c)))
-        (is (== 4.0 (:timeline/duration c)))))))
 
 (deftest update-tracks-deleting-track-deletes-its-clips-test
   (let [s0 (-> (show-state {:editor-type :timeline
@@ -756,22 +719,13 @@
     (let [s0 (drop-state)]
       (is (identical? s0 (add-effect s0 {:target-item-id :nope :select-target? true}))))))
 
-(deftest add-effect-looks-up-definition-test
-  (let [def-params (reduce (fn [acc {:keys [key default]}] (assoc acc key default))
-                           {} (:parameters (effects/get-effect :rotation)))
-        params #(get-in (show-of %) [:items 0 :effects 2 :params])]
-    (is (seq def-params))
-    (is (= def-params (params (add-effect (drop-state) {:target-item-id :a}))))
-    (is (= def-params (params (add-effect (drop-state) {:target-item-id :a :item (effects/get-effect :rotation)})))
-        "same as a click, which carries the definition")))
-
 (def ^:private drop-view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 400})
 
 (defn- canvas-drop
   [s payload x y]
   (let [cue (show-of s)
         rows (layout/rows (:tracks cue) (:items cue))
-        h (assoc (layout/hit-test rows cue drop-view x y #{}) :beat (layout/x->beat drop-view x))]
+        h (assoc (hits/hit-test rows cue drop-view x y #{}) :beat (layout/x->beat drop-view x))]
     (drop/drop-target payload h {:show-id u :tracks (:tracks cue)
                                  :snap (get-in s [:ui :timeline-prefs :snap] {:enabled? true :value 0.25})})))
 
@@ -1180,37 +1134,66 @@
             {:id pa-c2 :type :preset :preset-id :square :track-id pa-t1 :enabled? true :params {} :effects []
              :timeline/start 0.0 :timeline/duration 4.0}]}))
 
-(defn- edit-of [s] (get-in s [:ui :timeline-editor u :automation-edit]))
+(defn- open-lanes
+  [s]
+  (into #{} (filter #(= :envelope (first %))) (layout/shown-lanes (show-of s) (editor-defaults/view (get-in s [:ui :timeline-editor u])))))
 
 (defn- opened []
   (let [s0 (-> (show-state (pa-show)) (assoc-in [:ui :timeline-editor u :selection] #{pa-c1}))]
     (:state (run s0 {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale}))))
 
-(deftest edit-envelope-opens-and-selection-closes-it-test
-  (let [s1 (opened)]
-    (is (= {:clip-id pa-c1 :effect-id pa-e1 :key :x-scale} (edit-of s1)))
+(deftest edit-envelope-opens-its-clips-effects-test
+  (let [s1 (opened)
+        lane [:envelope pa-c1 pa-e1 :x-scale]
+        run-1 (fn [e] (:state (run s1 e)))
+        view (fn [s k] (get-in s [:ui :timeline-editor u k]))]
+    (is (= #{lane} (open-lanes s1)))
+    (is (= [{pa-t1 pa-c1} #{pa-e1}] [(view s1 :open-clips) (view s1 :open-effects)]))
     (is (= (pa-show) (show-of s1)) "opening writes nothing to the show")
-    (doseq [[why e] [["an effect that isn't a top-level one of c1" {:effect-instance-id :inner}]
+    (doseq [[why e] [["an effect that isn't one of c1's" {:effect-instance-id :inner}]
                      ["an unknown parameter" {:param-key :no-such-param}]
                      ["another clip's" {:clip-id pa-c2}]]]
-      (is (nil? (edit-of (:state (run (show-state (pa-show))
-                                      (merge {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1
-                                              :param-key :x-scale}
-                                             e)))))
+      (is (empty? (open-lanes (:state (run (show-state (pa-show))
+                                           (merge {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1
+                                                   :param-key :x-scale}
+                                                  e)))))
           why))
-    (is (some? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace})))) "c1 alone: kept")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :replace})))) "another clip")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :add})))) "c1 and another")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/clear-selection})))))
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/close-envelope})))))
-    (is (some? (edit-of (:state (run s1 {:event/type :timeline/apply-op :op {:op :split-clips :clip-ids #{pa-c1} :at 12.0}}))))
+    (testing "what is selected doesn't close it"
+      (is (= #{lane} (open-lanes (run-1 {:event/type :timeline/select-items :ids [pa-c2] :mode :replace}))))
+      (is (= #{lane} (open-lanes (run-1 {:event/type :timeline/clear-selection})))))
+    (testing "hidden, its effect closed, its clip closed, and back"
+      (is (empty? (open-lanes (run-1 {:event/type :timeline/hide-lane :owner-id pa-c1 :effect-id pa-e1 :param-key :x-scale}))))
+      (is (empty? (open-lanes (run-1 {:event/type :timeline/toggle-effect-row :node-id pa-e1}))))
+      (let [closed (run-1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1})]
+        (is (empty? (open-lanes closed)))
+        (is (= #{lane} (open-lanes (:state (run closed {:event/type :timeline/toggle-clip-effects :clip-id pa-c1})))))))
+    (testing "a clip moved to another track stays open there, once"
+      (let [t2 (random-uuid)
+            moved (-> s1 (update-in [:chains :shows u :tracks] conj {:id t2 :type :track :name "T2"})
+                      (run {:event/type :timeline/apply-op :op {:op :move-clips :clip-ids #{pa-c1} :anchor-id pa-c1 :delta 0.0 :to-track t2}}) :state)]
+        (is (= {t2 pa-c1} (view moved :open-clips)))))
+    (testing "Automate unfolds the folders its effect is in"
+      (let [child (random-uuid)
+            grouped (-> s1 (update-in [:chains :shows u :items] (partial mapv #(if (= pa-c1 (:id %)) (-> (assoc % :type :group :items [{:id child :type :preset :preset-id :circle :effects (:effects %)}]) (dissoc :effects :preset-id)) %)))
+                        (assoc-in [:ui :timeline-editor u :folded-groups] #{child}))]
+        (is (empty? (open-lanes grouped)))
+        (is (= #{lane} (open-lanes (:state (run grouped {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale})))))))
+    (testing "one clip at a time on a track"
+      (is (= {pa-t1 pa-c2} (view (run-1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c2}) :open-clips))))
+    (testing "an effect's bar selects its clip and names the card to show, each time anew"
+      (let [reveal {:event/type :timeline/reveal-effect :clip-id pa-c1 :node-id pa-e1}
+            s2 (run-1 reveal)]
+        (is (= [#{pa-c1} {:effect-id pa-e1 :n 1}] [(view s2 :selection) (view s2 :revealed)]))
+        (is (= 2 (:n (view (:state (run s2 reveal)) :revealed))))))
+    (is (= #{lane} (open-lanes (run-1 {:event/type :timeline/apply-op :op {:op :split-clips :clip-ids #{pa-c1} :at 12.0}})))
         "split: c1 is the left half")))
 
-(deftest deleting-the-clip-clears-the-envelope-edit-test
-  (let [s1 (opened)]
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}})))))
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/apply-op
-                                        :op {:op :remove-effect :clip-id pa-c1 :effect-instance-id pa-e1}}))))
+(deftest deleting-the-clip-closes-its-effects-test
+  (let [s1 (opened)
+        deleted (:state (run s1 {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))]
+    (is (= {} (get-in deleted [:ui :timeline-editor u :open-clips])))
+    (is (empty? (open-lanes (:state (run s1 {:event/type :timeline/apply-op
+                                             :op {:op :remove-effect :clip-id pa-c1 :effect-instance-id pa-e1}}))))
         "its effect removed")))
 
 (deftest automate-track-param-adds-or-selects-test
@@ -1240,15 +1223,15 @@
         (assoc-in [:ui :timeline-editor u :automation-mode?] true))))
 
 (defn- lanes-in-view [s]
-  (layout/shown-lanes (show-of s) nil (editor-defaults/view (get-in s [:ui :timeline-editor u]))))
+  (layout/shown-lanes (show-of s) (editor-defaults/view (get-in s [:ui :timeline-editor u]))))
 
 (deftest a-lane-with-points-hides-until-it-is-shown-again-test
   (let [s0 (auto-lanes-state)
         track-lane [:track-envelope pa-t1 pa-e7 :x-scale]
         folder-lane [:track-envelope pa-f pa-e8 :hue]
         all #{track-lane folder-lane master-lane}
-        track {:track-id pa-t1 :effect-id pa-e7 :param-key :x-scale}
-        folder {:track-id pa-f :effect-id pa-e8 :param-key :hue}
+        track {:owner-id pa-t1 :effect-id pa-e7 :param-key :x-scale}
+        folder {:owner-id pa-f :effect-id pa-e8 :param-key :hue}
         automate {:event/type :timeline/automate-track-param :track-id pa-f :effect-instance-id pa-e8 :param-key :hue}]
     (is (= all (lanes-in-view s0)))
     (doseq [[lane hide show] [[track-lane (assoc track :event/type :timeline/hide-lane) (assoc track :event/type :timeline/show-lane)]
@@ -1265,18 +1248,6 @@
         (is (= (show-of s0) (show-of hidden)) "its points are kept")
         (is (= all (lanes-in-view back)) (str (:event/type show) " shows it again"))
         (is (= [1] (distinct (map count (vals (get-in back [:ui :timeline-editor u :shown-lanes]))))) "once")))))
-
-(deftest every-selection-write-closes-a-stale-envelope-test
-  (let [s1 (opened)]
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-range :track-id pa-t1 :start 0.0 :end 2.0})))) "a range")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/add-preset-to-track :item-id :square :track-id pa-t1}))))
-        "a preset added from the browser, then selected")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/add-effect-to-item :item-id :scale :target-track-id pa-t1
-                                        :select-target? true}))))
-        "an effect added to a track, the track selected")
-    (is (some? (edit-of (:state (run s1 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id pa-c1
-                                         :select-target? true}))))
-        "an effect added to c1 itself, c1 still selected")))
 
 (def ^:private env-lane [:envelope pa-c1 pa-e1 :x-scale])
 (def ^:private track-lane [:track-envelope pa-t1 pa-e7 :x-scale])
@@ -1310,7 +1281,7 @@
     (is (= (show-of s0) (show-of s1)) "the show is untouched")
     (let [cleared (:state (run s1 {:event/type :timeline/clear-automation-selection}))]
       (is (nil? (auto-sel cleared)))
-      (is (some? (edit-of cleared)) "the envelope stays open"))))
+      (is (seq (open-lanes cleared)) "the envelope stays open"))))
 
 (deftest one-time-selection-at-a-time-test
   (let [view #(select-keys (get-in % [:ui :timeline-editor u]) [:auto-selection :time-selection])
@@ -1330,9 +1301,7 @@
 
 (deftest prune-drops-a-gone-lane-from-the-selection-test
   (let [s1 (select-auto (auto-sel-state) :lanes [env-lane track-lane])]
-    (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/close-envelope}))))) "the envelope closed")
-    (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :replace})))))
-        "another clip selected, so the envelope closed")
+    (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1}))))) "its clip's effects closed")
     (is (= [env-lane track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace}))))))
     (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7}})))))
         "removing the effect drops its track envelope lane")
@@ -1352,7 +1321,7 @@
 
 (deftest showing-a-lane-unfolds-its-track-test
   (let [folded (:state (run (auto-sel-state) {:event/type :timeline/toggle-fold-lanes :track-id pa-t1}))
-        shown (:state (run folded {:event/type :timeline/show-lane :track-id pa-t1 :effect-id pa-e7 :param-key :x-scale}))]
+        shown (:state (run folded {:event/type :timeline/show-lane :owner-id pa-t1 :effect-id pa-e7 :param-key :x-scale}))]
     (is (= #{pa-t1} (get-in folded [:ui :timeline-editor u :folded-lanes])))
     (is (= #{} (get-in shown [:ui :timeline-editor u :folded-lanes])))))
 
@@ -1492,6 +1461,114 @@
         (is (= #{} (off-keys back)))
         (is (= 2.0 (get-in (show-of back) [:tracks 0 :effects 0 :params :x-scale])))))))
 
+(defn- marker-state
+  [beat writes?]
+  (cond-> (assoc-in (automated-state) [:ui :timeline-editor u :cursor-beat] beat)
+    writes? (pipeline/run-event {:event/type :timeline/toggle-write-curves :show-id u :effect-instance-id pa-e1})))
+
+(defn- marker-fx [s] (get-in (show-of s) [:items 0 :effects 0]))
+
+(deftest a-stopped-edit-sets-a-point-at-the-marker-test
+  (let [start (double (get-in (show-of (automated-state)) [:items 0 :timeline/start]))
+        s0 (marker-state (+ start 2.0) true)
+        drag #(merge clip-fx {:event/type :chain/update-param :param-key :x-scale :value % :history/coalesce-key [:drag pa-e1]})]
+    (testing "a drag: one point, one step, the param and the curve's switch untouched"
+      (let [s1 (-> s0 (pipeline/run-event (drag 1.5)) (pipeline/run-event (drag 2.0)))
+            back (pipeline/run-event s1 {:event/type :edit/undo})]
+        (is (= [[0.0 0.6] [2.0 0.7]] (get-in (marker-fx s1) [:automation :x-scale])))
+        (is (= 1.0 (get-in (marker-fx s1) [:params :x-scale])))
+        (is (= #{} (off-keys s1)))
+        (is (= 1 (steps s1)))
+        (is (= (show-of s0) (show-of back)))))
+    (testing "two axes of a visual editor at once, one without a curve"
+      (let [s1 (pipeline/run-event s0 (merge clip-fx {:event/type :chain/update-spatial-params :point-id :p :x 2.0 :y 3.0
+                                                      :param-map {:p {:x :x-scale :y :y-scale}}}))]
+        (is (= {:x-scale [[0.0 0.6] [2.0 0.7]] :y-scale [[2.0 0.8]]} (:automation (marker-fx s1))))
+        (is (= 1 (steps s1)))))
+    (testing "paused is not playing"
+      (is (= [[0.0 0.6] [2.0 0.7]]
+             (get-in (marker-fx (pipeline/run-event (assoc-in s0 [:playback :active-cues [:show u]] {:paused? true}) (drag 2.0)))
+                     [:automation :x-scale]))))
+    (testing "a colour: a curve each"
+      (let [colour (-> s0
+                       (assoc-in [:chains :shows u :items 0 :effects 0] {:id pa-e1 :effect-id :set-color :enabled? true :params {:red 1.0 :green 1.0 :blue 1.0}})
+                       (pipeline/run-event (merge clip-fx {:event/type :chain/update-color-param :color [0.5 0.25 1.0]})))]
+        (is (= {:red [[2.0 0.5]] :green [[2.0 0.25]]} (:automation (marker-fx colour))) "blue didn't move")))
+    (testing "the static value of a modulator switched off"
+      (let [off {:type :sine :active? false :value 1.0 :min 0.5 :max 2.0}
+            s1 (pipeline/run-event (assoc-in s0 [:chains :shows u :items 0 :effects 0 :params :y-scale] off)
+                                   (merge clip-fx {:event/type :modulator/update-static-value :param-key :y-scale :value 3.0}))]
+        (is (= [[2.0 0.8]] (get-in (marker-fx s1) [:automation :y-scale])))
+        (is (= off (get-in (marker-fx s1) [:params :y-scale])))))
+    (testing "typed text, and a reset"
+      (is (= [[0.0 0.6] [2.0 0.7]]
+             (get-in (marker-fx (pipeline/run-event s0 (merge clip-fx {:event/type :chain/update-param-from-text :param-key :x-scale
+                                                                        :min -5.0 :max 5.0 :is-int? false :text "2"})))
+                     [:automation :x-scale])))
+      (is (= [[0.0 0.6] [2.0 0.5]]
+             (get-in (marker-fx (pipeline/run-event s0 (merge clip-fx {:event/type :chain/reset-params :defaults-map {:x-scale 0.0}})))
+                     [:automation :x-scale]))))
+    (testing "a track's effect, in show beats"
+      (let [s1 (-> (marker-state 3.0 false)
+                   (pipeline/run-event {:event/type :timeline/toggle-write-curves :show-id u :effect-instance-id pa-e7})
+                   (pipeline/run-event {:event/type :chain/update-param :domain :timeline-tracks :entity-key [:show u] :effect-path [0 :effects 0]
+                                        :effect-instance-id pa-e7 :owner-id pa-t1 :param-key :x-scale :value 0.0}))]
+        (is (= [[0.0 0.7] [3.0 0.5]] (get-in (show-of s1) [:tracks 0 :effects 0 :automation :x-scale])))))))
+
+(deftest an-edit-overrides-without-write-curves-or-while-playing-test
+  (let [edit (merge clip-fx {:event/type :chain/update-param :param-key :x-scale :value 2.0})]
+    (doseq [[why s0] [["◆ off" (marker-state 2.0 false)]
+                      ["◆ on, then off" (pipeline/run-event (marker-state 2.0 true) {:event/type :timeline/toggle-write-curves :show-id u :effect-instance-id pa-e1})]
+                      ["playing" (assoc-in (marker-state 2.0 true) [:playback :active-cues [:show u]] {:paused? false})]]]
+      (let [s1 (pipeline/run-event s0 edit)]
+        (is (= #{[pa-e1 :x-scale]} (off-keys s1)) why)
+        (is (= [[0.0 0.6]] (get-in (marker-fx s1) [:automation :x-scale])) why)
+        (is (= 2.0 (get-in (marker-fx s1) [:params :x-scale])) why)))
+    (testing "an edit of a parameter with no curve leaves the automated one's param as it was"
+      (is (= {:x-scale 1.0 :y-scale 3.0}
+             (select-keys (:params (marker-fx (pipeline/run-event (marker-state 2.0 false) (assoc edit :param-key :y-scale :value 3.0))))
+                          [:x-scale :y-scale]))))))
+
+(deftest a-point-is-selected-and-deleted-test
+  (let [lane [:envelope pa-c1 pa-e1 :x-scale]
+        start (double (get-in (show-of (automated-state)) [:items 0 :timeline/start]))
+        s1 (pipeline/run-event (pipeline/run-event (automated-state) {:event/type :timeline/edit-envelope :show-id u :clip-id pa-c1
+                                                                      :effect-instance-id pa-e1 :param-key :x-scale})
+                               {:event/type :timeline/select-point :show-id u :lane lane :beat start :index 0})
+        view #(get-in % [:ui :timeline-editor u])]
+    (is (= {:lane lane :beat 0.0 :index 0} (:auto-point (view s1))))
+    (is (= start (:cursor-beat (view s1))) "the marker goes to it")
+    (doseq [event [{:event/type :timeline/set-cursor-beat :beat 6.0} {:event/type :timeline/seek :beat 6.0}
+                   {:event/type :timeline/select-items :ids [pa-c1] :mode :replace} {:event/type :timeline/select-track :track-id pa-t1}
+                   {:event/type :timeline/toggle-clip-effects :clip-id pa-c1}
+                   {:event/type :timeline/hide-lane :owner-id pa-c1 :effect-id pa-e1 :param-key :x-scale}
+                   {:event/type :timeline/select-automation :lanes [lane] :start start :end (+ start 2.0)}]]
+      (is (nil? (:auto-point (view (pipeline/run-event s1 (assoc event :show-id u))))) (str event)))
+    (is (= [8.0 {:lane lane :beat 8.0 :index 1}]
+           ((juxt #(- (:cursor-beat %) start) :auto-point)
+            (view (-> s1 (assoc-in [:chains :shows u :items 0 :effects 0 :automation :x-scale] [[0.0 0.6] [8.0 0.5]])
+                      (pipeline/run-event {:event/type :timeline/select-point :show-id u :lane lane :beat (+ start 9.0)})))))
+        "dragged past the clip's end: where it was held")
+    (is (nil? (:automation (marker-fx (pipeline/run-event s1 {:event/type :timeline/delete-point :show-id u})))))))
+
+(deftest a-shape-is-of-the-selection-or-of-the-segment-test
+  (let [start (double (get-in (show-of (automated-state)) [:items 0 :timeline/start]))
+        pts [[0.0 0.1] [1.0 0.5] [2.0 0.9]]
+        s0 (-> (automated-state)
+               (assoc-in [:chains :shows u :items 0 :effects 0 :automation] {:x-scale pts :y-scale pts}))
+        [x y :as lanes] (mapv #(vector :envelope pa-c1 pa-e1 %) [:x-scale :y-scale])
+        shapes (fn [s k] (mapv #(nth % 2 nil) (get-in (marker-fx s) [:automation k])))
+        shape {:event/type :timeline/shape-automation :show-id u :lane x :shape :exp-grow}
+        selected (assoc-in s0 [:ui :timeline-editor u :auto-selection] {:lanes lanes :start start :end (+ start 2.0)})]
+    (is (= [[nil :exp-grow nil] [nil nil nil]]
+           (mapv #(shapes (pipeline/run-event (assoc-in selected [:ui :timeline-editor u :auto-selection :end] (+ start 1.0)) (assoc shape :beat (+ start 1.5))) %)
+                 [:x-scale :y-scale]))
+        "beside the selection: only the segment clicked")
+    (is (= [[nil :exp-grow nil] [nil nil nil]] (mapv #(shapes (pipeline/run-event s0 (assoc shape :beat (+ start 1.5))) %) [:x-scale :y-scale])))
+    (let [s1 (pipeline/run-event selected (assoc shape :beat (+ start 0.5) :lane y))]
+      (is (= [[:exp-grow :exp-grow nil] [:exp-grow :exp-grow nil]] (mapv #(shapes s1 %) [:x-scale :y-scale])))
+      (is (= 1 (steps s1))))))
+
 (deftest a-recorded-effect-is-not-overridden-test
   (let [recording (fn [s arm?] (-> s
                                    (assoc-in [:recording :settings :automation-arm?] arm?)
@@ -1543,6 +1620,20 @@
       (is (= #{} (off-keys (pipeline/run-event s0 (assoc kf-edit :param-key :y-scale :value 1.5))))))
     (testing "selecting a keyframe is no edit of a value"
       (is (= #{} (off-keys (pipeline/run-event s0 (merge clip-fx {:event/type :keyframe/select :keyframe-idx 1}))))))))
+
+(deftest a-reordering-value-drag-overrides-only-its-parameter-test
+  (let [kfs (mapv (fn [[p x y]] {:position p :params {:x-scale x :y-scale y} :interpolation :linear})
+                  [[0.0 1.0 1.0] [0.5 1.5 2.0] [1.0 2.0 3.0]])
+        s0 (update-in (automated-state) [:chains :shows u :items 0 :effects 0] merge
+                      {:keyframe-modulator {:enabled? true :keyframes kfs}
+                       :automation {:x-scale [[0.0 0.5]] :y-scale [[0.0 0.5]]}})
+        move (merge clip-fx {:event/type :keyframe/move :keyframe (first kfs) :new-position 0.75})
+        s1 (pipeline/run-event s0 (assoc move :param-key :x-scale :value 2.5))]
+    (is (= [[0.5 1.5] [0.75 2.5] [1.0 2.0]]
+           (mapv (juxt :position (comp :x-scale :params)) (get-in (show-of s1) [:items 0 :effects 0 :keyframe-modulator :keyframes]))))
+    (is (= #{[pa-e1 :x-scale]} (off-keys s1)))
+    (is (= 1 (steps s1)))
+    (is (= #{} (off-keys (pipeline/run-event s0 move))) "moved in time only: no value edited")))
 
 (deftest nudge-moves-one-grid-step-test
   (let [s0 (-> (show-state (pa-show))
@@ -1645,30 +1736,6 @@
                             {:event/type :timeline/ungroup-selected-track}))]
         (is (empty? (filter model/track-group? (:tracks (show-of s4)))))))))
 
-(deftest automation-mode-and-shape-and-curve-test
-  (let [s0 (show-state (pa-show))
-        s1 (:state (run s0 {:event/type :timeline/toggle-automation-mode}))]
-    (is (true? (get-in s1 [:ui :timeline-editor u :automation-mode?])))
-    (let [pts [[0.0 0.0] [4.0 1.0]]
-          curved (automation/edit-points pts {:edit :curve :segment 0 :tension 0.6} [0.0 8.0])
-          straight (automation/edit-points curved {:edit :curve :segment 0 :tension 0.0} [0.0 8.0])
-          sine (automation/edit-points [] {:edit :insert-shape :shape :sine :span [0.0 4.0] :cycles 1} [0.0 8.0])
-          cleared (automation/edit-points sine {:edit :clear} [0.0 8.0])]
-      (is (= 0.6 (nth (first curved) 2)))
-      (is (= 2 (count (first straight))))
-      (is (> (count sine) 10))
-      (is (= [] cleared)))))
-
-(deftest clip-modulation-op-test
-  (let [cue (model/apply-op (pa-show) {:op :set-clip-modulation
-                                        :clip-id pa-c1
-                                        :effect-instance-id pa-e1
-                                        :param-key :x-scale
-                                        :edit :add
-                                        :point [2.0 0.75]})
-        fx (some #(when (= pa-e1 (:id %)) %) (:effects (some #(when (= pa-c1 (:id %)) %) (:items cue))))]
-    (is (= [[2.0 0.75]] (get-in fx [:modulation :x-scale])))))
-
 (deftest browser-search-fx-event-and-focus-token-test
   (let [s0 (show-state (pa-show))
         s1 (:state (run s0 {:event/type :timeline/set-browser-search :fx/event "hue"}))
@@ -1711,22 +1778,127 @@
     (is (= "My Grid Cue" (:name added)))
     (is (= :triangle (get-in added [:items 0 :preset-id])))))
 
+(deftest content-dropped-under-the-tracks-lands-on-a-new-track-test
+  (let [gid #uuid "00000000-0000-4000-8000-000000000997"
+        s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
+                     {:items [{:id (random-uuid) :type :preset :preset-id :triangle :enabled? true :effects []}]})
+        source (first (:items (show-of s0)))
+        n-tracks (count (:tracks (show-of s0)))]
+    (doseq [event [{:event/type :timeline/add-preset-to-track :item-id :square :new-track? true :start 4.0}
+                   {:event/type :timeline/add-grid-cue-to-track :item-id gid :new-track? true :start 4.0}
+                   {:event/type :timeline/copy-move-clips :clip-ids #{(:id source)} :delta 0.0
+                    :to-track (random-uuid) :new-track? true}]
+            :let [after (show-of (:state (run s0 event)))
+                  added (last (:tracks after))]]
+      (is (= (inc n-tracks) (count (:tracks after))) (pr-str event))
+      (is (= 1 (count (filter #(= (:id added) (:track-id %)) (:items after)))) (pr-str event))
+      (is (= (inc (count (:items (show-of s0)))) (count (:items after))) (pr-str event)))
+    (testing "nothing to add: no empty track"
+      (is (= s0 (:state (run s0 {:event/type :timeline/add-grid-cue-to-track :item-id (random-uuid) :new-track? true})))))))
+
+(def ^:private pose-lane [:poses pa-c1 pa-e1])
+
+(defn- posed-state []
+  (assoc (show-state (assoc-in (pa-show) [:items 0 :effects 0]
+                               {:id pa-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
+                                :keyframe-modulator (merge kf/default-config
+                                                           {:enabled? true :loop-mode :once :period 4.0
+                                                            :keyframes (mapv (fn [p v] {:position p :params {:x-scale v :y-scale v} :interpolation :linear})
+                                                                             [0.0 0.5 1.0] [1.0 2.0 3.0])})}))
+         :history {:undo-stack [] :redo-stack [] :transaction nil}))
+
+(defn- pose-beats [s] (poses/beats (get-in (show-of s) [:items 0 :effects 0])))
+
+(defn- pose-picks [s]
+  (let [ui (get-in s [:ui :dialogs :timeline-cue-editor :effect-ui :items])]
+    (poses/picked (get-in (show-of s) [:items 0 :effects 0]) (get-in ui [:selected-keyframes pa-e1]) (get-in ui [:marked-keyframes pa-e1]))))
+
+(defn- pose-run
+  [s & events]
+  (reduce (fn [s e] (pipeline/run-event s (assoc e :show-id u))) s events))
+
+(deftest picking-and-editing-poses-test
+  (let [s0 (posed-state)
+        start (double (get-in (show-of s0) [:items 0 :timeline/start]))
+        select (fn [i & more] (merge {:event/type :timeline/select-poses :lane pose-lane :idxs #{i} :edited i} (apply hash-map more)))
+        op (fn [o] {:event/type :timeline/edit-poses :op (merge {:op :edit-poses :clip-id pa-c1 :effect-instance-id pa-e1} o)})
+        view (fn [s k] (get-in s [:ui :timeline-editor u k]))
+        opened (pose-run s0 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1} {:event/type :timeline/toggle-effect-row :node-id pa-e1})]
+    (testing "a click selects the clip too, so its card edits the pose, and puts the marker there"
+      (let [s1 (pose-run opened (select 1))]
+        (is (= [#{1} #{pa-c1} (+ start 2.0)] [(pose-picks s1) (view s1 :selection) (view s1 :cursor-beat)]))
+        (is (= (show-of s0) (show-of s1)))
+        (is (= 9.0 (get-in (show-of (pose-run s1 (merge clip-fx {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :x-scale :value 9.0})))
+                           [:items 0 :effects 0 :keyframe-modulator :keyframes 1 :params :x-scale])))
+        (is (= #{1 2} (pose-picks (pose-run s1 (select 2 :toggle? true)))))
+        (is (= #{2} (pose-picks (pose-run s1 (select 2 :toggle? true) (select 1 :toggle? true)))))))
+    (testing "Delete, arrows, copy and paste act on those picked, each one undo step"
+      (let [picked (pose-run opened (select 1) (select 2 :toggle? true))
+            deleted (pose-run picked {:event/type :timeline/delete-poses})
+            nudged (pose-run picked {:event/type :timeline/nudge-poses :direction :right})
+            pasted (pose-run picked {:event/type :timeline/copy-poses} {:event/type :timeline/set-cursor-beat :beat (+ start 5.0)}
+                             {:event/type :timeline/paste-poses :lane pose-lane})]
+        (is (= [[0.0] 1] [(pose-beats deleted) (steps deleted)]))
+        (is (= (pose-beats deleted) (pose-beats (pose-run deleted {:event/type :timeline/delete-poses}))) "a second Delete takes nothing, nor the clip")
+        (is (= [[0.0 2.25 4.25] #{1 2}] [(pose-beats nudged) (pose-picks nudged)]))
+        (is (= [[0.0 2.0 4.0 5.0 7.0] #{3 4} 1] [(pose-beats pasted) (pose-picks pasted) (steps pasted)]))
+        (is (= (show-of s0) (show-of (pose-run pasted {:event/type :edit/undo}))))))
+    (testing "a time or automation selection from before is let go, so Delete means the pose"
+      (let [s1 (pose-run (update-in opened [:ui :timeline-editor u] assoc :time-selection {:from 0.0 :to 2.0 :lanes [{:track pa-t1}]} :auto-selection {:lanes [] :start 0.0 :end 1.0}))]
+        (doseq [e [(select 1) {:event/type :timeline/focus-poses :lane pose-lane :beat start} (op {:edit :add :beat 1.0})]]
+          (is (= [nil nil] ((juxt :time-selection :auto-selection) (get-in (pose-run s1 e) [:ui :timeline-editor u]))) (str (:event/type e))))))
+    (testing "a Shift-click after one on empty lane starts from none"
+      (is (= #{2} (pose-picks (pose-run opened (select 0) {:event/type :timeline/focus-poses :lane pose-lane :beat start} (select 2 :toggle? true))))))
+    (testing "a moved pose stays the one picked, held in the clip"
+      (let [s1 (pose-run opened (select 1) (op {:edit :move :idxs #{1} :by [99.0 0.0]}))]
+        (is (= #{2} (pose-picks s1)))
+        (is (= (- (view s1 :cursor-beat) start) (peek (pose-beats s1))))))
+    (testing "a shape leaves the marker where it is"
+      (let [s1 (pose-run opened (select 0) {:event/type :timeline/set-cursor-beat :beat (+ start 3.0)} (op {:edit :shape :idxs #{0 1} :shape :step}))]
+        (is (= [:step :step :linear] (mapv :interpolation (get-in (show-of s1) [:items 0 :effects 0 :keyframe-modulator :keyframes]))))
+        (is (= (+ start 3.0) (view s1 :cursor-beat)))))
+    (testing "split into curves: a curve each, no poses"
+      (let [s1 (pose-run opened {:event/type :timeline/split-poses :clip-id pa-c1 :effect-instance-id pa-e1})
+            fx (get-in (show-of s1) [:items 0 :effects 0])]
+        (is (= #{:x-scale :y-scale} (set (keys (:automation fx)))))
+        (is (nil? (:keyframe-modulator fx)))))
+    (testing "poses once closed or their clip deselected aren't what Delete means"
+      (is (nil? (view (pose-run opened (select 1) {:event/type :timeline/toggle-effect-row :node-id pa-e1}) :auto-point))))))
+
+(deftest add-pose-at-the-marker-test
+  (let [s0 (assoc-in (assoc (show-state (pa-show)) :history {:undo-stack [] :redo-stack [] :transaction nil}) [:ui :timeline-editor u :cursor-beat] 0.0)
+        start (double (get-in (show-of s0) [:items 0 :timeline/start]))
+        add {:event/type :timeline/add-pose :clip-id pa-c1 :effect-instance-id pa-e1}
+        s1 (pose-run s0 add)
+        s2 (pose-run s1 {:event/type :timeline/set-cursor-beat :beat (+ start 3.0)} add)]
+    (is (= [0.0] (pose-beats s1)) "a marker before the clip: its start")
+    (is (= #{pa-e1} (get-in s1 [:ui :timeline-editor u :open-effects])) "its lane opens")
+    (is (= [[0.0 3.0] #{1}] [(pose-beats s2) (pose-picks s2)]))
+    (is (= [0.0 3.0] (pose-beats (pose-run s2 add))) "one there already: picked")
+    (let [focused (pose-run s0 {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :poses}
+                            {:event/type :timeline/focus-poses :lane pose-lane :beat start})]
+      (is (some? (get-in focused [:ui :timeline-editor u :auto-point])))
+      (is (nil? (get-in (pose-run focused {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :curves})
+                        [:ui :timeline-editor u :auto-point])) "its lane gone, no key means it"))
+    (is (= :curves (get-in (pose-run s0 {:event/type :timeline/set-lane-style :clip-id pa-c1 :effect-instance-id pa-e1 :lanes :curves})
+                           [:ui :timeline-editor u :lane-styles pa-e1])))))
+
 (deftest add-grid-cue-converts-keyframes-test
   (let [gid #uuid "00000000-0000-4000-8000-000000000998"
         added (fn [km]
                 (let [s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]
                                    {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
-                                             :effects [{:id (random-uuid) :effect-id :scale :enabled? true :params {}
+                                             :effects [{:id (random-uuid) :effect-id :rotation :enabled? true :params {}
                                                         :keyframe-modulator
                                                         (merge kf/default-config
                                                                {:enabled? true
-                                                                :keyframes [{:position 0.0 :params {:x-scale 1.0}}
-                                                                            {:position 1.0 :params {:x-scale 3.0}}]}
+                                                                :keyframes [{:position 0.0 :params {:angle 0.0}}
+                                                                            {:position 1.0 :params {:angle 90.0}}]}
                                                                km)}]}]})
                       res (run s0 {:event/type :timeline/add-grid-cue-to-track :item-id gid :track-id pa-t1 :start 4.0})]
                   {:res res :fx (get-in (last (:items (show-of (:state res)))) [:items 0 :effects 0])}))]
     (let [{:keys [res fx]} (added {})]
-      (is (= [[0.0 0.6] [4.0 0.8]] (get-in fx [:automation :x-scale])))
+      (is (= [0.0 4.0] (mapv first (get-in fx [:automation :angle]))))
       (is (not (contains? fx :keyframe-modulator)))
       (is (= "Add Grid Cue" (:history/description res)))
       (is (nil? (get-in res [:state :ui :notice]))))

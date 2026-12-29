@@ -7,6 +7,7 @@
   (:require
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.interpolation :as interp]
+   [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.place :as place]
    [laser-show.animation.pulses :as pulses]
    [laser-show.animation.time :as time]
@@ -89,6 +90,27 @@
   (if (nil? idx)
     0
     (max 0 (min (long idx) (dec (count keyframes))))))
+
+(defn plain-params
+  "params with each modulator's static value in its place: what a keyframe holds."
+  [params]
+  (update-vals params #(if (or (nil? %) (reg/modulated? %)) (reg/get-static-value % 0.0) %)))
+
+(defn without-modulators
+  "params with every modulator switched off: keyframes and they are exclusive."
+  [params]
+  (update-vals params #(if (reg/modulated? %) (assoc % :active? false) %)))
+
+(defn indices-at
+  "The indices of the keyframes at positions, a set."
+  [keyframes positions]
+  (keep-indexed (fn [i kf] (when (contains? positions (:position kf)) i)) keyframes))
+
+(defn marked-indices
+  "The indices of the keyframes an editor has selected together, a sorted set: those at
+   marks (#{position}) and selected, the one it edits."
+  [keyframes marks selected]
+  (into (sorted-set selected) (indices-at keyframes marks)))
 
 (def driver-places
   "{driver kind}: the place (animation.place/place-fn) each spatial driver reads."
@@ -218,7 +240,7 @@
 
 (defn calculate-interp-factor
   "The factor t in 0..1 of phase between before's and after's positions,
-   across the wrap."
+   across the wrap: 1 where a keyframe at 1 meets the one at 0."
   ^double [before after ^double phase]
   (let [p1 (double (:position before))
         p2 (double (:position after))
@@ -228,7 +250,9 @@
         offset (if (< phase p1)
                 (+ (- 1.0 p1) phase)
                 (- phase p1))]
-   (if (zero? range-val) 0.0 (/ offset range-val))))
+   (if (zero? range-val)
+     (if (< p2 p1) 1.0 0.0)
+     (/ offset range-val))))
 
 (defn find-surrounding-keyframes-clamped
  "[before after], the keyframes around position, clamped to the first and
@@ -253,16 +277,73 @@
           (nth sorted-keyframes after-idx)]
          [(peek sorted-keyframes) (peek sorted-keyframes)])))))
 
+(defn params-at
+  "The params map config's keyframes (at least one) play at position (0 to
+   1), interpolated between the two around it, with :edge-behavior :wrap or
+   :clamp."
+  [config ^double position]
+  (let [sorted-keyframes (vec (sort-by :position (:keyframes config)))
+        [before after] (if (= :clamp (:edge-behavior config))
+                         (find-surrounding-keyframes-clamped sorted-keyframes position)
+                         (find-surrounding-keyframes sorted-keyframes position))
+        t (calculate-interp-factor before after position)]
+    (interp/interpolate-params (:params before) (:params after) t (:interpolation before))))
+
 (defn eval-keyframe
   "The params map interpolated between config's keyframes at the context's
    position (time, or its point for a spatial :driver), with :edge-behavior
    :wrap or :clamp; nil without keyframes."
   [config context]
-  (when-let [keyframes (seq (:keyframes config))]
-    (let [position (get-keyframe-position config context)
-          sorted-keyframes (vec (sort-by :position keyframes))
-          [before after] (if (= :clamp (:edge-behavior config))
-                           (find-surrounding-keyframes-clamped sorted-keyframes position)
-                           (find-surrounding-keyframes sorted-keyframes position))
-          t (calculate-interp-factor before after position)]
-      (interp/interpolate-params (:params before) (:params after) t (:interpolation before)))))
+  (when (seq (:keyframes config))
+    (params-at config (get-keyframe-position config context))))
+
+(defn- in-order
+  [keyframes kf]
+  (let [sorted (vec (sort-by :position keyframes))]
+    {:keyframes sorted :idx (.indexOf ^java.util.List sorted kf)}))
+
+(defn moved
+  "{:keyframes :idx}: keyframes with keyframe idx at position (held to 0 to
+   1), values ({param value}, or nil) set on it, in order, and where it is
+   now."
+  [keyframes idx ^double position values]
+  (let [kf (cond-> (assoc (nth keyframes idx) :position (Math/clamp position 0.0 1.0))
+             (seq values) (update :params merge values))]
+    (in-order (assoc (vec keyframes) idx kf) kf)))
+
+(defn- with-defaults
+  [config specs]
+  (let [ks (into #{} (mapcat (comp keys :params)) (:keyframes config))
+        defaults (into {} (comp (filter #(and (ks (:key %)) (#{:float :int} (:type %)))) (map (juxt :key :default))) specs)]
+    (update config :keyframes (partial mapv #(update % :params (partial merge defaults))))))
+
+(defn- playing-params
+  [config specs ^double position]
+  (reduce (fn [params {:keys [key type]}]
+            (let [v (when (= :int type) (cue-timing/finite (get params key)))]
+              (if v (assoc params key (Math/round (double v))) params)))
+          (params-at (cond-> config (spatial-driver? (:driver config)) (with-defaults specs)) position)
+          specs))
+
+(defn segment-index
+  "The index in keyframes, in order, of the one whose :interpolation shapes
+   what plays at position (0 to 1); nil where config holds an end."
+  [{:keys [keyframes edge-behavior]} ^double position]
+  (let [n (count keyframes)
+        after (long (or (u/index-where #(> (double (:position %)) position) keyframes) n))]
+    (cond
+      (< 0 after n) (dec after)
+      (and (= :wrap edge-behavior) (pos? n)) (dec n))))
+
+(defn added
+  "{:keyframes :idx}: config's keyframes with one more at position (held to 0
+   to 1), and where it is: what plays there, a whole number for an :int one of
+   specs, then values ({param value}, or nil); its segment's :interpolation."
+  [config specs position values]
+  (let [position (Math/clamp (double position) 0.0 1.0)
+        keyframes (vec (:keyframes config))
+        shaping (get keyframes (or (segment-index config position) 0))
+        kf {:position position
+            :params (merge (playing-params config specs position) values)
+            :interpolation (:interpolation shaping :linear)}]
+    (in-order (conj keyframes kf) kf)))

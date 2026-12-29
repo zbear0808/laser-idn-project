@@ -1,10 +1,16 @@
 (ns laser-show.views.components.visual-editors.keyframe-modulator-panel
   "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
-   radial), that driver's settings (period, unit, loop and restart, or edge,
-   repeats, scroll, normalize and moves), and the keyframe timeline."
+   radial), the keyframe lane and the parameter it shows, the selected keyframe's value
+   and shape, and the driver's settings (period, unit, loop and restart, or repeats,
+   scroll, normalize and moves, with edge for both)."
   (:require
+   [cljfx.api :as fx]
+   [laser-show.animation.chain-paths :as chain-paths]
+   [laser-show.animation.param-curves :as curves]
+   [laser-show.timeline.shows :as shows]
    [laser-show.views.components.text :as text]
    [laser-show.animation.cue-timing :as cue-timing]
+   [laser-show.animation.interpolation :as interpolation]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
@@ -31,7 +37,7 @@
     "Time"))
 
 (def edge-behavior-options
-  "Available edge behaviors for spatial drivers."
+  "What plays before the first keyframe and after the last."
   [{:id :clamp :label "Clamp (stay at edges)"}
    {:id :wrap :label "Wrap (loop around)"}])
 
@@ -42,23 +48,9 @@
     :wrap "Wrap"
     "Clamp"))
 
-(defn- spatial-driver?
-  [driver]
-  (contains? #{:point-index :pos-x :pos-y :radial} driver))
-
-(def ^:private interpolation-modes
-  [:linear :exp-decay :exp-grow :ease-in-out :step])
-
 (defn- interpolation-display-name
   [mode]
-  (case mode
-    :linear "Linear"
-    :exp-decay "Ease Out"
-    :exp-grow "Ease In"
-    :ease-in-out "Ease In-Out"
-    :step "Step"
-    nil ""
-    (name mode)))
+  (if mode (get (into {} interpolation/shape-names) mode (name mode)) ""))
 
 (defn- numeric-value-factory
   [{:keys [type default min max]} stored-value]
@@ -115,32 +107,40 @@
           :text "Normalize"
           :disable (not enabled?)}})
 
+(defn- enabled-box
+  [{:keys [enabled? on-toggle-event dims lane-elsewhere?]}]
+  {:fx/type applied-value/applied-control
+   :property :selected
+   :address [on-toggle-event :enabled?]
+   :value enabled?
+   :on-change (fn [on?] (assoc on-toggle-event :enabled? on?))
+   :desc {:fx/type :check-box
+          :id "keyframe-enabled"
+          :min-width :use-pref-size
+          :text (cond lane-elsewhere? "Poses" (:short-labels? dims) "Keyframes" :else "Enable")}})
+
 (defn- header-row
-  [{:keys [enabled? on-toggle-event spatial? dims]}]
-  (let [titles? (:titles? dims)]
-    {:fx/type :h-box
-     :alignment :center-left
-     :spacing 10
-     :style-class "keyframe-panel-header"
-     :children (filterv some?
-                        [(when titles?
-                           {:fx/type :label
-                            :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
-                            :style-class "section-title"})
-                         {:fx/type :region :h-box/hgrow :always}
-                         (if spatial?
-                           (when-not titles?
-                             {:fx/type :label
-                              :text "Spatial keyframes"
-                              :style-class "label-secondary"})
-                           {:fx/type applied-value/applied-control
-                            :property :selected
-                            :address [on-toggle-event :enabled?]
-                            :value enabled?
-                            :on-change (fn [on?] (assoc on-toggle-event :enabled? on?))
-                            :desc {:fx/type :check-box
-                                   :id "keyframe-enabled"
-                                   :text (if (:short-labels? dims) "Keyframes" "Enable")}})])}))
+  [{:keys [enabled? driver on-driver-change on-toggle-event dims lane-elsewhere?]}]
+  {:fx/type :h-box
+   :alignment :center-left
+   :spacing 10
+   :style-class "keyframe-panel-header"
+   :children (filterv some?
+                      [(when (:titles? dims)
+                         {:fx/type :label
+                          :text (if (kf/spatial-driver? driver) "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
+                          :style-class "section-title"})
+                       (when enabled?
+                         {:fx/type driver-dropdown
+                          :driver driver
+                          :enabled? enabled?
+                          :on-driver-change on-driver-change})
+                       {:fx/type :region :h-box/hgrow :always}
+                       {:fx/type enabled-box
+                        :enabled? enabled?
+                        :on-toggle-event on-toggle-event
+                        :lane-elsewhere? lane-elsewhere?
+                        :dims dims}])})
 
 (defn- settings-row
   [dims style-class gap children]
@@ -156,17 +156,6 @@
      :spacing gap
      :style-class style-class
      :children children}))
-
-(defn- driver-row
-  [{:keys [driver on-driver-change enabled?]}]
-  {:fx/type :h-box
-   :alignment :center-left
-   :spacing 15
-   :style-class "keyframe-panel-settings"
-   :children [{:fx/type driver-dropdown
-               :driver driver
-               :enabled? enabled?
-               :on-driver-change on-driver-change}]})
 
 (defn- setting-change
   [on-settings-event k]
@@ -202,7 +191,7 @@
                    [on-settings-event :time-unit] time-unit (setting-change on-settings-event :time-unit)))
 
 (defn- time-settings-row
-  [{:keys [period time-unit loop-mode restart-on on-settings-event enabled? dims]}]
+  [{:keys [period time-unit loop-mode restart-on edge-behavior on-edge-behavior-change on-settings-event enabled? dims]}]
   (let [{:keys [choices labels]} modulators/restart-on-param
         setting (partial setting-change on-settings-event)]
     (assoc
@@ -213,7 +202,11 @@
        (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
                         [on-settings-event :loop-mode] loop-mode (setting :loop-mode))
        (labelled-choice "Restart on:" "keyframe-restart-on" 150 choices labels
-                        [on-settings-event :restart-on] restart-on (setting :restart-on))])
+                        [on-settings-event :restart-on] restart-on (setting :restart-on))
+       {:fx/type edge-behavior-dropdown
+        :edge-behavior edge-behavior
+        :enabled? enabled?
+        :on-edge-behavior-change on-edge-behavior-change}])
      :disable (not enabled?))))
 
 (def ^:private moves-labels
@@ -245,31 +238,61 @@
                 (when (or moving? (not (zero? (double scroll)))) (time-unit-control on-settings-event time-unit))]))
      :disable (not enabled?))))
 
-(defn- timeline-row
-  [{:keys [keyframes selected-idx
-           on-select on-add on-move on-delete dims]}]
+(defn- param-picker
+  [{:keys [params keyframes param-key on-show-param]}]
+  (let [labels (into {} (map (juxt :key :label)) params)]
+    {:fx/type applied-value/applied-control
+     :property :value
+     :address [on-show-param :shown]
+     :value param-key
+     :on-change (fn [k] (when (some? k) (assoc on-show-param :fx/event k)))
+     :desc (text/combo {:fx/type :combo-box
+                        :id "keyframe-param"
+                        :style-class ["combo-box" "combo-box-base" "keyframe-param"]
+                        :max-width Double/MAX_VALUE
+                        :tooltip {:fx/type :tooltip
+                                  :text "The parameter the lane draws and edits. ● marks the ones that move: the others of them are the faint curves."}
+                        :items (mapv :key params)}
+                       (fn [k] (str (when (keyframe-timeline/varies? keyframes k) "● ") (get labels k))))}))
+
+(defn- lane-section
+  [{:keys [config params all-specs param-key selected-idx marked playing events on-show-param]}]
   {:fx/type :v-box
    :style-class "keyframe-panel-timeline"
-   :children [{:fx/type :label
-               :text "Timeline:"
-               :style-class "label-secondary"}
-              {:fx/type keyframe-timeline/keyframe-timeline
-               :width (first (:keyframe-timeline dims))
-               :height (second (:keyframe-timeline dims))
-               :keyframes keyframes
-               :selected-idx selected-idx
-               :on-select on-select
-               :on-add on-add
-               :on-move on-move
-               :on-delete on-delete}]})
+   :children (filterv some?
+                      [(when param-key
+                         {:fx/type param-picker
+                          :params params
+                          :keyframes (:keyframes config)
+                          :param-key param-key
+                          :on-show-param on-show-param})
+                       {:fx/type keyframe-timeline/keyframe-lane
+                        :config config
+                        :specs (u/map-into :key params)
+                        :all-specs all-specs
+                        :param-key param-key
+                        :selected-idx selected-idx
+                        :marked marked
+                        :playing playing
+                        :shapes interpolation/shape-names
+                        :events events}])})
+
+(defn- shape-choice
+  [id width keyframes marked on-set-interpolation]
+  (let [modes (into #{} (map #(:interpolation (nth keyframes %) :linear)) marked)]
+    (labelled-choice "Interp:" id width (mapv first interpolation/shape-names) interpolation-display-name
+                     [on-set-interpolation :interpolation] (when-not (next modes) (first modes))
+                     (fn [mode] (when (some? mode)
+                                  (cond-> (assoc on-set-interpolation :interpolation mode) (next marked) (assoc :marked? true)))))))
 
 (defn- actions-row
-  [{:keys [keyframes selected-idx enabled? param-spec param-key
+  [{:keys [keyframes selected-idx marked enabled? param-spec param-key
            on-update-param on-set-interpolation dims]}]
   (let [selected-kf (when (and selected-idx
                                (>= selected-idx 0)
                                (< selected-idx (count keyframes)))
                       (nth keyframes selected-idx))
+        many? (some? (next marked))
         value-factory (when (and selected-kf param-key)
                         (numeric-value-factory param-spec (get-in selected-kf [:params param-key])))]
     (assoc
@@ -277,10 +300,12 @@
       dims "keyframe-panel-actions" (:actions-gap dims)
       (filterv some?
                 [{:fx/type :label
-                  :text (if selected-kf
-                          (str "Selected: Keyframe " (inc selected-idx)
-                               " @ " (keyframe-timeline/position-text (:position selected-kf)))
-                          "Click timeline to select")
+                  :id "keyframe-selected"
+                  :text (cond
+                          (and selected-kf many?) (str "Selected: " (count marked) " keyframes, value of " (inc selected-idx))
+                          selected-kf (str "Selected: Keyframe " (inc selected-idx)
+                                           " @ " (keyframe-timeline/position-text (:position selected-kf)))
+                          :else "Click a keyframe to select it")
                   :style-class "label-secondary"}
                  
                  (when value-factory
@@ -298,126 +323,118 @@
                                        :pref-width 80
                                        :value-factory (dissoc value-factory :value)}}]})
                  
-                 (when selected-kf
-                   {:fx/type :h-box
-                    :alignment :center-left
-                    :spacing 5
-                    :children [{:fx/type :label :text "Interp:"}
-                               {:fx/type applied-value/applied-control
-                                :property :value
-                                :address [on-set-interpolation :interpolation]
-                                :value (:interpolation selected-kf :linear)
-                                :on-change (fn [mode] (when (some? mode) (assoc on-set-interpolation :interpolation mode)))
-                                :desc (text/combo {:fx/type :combo-box
-                                                   :id "keyframe-interp"
-                                                   :pref-width 100
-                                                   :items interpolation-modes}
-                                                  interpolation-display-name)}]})]))
+                 (when selected-kf (shape-choice "keyframe-interp" 125 keyframes marked on-set-interpolation))]))
      :disable (not enabled?))))
 
+(defn- playing-of
+  [context {:keys [domain entity-key effect-path]}]
+  (when-let [play-key (chain-paths/play-key-of-edit domain entity-key)]
+    (cond-> {:play-key play-key}
+      (= :timeline-items domain)
+      (assoc :cue (fx/sub-val context get-in (shows/cue-path entity-key))
+             :clip (fx/sub-val context get-in (conj (shows/cue-path entity-key) :items (first effect-path)))))))
+
+(defn lane-param
+  "The parameter the lane shows of params, those a curve can draw: picked while it is
+   one of them, else the first; nil for none."
+  [params picked]
+  (:key (or (u/seek #(= picked (:key %)) params) (first params))))
+
 (defn keyframe-modulator-panel
-  "The keyframe panel of :keyframe-modulator (nil before it is made); Value and Interp
-   edit keyframe :selected-idx. Its events name the effect by :effect-keys, so they find
-   it where it is when handled. :size :compact drops the header, wraps the rows."
-  [{:keys [effect-def keyframe-modulator selected-idx effect-keys param-key size]}]
+  "The keyframe panel of :keyframe-modulator (nil before it is made): its lane, showing
+   parameter :shown-param, then Value of keyframe :selected-idx and Interp of it and those at :marks, then the
+   settings; only those with :lane-elsewhere? (pose-line). Its events name the effect by :effect-keys."
+  [{:keys [fx/context effect-def keyframe-modulator selected-idx marks effect-keys shown-param size lane-elsewhere?]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)
-        spatial? (spatial-driver? driver)
         enabled? (:enabled? keyframe-modulator false)
         keyframes (:keyframes keyframe-modulator [])
-        
-        period (:period keyframe-modulator)
-        time-unit (:time-unit keyframe-modulator)
-        loop-mode (:loop-mode keyframe-modulator)
-        restart-on (:restart-on keyframe-modulator :own)
-        edge-behavior (:edge-behavior keyframe-modulator)
-        normalize? (:normalize? keyframe-modulator)
-        repeats (kf/setting keyframe-modulator :repeats)
-        scroll (kf/setting keyframe-modulator :scroll)
-        
-        actual-param-key (or param-key (-> effect-def :parameters first :key))
-        param-spec (u/seek #(= (:key %) actual-param-key) (:parameters effect-def))
-        
-        base-event (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
-                          :param-key param-key)]
-    
+        marked (kf/marked-indices keyframes marks selected-idx)
+        drawable (curves/automatable-specs effect-def)
+        params (into [] (keep #(get drawable (:key %))) (:parameters effect-def))
+        param-key (lane-param params shown-param)
+        value-key (or param-key (-> effect-def :parameters first :key))
+        event (fn [type] (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
+                                :event/type type))
+        settings {:dims dims
+                  :enabled? enabled?
+                  :period (:period keyframe-modulator)
+                  :time-unit (:time-unit keyframe-modulator)
+                  :edge-behavior (:edge-behavior keyframe-modulator)
+                  :on-edge-behavior-change (event :keyframe/set-edge-behavior)
+                  :on-settings-event (event :keyframe/update-setting)}]
     {:fx/type :v-box
      :spacing 8
      :style-class "keyframe-panel"
-     :children (filterv some?
-                [{:fx/type header-row
-                  :dims dims
-                  :enabled? enabled?
-                  :spatial? spatial?
-                  :on-toggle-event (assoc base-event
-                                          :event/type :keyframe/toggle-enabled)}
-                 
-                 (when enabled?
-                   {:fx/type :v-box
-                    :spacing 8
-                    :children (filterv some?
-                               [{:fx/type driver-row
-                                 :driver driver
-                                 :enabled? enabled?
-                                 :on-driver-change (assoc base-event
-                                                          :event/type :keyframe/set-driver)}
-                                
-                                (cond
-                                  spatial?
-                                  {:fx/type spatial-driver-settings-row
-                                   :dims dims
-                                   :driver driver
-                                   :edge-behavior edge-behavior
-                                   :normalize? normalize?
-                                   :repeats repeats
-                                   :scroll scroll
-                                   :moves (:moves keyframe-modulator)
-                                   :period period
-                                   :time-unit time-unit
-                                   :enabled? enabled?
-                                   :on-edge-behavior-change (assoc base-event
-                                                                   :event/type :keyframe/set-edge-behavior)
-                                   :on-normalize-change (assoc base-event
-                                                               :event/type :keyframe/set-normalize)
-                                   :on-settings-event (assoc base-event
-                                                             :event/type :keyframe/update-setting)}
-                                  
-                                  :else
-                                  {:fx/type time-settings-row
-                                   :dims dims
-                                   :period period
-                                   :time-unit time-unit
-                                   :loop-mode loop-mode
-                                   :restart-on restart-on
-                                   :enabled? enabled?
-                                   :on-settings-event (assoc base-event
-                                                             :event/type :keyframe/update-setting)})
-                                
-                                {:fx/type timeline-row
-                                 :dims dims
-                                 :keyframes keyframes
-                                 :selected-idx selected-idx
-                                 :enabled? enabled?
-                                 :on-select (assoc base-event
-                                                   :event/type :keyframe/select)
-                                 :on-add (assoc base-event
-                                                :event/type :keyframe/add)
-                                 :on-move (assoc base-event
-                                                 :event/type :keyframe/move)
-                                 :on-delete (assoc base-event
-                                                   :event/type :keyframe/delete)}
-                                
-                                {:fx/type actions-row
-                                 :dims dims
-                                 :keyframes keyframes
-                                 :selected-idx selected-idx
-                                 :enabled? enabled?
-                                 :param-spec param-spec
-                                 :param-key actual-param-key
-                                 :on-update-param (assoc base-event
-                                                         :event/type :keyframe/update-param
-                                                         :keyframe-idx selected-idx
-                                                         :param-key actual-param-key)
-                                 :on-set-interpolation (assoc base-event
-                                                              :event/type :keyframe/set-interpolation
-                                                              :keyframe-idx selected-idx)}])})])}))
+     :children (into [{:fx/type header-row
+                       :dims dims
+                       :lane-elsewhere? lane-elsewhere?
+                       :enabled? enabled?
+                       :driver driver
+                       :on-driver-change (event :keyframe/set-driver)
+                       :on-toggle-event (event :keyframe/toggle-enabled)}]
+                     (when enabled?
+                       (filterv some?
+                        [(when-not lane-elsewhere?
+                          {:fx/type lane-section
+                           :config keyframe-modulator
+                           :params params
+                           :all-specs (:parameters effect-def)
+                           :param-key param-key
+                           :selected-idx selected-idx
+                           :marked marked
+                           :playing (playing-of context effect-keys)
+                           :on-show-param (event :keyframe/show-param)
+                           :events {:on-select (event :keyframe/select)
+                                    :on-select-many (event :keyframe/select-many)
+                                    :on-add (event :keyframe/add)
+                                    :on-move (event :keyframe/move)
+                                    :on-delete (event :keyframe/delete)
+                                    :on-shape (event :keyframe/set-interpolation)}})
+                         (when-not lane-elsewhere?
+                           {:fx/type actions-row
+                            :dims dims
+                            :keyframes keyframes
+                            :selected-idx selected-idx
+                            :marked marked
+                            :enabled? enabled?
+                            :param-spec (u/seek #(= value-key (:key %)) (:parameters effect-def))
+                            :param-key value-key
+                            :on-update-param (assoc (event :keyframe/update-param)
+                                                    :keyframe-idx selected-idx
+                                                    :param-key value-key)
+                            :on-set-interpolation (assoc (event :keyframe/set-interpolation)
+                                                         :keyframe-idx selected-idx)})
+                         (if (kf/spatial-driver? driver)
+                           (assoc settings
+                                  :fx/type spatial-driver-settings-row
+                                  :driver driver
+                                  :normalize? (:normalize? keyframe-modulator)
+                                  :repeats (kf/setting keyframe-modulator :repeats)
+                                  :scroll (kf/setting keyframe-modulator :scroll)
+                                  :moves (:moves keyframe-modulator)
+                                  :on-normalize-change (event :keyframe/set-normalize))
+                           (assoc settings
+                                  :fx/type time-settings-row
+                                  :loop-mode (:loop-mode keyframe-modulator)
+                                  :restart-on (:restart-on keyframe-modulator :own)))])))}))
+
+(defn pose-line
+  "What stands over an effect's visual editor while its keyframes are a pose lane on the
+   timeline: which pose it edits, of how many, and that pose's shape."
+  [{:keys [keyframe-modulator selected-idx marks effect-keys]}]
+  (let [keyframes (:keyframes keyframe-modulator)
+        marked (kf/marked-indices keyframes marks selected-idx)
+        many? (some? (next marked))
+        event (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
+                     :event/type :keyframe/set-interpolation :keyframe-idx selected-idx)]
+    {:fx/type :h-box
+     :alignment :center-left
+     :spacing 8
+     :style-class "keyframe-panel-actions"
+     :children [{:fx/type :label
+                 :id "pose-selected"
+                 :style-class "label-secondary"
+                 :text (str "Pose " (inc (long selected-idx)) " of " (count keyframes) (when many? (str ", " (count marked) " selected")))}
+                {:fx/type :region :h-box/hgrow :always}
+                (shape-choice "pose-shape" 110 keyframes marked event)]}))

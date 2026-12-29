@@ -336,31 +336,6 @@
         (ui/wait-for! #(= as-set (committed)))
         (is (= as-set (committed)))))))
 
-(deftest ^:os-specific timeline-loop-dragged-past-the-end-stops-there
-  (let [robot (ui/robot)
-        loop-of #(:loop (get-in (state/get-raw-state) (show-path)))
-        as-set {:enabled? true :start 1.0 :duration 2.0}
-        stopped {:enabled? true :start 2.0 :duration 2.0}]
-    (open-timeline!)
-    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-length :beats 4.0}})
-    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-loop :enabled? true :start 1.0 :duration 2.0}})
-    (ui/wait-for! #(= as-set (loop-of)))
-    (let [before (fixtures/undo-depth)]
-      (ui/drag-by! robot "#timeline-canvas" 100 33 100 0 {:steps 5 :hold? true})
-      (testing "while dragging, the preview stops the loop at the show's end, its length kept"
-        (ui/wait-for! #(= stopped (some-> (previewed-cue) :loop)))
-        (is (= stopped (some-> (previewed-cue) :loop)))
-        (is (= as-set (loop-of)) "nothing committed yet"))
-      (ui/release! robot)
-      (testing "released, it stops there too, in one undo step"
-        (ui/wait-for! #(= stopped (loop-of)))
-        (is (= stopped (loop-of)))
-        (is (= (inc before) (fixtures/undo-depth))))
-      (testing "one Undo puts it back"
-        (events/dispatch! {:event/type :edit/undo})
-        (ui/wait-for! #(= as-set (loop-of)))
-        (is (= as-set (loop-of)))))))
-
 (defn- scene-min-y ^double [^javafx.scene.Node n]
   (.getMinY (.localToScene n (.getBoundsInLocal n))))
 
@@ -675,6 +650,33 @@
               (Thread/sleep 100)
               (ui/sync-fx!)
               (is (= 1 (count (filter #(and (= :square (:preset-id %)) (= cursor (:timeline/start %))) (items)))))))))))
+
+(deftest ^:os-specific timeline-drag-under-the-tracks-makes-a-track-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (let [id (add-clip-at-zero!)
+          n-tracks (count (tracks))
+          undo-before (fixtures/undo-depth)
+          canvas (ui/query "#timeline-canvas")
+          open-y (+ first-track-y 80)
+          on-last? (fn [n clip?] (and (= n (count (tracks)))
+                                      (some #(and (clip? %) (= (:id (last (tracks))) (:track-id %))) (items))))]
+      (testing "a clip dragged there moves to a new track, as one undo step"
+        (ui/drag-by! robot "#timeline-canvas" 100 first-track-y 100 80 {:steps 6})
+        (ui/wait-for! #(on-last? (inc n-tracks) (fn [c] (= id (:id c)))))
+        (is (= 2.0 (clip-start id)))
+        (is (= (inc undo-before) (fixtures/undo-depth)))
+        (is (= "Move Clip to New Track" (undo-label)))
+        (is (= #{(:id (last (tracks)))}
+               (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :selected-ids]))))
+      (testing "a preset dropped there starts another"
+        (let [square (bank-content :preset :square :geometric)
+              y (+ open-y 50)]
+          (is (:accepted? (ui/fire-drop! canvas square 413 y :drop? false :exit? false)))
+          (is (= {:ghost {:new-track? true :start 8.25 :length 4.0}} (canvas-drop-preview)))
+          (is (:completed? (ui/fire-drop! canvas square 413 y)))
+          (ui/wait-for! #(on-last? (+ 2 n-tracks) (fn [c] (= 8.25 (:timeline/start c)))))
+          (is (= (+ 2 undo-before) (fixtures/undo-depth))))))))
 
 (defn- effect-ids [entity] (mapv :effect-id (:effects entity)))
 

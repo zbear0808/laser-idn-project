@@ -129,7 +129,7 @@
         state (with-effects [{:type :effect :id #uuid "00000000-0000-0000-0000-0000000000f3" :effect-id :set-color :enabled? true
                               :params {:red 1.0 :green 1.0 :blue 1.0} :keyframe-modulator km}])
         [{:keys [effects]}] (export/requests state exporter {:kind :effects :key effects-key :beats 1.0 :fps 10.0 :config {}} {})]
-    (is (= {:driver :point-index :repeats 2.0 :scroll 0.0 :time-unit :beats
+    (is (= {:driver :point-index :repeats 2.0 :scroll 0.0 :time-unit :beats :edge-behavior :clamp
             :keyframes [{:position 0.0 :interpolation :step :params {:red 1.0 :green 0.0 :blue 0.0}}
                         {:position 1.0 :interpolation :linear :params {:red 0.0 :green 0.0 :blue 1.0}}]}
            (:by-point (first effects)))

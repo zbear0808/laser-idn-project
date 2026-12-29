@@ -1,4 +1,4 @@
-;; {group [cases hash]} of effects_bits.edn's cases a Frame can hold, run on a Frame (laser-show.animation.effects-bits-test).
+;; {group [cases hash]} of effect, chain and calibration cases run on a Frame (laser-show.animation.effects-bits-test).
 {:arch "aarch64",
  :effects
  {[:chain :calibration-style] [18 1444662898],

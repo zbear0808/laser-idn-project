@@ -33,12 +33,14 @@ done
 7. **Pass-throughs and one-implementation seams:** a wrapper fn or re-export namespace that fails the deletion test, or a protocol, multimethod or registry with one implementation and no second one planned.
 8. **Dependency direction:** a pure dir or `subs.clj`/`subs/**` requiring `events.handlers.*` or a device namespace, or a test reaching past a module's interface (a `defn-` through `#'`, or a state path the module doesn't own).
 9. **Slop the diff adds:** the deslop skill's Remove list. Here you report it; deslop fixes it. Alias drift and printing are the `clojure-practice` skill's §4.
+10. **A rule tested twice.** List the diff's new `deftest`s by the rule each checks. The same cases at two layers or at two callers is should-fix: name the one that stays. Do the same for a pin whose refactor this branch finishes.
 
 ## Don't flag
 
 The deslop skill's **Keep** list: type hints and coercions, finite reads and per-tick catches, catches that send a laser dark, plan citations, event maps and fine-grained subscriptions. Also leave alone:
 - the binding macros (such as `let-oklab`) and the effect registries;
-- the threads' layout.
+- the threads' layout;
+- safety-stage tests, oracles, walks and bad-value rows.
 
 Restructuring the safety stage is the owner's call: name the issue, don't propose the move.
 

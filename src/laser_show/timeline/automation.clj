@@ -25,6 +25,8 @@
    Intensity at full, as the fader rests; Morph at its bottom."
   {:slider-1 1.0 :slider-2 0.0})
 
+(def ^:private ^:const same-beat 1.0e-6)
+
 (defn- normal-point
   [p]
   (when (and (sequential? p) (<= 2 (count p) 3) (curves/finite-point? p))
@@ -272,6 +274,26 @@
       [(own t start end)]
       [])))
 
+(defn point-index
+  "The index in its lane of point {:lane :beat :index}, the one the editor has
+   selected (:beat its own beat); nil once no point is there."
+  [cue {:keys [lane beat index]}]
+  (when (and lane beat index)
+    (when-let [p (get (:points (lane-target cue lane)) index)]
+      (when (== (double (nth p 0)) (double beat)) index))))
+
+(defn point-at
+  "{:lane :beat :index} (point-index's) of lane's point at show beat beat: the one at
+   index, else the last there; nil for none."
+  [cue lane beat index]
+  (when-let [{:keys [points origin]} (lane-target cue lane)]
+    (let [here? (fn [i] (< (Math/abs (- (+ (double origin) (double (nth (nth points i) 0))) (double beat))) same-beat))
+          i (if (some? index)
+              index
+              (last (filter here? (range (count points)))))]
+      (when (and i (< -1 (long i) (count points)))
+        {:lane lane :beat (nth (nth points i) 0) :index i}))))
+
 (defn curve-name
   "An envelope's name: the effect's name and the parameter's label,
    \"Set Hue · Hue\"."
@@ -287,10 +309,10 @@
     (if (integer? x) (str x) (format "%.2f" (double x)))))
 
 (defn lane-label
-  "An automation lane's header: its kind (:clip, :track or :folder), then
-   curve-name, \"Clip · Scale · X Scale\"."
+  "A track's or folder's automation lane's header: its kind (:track or :folder), then
+   curve-name, \"Track · Scale · X Scale\"."
   [kind effect-name param-label]
-  (str (case kind :clip "Clip" :track "Track" :folder "Folder") " · " (curve-name effect-name param-label)))
+  (str (case kind :track "Track" :folder "Folder") " · " (curve-name effect-name param-label)))
 
 (defn- point-in
   [[b v] [lo hi]]
@@ -304,8 +326,30 @@
   [pts p window]
   (let [pts (vec pts)
         [b :as q] (point-in p window)
-        i (curves/index-after pts (double b))]
+        i (curves/index-after pts (double b))
+        q (if (and (pos? i) (= :step (nth (nth pts (dec i)) 2 nil))) (conj q :step) q)]
     (into (conj (subvec pts 0 i) q) (subvec pts i))))
+
+(defn own-beat
+  "beat, or the beat of the point of pts within a millionth of it: a show beat less its
+   clip's origin isn't quite the point's own."
+  ^double [pts ^double beat]
+  (let [i (curves/index-after pts (+ beat same-beat))
+        b (when (pos? i) (beat-of (nth pts (dec i))))]
+    (if (and b (<= (- beat same-beat) (double b))) (double b) beat)))
+
+(defn- with-point-set
+  [pts p window]
+  (let [pts (vec pts)
+        [b v :as q] (update (point-in p window) 0 #(own-beat pts %))
+        i (curves/index-after pts (double b))
+        n (count pts)
+        before (when (pos? i) (nth pts (dec i)))
+        shape (when (< i n) (nth before 2 nil))]
+    (cond
+      (nil? before) (into [q] pts)
+      (== (beat-of before) (double b)) (if (== (double (nth before 1)) (double v)) pts (assoc pts (dec i) (assoc before 1 v)))
+      :else (into (conj (subvec pts 0 i) (cond-> q shape (conj shape))) (subvec pts i)))))
 
 (defn- crossed?
   [p [lo hi] db [w0 w1]]
@@ -519,6 +563,25 @@
         (assoc pts i p'))
       pts)))
 
+(defn- shape-at
+  [pts i shape]
+  (let [p (nth pts i)
+        plain (subvec (vec p) 0 2)]
+    (assoc pts i (if (= :linear shape) plain (conj plain shape)))))
+
+(defn- shaped-segments
+  [pts {:keys [segment span shape]} window]
+  (let [pts (vec pts)
+        segments (range (dec (count pts)))
+        [lo hi] (when-not segment (finite-span span window))
+        ends (fn [i] [(beat-of (nth pts i)) (beat-of (nth pts (inc (long i))))])
+        idxs (cond
+               segment (filter #{segment} segments)
+               lo (or (seq (filter (fn [i] (let [[a b] (ends i)] (and (<= (double lo) (double a)) (<= (double b) (double hi))))) segments))
+                      (filter (fn [i] (let [[a b] (ends i)] (and (< (double a) (double hi)) (< (double lo) (double b))))) segments)))
+        out (if (contains? interpolation/interpolation-fns shape) (reduce #(shape-at %1 %2 shape) pts idxs) pts)]
+    (if (= out pts) pts out)))
+
 (defn- scaled-span
   [pts {:keys [span value-scale time-scale]} window]
   (let [pts (vec pts)
@@ -542,15 +605,16 @@
                             pts)))))))
 
 (defn edit-points
-  "pts after an op's :edit inside window [lo hi] own beats (clamped); pts
-   itself for one that can't apply or changes nothing. :replace keeps the old
-   values at its edges, unless :hold-end? and nothing follows its span."
+  "pts after an op's :edit inside window [lo hi] own beats (clamped); pts itself for one that can't
+   apply or changes nothing. :set writes the last point at a beat, or adds one; :replace keeps the
+   old values at its edges, unless :hold-end? and nothing follows its span."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))
         point? (two-numbers? point)]
     (case edit
       :add (if point? (with-point pts point window) pts)
+      :set (if point? (with-point-set pts point window) pts)
       :move (if (and at? point?) (move-point pts index point window) pts)
       :remove (if at? (without-point pts index) pts)
       :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
@@ -558,6 +622,7 @@
       :move-span (span-moved pts o window)
       :simplify (simplified pts o window)
       :curve (curved-segment pts segment tension)
+      :shape (shaped-segments pts o window)
       :insert-shape (if-let [sp (finite-span span window)]
                       (if-let [spts (generate-shape shape sp cycles)]
                         (replaced pts {:span sp :points spts} window)
@@ -618,6 +683,12 @@
       (not (identical? items (:items cue))) (assoc :items items)
       (not (identical? tracks (:tracks cue))) (assoc :tracks tracks))))
 
+(defn update-effect
+  "show cue with f over effect instance e, on its items or tracks; cue itself when
+   nothing changes."
+  [cue e f]
+  (update-every-effect cue #(if (= e (:id %)) (f %) %)))
+
 (defn- off-keys-in
   [nodes]
   (into #{} (mapcat (fn [fx] (map (fn [k] [(:id fx) k]) (:automation-off fx)))) (mapcat effects-in nodes)))
@@ -652,7 +723,17 @@
         ks (into #{} (filter #(contains? automated [e %])) ks)]
     (if (empty? ks)
       cue
-      (update-every-effect cue #(if (= e (:id %)) (with-off % (fn [off] (into off ks))) %)))))
+      (update-effect cue e #(with-off % (fn [off] (into off ks)))))))
+
+(defn effect-in
+  "Effect instance e of item clip, in its groups and children too; nil when gone."
+  [clip e]
+  (u/seek #(= e (:id %)) (effects-in clip)))
+
+(defn effect-of
+  "Effect instance e of show cue, on its items or its tracks; nil when gone."
+  [cue e]
+  (u/seek #(= e (:id %)) (mapcat effects-in (concat (:items cue) (:tracks cue)))))
 
 (defn- changed-keys
   [was now]
@@ -663,9 +744,8 @@
    cues before and after: in its :params, or in a keyframe's (keyframe i's
    before against keyframe i's after)."
   [before after e]
-  (let [fx-of (fn [cue] (u/seek #(= e (:id %)) (mapcat effects-in (concat (:items cue) (:tracks cue)))))
-        was (fx-of before)
-        now (fx-of after)
+  (let [was (effect-of before e)
+        now (effect-of after e)
         keyframes #(mapv :params (get-in % [:keyframe-modulator :keyframes]))]
     (distinct (concat (changed-keys (:params was) (:params now))
                       (mapcat changed-keys (keyframes was) (keyframes now))))))
@@ -681,7 +761,7 @@
   "cue with parameter k of effect instance e no longer overridden: its
    curve plays again (C-4.3)."
   [cue e k]
-  (update-every-effect cue #(if (= e (:id %)) (with-off % (fn [off] (disj off k))) %)))
+  (update-effect cue e #(with-off % (fn [off] (disj off k)))))
 
 (defn all-re-enabled
   "cue with no parameter overridden: every curve plays again (C-4.3)."

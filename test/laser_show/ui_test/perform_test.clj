@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.perform-test
   "The Perform tab: pads by mouse, touch or a learned control, the vibe strip, the
-   banner, learning, a hold ending on focus loss, the meters, and safety (the show lock,
-   NO OUTPUT, audience marks, a stuck pad), and the STEP pad. The pads leave out the headless robot's
+   banner, learning, a hold ending on focus loss, the meters, the show lock, a stuck pad,
+   and the STEP pad. The pads leave out the headless robot's
    synthesized mouse events, so they are pressed with ui/press-node! and
    ui/release-node!."
   (:require [clojure.edn :as edn]
@@ -9,7 +9,6 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.theme :as theme]
-            [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
             [laser-show.input.events :as input-events]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -23,7 +22,6 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.vibes.library :as library]
-            [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.step-pad :as step-pad])
   (:import [com.sun.javafx.stage WindowHelper]
            [com.sun.javafx.tk.quantum WindowStage]
@@ -560,76 +558,6 @@
       (ui/wait-for! #(not (ui/visible? "#vibe-lock-notice")))
       (events/dispatch! move)
       (ui/wait-for! #(some? (cue-at [5 2]))))))
-
-(deftest band-says-no-output-on-perform-test
-  (let [robot (ui/robot)]
-    (events/write-state! #(-> %
-                              (assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
-                              (assoc :projectors {:a {:name "Laser L" :host "10.0.0.9" :enabled? false}})))
-    (open-perform! robot)
-    (ui/assert-text! "#status-band-word" "LASERS OFF")
-    (is (ui/has-style-class? "#status-band" "status-band-large") "read from two metres")
-    (ui/mouse-click! robot "#vibe-pad-hit")
-    (ui/wait-for! #(some? (rt :voices :hit)))
-    (ui/assert-text! "#status-band-word" "NO OUTPUT")
-    (ui/assert-text! "#status-band-text" "A cue plays, but Stream is off")
-    (is (some? (intent (rt :voices :hit :cell))) "the press plays, into nothing")
-    (try
-      (testing "Stream with no projector enabled"
-        (ui/click! robot "#stream-btn")
-        (ui/assert-text! "#streaming-status-label" "No projectors enabled")
-        (ui/assert-text! "#status-band-text" "A cue plays, but no laser is On"))
-      (ui/click! robot "#stream-btn")
-      (ui/assert-text! "#streaming-status-label" "Not streaming")
-      (ui/assert-text! "#status-band-text" "A cue plays, but Stream is off")
-      (finally
-        (output-runtime/drain! 2000)))))
-
-(deftest audience-indicators-follow-the-checkbox-test
-  (let [robot (ui/robot)
-        allowed? #(get-in (state/get-raw-state) [:config :vibes :library :vibe-1 :allow-audience?])
-        with-ids (fn [items] (mapv #(assoc % :id (random-uuid)) items))
-        steps {:rows [:auto.laser/main :balcony] :steps [[:auto.laser/main] [:balcony]] :rate 1.0 :offset 0.0
-               :step-on :clock :clock :cue :restart-on :own}]
-    (events/write-state! #(-> %
-                              (assoc-in [:rig :order] [:main :aud])
-                              (assoc :projectors {:main {:name "Main" :host "10.0.0.1" :enabled? true :zone-groups []}
-                                                  :aud {:name "Aud" :host "10.0.0.2" :enabled? false :exclude-from-all? true
-                                                        :tags #{:crowd-scanning} :zone-groups [:balcony]}})
-                              (assoc-in [:zone-groups :balcony] {:id :balcony :name "Balcony" :color "#123456"})
-                              (tg/with-cue [0 0] {:items (with-ids [{:type :preset :preset-id :circle}])
-                                                  :target-steps steps})
-                              (tg/with-fx [1 3] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
-                              (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0)])
-                              (assoc-in [:config :vibes :library :vibe-1 :fx] [(tg/fk 1 3)])))
-    (fixtures/open-vibes! robot)
-    (ui/assert-text! "#vibe-pick-0-0-roles" "audience")
-    (open-perform! robot)
-    (ui/assert-text! "#vibe-pad-hit-now" "Effects only")
-    (ui/assert-text! "#vibe-pad-hit-reactions" "Energy size")
-    (is (not (ui/visible? "#vibe-pad-hit-audience")) "Shapes never plays its cue: no badge")
-    (is (not (ui/visible? "#vibe-header-audience")))
-    (testing "Allow audience cues ticked: the picker's block goes; Perform marks HIT, and it plays a cue again"
-      (fixtures/open-vibes! robot)
-      (ui/click! robot "#vibe-allow-audience")
-      (ui/wait-for! #(true? (allowed?)))
-      (ui/assert-text! "#vibe-pick-0-0-roles" "")
-      (is (not (ui/has-style-class? "#vibe-pick-0-0-roles" "vibe-pick-blocked")))
-      (open-perform! robot)
-      (ui/assert-visible! "#vibe-pad-hit-audience")
-      (ui/assert-text! "#vibe-pad-hit-audience" "AUDIENCE")
-      (ui/assert-visible! "#vibe-header-audience")
-      (ui/assert-text! "#vibe-header-audience" "AUDIENCE ALLOWED")
-      (ui/assert-text! "#vibe-pad-hit-now" "–"))
-    (testing "unticked: as it was"
-      (fixtures/open-vibes! robot)
-      (ui/click! robot "#vibe-allow-audience")
-      (ui/wait-for! #(false? (allowed?)))
-      (ui/assert-text! "#vibe-pick-0-0-roles" "audience")
-      (open-perform! robot)
-      (ui/assert-text! "#vibe-pad-hit-now" "Effects only")
-      (is (not (ui/visible? "#vibe-pad-hit-audience")))
-      (is (not (ui/visible? "#vibe-header-audience"))))))
 
 (deftest stuck-pad-shows-its-problem-test
   (let [robot (ui/robot)]

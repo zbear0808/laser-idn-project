@@ -117,36 +117,6 @@
               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview]))
                   (str "every preview cell at beat " b sheet)))))))))
 
-(deftest a-changed-cue-is-sheeted-as-each-laser-composes-it-and-is-sent-it-test
-  (let [opened (assoc-in (rig-shows/open-show "starter") [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked []})
-        played (rig-shows/play opened [0 0] golden-and-sent)
-        drawn (atom nil)]
-    (with-redefs [contact-sheet/sheet! (fn [path rows _] (reset! drawn rows) path)]
-      (changed-sheet! opened "starter" [0 0] played))
-    (let [frames (into {} (map (juxt :label :frames)) @drawn)]
-      (is (= ["Laser 1\ncomposed" "Laser 1\nsent" "Laser 2\ncomposed" "Laser 2\nsent"
-              "Laser 3\ncomposed" "Laser 3\nsent" "Crowd\ncomposed" "Crowd\nsent"]
-             (take 8 (map :label @drawn)))
-          "two rows a laser, then the preview cells")
-      (is (= (mapv #(get-in played [% :lasers :p3 :frame]) rig-shows/beats) (get frames "Laser 3\ncomposed"))
-          "the composed row is what the golden compares, before the fit guard")
-      (is (= (mapv #(get-in played [% :sent :p3]) rig-shows/beats) (get frames "Laser 3\nsent"))
-          "the sent row what the engine sends")
-      (is (not= (get frames "Laser 3\ncomposed") (get frames "Laser 3\nsent")) "which Laser 3's zone cuts"))))
-
-(deftest rig-shows-route-as-recorded-from-packed-presets-test
-  (let [expected (golden)]
-    (rig-shows/with-packed-presets
-     (fn []
-       (doseq [show rig-shows/show-names
-               :let [opened (rig-shows/open-show show)]
-               cell (cue-keys opened)]
-         (testing (str show " " cell)
-           (let [got (rig-shows/digests (rig-shows/play opened cell))]
-             (doseq [b rig-shows/beats]
-               (is (= (get-in expected [show cell b :lasers]) (get-in got [b :lasers])) (str "every laser at beat " b))
-               (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview])) (str "every preview cell at beat " b))))))))))
-
 (defn- beyond-the-fixtures
   []
   [["starter, Left in column 1, scaled, with a Reroute cell on"

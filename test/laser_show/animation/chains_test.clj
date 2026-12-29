@@ -149,75 +149,21 @@
                        :items []}]
       (is (= #{} (chains/collect-descendant-ids empty-group)))))
 
-  (testing "returns child IDs for group with leaf children"
-    (let [result (chains/collect-descendant-ids sample-group)]
-      (is (= 2 (count result)))
-      (is (contains? result (:id sample-item-4)))
-      (is (contains? result (:id sample-item-5)))
-      (is (not (contains? result (:id sample-group))))))
-
-  (testing "returns all descendant IDs for nested groups"
-    (let [result (chains/collect-descendant-ids nested-group)]
-      (is (= 3 (count result)))
-      (is (contains? result #uuid "00000000-0000-0000-0000-000000000011"))
-      (is (contains? result (:id sample-item-3)))
-      (is (contains? result (:id sample-item-1)))
-      (is (not (contains? result (:id nested-group))))))
-
-  (testing "returns all descendant IDs for deeply nested empty groups"
-    (let [group-c {:id #uuid "00000000-0000-0000-0000-0000000000c0"
-                   :type :group
-                   :name "Group C (empty)"
-                   :items []}
-          group-b {:id #uuid "00000000-0000-0000-0000-0000000000b0"
-                   :type :group
-                   :name "Group B"
-                   :items [group-c]}
-          group-a {:id #uuid "00000000-0000-0000-0000-0000000000a0"
-                   :type :group
-                   :name "Group A"
-                   :items [group-b]}
-          result (chains/collect-descendant-ids group-a)]
-      (is (= 2 (count result)))
-      (is (contains? result (:id group-b)))
-      (is (contains? result (:id group-c)))
-      (is (not (contains? result (:id group-a))))))
-
-  (testing "returns all descendant IDs for groups containing only groups"
-    (let [inner {:id #uuid "00000000-0000-0000-0000-000000000031"
-                 :type :group
-                 :name "Inner"
-                 :items []}
-          middle-a {:id #uuid "00000000-0000-0000-0000-000000000032"
-                    :type :group
-                    :name "Middle A"
-                    :items []}
-          middle-b {:id #uuid "00000000-0000-0000-0000-000000000033"
-                    :type :group
-                    :name "Middle B"
-                    :items [inner]}
-          outer {:id #uuid "00000000-0000-0000-0000-000000000034"
-                 :type :group
-                 :name "Outer"
-                 :items [middle-a middle-b]}
-          result (chains/collect-descendant-ids outer)]
-      (is (= 3 (count result)))
-      (is (contains? result (:id middle-a)))
-      (is (contains? result (:id middle-b)))
-      (is (contains? result (:id inner)))
-      (is (not (contains? result (:id outer))))))
-
-  (testing "returns all descendant IDs for mixed groups and items"
+  (testing "returns all descendant IDs for mixed nested groups and items"
     (let [item-1 {:id #uuid "00000000-0000-0000-0000-000000000041"
                   :effect-id :scale}
           item-2 {:id #uuid "00000000-0000-0000-0000-000000000042"
                   :effect-id :translate}
           item-3 {:id #uuid "00000000-0000-0000-0000-000000000043"
                   :effect-id :rotate}
+          empty-nested {:id #uuid "00000000-0000-0000-0000-000000000047"
+                        :type :group
+                        :name "Empty Nested"
+                        :items []}
           group-b {:id #uuid "00000000-0000-0000-0000-000000000044"
                    :type :group
                    :name "Group B"
-                   :items [item-2]}
+                   :items [item-2 empty-nested]}
           group-a {:id #uuid "00000000-0000-0000-0000-000000000045"
                    :type :group
                    :name "Group A"
@@ -227,12 +173,7 @@
                 :name "Root"
                 :items [group-a item-3]}
           result (chains/collect-descendant-ids root)]
-      (is (= 5 (count result)))
-      (is (contains? result (:id group-a)))
-      (is (contains? result (:id item-1)))
-      (is (contains? result (:id group-b)))
-      (is (contains? result (:id item-2)))
-      (is (contains? result (:id item-3)))
+      (is (= (set (map :id [group-a item-1 group-b item-2 empty-nested item-3])) result))
       (is (not (contains? result (:id root)))))))
 
 (def ^:private t1 #uuid "00000000-0000-0000-0000-0000000000f1")

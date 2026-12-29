@@ -9,7 +9,9 @@
             [clojure.tools.reader :as reader]
             [clojure.tools.reader.reader-types :as reader-types]
             [laser-show.events.handlers :as handlers]
-            [laser-show.events.handlers.timeline :as timeline-handlers]))
+            [laser-show.events.handlers.history :as history-handlers]
+            [laser-show.events.handlers.timeline :as timeline-handlers]
+            [laser-show.events.show-lock :as show-lock]))
 
 (defn- a-read-forms
   [source]
@@ -162,3 +164,13 @@
              (pr-str (sort (remove b-known-unsent unsent)))))
     (is (empty? (filter sent b-known-unsent))
         (str "known unsent types that are sent now: drop them from b-known-unsent " (pr-str (filter sent b-known-unsent))))))
+
+(deftest named-events-are-routed-branches-test
+  (let [routes (a-routes)
+        branches #(some-> (routes (namespace %)) a-branches)]
+    (doseq [[label events] [["event-descriptions" (keys history-handlers/event-descriptions)]
+                            ["history-excluded-events" history-handlers/history-excluded-events]
+                            ["blocked-events" show-lock/blocked-events]]]
+      (let [missing (sort (remove #(contains? (branches %) %) events))]
+        (is (seq events) label)
+        (is (empty? missing) (str label " names unrouted event(s): " (pr-str missing)))))))
