@@ -16,7 +16,7 @@ The owner answered D1–D5 (2026-12-28): D2, D3, D4 ★; D1 "the same as moving 
 - **D1:** an edit overrides the curve until Re-Enable, stopped or playing, as today. Only ◆ (D2) makes a stopped edit set points.
 - **D5:** read as the folders inside the clip (effect groups, a group clip's children), as a tree that folds. The track's and its folders' own effects stay in Automation Mode.
 
-P1 is built (`timeline/marker.clj`, the ◆ button, point and clip clicks). P2 is built too. Next is P3.
+P1 is built (`timeline/marker.clj`, the ◆ button, point and clip clicks). P2 and P3 are built too. Next is the review and the gate.
 
 Short names, all under `src/laser_show/`: **automation** `timeline/automation.clj`, **layout** `timeline/layout.clj`, **handlers** `events/handlers/timeline/automation.clj`, **chain** `events/handlers/chain/core.clj`, and in `views/components/visual_editors/`: **cards** `timeline/device_chain.clj`, **gesture** `timeline/gesture.clj`, **input** `timeline/canvas_input.clj`, **lane** `keyframe_timeline.clj`, **panel** `keyframe_modulator_panel.clj`.
 

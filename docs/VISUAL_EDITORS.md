@@ -132,6 +132,10 @@ same functions (`timeline/draw`), snapped and Shift-dragged by the same ones
 - Click the line, or double-click elsewhere: add. A new keyframe holds what
   plays there, and takes its segment's shape.
 - Alt-drag a segment up or down: Ease Out or Ease In; Alt-double-click: Linear.
+- Shift-click adds a keyframe to those selected or takes it out, a drag over empty
+  lane selects those it crosses, the shortcut key with A all. Interp, the menu's
+  shapes and Delete act on all of them; values and Left and Right on the one
+  clicked last (`:selected-keyframes`; the others are `:marked-keyframes`, by position).
 - Right-click: the menu. Delete, Backspace, Left, Right: the selected one.
 - The playhead shows only where the position is known: beats, from its cue's
   or clip's start, in a cue or a show.
@@ -162,11 +166,12 @@ Presses (`start`, and the canvas's `on-press`):
   release can comp.
 - On an automation lane (a clip envelope row's lit span, or anywhere on a
   track's, folder's or Master's lane), presses follow Ableton's
-  breakpoint editing; `:click-count` 2 is a double-click:
-  - on a point, a click removes it and a drag moves it, or every point of
-    the time selection when it is in it;
-  - on the line, a click adds a point and a drag moves the point it adds;
-    a double-click on a point or the line does nothing;
+  breakpoint editing, but for the click on a point; `:click-count` 2 is a double-click:
+  - on a point, a click selects it and puts the insert marker on it, a
+    double-click removes it, and a drag moves it, or every point of the time
+    selection when it is in it;
+  - on the line, a click adds a point and selects it, and a drag moves the
+    point it adds; a double-click there does nothing more;
   - near the line, or with Shift on it, a click selects its span in time
     and a drag moves it, or the time selection's block when the press is in
     it;
@@ -178,11 +183,25 @@ Presses (`start`, and the canvas's `on-press`):
   time take the time selection with them. Only an `:editable?` hit starts a
   lane gesture. A press on an envelope row's grey part does nothing, and no
   press on an envelope row selects a track.
-- The second press of a double-click whose first press added or removed a
-  point does nothing (drag-info's `:last-press-kind`).
+- A click in a clip's body puts the marker there and selects the clip; one on
+  the ▸ of its title opens its effects.
+- The second press of a double-click whose first press added a point, or in
+  draw mode removed one, does nothing (drag-info's `:last-press-kind`).
 - In draw mode (B) a drag on a lane draws: the pointer's samples, a stroke
   going back over itself overwriting what it crosses, thinned
   (`laser-show.animation.param-curves/thin`) into one `:draw` edit.
+
+A clip's effects (`laser-show.timeline.layout/with-clip-effect-rows`): the ▸ on
+its title, or Automate on a card, opens them under its row, one clip a track
+(`:open-clips`). An effect has a row with its curves drawn small, over its lanes
+while it is in `:open-effects`; an effect group and a group clip's child are
+folders (`:folded-groups`). A press on a row's bar selects the clip and shows the
+effect's card. All of it is session state of the editor's view.
+
+A card shows an automated parameter's value at the insert marker
+(`laser-show.timeline.marker/values-at`). With its ◆ on and the show not playing,
+an edit there sets points at the marker; otherwise it overrides the curve
+(`docs/RECORDED_SHOWS.md` C-4.3).
 
 Lanes (`laser-show.timeline.layout/with-track-automation-rows`): Automation
 Mode (A) shows a lane under its track or folder for each effect parameter
@@ -199,9 +218,8 @@ with no range; a click on an automation lane's background clears its time
 selection and moves the cursor.
 
 Keys (the canvas's `on-key`): Space plays; Escape cancels a drag, else
-clears the time selection, else closes the open envelope, else clears the
-selection; the arrows nudge; Delete deletes the time selection's
-automation, else the selected clips; Enter comps a take's range; B alone
+clears the time selection, else clears the selection; the arrows nudge; Delete deletes the time selection's
+automation, else the selected point, else the selected clips; Enter comps a take's range; B alone
 switches draw mode. With the shortcut key, C and V copy and paste the time
 selection's automation, else the clips, D duplicates, U quantizes (with
 Shift, its settings), E splits, Up and Down swap the take, and A selects
