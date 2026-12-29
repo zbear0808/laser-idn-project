@@ -52,7 +52,6 @@
         e (:id effect)
         id (str "timeline-device-automate-" idx)
         specs (effects/automatable-specs (:effect-id effect))
-        automated (fx/sub-ctx context timeline-subs/automated-params show-id)
         overridden (fx/sub-ctx context timeline-subs/overridden-params show-id)
         of-effect (fn [pairs] (into [] (comp (filter #(= e (first %))) (keep #(get specs (second %)))) pairs))]
     {:fx/type add-automation/add-menu
@@ -61,11 +60,11 @@
      :style-class ["menu-button" "compact" "tl-device-automate"]
      :show-id show-id :effect effect :clip-id clip-id :owner-id owner-id
      :track-id (when-not clip-id (:id (:entity target)))
-     :shows (of-effect automated)
+     :shows (of-effect (fx/sub-ctx context timeline-subs/unshown-curves show-id))
      :blocked (when (and clip-id (not (fx/sub-ctx context timeline-subs/clip-row-shown? show-id clip-id)))
                 "Expand the folder to edit its automation")
      :more (cond-> (mapv (fn [{:keys [key label]}]
-                           {:fx/type :menu-item :id (str id "-re-enable-" (name key)) :text (str "Re-enable " label)
+                           {:fx/type :menu-item :id (str id "-re-enable-" (name key)) :text (str "Re-Enable " label)
                             :on-action {:event/type :timeline/apply-op :show-id show-id
                                         :op {:op :re-enable-automation :effect-instance-id e :param-key key}}})
                          (of-effect overridden))

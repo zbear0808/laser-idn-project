@@ -2,16 +2,20 @@
   "Timeline automation event handlers: inline/Master lanes, clip envelopes,
    automation mode, draw mode, shapes, clipboard, and re-enable."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
+            [laser-show.events.handlers.modulator :as modulator]
             [laser-show.events.handlers.timeline.common :as tc]
             [laser-show.events.handlers.timeline.region :as tr]
             [laser-show.events.helpers :as h]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.state.extractors :as ex]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.marker :as marker]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]))
 
 (defn handle-toggle-draw-mode
@@ -197,7 +201,7 @@
     (if (seq points)
       {:state state}
       (let [own (- (double beat) (double origin))]
-        (-> (tc/op-effects state show-id (assoc op :edit :set :point [own (marker/value-now cue e k own)]))
+        (-> (tc/op-effects state show-id (assoc op :edit :set :point [own (marker/value-now cue e k own (playback/cue-bpm cue (ex/bpm state)))]))
             (assoc :history/description "Add Automation")
             (update :state #(tc/view-assoc % show-id :auto-point (automation/point-at (shows/show-at % show-id) lane beat nil))))))))
 
@@ -210,6 +214,21 @@
         (update-lanes show-id :hidden-lanes clip-id (without-lane [effect-instance-id param-key]))
         (with-first-point show-id clip-id effect-instance-id param-key))
     {:state state}))
+
+(defn handle-set-wave
+  "Switches the wave of parameter :param-key of a clip's effect on (:on?, as its card's ∿) and
+   opens its lane, or off."
+  [{:keys [state show-id clip-id owner-id effect-instance-id param-key on?]}]
+  (let [fx (automation/effect-of (shows/show-at state show-id) effect-instance-id)
+        result (modulator/handle {:event/type :modulator/toggle :state state :fx/event on?
+                                  :domain :timeline-items :entity-key (shows/play-key show-id)
+                                  :owner-id owner-id :effect-instance-id effect-instance-id
+                                  :param-key param-key :param-spec (get (effects/number-specs (:effect-id fx)) param-key)})]
+    (if (:state result)
+      (cond-> (assoc result :history/description (if on? "Add Wave" "Turn Wave Off"))
+        on? (update :state #(-> (tc/set-selection % show-id #{clip-id})
+                                (open-lanes show-id clip-id effect-instance-id))))
+      {:state state})))
 
 (defn handle-toggle-clip-effects
   [{:keys [show-id clip-id state]}]

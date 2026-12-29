@@ -10,18 +10,21 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.modulators :as modulators]
             [laser-show.animation.param-curves :as curves]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.poses :as poses]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn- filled
-  [config]
-  (merge (reg/get-defaults (:type config)) (into {} (filter (comp some? val)) config)))
-
-(defn- places
-  [config]
-  (get {:x "X" :y "Y" :radius "Radius" :angle "Angle"} (:across config) "Points"))
+(defn- settled
+  [param]
+  (reduce (fn [config {:keys [key type default knob?]}]
+            (let [v (get config key)]
+              (if (or (not (contains? #{:float :int} type)) (cue-timing/finite v) (and knob? (mod/setting-source? v)))
+                config
+                (assoc config key default))))
+          (mod/with-defaults param)
+          (reg/get-params (:type param))))
 
 (defn- why-band
   [{:keys [type restart-on source channel cc path] :as config}]
@@ -38,31 +41,34 @@
       (some mod/knob? (vals config)) "its settings follow a control"
       (not= :wave category) "changes live")))
 
-(defn- end-value
-  [v fallback]
-  (or (cue-timing/finite v) fallback))
+(defn- ends-of
+  [{:keys [min max values]} {lo :min hi :max :as spec}]
+  (let [palette (keep cue-timing/finite values)
+        ends (if (seq palette) palette [(if (number? min) min lo) (if (number? max) max hi)])]
+    (sort (map #(curves/unscaled % spec) ends))))
 
 (defn- wave-of
-  [param {lo :min hi :max :as spec}]
-  (let [config (filled param)
+  [param spec]
+  (let [{:keys [type period loop-mode time-unit] :as config} (settled param)
         band (why-band config)
-        ends (map #(curves/unscaled % spec) [(end-value (:min config) lo) (end-value (:max config) hi)])]
-    {:param param
+        spreads? (boolean (mod/spreads? config))
+        ends (ends-of config spec)]
+    {:param config
      :spec spec
-     :name (:name (reg/get-modulator (:type param)))
+     :name (:name (reg/get-modulator type))
      :band? (some? band)
-     :spread? (boolean (mod/spreads? param))
+     :spread? spreads?
      :note (cond band band
-                 (mod/spreads? param) (str "spreads across " (places config)))
-     :lo (reduce min ends)
-     :hi (reduce max ends)
-     :cycle (when-not band [(double (end-value (or (:period config) (:duration config)) 1.0)) (:time-unit config)])}))
+                 spreads? (str "spreads across " (get modulators/across-labels (:across config) "the shape")))
+     :lo (first ends)
+     :hi (last ends)
+     :cycle (when-not (or band (= :decay type) (= :once loop-mode)) [(double period) time-unit])}))
 
 (defn- keyframe-note
   [km]
   (let [driver (kf/setting km :driver)]
     (cond
-      (kf/spatial-driver? driver) (str "across " (get {:pos-x "Position X" :pos-y "Position Y" :radial "Radial"} driver "Point Index"))
+      (kf/spatial-driver? driver) (str "across " (kf/driver-name driver))
       (not (contains? #{nil :own} (:restart-on km))) (str "restart on " (get modulators/source-labels (:restart-on km) "a press"))
       :else "timed in seconds")))
 
@@ -98,6 +104,20 @@
       (let [beat (double beat)
             v (value {:accumulated-beats beat :effective-beats beat :accumulated-ms (* beat ms-per-beat)})]
         (when (cue-timing/finite v) (curves/unscaled v spec))))))
+
+(defn playing-at
+  "What moves parameter k of fx at own beat own and tempo bpm, 0 to 1 of its range: its timed
+   keyframes or its wave; nil where neither does, or the show can't know."
+  [fx k own bpm]
+  (let [km (:keyframe-modulator fx)
+        spec (get (effects/automatable-specs (:effect-id fx)) k)
+        wave (get (waves (dissoc fx :automation)) k)
+        beats (double own)]
+    (if (:enabled? km)
+      (when (and (seq (:keyframes km)) (not (kf/spatial-driver? (kf/setting km :driver))) (contains? #{nil :own} (:restart-on km)))
+        (when-some [v (get (kf/eval-keyframe km {:effective-beats beats :accumulated-beats beats :accumulated-ms (* beats (/ 60000.0 (double bpm)))}) k)]
+          (curves/unscaled (automation/plain-value v spec) spec)))
+      (when (and wave (not (:band? wave))) ((player wave bpm) own)))))
 
 (defn cycle-beats
   "The beats one cycle of wave takes at bpm; nil for a band."

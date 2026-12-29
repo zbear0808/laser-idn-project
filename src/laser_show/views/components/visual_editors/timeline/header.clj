@@ -617,7 +617,7 @@
                  :id (str "timeline-pose-param-" effect-id)
                  :style-class ["menu-button" "tl-pose-param"]
                  :focus-traversable false
-                 :text (str "Draw: " (if spec (:label spec) "all"))
+                 :text (str "Draw: " (if spec (:label spec) "all values"))
                  :tooltip {:fx/type :tooltip :text "Draw one value's curve through the poses"}
                  :items (mapv (fn [[k label]]
                                 {:fx/type :menu-item
@@ -627,7 +627,7 @@
                               choices)}]}))
 
 (defn- effect-header-row
-  [{:keys [show-id hidden-lanes]} {:keys [node-id clip-id owner-id name depth group? open? on? curves pose-marks waves lanes? effect h] :as r}]
+  [{:keys [show-id unshown]} {:keys [node-id clip-id owner-id name depth group? open? on? curves pose-marks waves lanes? effect h] :as r}]
   (let [indent (+ 4 (* (:indent-px layout/metrics) (long depth)))
         n (count curves)]
     {:fx/type :h-box
@@ -681,7 +681,7 @@
                   :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
                   :min-width :use-pref-size
                   :text "∿"
-                  :tooltip {:fx/type :tooltip :text "Moved by a wave or a control"}})
+                  :tooltip {:fx/type :tooltip :text "Moved by a wave, a control or keyframes"}})
                (when effect
                  {:fx/type add-automation/add-menu
                   :id (str "timeline-effect-row-add-" node-id)
@@ -689,9 +689,7 @@
                   :style-class ["menu-button" "tl-mute"]
                   :show-id show-id :effect effect :clip-id clip-id :owner-id owner-id
                   :shows (let [specs (effects/automatable-specs (:effect-id effect))]
-                           (into [] (comp (filter (fn [[e k]] (and (= e node-id) (seq (get-in effect [:automation k])))))
-                                          (keep (fn [[_ k]] (get specs k))))
-                                 (get hidden-lanes clip-id)))})])}))
+                           (into [] (comp (filter #(= node-id (first %))) (keep #(get specs (second %)))) unshown))})])}))
 
 (defn- wave-header-row
   [_ {:keys [depth h label] :as r}]
@@ -715,6 +713,7 @@
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
                      :menu-ctx (target-control/menu-context context)
                      :armed (fx/sub-ctx context timeline-subs/armed-tracks show-id)
+                     :unshown (fx/sub-ctx context timeline-subs/unshown-curves show-id)
                      :recording? (= show-id (:show-id (fx/sub-ctx context timeline-subs/recording-status))))]
     {:fx/type :v-box
      :spacing (:row-gap layout/metrics)

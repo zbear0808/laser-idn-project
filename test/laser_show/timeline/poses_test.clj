@@ -100,6 +100,8 @@
     (is (= {:poses? true :curves [:x :y] :waves [:y]} (listed (assoc-in bare [:params :x] {:type :sine :active? true}))))
     (is (= [:x :y] (:waves (listed (assoc-in bare [:params :x] {:type :sine :active? false :value 0.0})))) "one switched off can come back")
     (is (= {:poses? false :curves [:x :y] :waves []} (listed three)) "keyframes switch waves off")
+    (doseq [other [{:driver :pos-x} {:time-unit :seconds} {:restart-on :hit}]]
+      (is (false? (:poses? (listed (update three :keyframe-modulator merge other)))) (str "keyframes a pose lane can't show aren't replaced: " other)))
     (is (= {:poses? false :curves [:angle] :waves [:angle]} (listed {:effect-id :rotation})))
     (is (= {:poses? false :curves [] :waves []} (listed {:effect-id :no-such-effect})))))
 

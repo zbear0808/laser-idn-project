@@ -76,8 +76,17 @@
              (mapv note [{:driver :pos-x} {:driver :point-index} {:restart-on :hit} {:time-unit :seconds}]))))))
 
 (deftest bad-values-draw-nothing-that-throws-test
-  (doseq [bad [##NaN "abc" nil {} ##Inf]
-          k [:min :max :period :phase :spread :duration]
-          type [:sine :square :decay :random :midi]
+  (doseq [bad [##NaN "abc" nil {} ##Inf {:type :no-such}]
+          k [:min :max :period :phase :spread :duration :duty-cycle :once-periods :across :time-unit]
+          type drawn-types
           :let [w (wave (assoc (mod-defs/build-default-modulator type x-scale) k bad))]]
-    (is (every? #(<= 0.0 (double %) 1.0) [(:lo w) (:hi w)]) (pr-str type k bad))))
+    (is (every? #(<= 0.0 (double %) 1.0) [(:lo w) (:hi w)]) (pr-str type k bad))
+    (when-not (:band? w)
+      (is (every? #(or (nil? %) (<= 0.0 (double %) 1.0)) (map (waves/player w 120.0) [0.0 1.3 9.0])) (pr-str type k bad))
+      (is (or (nil? (waves/cycle-beats w 120.0)) (pos? (double (waves/cycle-beats w 120.0)))) (pr-str type k bad)))))
+
+(deftest ends-and-cycles-test
+  (let [of (fn [type & more] (wave (merge (mod-defs/build-default-modulator type x-scale) (apply hash-map more))))]
+    (is (= [0.1 0.9] ((juxt :lo :hi) (of :step :values [-4 4] :min 0.0 :max 1.0))) "a palette's own")
+    (is (= [2.0 1.0 nil nil] (map #(waves/cycle-beats % 120.0) [(of :sine :period 2.0) (of :sine :period 0.5 :time-unit :seconds) (of :decay) (of :sine :loop-mode :once)]))
+        "played once, there is no cycle to draw as a band")))

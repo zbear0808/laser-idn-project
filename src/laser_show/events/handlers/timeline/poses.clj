@@ -1,12 +1,9 @@
 (ns laser-show.events.handlers.timeline.poses
   "The pose lane's events: poses picked (the keyframe its effect's card edits and those marked
-   with it), edited, nudged, copied and pasted, split into curves; and an effect's waves
-   switched on or off from the timeline."
+   with it), edited, nudged, copied and pasted, and split into curves."
   (:require [laser-show.animation.chain-paths :as chain-paths]
-            [laser-show.animation.effects :as effects]
             [laser-show.common.notice :as notice]
             [laser-show.common.util :as u]
-            [laser-show.events.handlers.modulator :as modulator]
             [laser-show.events.handlers.timeline.automation :as ta]
             [laser-show.events.handlers.timeline.common :as tc]
             [laser-show.events.helpers :as h]
@@ -158,21 +155,6 @@
         (if-let [text (keyframe-curves/notice-text notes 120.0)]
           (merge result (notice/show-notice (:state result) text :info))
           result)))))
-
-(defn handle-set-wave
-  "Switches the wave of parameter :param-key of a clip's effect on (:on?, as its card's ∿) and
-   opens its lane, or off."
-  [{:keys [state show-id clip-id owner-id effect-instance-id param-key on?]}]
-  (let [fx (automation/effect-of (shows/show-at state show-id) effect-instance-id)
-        result (modulator/handle {:event/type :modulator/toggle :state state :fx/event on?
-                                  :domain :timeline-items :entity-key (shows/play-key show-id)
-                                  :owner-id owner-id :effect-instance-id effect-instance-id
-                                  :param-key param-key :param-spec (get (effects/number-specs (:effect-id fx)) param-key)})]
-    (if (:state result)
-      (cond-> (assoc result :history/description (if on? "Add Wave" "Turn Wave Off"))
-        on? (update :state #(-> (tc/set-selection % show-id #{clip-id})
-                                (ta/open-lanes show-id clip-id effect-instance-id))))
-      {:state state})))
 
 (defn handle-show-pose-param
   [{:keys [state show-id effect-id param-key]}]

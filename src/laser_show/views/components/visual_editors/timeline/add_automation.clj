@@ -1,7 +1,7 @@
 (ns laser-show.views.components.visual-editors.timeline.add-automation
   "\"Add automation\": the menu of what could move an effect and doesn't yet (poses, a curve or
    a wave for each value: timeline.poses/addable), on a clip effect's timeline row and on every
-   effect's card. Each choice adds it and opens its lane; :shows are lanes to bring back."
+   effect's card. Each choice adds it and opens its lane; :shows are curves no lane shows now."
   (:require [laser-show.timeline.poses :as poses]))
 
 (def ^:private most-in-a-row 4)

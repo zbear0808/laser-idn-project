@@ -2,16 +2,15 @@
   "Editing a show's effects at the insert marker: what an effect's curves are
    worth there, which its editor shows, and a hand edit turned into points
    there or, as a knob in Ableton, an override of its curves (edited)."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.effects :as effects]
+  (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.tracks :as tracks]))
+            [laser-show.timeline.tracks :as tracks]
+            [laser-show.timeline.waves :as waves]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -61,14 +60,14 @@
                (:automation effect))))
 
 (defn value-now
-  "What parameter k of effect instance e plays at own beat own without a curve, 0 to 1 of its
-   range, where a new one starts: its poses' value there, else automation/static-value."
-  [cue e k own]
+  "What parameter k of effect instance e plays at own beat own and tempo bpm without a curve,
+   0 to 1 of its range, where a new one starts: its keyframes' value there or its wave's, else
+   automation/static-value."
+  [cue e k own bpm]
   (let [fx (automation/effect-of cue e)
         spec (get (effects/automatable-specs (:effect-id fx)) k)
-        posed (when (poses/posed? fx) (get (poses/params-at fx own) k))
-        plays? (if (:step? spec) (some? posed) (cue-timing/finite posed))]
-    (curves/unscaled (if plays? posed (automation/static-value fx k spec)) spec)))
+        playing (waves/playing-at fx k own bpm)]
+    (if (some? playing) playing (curves/unscaled (automation/static-value fx k spec) spec))))
 
 (defn with-values
   "cue with effect instance e's params as its editor shows them, values
@@ -89,9 +88,7 @@
 (defn- point-value
   [spec param]
   (when (and spec (not (reg/active-modulator? param)))
-    (let [v (reg/get-static-value param (:default spec))]
-      (when (or (:step? spec) (cue-timing/finite v))
-        (curves/unscaled v spec)))))
+    (curves/unscaled (automation/plain-value param spec) spec)))
 
 (defn- point-edits
   [after e beat ks]

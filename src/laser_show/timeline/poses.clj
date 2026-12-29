@@ -114,11 +114,6 @@
               {:keys [keyframes idx]} (kf/added (:keyframe-modulator fx) specs (min 1.0 (/ b (period fx))) nil)]
           (placed fx (conj (tagged fx) [b (nth keyframes idx) :new]) #{:new}))))))
 
-(defn params-at
-  "What fx's poses play at own beat b, {param value}."
-  [fx b]
-  (kf/params-at (:keyframe-modulator fx) (Math/clamp (/ (in-loop fx b) (period fx)) 0.0 1.0)))
-
 (defn- moved-value
   [kf dv k spec]
   (let [v (get-in kf [:params k])]
@@ -252,7 +247,7 @@
   (let [effect-def (effects/get-effect (:effect-id fx))
         ordered (fn [specs] (into [] (keep #(get specs (:key %))) (:parameters effect-def)))
         curve? (fn [{k :key}] (seq (get-in fx [:automation k])))]
-    {:poses? (and (effects/posable? effect-def) (not (posed? fx)))
+    {:poses? (and (effects/posable? effect-def) (not (:enabled? (:keyframe-modulator fx))))
      :curves (into [] (remove curve?) (ordered (effects/automatable-specs (:effect-id fx))))
      :waves (if (:enabled? (:keyframe-modulator fx))
               []

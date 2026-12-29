@@ -89,10 +89,11 @@
   [{:keys [show-id]} {:keys [type part clip row beat]}]
   (cond
     (= :disclosure part) [{:event/type :timeline/toggle-clip-effects :show-id show-id :clip-id (:id clip)}]
-    (#{:effect :wave} type) (let [{:keys [clip-id node-id lit]} row]
-                       (if (<= (double (first lit)) (double beat) (double (second lit)))
-                         [{:event/type :timeline/reveal-effect :show-id show-id :clip-id clip-id :node-id node-id}]
-                         []))))
+    (#{:effect :wave} type)
+    (let [{:keys [clip-id node-id lit]} row]
+      (if (<= (double (first lit)) (double beat) (double (second lit)))
+        [{:event/type :timeline/reveal-effect :show-id show-id :clip-id clip-id :node-id node-id}]
+        []))))
 
 (defn on-press
   "A press at mx, my: the events it sends at once and the gesture it starts (primary
@@ -408,7 +409,7 @@
        :menu-id :timeline-automation-menu
        :menu (envelope-menu-items value (:row h) (:beat h))}
 
-      (= :wave (:type h))
+      (and (= :wave (:type h)) (<= (double (first (:lit (:row h)))) (double (:beat h)) (double (second (:lit (:row h))))))
       {:dispatch [] :menu-id :timeline-wave-menu :menu (wave-menu-items value (:row h))}
 
       (and (= :pose (:type h)) (:lit? h))

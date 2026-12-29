@@ -116,6 +116,19 @@
   "{driver kind}: the place (animation.place/place-fn) each spatial driver reads."
   {:point-index :points :pos-x :x :pos-y :y :radial :radius})
 
+(def driver-names
+  "What each driver is called, in the order the editor offers them."
+  [[:time "Time"]
+   [:point-index "Point Index"]
+   [:pos-x "Position X"]
+   [:pos-y "Position Y"]
+   [:radial "Radial"]])
+
+(defn driver-name
+  "driver's name; Time's for none."
+  [driver]
+  (get (into {} driver-names) driver "Time"))
+
 (defn spatial-driver?
   "Returns true if the driver type is spatial (requires per-point evaluation)"
   [driver]

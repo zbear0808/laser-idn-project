@@ -499,7 +499,6 @@
            :audition audition
            :soloed soloed
            :automation-mode? (boolean (:automation-mode? timeline-ui))
-           :hidden-lanes (:hidden-lanes timeline-ui)
            :folded-lanes (:folded-lanes timeline-ui)}
           {:fx/type fx/ext-on-instance-lifecycle
            :h-box/hgrow :always

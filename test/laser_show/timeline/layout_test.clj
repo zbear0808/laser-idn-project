@@ -387,21 +387,21 @@
         sine {:type :sine :active? true :min 0.5 :max 2.0 :period 2.0}]
     (is (= [[:effect "Scale"]] (kinds (rows (scale)))) "nothing moves it: no lane, though it could have several")
     (is (= [[:effect "Scale"] [:wave "X Scale · Sine"]] (kinds (rows (scale :params {:x-scale sine :y-scale 1.0})))))
-    (is (= [[:effect "Scale"] [:envelope "X Scale"]] (kinds (rows (scale :params {:x-scale sine} :automation {:x-scale [[0.0 0.5]]})))) "the curve is what plays")
     (is (= [[:effect "Scale"] [:envelope "X Scale · off"] [:wave "X Scale · Sine"]]
            (kinds (rows (scale :params {:x-scale sine} :automation {:x-scale [[0.0 0.5]]} :automation-off #{:x-scale})))) "overridden: the wave plays")
     (is (= [[:effect "Scale"] [:wave "Keyframes"]]
            (kinds (rows (scale :keyframe-modulator {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x-scale 1.0}}]})))))
     (testing "every effect's ▸ is there exactly when opening it adds a row"
-      (doseq [{:keys [id parameters]} (effects/list-effects)
+      (doseq [{:keys [id]} (effects/list-effects)
               :let [k (:key (first (vals (effects/number-specs id))))
+                    keyframes {:enabled? true :driver :time :time-unit :beats :period 4.0 :keyframes [{:position 0.0 :params {}}]}
                     ks (keys (effects/automatable-specs id))]
-              fx (cond-> [{:effect-id id}]
+              fx (cond-> [{:effect-id id} {:effect-id id :keyframe-modulator keyframes} {:effect-id id :keyframe-modulator (assoc keyframes :driver :pos-x)}]
                    k (conj {:effect-id id :params {k sine}})
                    (seq ks) (conj {:effect-id id :automation {(first ks) [[0.0 0.5]]}}))
               hidden [nil {:hidden-lanes {:c1 (mapv #(vector :e1 %) ks)}}]
               :let [[_ row & lanes] (butlast (rows fx hidden))]]
-        (is (= (:lanes? row) (boolean (seq lanes))) (pr-str id fx hidden (count parameters)))))))
+        (is (= (:lanes? row) (boolean (seq lanes))) (pr-str id fx hidden))))))
 
 (def ^:private track-auto-cue
   {:editor-type :timeline

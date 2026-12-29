@@ -123,7 +123,8 @@
     (within v lo hi)
     v))
 
-(defn- with-defaults
+(defn with-defaults
+  "config over its type's registry defaults, a nil setting at its default too."
   [config]
   (reduce-kv (fn [m k v] (if (nil? v) m (assoc m k v)))
              (reg/get-defaults (:type config))
@@ -172,17 +173,19 @@
       (pulses/rebase context source (and (not= :decay (:type full-config))
                                          (not= :once (:loop-mode full-config)))))))
 
+(defn- evaluated
+  [eval-fn full-config config context]
+  (let [settled (with-knobs full-config context)]
+    (in-bounds (eval-fn settled (restarted settled context)) config)))
+
 (defn evaluate-modulator
   "config's value in context, a missing key at its registry default, timed
    from :restart-on's newest press, inside its bounded range; :value or :min
    when its type isn't registered."
   [config context]
-  (in-bounds
-   (if-let [eval-fn (reg/get-evaluator (:type config))]
-     (let [full-config (with-knobs (with-defaults config) context)]
-       (eval-fn full-config (restarted full-config context)))
-     (get config :value (get config :min 0.0)))
-   config))
+  (if-let [eval-fn (reg/get-evaluator (:type config))]
+    (evaluated eval-fn (with-defaults config) config context)
+    (in-bounds (get config :value (get config :min 0.0)) config)))
 
 (defn evaluator
   "(fn [context] value) of config, a registered type's: evaluate-modulator's value at each
@@ -190,9 +193,7 @@
   [config]
   (let [eval-fn (reg/get-evaluator (:type config))
         full-config (with-defaults config)]
-    (fn [context]
-      (let [c (with-knobs full-config context)]
-        (in-bounds (eval-fn c (restarted c context)) config)))))
+    (fn [context] (evaluated eval-fn full-config config context))))
 
 (defn resolve-param
   "param's value: a modulator evaluated when :active?, else its static value

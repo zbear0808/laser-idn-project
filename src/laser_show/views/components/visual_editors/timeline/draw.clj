@@ -482,7 +482,7 @@
   (let [top (double (y-of hi))
         bottom (double (y-of lo))
         cycle (waves/cycle-beats wave bpm)
-        dense? (and cycle (< (* (double cycle) (double (:zoom view))) 4.0))]
+        dense? (and cycle (< (* (double cycle) (double (:zoom view))) 8.0))]
     (when (or band? spread? dense?)
       (.setFill gc cc/tl-auto-selection)
       (.fillRect gc x0 top (- (double x1) (double x0)) (max 1.0 (- bottom top))))

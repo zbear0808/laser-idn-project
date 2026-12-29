@@ -98,10 +98,18 @@
 
 (defn automated-params
   "#{[effect-id key]} show show-id automates (timeline.automation/
-   automated-keys): the dots of the device cards' Automate menus."
+   automated-keys)."
   [context show-id]
   (automation/automated-keys (fx/sub-val context get-in [:chains :shows show-id :items])
                              (fx/sub-val context get-in [:chains :shows show-id :tracks])))
+
+(defn unshown-curves
+  "#{[effect-id key]} of show-id's curves no lane shows now: hidden, or their clip, effect or
+   Automation Mode closed. What Add automation offers to show."
+  [context show-id]
+  (let [shown (into #{} (map #(subvec % (- (count %) 2)))
+                    (layout/shown-lanes (fx/sub-ctx context subs/show-cue show-id) (fx/sub-ctx context timeline-ui show-id)))]
+    (into #{} (remove shown) (fx/sub-ctx context automated-params show-id))))
 
 (defn overridden-params
   "#{[effect-id key]} show show-id has overridden by hand (C-4.3,
@@ -162,7 +170,7 @@
 
 (defn clip-row-shown?
   "Does the editor show a row for top-level clip clip-id of show show-id
-   (timeline.layout/clip-shown?): its Automate items are disabled while it
+   (timeline.layout/clip-shown?): nothing is added to it from its card while it
    is hidden. Worked out again only when the show changes."
   [context show-id clip-id]
   (let [show (fx/sub-ctx context subs/show-cue show-id)]

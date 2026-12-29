@@ -198,10 +198,10 @@ track (`:open-clips`). An effect has a row with what moves it drawn small, over
 its lanes while it is in `:open-effects`. A lane is there only because something
 moves the effect: poses, a curve with points, or a wave; with none it has no ▸.
 "+" on the row and "+ Automation" on the card (`add-automation`) list what could
-move it and doesn't (`laser-show.timeline.poses/addable`), and hidden lanes to
-bring back. A new curve or pose starts with one point at the insert marker, at the
-value there now, so nothing changes until it is edited; an effect group and a group clip's child are
-folders (`:folded-groups`). A press on a row's bar selects the clip and shows the
+move it and doesn't (`laser-show.timeline.poses/addable`), and the curves no lane
+shows now. A new curve or pose starts with one point at the insert marker, at the
+value playing there, so nothing changes until it is edited. An effect group and a
+group clip's child are folders (`:folded-groups`). A press on a row's bar selects the clip and shows the
 effect's card. All of it is session state of the editor's view.
 
 A pose lane (`laser-show.timeline.poses`) is a clip effect's keyframes on the
@@ -243,7 +243,7 @@ an edit there sets points at the marker; otherwise it overrides the curve
 Lanes (`laser-show.timeline.layout/with-track-automation-rows`): Automation
 Mode (A) shows a lane under its track or folder for each effect parameter
 with points, effects in groups too, and one for each Master fader with
-points, last. "+", Automate and Show Master Lane show one with no points;
+points, last. "+", "+ Automation" and Show Master Lane show one with no points;
 "−" hides one, its points kept, until one of those shows it again
 (`:shown-lanes` and `:hidden-lanes` of the editor's view, session only).
 While a pass records, a fader's curve is drawn on its Master lane, or on the
