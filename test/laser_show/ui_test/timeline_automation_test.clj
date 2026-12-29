@@ -49,6 +49,8 @@
     (ui/set-size! stage 1400.0 900.0)
     (ui/wait-for! #(= 1400.0 (ui/on-fx-thread (fn [] (.getWidth stage)))))))
 
+(def ^:private x-scale-lane (str "#timeline-lane-kind-envelope-clip-" e1 "-x-scale"))
+
 (defn- open-automation-show!
   []
   (show-editor/open-show! show-id automation-show)
@@ -62,8 +64,7 @@
 
 (defn- shown-rows []
   (let [ui (get-in (state/get-raw-state) [:ui :timeline-editor show-id])]
-    (cond-> (layout/with-envelope-row (layout/rows (:tracks (show)) (:items (show))) (show) (:automation-edit ui))
-      (:automation-mode? ui) (layout/with-track-automation-rows (show) ui))))
+    (layout/shown-rows (show) ui)))
 
 (defn- row-value-y
   [kind v]
@@ -95,12 +96,10 @@
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
-    (ui/assert-text! "#timeline-lane-kind-envelope" "Clip · Scale · X Scale")
-    (let [edit (view-state :automation-edit)
-          rows (layout/with-envelope-row (layout/rows (:tracks (show)) (:items (show))) (show) edit)
-          env (second rows)]
-      (is (= {:clip-id c1 :effect-id e1 :key :x-scale} edit))
-      (is (= [t1 :envelope] [(:id (first rows)) (:kind env)]) "right after t1's row")
+    (ui/assert-text! x-scale-lane "X Scale")
+    (ui/assert-text! (str "#timeline-effect-row-" e1) "Scale")
+    (let [[track effect env] (shown-rows)]
+      (is (= [t1 :effect :envelope] [(:id track) (:kind effect) (:kind env)]) "right after t1's row")
       (is (= [8.0 16.0] (:lit env)) "lit over c1's span"))
     (click-canvas! robot (canvas-x 12.0) (row-value-y :envelope 0.6))
     (ui/wait-for! #(= 1 (count (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))))
@@ -113,11 +112,30 @@
       (events/flush!)
       (is (= before (show)) "a click left of c1, in the grey, changes nothing")
       (is (= selection (view-state :selection))))
-    (ui/focus! robot "#timeline-canvas")
-    (ui/press! robot KeyCode/ESCAPE)
-    (ui/wait-for! #(nil? (view-state :automation-edit)))
-    (ui/wait-for! #(nil? (ui/query "#timeline-lane-kind-envelope")))
-    (is (= #{c1} (view-state :selection)) "Escape closed the lane first")))
+    (ui/click! robot (str "#timeline-effect-row-open-" e1))
+    (ui/wait-for! #(nil? (ui/query x-scale-lane)))
+    (is (some? (ui/query (str "#timeline-effect-row-" e1))) "the effect's own row stays")))
+
+(deftest a-clip-opens-to-its-effects-test
+  (let [robot (ui/robot)
+        row-y #(+ 11.0 (layout/row-y canvas-view (some (fn [r] (when (= e1 (:node-id r)) r)) (shown-rows))))
+        disclosure-x (+ 6.0 (canvas-x 8.0) 8.0)
+        title-y (+ (:ruler-h layout/metrics) 9.0)]
+    (show-editor/open-show! show-id (assoc-in automation-show [:items 0 :effects 0 :automation] {:x-scale [[0.0 0.6] [8.0 0.8]]}))
+    (wide-automation-editor!)
+    (click-canvas! robot disclosure-x title-y)
+    (ui/wait-for! #(= {t1 c1} (view-state :open-clips)))
+    (ui/assert-text! (str "#timeline-effect-row-curves-" e1) "● 1")
+    (is (nil? (ui/query x-scale-lane)))
+    (click-canvas! robot (canvas-x 12.0) (row-y))
+    (ui/wait-for! #(= #{c1} (view-state :selection)))
+    (ui/wait-for! #(some? (ui/query "#timeline-device-name-0")))
+    (ui/click! robot (str "#timeline-effect-row-open-" e1))
+    (ui/wait-for! #(some? (ui/query x-scale-lane)))
+    (ui/click! robot (str "#timeline-clip-lane-hide-clip-" e1 "-x-scale"))
+    (ui/wait-for! #(nil? (ui/query x-scale-lane)))
+    (click-canvas! robot disclosure-x title-y)
+    (ui/wait-for! #(nil? (ui/query (str "#timeline-effect-row-" e1))))))
 
 (defn- drag-in-card!
   [robot [fx0 fy0] [fx1 fy1]]
@@ -271,7 +289,7 @@
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
-    (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope")))
+    (ui/wait-for! #(some? (ui/query x-scale-lane)))
     (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :b}] {:type :vibe :role :hit})
     (ui/focus! robot "#timeline-canvas")
     (ui/press! robot KeyCode/B)
@@ -313,7 +331,7 @@
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
-    (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope")))
+    (ui/wait-for! #(some? (ui/query x-scale-lane)))
     (let [axis (- (row-value-y :envelope 0.0) (row-value-y :envelope 1.0))
           dv (/ 9.0 axis)
           before (fixtures/undo-depth)]
@@ -336,7 +354,7 @@
       (is (some? (first (:items (show)))) "Delete took the selection's automation, not the clip"))
     (ui/press! robot KeyCode/ESCAPE)
     (ui/wait-for! #(nil? (view-state :auto-selection)))
-    (is (some? (view-state :automation-edit)) "Escape cleared the time selection first")))
+    (is (some? (ui/query x-scale-lane)) "Escape cleared the time selection, the lane stays")))
 
 (deftest automation-mode-edits-without-selecting-test
   (let [robot (ui/robot)
@@ -508,7 +526,7 @@
     (ui/wait-for! #(= "Circle · Saturation" (ui/node-text "#timeline-device-name-0")))
     (is (nil? (ui/query "#timeline-device-remove-0")) "the cue's own effect stays in it")
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-amount"})))
-    (ui/assert-text! "#timeline-lane-kind-envelope" "Clip · Saturation · Amount")
+    (ui/assert-text! (str "#timeline-lane-kind-envelope-clip-" (:id (effect)) "-amount") "Amount")
     (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
     (ui/wait-for! #(= 3 (count (pts))))
     (is (= 2.0 (first (second (pts)))) "a point at the clip's own beat 2")

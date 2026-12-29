@@ -343,7 +343,7 @@
                  :text (str fx-name " · " (:label spec))
                  :on-action {:event/type :timeline/show-lane
                              :show-id show-id
-                             :track-id (:id track)
+                             :owner-id (:id track)
                              :effect-id (:id fx)
                              :param-key k}})]
     (when (seq items)
@@ -566,7 +566,7 @@
         suffix (cond
                  track-env? (str "-" (:index r) "-" (:effect-id r) "-" (name (:key r)))
                  master? (str "-master-" (name (:slot r)))
-                 :else nil)]
+                 :else (str "-clip-" (:effect-id r) "-" (name (:key r))))]
     {:fx/type :h-box
      :fx/key (:id r)
      :style-class ["tl-header-row" "tl-header-row-envelope"]
@@ -578,24 +578,66 @@
               [{:fx/type :region
                 :min-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))
                 :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
-               (lane-kind-label (if suffix (str "timeline-lane-kind-envelope" suffix) "timeline-lane-kind-envelope")
+               (lane-kind-label (str "timeline-lane-kind-envelope" suffix)
                                 (if master? "tl-lane-kind-track" "tl-lane-kind-clip") (:label r))
                (when (:off? r)
-                 (lane-re-enable show-id (if suffix (str "timeline-lane-re-enable" suffix) "timeline-lane-re-enable") r))
+                 (lane-re-enable show-id (str "timeline-lane-re-enable" suffix) r))
                {:fx/type :button
                 :id (cond
                       track-env? (str "timeline-track-lane-hide" suffix)
                       master? (str "timeline-master-lane-hide-" (name (:slot r)))
-                      :else "timeline-envelope-close")
-                :text (if (or track-env? master?) "−" "×")
+                      :else (str "timeline-clip-lane-hide" suffix))
+                :text "−"
                 :style-class ["button" "tl-mute"]
                 :focus-traversable false
-                :tooltip {:fx/type :tooltip :text (if (or track-env? master?) "Hide this automation lane" "Close this automation lane")}
-                :on-action (cond
-                             track-env? {:event/type :timeline/hide-lane :show-id show-id :track-id (:track-id r)
-                                         :effect-id (:effect-id r) :param-key (:key r)}
-                             master? {:event/type :timeline/hide-master-lane :show-id show-id :slot (:slot r)}
-                             :else {:event/type :timeline/close-envelope :show-id show-id})}])}))
+                :tooltip {:fx/type :tooltip :text "Hide this automation lane"}
+                :on-action (if master?
+                             {:event/type :timeline/hide-master-lane :show-id show-id :slot (:slot r)}
+                             {:event/type :timeline/hide-lane :show-id show-id :owner-id (if track-env? (:track-id r) (:clip-id r))
+                              :effect-id (:effect-id r) :param-key (:key r)})}])}))
+
+(defn- effect-header-row
+  [{:keys [show-id]} {:keys [node-id clip-id name depth group? open? on? curves lanes? h] :as r}]
+  (let [indent (+ 4 (* (:indent-px layout/metrics) (long depth)))
+        n (count curves)]
+    {:fx/type :h-box
+     :fx/key (:id r)
+     :style-class ["tl-header-row" "tl-header-row-effect"]
+     :alignment :center-left
+     :spacing 4
+     :min-height h :pref-height h :max-height h
+     :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+     :max-width (:header-w layout/metrics)
+     :children
+     (filterv some?
+              [{:fx/type :region :min-width indent :pref-width indent}
+               {:fx/type :button
+                :id (str "timeline-effect-row-open-" node-id)
+                :style-class ["button" "tl-chevron"]
+                :focus-traversable false
+                :disable (not lanes?)
+                :graphic {:fx/type fa/icon :name (if open? :chevron-down :chevron-right) :size 9}
+                :tooltip {:fx/type :tooltip :text (cond
+                                                    group? (if open? "Fold this group" "Show what is in this group")
+                                                    open? "Hide its automation lanes"
+                                                    (pos? n) "Show its automation lanes"
+                                                    :else "No automation yet: add some from the Automate menu on its card")}
+                :on-action {:event/type :timeline/toggle-effect-row :show-id show-id :node-id node-id :group? (boolean group?)}}
+               {:fx/type :label
+                :id (str "timeline-effect-row-" node-id)
+                :style-class (cond-> ["tl-header-name" "tl-header-name-take"] (not on?) (conj "tl-header-name-muted"))
+                :text (str name (when-not on? " (off)"))
+                :min-width 0
+                :max-width Double/MAX_VALUE
+                :h-box/hgrow :always
+                :on-mouse-clicked {:event/type :timeline/reveal-effect :show-id show-id :clip-id clip-id :node-id node-id}}
+               (when (pos? n)
+                 {:fx/type :label
+                  :id (str "timeline-effect-row-curves-" node-id)
+                  :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
+                  :min-width :use-pref-size
+                  :text (str "● " n)
+                  :tooltip {:fx/type :tooltip :text (if (= 1 n) "1 automated parameter" (str n " automated parameters"))}})])}))
 
 (def ^:private ext-scrolled
   (fx/make-ext-with-props (select-keys fx.node/props [:translate-y])))
@@ -614,13 +656,14 @@
                        (case (:kind r)
                          :take (take-header-row props r)
                          :envelope (envelope-header-row props r)
+                         :effect (effect-header-row props r)
                          (header-row props (:index r) r)))
                      rows)}))
 
 (defn header-column
   "The header column: Automation Arm with the show's Re-Enable Automation, then, scrolled
-   to :scroll-y, track, folder and take rows (ids by :index), and each automation lane's
-   label, its close or hide button and a lit Re-Enable while it is overridden."
+   to :scroll-y, track, folder and take rows (ids by :index), an open clip's effects, each
+   with its ▸, and each automation lane's label, its hide button and a lit Re-Enable while it is overridden."
   [{:keys [fx/context show-id scroll-y viewport] :as props}]
   {:fx/type :v-box
    :style-class "tl-header-column"

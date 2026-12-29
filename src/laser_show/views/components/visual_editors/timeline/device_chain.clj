@@ -5,6 +5,9 @@
    effect, a click appending, a drag inserting where dropped."
   (:require [clojure.string :as str]
             [cljfx.api :as fx]
+            [cljfx.lifecycle :as lifecycle]
+            [cljfx.mutator :as mutator]
+            [cljfx.prop :as prop]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
@@ -19,8 +22,10 @@
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
             [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar])
-  (:import [javafx.css PseudoClass]
+  (:import [javafx.application Platform]
+           [javafx.css PseudoClass]
            [javafx.scene Node Parent]
+           [javafx.scene.control ScrollPane]
            [javafx.scene.input DragEvent TransferMode]))
 
 (defn- op-event [show-id target op]
@@ -219,13 +224,30 @@
     (when-let [hint (.lookup chain "#timeline-device-hint")]
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
+(defn- reveal!
+  [^ScrollPane pane {:keys [index]}]
+  (when index
+    (Platform/runLater
+     #(let [content ^Parent (.getContent pane)]
+        (when-let [^Node card (nth (vec (.getChildrenUnmodifiable content)) index nil)]
+          (.applyCss content)
+          (.layout content)
+          (let [spare (- (.getWidth (.getLayoutBounds content)) (.getWidth (.getViewportBounds pane)))]
+            (when (pos? spare)
+              (.setHvalue pane (Math/clamp (/ (.getMinX (.getBoundsInParent card)) spare) 0.0 1.0)))))))))
+
+(def ^:private ext-revealed
+  (fx/make-ext-with-props {:reveal (prop/make (mutator/setter reveal!) lifecycle/scalar :default nil)}))
+
 (defn device-chain
   "The device chain of :target (inspector/selection-target). Each card's Automate menu
    opens a clip effect's envelope or shows a track or folder effect's lane, or re-enables
    an overridden one. An effect in a group clip or an effect group has a card too."
-  [{:keys [show-id target]}]
+  [{:keys [fx/context show-id target]}]
   (let [kind (:kind target)
         cards (when (#{:clip :track} kind) (device-cards target))
+        revealed (:revealed (fx/sub-ctx context timeline-subs/timeline-ui show-id))
+        reveal (assoc (select-keys revealed [:n]) :index (u/index-where #(= (:effect-id revealed) (:id (:effect %))) cards))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"
                          :style-class "hint"
@@ -266,8 +288,12 @@
                    (when (= :track kind) " Track and folder effects apply to every clip on them.")))
 
         :else
-        {:fx/type :scroll-pane
+        {:fx/type ext-revealed
          :v-box/vgrow :always
+         :props {:reveal reveal}
+         :desc
+         {:fx/type :scroll-pane
+         :id "timeline-device-scroll"
          :fit-to-height true
          :vbar-policy :never
          :style-class ["scroll-pane" "scroll-pane-base"]
@@ -281,4 +307,4 @@
                                             :fx/key (:id effect i)
                                             :show-id show-id :target target
                                             :idx i :n (own-count target)))
-                                   cards)}})]}))
+                                   cards)}}})]}))

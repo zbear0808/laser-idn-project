@@ -227,18 +227,16 @@
 
 (defn- env-view
   [selection]
-  (let [base (layout/with-envelope-row (layout/rows (:tracks env-cue) (:items env-cue)) env-cue
-                                       {:clip-id :c1 :effect-id :e1 :key :x-scale})
-        rows (layout/with-track-automation-rows
-               base env-cue {:automation-mode? true :shown-lanes {:t3 [[:e7 :hue]]} :folded-lanes #{}})]
+  (let [rows (layout/shown-rows env-cue {:open-clips {:t1 :c1} :open-effects #{:e1}
+                                         :automation-mode? true :shown-lanes {:t3 [[:e7 :hue]]} :folded-lanes #{}})]
     {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 600 :rows rows :selection selection
      :snap {:enabled? true :value 1.0}}))
 
-(def ^:private env-top 81.0)
+(def ^:private env-top 104.0)
 
 (defn- env-y [v] (+ env-top 3.0 (* 90.0 (- 1.0 (double v)))))
 
-(def ^:private t3-top (+ 36.0 45.0 97.0))
+(def ^:private t3-top (+ 36.0 45.0 23.0 97.0))
 
 (def ^:private curve-top (+ t3-top 45.0))
 

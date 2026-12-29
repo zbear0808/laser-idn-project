@@ -4,7 +4,6 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.item-tree :as item-tree]
-            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -49,17 +48,10 @@
         (comp (filter #(and (model/leaf-track? %) (:takes-shown? %) (seq (:takes %)))) (map :id))
         (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
-(defn- keep-envelope-for
-  [state show-id selection]
-  (let [edit (view-get state show-id :automation-edit)]
-    (if (and edit (not= selection #{(:clip-id edit)}))
-      (update-in state (view-path show-id) dissoc :automation-edit)
-      state)))
-
 (defn shown-lanes
   [state show-id cue]
   (let [ui (editor-defaults/view (get-in state (view-path show-id)))]
-    (layout/shown-lanes cue (:automation-edit ui) ui)))
+    (layout/shown-lanes cue ui)))
 
 (defn prune-auto-selection
   [state show-id cue]
@@ -76,7 +68,6 @@
   [state show-id selection]
   (-> (view-assoc state show-id :selection selection)
       (update-in (view-path show-id) dissoc :auto-point)
-      (keep-envelope-for show-id selection)
       (prune-auto-selection show-id (shows/show-at state show-id))))
 
 (defn- prune-time-selection
@@ -119,14 +110,14 @@
         soloed (view-get state show-id :soloed)
         valid-tracks (when (seq soloed) (set (map :id (tree-seq model/track-group? #(:items % []) {:type :group :items tracks}))))
         soloed' (when (seq soloed) (into #{} (filter valid-tracks) soloed))
-        edit (view-get state show-id :automation-edit)]
+        open (view-get state show-id :open-clips)
+        open' (into {} (filter (fn [[_ c]] (some #(= c (:id %)) items))) open)]
     (cond-> state
       (not= sel sel') (set-selection show-id sel')
       (not range-ok?) (update-in (view-path show-id) dissoc :range)
       (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition')
       (and (seq soloed) (not= soloed soloed')) (view-assoc show-id :soloed soloed')
-      (and edit (nil? (automation/envelope-of cue (:clip-id edit) (:effect-id edit) (:key edit))))
-      (update-in (view-path show-id) dissoc :automation-edit)
+      (not= open open') (view-assoc show-id :open-clips open')
       true (prune-time-selection show-id cue)
       true (prune-auto-selection show-id cue))))
 

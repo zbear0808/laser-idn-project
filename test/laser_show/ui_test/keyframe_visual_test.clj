@@ -102,7 +102,7 @@
       (events/dispatch! {:event/type :ui/toggle-panel :place :timeline-cue-editor :slot :bottom}))
     (events/dispatch! {:event/type :timeline/select-track :show-id id :track-id :t})
     (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id id})
-    (events/dispatch! {:event/type :timeline/show-lane :show-id id :track-id :t :effect-id (:id effect) :param-key :x-scale})
+    (events/dispatch! {:event/type :timeline/show-lane :show-id id :owner-id :t :effect-id (:id effect) :param-key :x-scale})
     (wait-for-panel!)))
 
 (deftest ^:visual keyframe-screenshot-tour

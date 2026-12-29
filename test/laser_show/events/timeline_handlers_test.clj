@@ -1132,37 +1132,55 @@
             {:id pa-c2 :type :preset :preset-id :square :track-id pa-t1 :enabled? true :params {} :effects []
              :timeline/start 0.0 :timeline/duration 4.0}]}))
 
-(defn- edit-of [s] (get-in s [:ui :timeline-editor u :automation-edit]))
+(defn- open-lanes
+  [s]
+  (into #{} (filter #(= :envelope (first %))) (layout/shown-lanes (show-of s) (editor-defaults/view (get-in s [:ui :timeline-editor u])))))
 
 (defn- opened []
   (let [s0 (-> (show-state (pa-show)) (assoc-in [:ui :timeline-editor u :selection] #{pa-c1}))]
     (:state (run s0 {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale}))))
 
-(deftest edit-envelope-opens-and-selection-closes-it-test
-  (let [s1 (opened)]
-    (is (= {:clip-id pa-c1 :effect-id pa-e1 :key :x-scale} (edit-of s1)))
+(deftest edit-envelope-opens-its-clips-effects-test
+  (let [s1 (opened)
+        lane [:envelope pa-c1 pa-e1 :x-scale]
+        run-1 (fn [e] (:state (run s1 e)))
+        view (fn [s k] (get-in s [:ui :timeline-editor u k]))]
+    (is (= #{lane} (open-lanes s1)))
+    (is (= [{pa-t1 pa-c1} #{pa-e1}] [(view s1 :open-clips) (view s1 :open-effects)]))
     (is (= (pa-show) (show-of s1)) "opening writes nothing to the show")
-    (doseq [[why e] [["an effect that isn't a top-level one of c1" {:effect-instance-id :inner}]
+    (doseq [[why e] [["an effect that isn't one of c1's" {:effect-instance-id :inner}]
                      ["an unknown parameter" {:param-key :no-such-param}]
                      ["another clip's" {:clip-id pa-c2}]]]
-      (is (nil? (edit-of (:state (run (show-state (pa-show))
-                                      (merge {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1
-                                              :param-key :x-scale}
-                                             e)))))
+      (is (empty? (open-lanes (:state (run (show-state (pa-show))
+                                           (merge {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1
+                                                   :param-key :x-scale}
+                                                  e)))))
           why))
-    (is (some? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace})))) "c1 alone: kept")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :replace})))) "another clip")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :add})))) "c1 and another")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/clear-selection})))))
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/close-envelope})))))
-    (is (some? (edit-of (:state (run s1 {:event/type :timeline/apply-op :op {:op :split-clips :clip-ids #{pa-c1} :at 12.0}}))))
+    (testing "what is selected doesn't close it"
+      (is (= #{lane} (open-lanes (run-1 {:event/type :timeline/select-items :ids [pa-c2] :mode :replace}))))
+      (is (= #{lane} (open-lanes (run-1 {:event/type :timeline/clear-selection})))))
+    (testing "hidden, its effect closed, its clip closed, and back"
+      (is (empty? (open-lanes (run-1 {:event/type :timeline/hide-lane :owner-id pa-c1 :effect-id pa-e1 :param-key :x-scale}))))
+      (is (empty? (open-lanes (run-1 {:event/type :timeline/toggle-effect-row :node-id pa-e1}))))
+      (let [closed (run-1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1})]
+        (is (empty? (open-lanes closed)))
+        (is (= #{lane} (open-lanes (:state (run closed {:event/type :timeline/toggle-clip-effects :clip-id pa-c1})))))))
+    (testing "one clip at a time on a track"
+      (is (= {pa-t1 pa-c2} (view (run-1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c2}) :open-clips))))
+    (testing "an effect's bar selects its clip and names the card to show, each time anew"
+      (let [reveal {:event/type :timeline/reveal-effect :clip-id pa-c1 :node-id pa-e1}
+            s2 (run-1 reveal)]
+        (is (= [#{pa-c1} {:effect-id pa-e1 :n 1}] [(view s2 :selection) (view s2 :revealed)]))
+        (is (= 2 (:n (view (:state (run s2 reveal)) :revealed))))))
+    (is (= #{lane} (open-lanes (run-1 {:event/type :timeline/apply-op :op {:op :split-clips :clip-ids #{pa-c1} :at 12.0}})))
         "split: c1 is the left half")))
 
-(deftest deleting-the-clip-clears-the-envelope-edit-test
-  (let [s1 (opened)]
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}})))))
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/apply-op
-                                        :op {:op :remove-effect :clip-id pa-c1 :effect-instance-id pa-e1}}))))
+(deftest deleting-the-clip-closes-its-effects-test
+  (let [s1 (opened)
+        deleted (:state (run s1 {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))]
+    (is (= {} (get-in deleted [:ui :timeline-editor u :open-clips])))
+    (is (empty? (open-lanes (:state (run s1 {:event/type :timeline/apply-op
+                                             :op {:op :remove-effect :clip-id pa-c1 :effect-instance-id pa-e1}}))))
         "its effect removed")))
 
 (deftest automate-track-param-adds-or-selects-test
@@ -1192,15 +1210,15 @@
         (assoc-in [:ui :timeline-editor u :automation-mode?] true))))
 
 (defn- lanes-in-view [s]
-  (layout/shown-lanes (show-of s) nil (editor-defaults/view (get-in s [:ui :timeline-editor u]))))
+  (layout/shown-lanes (show-of s) (editor-defaults/view (get-in s [:ui :timeline-editor u]))))
 
 (deftest a-lane-with-points-hides-until-it-is-shown-again-test
   (let [s0 (auto-lanes-state)
         track-lane [:track-envelope pa-t1 pa-e7 :x-scale]
         folder-lane [:track-envelope pa-f pa-e8 :hue]
         all #{track-lane folder-lane master-lane}
-        track {:track-id pa-t1 :effect-id pa-e7 :param-key :x-scale}
-        folder {:track-id pa-f :effect-id pa-e8 :param-key :hue}
+        track {:owner-id pa-t1 :effect-id pa-e7 :param-key :x-scale}
+        folder {:owner-id pa-f :effect-id pa-e8 :param-key :hue}
         automate {:event/type :timeline/automate-track-param :track-id pa-f :effect-instance-id pa-e8 :param-key :hue}]
     (is (= all (lanes-in-view s0)))
     (doseq [[lane hide show] [[track-lane (assoc track :event/type :timeline/hide-lane) (assoc track :event/type :timeline/show-lane)]
@@ -1217,18 +1235,6 @@
         (is (= (show-of s0) (show-of hidden)) "its points are kept")
         (is (= all (lanes-in-view back)) (str (:event/type show) " shows it again"))
         (is (= [1] (distinct (map count (vals (get-in back [:ui :timeline-editor u :shown-lanes]))))) "once")))))
-
-(deftest every-selection-write-closes-a-stale-envelope-test
-  (let [s1 (opened)]
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-range :track-id pa-t1 :start 0.0 :end 2.0})))) "a range")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/add-preset-to-track :item-id :square :track-id pa-t1}))))
-        "a preset added from the browser, then selected")
-    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/add-effect-to-item :item-id :scale :target-track-id pa-t1
-                                        :select-target? true}))))
-        "an effect added to a track, the track selected")
-    (is (some? (edit-of (:state (run s1 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id pa-c1
-                                         :select-target? true}))))
-        "an effect added to c1 itself, c1 still selected")))
 
 (def ^:private env-lane [:envelope pa-c1 pa-e1 :x-scale])
 (def ^:private track-lane [:track-envelope pa-t1 pa-e7 :x-scale])
@@ -1262,7 +1268,7 @@
     (is (= (show-of s0) (show-of s1)) "the show is untouched")
     (let [cleared (:state (run s1 {:event/type :timeline/clear-automation-selection}))]
       (is (nil? (auto-sel cleared)))
-      (is (some? (edit-of cleared)) "the envelope stays open"))))
+      (is (seq (open-lanes cleared)) "the envelope stays open"))))
 
 (deftest one-time-selection-at-a-time-test
   (let [view #(select-keys (get-in % [:ui :timeline-editor u]) [:auto-selection :time-selection])
@@ -1282,9 +1288,7 @@
 
 (deftest prune-drops-a-gone-lane-from-the-selection-test
   (let [s1 (select-auto (auto-sel-state) :lanes [env-lane track-lane])]
-    (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/close-envelope}))))) "the envelope closed")
-    (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :replace})))))
-        "another clip selected, so the envelope closed")
+    (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1}))))) "its clip's effects closed")
     (is (= [env-lane track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace}))))))
     (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7}})))))
         "removing the effect drops its track envelope lane")
@@ -1304,7 +1308,7 @@
 
 (deftest showing-a-lane-unfolds-its-track-test
   (let [folded (:state (run (auto-sel-state) {:event/type :timeline/toggle-fold-lanes :track-id pa-t1}))
-        shown (:state (run folded {:event/type :timeline/show-lane :track-id pa-t1 :effect-id pa-e7 :param-key :x-scale}))]
+        shown (:state (run folded {:event/type :timeline/show-lane :owner-id pa-t1 :effect-id pa-e7 :param-key :x-scale}))]
     (is (= #{pa-t1} (get-in folded [:ui :timeline-editor u :folded-lanes])))
     (is (= #{} (get-in shown [:ui :timeline-editor u :folded-lanes])))))
 

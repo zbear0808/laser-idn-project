@@ -17,19 +17,10 @@
 
 (defn- gesture-view [value]
   (assoc (:view value) :rows (:rows value) :selection (:selection value)
-         :snap (:snap value) :automation-edit (:automation-edit value) :draw-mode? (:draw-mode? value)
+         :snap (:snap value) :draw-mode? (:draw-mode? value)
          :auto-selection (:auto-selection value)
          :time-selection (:time-selection value)
          :range (:range value)))
-
-(defn- shown-rows
-  [value cue]
-  (let [base (layout/rows (:tracks cue) (:items cue)
-                          (cond-> layout/metrics
-                            (map? (:track-heights value)) (assoc :track-heights (:track-heights value))))]
-    (cond-> (layout/with-envelope-row base cue (:automation-edit value))
-      (:automation-mode? value)
-      (layout/with-track-automation-rows cue value))))
 
 (defn- readout
   [g view]
@@ -57,7 +48,7 @@
       (let [cue (gesture/preview (:cue value) g {:snap (:snap value)})]
         (cond-> (assoc value
                        :cue cue
-                       :rows (shown-rows value cue)
+                       :rows (layout/shown-rows cue value)
                        :selection (into (:selection value) (:clip-ids g)))
           (readout g (:view value)) (assoc :readout (readout g (:view value)))
           (:guide-beat g) (assoc :guide-beat (:guide-beat g))))
@@ -88,6 +79,15 @@
   [mx my button value {:keys [modifiers] :as drag-info}]
   (cond
     (not= button MouseButton/PRIMARY) nil
+    (= :disclosure (:part (hit value mx my)))
+    {:dispatch [{:event/type :timeline/toggle-clip-effects :show-id (:show-id value) :clip-id (:id (:clip (hit value mx my)))}]
+     :drag-updates {:last-press-kind nil}}
+    (= :effect (:type (hit value mx my)))
+    (let [{{:keys [clip-id node-id lit]} :row :keys [beat]} (hit value mx my)]
+      {:dispatch (if (<= (double (first lit)) (double beat) (double (second lit)))
+                   [{:event/type :timeline/reveal-effect :show-id (:show-id value) :clip-id clip-id :node-id node-id}]
+                   [])
+       :drag-updates {:last-press-kind nil}})
     (second-click-of-an-edit? value drag-info) {:dispatch [] :drag-updates {:last-press-kind nil}}
     :else
     (let [{:keys [show-id view]} value
@@ -214,10 +214,10 @@
                                :clip (case (:edge h)
                                        :left "w-resize"
                                        :right "e-resize"
-                                       (if (= :body (:part h)) "text" "move"))
+                                       (case (:part h) :body "text" :disclosure "hand" "move"))
                                :loop (case (:edge h) :left "w-resize" :right "e-resize" "move")
                                :end "e-resize"
-                               :ruler "hand"
+                               (:ruler :effect) "hand"
                                "default"))}
       (seq hover) (assoc :hover-draw hover))))
 
@@ -266,6 +266,10 @@
              {:id :timeline-clip-split
               :text (str "Split at Cursor (" (shortcuts/shortcut-text :e) ")")
               :event {:event/type :timeline/split-region :show-id show-id}}
+             {:id :timeline-clip-effects
+              :text (if (= (:id clip) (get-in value [:open-clips (:track-id clip)])) "Hide Effects" "Show Effects")
+              :disable? (not (layout/clip-effects? clip))
+              :event {:event/type :timeline/toggle-clip-effects :show-id show-id :clip-id (:id clip)}}
              {:id :timeline-clip-deactivate
               :text (if (:muted? clip) "Activate (0)" "Deactivate (0)")
               :event {:event/type :timeline/toggle-deactivate :show-id show-id}}])
@@ -370,7 +374,6 @@
       (cond
         dragging? {:cancel-drag? true :consumed? true}
         (shown-selection value) {:dispatch {:event/type :timeline/clear-automation-selection :show-id show-id} :consumed? true}
-        (:automation-edit value) {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
         (or (seq selection) (:time-selection value) sel-range)
         {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true}
         :else {:dispatch {:event/type :vibe/estop-on} :consumed? true})

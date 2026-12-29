@@ -133,9 +133,6 @@
     (tc/view-get state show-id :auto-selection)
     {:state (update-in state (tc/view-path show-id) dissoc :auto-selection)}
 
-    (tc/view-get state show-id :automation-edit)
-    {:state (update-in state (tc/view-path show-id) dissoc :automation-edit)}
-
     (or (seq (tc/view-get state show-id :selection))
         (tc/view-get state show-id :time-selection)
         (tc/view-get state show-id :range))
@@ -756,7 +753,9 @@
    :timeline/add-effect-to-item handle-add-effect-to-timeline-item
 
    :timeline/edit-envelope ta/handle-edit-envelope
-   :timeline/close-envelope ta/handle-close-envelope
+   :timeline/toggle-clip-effects ta/handle-toggle-clip-effects
+   :timeline/toggle-effect-row ta/handle-toggle-effect-row
+   :timeline/reveal-effect ta/handle-reveal-effect
    :timeline/toggle-write-curves ta/handle-toggle-write-curves
    :timeline/select-point ta/handle-select-point
    :timeline/delete-point ta/handle-delete-point

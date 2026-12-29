@@ -126,7 +126,7 @@
     (.strokeLine gc (draw/crisp x1) y (draw/crisp x1) (+ y (:h r)))))
 
 (defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id audience-ids
-                                                audition cue auto-selection time-selection] sel-range :range} width height]
+                                                audition cue auto-selection time-selection open-clips] sel-range :range} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
         half-mark (/ (/ (double (:mark-px m)) 2.0) (double (:zoom view)))
         visible? (fn [c] (and (< (- (double (model/clip-start c)) half-mark) b1)
@@ -140,6 +140,7 @@
             :let [y (layout/row-y view r)]
             :when (and (< y height) (> (+ y (:h r)) (:ruler-h m)))]
       (case (:kind r)
+        :effect (draw/draw-effect-row! gc view r width)
         :envelope (draw/draw-envelope-row! gc view r width (layout/selection-band view r auto-selection))
         :folder
         (doseq [c (:summary-clips r) :when (visible? c)]
@@ -160,6 +161,7 @@
                                            (false? (:enabled? c))
                                            (contains? muted-track-ids (:track-id c)))
                               :color (:color r)
+                              :open? (= (:id c) (get open-clips (:track-id c)))
                               :audience? (contains? audience-ids (:id c))
                               :regions lane-regions}]]
             (case (:type c)
@@ -428,10 +430,7 @@
                     :bpm (playback/cue-bpm cue global-bpm)
                     :tc-start (tc/tc-start cue)
                     :fps (tc/cue-fps cue)}
-        automation-edit (:automation-edit timeline-ui)
-        rows (-> (layout/rows tracks (:items cue) (assoc layout/metrics :track-heights (:track-heights timeline-ui)))
-                 (layout/with-envelope-row cue automation-edit)
-                 (layout/with-track-automation-rows cue timeline-ui))
+        rows (layout/shown-rows cue timeline-ui)
         soloed (:soloed timeline-ui)
         content-beats (layout/content-beats cue)
         content-height (layout/content-height rows)
@@ -524,7 +523,7 @@
                :cursor "default"
                :history-transaction? false
                :value (merge
-                       (select-keys timeline-ui layout/lane-view-keys)
+                       (select-keys timeline-ui layout/row-view-keys)
                        {:show-id show-id
                         :cue cue
                         :rows rows
@@ -541,11 +540,9 @@
                         :range sel-range
                         :browser-selected browser-selected
                         :time-selection (:time-selection timeline-ui)
-                        :automation-edit automation-edit
                         :auto-selection (:auto-selection timeline-ui)
                         :auto-point (:auto-point timeline-ui)
                         :draw-mode? (boolean (:draw-mode? timeline-ui))
-                        :track-heights (:track-heights timeline-ui)
                         :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)})
                :render! render-lanes!
                :on-press input/on-press

@@ -110,6 +110,10 @@
         :-fx-cursor "default"
         :-fx-border-color ["transparent" "transparent" "transparent" orange]
         :-fx-border-width [0 0 0 2]}
+       ".tl-header-row-effect"
+       {:-fx-background-color bg-base
+        :-fx-cursor "default"
+        :-fx-padding [0 6 0 0]}
        ".tl-lane-kind"
        {:-fx-font-size 11
         :-fx-font-weight "bold"}
