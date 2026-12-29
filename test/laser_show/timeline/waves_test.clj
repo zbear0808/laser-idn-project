@@ -42,11 +42,12 @@
           _ (range 60)
           :let [param (random-wave rng)
                 bpm (+ 60.0 (* 100.0 (.nextDouble rng)))
-                w (wave param)]]
+                w (wave param)
+                value (waves/player w bpm)]]
     (is (false? (:band? w)) (pr-str seed param))
     (doseq [_ (range 12)
             :let [own (* 16.0 (.nextDouble rng))]]
-      (is (< (abs (- (curves/unscaled (played (fx param) own bpm) x-scale) (waves/value-at w own bpm))) 1e-9)
+      (is (< (abs (- (curves/unscaled (played (fx param) own bpm) x-scale) (value own))) 1e-9)
           (pr-str seed own bpm param)))))
 
 (deftest what-cannot-be-known-is-a-band-test

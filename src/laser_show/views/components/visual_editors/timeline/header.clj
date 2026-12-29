@@ -642,7 +642,7 @@
      (filterv some?
               [{:fx/type :region :min-width indent :pref-width indent}
                (if-not lanes?
-                 {:fx/type :region :min-width 18 :pref-width 18}
+                 {:fx/type :region :min-width 12 :pref-width 12}
                  {:fx/type :button
                   :id (str "timeline-effect-row-open-" node-id)
                   :style-class ["button" "tl-chevron"]

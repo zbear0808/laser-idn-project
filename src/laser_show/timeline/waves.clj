@@ -88,13 +88,16 @@
                               [k (wave-of v spec)]))))
                   (:parameters effect-def)))))
 
-(defn value-at
-  "What wave plays at own beat beat and tempo bpm, 0 to 1 of its parameter's range: its first
-   point's when it spreads; nil for no number."
-  [{:keys [param] {lo :min hi :max :as spec} :spec} beat bpm]
-  (let [ms (* (double beat) (/ 60000.0 (double bpm)))
-        v (mod/resolve-param (mod/bounded param lo hi) (mod/make-context {:accumulated-beats beat :accumulated-ms ms}))]
-    (when (cue-timing/finite v) (curves/unscaled v spec))))
+(defn player
+  "(fn [own-beat]) of wave at tempo bpm: what it plays there, 0 to 1 of its parameter's range,
+   its first point's when it spreads; nil for no number."
+  [{:keys [param] {lo :min hi :max :as spec} :spec} bpm]
+  (let [value (mod/evaluator (mod/bounded param lo hi))
+        ms-per-beat (/ 60000.0 (double bpm))]
+    (fn [beat]
+      (let [beat (double beat)
+            v (value {:accumulated-beats beat :effective-beats beat :accumulated-ms (* beat ms-per-beat)})]
+        (when (cue-timing/finite v) (curves/unscaled v spec))))))
 
 (defn cycle-beats
   "The beats one cycle of wave takes at bpm; nil for a band."

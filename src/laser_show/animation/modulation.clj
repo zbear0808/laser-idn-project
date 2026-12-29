@@ -184,6 +184,16 @@
      (get config :value (get config :min 0.0)))
    config))
 
+(defn evaluator
+  "(fn [context] value) of config, a registered type's: evaluate-modulator's value at each
+   context, its defaults filled once, for reading one config many times."
+  [config]
+  (let [eval-fn (reg/get-evaluator (:type config))
+        full-config (with-defaults config)]
+    (fn [context]
+      (let [c (with-knobs full-config context)]
+        (in-bounds (eval-fn c (restarted c context)) config)))))
+
 (defn resolve-param
   "param's value: a modulator evaluated when :active?, else its static value
    (modulator-registry/get-static-value), inside its bounded range; any other

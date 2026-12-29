@@ -467,10 +467,11 @@
   [wave view origin bpm x0 x1]
   (let [k [wave (:zoom view) (:scroll-beat view) origin bpm x0 x1]]
     (or (get @waves-drawn k)
-        (let [pts (into []
+        (let [value (waves/player wave bpm)
+              pts (into []
                         (keep (fn [x]
                                 (let [x (min (double x) (double x1))]
-                                  (when-let [v (waves/value-at wave (- (double (layout/x->beat view x)) (double origin)) bpm)]
+                                  (when-let [v (value (- (double (layout/x->beat view x)) (double origin)))]
                                     [x v]))))
                         (range x0 (+ (double x1) 2.0) 2.0))]
           (swap! waves-drawn #(assoc (if (< (count %) (long most-waves-kept)) % {}) k pts))

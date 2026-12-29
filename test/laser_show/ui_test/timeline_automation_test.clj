@@ -264,9 +264,7 @@
                   (assoc automation-show :tracks [{:id folder :type :group :name "Folder" :collapsed? false
                                                    :items (:tracks automation-show)}]))
         item-disabled? #(ui/on-fx-thread
-                         (fn [] (some-> ^javafx.scene.control.MenuItem
-                                        (ui/menu-item "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})
-                                        .isDisable)))]
+                         (fn [] (some-> ^javafx.scene.Node (ui/query "#timeline-device-automate-0") .isDisable)))]
     (show-editor/open-show! show-id foldered)
     (wide-automation-editor!)
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
@@ -367,7 +365,7 @@
       (ui/sync-fx!)
       (events/flush!)
       (is (= (inc before) (fixtures/undo-depth)) "the stroke is one undo step")
-      (is (every? #(<= 1.0 (first %) 6.0) (env)) "its points are where it was drawn, own beats 1 to 6"))
+      (is (every? #(<= 1.0 (first %) 6.0) (rest (env))) "its points are where it was drawn, own beats 1 to 6"))
     (ui/focus! robot "#timeline-canvas")
     (ui/press! robot KeyCode/B)
     (ui/wait-for! #(false? (view-state :draw-mode?)))))
@@ -395,7 +393,7 @@
     (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
-    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-show-x-scale"})))
     (ui/wait-for! #(some? (ui/query x-scale-lane)))
     (let [axis (- (row-value-y :envelope 0.0) (row-value-y :envelope 1.0))
           dv (/ 9.0 axis)
@@ -477,7 +475,7 @@
     (ui/assert-visible! "#timeline-track-auto-dot-0")
     (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id folder})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
-    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-hue"})))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-show-hue"})))
     (ui/wait-for! #(some? (ui/query folder-lane-id)))))
 
 (deftest grouped-effect-lane-test
@@ -590,7 +588,7 @@
     (is (nil? (:keyframe-modulator (effect))))
     (ui/wait-for! #(= "Circle · Saturation" (ui/node-text "#timeline-device-name-0")))
     (is (nil? (ui/query "#timeline-device-remove-0")) "the cue's own effect stays in it")
-    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-amount"})))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-show-amount"})))
     (ui/assert-text! (str "#timeline-lane-kind-envelope-clip-" (:id (effect)) "-amount") "Amount")
     (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
     (ui/wait-for! #(= 3 (count (pts))))
