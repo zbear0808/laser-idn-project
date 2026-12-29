@@ -75,6 +75,7 @@
 (defn set-selection
   [state show-id selection]
   (-> (view-assoc state show-id :selection selection)
+      (update-in (view-path show-id) dissoc :auto-point)
       (keep-envelope-for show-id selection)
       (prune-auto-selection show-id (shows/show-at state show-id))))
 

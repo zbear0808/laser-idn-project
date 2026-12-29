@@ -123,7 +123,8 @@
   [{:keys [show-id beat snap? state]}]
   (if-let [b (cue-timing/finite beat)]
     (let [val (if (false? snap?) (max 0.0 (double b)) (max 0.0 (model/snap b (tc/snap-opts state))))]
-      {:state (tc/view-assoc state show-id :cursor-beat val)})
+      {:state (-> (tc/view-assoc state show-id :cursor-beat val)
+                  (update-in (tc/view-path show-id) dissoc :auto-point))})
     {:state state}))
 
 (defn- handle-escape-or-estop
@@ -531,7 +532,8 @@
 (defn- handle-seek
   [{:keys [show-id beat state]}]
   (let [beat (max 0.0 (double beat))]
-    {:state (cond-> (tc/view-assoc state show-id :cursor-beat beat)
+    {:state (cond-> (-> (tc/view-assoc state show-id :cursor-beat beat)
+                        (update-in (tc/view-path show-id) dissoc :auto-point))
               (active-timing state show-id)
               (update-in [:playback :active-cues (shows/play-key show-id)]
                          cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) beat) (random-uuid)))}))
@@ -755,6 +757,9 @@
 
    :timeline/edit-envelope ta/handle-edit-envelope
    :timeline/close-envelope ta/handle-close-envelope
+   :timeline/toggle-write-curves ta/handle-toggle-write-curves
+   :timeline/select-point ta/handle-select-point
+   :timeline/delete-point ta/handle-delete-point
    :timeline/select-automation ta/handle-select-automation
    :timeline/clear-automation-selection ta/handle-clear-automation-selection
    :timeline/move-automation-selection ta/handle-move-automation-selection

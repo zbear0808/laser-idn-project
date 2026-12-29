@@ -81,25 +81,32 @@
 
 (defn- point-press
   [base hit cue row view]
-  (let [{:keys [op origin points] :as target} (lane-target cue row)
+  (let [{:keys [origin points] :as target} (lane-target cue row)
         i (long (:point hit))
         [b v] (nth points i)
         beat (+ (double origin) (double b))
         sel (:auto-selection view)
         g (assoc (lane-common base row target view)
                  :kind :point :index i :point [beat (double v)] :value (double v)
-                 :op (assoc op :edit :remove :index i))]
+                 :lane (layout/lane-id row))]
     (if (layout/in-selection? row sel beat)
       (let [[inside outside] (split-beats origin points (:start sel) (:end sel))]
         (assoc g :span-targets (selection-targets cue view) :anchor beat :edges? false :carries-selection? true
                :ends [(apply min inside) (apply max inside)] :others outside))
       (assoc g :others (show-beats origin (into (subvec (vec points) 0 i) (subvec (vec points) (inc i))))))))
 
+(defn- point-delete
+  [base hit cue row view]
+  (let [{:keys [op] :as target} (lane-target cue row)]
+    (assoc (lane-common base row target view)
+           :kind :delete-point :click-op (assoc op :edit :remove :index (:point hit)))))
+
 (defn- add-press
   [base cue row beat v view]
   (let [{:keys [op origin points] :as target} (lane-target cue row)]
     (assoc (lane-common base row target view)
            :kind :add-point :point [(double beat) (double v)] :value (double v)
+           :lane (layout/lane-id row)
            :others (show-beats origin points)
            :op (assoc op :edit :add :point [(- (double beat) (double origin)) (double v)]))))
 
@@ -164,7 +171,7 @@
         on-line? (and (some? (:segment hit)) (not (:near? hit)) (not shift?) (not alt?))]
     (cond
       (:draw-mode? view) (draw-start base hit cue row pointer view)
-      (some? (:point hit)) (when-not double? (point-press base hit cue row view))
+      (some? (:point hit)) ((if double? point-delete point-press) base hit cue row view)
       (and alt? (some? (:segment hit))) (segment-press base hit cue row pointer view)
       on-line?
       (when-not double?
@@ -442,10 +449,17 @@
                                     :start (min a b) :end (max a b)}))
           g))))))
 
+(defn- picked-point
+  [{:keys [kind samples span-targets lane point guide-beat index moved?]}]
+  (when (and (#{:point :add-point} kind) (nil? samples) (not (and moved? span-targets)))
+    (cond-> {:lane lane :beat (if moved? guide-beat (first point))}
+      (and (= :point kind) (not moved?)) (assoc :index index))))
+
 (defn finish
   "The gesture's result on release: {:op}, {:select}, {:seek}, {:select-range},
    {:lane-click}, {:clip-lane-click}, {:select-automation}, {:auto-click}, with
-   :move-selection beside a moved selection's op; nil for nothing."
+   :move-selection beside a moved selection's op, :select-point beside a point's;
+   nil for nothing."
   [gesture]
   (when gesture
     (cond
@@ -464,11 +478,14 @@
 
       (and (#{:point :add-point :segment :curve-segment} (:kind gesture)) (:moved? gesture) (:op gesture))
       (cond-> {:op (:op gesture)}
+        (picked-point gesture) (assoc :select-point (picked-point gesture))
         (and (:carries-selection? gesture) (not (zero? (double (:db gesture)))))
         (assoc :move-selection (:db gesture)))
 
       (#{:point :add-point} (:kind gesture))
-      (when-let [op (:op gesture)] {:op op})
+      (not-empty (cond-> {}
+                   (:op gesture) (assoc :op (:op gesture))
+                   (picked-point gesture) (assoc :select-point (picked-point gesture))))
 
       (= :segment (:kind gesture))
       (when-not (:moved? gesture)
@@ -495,7 +512,8 @@
           (and lane (not shift?))
           (cond-> {:set-cursor {:beat a :snap? (not shortcut?) :track-id (:track-id gesture)}}
             (:take lane) (assoc :lane-click {:track-id (:track lane) :take-id (:take lane) :beat a})
-            (not (:take lane)) (assoc :clear-selection? true))
+            (:body-clip-id gesture) (assoc :select {:ids [(:body-clip-id gesture)] :mode :replace})
+            (not (or (:take lane) (:body-clip-id gesture))) (assoc :clear-selection? true))
 
           shift?
           (when lane {:select-time {:from a :to a :lanes [lane] :extend? true :snap? (not shortcut?)}})

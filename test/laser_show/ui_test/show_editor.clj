@@ -39,8 +39,10 @@
 
 (defn fire-at-canvas!
   "Fire each of steps, :press, :release or :menu, at x, y of the lane canvas
-   with button, Control held when ctrl?."
-  [x y button ctrl? steps]
+   with button, Control held when ctrl?; clicks is the click it is of a
+   double-click, 1 when not given."
+  ([x y button ctrl? steps] (fire-at-canvas! x y button ctrl? steps 1))
+  ([x y button ctrl? steps clicks]
   (let [^javafx.scene.Node canvas (first (ui/query-all "#timeline-canvas"))]
     (doseq [step steps]
       (ui/on-fx-thread
@@ -58,9 +60,9 @@
                                                    x y sx sy false nil)
              (javafx.scene.input.MouseEvent. ({:press javafx.scene.input.MouseEvent/MOUSE_PRESSED
                                                :release javafx.scene.input.MouseEvent/MOUSE_RELEASED} step)
-                                             x y sx sy button 1
+                                             x y sx sy button (int clicks)
                                              false ctrl? false false
                                              (and down? (= javafx.scene.input.MouseButton/PRIMARY button)) false
                                              (and down? (= javafx.scene.input.MouseButton/SECONDARY button))
                                              false false true nil)))))
-      (ui/sync-fx!))))
+      (ui/sync-fx!)))))

@@ -162,6 +162,29 @@
                 (tc/view-assoc show-id :automation-edit {:clip-id clip-id :effect-id effect-instance-id :key param-key}))}
     {:state state}))
 
+(defn handle-toggle-write-curves
+  [{:keys [state show-id effect-instance-id]}]
+  (let [on (tc/view-get state show-id :write-curves)]
+    {:state (tc/view-assoc state show-id :write-curves
+                           (if (contains? on effect-instance-id) (disj on effect-instance-id) (conj on effect-instance-id)))}))
+
+(defn handle-select-point
+  [{:keys [state show-id lane beat index]}]
+  (let [cue (shows/show-at state show-id)
+        point (automation/point-at cue lane beat index)
+        [lo hi] (:lit (automation/lane-target cue lane))]
+    {:state (cond-> state
+              lo (tc/view-assoc show-id :cursor-beat (Math/clamp (double beat) (double lo) (double hi)))
+              point (tc/view-assoc show-id :auto-point point))}))
+
+(defn handle-delete-point
+  [{:keys [state show-id]}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lane] :as point} (tc/view-get state show-id :auto-point)]
+    (if-let [i (automation/point-index cue point)]
+      (tc/op-effects state show-id (assoc (:op (automation/lane-target cue lane)) :edit :remove :index i))
+      {:state state})))
+
 (defn handle-close-envelope
   [{:keys [show-id state]}]
   {:state (-> (update-in state (tc/view-path show-id) dissoc :automation-edit)
@@ -181,7 +204,7 @@
         sel (update sel :lanes (partial filterv (tc/shown-lanes state show-id cue)))]
     {:state (if (and (seq (:lanes sel)) (< (double (:start sel)) (double (:end sel))))
               (-> (tc/view-assoc state show-id :auto-selection sel)
-                  (update-in (tc/view-path show-id) dissoc :time-selection))
+                  (update-in (tc/view-path show-id) dissoc :time-selection :auto-point))
               (update-in state (tc/view-path show-id) dissoc :auto-selection))}))
 
 (defn handle-move-automation-selection

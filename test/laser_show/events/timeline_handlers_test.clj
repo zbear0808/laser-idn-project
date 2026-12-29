@@ -1444,6 +1444,68 @@
         (is (= #{} (off-keys back)))
         (is (= 2.0 (get-in (show-of back) [:tracks 0 :effects 0 :params :x-scale])))))))
 
+(defn- marker-state
+  [beat writes?]
+  (cond-> (assoc-in (automated-state) [:ui :timeline-editor u :cursor-beat] beat)
+    writes? (pipeline/run-event {:event/type :timeline/toggle-write-curves :show-id u :effect-instance-id pa-e1})))
+
+(defn- marker-fx [s] (get-in (show-of s) [:items 0 :effects 0]))
+
+(deftest a-stopped-edit-sets-a-point-at-the-marker-test
+  (let [start (double (get-in (show-of (automated-state)) [:items 0 :timeline/start]))
+        s0 (marker-state (+ start 2.0) true)
+        drag #(merge clip-fx {:event/type :chain/update-param :param-key :x-scale :value % :history/coalesce-key [:drag pa-e1]})]
+    (testing "a drag: one point, one step, the param and the curve's switch untouched"
+      (let [s1 (-> s0 (pipeline/run-event (drag 1.5)) (pipeline/run-event (drag 2.0)))
+            back (pipeline/run-event s1 {:event/type :edit/undo})]
+        (is (= [[0.0 0.6] [2.0 0.7]] (get-in (marker-fx s1) [:automation :x-scale])))
+        (is (= 1.0 (get-in (marker-fx s1) [:params :x-scale])))
+        (is (= #{} (off-keys s1)))
+        (is (= 1 (steps s1)))
+        (is (= (show-of s0) (show-of back)))))
+    (testing "two axes of a visual editor at once, one without a curve"
+      (let [s1 (pipeline/run-event s0 (merge clip-fx {:event/type :chain/update-spatial-params :point-id :p :x 2.0 :y 3.0
+                                                      :param-map {:p {:x :x-scale :y :y-scale}}}))]
+        (is (= {:x-scale [[0.0 0.6] [2.0 0.7]] :y-scale [[2.0 0.8]]} (:automation (marker-fx s1))))
+        (is (= 1 (steps s1)))))
+    (testing "typed text, and a reset"
+      (is (= [[0.0 0.6] [2.0 0.7]]
+             (get-in (marker-fx (pipeline/run-event s0 (merge clip-fx {:event/type :chain/update-param-from-text :param-key :x-scale
+                                                                        :min -5.0 :max 5.0 :is-int? false :text "2"})))
+                     [:automation :x-scale])))
+      (is (= [[0.0 0.6] [2.0 0.5]]
+             (get-in (marker-fx (pipeline/run-event s0 (merge clip-fx {:event/type :chain/reset-params :defaults-map {:x-scale 0.0}})))
+                     [:automation :x-scale]))))
+    (testing "a track's effect, in show beats"
+      (let [s1 (-> (marker-state 3.0 false)
+                   (pipeline/run-event {:event/type :timeline/toggle-write-curves :show-id u :effect-instance-id pa-e7})
+                   (pipeline/run-event {:event/type :chain/update-param :domain :timeline-tracks :entity-key [:show u] :effect-path [0 :effects 0]
+                                        :effect-instance-id pa-e7 :owner-id pa-t1 :param-key :x-scale :value 0.0}))]
+        (is (= [[0.0 0.7] [3.0 0.5]] (get-in (show-of s1) [:tracks 0 :effects 0 :automation :x-scale])))))))
+
+(deftest an-edit-overrides-without-write-curves-or-while-playing-test
+  (let [edit (merge clip-fx {:event/type :chain/update-param :param-key :x-scale :value 2.0})]
+    (doseq [[why s0] [["◆ off" (marker-state 2.0 false)]
+                      ["playing" (assoc-in (marker-state 2.0 true) [:playback :active-cues [:show u]] {:paused? false})]]]
+      (let [s1 (pipeline/run-event s0 edit)]
+        (is (= #{[pa-e1 :x-scale]} (off-keys s1)) why)
+        (is (= [[0.0 0.6]] (get-in (marker-fx s1) [:automation :x-scale])) why)
+        (is (= 2.0 (get-in (marker-fx s1) [:params :x-scale])) why)))
+    (testing "an edit of a parameter with no curve leaves the automated one's param as it was"
+      (is (= {:x-scale 1.0 :y-scale 3.0}
+             (select-keys (:params (marker-fx (pipeline/run-event (marker-state 2.0 false) (assoc edit :param-key :y-scale :value 3.0))))
+                          [:x-scale :y-scale]))))))
+
+(deftest a-point-is-selected-and-deleted-test
+  (let [lane [:envelope pa-c1 pa-e1 :x-scale]
+        start (double (get-in (show-of (automated-state)) [:items 0 :timeline/start]))
+        s1 (pipeline/run-event (automated-state) {:event/type :timeline/select-point :show-id u :lane lane :beat start :index 0})
+        view #(get-in % [:ui :timeline-editor u])]
+    (is (= {:lane lane :beat 0.0 :index 0} (:auto-point (view s1))))
+    (is (= start (:cursor-beat (view s1))) "the marker goes to it")
+    (is (nil? (:auto-point (view (pipeline/run-event s1 {:event/type :timeline/set-cursor-beat :show-id u :beat 6.0})))))
+    (is (nil? (:automation (marker-fx (pipeline/run-event s1 {:event/type :timeline/delete-point :show-id u})))))))
+
 (deftest a-recorded-effect-is-not-overridden-test
   (let [recording (fn [s arm?] (-> s
                                    (assoc-in [:recording :settings :automation-arm?] arm?)

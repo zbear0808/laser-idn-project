@@ -388,14 +388,6 @@
     (.setLineWidth gc width-px)
     (.strokeLine gc (draw/crisp x) top (draw/crisp x) (+ top (double (:h row))))))
 
-(defn- draw-selected-point!
-  [^GraphicsContext gc [x y]]
-  (.setFill gc cc/tl-curve)
-  (.setStroke gc cc/tl-auto-point)
-  (.setLineWidth gc 1.5)
-  (.fillRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0)
-  (.strokeRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0))
-
 (defn draw-keyframes!
   "Every keyframe's stem and point, the selected one's brighter and larger, a hovered
    one's stem wider."
@@ -406,7 +398,7 @@
       (draw-stem! gc lane xy false (if (= i hover-idx) 2.0 1.0)))
     (when selected (draw-stem! gc lane selected true 1.0))
     (draw/draw-point-handles! gc (keep-indexed (fn [i xy] (when (not= i selected-idx) xy)) xys))
-    (when selected (draw-selected-point! gc selected))))
+    (when selected (draw/draw-selected-point! gc selected))))
 
 (defn- render-lane!
   [^Canvas canvas {:keys [view row points others config] :as lane} selected-idx {:keys [dragging? drag-id lane-drag hover-id hover-draw]}]

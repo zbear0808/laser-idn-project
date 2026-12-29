@@ -272,6 +272,26 @@
       [(own t start end)]
       [])))
 
+(defn point-index
+  "The index in its lane of point {:lane :beat :index}, the one the editor has
+   selected (:beat its own beat); nil once no point is there."
+  [cue {:keys [lane beat index]}]
+  (when (and lane beat index)
+    (when-let [p (get (:points (lane-target cue lane)) index)]
+      (when (== (double (nth p 0)) (double beat)) index))))
+
+(defn point-at
+  "{:lane :beat :index} (point-index's) of lane's point at show beat beat: the one at
+   index, else the last there; nil for none."
+  [cue lane beat index]
+  (when-let [{:keys [points origin]} (lane-target cue lane)]
+    (let [here? (fn [i] (< (Math/abs (- (+ (double origin) (double (nth (nth points i) 0))) (double beat))) 1.0e-6))
+          i (if (some? index)
+              index
+              (last (filter here? (range (count points)))))]
+      (when (and i (< -1 (long i) (count points)))
+        {:lane lane :beat (nth (nth points i) 0) :index i}))))
+
 (defn curve-name
   "An envelope's name: the effect's name and the parameter's label,
    \"Set Hue · Hue\"."

@@ -17,7 +17,8 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
-            [laser-show.views.components.visual-editors.timeline.inspector :as inspector])
+            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
+            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node Parent]
            [javafx.scene.input DragEvent TransferMode]))
@@ -77,6 +78,22 @@
                                     (automate-event show-id target effect key))}))
                   params)}))
 
+(defn- write-button
+  [{:keys [show-id idx effect effect-def beat write?]}]
+  {:fx/type :toggle-button
+   :id (str "timeline-device-write-" idx)
+   :style-class ["toggle-button" "tl-device-write"]
+   :focus-traversable false
+   :min-width :use-pref-size
+   :text (if (and write? beat) (str "◆ " (toolbar/bar-beat-sub beat)) "◆")
+   :selected (boolean write?)
+   :disable (or (empty? (effects/automatable-params effect-def)) (boolean (get-in effect [:keyframe-modulator :enabled?])))
+   :tooltip {:fx/type :tooltip
+             :text (if write?
+                     "What you move here sets a point in its curve, at the insert marker. While the show plays, it overrides the curve instead."
+                     "Set points in curves at the insert marker with what you move here")}
+   :on-action {:event/type :timeline/toggle-write-curves :show-id show-id :effect-instance-id (:id effect)}})
+
 (defn- nested-effects
   [node owner-path within]
   (letfn [(in-groups [fxs path within]
@@ -110,6 +127,7 @@
         domain (if (= :clip (:kind target)) :timeline-items :timeline-tracks)
         ui-key (if (= :clip (:kind target)) :items :tracks)
         effect-ui (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui ui-key])
+        {:keys [values beat write?]} (when-not group? (fx/sub-ctx context timeline-subs/marker-edit show-id (:id effect)))
         ev #(op-event show-id target (assoc % :effect-instance-id (:id effect)))]
     {:fx/type :v-box
      :style-class (cond-> ["tl-device"] (not enabled?) (conj "tl-device-off"))
@@ -135,6 +153,9 @@
                              effect-def (str/join " · " (conj (vec within) (:name effect-def)))
                              :else (str (some-> (:effect-id effect) name)))}
                     (when effect-def
+                      {:fx/type write-button :show-id show-id :idx idx :effect effect :effect-def effect-def
+                       :beat beat :write? write?})
+                    (when effect-def
                       {:fx/type automate-menu :show-id show-id :target target :idx idx
                        :effect effect :effect-def effect-def})
                     (when-not within
@@ -154,7 +175,7 @@
          :item-path item-path
          :owner-id owner-id
          :effect-path effect-path
-         :effect effect
+         :effect (cond-> effect (seq values) (update :params merge values))
          :effect-def effect-def
          :effect-ui effect-ui}
         {:fx/type :label

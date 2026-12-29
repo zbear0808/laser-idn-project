@@ -391,6 +391,22 @@
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
           (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
 
+(defn draw-selected-point!
+  "The selected point of a curve at canvas xy: larger, filled in the curve's colour."
+  [^GraphicsContext gc [x y]]
+  (.setFill gc cc/tl-curve)
+  (.setStroke gc cc/tl-auto-point)
+  (.setLineWidth gc 1.5)
+  (.fillRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0)
+  (.strokeRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0))
+
+(defn draw-picked-point!
+  "Point i of automation row row as draw-selected-point! has it, on lanes height high."
+  [^GraphicsContext gc view row i height]
+  (let [[[_ y :as xy]] (layout/envelope-points view row (:origin row) [(nth (:points row) i)])]
+    (when (< (double (:ruler-h layout/metrics)) (double y) (double height))
+      (draw-selected-point! gc xy))))
+
 (defn draw-guide!
   "The thin line down the lanes, from top to height, at the beat of a
    dragged point, to show where it sits against the grid."

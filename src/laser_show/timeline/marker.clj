@@ -26,7 +26,7 @@
         beat (double beat)]
     (or (some (fn [clip]
                 (when-let [fx (u/seek has-e? (automation/effects-in clip))]
-                  (let [origin (double (takes/origin clip))
+                  (let [origin (takes/origin clip)
                         [w0 w1] (automation/envelope-window clip)]
                     {:effect fx
                      :op {:op :set-envelope :clip-id (:id clip) :effect-instance-id e}

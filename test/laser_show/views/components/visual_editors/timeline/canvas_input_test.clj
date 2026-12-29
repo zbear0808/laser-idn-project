@@ -316,12 +316,20 @@
     (is (= [] (:dispatch p)) "the press changes nothing yet: no selection, no cursor")
     (is (:drag-start p))
     (is (= [{:event/type :timeline/apply-op :show-id show-id
-             :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :add :point [2.0 0.625]}}]
+             :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :add :point [2.0 0.625]}}
+            {:event/type :timeline/select-point :show-id show-id :lane env-lane :beat 10.0}]
            (:dispatch released)))))
 
 (deftest envelope-press-selects-no-track-test
   (is (= [] (:dispatch (env-press (env-value) 240 (env-y 0.7)))) "on a point")
   (is (not-any? #(= :timeline/select-track (:event/type %)) (:dispatch (env-press (env-value) 200 (env-y 0.2))))))
+
+(deftest delete-removes-the-selected-point-test
+  (let [point {:lane env-lane :beat 4.0 :index 1}
+        deletes (fn [& extra] (:event/type (:dispatch (key-result KeyCode/DELETE {} (apply env-value extra)))))]
+    (is (= :timeline/delete-point (deletes :auto-point point)))
+    (is (= :timeline/delete-selection (deletes :auto-point (assoc point :beat 5.0))) "no point is there any more")
+    (is (= :timeline/delete-automation-selection (deletes :auto-point point :auto-selection {:lanes [env-lane] :start 9.0 :end 11.0})))))
 
 (deftest escape-closes-the-envelope-first-test
   (is (= {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
@@ -406,7 +414,8 @@
         p (input/on-press 200 (env-y 0.9) MouseButton/PRIMARY v {:modifiers {:click-count 2}})]
     (is (= [] (:dispatch p)))
     (is (= [(ev :timeline/apply-op :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale
-                                        :edit :add :point [2.0 0.9]})]
+                                        :edit :add :point [2.0 0.9]})
+            (ev :timeline/select-point :lane env-lane :beat 10.0)]
            (:dispatch (input/on-release v (:drag-updates p))))
         "at the pointer, off the line"))
   (is (= [(ev :timeline/clear-automation-selection) (ev :timeline/set-cursor-beat :beat 10.0)]
@@ -500,17 +509,23 @@
 
 (deftest the-second-click-of-an-edit-does-nothing-test
   (let [v (env-value)
-        first-press (env-press v 240 (env-y 0.7))
+        first-press (env-press v 200 (env-y 0.625))
+        drawing (env-value :draw-mode? true)
         removed (assoc-in env-cue [:items 0 :effects 0 :automation :x-scale] [[0.0 0.55] [8.0 0.55]])
         refreshed (env-value :cue removed
                              :rows (layout/with-envelope-row (layout/rows (:tracks removed) (:items removed)) removed env-edit))
         second-press (fn [v kind] (input/on-press 240 (env-y 0.7) MouseButton/PRIMARY v
                                                   {:modifiers {:click-count 2} :last-press-kind kind}))]
-    (is (= :point (get-in first-press [:drag-updates :last-press-kind])) "a press records its kind")
-    (doseq [[why shown] [["the point still shown" v] ["the canvas already without it" refreshed]]]
-      (let [r (second-press shown :point)]
+    (is (= :add-point (get-in first-press [:drag-updates :last-press-kind])) "a press records its kind")
+    (doseq [[why shown kind] [["the point just added" v :add-point]
+                              ["draw mode, the point still shown" drawing :point]
+                              ["draw mode, the canvas already without it" (assoc refreshed :draw-mode? true) :point]]]
+      (let [r (second-press shown kind)]
         (is (= [] (:dispatch r)) why)
-        (is (not (:drag-start r)) (str why ": no gesture, so no point put back"))))
+        (is (not (:drag-start r)) (str why ": no gesture, so nothing undone or put back"))))
+    (is (= [(ev :timeline/apply-op :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :remove :index 1})]
+           (:dispatch (input/on-release v (:drag-updates (second-press v :point)))))
+        "the second click on a point selected by the first removes it")
     (is (:drag-start (second-press refreshed :time-select)) "a double-click on the background still adds")))
 
 (deftest hovering-a-segment-highlights-it-test

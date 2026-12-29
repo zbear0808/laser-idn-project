@@ -119,6 +119,39 @@
     (ui/wait-for! #(nil? (ui/query "#timeline-lane-kind-envelope")))
     (is (= #{c1} (view-state :selection)) "Escape closed the lane first")))
 
+(defn- drag-in-card!
+  [robot [fx0 fy0] [fx1 fy1]]
+  (let [canvas "#timeline-device-cards .visual-editor-compact Canvas"
+        [w h] (ui/on-fx-thread (fn [] (let [^javafx.scene.canvas.Canvas c (ui/query canvas)] [(.getWidth c) (.getHeight c)])))]
+    (ui/drag-by! robot canvas (* w fx0) (* h fy0) (* w (- fx1 fx0)) (* h (- fy1 fy0)) {:steps 4})))
+
+(deftest a-visual-editor-sets-both-curves-at-the-marker-test
+  (let [robot (ui/robot)
+        fx #(get-in (first (:items (show))) [:effects 0])
+        points #(update-vals (:automation (fx)) (fn [pts] (mapv (fn [[b v]] [b (/ (Math/round (* 100.0 (double v))) 100.0)]) pts)))
+        body-y (+ (:ruler-h layout/metrics) 34.0)]
+    (show-editor/open-show! show-id
+                            (assoc-in automation-show [:items 0 :effects 0]
+                                      {:id e1 :effect-id :translate :enabled? true :params {:x 0.0 :y 0.0}}))
+    (wide-automation-editor!)
+    (click-canvas! robot (canvas-x 10.0) body-y)
+    (ui/wait-for! #(and (= #{c1} (view-state :selection)) (= 10.0 (view-state :cursor-beat))))
+    (ui/wait-for! #(some? (ui/query "#timeline-device-write-0")))
+    (ui/click! robot "#timeline-device-write-0")
+    (ui/assert-text! "#timeline-device-write-0" "◆ 3.3.1")
+    (drag-in-card! robot [0.5 0.5] [0.75 0.25])
+    (ui/wait-for! #(= {:x 1 :y 1} (update-vals (:automation (fx)) count)))
+    (is (= {:x 0.0 :y 0.0} (:params (fx))) "its own params stay")
+    (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 14.0})
+    (ui/assert-text! "#timeline-device-write-0" "◆ 4.3.1")
+    (drag-in-card! robot [0.75 0.25] [0.5 0.5])
+    (ui/wait-for! #(= {:x 2 :y 2} (update-vals (:automation (fx)) count)))
+    (let [{:keys [x y]} (points)]
+      (is (= [2.0 6.0] (mapv first x) (mapv first y)) "own beats of the marker, twice")
+      (is (> (second (first x)) (second (second x))) "each drag's own value"))
+    (events/dispatch! {:event/type :edit/undo})
+    (ui/wait-for! #(= {:x 1 :y 1} (update-vals (:automation (fx)) count)))))
+
 (defn- hue-pts []
   (get-in (show) [:tracks 0 :effects 0 :automation :hue]))
 
@@ -137,7 +170,9 @@
     (is (= [8.0 0.0] (first (hue-pts))) "added at beat 8")
     (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :curve 0.0) (canvas-x 2.0) (- (row-value-y :curve 1.0) (row-value-y :curve 0.0)) {:steps 6})
     (ui/wait-for! #(= [10.0 1.0] (first (hue-pts))))
-    (click-canvas! robot (canvas-x 10.0) (row-value-y :curve 1.0))
+    (is (= 10.0 (view-state :cursor-beat)) "the marker went with it")
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot KeyCode/DELETE)
     (ui/wait-for! #(empty? (hue-pts)))))
 
 (deftest automate-item-waits-for-its-clips-row-test
@@ -400,7 +435,8 @@
       (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :master 0.5) (canvas-x 2.0) up {:steps 6})
       (ui/wait-for! #(close-points? [[0.0 0.5] [10.0 1.0] [16.0 0.5]] (master-pts)))
       (is (= (inc before) (fixtures/undo-depth)) "added and dragged in one step")
-      (click-canvas! robot (canvas-x 10.0) (row-value-y :master 1.0))
+      (doseq [clicks [1 2]]
+        (show-editor/fire-at-canvas! (canvas-x 10.0) (row-value-y :master 1.0) MouseButton/PRIMARY false [:press :release] clicks))
       (ui/wait-for! #(= pts (master-pts)))
       (events/dispatch! {:event/type :edit/undo})
       (ui/wait-for! #(= 3 (count (master-pts))))

@@ -77,9 +77,9 @@
     (when (and r track-id (nil? (:take-id r)) (= (:track-id r) track-id)) r)))
 
 (defn- second-click-of-an-edit?
-  [{:keys [modifiers last-press-kind]}]
+  [{:keys [draw-mode?]} {:keys [modifiers last-press-kind]}]
   (and (some? (:click-count modifiers)) (>= (long (:click-count modifiers)) 2)
-       (contains? #{:point :add-point} last-press-kind)))
+       (contains? (if draw-mode? #{:point :add-point} #{:add-point}) last-press-kind)))
 
 (defn on-press
   "A press at mx, my: the events it sends at once and the gesture it starts (primary
@@ -87,7 +87,7 @@
   [mx my button value {:keys [modifiers] :as drag-info}]
   (cond
     (not= button MouseButton/PRIMARY) nil
-    (second-click-of-an-edit? drag-info) {:dispatch [] :drag-updates {:last-press-kind nil}}
+    (second-click-of-an-edit? value drag-info) {:dispatch [] :drag-updates {:last-press-kind nil}}
     :else
     (let [{:keys [show-id view]} value
           h (hit value mx my)
@@ -98,7 +98,7 @@
                          {:event/type :timeline/select-track :show-id show-id :track-id (row-track-id r)})
           events (cond
                    (= :envelope (:type h)) []
-                   (#{:point :add-point :segment :time-select :clip-time-select} (:kind g)) (cond-> [] select-track (conj select-track))
+                   (#{:point :add-point :delete-point :segment :time-select :clip-time-select} (:kind g)) (cond-> [] select-track (conj select-track))
                    (= :range (:kind g)) (cond-> [] select-track (conj select-track))
                    (main-range-on value (get-in g [:lane :track-id])) (cond-> [] select-track (conj select-track))
                    :else
@@ -137,7 +137,7 @@
   (let [{:keys [show-id]} value
         {:keys [op select select-track seek select-range lane-click clip-lane-click
                 select-automation auto-click move-selection select-time set-cursor
-                clear-selection? copy-move]}
+                clear-selection? copy-move select-point]}
         (gesture/finish gesture)
         main-range (main-range-on value (:track-id lane-click))
         clip-comp (when (main-range-on value (:track-id clip-lane-click)) clip-lane-click)]
@@ -146,7 +146,8 @@
                  op (conj {:event/type :timeline/apply-op :show-id show-id :op op})
                  copy-move (conj (assoc copy-move :event/type :timeline/copy-move-clips :show-id show-id))
                  move-selection (conj {:event/type :timeline/move-automation-selection :show-id show-id :by move-selection})
-                 (and select (not clip-comp)) (conj (assoc select :event/type :timeline/select-items :show-id show-id))
+                 select-point (conj (assoc select-point :event/type :timeline/select-point :show-id show-id))
+                 (and select (not clip-comp) (not (and lane-click main-range))) (conj (assoc select :event/type :timeline/select-items :show-id show-id))
                  select-track (conj {:event/type :timeline/select-track :show-id show-id :track-id select-track})
                  select-range (conj (assoc select-range :event/type :timeline/select-range :show-id show-id))
                  select-time (conj (assoc select-time :event/type :timeline/select-time :show-id show-id))
@@ -484,6 +485,7 @@
       {:dispatch {:event/type (cond
                                 (and shortcut? shift?) :timeline/delete-time
                                 (shown-selection value) :timeline/delete-automation-selection
+                                (and (automation/point-index cue (:auto-point value)) (not (active-time-selection? value))) :timeline/delete-point
                                 :else :timeline/delete-selection)
                   :show-id show-id}
        :consumed? true}

@@ -188,6 +188,10 @@
       (is (= [#{:l1} 1.0] [(:clip-ids op) (:delta op)]))
       (is (not (contains? op :to-track))))))
 
+(deftest a-click-in-a-clips-body-selects-it-test
+  (is (= {:set-cursor {:beat 3.0 :snap? true :track-id :t1} :select {:ids [:a] :mode :replace}}
+         (gesture/finish (drag [150 95])))))
+
 (deftest lane-click-test
   (is (= {:set-cursor {:beat 1.0 :snap? true :track-id :t1}
           :lane-click {:track-id :t1 :take-id :k1 :beat 1.0}}
@@ -257,8 +261,8 @@
 (deftest point-gestures-test
   (testing "a press in the grey part starts nothing"
     (is (nil? (env-drag #{} [100 (env-y 0.5)]))))
-  (testing "on a point, no move: remove it"
-    (is (= (assoc set-x-scale :edit :remove :index 1) (:op (gesture/finish (env-drag #{} [240 (env-y 0.7)]))))))
+  (testing "on a point, no move: select it"
+    (is (= {:select-point {:lane [:envelope :c1 :e1 :x-scale] :beat 12.0 :index 1}} (gesture/finish (env-drag #{} [240 (env-y 0.7)])))))
   (testing "on a point, dragged +40 px and -45 px: +2 beats, +0.5, snapped in show beats"
     (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0])
            (round-op (:op (gesture/finish (env-drag #{} [240 (env-y 0.7)] [262 (- (env-y 0.7) 20)] [280 (- (env-y 0.7) 45)])))))))
@@ -266,7 +270,8 @@
     (is (= (assoc set-x-scale :edit :add :point [2.0 0.625]) (round-op (:op (gesture/finish (env-drag #{} [196 (env-y 0.6175)])))))))
   (testing "an inline track envelope's point, without needing selection"
     (let [set-hue {:op :set-track-envelope :track-id :t3 :effect-instance-id :e7 :param-key :hue}]
-      (is (= (assoc set-hue :edit :remove :index 1) (:op (gesture/finish (env-drag #{} [240 (curve-y 1.0)])))))
+      (is (= {:select-point {:lane t3-lane :beat 12.0 :index 1}} (gesture/finish (env-drag #{} [240 (curve-y 1.0)]))))
+      (is (= (assoc set-hue :edit :remove :index 1) (:op (gesture/finish (env-drag #{} [240 (curve-y 1.0) :click-count 2])))))
       (is (= (assoc set-hue :edit :move :index 0 :point [5.0 0.5])
              (round-op (:op (gesture/finish (env-drag #{} [80 (curve-y 0.0)] [100 (curve-y 0.5)]))))))
       (testing "on its line: a click adds a point"
@@ -306,7 +311,9 @@
 
 (deftest ableton-breakpoint-gestures-test
   (testing "point 1"
-    (is (= (assoc set-x-scale :edit :remove :index 1) (p3-op on-c1 [240 (env-y 0.7)])) "a click removes it")
+    (is (= {:select-point {:lane env-lane :beat 12.0 :index 1}} (p3 on-c1 [240 (env-y 0.7)])) "a click selects it")
+    (is (= {:op (assoc set-x-scale :edit :remove :index 1)} (p3 on-c1 [240 (env-y 0.7) :click-count 2])) "a double-click removes it")
+    (is (= {:lane env-lane :beat 14.0} (:select-point (p3 on-c1 [240 (env-y 0.7)] [280 (- (env-y 0.7) 45)]))) "a drag selects it where it lands")
     (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0]) (p3-op on-c1 [240 (env-y 0.7)] [280 (- (env-y 0.7) 45)])))
     (let [op (p3-op on-c1 [240 (env-y 0.7)] [340 (env-y 0.7)])]
       (is (= (assoc set-x-scale :edit :move :index 1 :point [9.0 0.7]) op))
@@ -341,8 +348,7 @@
         "a Shift-click extends it to there")
     (is (= (assoc set-x-scale :edit :add :point [2.0 0.9]) (p3-op on-c1 [200 (env-y 0.9) :click-count 2])) "a double-click adds a point")
     (is (= {:auto-click {:beat 10.0 :clear-selection? false}} (p3 on-c1 [200 (env-y 0.1)])) "a click: the cursor"))
-  (testing "a double-click on a point or the line does nothing: its first click acted"
-    (is (nil? (p3-drag on-c1 [240 (env-y 0.7) :click-count 2])))
+  (testing "a double-click on the line does nothing: its first click acted"
     (is (nil? (p3-drag on-c1 [200 line-10 :click-count 2]))))
   (testing "the grey part: nothing"
     (is (nil? (p3-drag on-c1 [100 (env-y 0.5)]))))

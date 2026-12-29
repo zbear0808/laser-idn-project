@@ -10,6 +10,7 @@
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.timeline :as timeline-subs]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -243,6 +244,7 @@
         width (.getWidth canvas)
         height (.getHeight canvas)
         value (assoc value :hover-id (:hover-id drag-info))
+        point (:auto-point value)
         ticks (layout/ruler-ticks (:view value) (:ruler-opts value))
         grid-ticks (layout/grid-ticks (:view value) (:snap value) (:ruler-opts value))]
     (draw-lanes! gc value width height)
@@ -253,6 +255,9 @@
     (draw-empty-state! gc value width height)
     (draw/draw-ruler! gc (:view value) ticks width (when-let [span (model/loop-brace (:cue value))]
                                                       {:span span :on? (:enabled? (:loop (:cue value)))}))
+    (when-let [i (when-not (:dragging? drag-info) (automation/point-index (:cue value) point))]
+      (when-let [row (u/seek #(= (:lane point) (layout/lane-id %)) (:rows value))]
+        (draw/draw-picked-point! gc (:view value) row i height)))
     (when-let [b (:scrub-beat value)]
       (let [x (draw/crisp (layout/beat->x (:view value) b))]
         (.setStroke gc cc/tl-cursor)
@@ -538,6 +543,7 @@
                         :time-selection (:time-selection timeline-ui)
                         :automation-edit automation-edit
                         :auto-selection (:auto-selection timeline-ui)
+                        :auto-point (:auto-point timeline-ui)
                         :draw-mode? (boolean (:draw-mode? timeline-ui))
                         :track-heights (:track-heights timeline-ui)
                         :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)})
