@@ -626,7 +626,7 @@
                {:fx/type :label
                 :id (str "timeline-effect-row-" node-id)
                 :style-class (cond-> ["tl-header-name" "tl-header-name-take"] (not on?) (conj "tl-header-name-muted"))
-                :text (str name (when-not on? " (off)"))
+                :text (str (or name "Group") (when-not on? " (off)"))
                 :min-width 0
                 :max-width Double/MAX_VALUE
                 :h-box/hgrow :always

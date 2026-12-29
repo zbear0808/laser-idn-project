@@ -122,10 +122,9 @@
         {}))))
 
 (defn handle
-  "Handles a :chain/* event on its :domain and :entity-key's chain, while their owner is there (for-owner).
-   :chain/set-items makes a laser's first chain, but none for a cue or effect cell that is gone. In a show,
-   a value edit starts from what the curves are worth at the marker, as its editor shows; it sets points
-   there while the effect is in :write-curves and the show isn't playing, else overrides what it moved."
+  "Handles a :chain/* event on its :domain and :entity-key's chain, while their owner is there (for-owner);
+   :chain/set-items makes a laser's first chain, none for a gone cell. In a show a value edit starts from the
+   curves' values at the marker, then sets points there (:write-curves, not playing) or overrides what it moved."
   [{:keys [effect-instance-id state] :as event}]
   (if-let [{:keys [path cue shown beat write?]} (marker-edit event)]
     (let [shown-state (assoc-in state path shown)

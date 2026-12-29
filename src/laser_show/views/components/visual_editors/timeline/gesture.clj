@@ -457,10 +457,9 @@
       (and (= :point kind) (not moved?)) (assoc :index index))))
 
 (defn finish
-  "The gesture's result on release: {:op}, {:select}, {:seek}, {:select-range},
-   {:lane-click}, {:clip-lane-click}, {:select-automation}, {:auto-click}, with
-   :move-selection beside a moved selection's op, :select-point beside a point's;
-   nil for nothing."
+  "The gesture's result on release, nil for nothing: one or more of :op, :select, :seek, :select-range,
+   :lane-click, :clip-lane-click, :select-automation, :auto-click, :select-time, :set-cursor and
+   :copy-move, with :move-selection and :select-point beside an :op."
   [gesture]
   (when gesture
     (cond

@@ -268,14 +268,14 @@
               (mapcat (fn [fx]
                         (cond
                           (not (map? fx)) nil
-                          (chains/group? fx) (group fx (:name fx "Group") depth on? #(of-effects (:items fx) %1 %2))
+                          (chains/group? fx) (group fx (:name fx) depth on? #(of-effects (:items fx) %1 %2))
                           :else (leaf fx depth on?)))
                       fxs))
             (of-item [item depth on?]
               (concat (of-effects (:effects item) depth on?)
                       (mapcat (fn [child]
                                 (when (clip-effects? child)
-                                  (group child (or (:name child) (presets/item-name child) "Group") depth on? #(of-item child %1 %2))))
+                                  (group child (or (:name child) (presets/item-name child)) depth on? #(of-item child %1 %2))))
                               (:items item))))]
       (vec (of-item clip (inc (long (:depth under))) (:enabled? clip true))))))
 

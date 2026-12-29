@@ -17,10 +17,9 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn place
-  "Where the marker at show beat beat edits effect instance e of show cue:
-   {:effect :op :origin :beat}, :op an envelope op without its key and edit,
-   :origin the show beat of its curves' beat 0, :beat held inside its clip;
-   nil when e is gone."
+  "Where the marker at show beat beat edits effect instance e of cue: {:effect :op :origin :beat},
+   :op an envelope op without key and edit, :origin the show beat of its curves' beat 0, :beat
+   held inside its clip; nil when e is gone."
   [cue e beat]
   (let [has-e? (fn [fx] (= e (:id fx)))
         beat (double beat)]
@@ -97,10 +96,9 @@
        (or (:step? spec) (some? (cue-timing/finite v)))))
 
 (defn written
-  "after, show cue before after a hand edit of effect instance e made from
-   shown (with-values), with each parameter it moved set as a point at the
-   marker, starting its curve when it has none, and its param as it was. One
-   automation can't drive keeps its param; a modulator overrides its curve."
+  "after, show cue before after a hand edit of e made from shown (with-values), each parameter it
+   moved a point at the marker, starting its curve when it has none, and its param as it was.
+   One automation can't drive keeps its param; a modulator overrides its curve."
   [before shown after e beat]
   (let [{:keys [op origin beat]} (place after e beat)
         specs (effects/automatable-specs (:effect-id (:effect (place after e beat))))

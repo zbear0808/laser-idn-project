@@ -595,11 +595,9 @@
                             pts)))))))
 
 (defn edit-points
-  "pts after an op's :edit inside window [lo hi] own beats (clamped); pts
-   itself for one that can't apply or changes nothing. :set gives the last point at
-   :point's beat its value, or adds one shaped as the segment it splits; :shape gives
-   :segment, or those inside :span (else those it touches), :shape. :replace keeps the old
-   values at its edges, unless :hold-end? and nothing follows its span."
+  "pts after an op's :edit inside window [lo hi] own beats (clamped); pts itself for one that can't
+   apply or changes nothing. :set writes the last point at a beat, or adds one; :replace keeps the
+   old values at its edges, unless :hold-end? and nothing follows its span."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))

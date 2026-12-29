@@ -1,10 +1,8 @@
 (ns laser-show.events.handlers.keyframe
-  "Keyframe modulator events. An effect's :keyframe-modulator {:enabled?
-   :driver :period … :keyframes [{:position :params}]} drives all its params at once.
-   Events find the chain by :domain :entity-key and the effect by :effect-path (a colour
-   edit by instance). UI state at the editor's (chain-paths :ui-path), never the show's:
-   :selected-keyframes {effect-id index}, :marked-keyframes {effect-id #{position}} (more
-   selected with it), :keyframe-params {effect-id the lane's param}."
+  "Keyframe modulator events. An effect's :keyframe-modulator {:enabled? :driver :period …
+   :keyframes [{:position :params}]} drives all its params at once. The editor's (chain-paths
+   :ui-path) keeps, never the show, each by effect id: :selected-keyframes (an index),
+   :marked-keyframes (#{position} selected with it), :keyframe-params (the lane's param)."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
@@ -447,10 +445,9 @@
     {:state state}))
 
 (defn handle
-  "Handles a :keyframe/* event while its owner is there (for-owner). In a
-   show a keyframe value edit overrides its automated param. A shape or a delete with
-   :marked? is of every keyframe selected; a :keyframe/move
-   with a :value sets it before it moves, so only that param is overridden."
+  "Handles a :keyframe/* event while its owner is there (for-owner); :marked? is of every keyframe
+   selected. In a show a value edit overrides its automated param; a :keyframe/move with a
+   :value sets it before it moves, so only that param is overridden."
   [event]
   (if (and (= :keyframe/move (:event/type event)) (contains? event :value))
     (handle-move-and-value event)

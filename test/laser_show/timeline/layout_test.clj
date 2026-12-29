@@ -327,7 +327,7 @@
         rows (fn [view] (into [] (filter #(= :c1 (:clip-id %))) (layout/shown-rows cue (merge {:open-clips {:t1 :c1}} view))))
         names (fn [view] (mapv (juxt #(or (:name %) (:label %)) :depth) (rows view)))
         by-node (into {} (map (juxt :node-id identity)) (rows {}))]
-    (is (= [["Scale" 1] ["Scale" 1] ["Look" 1] ["Scale" 2] ["Group" 2] ["Scale" 3]] (names {})) "a folder in a folder")
+    (is (= [["Scale" 1] ["Scale" 1] ["Look" 1] ["Scale" 2] [nil 2] ["Scale" 3]] (names {})) "a folder in a folder")
     (is (= [["Scale" 1] ["Scale" 1] ["Look" 1]] (names {:folded-groups #{:g}})))
     (is (= [["Scale" 1] ["X Scale" 1] ["Y Scale" 1] ["Scale" 1] ["Look" 1]] (names {:folded-groups #{:g} :open-effects #{:e1}})))
     (is (= ["X Scale"] (keep :label (rows {:open-effects #{:e1} :hidden-lanes {:c1 [[:e1 :y-scale]]}}))))
