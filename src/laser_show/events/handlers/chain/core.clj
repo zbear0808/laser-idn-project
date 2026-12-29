@@ -6,6 +6,8 @@
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
    [laser-show.timeline.automation :as automation]
+   [laser-show.timeline.editor-defaults :as editor-defaults]
+   [laser-show.timeline.marker :as marker]
    [laser-show.timeline.param-recording :as param-recording]
    [laser-show.timeline.shows :as shows]))
 
@@ -33,6 +35,26 @@
 
       :else
       (update-in result (into [:state] path) #(automation/override-edited (get-in state path) % effect-instance-id)))))
+
+(def ^:private value-edits
+  #{:chain/update-param :chain/update-param-from-text :chain/update-spatial-params
+    :chain/update-color-param :chain/reset-params})
+
+(defn- marker-edit
+  [{:keys [event/type domain entity-key effect-instance-id state]}]
+  (let [show-id (chain-paths/show-of-edit domain entity-key)
+        cue (when (and show-id (contains? value-edits type)) (shows/show-at state show-id))]
+    (when (and cue (some? effect-instance-id) (not (param-recording/records? state show-id effect-instance-id)))
+      (let [{:keys [cursor-beat write-curves]} (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))
+            timing (get-in state [:playback :active-cues (shows/play-key show-id)])]
+        (when-let [{:keys [effect]} (marker/place cue effect-instance-id cursor-beat)]
+          {:path (shows/show-path show-id)
+           :cue cue
+           :beat cursor-beat
+           :shown (marker/with-values cue effect-instance-id (marker/values-at cue effect-instance-id cursor-beat))
+           :write? (and (contains? write-curves effect-instance-id)
+                        (not (:enabled? (:keyframe-modulator effect)))
+                        (or (nil? timing) (boolean (:paused? timing))))})))))
 
 (defn- cell-gone?
   [state {:keys [domain metadata-path]}]
@@ -102,6 +124,17 @@
 (defn handle
   "Handles a :chain/* event on its :domain and :entity-key's chain, while their owner is there (for-owner).
    :chain/set-items makes a laser's first chain, but none for a cue or effect cell that is gone. In a show,
-   an automated param it changes is overridden (with-automation-override)."
-  [event]
-  (with-automation-override event (chain-helpers/for-owner handle-chain-event event)))
+   a value edit starts from what the curves are worth at the marker, as its editor shows; it sets points
+   there while the effect is in :write-curves and the show isn't playing, else overrides what it moved."
+  [{:keys [effect-instance-id state] :as event}]
+  (if-let [{:keys [path cue shown beat write?]} (marker-edit event)]
+    (let [shown-state (assoc-in state path shown)
+          result (chain-helpers/for-owner handle-chain-event (assoc event :state shown-state))
+          after (get-in result (into [:state] path))
+          edited (when (some? after)
+                   ((if write? marker/written marker/overridden) cue shown after effect-instance-id beat))]
+      (cond
+        (nil? after) result
+        (= cue edited) (assoc result :state state)
+        :else (assoc-in result (into [:state] path) edited)))
+    (with-automation-override event (chain-helpers/for-owner handle-chain-event event))))

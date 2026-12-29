@@ -1367,6 +1367,7 @@
     :nudge-alignment "Nudge Alignment"
     (:set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope) (case (:edit o)
                                                                                      :add "Add Automation Point"
+                                                                                     :set "Set Automation Point"
                                                                                      :move "Move Automation Point"
                                                                                      :remove "Delete Automation Point"
                                                                                      :draw "Draw Automation"

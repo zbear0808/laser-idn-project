@@ -304,8 +304,22 @@
   [pts p window]
   (let [pts (vec pts)
         [b :as q] (point-in p window)
-        i (curves/index-after pts (double b))]
+        i (curves/index-after pts (double b))
+        q (if (and (pos? i) (= :step (nth (nth pts (dec i)) 2 nil))) (conj q :step) q)]
     (into (conj (subvec pts 0 i) q) (subvec pts i))))
+
+(defn- with-point-set
+  [pts p window]
+  (let [pts (vec pts)
+        [b v :as q] (point-in p window)
+        i (curves/index-after pts (double b))
+        n (count pts)
+        before (when (pos? i) (nth pts (dec i)))
+        shape (when (< i n) (nth before 2 nil))]
+    (cond
+      (nil? before) (into [q] pts)
+      (== (beat-of before) (double b)) (if (== (double (nth before 1)) (double v)) pts (assoc pts (dec i) (assoc before 1 v)))
+      :else (into (conj (subvec pts 0 i) (cond-> q shape (conj shape))) (subvec pts i)))))
 
 (defn- crossed?
   [p [lo hi] db [w0 w1]]
@@ -543,7 +557,8 @@
 
 (defn edit-points
   "pts after an op's :edit inside window [lo hi] own beats (clamped); pts
-   itself for one that can't apply or changes nothing. :replace keeps the old
+   itself for one that can't apply or changes nothing. :set gives the last point at
+   :point's beat its value, or adds one shaped as the segment it splits. :replace keeps the old
    values at its edges, unless :hold-end? and nothing follows its span."
   [pts {:keys [edit index point points segment tension shape span cycles] :as o} window]
   (let [n (count pts)
@@ -551,6 +566,7 @@
         point? (two-numbers? point)]
     (case edit
       :add (if point? (with-point pts point window) pts)
+      :set (if point? (with-point-set pts point window) pts)
       :move (if (and at? point?) (move-point pts index point window) pts)
       :remove (if at? (without-point pts index) pts)
       :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
@@ -618,6 +634,12 @@
       (not (identical? items (:items cue))) (assoc :items items)
       (not (identical? tracks (:tracks cue))) (assoc :tracks tracks))))
 
+(defn update-effect
+  "show cue with f over effect instance e, on its items or tracks; cue itself when
+   nothing changes."
+  [cue e f]
+  (update-every-effect cue #(if (= e (:id %)) (f %) %)))
+
 (defn- off-keys-in
   [nodes]
   (into #{} (mapcat (fn [fx] (map (fn [k] [(:id fx) k]) (:automation-off fx)))) (mapcat effects-in nodes)))
@@ -652,7 +674,7 @@
         ks (into #{} (filter #(contains? automated [e %])) ks)]
     (if (empty? ks)
       cue
-      (update-every-effect cue #(if (= e (:id %)) (with-off % (fn [off] (into off ks))) %)))))
+      (update-effect cue e #(with-off % (fn [off] (into off ks)))))))
 
 (defn- changed-keys
   [was now]
@@ -681,7 +703,7 @@
   "cue with parameter k of effect instance e no longer overridden: its
    curve plays again (C-4.3)."
   [cue e k]
-  (update-every-effect cue #(if (= e (:id %)) (with-off % (fn [off] (disj off k))) %)))
+  (update-effect cue e #(with-off % (fn [off] (disj off k)))))
 
 (defn all-re-enabled
   "cue with no parameter overridden: every curve plays again (C-4.3)."

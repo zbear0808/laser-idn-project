@@ -19,12 +19,14 @@
 (def default-view
   "A show's editor view state before it is touched ([:ui :timeline-editor id]).
    :shown-lanes and :hidden-lanes are {track-id [[effect-id key] …] :master [slot …]}.
+   :write-curves holds the effects whose hand edits set points at the marker.
    Zoom and scroll are the editor's own."
   {:selection #{}
    :cursor-beat 0.0
    :shown-lanes {}
    :hidden-lanes {}
    :folded-lanes #{}
+   :write-curves #{}
    :soloed #{}
    :track-heights {}
    :audition {}})
