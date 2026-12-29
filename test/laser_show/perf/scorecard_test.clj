@@ -37,7 +37,8 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.alloc :as alloc]
-            [laser-show.test-support.rigs :as rigs])
+            [laser-show.test-support.rigs :as rigs]
+            [laser-show.timeline.model :as model])
   (:import [java.io File]
            [java.util Map]
            [java.util.concurrent TimeUnit]))
@@ -486,6 +487,21 @@
     :effects [(effect 909 :scale {:x-scale 0.8 :y-scale 0.8})]
     :items (mapv #(assoc-in % [:effects 0 :params :angle] 30.0) (layers n))}])
 
+(defn- clip-drag []
+  (let [curve (mapv (fn [i] [(* 0.05 (double i)) (/ (double (mod (* 37 (long i)) 100)) 100.0)]) (range 1000))
+        automated (fn [t track]
+                    (assoc track :effects [(assoc (effect (+ 2000 (long t)) :scale {:x-scale 1.0 :y-scale 1.0})
+                                                  :automation {:x-scale curve})]))
+        show (model/normalize-timeline-cue (update (plain-show) :tracks #(vec (map-indexed automated %))))
+        clip-id (:id (first (:items show)))
+        moved (fn [i] (model/apply-op show {:op :move-clips :clip-ids #{clip-id} :delta (* 0.25 (double (inc (mod (long i) 40))))}))
+        after (moved 3)]
+    {:bytes (bytes-per-call moved)
+     :floor {:bytes 0 :what "a show of 200 clips and 4 lanes of 1,000 points, one clip moved"}
+     :moved? (not= (:items show) (:items after))
+     :curve-kept? (identical? (get-in show [:tracks 1 :effects 0 :automation :x-scale])
+                              (get-in after [:tracks 1 :effects 0 :automation :x-scale]))}))
+
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
@@ -520,7 +536,8 @@
    [:tick-stress-10 (tick-stress 10 (rigs/stress-items 10 500))]
    [:tick-static-200 (tick-stress 200 (rigs/static-stress-items 200 500 30.0))]
    [:tick-layers (tick-stress 1 (layers 6))]
-   [:tick-group-still (tick-stress 1 (still-group 6))]])
+   [:tick-group-still (tick-stress 1 (still-group 6))]
+   [:clip-drag (clip-drag)]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -649,6 +666,8 @@
             (is (= (repeat 200 501) (get-in by-metric [:tick-static-200 :points])) "tick-static-200: each of the 200 circles drew")
             (is (= [(+ (* 6 201) 10)] (get-in by-metric [:tick-layers :points]) (get-in by-metric [:tick-group-still :points]))
                 "tick-layers and tick-group-still: six circles in one zone, joined by blanking")
+            (is (= [true true] ((juxt :moved? :curve-kept?) (:clip-drag by-metric)))
+                "clip-drag: the clip moved, and another track's curve is the same object")
             (is (= 200 (get-in by-metric [:tick-pictures-200 :lasers]))
                 "tick-pictures-200: every one of the 200 lasers gets a frame")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
