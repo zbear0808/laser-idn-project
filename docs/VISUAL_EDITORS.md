@@ -199,6 +199,27 @@ while it is in `:open-effects`; an effect group and a group clip's child are
 folders (`:folded-groups`). A press on a row's bar selects the clip and shows the
 effect's card. All of it is session state of the editor's view.
 
+A pose lane (`laser-show.timeline.poses`) is a clip effect's keyframes on the
+timeline, a diamond each, holding every value. It shows for an effect with
+keyframes over time in beats (`posed?`), and empty for one whose visual editor
+sets several values at once (`laser-show.animation.effects/posable?`), until the
+card's Automate menu picks curves (`:lane-styles`). Tracks' and folders' effects
+have none: their beats don't wrap with the show's loop.
+
+- Click: pick the pose and its clip, so the card's editor edits it. Shift-click
+  adds or takes out one; a drag over empty lane picks those it crosses. Those
+  picked are the keyframe editor's own selection.
+- Drag: move those picked. With one value drawn (the lane's menu), its point
+  sets that value too, its stem only the time.
+- Double-click: add one, holding what plays there, or remove the one there. The
+  card's "+◆" adds one at the insert marker.
+- Delete, the arrows, copy and paste act on those picked; the menu shapes them,
+  loops the lane, or splits it into curves (one way).
+- A pose's beat is its `:position` times the `:period`. An edit in the lane grows
+  the period when it must and moves no other pose; the card's Period, below the
+  editor, stretches them all.
+- A parameter's own curve wins over the poses, for that parameter.
+
 A card shows an automated parameter's value at the insert marker
 (`laser-show.timeline.marker/values-at`). With its ◆ on and the show not playing,
 an edit there sets points at the marker; otherwise it overrides the curve

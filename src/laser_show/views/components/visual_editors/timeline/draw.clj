@@ -451,7 +451,7 @@
                   (.strokeLine gc (crisp (x-of end)) y (crisp (x-of end)) (+ y h))
                   (.setLineDashes gc (double-array 0)))
                 (.setFill gc cc/tl-curve-dim)
-                (doseq [own (:again row) :let [x (x-of own)] :when (near? x)]
+                (doseq [own (when-not (:spec row) (:again row)) :let [x (x-of own)] :when (near? x)]
                   (.fillOval gc (- x 2.0) (- middle 2.0) 4.0 4.0))))
     (doseq [[i [x py]] (map-indexed vector xys) :when (and (inside? (nth (:beats row) i)) (near? x))]
       (.setStroke gc (if (contains? picked i) cc/tl-auto-point cc/tl-grid-bar))

@@ -349,7 +349,7 @@
 (defn keyframe-modulator-panel
   "The keyframe panel of :keyframe-modulator (nil before it is made): its lane, showing
    parameter :shown-param, then Value of keyframe :selected-idx and Interp of it and those at :marks, then the
-   settings. Its events name the effect by :effect-keys, so they find it when handled."
+   settings; only those with :lane-elsewhere? (pose-line). Its events name the effect by :effect-keys."
   [{:keys [fx/context effect-def keyframe-modulator selected-idx marks effect-keys shown-param size lane-elsewhere?]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)
@@ -396,6 +396,7 @@
                                   :on-move (event :keyframe/move)
                                   :on-delete (event :keyframe/delete)
                                   :on-shape (event :keyframe/set-interpolation)}})
+                        (when-not lane-elsewhere?
                         {:fx/type actions-row
                          :dims dims
                          :keyframes keyframes
@@ -408,7 +409,7 @@
                                                  :keyframe-idx selected-idx
                                                  :param-key value-key)
                          :on-set-interpolation (assoc (event :keyframe/set-interpolation)
-                                                      :keyframe-idx selected-idx)}
+                                                      :keyframe-idx selected-idx)})
                         (if (kf/spatial-driver? driver)
                           (assoc settings
                                  :fx/type spatial-driver-settings-row
@@ -422,3 +423,26 @@
                                  :fx/type time-settings-row
                                  :loop-mode (:loop-mode keyframe-modulator)
                                  :restart-on (:restart-on keyframe-modulator :own)))])))}))
+
+(defn pose-line
+  "What stands over an effect's visual editor while its keyframes are a pose lane on the
+   timeline: which pose it edits, of how many, and that pose's shape."
+  [{:keys [keyframe-modulator selected-idx marks effect-keys]}]
+  (let [keyframes (:keyframes keyframe-modulator)
+        marked (kf/marked-indices keyframes marks selected-idx)
+        many? (some? (next marked))
+        modes (into #{} (map #(:interpolation (nth keyframes %) :linear)) marked)
+        event (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
+                     :event/type :keyframe/set-interpolation :keyframe-idx selected-idx)]
+    {:fx/type :h-box
+     :alignment :center-left
+     :spacing 8
+     :style-class "keyframe-panel-actions"
+     :children [{:fx/type :label
+                 :id "pose-selected"
+                 :style-class "label-secondary"
+                 :text (str "Pose " (inc (long selected-idx)) " of " (count keyframes) (when many? (str ", " (count marked) " selected")))}
+                {:fx/type :region :h-box/hgrow :always}
+                (labelled-choice "Shape:" "pose-shape" 110 (mapv first interpolation/shape-names) interpolation-display-name
+                                 [event :interpolation] (when-not (next modes) (first modes))
+                                 (fn [mode] (when (some? mode) (cond-> (assoc event :interpolation mode) many? (assoc :marked? true)))))]}))

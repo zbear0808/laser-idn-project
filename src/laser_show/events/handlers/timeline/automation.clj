@@ -193,6 +193,7 @@
     {:state (-> state
                 (tc/set-selection show-id #{(:id clip)})
                 (open-lanes show-id clip-id effect-instance-id)
+                (tc/view-assoc show-id :lane-styles (assoc (tc/view-get state show-id :lane-styles) effect-instance-id :curves))
                 (show-lane show-id clip-id [effect-instance-id param-key]))}
     {:state state}))
 

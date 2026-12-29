@@ -166,7 +166,7 @@
     (is (nil? (ui/query "#timeline-device-cards #keyframe-lane")) "the card doesn't draw them again")
     (double-click! 12.0)
     (ui/wait-for! #(= 2 (count (poses))))
-    (ui/wait-for! #(= "Selected: Keyframe 2 @ 50%" (ui/node-text "#keyframe-selected")))
+    (ui/wait-for! #(= "Pose 2 of 2" (ui/node-text "#pose-selected")))
     (drag-in-card! robot [0.5 0.5] [0.75 0.25])
     (ui/wait-for! #(< 0.5 (:x (second (poses)))))
     (is (= {:x 0.0 :y 0.0} (first (poses))) "the other pose stays")
