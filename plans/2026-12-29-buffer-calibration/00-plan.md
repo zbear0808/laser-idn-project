@@ -72,8 +72,8 @@ How late a thread runs is the computer's doing (cores, other programs, the OS), 
 **P1**
 - `laser-show.services.dry-run` (**NEW**): what the warm-up and the test share. `start! [thread-name work]` stops the run before it, gives a promise of what `(work going?)` returns, `:streaming` when output is wanted, `:failed` when it throws. It is a namespace of its own because the test isn't a warm-up.
 - `laser-show.services.warm-up` (existing): keeps its numbers (96 sessions, 60 cues, 2 ticks) and `start!`.
-- `laser-show.output.lead-advice` (**NEW**, pure): `used-ms [lead-ms send]`, `advice [readings limits]`.
-- `laser-show.services.buffer-calibration` (**NEW**): `start! [state times]`, `limits`, `standard-times`.
+- `laser-show.output.lead-advice` (**NEW**, pure): `used-ms [lead-ms send]`, `advice [readings limits]`, `limits`.
+- `laser-show.services.buffer-calibration` (**NEW**): `start! [state times]`, `standard-times`.
 - `laser-show.profiling.frame-profiler`: **NEW** `sends-since [ring from-ns]`.
 - `laser-show.app`: gives `dry-run/cancel!` to `output-runtime/open!`, in `start-test!` too, so a run from a test-mode REPL also ends on Stream.
 
@@ -160,7 +160,7 @@ Invariants:
 
 P1, unit:
 - **NEW** `laser-show.output.lead-advice-test`: `used-ms-test`; `advice-test` (the table above, the invariants over 0 to 100 ms, stalls merged within a second).
-- `laser-show.services.warm-up-test` (existing) holds that no dry run reaches a device; its two pure tests move to **NEW** `laser-show.services.dry-run-test`.
+- `laser-show.services.warm-up-test` (existing) holds that no dry run reaches a device.
 - **NEW** `laser-show.services.buffer-calibration-test`: a fake queue is measured, and a stall made on purpose shows; only `:open-dry` is called; Stream ends it with `:stopped`; it refuses while streaming; a rig of IDN alone gives `:no-queue` at once.
 
 P2: rows in `multi_engine_test/lead-ms-of-reads-the-newest-snapshot-test`, `projector_handlers_test/lead-ms-clamps-test`, `persistent_test` (settings.edn has it, a show and a rig don't) and the open sweep's fixture; one **NEW** TestFX test of the Settings section with the service stubbed.

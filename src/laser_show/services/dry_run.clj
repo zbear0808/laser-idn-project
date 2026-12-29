@@ -8,7 +8,6 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
@@ -144,10 +143,8 @@
     (into [] (take CUES) (cycle found))))
 
 (defn play-cue!
-  "Play a cue of cues for its first ticks ticks, a frame interval apart, the
-   first no sooner than due: each goes in !tick. When the tick after its last
-   is due. Ends early, that time unchanged, once (going?) is false or when the
-   cue doesn't render."
+  "Put a cue of cues' first ticks ticks in !tick, a frame interval apart, the first no sooner than
+   due, and give when the next is due. Ends early once (going?) is false or when a tick doesn't render."
   [{:keys [state key]} ticks !tick due going?]
   (let [beat (/ (ex/bpm state) 60.0 (double se/DEFAULT_FPS))
         interval (timing/fps->interval-nanos se/DEFAULT_FPS)
@@ -206,10 +203,9 @@
   (pos? (long (:wanted (output-runtime/status) 0))))
 
 (defn start!
-  "stop! the last dry run, then run (work going?) on a thread of its own named
-   thread-name, reporting no output errors; work ends soon after (going?) is
-   false. A promise of what it returns, of {:outcome :streaming} when output is
-   wanted, which runs nothing, or of {:outcome :failed :message} when it throws."
+  "stop! the last dry run, then run (work going?), which ends soon after (going?) is false, on a thread
+   named thread-name. A promise of what it returns, of {:outcome :streaming} when output is wanted (work
+   isn't called), or of {:outcome :failed :message} when it throws."
   [thread-name work]
   (stop!)
   (let [result (promise)
