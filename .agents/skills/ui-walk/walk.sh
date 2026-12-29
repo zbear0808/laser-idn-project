@@ -15,7 +15,7 @@ cleanup() { touch "$out/ctl/quit"; for i in $(seq 40); do kill -0 "${app:-0}" 2>
 trap cleanup EXIT
 "${xenv[@]}" Xvfb "$DISPLAY" -screen 0 1536x960x24 -nolisten tcp > "$out/xvfb.log" 2>&1 & pids+=($!)
 for i in $(seq 50); do [ -S "/tmp/.X11-unix/X$num" ] && break; sleep 0.1; done
-"${xenv[@]}" "XDG_CONFIG_DIRS=$root/etc/xdg" "XDG_DATA_DIRS=$root/usr/share:/usr/share" openbox > "$out/openbox.log" 2>&1 & pids+=($!)
+"${xenv[@]}" "XDG_CONFIG_DIRS=$root/etc/xdg" "XDG_DATA_DIRS=$root/usr/share:/usr/share" openbox --config-file "$here/openbox.xml" > "$out/openbox.log" 2>&1 & pids+=($!)
 export CLJ_CACHE="$out/cpcache"
 (cd "$repo" && clojure -P -M:linux:dev:probe >&2)
 # The app: no network, a home folder of its own, the repo read-only.

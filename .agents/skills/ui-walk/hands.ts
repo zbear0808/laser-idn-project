@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const OUT = process.env.UI_WALK_OUT!, ROOT = process.env.UI_WALK_ROOT!;
-const W = 1536, H = 960, MAX_INPUTS = 120, IMAGES_HIGH = 24, IMAGES_LOW = 10;
+const W = 1536, H = 960, MAX_INPUTS = 120, IMAGES_HIGH = 60, IMAGES_LOW = 30;
 const xenv = { ...process.env, LD_LIBRARY_PATH: `${ROOT}/usr/lib/x86_64-linux-gnu` };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const xdo = (...args: (string | number)[]) => run(`${ROOT}/usr/bin/xdotool`, args.map(String), { env: xenv });
@@ -83,8 +83,8 @@ export default function (pi: ExtensionAPI) {
       if (p.action === "hover") { await xdo("mousemove_relative", 1, 0); await sleep(1100); }
       if (p.action === "drag") {
         await xdo("mousedown", 1); await sleep(150);
-        for (let i = 1; i <= 20; i++) { await xdo("mousemove", Math.round(p.x + (p.x2 - p.x) * i / 20), Math.round(p.y + (p.y2 - p.y) * i / 20)); await sleep(25); }
-        await sleep(300); await xdo("mouseup", 1);
+        for (let i = 1; i <= 30; i++) { await xdo("mousemove", Math.round(p.x + (p.x2 - p.x) * i / 30), Math.round(p.y + (p.y2 - p.y) * i / 30)); await sleep(40); }
+        await sleep(600); await xdo("mouseup", 1);
       }
     } finally { for (const m of mods) await xdo("keyup", m); }
     await settle();

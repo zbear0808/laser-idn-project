@@ -7,7 +7,7 @@
 
 Fourteen agents each get one job a laser operator would really do with the timeline, and a mouse, a keyboard and a screen to do it with. They have no way to read the code. We collect the jobs that took more work than they should, replay the worst ones to be sure, and hand you a ranked list.
 
-A probe on this machine showed the setup works (§1). P1 is built: `.agents/skills/ui-walk/`. Its check passed: an agent dragged a clip, played, undid and sent timed keys through the tools, and could not read a file. The owner took every ★ in §8 (2026-12-29), with one change: the walks use Opus 5.6 (`us.anthropic.claude-opus-5-6` on Bedrock). **Next is** P2.
+A probe on this machine showed the setup works (§1). P1 is built: `.agents/skills/ui-walk/`. Its check passed: an agent dragged a clip, played, undid and sent timed keys through the tools, and could not read a file. The owner took every ★ in §8 (2026-12-29), with one change: the walks use Opus 5.6 (`us.anthropic.claude-opus-5-6` on Bedrock). P2 is done: E2 took 29 minutes and about $9, B1 8 minutes and about $2. Its three rig faults are fixed (the window manager took Alt-click, drags were faster than a hand, and trimming the picture history was costly), so B1's Alt-click finding doesn't count. **Next is** P3: all fourteen, E2 and B1 again, on one commit.
 
 ## 1. What the probe showed
 
