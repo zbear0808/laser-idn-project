@@ -1,7 +1,6 @@
 (ns laser-show.events.handlers.timeline.poses
   "The pose lane's events: poses picked (the keyframe its effect's card edits and those marked
-   with it), edited, nudged, copied and pasted, split into curves, and which lanes an
-   effect without either opens to."
+   with it), edited, nudged, copied and pasted, and split into curves."
   (:require [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.common.notice :as notice]
             [laser-show.common.util :as u]
@@ -156,13 +155,6 @@
         (if-let [text (keyframe-curves/notice-text notes 120.0)]
           (merge result (notice/show-notice (:state result) text :info))
           result)))))
-
-(defn handle-set-lane-style
-  [{:keys [state show-id clip-id effect-instance-id lanes]}]
-  {:state (-> state
-              (tc/view-assoc show-id :lane-styles (assoc (tc/view-get state show-id :lane-styles) effect-instance-id lanes))
-              (ta/open-lanes show-id clip-id effect-instance-id)
-              (as-> s (tc/prune-auto-point s show-id (shows/show-at s show-id))))})
 
 (defn handle-show-pose-param
   [{:keys [state show-id effect-id param-key]}]

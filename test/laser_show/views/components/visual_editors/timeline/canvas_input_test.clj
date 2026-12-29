@@ -366,6 +366,16 @@
         (is (= [2.0 6.0] (mapv :beat (:marks (some #(when (= :pose (:kind %)) %) (:rows shown))))))
         (is (= #{0 1} (get-in shown [:pose-picks :e1])))))))
 
+(deftest a-wave-lanes-press-and-menu-test
+  (let [cue (assoc-in env-cue [:items 0 :effects 0]
+                      {:id :e1 :effect-id :scale :enabled? true :params {:x-scale {:type :sine :active? true :min 0.5 :max 2.0 :period 2.0}}})
+        v (env-value :cue cue :rows (layout/shown-rows cue env-open))
+        menu (into {} (map (juxt :id :event)) (:menu (input/on-context-menu 200 124.0 v nil)))]
+    (is (= [(ev :timeline/reveal-effect :clip-id :c1 :node-id :e1)] (:dispatch (env-press v 200 124.0))) "its card, where it is set")
+    (is (= {:timeline-wave-card (ev :timeline/reveal-effect :clip-id :c1 :node-id :e1)
+            :timeline-wave-off (ev :timeline/set-wave :clip-id :c1 :owner-id :c1 :effect-instance-id :e1 :param-key :x-scale :on? false)} menu))
+    (is (= "hand" (:cursor (input/on-hover 200 124.0 v nil))))))
+
 (deftest delete-removes-the-selected-point-test
   (let [point {:lane env-lane :beat 4.0 :index 1}
         deletes (fn [& extra] (:event/type (:dispatch (key-result KeyCode/DELETE {} (apply env-value extra)))))]

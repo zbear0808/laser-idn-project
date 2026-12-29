@@ -1,8 +1,9 @@
 (ns laser-show.timeline.layout-test
-  (:require [laser-show.animation.param-curves :as curves]
-            [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]))
 
@@ -261,6 +262,18 @@
           (is (seq pts))
           (is (every? (fn [[x y]] (and (Double/isFinite x) (Double/isFinite y))) pts) (pr-str bad)))))))
 
+(deftest several-destinations-get-lines-of-their-own-test
+  (let [heights (fn [target & [mx]]
+                  (mapv (juxt :kind :target-lines :h)
+                        (layout/rows [{:id :f :type :group :target target :items [{:id :t :type :track}]}] [] (merge layout/metrics mx))))]
+    (is (= [[:folder 0 26] [:track 0 44]] (heights nil) (heights :auto/left)) "one fits beside the name")
+    (is (= [[:folder 1 44.0] [:track 1 44.0]] (heights [:auto/left :auto/right])) "a track's under the folder's too, as its header shows them")
+    (is (= [[2 60.0] [2 60.0]] (mapv #(vec (rest (first (heights %)))) [[:auto/left :auto/center :auto/right] [:auto/left :auto/center :auto/right :every-laser]])) "a taller row, so none is cut")
+    (is (= [1 44.0] (rest (second (heights [:auto/left :auto/right] {:track-heights {:t 28.0}})))) "however low the track was made")
+    (is (= [1 44.0] (rest (second (heights nil {:show-target [:auto/left :auto/right]})))) "the show's own"))
+  (is (= [0 61.0] (mapv :y (layout/shown-rows {:tracks [{:id :a :type :track :target [:auto/left :auto/center :auto/right :every-laser]} {:id :b :type :track}] :items []} nil)))
+      "the rows below move down with it"))
+
 (deftest visible-item-ids-with-lanes-test
   (is (= #{:a :b :c :la :lb} (layout/visible-item-ids (layout/rows take-tracks take-items)))
       "shown lanes' items, not hidden ones' (t3's)")
@@ -283,8 +296,8 @@
 (def ^:private x-scale-edit {:clip-id :c1 :effect-id :e1 :key :x-scale})
 
 (defn- lane-open
-  [{:keys [clip-id effect-id key]}]
-  (when clip-id {:open-clips {:t1 clip-id} :open-effects #{effect-id} :lane-styles {effect-id :curves} :shown-lanes {clip-id [[effect-id key]]}}))
+  [{:keys [clip-id effect-id]}]
+  (when clip-id {:open-clips {:t1 clip-id} :open-effects #{effect-id}}))
 
 (defn- env-rows [cue edit] (layout/shown-rows cue (lane-open edit)))
 
@@ -313,11 +326,8 @@
   (testing "c1 gone: none; e1 not open: its row, no lane"
     (is (= [:t1 :t3] (mapv :id (env-rows (env-cue) (assoc x-scale-edit :clip-id :gone)))))
     (is (= [:t1 e1-row :t3] (mapv :id (env-rows (env-cue) (assoc x-scale-edit :effect-id :gone))))))
-  (testing "no envelope yet: no points, and the parameter's static value"
-    (let [cue (update-in (env-cue) [:items 0 :effects 0] dissoc :automation)
-          env (nth (env-rows cue x-scale-edit) 2)]
-      (is (= [] (:points env)))
-      (is (< (Math/abs (- 0.6 (double (:static env)))) 1e-9) "X scale 1.0 of -5..5"))))
+  (testing "no envelope yet: no lane"
+    (is (= [:t1 e1-row :t3] (mapv :id (env-rows (update-in (env-cue) [:items 0 :effects 0] dissoc :automation) x-scale-edit))))))
 
 (deftest clip-effect-rows-test
   (let [scale (fn [id & more] (merge {:id id :effect-id :scale :enabled? true :params {}} (apply hash-map more)))
@@ -379,11 +389,31 @@
         (is (= [0.5 1.0] (:values row)))
         (is (= 1.0 (curves/value-at (:points row) 6.0)))
         (is (= {:type :pose :pose 1 :on-point? true :lit? true} (hit rows 200.0 107.0)))
-        (is (= {:type :pose :pose 1 :on-point? false :lit? true} (hit rows 200.0 180.0)) "its stem")))
-    (testing "an effect with neither: an empty pose lane, or none where curves are picked"
-      (let [bare (with {:id :e1 :effect-id :scale :params {}})]
-        (is (= [[] :pose] ((juxt :marks :kind) (nth (layout/shown-rows bare view) 2))))
-        (is (= [:track :effect :track] (mapv :kind (layout/shown-rows bare (assoc view :lane-styles {:e1 :curves})))))))))
+        (is (= {:type :pose :pose 1 :on-point? false :lit? true} (hit rows 200.0 180.0)) "its stem")))))
+
+(deftest a-lane-only-for-what-moves-it-test
+  (let [view {:open-clips {:t1 :c1} :open-effects #{:e1}}
+        rows (fn [fx & [more]] (layout/shown-rows (assoc-in (env-cue) [:items 0 :effects 0] (assoc fx :id :e1)) (merge view more)))
+        kinds (fn [rows] (mapv (juxt :kind #(or (:label %) (:name %))) (butlast (rest rows))))
+        scale (fn [& more] (merge {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0}} (apply hash-map more)))
+        sine {:type :sine :active? true :min 0.5 :max 2.0 :period 2.0}]
+    (is (= [[:effect "Scale"]] (kinds (rows (scale)))) "nothing moves it: no lane, though it could have several")
+    (is (= [[:effect "Scale"] [:wave "X Scale · Sine"]] (kinds (rows (scale :params {:x-scale sine :y-scale 1.0})))))
+    (is (= [[:effect "Scale"] [:envelope "X Scale · off"] [:wave "X Scale · Sine"]]
+           (kinds (rows (scale :params {:x-scale sine} :automation {:x-scale [[0.0 0.5]]} :automation-off #{:x-scale})))) "overridden: the wave plays")
+    (is (= [[:effect "Scale"] [:wave "Keyframes"]]
+           (kinds (rows (scale :keyframe-modulator {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x-scale 1.0}}]})))))
+    (testing "every effect's ▸ is there exactly when opening it adds a row"
+      (doseq [{:keys [id]} (effects/list-effects)
+              :let [k (:key (first (vals (effects/number-specs id))))
+                    keyframes {:enabled? true :driver :time :time-unit :beats :period 4.0 :keyframes [{:position 0.0 :params {}}]}
+                    ks (keys (effects/automatable-specs id))]
+              fx (cond-> [{:effect-id id} {:effect-id id :keyframe-modulator keyframes} {:effect-id id :keyframe-modulator (assoc keyframes :driver :pos-x)}]
+                   k (conj {:effect-id id :params {k sine}})
+                   (seq ks) (conj {:effect-id id :automation {(first ks) [[0.0 0.5]]}}))
+              hidden [nil {:hidden-lanes {:c1 (mapv #(vector :e1 %) ks)}}]
+              :let [[_ row & lanes] (butlast (rows fx hidden))]]
+        (is (= (:lanes? row) (boolean (seq lanes))) (pr-str id fx hidden))))))
 
 (def ^:private track-auto-cue
   {:editor-type :timeline
@@ -500,11 +530,12 @@
                     hit (fn [v] (select-keys (hits/hit-test rows cue hit-view 200 (y-of v) #{:c1}) [:segment :near?]))]]
         (is (= {:segment 0} (hit drawn)) (str shape " on its line"))
         (is (= {} (hit 0.75)) (str shape " off it"))))
-    (testing "an envelope with no points: its static line is segment -1"
-      (let [cue (update-in (env-cue) [:items 0 :effects 0] dissoc :automation)
-            rows (env-rows cue x-scale-edit)]
-        (is (= -1 (:segment (hits/hit-test rows cue hit-view 200 (y-of 0.6) #{:c1}))))
-        (is (= [-1 true] ((juxt :segment :near?) (hits/hit-test rows cue hit-view 200 (- (y-of 0.6) 9.0) #{:c1}))))))
+    (testing "a track lane with no points: its static line is segment -1"
+      (let [cue (update-in track-auto-cue [:tracks 0 :effects 0] assoc :automation {} :params {:hue 180.0})
+            rows (layout/shown-rows cue auto-ui)
+            y-of (fn [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))]
+        (is (= -1 (:segment (hits/hit-test rows cue hit-view 200 (y-of 0.5) #{}))))
+        (is (= [-1 true] ((juxt :segment :near?) (hits/hit-test rows cue hit-view 200 (- (y-of 0.5) 9.0) #{}))))))
     (testing "an inline track envelope row: line hit past its last point holds flat"
       (let [rows (layout/with-track-automation-rows
                    (layout/rows (:tracks track-auto-cue) (:items track-auto-cue))
@@ -562,8 +593,8 @@
   (is (= #{[:envelope :c1 :e1 :x-scale]} (layout/shown-lanes (env-cue :take-id :k1 :shown? true) (lane-open x-scale-edit)))))
 
 (deftest envelope-row-static-value-is-the-params-own-test
-  (let [with-param (fn [p] (assoc-in (env-cue) [:items 0 :effects 0] {:id :e1 :effect-id :scale :enabled? true :params {:x-scale p}}))
-        static (fn [p] (:static (nth (env-rows (with-param p) x-scale-edit) 2)))
+  (let [with-param (fn [p] (assoc-in track-auto-cue [:tracks 0 :effects 0] {:id :e7 :effect-id :scale :enabled? true :params {:x-scale p}}))
+        static (fn [p] (:static (second (layout/shown-rows (with-param p) (assoc auto-ui :shown-lanes {:t1 [[:e7 :x-scale]]})))))
         close? (fn [a b] (< (Math/abs (- (double a) (double b))) 1e-9))]
     (is (close? 0.625 (static {:type :sine :min 0.5 :max 2.0 :period 4.0})) "a modulator's static value, 1.25, as a new curve starts")
     (is (close? 0.7 (static 2.0)))

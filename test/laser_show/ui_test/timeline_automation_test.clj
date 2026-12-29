@@ -101,10 +101,9 @@
     (let [[track effect env] (shown-rows)]
       (is (= [t1 :effect :envelope] [(:id track) (:kind effect) (:kind env)]) "right after t1's row")
       (is (= [8.0 16.0] (:lit env)) "lit over c1's span"))
+    (is (= [[0.0 0.6]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale])) "its first point, X scale 1.0 at the marker")
     (click-canvas! robot (canvas-x 12.0) (row-value-y :envelope 0.6))
-    (ui/wait-for! #(= 1 (count (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))))
-    (is (= [[4.0 0.6]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))
-        "own beat 4, on the line at the parameter's own value (X scale 1.0)")
+    (is (ui/wait-for! #(= [[0.0 0.6] [4.0 0.6]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))) "own beat 4, on the line")
     (let [before (show)
           selection (view-state :selection)]
       (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
@@ -159,10 +158,12 @@
     (wide-automation-editor!)
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 8.0})
+    (is (ui/wait-for! #(some? (ui/query "#timeline-device-write-0"))) "no poses yet: its card offers none by itself")
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-poses"})))
     (ui/assert-text! "#timeline-device-pose-0" "+◆ 3.1.1")
-    (ui/click! robot "#timeline-device-pose-0")
     (ui/wait-for! #(= 1 (count (poses))))
     (ui/assert-text! (str "#timeline-pose-lane-" e1) "Poses")
+    (ui/assert-text! (str "#timeline-pose-param-" e1) "Draw: all values")
     (is (ui/wait-for! #(and (some? (ui/query "#pose-selected")) (nil? (ui/query "#timeline-device-cards #keyframe-lane")))) "the card doesn't draw them again")
     (double-click! 12.0)
     (ui/wait-for! #(= 2 (count (poses))))
@@ -180,6 +181,35 @@
     (events/dispatch! {:event/type :edit/undo})
     (ui/wait-for! #(= 2 (count (poses))))))
 
+(deftest add-automation-from-the-row-test
+  (let [robot (ui/robot)
+        add (str "#timeline-effect-row-add-" e1)
+        chevron (str "#timeline-effect-row-open-" e1)
+        choose! (fn [text]
+                  (let [^javafx.scene.control.MenuButton button (ui/query add)]
+                    (ui/click! robot add)
+                    (ui/wait-for! #(ui/on-fx-thread (fn [] (.isShowing button))))
+                    (let [item (ui/on-fx-thread (fn [] (some #(when (= text (.getText ^javafx.scene.control.MenuItem %)) %) (.getItems button))))]
+                      (is (some? item) text)
+                      (ui/click-node! robot (ui/on-fx-thread (fn [] (.getStyleableNode ^javafx.scene.control.MenuItem item)))))))
+        kinds #(mapv :kind (rest (shown-rows)))]
+    (open-automation-show!)
+    (events/dispatch! {:event/type :timeline/toggle-clip-effects :show-id show-id :clip-id c1})
+    (ui/wait-for! #(some? (ui/query add)))
+    (is (ui/wait-for! #(nil? (ui/query chevron))) "nothing moves it: no ▸")
+    (choose! "Wave for Y Scale")
+    (is (ui/wait-for! #(= [:effect :wave] (kinds))))
+    (ui/assert-text! (str "#timeline-wave-lane-" e1 "-y-scale") "Y Scale · Sine")
+    (choose! "Curve for X Scale")
+    (is (ui/wait-for! #(= [:effect :envelope :wave] (kinds))))
+    (is (ui/wait-for! #(some? (ui/query chevron))))
+    (choose! "Poses (all values together)")
+    (is (ui/wait-for! #(= [:effect :pose :envelope] (kinds))) "poses switch its wave off")
+    (is (ui/wait-for! #(ui/on-fx-thread
+                        (fn [] (not-any? (fn [^javafx.scene.control.MenuItem i] (= "Poses (all values together)" (.getText i)))
+                                         (.getItems ^javafx.scene.control.MenuButton (ui/query add))))))
+        "there already")))
+
 (deftest a-visual-editor-sets-both-curves-at-the-marker-test
   (let [robot (ui/robot)
         fx #(get-in (first (:items (show))) [:effects 0])
@@ -189,7 +219,6 @@
                             (assoc-in automation-show [:items 0 :effects 0]
                                       {:id e1 :effect-id :translate :enabled? true :params {:x 0.0 :y 0.0}}))
     (wide-automation-editor!)
-    (events/dispatch! {:event/type :timeline/set-lane-style :show-id show-id :clip-id c1 :effect-instance-id e1 :lanes :curves})
     (click-canvas! robot (canvas-x 10.0) body-y)
     (ui/wait-for! #(and (= #{c1} (view-state :selection)) (= 10.0 (view-state :cursor-beat))))
     (ui/wait-for! #(some? (ui/query "#timeline-device-write-0")))
@@ -237,9 +266,7 @@
                   (assoc automation-show :tracks [{:id folder :type :group :name "Folder" :collapsed? false
                                                    :items (:tracks automation-show)}]))
         item-disabled? #(ui/on-fx-thread
-                         (fn [] (some-> ^javafx.scene.control.MenuItem
-                                        (ui/menu-item "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})
-                                        .isDisable)))]
+                         (fn [] (some-> ^javafx.scene.Node (ui/query "#timeline-device-automate-0") .isDisable)))]
     (show-editor/open-show! show-id foldered)
     (wide-automation-editor!)
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
@@ -291,7 +318,7 @@
     (ui/assert-text! lane-id "Track · Saturation · Amount · off")
     (ui/wait-for! #(= "○" (ui/node-text "#param-amount-automation")))
     (is (= [[0.0 0.25] [16.0 0.75]] (get-in (show) [:tracks 0 :effects 0 :automation :amount])) "the curve is kept")
-    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:text "Re-enable Amount"})) "the menu offers it too")
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:text "Re-Enable Amount"})) "the menu offers it too")
     (ui/wait-for! #(nil? (overridden)))
     (ui/assert-text! lane-id "Track · Saturation · Amount")
     (ui/click-slider-track! (ui/query "#param-amount-slider") 0.2)
@@ -340,7 +367,7 @@
       (ui/sync-fx!)
       (events/flush!)
       (is (= (inc before) (fixtures/undo-depth)) "the stroke is one undo step")
-      (is (every? #(<= 1.0 (first %) 6.0) (env)) "its points are where it was drawn, own beats 1 to 6"))
+      (is (every? #(<= 1.0 (first %) 6.0) (rest (env))) "its points are where it was drawn, own beats 1 to 6"))
     (ui/focus! robot "#timeline-canvas")
     (ui/press! robot KeyCode/B)
     (ui/wait-for! #(false? (view-state :draw-mode?)))))
@@ -368,7 +395,7 @@
     (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
-    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-show-x-scale"})))
     (ui/wait-for! #(some? (ui/query x-scale-lane)))
     (let [axis (- (row-value-y :envelope 0.0) (row-value-y :envelope 1.0))
           dv (/ 9.0 axis)
@@ -434,6 +461,29 @@
 
 (defn- folder-hue-pts [] (get-in (show) [:tracks 0 :effects 0 :automation :hue]))
 
+(deftest a-track-with-many-destinations-keeps-its-name-and-buttons-test
+  (let [two (random-uuid)
+        long-name (random-uuid)
+        shown (fn [idx]
+                (ui/on-fx-thread
+                 (fn []
+                   (let [bounds (fn [id] (let [^javafx.scene.Node n (ui/query id)] (.localToScene n (.getLayoutBounds n))))
+                         header (bounds (str "#timeline-track-header-" idx))]
+                     {:name (.getWidth ^javafx.scene.layout.Region (first (.lookupAll ^javafx.scene.Node (ui/query (str "#timeline-track-header-" idx)) ".tl-header-name")))
+                      :inside? (every? #(.contains header (bounds (str % idx)))
+                                       ["#timeline-track-target-" "#timeline-track-mute-" "#timeline-track-solo-" "#timeline-track-add-lane-" "#timeline-track-fold-lanes-"])
+                      :below? (>= (.getMinY (bounds (str "#timeline-track-target-" idx))) (.getMaxY (bounds (str "#timeline-track-mute-" idx))))}))))]
+    (show-editor/open-show! show-id
+                            (update automation-show :tracks
+                                    (fn [[t]] [(assoc t :target [:auto/left :auto/center :auto/right :every-laser])
+                                               (assoc t :id two :target [:auto/left :auto/right] :effects (assoc-in (:effects t) [0 :id] (random-uuid)))
+                                               (assoc t :id long-name :target [:auto/left] :effects (assoc-in (:effects t) [0 :id] (random-uuid)))])))
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
+    (ui/wait-for! #(some? (ui/query "#timeline-track-fold-lanes-2")))
+    (doseq [[idx below?] [[0 true] [1 true] [2 false]]]
+      (is (ui/wait-for! #(let [s (shown idx)] (and (< 25.0 (:name s)) (:inside? s) (= below? (:below? s))))) (str idx " " (shown idx))))))
+
 (deftest folder-effect-lane-test
   (let [robot (ui/robot)]
     (show-editor/open-show! show-id folder-show)
@@ -450,7 +500,7 @@
     (ui/assert-visible! "#timeline-track-auto-dot-0")
     (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id folder})
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
-    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-hue"})))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-show-hue"})))
     (ui/wait-for! #(some? (ui/query folder-lane-id)))))
 
 (deftest grouped-effect-lane-test
@@ -563,7 +613,7 @@
     (is (nil? (:keyframe-modulator (effect))))
     (ui/wait-for! #(= "Circle · Saturation" (ui/node-text "#timeline-device-name-0")))
     (is (nil? (ui/query "#timeline-device-remove-0")) "the cue's own effect stays in it")
-    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-amount"})))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-show-amount"})))
     (ui/assert-text! (str "#timeline-lane-kind-envelope-clip-" (:id (effect)) "-amount") "Amount")
     (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
     (ui/wait-for! #(= 3 (count (pts))))
