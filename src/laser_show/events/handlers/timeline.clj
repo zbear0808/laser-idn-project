@@ -18,6 +18,7 @@
             [laser-show.events.handlers.timeline.automation :as ta]
             [laser-show.events.handlers.timeline.common :as tc]
             [laser-show.events.handlers.timeline.notes :as tn]
+            [laser-show.events.handlers.timeline.poses :as tp]
             [laser-show.events.handlers.timeline.region :as tr]
             [laser-show.events.helpers :as h]
             [laser-show.routing.targets :as targets]
@@ -762,6 +763,17 @@
    :timeline/toggle-effect-row ta/handle-toggle-effect-row
    :timeline/reveal-effect ta/handle-reveal-effect
    :timeline/toggle-write-curves ta/handle-toggle-write-curves
+   :timeline/select-poses tp/handle-select-poses
+   :timeline/focus-poses tp/handle-focus-poses
+   :timeline/edit-poses tp/handle-edit-poses
+   :timeline/delete-poses tp/handle-delete-poses
+   :timeline/nudge-poses tp/handle-nudge-poses
+   :timeline/add-pose tp/handle-add-pose
+   :timeline/copy-poses tp/handle-copy-poses
+   :timeline/paste-poses tp/handle-paste-poses
+   :timeline/split-poses tp/handle-split-poses
+   :timeline/set-lane-style tp/handle-set-lane-style
+   :timeline/show-pose-param tp/handle-show-pose-param
    :timeline/select-point ta/handle-select-point
    :timeline/delete-point ta/handle-delete-point
    :timeline/select-automation ta/handle-select-automation

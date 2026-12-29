@@ -211,16 +211,28 @@
                                       (partial mapv #(update % :params merge still))))
                  :notes (cond-> #{:values} (and seconds? (seq curved)) (conj :seconds))})))))
 
+(defn- imported
+  [fx end bpm]
+  (let [km (:keyframe-modulator fx)
+        kfs (when (and (:enabled? km) (effects/posable? (effects/get-effect (:effect-id fx)))) (sorted-keyframes km))]
+    (if (or (empty? kfs) (apply = (map :params kfs)))
+      (converted fx end bpm)
+      (let [{:keys [kept period seconds?]} (timing-of (assoc km :loop-mode :once :edge-behavior :clamp) kfs end bpm)]
+        (if kept
+          {:effect fx :notes #{kept}}
+          {:effect (update fx :keyframe-modulator assoc :period period :time-unit :beats :keyframes kfs)
+           :notes (if seconds? #{:seconds} #{})})))))
+
 (defn item-converted
-  "{:item :notes}: a show's top-level item with every effect in it, in effect
-   groups and a group clip's children too, converted over the item's own
-   beats; the notes of all of them."
+  "{:item :notes}: a show's top-level item with every effect in it, in effect groups and a
+   group clip's children too, brought in: a posable one's timed keyframes as poses in beats,
+   any other's converted over the item's own beats; the notes of all."
   [item bpm]
   (let [fxs (when-not (contains? takes/no-light-types (:type item)) (automation/effects-in item))]
     (if (empty? fxs)
       {:item item :notes #{}}
       (let [end (second (automation/envelope-window item))
-            done (into {} (map (fn [fx] [fx (converted fx end bpm)])) fxs)]
+            done (into {} (map (fn [fx] [fx (imported fx end bpm)])) fxs)]
         {:item (automation/map-effects (comp :effect done) item)
          :notes (into #{} (mapcat :notes) (vals done))}))))
 

@@ -1,5 +1,6 @@
 (ns laser-show.views.components.visual-editors.timeline.drop-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]))
 
@@ -28,7 +29,7 @@
 
 (defn- hit
   [x y]
-  (assoc (layout/hit-test rows cue view x y #{}) :beat (layout/x->beat view x)))
+  (assoc (hits/hit-test rows cue view x y #{}) :beat (layout/x->beat view x)))
 
 (defn- drop-at [payload x y] (drop/drop-target payload (hit x y) opts))
 
@@ -173,7 +174,7 @@
 
 (defn- lane-drop [payload x y]
   (drop/drop-target payload
-                    (assoc (layout/hit-test lane-rows lane-cue view x y #{}) :beat (layout/x->beat view x))
+                    (assoc (hits/hit-test lane-rows lane-cue view x y #{}) :beat (layout/x->beat view x))
                     (assoc opts :tracks (:tracks lane-cue))))
 
 (defn- lane-row-y [pred]

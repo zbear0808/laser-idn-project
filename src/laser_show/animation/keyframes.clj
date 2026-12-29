@@ -7,6 +7,7 @@
   (:require
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.interpolation :as interp]
+   [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.place :as place]
    [laser-show.animation.pulses :as pulses]
    [laser-show.animation.time :as time]
@@ -89,6 +90,16 @@
   (if (nil? idx)
     0
     (max 0 (min (long idx) (dec (count keyframes))))))
+
+(defn plain-params
+  "params with each modulator's static value in its place: what a keyframe holds."
+  [params]
+  (update-vals params #(if (or (nil? %) (reg/modulated? %)) (reg/get-static-value % 0.0) %)))
+
+(defn without-modulators
+  "params with every modulator switched off: keyframes and they are exclusive."
+  [params]
+  (update-vals params #(if (reg/modulated? %) (assoc % :active? false) %)))
 
 (defn indices-at
   "The indices of the keyframes at positions, a set."

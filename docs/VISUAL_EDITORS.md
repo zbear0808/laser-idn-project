@@ -199,6 +199,30 @@ while it is in `:open-effects`; an effect group and a group clip's child are
 folders (`:folded-groups`). A press on a row's bar selects the clip and shows the
 effect's card. All of it is session state of the editor's view.
 
+A pose lane (`laser-show.timeline.poses`) is a clip effect's keyframes on the
+timeline, a diamond each, holding every value. It shows for an effect with
+keyframes over time in beats (`posed?`), and empty for one whose visual editor
+sets several values at once (`laser-show.animation.effects/posable?`), until the
+card's Automate menu picks curves (`:lane-styles`). Tracks' and folders' effects
+have none: their beats don't wrap with the show's loop.
+
+- Click: pick the pose and its clip, so the card's editor edits it. Shift-click
+  adds or takes out one; a drag over empty lane picks those it crosses. Those
+  picked are the keyframe editor's own selection.
+- Drag: move those picked; one dropped on another takes its place. With one
+  value drawn (the lane header's list), its point
+  sets that value too, its stem only the time.
+- Double-click: add one, holding what plays there, or remove the one there. The
+  card's "+◆" adds one at the insert marker. Keyframes left switched off come
+  back with it.
+- Delete, the arrows, copy and paste act on those picked; the right-click menu
+  shapes them, loops the lane, or splits it into curves (one way).
+- A loop repeats as dots; a click on one picks the pose it repeats.
+- A pose's beat is its `:position` times the `:period`. An edit in the lane grows
+  the period when it must and moves no other pose; the card's Period, below the
+  editor, stretches them all.
+- A parameter's own curve wins over the poses, for that parameter.
+
 A card shows an automated parameter's value at the insert marker
 (`laser-show.timeline.marker/values-at`). With its ◆ on and the show not playing,
 an edit there sets points at the marker; otherwise it overrides the curve
@@ -219,7 +243,8 @@ with no range; a click on an automation lane's background clears its time
 selection and moves the cursor.
 
 Keys (the canvas's `on-key`): Space plays; Escape cancels a drag, else
-clears the time selection, else clears the selection; the arrows nudge; Delete deletes the time selection's
+clears the time selection, else clears the selection; after a press in a pose lane
+the arrows, Delete, C and V are for its poses; else the arrows nudge; Delete deletes the time selection's
 automation, else the selected point, else the selected clips; Enter comps a take's range; B alone
 switches draw mode. With the shortcut key, C and V copy and paste the time
 selection's automation, else the clips, D duplicates, U quantizes (with

@@ -1,7 +1,9 @@
 (ns laser-show.timeline.layout-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.animation.param-curves :as curves]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
+            [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]))
 
 (def ^:private tracks
@@ -106,22 +108,22 @@
                              [{:id :x :track-id :t :timeline/start 0.0 :timeline/duration 4.0}
                               {:id :y :track-id :t :timeline/start 2.0 :timeline/duration 4.0}])
         y (+ 36 18)]
-    (is (= :y (get-in (layout/hit-test overlap {} v0 150 y #{}) [:clip :id])) "later start is on top")
-    (is (= :x (get-in (layout/hit-test overlap {} v0 150 y #{:x}) [:clip :id])) "selected is on top"))
+    (is (= :y (get-in (hits/hit-test overlap {} v0 150 y #{}) [:clip :id])) "later start is on top")
+    (is (= :x (get-in (hits/hit-test overlap {} v0 150 y #{:x}) [:clip :id])) "selected is on top"))
   (testing "edges"
-    (is (= :left (:edge (layout/hit-test rows {} v0 3 (+ 36 27 18) #{}))))
-    (is (= :right (:edge (layout/hit-test rows {} v0 196 (+ 36 27 18) #{}))))
-    (is (= :center (:edge (layout/hit-test rows {} v0 100 (+ 36 27 18) #{})))))
+    (is (= :left (:edge (hits/hit-test rows {} v0 3 (+ 36 27 18) #{}))))
+    (is (= :right (:edge (hits/hit-test rows {} v0 196 (+ 36 27 18) #{}))))
+    (is (= :center (:edge (hits/hit-test rows {} v0 100 (+ 36 27 18) #{})))))
   (testing "lanes, the ruler and below the rows"
-    (is (= :lane (:type (layout/hit-test rows {} v0 600 (+ 36 27 18) #{}))))
-    (is (= :ruler (:type (layout/hit-test rows {} v0 600 10 #{}))))
-    (is (= :empty (:type (layout/hit-test rows {} v0 600 390 #{}))))))
+    (is (= :lane (:type (hits/hit-test rows {} v0 600 (+ 36 27 18) #{}))))
+    (is (= :ruler (:type (hits/hit-test rows {} v0 600 10 #{}))))
+    (is (= :empty (:type (hits/hit-test rows {} v0 600 390 #{}))))))
 
 (deftest hit-test-loop-band-only-test
   (let [cue {:loop {:enabled? true :start 0.0 :duration 8.0}}]
-    (is (= {:type :loop :edge :center} (layout/hit-test rows cue v0 200 33 #{})) "inside the 6 px band")
-    (is (= :ruler (:type (layout/hit-test rows cue v0 200 12 #{}))) "above the band is ruler")
-    (is (= :ruler (:type (layout/hit-test rows {} v0 200 33 #{}))) "no loop, no band")))
+    (is (= {:type :loop :edge :center} (hits/hit-test rows cue v0 200 33 #{})) "inside the 6 px band")
+    (is (= :ruler (:type (hits/hit-test rows cue v0 200 12 #{}))) "above the band is ruler")
+    (is (= :ruler (:type (hits/hit-test rows {} v0 200 33 #{}))) "no loop, no band")))
 
 (deftest scrolled-rows-test
   (let [v (assoc v0 :scroll-y 27.0)]
@@ -144,9 +146,9 @@
 
 (deftest hit-test-end-marker-test
   (let [cue {:items [{:timeline/start 0.0 :timeline/duration 8.0}]}]
-    (is (= {:type :end :beat 8.0} (layout/hit-test rows cue v0 401 12 #{})))
-    (is (= :ruler (:type (layout/hit-test rows cue v0 380 12 #{}))))
-    (is (= :ruler (:type (layout/hit-test rows (assoc cue :loop {:enabled? true :start 0.0 :duration 4.0}) v0 401 12 #{})))
+    (is (= {:type :end :beat 8.0} (hits/hit-test rows cue v0 401 12 #{})))
+    (is (= :ruler (:type (hits/hit-test rows cue v0 380 12 #{}))))
+    (is (= :ruler (:type (hits/hit-test rows (assoc cue :loop {:enabled? true :start 0.0 :duration 4.0}) v0 401 12 #{})))
         "a looping timeline has no end marker")))
 
 (def ^:private with-lanes
@@ -215,12 +217,12 @@
         rows (layout/rows take-tracks items)
         lane-y (+ 36 64 15)]
     (testing "a lane row's background"
-      (let [h (layout/hit-test rows {} v0 300 lane-y #{})]
+      (let [h (hits/hit-test rows {} v0 300 lane-y #{})]
         (is (= [:lane :take [:t1 :k1]] [(:type h) (get-in h [:row :kind]) (get-in h [:row :id])]))))
     (testing "a lane item"
-      (is (= :la (get-in (layout/hit-test rows {} v0 40 lane-y #{}) [:clip :id]))))
+      (is (= :la (get-in (hits/hit-test rows {} v0 40 lane-y #{}) [:clip :id]))))
     (testing "a press is hit before the clip it sits on, and never by an edge"
-      (let [h (layout/hit-test rows {} v0 25 lane-y #{})]
+      (let [h (hits/hit-test rows {} v0 25 lane-y #{})]
         (is (= [:p :center] [(get-in h [:clip :id]) (:edge h)]))))
     (testing "the mark's rect is mark-px wide, centred on its start"
       (let [[x _ w] (layout/mark-rect v0 (nth rows 2) {:timeline/start 0.5})]
@@ -282,7 +284,7 @@
 
 (defn- lane-open
   [{:keys [clip-id effect-id key]}]
-  (when clip-id {:open-clips {:t1 clip-id} :open-effects #{effect-id} :shown-lanes {clip-id [[effect-id key]]}}))
+  (when clip-id {:open-clips {:t1 clip-id} :open-effects #{effect-id} :lane-styles {effect-id :curves} :shown-lanes {clip-id [[effect-id key]]}}))
 
 (defn- env-rows [cue edit] (layout/shown-rows cue (lane-open edit)))
 
@@ -347,6 +349,41 @@
         (is (= 167.0 (at clip 20.0)))
         (is (nil? (at clip 2.0)))
         (is (nil? (at (dissoc clip :effects) 20.0)))))))
+
+(def ^:private hit-view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 800 :height 600})
+
+(deftest pose-row-and-its-hits-test
+  (let [posed {:id :e1 :effect-id :scale :enabled? true :params {}
+               :keyframe-modulator {:enabled? true :driver :time :time-unit :beats :loop-mode :loop :edge-behavior :clamp :period 4.0
+                                    :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 0.5 :params {:x-scale 5.0}}]}}
+        with (fn [fx] (assoc-in (env-cue) [:items 0 :effects 0] fx))
+        view {:open-clips {:t1 :c1} :open-effects #{:e1}}
+        rows (layout/shown-rows (with posed) view)
+        row (nth rows 2)
+        hit (fn [rows x y] (select-keys (hits/hit-test rows (with posed) hit-view x y #{}) [:type :pose :on-point? :lit?]))]
+    (is (= [[:t1 :track] [e1-row :effect] [[:poses :c1 :e1] :pose] [:t3 :track]] (mapv (juxt :id :kind) rows)) "one lane for them all")
+    (is (= [40 [0.0 2.0 4.0 6.0]] [(:h row) (mapv :beat (:marks row))]))
+    (is (= 1 (:pose (hit rows 280.0 124.0))) "in a later loop: the pose it repeats")
+    (is (= {:type :pose :pose 1 :on-point? true :lit? true} (hit rows 200.0 124.0)))
+    (is (= {:type :pose :lit? true} (hit rows 220.0 124.0)))
+    (is (= {:type :pose :lit? false} (hit rows 100.0 124.0)))
+    (testing "where a loop ends on a pose, that one, not the first come round again"
+      (let [posed (assoc-in posed [:keyframe-modulator :keyframes 1 :position] 1.0)
+            rows (layout/shown-rows (with posed) view)]
+        (is (= 1 (:pose (hits/hit-test rows (with posed) hit-view 240.0 124.0 #{}))))
+        (is (= 1 (:pose (hits/hit-test rows (with posed) hit-view 243.0 124.0 #{}))))))
+    (testing "one value drawn: taller, on its curve, through every loop"
+      (let [rows (layout/shown-rows (with posed) (assoc view :pose-params {:e1 :x-scale}))
+            row (nth rows 2)]
+        (is (= 96 (:h row)))
+        (is (= [0.5 1.0] (:values row)))
+        (is (= 1.0 (curves/value-at (:points row) 6.0)))
+        (is (= {:type :pose :pose 1 :on-point? true :lit? true} (hit rows 200.0 107.0)))
+        (is (= {:type :pose :pose 1 :on-point? false :lit? true} (hit rows 200.0 180.0)) "its stem")))
+    (testing "an effect with neither: an empty pose lane, or none where curves are picked"
+      (let [bare (with {:id :e1 :effect-id :scale :params {}})]
+        (is (= [[] :pose] ((juxt :marks :kind) (nth (layout/shown-rows bare view) 2))))
+        (is (= [:track :effect :track] (mapv :kind (layout/shown-rows bare (assoc view :lane-styles {:e1 :curves})))))))))
 
 (def ^:private track-auto-cue
   {:editor-type :timeline
@@ -419,12 +456,10 @@
     (is (true? (:has-automation? (first (auto-rows track-auto-cue (assoc auto-ui :hidden-lanes {:t1 [[:e7 :hue]]})))))
         "the header's dot stays")))
 
-(def ^:private hit-view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 800 :height 600})
-
 (deftest envelope-hit-test-table-test
   (let [cue (env-cue)
         rows (env-rows cue x-scale-edit)
-        at (fn [x y] (dissoc (layout/hit-test rows cue hit-view x (+ 23 y) #{:c1}) :row :row-idx))]
+        at (fn [x y] (dissoc (hits/hit-test rows cue hit-view x (+ 23 y) #{:c1}) :row :row-idx))]
     (testing "the envelope row's top is at canvas 104; its value axis 107 to 197"
       (is (= {:type :envelope :lit? true :editable? true :beat 12.05 :value 0.7 :point 1} (update (at 241 111) :beat #(/ (Math/round (* 100 (double %))) 100.0)))
           "on its second point (own 4, show 12)")
@@ -439,7 +474,7 @@
                  (layout/rows (:tracks track-auto-cue) (:items track-auto-cue))
                  track-auto-cue auto-ui)
           y-of (fn [v] (+ 36 45 3 (* (- 1.0 v) 90)))
-          hit (layout/hit-test rows track-auto-cue hit-view 0 (y-of 0.0) #{})]
+          hit (hits/hit-test rows track-auto-cue hit-view 0 (y-of 0.0) #{})]
       (is (= 0 (:point hit)))
       (is (= :envelope (:type hit)))
       (is (true? (:editable? hit))))))
@@ -448,7 +483,7 @@
   (let [cue (env-cue)
         rows (env-rows cue x-scale-edit)
         y-of (fn [v] (+ 107.0 (* 90.0 (- 1.0 (double v)))))
-        at (fn [beat y] (select-keys (layout/hit-test rows cue hit-view (* 20.0 beat) y #{:c1})
+        at (fn [beat y] (select-keys (hits/hit-test rows cue hit-view (* 20.0 beat) y #{:c1})
                                      [:type :lit? :point :segment :near?]))]
     (doseq [[why beat y hit] [["on point 1" 12.0 (y-of 0.7) {:type :envelope :lit? true :point 1}]
                               ["on the line at beat 10" 10.0 (y-of 0.625) {:type :envelope :lit? true :segment 0}]
@@ -462,22 +497,22 @@
               :let [cue (assoc-in (env-cue) [:items 0 :effects 0 :automation :x-scale] [[0.0 0.0 shape] [4.0 1.0]])
                     rows (env-rows cue x-scale-edit)
                     drawn (if (= :step shape) 0.0 (Math/pow 0.5 2.5))
-                    hit (fn [v] (select-keys (layout/hit-test rows cue hit-view 200 (y-of v) #{:c1}) [:segment :near?]))]]
+                    hit (fn [v] (select-keys (hits/hit-test rows cue hit-view 200 (y-of v) #{:c1}) [:segment :near?]))]]
         (is (= {:segment 0} (hit drawn)) (str shape " on its line"))
         (is (= {} (hit 0.75)) (str shape " off it"))))
     (testing "an envelope with no points: its static line is segment -1"
       (let [cue (update-in (env-cue) [:items 0 :effects 0] dissoc :automation)
             rows (env-rows cue x-scale-edit)]
-        (is (= -1 (:segment (layout/hit-test rows cue hit-view 200 (y-of 0.6) #{:c1}))))
-        (is (= [-1 true] ((juxt :segment :near?) (layout/hit-test rows cue hit-view 200 (- (y-of 0.6) 9.0) #{:c1}))))))
+        (is (= -1 (:segment (hits/hit-test rows cue hit-view 200 (y-of 0.6) #{:c1}))))
+        (is (= [-1 true] ((juxt :segment :near?) (hits/hit-test rows cue hit-view 200 (- (y-of 0.6) 9.0) #{:c1}))))))
     (testing "an inline track envelope row: line hit past its last point holds flat"
       (let [rows (layout/with-track-automation-rows
                    (layout/rows (:tracks track-auto-cue) (:items track-auto-cue))
                    track-auto-cue auto-ui)
             curve-y (fn [v] (+ 36 45 3 (* (- 1.0 v) 90)))
-            hit (layout/hit-test rows track-auto-cue hit-view 800 (curve-y 1.0) #{})]
+            hit (hits/hit-test rows track-auto-cue hit-view 800 (curve-y 1.0) #{})]
         (is (= [:envelope 1 true] [(:type hit) (:segment hit) (:editable? hit)]))
-        (is (= [:envelope 0] ((juxt :type :segment) (layout/hit-test rows track-auto-cue hit-view 320 (curve-y 0.5) #{}))))))))
+        (is (= [:envelope 0] ((juxt :type :segment) (hits/hit-test rows track-auto-cue hit-view 320 (curve-y 0.5) #{}))))))))
 
 (deftest points-across-test
   (let [pts [[0.0 0.1] [10.0 0.2] [20.0 0.3] [20.0 0.4] [30.0 0.5]]

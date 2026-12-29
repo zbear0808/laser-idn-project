@@ -18,13 +18,25 @@
 
 (def ^:private dialog-u2 #uuid "00000000-0000-0000-0000-00000000d1a2")
 
+(deftest pose-picks-are-the-selected-clips-test
+  (let [posed (fn [id] {:id id :effect-id :scale :params {}
+                     :keyframe-modulator {:enabled? true :driver :time :time-unit :beats :period 4.0
+                                          :keyframes (mapv (fn [p] {:position p :params {}}) [0.0 0.5 1.0])}})
+        ctx (context (-> base-state
+                         (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items [{:id :c1 :effects [(posed :e1) {:id :plain :effect-id :scale}]}
+                                                                                              {:id :c2 :effects [(posed :e2)]}]})
+                         (assoc-in [:ui :timeline-editor dialog-u1 :selection] #{:c1})
+                         (assoc-in [:ui :dialogs :timeline-cue-editor :effect-ui :items]
+                                   {:selected-keyframes {:e1 1} :marked-keyframes {:e1 #{0.5 1.0}}})))]
+    (is (= {:e1 #{1 2}} (fx/sub-ctx ctx timeline-subs/pose-picks dialog-u1)))))
+
 (deftest timeline-dialog-subs-ignore-playback-and-other-shows-test
   (let [ctx (context (assoc-in base-state [:chains :shows] {dialog-u1 {:editor-type :timeline :name "One" :items []}
                                                             dialog-u2 {:editor-type :timeline :items []}}))
         show (fx/sub-ctx ctx subs/show-cue dialog-u1)
         ui (fx/sub-ctx ctx timeline-subs/timeline-ui dialog-u1)]
     (is (= "One" (:name show)))
-    (is (= {:selection #{} :cursor-beat 0.0 :shown-lanes {} :hidden-lanes {} :folded-lanes #{} :open-clips {} :open-effects #{} :folded-groups #{} :write-curves #{}
+    (is (= {:selection #{} :cursor-beat 0.0 :shown-lanes {} :hidden-lanes {} :folded-lanes #{} :open-clips {} :open-effects #{} :folded-groups #{} :write-curves #{} :lane-styles {} :pose-params {}
              :soloed #{} :track-heights {}
             :audition {}} ui))
     (testing "the show clock's status doesn't invalidate the dialog's subs"

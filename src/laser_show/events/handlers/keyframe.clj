@@ -11,7 +11,6 @@
    [laser-show.animation.keyframes :as kf]
    [laser-show.common.util :as u]
    [laser-show.animation.interpolation :as interp]
-   [laser-show.animation.modulator-registry :as reg]
    [laser-show.events.helpers :as h]
    [laser-show.common.text :as phrases]
    [laser-show.events.handlers.chain.core :as chain]
@@ -83,21 +82,6 @@
   [keyframe-mod idx]
   (and (int? idx) (< -1 idx (count (:keyframes keyframe-mod [])))))
 
-(defn- normalize-param-value
-  [value default]
-  (cond
-    (reg/modulated? value) (reg/get-static-value value default)
-    (nil? value) default
-    :else value))
-
-(defn- normalize-params-for-keyframes
-  [params]
-  (update-vals params #(normalize-param-value % 0.0)))
-
-(defn- deactivate-all-modulators
-  [params]
-  (update-vals params #(if (reg/modulated? %) (assoc % :active? false) %)))
-
 (defn- get-effect-path-for-params
   [config effect-path]
   (into (:items-path config) (conj (vec effect-path) :params)))
@@ -114,17 +98,17 @@
   (let [current-mod (get-keyframe-modulator state config effect-path)]
     (if (and enabled? (nil? current-mod))
       (let [params (get-effect-params state config effect-path)
-            normalized-params (normalize-params-for-keyframes params)
+            normalized-params (kf/plain-params params)
             new-mod (assoc kf/default-config
                            :enabled? true
                            :keyframes (create-default-keyframes normalized-params))]
         (-> state
-            (update-effect-params config effect-path deactivate-all-modulators)
+            (update-effect-params config effect-path kf/without-modulators)
             (set-keyframe-modulator config effect-path new-mod)
             (select-keyframe config effect-path 0)))
       (if enabled?
         (-> state
-            (update-effect-params config effect-path deactivate-all-modulators)
+            (update-effect-params config effect-path kf/without-modulators)
             (update-keyframe-modulator config effect-path assoc :enabled? enabled?))
         (-> state
             (update-keyframe-modulator config effect-path assoc :enabled? enabled?))))))

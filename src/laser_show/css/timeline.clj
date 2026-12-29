@@ -110,6 +110,13 @@
         :-fx-cursor "default"
         :-fx-border-color ["transparent" "transparent" "transparent" orange]
         :-fx-border-width [0 0 0 2]}
+       ".menu-button.tl-pose-param"
+       {:-fx-padding 0
+        :-fx-font-size 10
+        :-fx-max-width 96
+        :-fx-background-color "transparent"
+        :-fx-border-color interactive
+        :-fx-border-radius 3}
        ".tl-header-row-effect"
        {:-fx-background-color bg-base
         :-fx-cursor "default"
@@ -220,6 +227,10 @@
        ".tl-device-header"
        {:-fx-padding [0 0 4 0]
         :-fx-border-color ["transparent" "transparent" border-raised "transparent"]}
+       ".button.tl-device-write"
+       {:-fx-min-height 18 :-fx-pref-height 18 :-fx-max-height 18
+        :-fx-padding [0 5 0 5]
+        :-fx-font-size 10}
        ".toggle-button.tl-device-write"
        {:-fx-min-height 18 :-fx-pref-height 18 :-fx-max-height 18
         :-fx-padding [0 5 0 5]

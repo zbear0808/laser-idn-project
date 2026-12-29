@@ -20,11 +20,11 @@
     (vec effect-path)))
 
 (defn effect-parameter-editor
-  "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
-   effect) with the effect's :id is how each edit finds it; :effect-ui, its editor's
-   {:ui-modes :selected-keyframes :marked-keyframes :keyframe-params} (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
+  "An effect's parameter editor. :owner-id (what holds the effect) with the effect's :id is how each
+   edit finds it; :effect-ui, its editor's UI state (chain-paths :ui-path); :size :compact shares one
+   scroll pane; :lane-elsewhere? leaves out the keyframe lane, shown on the timeline."
   [{:keys [domain entity-key effect-path item-path owner-id
-           effect effect-def effect-ui size]}]
+           effect effect-def effect-ui size lane-elsewhere?]}]
   (let [dims (sizing/dims size)
         full-effect-path (compute-full-effect-path domain item-path effect-path)
 
@@ -89,7 +89,14 @@
                            :effect-keys base-event-params
                            :shown-param (get-in effect-ui [:keyframe-params ui-key])
                            :effect-def effect-def
+                           :lane-elsewhere? lane-elsewhere?
                            :size size})
+        pose-line (when (and keyframes-panel lane-elsewhere?)
+                    {:fx/type keyframe-panel/pose-line
+                     :keyframe-modulator keyframe-mod
+                     :selected-idx selected-kf-idx
+                     :marks (get-in effect-ui [:marked-keyframes ui-key])
+                     :effect-keys base-event-params})
         header (when (:titles? dims)
                  {:fx/type :label
                   :text (if effect-def
@@ -145,9 +152,10 @@
                           (:one-scroll? dims) [header
                                                (scroll {:fx/type :v-box
                                                         :spacing (:spacing dims)
-                                                        :children (filterv some? [keyframes-panel
+                                                        :children (filterv some? [(if lane-elsewhere? pose-line keyframes-panel)
                                                                                   {:fx/type :v-box
                                                                                    :children [(cond-> params params-key (assoc :fx/key params-key))]}
+                                                                                  (when lane-elsewhere? keyframes-panel)
                                                                                   advanced])}
                                                        (when params-key full-effect-path))]
                           :else [keyframes-panel header (scroll params params-key) advanced]))}))

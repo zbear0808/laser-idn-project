@@ -177,14 +177,23 @@
   [node]
   (into #{} (map :id) (tree-seq map? #(concat (:effects %) (:items %)) node)))
 
+(defn open-lanes
+  "state with the lanes of effect e of clip clip-id open under it, unfolded."
+  [state show-id clip-id e]
+  (if-let [clip (u/seek #(= clip-id (:id %)) (:items (shows/show-at state show-id)))]
+    (-> state
+        (tc/view-assoc show-id :open-clips (assoc (tc/view-get state show-id :open-clips) (:track-id clip) clip-id))
+        (tc/view-assoc show-id :open-effects (conj (tc/view-get state show-id :open-effects) e))
+        (tc/view-assoc show-id :folded-groups (reduce disj (tc/view-get state show-id :folded-groups) (node-ids clip))))
+    state))
+
 (defn handle-edit-envelope
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
   (if-let [{:keys [clip]} (automation/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)]
     {:state (-> state
-                (tc/set-selection show-id #{clip-id})
-                (tc/view-assoc show-id :open-clips (assoc (tc/view-get state show-id :open-clips) (:track-id clip) clip-id))
-                (tc/view-assoc show-id :open-effects (conj (tc/view-get state show-id :open-effects) effect-instance-id))
-                (tc/view-assoc show-id :folded-groups (reduce disj (tc/view-get state show-id :folded-groups) (node-ids clip)))
+                (tc/set-selection show-id #{(:id clip)})
+                (open-lanes show-id clip-id effect-instance-id)
+                (tc/view-assoc show-id :lane-styles (assoc (tc/view-get state show-id :lane-styles) effect-instance-id :curves))
                 (show-lane show-id clip-id [effect-instance-id param-key]))}
     {:state state}))
 

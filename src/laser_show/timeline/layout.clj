@@ -11,7 +11,9 @@
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.keyframe-curves :as keyframe-curves]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
@@ -32,6 +34,7 @@
    :mark-px 6
    :automation-h 96
    :effect-h 22
+   :pose-h 40
    :disclosure-px 12
    :point-px 5
    :near-px 12})
@@ -234,30 +237,67 @@
           :summary-clips []}
          more))
 
+(defn pose-lane
+  "The id of the pose lane of effect effect-id of clip clip-id: its row's, and the editor's
+   :auto-point's :lane while poses are picked there."
+  [clip-id effect-id]
+  [:poses clip-id effect-id])
+
+(defn- looped-points
+  [fx k spec window]
+  (let [p (poses/period fx)
+        cycle (keyframe-curves/shown-curve (:keyframe-modulator fx) k spec)]
+    (into []
+          (mapcat (fn [n] (map (fn [pt] (update pt 0 #(* p (+ (double n) (double %))))) cycle)))
+          (poses/loops-in fx window))))
+
+(defn- pose-row
+  [under clip fx param-key]
+  (let [window (automation/envelope-window clip)
+        posed? (poses/posed? fx)
+        spec (when posed? (get (effects/automatable-specs (:effect-id fx)) param-key))
+        value (fn [kf] (curves/unscaled (keyframe-curves/shown-value kf param-key spec) spec))]
+    (merge (effect-row under clip fx {:depth (:depth under)})
+           {:kind :pose
+            :id (pose-lane (:id clip) (:id fx))
+            :effect-id (:id fx)
+            :automatable (effects/automatable-params (effects/get-effect (:effect-id fx)))
+            :h (if spec (:automation-h metrics) (:pose-h metrics))
+            :window window
+            :marks (if posed? (poses/marks fx window) [])
+            :loop-every (when (and posed? (poses/loops? fx)) (poses/period fx))
+            :spec spec
+            :points (when spec (looped-points fx param-key spec window))
+            :values (when spec (mapv value (:keyframes (:keyframe-modulator fx))))})))
+
 (defn clip-effects?
   "Does item clip have effects, its own or a group clip's children's: what its ▸ opens?"
   [clip]
   (boolean (seq (automation/effects-in clip))))
 
 (defn- clip-effect-rows
-  [under clip {:keys [open-effects folded-groups] :as view}]
+  [under clip {:keys [open-effects folded-groups lane-styles pose-params] :as view}]
   (let [clip-lanes (lanes-in-view (for [fx (automation/effects-in clip) k (keys (:automation fx))] [(:id fx) k]) (:id clip) view)
         leaf (fn [fx depth on?]
                (let [specs (effects/automatable-specs (:effect-id fx))
                      on? (and on? (:enabled? fx true))
                      open? (contains? open-effects (:id fx))
+                     poses? (= :poses (poses/style fx (get lane-styles (:id fx))))
                      row (effect-row under clip fx
                                      {:depth depth :on? on? :open? open?
                                       :name (or (:name (effects/get-effect (:effect-id fx))) (some-> (:effect-id fx) name))
                                       :curves (into [] (comp (filter (fn [[k pts]] (and (seq pts) (contains? specs k) (not (contains? (:automation-off fx) k)))))
                                                              (map val))
                                                     (:automation fx))
+                                      :pose-marks (when (poses/posed? fx) (poses/marks fx (automation/envelope-window clip)))
                                       :lanes? (boolean (seq specs))})]
                  (cons row (when open?
-                             (for [[e k] clip-lanes
-                                   :let [spec (when (= e (:id fx)) (get specs k))]
-                                   :when spec]
-                               (clip-lane-row row clip fx [k spec]))))))
+                             (concat
+                              (when poses? [(pose-row row clip fx (get pose-params (:id fx)))])
+                              (for [[e k] clip-lanes
+                                    :let [spec (when (= e (:id fx)) (get specs k))]
+                                    :when spec]
+                                (clip-lane-row row clip fx [k spec])))))))
         group (fn [node node-name depth on? rows-inside]
                 (let [open? (not (contains? folded-groups (:id node)))
                       on? (and on? (:enabled? node true))]
@@ -326,7 +366,7 @@
 
 (def row-view-keys
   "What shown-rows reads of a show's editor view (editor-defaults/view)."
-  [:track-heights :open-clips :open-effects :folded-groups
+  [:track-heights :open-clips :open-effects :folded-groups :lane-styles :pose-params
    :automation-mode? :shown-lanes :hidden-lanes :folded-lanes])
 
 (defn with-track-automation-rows
@@ -357,7 +397,7 @@
    effect rows and lanes never swap the stripes below them."
   [rows]
   (into #{}
-        (comp (remove #(contains? #{:envelope :effect} (:kind %))) (keep-indexed (fn [i r] (when (odd? i) (:id r)))))
+        (comp (remove #(contains? #{:envelope :effect :pose} (:kind %))) (keep-indexed (fn [i r] (when (odd? i) (:id r)))))
         rows))
 
 (defn content-height
@@ -609,10 +649,6 @@
       [(+ x 1.0) (+ top (/ (- (:h row) summary-h) 2.0)) w summary-h]
       [(+ x 1.0) (+ top clip-inset-y) w (- (:h row) (* 2 clip-inset-y))])))
 
-(defn- mark?
-  [item]
-  (contains? takes/mark-types (:type item)))
-
 (defn mark-rect
   "[x y w h] of a mark (a press) in a row: a tick :mark-px wide centred on
    its start, as tall as a clip."
@@ -777,13 +813,6 @@
   (let [{:keys [ruler-h loop-band-h]} metrics]
     [(- ruler-h loop-band-h) loop-band-h]))
 
-(defn- edge-of [x left w]
-  (let [grab (min (:edge-grab-px metrics) (/ w 3.0))]
-    (cond
-      (< x (+ left grab)) :left
-      (> x (- (+ left w) grab)) :right
-      :else :center)))
-
 (defn end-beat
   "Where the end marker is drawn, or nil: the timeline's end when it doesn't
    loop (it stops there) and has one."
@@ -791,60 +820,6 @@
   (let [end (model/effective-length cue)]
     (when (and (nil? (model/loop-of cue)) (pos? (double end)))
       end)))
-
-(defn- near-point
-  [view row origin pts x y]
-  (let [r (double (:point-px metrics))]
-    (first (reduce (fn [[best d] [i [px py]]]
-                     (let [d' (Math/hypot (- (double x) (double px)) (- (double y) (double py)))]
-                       (if (and (<= d' r) (< d' (double d))) [i d'] [best d])))
-                   [nil Double/POSITIVE_INFINITY]
-                   (map-indexed vector (envelope-points view row origin pts))))))
-
-(defn- segment-distance
-  ^double [x y [x0 y0] [x1 y1]]
-  (let [x (double x) y (double y) x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)
-        dx (- x1 x0)
-        dy (- y1 y0)
-        len2 (+ (* dx dx) (* dy dy))
-        t (if (pos? len2) (Math/clamp (/ (+ (* (- x x0) dx) (* (- y y0) dy)) len2) 0.0 1.0) 0.0)]
-    (Math/hypot (- x (+ x0 (* t dx))) (- y (+ y0 (* t dy))))))
-
-(def ^:private held-px
-  1.0e9)
-
-(defn- drawn-distance
-  [x y p a b]
-  (let [through (into [a] (drawn-segment p a b))]
-    (transduce (map (fn [[a b]] (segment-distance x y a b))) min Double/POSITIVE_INFINITY (partition 2 1 through))))
-
-(defn- nearest-segment
-  [pts xys x y]
-  (let [n (count xys)
-        [fx fy] (first xys)
-        [lx ly] (peek xys)
-        corner (fn [i] (cond
-                         (neg? (long i)) [(- (double fx) held-px) fy]
-                         (>= (long i) n) [(+ (double lx) held-px) ly]
-                         :else (nth xys i)))]
-    (reduce (fn [[_ d :as best] i]
-              (let [d' (double (drawn-distance x y (when (< -1 (long i) (dec n)) (nth pts i)) (corner i) (corner (inc (long i)))))]
-                (if (< d' (double d)) [i d'] best)))
-            [nil Double/POSITIVE_INFINITY]
-            (range -1 n))))
-
-(defn- with-segment
-  [hit view row origin pts static x y]
-  (let [xys (if (seq pts)
-              (envelope-points view row origin pts)
-              [[(double x) (value-y view row static)]])
-        [i d] (nearest-segment pts xys x y)
-        i (if (seq pts) i -1)
-        d (double d)]
-    (cond
-      (<= d (double (:point-px metrics))) (assoc hit :segment i)
-      (<= d (double (:near-px metrics))) (assoc hit :segment i :near? true)
-      :else hit)))
 
 (defn segment-point
   "The index of the point of segment i of pts (own beat 0 at origin) nearest
@@ -864,20 +839,6 @@
   (let [[w0 w1] (:window row)]
     (<= (double w0) (double (nth p 0)) (double w1))))
 
-(defn- envelope-hit
-  [view x y idx row]
-  (let [beat (x->beat view x)
-        [ls le] (:lit row)
-        lit? (<= (double ls) beat (double le))
-        origin (double (:origin row))
-        shown (keep-indexed (fn [i p] (when (shown-point? row p) [i p])) (:points row))
-        point (when lit?
-                (when-let [j (near-point view row origin (mapv second shown) x y)]
-                  (first (nth shown j))))]
-    (cond-> {:type :envelope :row-idx idx :row row :lit? lit? :editable? lit? :beat beat :value (y-value view row y)}
-      (some? point) (assoc :point point)
-      (and lit? (nil? point)) (with-segment view row origin (:points row) (:static row) x y))))
-
 (defn disclosure-x
   "The canvas x of the ▸ on clip's title strip in row, that opens its effects; nil when it
    has none or is too narrow."
@@ -886,64 +847,9 @@
     (when (and (not= :folder (:kind row)) (>= (double w) 36.0) (> (double h) (+ 2.0 (double (:title-h metrics)))) (clip-effects? clip))
       (+ (double x) (double (:edge-grab-px metrics))))))
 
-(defn- on-disclosure?
-  [view row clip x y]
-  (when-let [x0 (disclosure-x view row clip)]
-    (let [[_ cy] (clip-rect view row clip)]
-      (and (<= (double x0) (double x) (+ (double x0) (double (:disclosure-px metrics))))
-           (<= (- (double y) (double cy)) (double (:title-h metrics)))))))
-
-(defn- clip-part
-  [folder? clip y cy ch]
-  (if (or folder? (contains? takes/no-own-light-types (:type clip))
-          (<= (double ch) (+ 2.0 (double (:title-h metrics)))))
-    :title
-    (if (<= (- (double y) (double cy)) (double (:title-h metrics)))
-      :title
-      :body)))
-
-(defn- clip-hit
-  [view x y idx row selection beat]
-  (let [inside? (fn [[cx cy cw ch]] (and (>= x cx) (<= x (+ cx cw)) (>= y cy) (<= y (+ cy ch))))
-        folder? (= :folder (:kind row))
-        order (rseq (clip-draw-order row selection))
-        {marks true clips false} (group-by #(boolean (and (not folder?) (mark? %))) order)]
-    (or (some (fn [m] (when (inside? (mark-rect view row m))
-                        {:type :clip :clip m :row-idx idx :row row :edge :center :part :title}))
-              marks)
-        (some (fn [clip]
-                (let [[cx cy cw ch :as rect] (clip-rect view row clip)]
-                  (when (inside? rect)
-                    {:type :clip :clip clip :row-idx idx :row row
-                     :edge (if folder? :center (edge-of x cx cw))
-                     :part (if (on-disclosure? view row clip x y) :disclosure (clip-part folder? clip y cy ch))})))
-              clips)
-        {:type :lane :row-idx idx :row row :beat beat})))
-
-(defn hit-test
-  "What's at canvas (x, y), topmost first: {:type :loop|:end|:ruler|:clip
-   |:lane|:envelope|:effect|:empty …}, an editable automation hit marked :editable?
-   with :point, :segment or :near? as the pointer is near a point or line."
-  [rows cue view x y selection]
-  (let [{:keys [ruler-h]} metrics
-        [band-y band-h] (loop-band-y)
-        beat (x->beat view x)]
-    (if (< y ruler-h)
-      (let [[ls le :as brace] (model/loop-brace cue)
-            lx (when brace (beat->x view ls))
-            lw (when brace (* (- (double le) (double ls)) (double (:zoom view))))]
-        (cond
-          (and brace (>= y band-y) (< y (+ band-y band-h)) (>= x lx) (<= x (+ lx lw)))
-          {:type :loop :edge (edge-of x lx lw)}
-
-          (when-let [e (end-beat cue)] (<= (Math/abs (- (double x) (beat->x view e))) 4.0))
-          {:type :end :beat (end-beat cue)}
-
-          :else
-          {:type :ruler :beat beat}))
-      (if-let [[idx row] (row-at rows view y)]
-        (case (:kind row)
-          :envelope (envelope-hit view x y idx row)
-          :effect {:type :effect :row-idx idx :row row :beat beat}
-          (clip-hit view x y idx row selection beat))
-        {:type :empty :beat beat}))))
+(defn pose-xy
+  "Where mark, one of pose row row's :marks, is on the canvas, [x y]: at its pose's value of the
+   parameter drawn, half way up with none."
+  [view row {:keys [pose beat]}]
+  [(beat->x view (+ (double (:origin row)) (double beat)))
+   (if (:spec row) (value-y view row (nth (:values row) pose)) (+ (double (row-y view row)) (/ (double (:h row)) 2.0)))])

@@ -17,10 +17,15 @@
   [fxs]
   (filter #(and (map? %) (some? (:id %)) (not (chains/group? %))) fxs))
 
+(defn- keyframed?
+  [fx]
+  (true? (:enabled? (:keyframe-modulator fx))))
+
 (defn- show-effects
   [cue]
-  (concat (mapcat (comp top-level-effects :effects) (:items cue))
-          (map :effect (vals (model/track-effect-owners (:tracks cue))))))
+  (remove keyframed?
+          (concat (mapcat (comp top-level-effects :effects) (:items cue))
+                  (map :effect (vals (model/track-effect-owners (:tracks cue)))))))
 
 (defn- hand-values
   [cue]

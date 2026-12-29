@@ -404,6 +404,59 @@
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
           (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
 
+(defn- draw-diamond!
+  [^GraphicsContext gc x y r picked?]
+  (let [x (double x) y (double y) r (double (if picked? (+ 1.5 (double r)) r))
+        xs (double-array [(- x r) x (+ x r) x])
+        ys (double-array [y (- y r) y (+ y r)])]
+    (.setFill gc (if picked? cc/tl-curve cc/tl-auto-point))
+    (.setStroke gc (if picked? cc/tl-auto-point cc/tl-curve))
+    (.setLineWidth gc 1.0)
+    (.fillPolygon gc xs ys 4)
+    (.strokePolygon gc xs ys 4)))
+
+(defn draw-pose-row!
+  "A clip effect's pose lane across width: lit over the clip, a stem and a diamond a pose,
+   joined in a line or on the curve of the parameter drawn, a dot where a loop repeats one,
+   those picked larger; swept [from to] (show beats, or nil) under them."
+  [^GraphicsContext gc view row picked swept width]
+  (let [y (double (layout/row-y view row))
+        h (double (:h row))
+        middle (+ y (/ h 2.0))
+        [ls le] (:lit row)
+        {again true once false} (group-by :again? (:marks row))
+        x-of (fn ^double [mark] (double (first (layout/pose-xy view row mark))))
+        near? (fn [mark] (<= -8.0 (x-of mark) (+ (double width) 8.0)))
+        x0 (max 0.0 (double (layout/beat->x view ls)))
+        x1 (min (double width) (double (layout/beat->x view le)))]
+    (draw-lane-back! gc view row width)
+    (when-let [[a b] swept]
+      (draw-selection-band! gc view row [(layout/beat->x view a) (layout/beat->x view b)]))
+    (draw-lane-edges! gc view row width)
+    (clipped! gc x0 y (- x1 x0) h
+              (fn []
+                (cond
+                  (:spec row) (draw-lane-curve! gc view row (:points row) width)
+                  (next (:marks row)) (do (.setStroke gc cc/tl-curve-dim)
+                                          (.setLineWidth gc 1.5)
+                                          (.strokeLine gc (x-of (first (:marks row))) middle (x-of (peek (:marks row))) middle)))
+                (.setFont gc cc/tl-font-small)
+                (.setTextAlign gc TextAlignment/LEFT)
+                (.setFill gc cc/tl-ghost-text)
+                (when (empty? (:marks row))
+                  (.fillText gc "Double-click to add a pose" (+ x0 8.0) (+ middle 4.0)))))
+    (.setFill gc cc/tl-curve)
+    (doseq [mark again :when (near? mark)
+            :let [[x py] (layout/pose-xy view row mark)]]
+      (.fillOval gc (- (double x) 2.5) (- (double py) 2.5) 5.0 5.0))
+    (doseq [{:keys [pose] :as mark} once :when (near? mark)
+            :let [[x py] (layout/pose-xy view row mark)
+                  picked? (contains? picked pose)]]
+      (.setStroke gc (if picked? cc/tl-auto-point cc/tl-grid-bar))
+      (.setLineWidth gc 1.0)
+      (.strokeLine gc (crisp x) y (crisp x) (+ y h))
+      (draw-diamond! gc x py 4.5 picked?))))
+
 (defn draw-effect-row!
   "A clip effect's row across width: a bar over the clip while the effect is on, its
    curves small in it, or only an outline while it is off."
@@ -429,7 +482,11 @@
         (clipped! gc (max 0.0 x0) y (- (min reach x1) (max 0.0 x0)) h
                   #(doseq [pts (:curves row)
                            :let [[from to] (layout/points-across view (:origin row) pts 0.0 reach)]]
-                     (polyline! gc (held-line view row (:origin row) (subvec pts from to) 0.0 reach))))))))
+                     (polyline! gc (held-line view row (:origin row) (subvec pts from to) 0.0 reach))))
+        (doseq [{own :beat} (:pose-marks row)
+                :let [x (double (layout/beat->x view (+ (double (:origin row)) (double own))))]
+                :when (<= (max 0.0 x0) x (min reach x1))]
+          (draw-diamond! gc x (+ y (/ h 2.0)) 3.0 false))))))
 
 (defn draw-selected-point!
   "The selected point of a curve at canvas xy: larger, filled in the curve's colour."

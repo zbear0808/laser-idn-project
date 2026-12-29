@@ -153,11 +153,11 @@
 (defn- keyframed-cue
   [km]
   {:items [{:id c1 :type :preset :preset-id :circle
-            :effects [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0}
+            :effects [{:id (random-uuid) :effect-id :rotation :enabled? true :params {:angle 0.0}
                        :keyframe-modulator (merge kf/default-config
                                                   {:enabled? true
-                                                   :keyframes [{:position 0.0 :params {:x-scale 1.0} :interpolation :linear}
-                                                               {:position 1.0 :params {:x-scale 3.0} :interpolation :linear}]}
+                                                   :keyframes [{:position 0.0 :params {:angle 0.0} :interpolation :linear}
+                                                               {:position 1.0 :params {:angle 90.0} :interpolation :linear}]}
                                                   km)}]}]})
 
 (deftest new-from-cue-converts-keyframes-test
@@ -167,7 +167,7 @@
                       {:before s0 :after s1 :fx (get-in (first (vals (get-in s1 [:chains :shows]))) [:items 0 :effects 0])}))]
     (testing "timed keyframes: a curve that fills the 16-beat clip, and no notice"
       (let [{:keys [before after fx]} (show-from {})]
-        (is (= 8 (count (get-in fx [:automation :x-scale]))) "four cycles of two points")
+        (is (= 8 (count (get-in fx [:automation :angle]))) "four cycles of two points")
         (is (not (contains? fx :keyframe-modulator)))
         (is (nil? (get-in after [:ui :notice])))
         (is (= 1 (pipeline/undo-depth after)))
