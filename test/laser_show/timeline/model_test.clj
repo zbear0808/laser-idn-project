@@ -45,7 +45,8 @@
       (is (= "t1" (model/insert-track tracks "g1")) "Folder resolves to child track")
       (is (= "t3" (model/insert-track tracks "t3")) "Other leaf track")
       (is (= "t1" (model/insert-track tracks nil)) "Nil resolves to first leaf track")
-      (is (= "t1" (model/insert-track tracks "unknown")) "Unknown resolves to first leaf track"))))
+      (is (= "t1" (model/insert-track tracks "unknown")) "Unknown resolves to first leaf track")
+      (is (nil? (model/insert-track [] "t1")) "No tracks returns nil"))))
 
 (deftest auto-initialize-tracks-test
   (testing "a folder per distinct item target, and Default, with none, for the rest"
@@ -101,19 +102,6 @@
         "a show's target: its steps go")
     (is (= {:editor-type :timeline :tracks [] :items []} (model/apply-op show {:op :set-cue-target :target nil}))
         "inherit: neither")))
-
-(deftest insert-track-resolves-folders-and-fallbacks-test
-  (testing "resolves leaf track or falls back according to hierarchy"
-    (let [tracks [{:id "g1"
-                   :type :group
-                   :items [{:id "t1" :type :track}
-                           {:id "t2" :type :track}]}
-                  {:id "t3" :type :track}]]
-      (is (= "t2" (model/insert-track tracks "t2")))
-      (is (= "t1" (model/insert-track tracks "g1")))
-      (is (= "t1" (model/insert-track tracks nil)))
-      (is (= "t1" (model/insert-track tracks "deleted-id")))
-      (is (nil? (model/insert-track [] "t1"))))))
 
 (def ^:private snap-q {:enabled? true :value 0.25})
 
@@ -1335,3 +1323,13 @@
               :items []})]
     (is (= [[0.0 0.5]] (get-in cue [:tracks 0 :effects 0 :automation :amount]))
         "normal form doesn't read the effect registry to drop it")))
+
+(deftest clip-modulation-op-test
+  (let [cue (model/apply-op (pa-show) {:op :set-clip-modulation
+                                        :clip-id pa-c1
+                                        :effect-instance-id pa-e1
+                                        :param-key :x-scale
+                                        :edit :add
+                                        :point [2.0 0.75]})
+        fx (some #(when (= pa-e1 (:id %)) %) (:effects (some #(when (= pa-c1 (:id %)) %) (:items cue))))]
+    (is (= [[2.0 0.75]] (get-in fx [:modulation :x-scale])))))

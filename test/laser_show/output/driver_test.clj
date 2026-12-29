@@ -128,13 +128,6 @@
       (finally
         (driver/unregister! :acme/nova)))))
 
-(deftest idn-bit-depth-default-test
-  (doseq [[output-config colour xy] [[nil 8 16] [{} 8 16] [{:color-bit-depth 16} 16 16] [{:xy-bit-depth 8} 8 8]]]
-    (is (= (output-config/make-config colour xy)
-           (:output-config (second (driver/projector-config (cond-> {:host "10.0.0.5"}
-                                                              output-config (assoc :output-config output-config))))))
-        (str (pr-str output-config) ": " colour "-bit colour, " xy "-bit XY, as a new projector has (D2)"))))
-
 (deftest frame-limit-test
   (testing "F-5 (C-12): a driver's :max-points-per-frame, read as a count of at least 2"
     (doseq [[limit expected] [[4096 4096] [65535 65535] [4096.7 4096] [1 2] [nil nil] [0 nil] [-3 nil]
@@ -160,7 +153,10 @@
       (is (= :idn (first (driver/projector-config {:driver :idn :host "10.0.0.5"}))) "a :driver :idn is the same")
       (is (= (output-config/make-config 16 16)
              (:output-config (second (driver/projector-config {:host "h" :output-config {:color-bit-depth 16}}))))
-          "a missing xy depth is 16, as multi-engine has it")))
+          "a missing xy depth is 16, as multi-engine has it")
+      (is (= (output-config/make-config 8 8)
+             (:output-config (second (driver/projector-config {:host "h" :output-config {:xy-bit-depth 8}}))))
+          "a missing colour depth is 8, as multi-engine has it")))
   (testing "exactly what multi-engine builds an IDN engine from"
     (doseq [p [{:host "10.0.0.5" :port 7255 :service-id 1 :output-config {:color-bit-depth 8 :xy-bit-depth 16}}
                {:host "10.0.0.5"}

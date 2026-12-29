@@ -16,6 +16,7 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.text :as text]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
+            [laser-show.views.dialogs.reroute-editor :as reroute-dialog]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]))
 
@@ -297,3 +298,15 @@
     :rows (conj (row-maps [["param-rate-slider" nil 2.0 3.0 :step-grid/set-setting]
                            ["param-step-on-choice" nil :clock :hit :step-grid/set-setting]])
                 {:commit true :id "step-grid-length" :value "8" :edit "16" :event :step-grid/set-length})}))
+
+(deftest reroute-window-test
+  (let [state (-> (desc/starter-state)
+                  lasers
+                  (desc/run {:event/type :reroute/add-to-cue :cue-key (tg/ck 0 0)}))
+        tree (desc/render (desc/context state) {:fx/type reroute-dialog/reroute-editor-dialog})
+        add-event (:on-action (desc/by-id tree "reroute-add-row"))]
+    (is (= :chain/edit-ref-table (:event/type add-event)))
+    (is (refused? state add-event) "the lock refuses + Add")
+    (let [after (desc/render (desc/context (desc/run state add-event))
+                             {:fx/type reroute-dialog/reroute-editor-dialog})]
+      (is (some? (desc/by-id after "reroute-from-0")) "unlocked, + Add inserts a row"))))

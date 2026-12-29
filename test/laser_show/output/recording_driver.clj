@@ -149,11 +149,11 @@
   (max 0 (- (long queued) (long (/ (* (double rate) (- (long now-ns) (long at-ns))) 1e9)))))
 
 (defn fifo-queued
-  "How many points rec's fake FIFO (:fifo) still had queued for session s at
-   now-ns, or nil before its first :buffer-state or send."
-  [rec s now-ns]
+  "How many points rec's fake FIFO (:fifo) has queued for session s now, or
+   nil before its first :buffer-state or send."
+  [rec s]
   (when-let [q (get @(:fifo-state rec) s)]
-    (drained q (get-in rec [:fifo :scan-rate]) now-ns)))
+    (drained q (get-in rec [:fifo :scan-rate]) (System/nanoTime))))
 
 (defn violations
   "What the app's calls to rec's driver broke of the driver contract

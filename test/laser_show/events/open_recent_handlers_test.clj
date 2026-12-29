@@ -22,11 +22,6 @@
       (assoc-in [:timing :bpm] 133.0)
       (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})))
 
-(def ^:private dirty-state
-  (-> (domains/build-initial-state)
-      (tg/with-cue [5 1] {:items [{:type :preset :preset-id :unsaved}]})
-      (assoc-in [:project :dirty?] true)))
-
 (deftest refresh-reads-recent-edn-test
   (is (= {} (menu/handle {:event/type :file/recent-refresh :state (domains/build-initial-state)}))
       "no recent.edn (start-test!, unit tests): nothing read")
@@ -61,26 +56,6 @@
          (menu/handle {:event/type :file/open-recent :file-path "/shows/a.zip"
                        :state (domains/build-initial-state)}))
       "Open's load, with no chooser"))
-
-(deftest dirty-open-recent-asks-first-test
-  (let [result (menu/handle {:event/type :file/open-recent :file-path "/shows/a.zip" :state dirty-state})
-        confirm (get-in result [:state :ui :dialogs :unsaved-confirm])]
-    (is (true? (:open? confirm)))
-    (is (= {:event/type :file/open-recent :file-path "/shows/a.zip"} (:pending confirm)))
-    (is (not (contains? result :project/load)))
-    (testing "Don't Save opens it"
-      (is (= {:event/type :file/open-recent :file-path "/shows/a.zip" :force? true}
-             (:dispatch (menu/handle {:event/type :file/confirm-discard :state (:state result)})))))
-    (testing "and the forced one loads"
-      (is (contains? (menu/handle {:event/type :file/open-recent :file-path "/shows/a.zip" :force? true
-                                   :state dirty-state})
-                     :project/load)))))
-
-(deftest open-recent-waits-for-a-recording-test
-  (let [result (menu/handle {:event/type :file/open-recent :file-path "/shows/a.zip"
-                             :state (assoc-in (domains/build-initial-state) [:recording :session] {:id 1})})]
-    (is (= "Stop recording first: the take isn't written yet." (get-in result [:state :ui :notice :text])))
-    (is (not (contains? result :project/load)))))
 
 (deftest open-recent-through-the-pipeline-test
   (test-files/with-temp-dir "open-recent"

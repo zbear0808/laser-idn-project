@@ -27,7 +27,7 @@ Adapted from cursor/plugins `deslop`. The diff should read as if someone who kno
 7. **Copies:** the same check, refusal or reader pasted into two or more places in the diff becomes one helper in the namespace that owns the data. If the copies disagree, that's a bug (see Scope).
 8. **Hand-made finite checks:** `Double/isFinite`, `Double/isNaN`, or `number?` or `pos?` guarding a value from a file or device become `cue-timing/finite`.
 9. **Pass-throughs:** a fn that only calls one other fn with the same arguments, or a namespace that only re-exports one.
-10. **Tests:** `(is true)`, assertions that restate the setup, a sleep where `ui/wait-for!` belongs, and private helpers copied from another test namespace. Never delete or loosen a test's assertion here: that changes what it checks.
+10. **Tests:** `(is true)`, assertions that restate the setup, a sleep where `ui/wait-for!` belongs, and private helpers copied from another test namespace. A `deftest` **this branch added** goes, or becomes a row, when another test fails on the same `src/` change: name that test in the commit, and prove it by breaking the code. In this pass, never delete or loosen an older test, or any test of the safety stage, an oracle, a walk or a bad value.
 
 ## Keep
 

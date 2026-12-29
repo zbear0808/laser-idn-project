@@ -75,10 +75,14 @@
 (deftest undoable-and-unsaved-test
   (let [s (-> (domains/build-initial-state)
               (assoc-in [:projectors :p] {:name "P"})
-              (tg/with-fx [0 0] {:items [{:effect-id :scale :id 1}] :active? false}))
+              (tg/with-fx [0 0] {:items [{:effect-id :scale :id 1 :collapsed? false
+                                         :keyframe-modulator {:enabled? true :keyframes []}}]
+                                :active? false})
+              (assoc-in [:chains :shows :s0] {:editor-type :timeline :tracks [{:id :t0 :type :track :muted? false}] :items []}))
         doc history/extract-document-state]
     (doseq [[path v undoable? unsaved?]
             [[[:config :vibes :order] [:v9] true true]
+             [[:config :input :trigger-map] {{:note 1} {:type :trigger-cue}} true true]
              [[:config :preview :on?] false false true]
              [[:config :window :width] 10 false false]
              [[:config :osc :port] 9001 false false]
@@ -92,7 +96,10 @@
              [[:rig :middle] :both true false]
              [[:chains :cue-chains (tg/cid 0 0)] {:items []} true true]
              [[:chains :shows :s] {:tracks []} true true]
+             [[:chains :shows :s0 :tracks 0 :muted?] true false false]
              [[:chains :effect-chains (tg/fid 0 0) :active?] true false false]
+             [[:chains :effect-chains (tg/fid 0 0) :items 0 :collapsed?] true false false]
+             [[:chains :effect-chains (tg/fid 0 0) :items 0 :keyframe-modulator :enabled?] false true true]
              [[:chains :effect-chains (tg/fid 0 1)] {:items []} true true]
              [[:chains :projector-effects :p] {:items []} true false]]]
       (let [edited (assoc-in s path v)]

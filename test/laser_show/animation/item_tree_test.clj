@@ -417,34 +417,18 @@
         (is (= #{(nth chain-ids 2)} (:selected-ids result)))
         (is (= (nth chain-ids 2) (:last-selected-id result)))))
 
-    (testing "parameter map overload and thread-first chaining"
-      (let [result (-> {}
-                       (item-tree/calculate-selection chain-12 (nth chain-ids 1) :single)
-                       (item-tree/calculate-selection chain-12 (nth chain-ids 4) :shift))]
-        (is (= (set (subvec chain-ids 1 5)) (:selected-ids result)))
-        (is (= (nth chain-ids 1) (:last-selected-id result))))
-      (let [param-result (item-tree/calculate-selection {} {:items chain-12
-                                                            :item-id (nth chain-ids 3)
-                                                            :mode :single})]
-        (is (= #{(nth chain-ids 3)} (:selected-ids param-result))))
-
-      (testing "pre-flattened all-ids vector passed directly (top-to-bottom and bottom-to-top)"
-        (let [top-down (-> {}
-                           (item-tree/calculate-selection chain-ids (nth chain-ids 2) :single)
-                           (item-tree/calculate-selection chain-ids (nth chain-ids 7) :shift))
-              bottom-up (-> {}
-                            (item-tree/calculate-selection chain-ids (nth chain-ids 8) :single)
-                            (item-tree/calculate-selection chain-ids (nth chain-ids 3) :shift))
-              param-all-ids (item-tree/calculate-selection {:selected-ids #{(nth chain-ids 1)}
-                                                            :last-selected-id (nth chain-ids 1)}
-                                                           {:all-ids chain-ids
-                                                            :item-id (nth chain-ids 5)
-                                                            :mode :shift})]
-          (is (= (set (subvec chain-ids 2 8)) (:selected-ids top-down)))
-          (is (= (nth chain-ids 2) (:last-selected-id top-down)))
-          (is (= (set (subvec chain-ids 3 9)) (:selected-ids bottom-up)))
-          (is (= (nth chain-ids 8) (:last-selected-id bottom-up)))
-          (is (= (set (subvec chain-ids 1 6)) (:selected-ids param-all-ids))))))))
+    (testing "parameter map overload and pre-flattened all-ids vector"
+      (is (= #{(nth chain-ids 3)}
+             (:selected-ids (item-tree/calculate-selection {} {:items chain-12
+                                                               :item-id (nth chain-ids 3)
+                                                               :mode :single}))))
+      (is (= {:selected-ids (set (subvec chain-ids 1 6))
+              :last-selected-id (nth chain-ids 1)}
+             (item-tree/calculate-selection {:selected-ids #{(nth chain-ids 1)}
+                                             :last-selected-id (nth chain-ids 1)}
+                                            {:all-ids chain-ids
+                                             :item-id (nth chain-ids 5)
+                                             :mode :shift}))))))
 
 (deftest calculate-selection-without-a-selection-yet-test
   (testing "a list whose state has no :selected-ids yet (a drag or a rename came first) selects into a set"

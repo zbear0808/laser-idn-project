@@ -204,7 +204,7 @@
 (def event-descriptions
   "Undo labels for events whose generated label would be unclear.
    Every key must be a real, routed event (checked by
-   history-labels-name-real-events-test)."
+   routing-contract-test/named-events-are-routed-branches-test)."
   {:grid/clear-cell "Clear Cell"
    :grid/move-cell "Move Cell"
    :grid/paste-cell "Paste Cell"

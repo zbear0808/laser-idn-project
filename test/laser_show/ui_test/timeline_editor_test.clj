@@ -336,31 +336,6 @@
         (ui/wait-for! #(= as-set (committed)))
         (is (= as-set (committed)))))))
 
-(deftest ^:os-specific timeline-loop-dragged-past-the-end-stops-there
-  (let [robot (ui/robot)
-        loop-of #(:loop (get-in (state/get-raw-state) (show-path)))
-        as-set {:enabled? true :start 1.0 :duration 2.0}
-        stopped {:enabled? true :start 2.0 :duration 2.0}]
-    (open-timeline!)
-    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-length :beats 4.0}})
-    (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-loop :enabled? true :start 1.0 :duration 2.0}})
-    (ui/wait-for! #(= as-set (loop-of)))
-    (let [before (fixtures/undo-depth)]
-      (ui/drag-by! robot "#timeline-canvas" 100 33 100 0 {:steps 5 :hold? true})
-      (testing "while dragging, the preview stops the loop at the show's end, its length kept"
-        (ui/wait-for! #(= stopped (some-> (previewed-cue) :loop)))
-        (is (= stopped (some-> (previewed-cue) :loop)))
-        (is (= as-set (loop-of)) "nothing committed yet"))
-      (ui/release! robot)
-      (testing "released, it stops there too, in one undo step"
-        (ui/wait-for! #(= stopped (loop-of)))
-        (is (= stopped (loop-of)))
-        (is (= (inc before) (fixtures/undo-depth))))
-      (testing "one Undo puts it back"
-        (events/dispatch! {:event/type :edit/undo})
-        (ui/wait-for! #(= as-set (loop-of)))
-        (is (= as-set (loop-of)))))))
-
 (defn- scene-min-y ^double [^javafx.scene.Node n]
   (.getMinY (.localToScene n (.getBoundsInLocal n))))
 

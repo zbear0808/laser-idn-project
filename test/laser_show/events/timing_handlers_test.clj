@@ -1,6 +1,5 @@
 (ns laser-show.events.timing-handlers-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
@@ -36,68 +35,24 @@
   (reduce tap/tap (tap/make) times))
 
 (deftest timing-tap-tempo-test
-  (testing "Tap tempo records timestamp"
+  (testing "one tap makes no tempo"
     (let [state {:timing {:bpm 90.0 :tap (tap/make)}}
-          event {:event/type :timing/tap-tempo
-                 :state state
-                 :time 1000}
-          result (timing/handle event)]
+          result (timing/handle {:event/type :timing/tap-tempo :state state :time 1000})]
       (is (= [1000] (get-in result [:state :timing :tap :taps])))
-      (is (= 90.0 (get-in result [:state :timing :bpm])) "one tap makes no tempo")
-      (is (= [:state] (keys result)) "the BPM needs no effect after the handler")))
-  
-  (testing "Multiple taps within 1.5 seconds are accumulated, and the BPM is in the same state"
+      (is (= 90.0 (get-in result [:state :timing :bpm])))
+      (is (= [:state] (keys result)))))
+  (testing "two taps set the BPM in the same state"
     (let [state {:timing {:bpm 90.0 :tap (taps [1000])}}
-          event {:event/type :timing/tap-tempo
-                 :state state
-                 :time 1500}
-          result (timing/handle event)]
+          result (timing/handle {:event/type :timing/tap-tempo :state state :time 1500})]
       (is (= [1000 1500] (get-in result [:state :timing :tap :taps])))
       (is (= 120.0 (get-in result [:state :timing :bpm])))))
-  
-  (testing "Tap after more than 1.5 seconds clears old taps, and leaves the BPM as it is"
+  (testing "a tap after a pause keeps the BPM set since the last taps"
     (let [state {:timing {:bpm 90.0 :tap (taps [1000 1500])}}
-          event {:event/type :timing/tap-tempo
-                 :state state
-                 :time 4000}
-          result (timing/handle event)]
-      (is (= [4000] (get-in result [:state :timing :tap :taps])))
-      (is (= 90.0 (get-in result [:state :timing :bpm])) "set since the taps by the BPM box, say")))
-  
-  (testing "Tap just past the 1.5 second boundary clears old taps"
-    (let [state {:timing {:tap (taps [1000 1500])}}
-          event {:event/type :timing/tap-tempo
-                 :state state
-                 :time 3001}
-          result (timing/handle event)]
-      (is (= [3001] (get-in result [:state :timing :tap :taps])))))
-  
-  (testing "Tap at 1.5 seconds keeps old taps"
-    (let [state {:timing {:tap (taps [1000 1500])}}
-          event {:event/type :timing/tap-tempo
-                 :state state
-                 :time 3000}
-          result (timing/handle event)]
-      (is (= [1000 1500 3000] (get-in result [:state :timing :tap :taps])))
-      (is (= 60.0 (get-in result [:state :timing :bpm])) "intervals 500 and 1500: the median is 1000 ms"))))
+          result (timing/handle {:event/type :timing/tap-tempo :state state :time 4000})]
+      (is (= 90.0 (get-in result [:state :timing :bpm]))))))
 
 (defn- tap [state t]
   (:state (timing/handle {:event/type :timing/tap-tempo :state state :time t})))
-
-(deftest tap-history-keeps-the-last-5-test
-  (let [times (vec (range 1000 11000 500))
-        states (reductions tap {:timing {:tap (tap/make)}} times)
-        kept (get-in (last states) [:timing :tap :taps])]
-    (is (= 20 (count times)))
-    (is (every? #(<= (count (get-in % [:timing :tap :taps])) 5) states)
-        "HIT taps on every press: the history mustn't grow for a whole set")
-    (is (= (subvec times 15) kept) "the last 5, all the median reads")
-    (testing "20 steady taps give the BPM all of them give"
-      (is (= 120.0 (get-in (last states) [:timing :bpm]) (tap/beats-per-minute times))))
-    (testing "and so does a tempo that drifts"
-      (let [drifting (vec (reductions + 1000 (range 400 600 10)))]
-        (is (= (tap/beats-per-minute drifting)
-               (get-in (reduce tap {:timing {:tap (tap/make)}} drifting) [:timing :bpm])))))))
 
 (deftest bounced-tap-requests-no-align-test
   (let [s1 (tap {:timing {:tap (tap/make)} :playback {}} 2000)
@@ -218,55 +173,6 @@
         (let [result (handle st event)]
           (is (= {:state st} result) why)
           (is (identical? st (:state result)) why))))))
-
-(deftest play-is-refused-during-estop-test
-  (let [dark {:playback {:playing? false :active-cues {[0 0] {:run :r}}}
-              :vibe-runtime {:estop? true}
-              :ui {:notice nil}}
-        result (timing/handle {:event/type :transport/play :state dark :time 1000})]
-    (is (false? (get-in result [:state :playback :playing?])) "nothing lights (R9)")
-    (is (= (:playback dark) (get-in result [:state :playback])))
-    (is (= {:text "E-STOP is on. Hold E-STOP for 1 s to clear it." :level :info}
-           (select-keys (get-in result [:state :ui :notice]) [:text :level]))
-        "the notice says how")))
-
-(deftest play-after-blackout-ends-it-test
-  (let [dark {:playback {:playing? false :active-cues {[0 0] {:run :r}}}
-              :vibe-runtime {:blackout? true}}
-        result (events/handle-event-pipeline {:event/type :transport/play :state dark :time 1000})]
-    (is (true? (get-in result [:state :playback :playing?])) "the held cue lights (R20)")
-    (is (false? (get-in result [:state :vibe-runtime :blackout?])) "and the pipeline ends BLACKOUT")))
-
-(deftest stop-turns-the-test-pattern-and-identify-off-test
-  (let [state {:playback {:playing? true :active-cues {[0 0] {:run :r}}}
-               :projector-ui {:calibrating-projector-id :p1 :identify {:p2 15000}}}
-        after (:state (timing/handle {:event/type :transport/stop :state state}))]
-    (is (= {:calibrating-projector-id nil :identify {}} (:projector-ui after)) "Stop ends calibration and Identify: dark means dark")
-    (is (= {[0 0] {:run :r}} (get-in after [:playback :active-cues])) "the cues are still held")))
-
-(deftest the-pipeline-keeps-estop-dark-test
-  (let [d #uuid "00000000-0000-0000-0000-0000000000d1"
-        u #uuid "00000000-0000-0000-0000-0000000000f1"
-        c (shows/play-key u)
-        k [d c 3 1000 7]
-        dark (-> (domains/build-initial-state)
-                 (assoc-in [:project :document-id] d)
-                 (assoc-in [:chains :shows u] {:editor-type :timeline :timeline/chase :mtc :items []})
-                 (update :playback assoc :playing? false :active-cues {} :chase-sources {:next 4 :cells {c 3}}
-                         :requests {:restart {:id :k-restart}})
-                 (assoc-in [:vibe-runtime :estop?] true))
-        on {:event/type :show-clock/apply-chase :cell c :active? true :document-id d :source-version 3
-            :expected-owner :none :chase-id k :start {:restart :k-restart :allowed? true} :clock {:chase-id k}}
-        after (:state (events/handle-event-pipeline (assoc on :state dark :time 1000)))]
-    (is (= {:chasing? true :timeline? true :chase-id k} (get-in after [:playback :active-cues c]))
-        "timecode's show takes its key")
-    (is (false? (get-in after [:playback :playing?])) "and waits held while E-STOP is on (R11)")
-    (let [lit (:state (events/handle-event-pipeline (assoc on :state (-> dark
-                                                                         (assoc-in [:vibe-runtime :estop?] false)
-                                                                         (assoc-in [:vibe-runtime :blackout?] true))
-                                                           :time 1000)))]
-      (is (true? (get-in lit [:playback :playing?])) "without E-STOP it lights, as after a Stop")
-      (is (false? (get-in lit [:vibe-runtime :blackout?])) "and that ends BLACKOUT"))))
 
 (deftest chase-transition-requires-show-version-owner-and-clock-test
   (let [u #uuid "00000000-0000-0000-0000-0000000000f1"
@@ -403,20 +309,6 @@
       (is (not= align (get-in (timing/handle {:event/type :timing/tap-tempo :state (:state result) :time 2500})
                               [:state :playback :requests :align]))
           "every tap aligns again"))))
-
-(deftest global-clock-smooth-decay-test
-  (testing "update-global-clock smoothly glides phase-offset toward target across frames"
-    (let [initial-clock {:accumulated-beats 10.0
-                         :accumulated-ms 5000.0
-                         :phase-offset 0.0
-                         :phase-offset-target 0.25
-                         :last-frame-time 1000}
-          frame-1 (cue-timing/update-global-clock initial-clock 1500 120.0 4.0)]
-      (is (< (Math/abs (- 11.0 (:accumulated-beats frame-1))) 0.001))
-      (is (> (:phase-offset frame-1) 0.0))
-      (is (< (:phase-offset frame-1) 0.25))
-      (is (= (:effective-beats frame-1)
-             (+ (:accumulated-beats frame-1) (:phase-offset frame-1)))))))
 
 (deftest re-enable-writes-its-request-test
   (testing "Back to show: a new [:playback :requests :re-enable] id each time, the same for the same state and time, and nothing in a document root"

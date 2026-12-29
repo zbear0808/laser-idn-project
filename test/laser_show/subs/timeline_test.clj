@@ -73,3 +73,8 @@
     (is (= ["Text Banner"] (mapv :name (timeline-subs/browser-search-items items :text ""))))
     (is (= ["Intro Drop"] (mapv :name (timeline-subs/browser-search-items items :grid "drop"))))
     (is (= [] (timeline-subs/browser-search-items items :effects "circle")))))
+
+(deftest browser-items-omits-reroute-test
+  (let [ids (set (map :id (fx/sub-ctx (context base-state) timeline-subs/browser-items :effects "")))]
+    (is (contains? ids :scale))
+    (is (not (contains? ids :reroute)))))
