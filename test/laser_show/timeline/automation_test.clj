@@ -473,3 +473,22 @@
     (is (= 2 (count (first straight))))
     (is (> (count sine) 10))
     (is (= [] cleared))))
+
+(deftest shape-edit-test
+  (let [pts [[0.0 0.1] [2.0 0.5 0.3] [4.0 0.9] [6.0 0.2]]
+        at (fn [o] (automation/edit-points pts (assoc o :edit :shape) [0.0 8.0]))]
+    (is (= [[0.0 0.1] [2.0 0.5 :ease-in-out] [4.0 0.9] [6.0 0.2]] (at {:segment 1 :shape :ease-in-out})))
+    (is (= [[0.0 0.1] [2.0 0.5 :step] [4.0 0.9 :step] [6.0 0.2]] (at {:span [1.5 6.0] :shape :step})) "those wholly inside")
+    (is (= [[0.0 0.1] [2.0 0.5] [4.0 0.9] [6.0 0.2]] (at {:span [2.5 3.0] :shape :linear})) "none inside: the one it is in")
+    (doseq [o [{:segment 3 :shape :step} {:segment -1 :shape :step} {:segment 1 :shape :wobble} {:span [7.0 8.0] :shape :step}]]
+      (is (identical? pts (at o)) (pr-str o)))))
+
+(deftest set-edit-test
+  (let [at (fn [pts p] (automation/edit-points pts {:edit :set :point p} [0.0 8.0]))]
+    (is (= [[2.0 0.9]] (at [] [2.0 0.9])))
+    (is (= [[0.0 0.5 :step] [2.0 0.9 :step] [4.0 0.8]] (automation/edit-points [[0.0 0.5 :step] [4.0 0.8]] {:edit :add :point [2.0 0.9]} [0.0 8.0]))
+        "added by hand, a step stays a step")
+    (is (= [[0.0 0.5 :step] [2.0 0.9 :step] [4.0 0.8]] (at [[0.0 0.5 :step] [4.0 0.8]] [2.0 0.9])) "shaped as what it splits")
+    (is (= [[0.0 0.5] [4.0 0.1] [4.0 0.3 0.5]] (at [[0.0 0.5] [4.0 0.1] [4.0 0.8 0.5]] [4.0 0.3])) "a jump: the later one, its shape kept")
+    (is (= [[0.0 0.5] [6.0 0.3]] (at [[0.0 0.5]] [6.0 0.3])))
+    (let [pts [[0.0 0.5]]] (is (identical? pts (at pts [0.0 0.5]))))))

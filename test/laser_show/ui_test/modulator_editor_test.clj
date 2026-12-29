@@ -531,6 +531,27 @@
   (is (ui/wait-for! #(= [0.0 0.5625 1.0] (mapv :position (frames)))))
   (is (= 4 (fixtures/undo-depth)) "one step each"))
 
+(deftest ^:os-specific interp-sets-every-selected-keyframe-test
+  (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
+  (let [shapes #(mapv :interpolation (frames))]
+    (lane/select! 0.0)
+    (is (ui/wait-for! #(= "Selected: Keyframe 1 @ 0%" (selection-text))))
+    (lane/select-also! 0.5)
+    (is (ui/wait-for! #(= "Selected: 2 keyframes, value of 2" (selection-text))))
+    (choose! "#keyframe-interp" :ease-in-out)
+    (is (ui/wait-for! #(= [:ease-in-out :ease-in-out :linear] (shapes))))
+    (is (= 1 (fixtures/undo-depth)) "one step")
+    (lane/key! KeyCode/A true)
+    (is (ui/wait-for! #(= "Selected: 3 keyframes, value of 2" (selection-text))))
+    (is (ui/wait-for! #(empty? (ui/combo-text "#keyframe-interp"))) "blank while they differ")
+    (choose! "#keyframe-interp" :step)
+    (is (ui/wait-for! #(= [:step :step :step] (shapes))))
+    (events/dispatch! {:event/type :edit/undo})
+    (is (ui/wait-for! #(and (= [:ease-in-out :ease-in-out :linear] (shapes)) (empty? (ui/combo-text "#keyframe-interp")))))
+    (is (= "Selected: 3 keyframes, value of 2" (selection-text)) "still selected")
+    (lane/select! 1.0)
+    (is (ui/wait-for! #(= "Selected: Keyframe 3 @ 100%" (selection-text))) "a click selects just it")))
+
 (deftest each-driver-shows-its-own-settings-test
   (let [time-settings #{"#keyframe-period" "#keyframe-time-unit" "#keyframe-loop-mode" "#keyframe-restart-on" "#keyframe-edge"}
         spatial-settings #{"#keyframe-edge" "#keyframe-repeats" "#keyframe-scroll" "#keyframe-moves"}]

@@ -117,13 +117,15 @@
 
 (defn- handle-select-track
   [{:keys [show-id track-id state]}]
-  {:state (tc/select-track-in-sidebar state show-id track-id)})
+  {:state (-> (tc/select-track-in-sidebar state show-id track-id)
+              (update-in (tc/view-path show-id) dissoc :auto-point))})
 
 (defn- handle-set-cursor-beat
   [{:keys [show-id beat snap? state]}]
   (if-let [b (cue-timing/finite beat)]
     (let [val (if (false? snap?) (max 0.0 (double b)) (max 0.0 (model/snap b (tc/snap-opts state))))]
-      {:state (tc/view-assoc state show-id :cursor-beat val)})
+      {:state (-> (tc/view-assoc state show-id :cursor-beat val)
+                  (update-in (tc/view-path show-id) dissoc :auto-point))})
     {:state state}))
 
 (defn- handle-escape-or-estop
@@ -131,9 +133,6 @@
   (cond
     (tc/view-get state show-id :auto-selection)
     {:state (update-in state (tc/view-path show-id) dissoc :auto-selection)}
-
-    (tc/view-get state show-id :automation-edit)
-    {:state (update-in state (tc/view-path show-id) dissoc :automation-edit)}
 
     (or (seq (tc/view-get state show-id :selection))
         (tc/view-get state show-id :time-selection)
@@ -521,21 +520,22 @@
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
   (let [timing (active-timing state show-id)]
-    (if (and timing (not (:paused? timing)))
+    (if (playback/running? timing)
       (handle-stop event)
       (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat))))))
 
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]
   (let [timing (active-timing state show-id)]
-    (if (and timing (not (:paused? timing)))
+    (if (playback/running? timing)
       (handle-pause event)
       (handle-play (dissoc event :from)))))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
   (let [beat (max 0.0 (double beat))]
-    {:state (cond-> (tc/view-assoc state show-id :cursor-beat beat)
+    {:state (cond-> (-> (tc/view-assoc state show-id :cursor-beat beat)
+                        (update-in (tc/view-path show-id) dissoc :auto-point))
               (active-timing state show-id)
               (update-in [:playback :active-cues (shows/play-key show-id)]
                          cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) beat) (random-uuid)))}))
@@ -758,7 +758,12 @@
    :timeline/add-effect-to-item handle-add-effect-to-timeline-item
 
    :timeline/edit-envelope ta/handle-edit-envelope
-   :timeline/close-envelope ta/handle-close-envelope
+   :timeline/toggle-clip-effects ta/handle-toggle-clip-effects
+   :timeline/toggle-effect-row ta/handle-toggle-effect-row
+   :timeline/reveal-effect ta/handle-reveal-effect
+   :timeline/toggle-write-curves ta/handle-toggle-write-curves
+   :timeline/select-point ta/handle-select-point
+   :timeline/delete-point ta/handle-delete-point
    :timeline/select-automation ta/handle-select-automation
    :timeline/clear-automation-selection ta/handle-clear-automation-selection
    :timeline/move-automation-selection ta/handle-move-automation-selection
@@ -782,6 +787,7 @@
    :timeline/copy-automation ta/handle-copy-automation
    :timeline/paste-automation ta/handle-paste-automation
    :timeline/insert-shape ta/handle-insert-shape
+   :timeline/shape-automation ta/handle-shape-automation
    :timeline/simplify-automation ta/handle-simplify-automation
    :timeline/clear-automation ta/handle-clear-automation
 

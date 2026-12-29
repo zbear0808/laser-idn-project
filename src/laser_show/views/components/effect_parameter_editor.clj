@@ -22,7 +22,7 @@
 (defn effect-parameter-editor
   "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
    effect) with the effect's :id is how each edit finds it; :effect-ui, its editor's
-   {:ui-modes :selected-keyframes :keyframe-params} (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
+   {:ui-modes :selected-keyframes :marked-keyframes :keyframe-params} (chain-paths :ui-path); :size :compact drops the title and shares one scroll pane."
   [{:keys [domain entity-key effect-path item-path owner-id
            effect effect-def effect-ui size]}]
   (let [dims (sizing/dims size)
@@ -85,6 +85,7 @@
                           {:fx/type keyframe-panel/keyframe-modulator-panel
                            :keyframe-modulator keyframe-mod
                            :selected-idx selected-kf-idx
+                           :marks (get-in effect-ui [:marked-keyframes ui-key])
                            :effect-keys base-event-params
                            :shown-param (get-in effect-ui [:keyframe-params ui-key])
                            :effect-def effect-def

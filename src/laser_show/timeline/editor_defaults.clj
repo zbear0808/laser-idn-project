@@ -17,14 +17,18 @@
   0.02)
 
 (def default-view
-  "A show's editor view state before it is touched ([:ui :timeline-editor id]).
-   :shown-lanes and :hidden-lanes are {track-id [[effect-id key] …] :master [slot …]}.
-   Zoom and scroll are the editor's own."
+  "A show's editor view before it is touched ([:ui :timeline-editor id]): lanes shown and hidden
+   {track or clip id [[effect-id key] …] :master [slot …]}, :open-clips {track-id clip-id}, and
+   the effects open, the groups folded and those whose edits set points (:write-curves)."
   {:selection #{}
    :cursor-beat 0.0
    :shown-lanes {}
    :hidden-lanes {}
    :folded-lanes #{}
+   :open-clips {}
+   :open-effects #{}
+   :folded-groups #{}
+   :write-curves #{}
    :soloed #{}
    :track-heights {}
    :audition {}})

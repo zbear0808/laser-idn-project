@@ -90,6 +90,17 @@
     0
     (max 0 (min (long idx) (dec (count keyframes))))))
 
+(defn indices-at
+  "The indices of the keyframes at positions, a set."
+  [keyframes positions]
+  (keep-indexed (fn [i kf] (when (contains? positions (:position kf)) i)) keyframes))
+
+(defn marked-indices
+  "The indices of the keyframes an editor has selected together, a sorted set: those at
+   marks (#{position}) and selected, the one it edits."
+  [keyframes marks selected]
+  (into (sorted-set selected) (indices-at keyframes marks)))
+
 (def driver-places
   "{driver kind}: the place (animation.place/place-fn) each spatial driver reads."
   {:point-index :points :pos-x :x :pos-y :y :radial :radius})

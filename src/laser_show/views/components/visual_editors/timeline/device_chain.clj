@@ -5,6 +5,9 @@
    effect, a click appending, a drag inserting where dropped."
   (:require [clojure.string :as str]
             [cljfx.api :as fx]
+            [cljfx.lifecycle :as lifecycle]
+            [cljfx.mutator :as mutator]
+            [cljfx.prop :as prop]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
@@ -17,9 +20,12 @@
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
-            [laser-show.views.components.visual-editors.timeline.inspector :as inspector])
-  (:import [javafx.css PseudoClass]
+            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
+            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar])
+  (:import [javafx.application Platform]
+           [javafx.css PseudoClass]
            [javafx.scene Node Parent]
+           [javafx.scene.control ScrollPane]
            [javafx.scene.input DragEvent TransferMode]))
 
 (defn- op-event [show-id target op]
@@ -77,6 +83,22 @@
                                     (automate-event show-id target effect key))}))
                   params)}))
 
+(defn- write-button
+  [{:keys [show-id idx effect effect-def beat write?]}]
+  {:fx/type :toggle-button
+   :id (str "timeline-device-write-" idx)
+   :style-class ["toggle-button" "tl-device-write"]
+   :focus-traversable false
+   :min-width :use-pref-size
+   :text (if (and write? beat) (str "◆ " (toolbar/bar-beat-sub beat)) "◆")
+   :selected (boolean write?)
+   :disable (or (empty? (effects/automatable-params effect-def)) (boolean (get-in effect [:keyframe-modulator :enabled?])))
+   :tooltip {:fx/type :tooltip
+             :text (if write?
+                     "What you move here sets a point in its curve, at the insert marker. While the show plays, it overrides the curve instead."
+                     "Set points in curves at the insert marker with what you move here")}
+   :on-action {:event/type :timeline/toggle-write-curves :show-id show-id :effect-instance-id (:id effect)}})
+
 (defn- nested-effects
   [node owner-path within]
   (letfn [(in-groups [fxs path within]
@@ -110,9 +132,11 @@
         domain (if (= :clip (:kind target)) :timeline-items :timeline-tracks)
         ui-key (if (= :clip (:kind target)) :items :tracks)
         effect-ui (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui ui-key])
+        {:keys [values beat write?]} (when-not group? (fx/sub-ctx context timeline-subs/marker-edit show-id (:id effect)))
         ev #(op-event show-id target (assoc % :effect-instance-id (:id effect)))]
     {:fx/type :v-box
      :style-class (cond-> ["tl-device"] (not enabled?) (conj "tl-device-off"))
+     :user-data (:id effect)
      :children
      [{:fx/type :h-box
        :style-class "tl-device-header"
@@ -135,6 +159,9 @@
                              effect-def (str/join " · " (conj (vec within) (:name effect-def)))
                              :else (str (some-> (:effect-id effect) name)))}
                     (when effect-def
+                      {:fx/type write-button :show-id show-id :idx idx :effect effect :effect-def effect-def
+                       :beat beat :write? write?})
+                    (when effect-def
                       {:fx/type automate-menu :show-id show-id :target target :idx idx
                        :effect effect :effect-def effect-def})
                     (when-not within
@@ -154,7 +181,7 @@
          :item-path item-path
          :owner-id owner-id
          :effect-path effect-path
-         :effect effect
+         :effect (cond-> effect (seq values) (update :params merge values))
          :effect-def effect-def
          :effect-ui effect-ui}
         {:fx/type :label
@@ -198,11 +225,26 @@
     (when-let [hint (.lookup chain "#timeline-device-hint")]
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
+(defn- reveal!
+  [^ScrollPane pane {:keys [effect-id]}]
+  (when effect-id
+    (Platform/runLater
+     #(let [content ^Parent (.getContent pane)]
+        (when-let [^Node card (u/seek (fn [^Node card] (= effect-id (.getUserData card))) (.getChildrenUnmodifiable content))]
+          (.applyCss content)
+          (.layout content)
+          (let [spare (- (.getWidth (.getLayoutBounds content)) (.getWidth (.getViewportBounds pane)))]
+            (when (pos? spare)
+              (.setHvalue pane (Math/clamp (/ (.getMinX (.getBoundsInParent card)) spare) 0.0 1.0)))))))))
+
+(def ^:private ext-revealed
+  (fx/make-ext-with-props {:reveal (prop/make (mutator/setter reveal!) lifecycle/scalar :default nil)}))
+
 (defn device-chain
   "The device chain of :target (inspector/selection-target). Each card's Automate menu
    opens a clip effect's envelope or shows a track or folder effect's lane, or re-enables
    an overridden one. An effect in a group clip or an effect group has a card too."
-  [{:keys [show-id target]}]
+  [{:keys [fx/context show-id target]}]
   (let [kind (:kind target)
         cards (when (#{:clip :track} kind) (device-cards target))
         hint (fn [text] {:fx/type :label
@@ -245,8 +287,12 @@
                    (when (= :track kind) " Track and folder effects apply to every clip on them.")))
 
         :else
-        {:fx/type :scroll-pane
+        {:fx/type ext-revealed
          :v-box/vgrow :always
+         :props {:reveal (:revealed (fx/sub-ctx context timeline-subs/timeline-ui show-id))}
+         :desc
+         {:fx/type :scroll-pane
+         :id "timeline-device-scroll"
          :fit-to-height true
          :vbar-policy :never
          :style-class ["scroll-pane" "scroll-pane-base"]
@@ -260,4 +306,4 @@
                                             :fx/key (:id effect i)
                                             :show-id show-id :target target
                                             :idx i :n (own-count target)))
-                                   cards)}})]}))
+                                   cards)}}})]}))

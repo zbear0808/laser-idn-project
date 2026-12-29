@@ -59,10 +59,19 @@
                (.setLineWidth gc 1.0)
                (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h)))))
 
+(defn- draw-disclosure!
+  [^GraphicsContext gc x y open?]
+  (let [x (double x)
+        y (double y)
+        [xs ys] (if open?
+                  [[(- x 3.5) (+ x 3.5) x] [(- y 2.0) (- y 2.0) (+ y 3.0)]]
+                  [[(- x 2.0) (- x 2.0) (+ x 3.0)] [(- y 3.5) (+ y 3.5) y]])]
+    (.fillPolygon gc (double-array xs) (double-array ys) 3)))
+
 (defn draw-clip!
-  "A clip's body, its title strip, its comp regions bright, its name; before
+  "A clip's body, its title strip with a ▸ that opens its effects, its comp regions bright, its name; before
    its origin hollow; over a fader's span as it records, its curve."
-  [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
+  [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions open?] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
         body (cc/with-alpha base (if dimmed? 0.25 0.55))
@@ -74,6 +83,8 @@
         title-h (double (min (double (:title-h layout/metrics)) (double h)))
         light-clip? (not (contains? takes/no-own-light-types (:type clip)))
         offset (takes/clip-offset clip)
+        disclosure-x (layout/disclosure-x view r clip)
+        label-x (if disclosure-x (+ (double disclosure-x) (double (:disclosure-px layout/metrics))) (+ x 6))
         hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
     (if light-clip?
       (do (.setFill gc title-fill)
@@ -118,7 +129,9 @@
                        dimmed? cc/tl-text-muted
                        (< (cc/luminance label-bg) 0.5) cc/tl-text-light
                        :else cc/tl-text-dark))
-        (.fillText gc (clip-label clip) (+ x 6) label-y)
+        (.fillText gc (clip-label clip) label-x label-y)
+        (when disclosure-x
+          (draw-disclosure! gc (+ (double disclosure-x) 5.0) (+ y (/ title-h 2.0)) open?))
         (when-let [n (not-empty (:effects clip))]
           (.setFont gc cc/tl-font-small)
           (.setTextAlign gc TextAlignment/RIGHT)
@@ -390,6 +403,49 @@
           (doseq [[x py] (layout/envelope-points view row origin hidden)]
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
           (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
+
+(defn draw-effect-row!
+  "A clip effect's row across width: a bar over the clip while the effect is on, its
+   curves small in it, or only an outline while it is off."
+  [^GraphicsContext gc view row width]
+  (let [y (double (layout/row-y view row))
+        h (double (:h row))
+        [ls le] (:lit row)
+        x0 (max -2.0 (double (layout/beat->x view ls)))
+        x1 (min (+ 2.0 (double width)) (double (layout/beat->x view le)))
+        ^Color base (if (:color row) (cc/color (:color row)) cc/tl-text-muted)
+        reach (double width)]
+    (.setFill gc cc/tl-take-lane)
+    (.fillRect gc 0 y width h)
+    (when (< x0 x1)
+      (when (:on? row)
+        (.setFill gc (cc/with-alpha base (if (:group? row) 0.16 0.32)))
+        (.fillRect gc x0 (+ y 3.0) (- x1 x0) (- h 6.0)))
+      (.setStroke gc (cc/with-alpha base (if (:on? row) 0.7 0.35)))
+      (.setLineWidth gc 1.0)
+      (.strokeRect gc (crisp x0) (crisp (+ y 3.0)) (- x1 x0 1.0) (- h 7.0))
+      (when (:on? row)
+        (.setStroke gc cc/tl-curve)
+        (clipped! gc (max 0.0 x0) y (- (min reach x1) (max 0.0 x0)) h
+                  #(doseq [pts (:curves row)
+                           :let [[from to] (layout/points-across view (:origin row) pts 0.0 reach)]]
+                     (polyline! gc (held-line view row (:origin row) (subvec pts from to) 0.0 reach))))))))
+
+(defn draw-selected-point!
+  "The selected point of a curve at canvas xy: larger, filled in the curve's colour."
+  [^GraphicsContext gc [x y]]
+  (.setFill gc cc/tl-curve)
+  (.setStroke gc cc/tl-auto-point)
+  (.setLineWidth gc 1.5)
+  (.fillRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0)
+  (.strokeRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0))
+
+(defn draw-picked-point!
+  "Point i of automation row row as draw-selected-point! has it, on lanes height high."
+  [^GraphicsContext gc view row i height]
+  (let [[[_ y :as xy]] (layout/envelope-points view row (:origin row) [(nth (:points row) i)])]
+    (when (< (double (:ruler-h layout/metrics)) (double y) (double height))
+      (draw-selected-point! gc xy))))
 
 (defn draw-guide!
   "The thin line down the lanes, from top to height, at the beat of a

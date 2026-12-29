@@ -235,7 +235,7 @@
     (let [items (input/clip-menu-items value (input/hit value (x-of 1.5) main-y) #{:m1})]
       (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
               :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
-              :timeline-clip-deactivate :separator :timeline-clip-delete]
+              :timeline-clip-effects :timeline-clip-deactivate :separator :timeline-clip-delete]
              (item-ids items)))
       (is (= (str "Cut (" (shortcuts/shortcut-text :x) ")") (:text (first items))))
       (is (= (ev :timeline/split-region) (:event (nth items 8))))
@@ -244,10 +244,10 @@
     (let [items (input/clip-menu-items value (input/hit value (x-of 3.5) lane-y) [:c2])]
       (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
               :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
-              :timeline-clip-deactivate :timeline-clip-copy-to-main :separator :timeline-clip-delete]
+              :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-copy-to-main :separator :timeline-clip-delete]
              (item-ids items)))
       (is (= (ev :timeline/apply-op :op {:op :comp :track-id :t1 :take-id :k1 :start 3.0 :end 4.0})
-             (:event (nth items 10)))))))
+             (:event (nth items 11)))))))
 
 (deftest note-menu-converts-to-the-browsers-item-or-a-preset-test
   (let [note-value (update-in value [:cue :items] (partial mapv #(cond-> % (= :m1 (:id %)) (assoc :type :note))))
@@ -277,7 +277,7 @@
     (is (nil? (input/on-context-menu (x-of 6.0) main-y value nil)))
     (is (nil? (input/on-context-menu (x-of 1.5) 10.0 value nil)))))
 
-(def ^:private env-edit {:clip-id :c1 :effect-id :e1 :key :x-scale})
+(def ^:private env-open {:open-clips {:t1 :c1} :open-effects #{:e1}})
 
 (def ^:private env-cue
   {:editor-type :timeline
@@ -291,17 +291,32 @@
   [& {:as extra}]
   (merge {:show-id show-id
           :cue env-cue
-          :rows (layout/with-envelope-row (layout/rows (:tracks env-cue) (:items env-cue)) env-cue env-edit)
+          :rows (layout/shown-rows env-cue env-open)
           :view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000.0 :height 400.0}
           :selection #{:c1}
           :cursor-beat 0.0
-          :snap {:enabled? true :value 1.0}
-          :automation-edit env-edit}
+          :snap {:enabled? true :value 1.0}}
+         env-open
          extra))
 
-(defn- env-y [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))
+(defn- env-y [v] (+ 107.0 (* 90.0 (- 1.0 (double v)))))
 
 (defn- env-press [v x y] (input/on-press x y MouseButton/PRIMARY v {:modifiers {}}))
+
+(deftest a-clips-disclosure-and-effect-row-test
+  (let [v (env-value)
+        toggle [(ev :timeline/toggle-clip-effects :clip-id :c1)]]
+    (testing "the ▸ on its title opens its effects, and starts no drag"
+      (is (= toggle (:dispatch (env-press v 172 46))))
+      (is (nil? (:drag-start (env-press v 172 46))))
+      (is (= :move (get-in (env-press v 200 46) [:drag-updates :gesture :kind])) "beside it the title still drags"))
+    (testing "its menu says which"
+      (is (= ["Hide Effects" "Show Effects"]
+             (for [v [v (dissoc v :open-clips)]]
+               (some #(when (= :timeline-clip-effects (:id %)) (:text %)) (input/clip-menu-items v (input/hit v 200 46) #{:c1}))))))
+    (testing "a press on an effect's bar shows its card; beside the clip, nothing"
+      (is (= [(ev :timeline/reveal-effect :clip-id :c1 :node-id :e1)] (:dispatch (env-press v 200 92))))
+      (is (= [] (:dispatch (env-press v 100 92)))))))
 
 (deftest press-in-the-grey-part-is-ignored-test
   (is (nil? (env-press (env-value) 100 (env-y 0.5))) "before the clip: no event, no gesture")
@@ -316,19 +331,26 @@
     (is (= [] (:dispatch p)) "the press changes nothing yet: no selection, no cursor")
     (is (:drag-start p))
     (is (= [{:event/type :timeline/apply-op :show-id show-id
-             :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :add :point [2.0 0.625]}}]
+             :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :add :point [2.0 0.625]}}
+            {:event/type :timeline/select-point :show-id show-id :lane env-lane :beat 10.0}]
            (:dispatch released)))))
 
 (deftest envelope-press-selects-no-track-test
   (is (= [] (:dispatch (env-press (env-value) 240 (env-y 0.7)))) "on a point")
   (is (not-any? #(= :timeline/select-track (:event/type %)) (:dispatch (env-press (env-value) 200 (env-y 0.2))))))
 
-(deftest escape-closes-the-envelope-first-test
-  (is (= {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
-         (key-result KeyCode/ESCAPE {} (env-value))))
+(deftest delete-removes-the-selected-point-test
+  (let [point {:lane env-lane :beat 4.0 :index 1}
+        deletes (fn [& extra] (:event/type (:dispatch (key-result KeyCode/DELETE {} (apply env-value extra)))))]
+    (is (= :timeline/delete-point (deletes :auto-point point)))
+    (is (= :timeline/delete-point (deletes :auto-point (assoc point :beat 5.0))) "gone already: a second Delete never takes the clip")
+    (is (= :timeline/delete-selection (deletes :auto-point point :time-selection {:from 0.0 :to 2.0 :lanes [{:track :t1}]})))
+    (is (= :timeline/delete-automation-selection (deletes :auto-point point :auto-selection {:lanes [env-lane] :start 9.0 :end 11.0})))))
+
+(deftest escape-leaves-a-clips-effects-open-test
   (is (= {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true}
-         (key-result KeyCode/ESCAPE {} (env-value :automation-edit nil)))
-      "with none open: the selection")
+         (key-result KeyCode/ESCAPE {} (env-value)))
+      "it clears the selection")
   (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value)))
       "a drag first"))
 
@@ -406,7 +428,8 @@
         p (input/on-press 200 (env-y 0.9) MouseButton/PRIMARY v {:modifiers {:click-count 2}})]
     (is (= [] (:dispatch p)))
     (is (= [(ev :timeline/apply-op :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale
-                                        :edit :add :point [2.0 0.9]})]
+                                        :edit :add :point [2.0 0.9]})
+            (ev :timeline/select-point :lane env-lane :beat 10.0)]
            (:dispatch (input/on-release v (:drag-updates p))))
         "at the pointer, off the line"))
   (is (= [(ev :timeline/clear-automation-selection) (ev :timeline/set-cursor-beat :beat 10.0)]
@@ -449,8 +472,6 @@
 (deftest escape-clears-the-time-selection-first-test
   (is (= {:dispatch (ev :timeline/clear-automation-selection) :consumed? true}
          (key-result KeyCode/ESCAPE {} (env-value :auto-selection time-selection))))
-  (is (= {:dispatch (ev :timeline/close-envelope) :consumed? true} (key-result KeyCode/ESCAPE {} (env-value)))
-      "then the envelope")
   (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value :auto-selection time-selection)))
       "a drag before either"))
 
@@ -489,7 +510,7 @@
    :view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000.0 :height 400.0}
    :selection selection :cursor-beat 0.0 :snap {:enabled? true :value 1.0}})
 
-(defn- curve-y [v] (+ 84.0 (* 90.0 (- 1.0 (double v)))))
+(defn- curve-y [v] (+ 107.0 (* 90.0 (- 1.0 (double v)))))
 
 (deftest a-press-on-an-inline-track-envelope-row-starts-a-gesture-test
   (doseq [[why x y] [["its point" 160 (curve-y 1.0)]
@@ -500,22 +521,28 @@
 
 (deftest the-second-click-of-an-edit-does-nothing-test
   (let [v (env-value)
-        first-press (env-press v 240 (env-y 0.7))
+        first-press (env-press v 200 (env-y 0.625))
+        drawing (env-value :draw-mode? true)
         removed (assoc-in env-cue [:items 0 :effects 0 :automation :x-scale] [[0.0 0.55] [8.0 0.55]])
         refreshed (env-value :cue removed
-                             :rows (layout/with-envelope-row (layout/rows (:tracks removed) (:items removed)) removed env-edit))
+                             :rows (layout/shown-rows removed env-open))
         second-press (fn [v kind] (input/on-press 240 (env-y 0.7) MouseButton/PRIMARY v
                                                   {:modifiers {:click-count 2} :last-press-kind kind}))]
-    (is (= :point (get-in first-press [:drag-updates :last-press-kind])) "a press records its kind")
-    (doseq [[why shown] [["the point still shown" v] ["the canvas already without it" refreshed]]]
-      (let [r (second-press shown :point)]
+    (is (= :add-point (get-in first-press [:drag-updates :last-press-kind])) "a press records its kind")
+    (doseq [[why shown kind] [["the point just added" v :add-point]
+                              ["draw mode, the point still shown" drawing :point]
+                              ["draw mode, the canvas already without it" (assoc refreshed :draw-mode? true) :point]]]
+      (let [r (second-press shown kind)]
         (is (= [] (:dispatch r)) why)
-        (is (not (:drag-start r)) (str why ": no gesture, so no point put back"))))
+        (is (not (:drag-start r)) (str why ": no gesture, so nothing undone or put back"))))
+    (is (= [(ev :timeline/apply-op :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :remove :index 1})]
+           (:dispatch (input/on-release v (:drag-updates (second-press v :point)))))
+        "the second click on a point selected by the first removes it")
     (is (:drag-start (second-press refreshed :time-select)) "a double-click on the background still adds")))
 
 (deftest hovering-a-segment-highlights-it-test
   (let [v (env-value)
-        near (fn [x] (get (input/on-hover x (- (+ 84.0 (* 90.0 (- 1.0 (+ 0.55 (* 0.15 (/ (- (/ x 20.0) 8.0) 4.0)))))) 8) v nil) :hover-draw))
+        near (fn [x] (get (input/on-hover x (- (+ 107.0 (* 90.0 (- 1.0 (+ 0.55 (* 0.15 (/ (- (/ x 20.0) 8.0) 4.0)))))) 8) v nil) :hover-draw))
         line (:segment (near 190))]
     (is (= [[160.0 (env-y 0.55)] [240.0 (env-y 0.7)]] (mapv (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)) line))
         "segment 0, from point 0 to point 1")
@@ -524,7 +551,7 @@
 
 (deftest a-stepped-segment-highlights-as-drawn-test
   (let [cue (update-in env-cue [:items 0 :effects 0 :automation :x-scale 0] conj :step)
-        rows (layout/with-envelope-row (layout/rows (:tracks cue) (:items cue)) cue env-edit)
+        rows (layout/shown-rows cue env-open)
         line (get-in (input/on-hover 200 (env-y 0.55) (env-value :cue cue :rows rows) nil) [:hover-draw :segment])]
     (is (= [[160 (env-y 0.55)] [240 (env-y 0.55)] [240 (env-y 0.7)]]
            (mapv (fn [[x y]] [(Math/round (double x)) (/ (Math/round (* 1e6 (double y))) 1e6)]) line)))))

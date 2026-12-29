@@ -6,7 +6,10 @@
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
    [laser-show.timeline.automation :as automation]
+   [laser-show.timeline.editor-defaults :as editor-defaults]
+   [laser-show.timeline.marker :as marker]
    [laser-show.timeline.param-recording :as param-recording]
+   [laser-show.timeline.playback :as playback]
    [laser-show.timeline.shows :as shows]))
 
 (defn with-automation-override
@@ -33,6 +36,40 @@
 
       :else
       (update-in result (into [:state] path) #(automation/override-edited (get-in state path) % effect-instance-id)))))
+
+(def ^:private value-edits
+  #{:chain/update-param :chain/update-param-from-text :chain/update-spatial-params
+    :chain/update-color-param :chain/reset-params})
+
+(defn- marker-edit
+  [{:keys [domain entity-key effect-instance-id state]}]
+  (let [show-id (chain-paths/show-of-edit domain entity-key)
+        cue (when show-id (shows/show-at state show-id))]
+    (when (and cue (some? effect-instance-id) (not (param-recording/records? state show-id effect-instance-id)))
+      (let [{:keys [cursor-beat write-curves]} (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))]
+        (when-let [{:keys [effect]} (marker/place cue effect-instance-id cursor-beat)]
+          {:path (shows/show-path show-id)
+           :cue cue
+           :beat cursor-beat
+           :shown (marker/with-values cue effect-instance-id (marker/values-at cue effect-instance-id cursor-beat))
+           :points? (and (contains? write-curves effect-instance-id)
+                         (not (:enabled? (:keyframe-modulator effect)))
+                         (not (playback/running? (get-in state [:playback :active-cues (shows/play-key show-id)]))))})))))
+
+(defn value-edit
+  "The result of handler for event, a hand edit of an effect's parameter values. In a show it starts
+   from the curves' values at the marker, then sets points there (the effect in :write-curves, the show
+   not playing) or overrides what it moved (marker/edited); elsewhere with-automation-override."
+  [{:keys [effect-instance-id state] :as event} handler]
+  (if-let [{:keys [path cue shown beat points?]} (marker-edit event)]
+    (let [result (handler (assoc event :state (assoc-in state path shown)))
+          after (get-in result (into [:state] path))
+          edited (when (some? after) (marker/edited cue shown after effect-instance-id beat points?))]
+      (cond
+        (nil? after) result
+        (= cue edited) (assoc result :state state)
+        :else (assoc-in result (into [:state] path) edited)))
+    (with-automation-override event (handler event))))
 
 (defn- cell-gone?
   [state {:keys [domain metadata-path]}]
@@ -100,8 +137,11 @@
         {}))))
 
 (defn handle
-  "Handles a :chain/* event on its :domain and :entity-key's chain, while their owner is there (for-owner).
-   :chain/set-items makes a laser's first chain, but none for a cue or effect cell that is gone. In a show,
-   an automated param it changes is overridden (with-automation-override)."
+  "Handles a :chain/* event on its :domain and :entity-key's chain, while their owner is there (for-owner);
+   :chain/set-items makes a laser's first chain, none for a gone cell. In a show a value edit is value-edit's,
+   and any other overrides the automated params it changes."
   [event]
-  (with-automation-override event (chain-helpers/for-owner handle-chain-event event)))
+  (let [handler (partial chain-helpers/for-owner handle-chain-event)]
+    (if (contains? value-edits (:event/type event))
+      (value-edit event handler)
+      (with-automation-override event (handler event)))))
