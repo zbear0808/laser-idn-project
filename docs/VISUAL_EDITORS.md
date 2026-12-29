@@ -193,18 +193,23 @@ Presses (`start`, and the canvas's `on-press`):
   (`laser-show.animation.param-curves/thin`) into one `:draw` edit.
 
 A clip's effects (`laser-show.timeline.layout/with-clip-effect-rows`): the ▸ on
-its title, or Automate on a card, opens them under its row, one clip a track
-(`:open-clips`). An effect has a row with its curves drawn small, over its lanes
-while it is in `:open-effects`; an effect group and a group clip's child are
-folders (`:folded-groups`). A press on a row's bar selects the clip and shows the
+its title, or adding automation on a card, opens them under its row, one clip a
+track (`:open-clips`). An effect has a row with what moves it drawn small, over
+its lanes while it is in `:open-effects`. A lane is there only because something
+moves the effect: poses, a curve with points, or a wave; with none it has no ▸.
+"+" on the row and "+ Automation" on the card (`add-automation`) list what could
+move it and doesn't (`laser-show.timeline.poses/addable`), and the curves no lane
+shows now. A new curve or pose starts with one point at the insert marker, at the
+value playing there, so nothing changes until it is edited. An effect group and a
+group clip's child are folders (`:folded-groups`). A press on a row's bar selects the clip and shows the
 effect's card. All of it is session state of the editor's view.
 
 A pose lane (`laser-show.timeline.poses`) is a clip effect's keyframes on the
 timeline, a diamond each, holding every value. It shows for an effect with
-keyframes over time in beats (`posed?`), and empty for one whose visual editor
-sets several values at once (`laser-show.animation.effects/posable?`), until the
-card's Automate menu picks curves (`:lane-styles`). Tracks' and folders' effects
-have none: their beats don't wrap with the show's loop.
+keyframes over time in beats (`posed?`). "Add automation" offers one to an effect
+whose visual editor sets several values at once
+(`laser-show.animation.effects/posable?`). Tracks' and folders' effects have
+none: their beats don't wrap with the show's loop.
 
 - Click: pick the pose and its clip, so the card's editor edits it. Shift-click
   adds or takes out one; a drag over empty lane picks those it crosses. Those
@@ -223,6 +228,13 @@ have none: their beats don't wrap with the show's loop.
   editor, stretches them all.
 - A parameter's own curve wins over the poses, for that parameter.
 
+A wave lane (`laser-show.timeline.waves`) is a modulator that is on, unless a curve
+plays over it. One timed from the clip's start is drawn as it plays, its first
+point's when it spreads along the shape. What the show can't know ahead (a control,
+a press, a restart on a press) or that varies along the shape is a band between its
+ends, with why. Keyframes a pose lane can't show are a band too. It is for reading:
+a press shows the effect's card, its menu turns it off.
+
 A card shows an automated parameter's value at the insert marker
 (`laser-show.timeline.marker/values-at`). With its ◆ on and the show not playing,
 an edit there sets points at the marker; otherwise it overrides the curve
@@ -231,7 +243,7 @@ an edit there sets points at the marker; otherwise it overrides the curve
 Lanes (`laser-show.timeline.layout/with-track-automation-rows`): Automation
 Mode (A) shows a lane under its track or folder for each effect parameter
 with points, effects in groups too, and one for each Master fader with
-points, last. "+", Automate and Show Master Lane show one with no points;
+points, last. "+", "+ Automation" and Show Master Lane show one with no points;
 "−" hides one, its points kept, until one of those shows it again
 (`:shown-lanes` and `:hidden-lanes` of the editor's view, session only).
 While a pass records, a fader's curve is drawn on its Master lane, or on the

@@ -77,6 +77,14 @@
       ring
       (get (swap! !send-rings #(cond-> % (not (contains? % k)) (assoc k (new-ring driver-id projector-id label)))) k))))
 
+(defn unlist-sends!
+  "Leave the send rings of projector-ids out of the frame stats and
+   send-samples. An engine made before goes on recording into its own."
+  [projector-ids]
+  (let [unlisted (set projector-ids)]
+    (swap! !send-rings (fn [rings] (into {} (remove (fn [[[_ id] _]] (contains? unlisted id))) rings)))
+    nil))
+
 (defn- id-text [id]
   (if (keyword? id) (name id) (str id)))
 

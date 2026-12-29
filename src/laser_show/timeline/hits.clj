@@ -135,7 +135,7 @@
 
 (defn hit-test
   "What's at canvas (x, y), topmost first: {:type :loop|:end|:ruler|:clip
-   |:lane|:envelope|:effect|:pose|:empty …}, an editable automation hit marked :editable?
+   |:lane|:envelope|:effect|:pose|:wave|:empty …}, an editable automation hit marked :editable?
    with :point, :segment or :near? as the pointer is near a point or line."
   [rows cue view x y selection]
   (let [{:keys [ruler-h]} layout/metrics
@@ -157,7 +157,7 @@
       (if-let [[idx row] (layout/row-at rows view y)]
         (case (:kind row)
           :envelope (envelope-hit view x y idx row)
-          :effect {:type :effect :row-idx idx :row row :beat beat}
+          (:effect :wave) {:type (:kind row) :row-idx idx :row row :beat beat}
           :pose (pose-hit view x y idx row)
           (clip-hit view x y idx row selection beat))
         {:type :empty :beat beat}))))

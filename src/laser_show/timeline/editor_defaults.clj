@@ -29,7 +29,6 @@
    :open-effects #{}
    :folded-groups #{}
    :write-curves #{}
-   :lane-styles {}
    :pose-params {}
    :soloed #{}
    :track-heights {}

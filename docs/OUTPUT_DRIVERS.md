@@ -49,6 +49,7 @@ A driver is a plain Clojure map. It is not a protocol and not a Java interface. 
 | `:open` | yes | `(fn [config ctx] session)`. Opens the device and returns your session, any value you like but not `nil`. `config` is the projector's driver settings (§1.3). `ctx` is `{:id projector-id :scan-rate pts-per-s :fps 60 :cancelled? f}`; `(f)` turns true once the projector is stopping (§1.4). It runs on the projector's own streaming thread, so it may block (DNS, USB, a native SDK). Throw if the device can't be opened: the exception's message becomes the projector's status (an `ex-info`'s message as it is, any other exception's after its class name), and the app tries again every second. `ex-data` with `:busy?` says another program has the device (§1.8) |
 | `:send-frame!` | yes | `(fn [session frame ctx] result)`. Sends one frame. `ctx` is `{:tick n :rendered-at-ns t :present-at-ns t :point-budget n}`: the show clock's tick the frame was drawn for (or `nil`), when it was drawn, when its first point should play, and the points the app asked for. A push driver gets `:point-budget nil` and `:present-at-ns` = `:rendered-at-ns`; a buffered one (§1.6a) gets the budget its queue asked for. `result` is `nil` or `{:transfers n :duration-us d}` (§1.5). Throw with `ex-data` `{:reopen? true}` when the session is dead and must be opened again (§1.8) |
 | `:close!` | yes | `(fn [session] _)`. Leaves the beam dark and releases everything |
+| `:open-dry` | no | `(fn [config ctx] session)`: a session like `:open`'s that reaches no device, for the warm-up at launch (§1.15) |
 | `:ready?` | no | `(fn [session] bool)`, for device-paced DACs (§1.6). It may throw `{:reopen? true}` too. A driver can't have both `:ready?` and `:buffer-state` |
 | `:buffer-state` | no | `(fn [session now-ns] {:queued-points n :capacity-points n :scan-rate pts-per-s :measured? bool})`, for FIFO DACs (§1.6a): how many points the device still has queued. It returns at once from what the session knows, and may throw `{:reopen? true}` |
 | `:session-info` | no | `(fn [session] {:scan-rate pts-per-s :max-points-per-frame n :points-multiple n})`: what the opened device really runs at, asked once right after `:open` returns. Any key may be missing |
@@ -398,6 +399,30 @@ A directed broadcast is known from the newest interface list a scan or an addres
 A scan that finds the unit of a laser with such a host leaves the host and port as they are (`keeps-host?` in `events/handlers/projector.clj`), and the laser is never called missing.
 
 The driver looks the host up at `:open` and after a failed send. Its socket has `SO_BROADCAST` on. macOS doesn't fragment a packet to a broadcast address, so one larger than the network's MTU (about 1,470 bytes of data on Ethernet, near 200 points at 8-bit colour) fails there, and the card says "Frame too big". It does fragment one to a multicast or a unit's own address. A multicast packet stays on the local network (Java's default TTL, 1).
+
+### 1.15 The warm-up (`:open-dry`)
+
+The JVM runs slow code until it has compiled it, so without a warm-up the first seconds after Stream leave queues dry. At launch the app plays 60 cues, two ticks each, through real streaming engines into 96 **dry sessions** shared among the drivers of the lasers that are on (`services/warm_up.clj`; IDN's when none of them has an `:open-dry`). It runs in the background and ends by itself. Stream ends it at once, without waiting for its sessions to close.
+
+Measured on a Windows laptop with simulated FB4s and a 20 ms lead (2026-12-29): it takes 3.4 to 4.0 s. With 96 lasers, the first 5 s of a cold start left queues dry 20,756 times; after a warm-up that had played the cue, 0 (one run each); after one that hadn't, 3,993 to 6,565, all in the first second. So the open show's own cues are played first, and a show's cues past the 60th start cold. It makes no difference later in the show.
+
+The app can warm its own code; only your driver can open a session that warms its encoder and socket code. Without `:open-dry` a driver is left out, and its first seconds stay cold. **The frames are lit**: a byte that reached a laser would make light nobody asked for.
+
+- **D-1. Nothing leaves this machine.** No packet to an address that isn't loopback, no DNS lookup, web request or scan, no USB device opened, claimed or listed, no native library loaded only for this.
+- **D-2. The address is withheld.** `config` holds only the projector's `:int`, `:choice` and `:boolean` fields (§1.3), or is `{}`: no `:host`, no `:string`, no key without a field. A missing one must not make it throw, and must never mean "the first one found". Ignore an address that arrives anyway.
+- **D-3. The session is a real one.** Your own `:session-info`, `:buffer-state`, `:send-frame!`, `:on-error`, `:status` and `:close!` run on it, with no "is this dry?" test on the per-frame path. The engine calls them as in §1.4 and §1.7, all but `:status`, which only the projectors shown are asked for.
+- **D-4. As much of the real path as it can.** The encoder, encryption, pacing, locks and the same socket classes, over loopback where the wire is a socket. A stub in the socket's place teaches the JVM the wrong class, and it throws the code away at the first real send.
+- **D-5. Cheap and bounded.** It returns within 1 s and honours `(:cancelled? ctx)`; dozens are open at once. `:close!` ends its threads and sockets, the loopback receiver's too, within `CLOSE_MS`.
+- **D-6. Apart from the real ones.** It shares no mutable state with a real session, may run beside one, and logs nothing at INFO or above when it works.
+- **D-7. A failure is harmless.** It may throw: the app logs it once and goes on without it. It leaves nothing open.
+
+| Call | Result |
+|---|---|
+| `(open-dry {} {:id :warm-up-1 :scan-rate 30000 :fps 60 :cancelled? (constantly false)})` | a session |
+| `(send-frame! session lit-frame ctx)` | the same `{:transfers :duration-us}` as on a real session |
+| `(open-dry {:host "192.168.1.20"} ctx)` | a session on loopback; nothing sent to 192.168.1.20 |
+
+Test yours: it opens with `{}` and with an unreachable address; `:open`'s connect, lookup and list fns, redefined to throw, are never called; its results over dark, lit and empty frames are a real session's; the receiver's address is loopback; `:close!` leaves no thread or socket. The built-in drivers' is `laser-show.output.loopback`: a UDP socket that nothing reads.
 
 ---
 

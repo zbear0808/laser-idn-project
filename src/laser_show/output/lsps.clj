@@ -12,6 +12,7 @@
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.fields :as fields]
+            [laser-show.output.loopback :as loopback]
             [laser-show.output.sample-format :as sf])
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketException UnknownHostException]
            [java.nio ByteBuffer]
@@ -255,30 +256,37 @@
     (put-header! buf FLAG_CLOSE (next-sequence! session) 0 0 0 0 0 0)
     (.array buf)))
 
+(defn- close-socket!
+  [session]
+  (let [^ReentrantLock lock (:lock session)
+        ^DatagramSocket socket (:socket session)
+        send-close! (fn [^DatagramSocket s]
+                      (let [data (close-packet session)]
+                        (.send s (DatagramPacket. data (alength data)
+                                                  ^InetAddress (:address session)
+                                                  (int (:port session))))))]
+    (if (.tryLock lock close-lock-ms TimeUnit/MILLISECONDS)
+      (try
+        (try
+          (send-close! socket)
+          (finally
+            (.close socket)))
+        (finally
+          (.unlock lock)))
+      (do
+        (.close socket)
+        (with-open [s (DatagramSocket.)]
+          (send-close! s))))
+    (when-let [^Thread t (:reply-thread session)]
+      (.join t (long reply-join-ms)))))
+
 (defn- close!
   [session]
   (when (compare-and-set! (:closed? session) false true)
-    (let [^ReentrantLock lock (:lock session)
-          ^DatagramSocket socket (:socket session)
-          send-close! (fn [^DatagramSocket s]
-                        (let [data (close-packet session)]
-                          (.send s (DatagramPacket. data (alength data)
-                                                    ^InetAddress (:address session)
-                                                    (int (:port session))))))]
-      (if (.tryLock lock close-lock-ms TimeUnit/MILLISECONDS)
-        (try
-          (try
-            (send-close! socket)
-            (finally
-              (.close socket)))
-          (finally
-            (.unlock lock)))
-        (do
-          (.close socket)
-          (with-open [s (DatagramSocket.)]
-            (send-close! s))))
-      (when-let [^Thread t (:reply-thread session)]
-        (.join t (long reply-join-ms))))
+    (try
+      (close-socket! session)
+      (finally
+        (loopback/close-sink! session)))
     nil))
 
 (defn- sent-after
@@ -330,6 +338,7 @@
    :capabilities {:scan-rate stream/scan-rate-capabilities
                   :max-points-per-frame MAX_POINTS}
    :open open
+   :open-dry (fn [config ctx] (loopback/open-dry open config ctx))
    :send-frame! send-frame!
    :close! close!
    :buffer-state buffer-state
