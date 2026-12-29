@@ -9,7 +9,7 @@
 
 **The fix.** At launch, the app runs its real streaming engine on made-up frames into sessions that reach no device. The app can warm its own code; only a driver can warm its encoder and socket code, so a driver may bring `:open-dry`.
 
-**Next is** P1 (both add-ons, in parallel) and the long measurement below; then P2. The contract is [01-contract.md](01-contract.md).
+P1a (`c01ad3d`) and P1b (`ff127fd`) are built, not merged. **Next is** P2, then P3. The contract is [01-contract.md](01-contract.md).
 
 | Phase | What | Where |
 |---|---|---|
@@ -20,10 +20,13 @@
 
 P1 can land before P2: a driver key the app doesn't know is ignored (`output/driver.clj:36` checks only the ones it knows).
 
-### Questions for the owner (they block P2 only)
+### Decided (the owner, 2026-12-28)
 
-- **WU1 · When does it run?** ★ A: by itself, at every launch, in the background; the UI is usable meanwhile. B: only from a button.
-- **WU2 · Stream is pressed while it still runs?** ★ A: the warm-up stops at once and output starts, colder than it could be. B: output waits for it to end, with "Warming up" on the button.
+- **WU1:** by itself at every launch, in the background; the UI stays usable.
+- **WU2:** Stream pressed while it runs stops it, and output starts at once.
+- **WU3, its length: seconds, not a minute.** It cycles through about 60 cues, two frames each, then ends. Measured: a cold start is steady after about 2 s at 96 lasers, and minutes 2 to 13 of a cold run were no worse than a warmed one's (one run each).
+
+**What WU3 has to get right.** The JVM compiles by how often code has run, not by how long. 120 ticks are 11,520 frames with 96 lasers but 480 with 4, so the number of dry sessions is part of the design, not the rig's own count. Each cue plays on every dry session at once. `short.plan` on the bench branch measures 2, 5 and 10 s.
 
 ## 1. Current behaviour (file:line)
 
@@ -51,7 +54,7 @@ Nothing runs the send path before the first lit frame.
 - `laser-show.idn.driver`, `laser-show.output.lsps`: `:open-dry`, a UDP socket to a loopback socket of their own.
 - `laser-show.services.warm-up` (**NEW**): `dry-config` (pure: a driver's fields and config → what `:open-dry` gets), `start!`, `stop!`. A runtime atom holds its engines.
 - `laser-show.app`: `start!` starts it after the add-ons load; `stop!` stops it; `start-test!` doesn't run it.
-- `laser-show.backend.output-runtime`: per WU2.
+- WU2: a `:sync` that wants an engine stops the warm-up first, on the lifecycle thread, without waiting for its sessions to close. `backend/` must not require `services/`: `app` hands `output-runtime` a no-arg fn.
 - `docs/OUTPUT_DRIVERS.md` § 1.2 and a new § on `:open-dry`: the contract moves there when P2 lands.
 
 ## 5. State placement
@@ -60,7 +63,7 @@ Engines, sockets and the running flag: a runtime atom in `services.warm-up`, wri
 
 ## 6. Events and effects
 
-None new under WU1 A and WU2 A.
+None new.
 
 ## 7. Data examples and invariants
 
@@ -71,6 +74,10 @@ None new under WU1 A and WU2 A.
 | `:host` | `:host "192.168.1.20"` | left out |
 | `:string` | `:key-table "/keys/fb4.bin"` | left out |
 | `:int` `:choice` `:boolean` | `:port 3348 :display-time :immediate` | kept |
+
+The cues come from the open show's grid first, then the built-in default show's, then each preset alone, until there are about 60; one that throws is skipped. The frames of a tick are `me/projector-frame`'s, for a made-up rig of dry lasers with a default calibration and safety zone, so the frames stay lit and the owner's rig isn't used.
+
+Which drivers: each one the rig uses, else `:idn` alone. ILW warms one `:format` a session, so a rig with both needs both; FB4 over legacy UDP throws and is skipped.
 
 Invariants: no byte leaves this machine; no USB device is opened or listed; no warm-up engine is in `output-runtime/registry`, its errors aren't in the status, and E-STOP, the kill latch and the input store are untouched; after `stop!` no thread or socket of it is left.
 
@@ -93,4 +100,4 @@ Invariants: no byte leaves this machine; no USB device is opened or listed; no w
 |---|---|---|---|
 | pangolin | laser-show-pangolin-addon, `addon-warm-up/build` | the add-on's `src/`, `test/`, docs | none |
 | ildawave | laser-show-ildawave-addon, `addon-warm-up/build` | the same | none |
-| host | this repo, `addon-warm-up/build` | everything here | WU1, WU2 |
+| host | this repo, `addon-warm-up/host` | everything here but `plans/` | none |
