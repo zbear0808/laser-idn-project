@@ -268,7 +268,7 @@
                         (layout/rows [{:id :f :type :group :target target :items [{:id :t :type :track}]}] [] (merge layout/metrics mx))))]
     (is (= [[:folder 0 26] [:track 0 44]] (heights nil) (heights :auto/left)) "one fits beside the name")
     (is (= [[:folder 1 44.0] [:track 1 44.0]] (heights [:auto/left :auto/right])) "a track's under the folder's too, as its header shows them")
-    (is (= [[1 44.0] [2 60.0]] (mapv #(vec (rest (first (heights %)))) [[:auto/left :auto/center :auto/right] [:auto/left :auto/center :auto/right :every-laser]])) "a taller row, so none is cut")
+    (is (= [[2 60.0] [2 60.0]] (mapv #(vec (rest (first (heights %)))) [[:auto/left :auto/center :auto/right] [:auto/left :auto/center :auto/right :every-laser]])) "a taller row, so none is cut")
     (is (= [1 44.0] (rest (second (heights [:auto/left :auto/right] {:track-heights {:t 28.0}})))) "however low the track was made")
     (is (= [1 44.0] (rest (second (heights nil {:show-target [:auto/left :auto/right]})))) "the show's own"))
   (is (= [0 61.0] (mapv :y (layout/shown-rows {:tracks [{:id :a :type :track :target [:auto/left :auto/center :auto/right :every-laser]} {:id :b :type :track}] :items []} nil)))

@@ -101,11 +101,11 @@
   (letfn [(leaves [fxs] (mapcat #(if (chains/group? %) (leaves (:items %)) [%]) fxs))]
     (leaves (:effects track))))
 
-(def ^:private targets-a-line 3)
+(def ^:private targets-a-line 2)
 
 (defn target-lines
   "How many lines a track's or folder's header gives target under its name: none for one
-   destination, which fits beside it, else one for each three."
+   destination, which fits beside it, else one for each two."
   ^long [target]
   (let [n (count (targets/target-refs target))]
     (if (< n 2) 0 (quot (+ n (dec (long targets-a-line))) (long targets-a-line)))))

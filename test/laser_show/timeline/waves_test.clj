@@ -76,9 +76,9 @@
              (mapv note [{:driver :pos-x} {:driver :point-index} {:restart-on :hit} {:time-unit :seconds}]))))))
 
 (deftest bad-values-draw-nothing-that-throws-test
-  (doseq [bad [##NaN "abc" nil {} ##Inf {:type :no-such}]
-          k [:min :max :period :phase :spread :duration :duty-cycle :once-periods :across :time-unit]
-          type drawn-types
+  (doseq [bad [##NaN "abc" nil {} ##Inf {:type :no-such} {:type :sine :active? true :period "abc"} 7]
+          k [:min :max :period :phase :spread :duration :duty-cycle :once-periods :across :time-unit :values :source]
+          type (conj drawn-types :step :midi :envelope)
           :let [w (wave (assoc (mod-defs/build-default-modulator type x-scale) k bad))]]
     (is (every? #(<= 0.0 (double %) 1.0) [(:lo w) (:hi w)]) (pr-str type k bad))
     (when-not (:band? w)

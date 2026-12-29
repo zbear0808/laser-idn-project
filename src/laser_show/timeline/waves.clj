@@ -16,15 +16,20 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn- settled
-  [param]
+(defn- numbers-settled
+  [param keep?]
   (reduce (fn [config {:keys [key type default knob?]}]
             (let [v (get config key)]
-              (if (or (not (contains? #{:float :int} type)) (cue-timing/finite v) (and knob? (mod/setting-source? v)))
+              (if (or (not (contains? #{:float :int} type)) (cue-timing/finite v) (and knob? (keep? v)))
                 config
                 (assoc config key default))))
           (mod/with-defaults param)
           (reg/get-params (:type param))))
+
+(defn- settled
+  [param]
+  (update-vals (numbers-settled param mod/setting-source?)
+               #(if (mod/setting-source? %) (numbers-settled % (constantly false)) %)))
 
 (defn- why-band
   [{:keys [type restart-on source channel cc path] :as config}]
@@ -42,8 +47,8 @@
       (not= :wave category) "changes live")))
 
 (defn- ends-of
-  [{:keys [min max values]} {lo :min hi :max :as spec}]
-  (let [palette (keep cue-timing/finite values)
+  [{:keys [type min max values]} {lo :min hi :max :as spec}]
+  (let [palette (when (and (= :step type) (sequential? values)) (keep cue-timing/finite values))
         ends (if (seq palette) palette [(if (number? min) min lo) (if (number? max) max hi)])]
     (sort (map #(curves/unscaled % spec) ends))))
 

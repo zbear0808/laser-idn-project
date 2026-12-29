@@ -167,11 +167,11 @@
 
 (defn static-value
   "Parameter k of effect fx's value without automation, in its own units: its first
-   keyframe's while on and it has one, else its :params (plain-value)."
+   keyframe's while on, else its :params (plain-value)."
   [fx k spec]
   (let [km (:keyframe-modulator fx)
-        kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))]
-    (plain-value (if (some? kf) kf (get-in fx [:params k])) spec)))
+        params (if (:enabled? km) (get-in km [:keyframes 0 :params]) (:params fx))]
+    (plain-value (get params k) spec)))
 
 (defn envelope-window
   "[from to], the own beats a clip shows of its envelope: from its offset
