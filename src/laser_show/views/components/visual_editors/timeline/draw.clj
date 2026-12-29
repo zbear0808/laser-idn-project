@@ -25,29 +25,40 @@
       (some-> (:preset-id clip) name)
       ""))
 
-(defn- clipped!
+(defn clip-bounds
+  "The rectangle to clip to for x, y, w, h: [x y w h] on whole pixels with nothing left
+   of or above the canvas, or nil when empty. JavaFX clips only such a rectangle
+   directly; for any other it blends a mask as large as the canvas at every draw."
+  [x y w h]
+  (let [x0 (max 0.0 (Math/rint (double x)))
+        y0 (max 0.0 (Math/rint (double y)))
+        x1 (Math/rint (+ (double x) (double w)))
+        y1 (Math/rint (+ (double y) (double h)))]
+    (when (and (< x0 x1) (< y0 y1))
+      [x0 y0 (- x1 x0) (- y1 y0)])))
+
+(defn clipped!
+  "Calls f, its drawing clipped to clip-bounds of x, y, w, h; not at all when that is nil."
   [^GraphicsContext gc x y w h f]
-  (when (> (double w) 0.0)
+  (when-let [[x y w h] (clip-bounds x y w h)]
     (.save gc)
-    (.beginPath gc)
-    (.rect gc x y w h)
-    (.clip gc)
-    (f)
-    (.restore gc)))
+    (try
+      (.beginPath gc)
+      (.rect gc x y w h)
+      (.clip gc)
+      (f)
+      (finally (.restore gc)))))
 
 (defn- draw-hatch!
   [^GraphicsContext gc x y w h]
-  (.save gc)
-  (.beginPath gc)
-  (.rect gc x y w h)
-  (.clip gc)
-  (.setStroke gc cc/tl-hatch)
-  (.setLineWidth gc 1.0)
-  (loop [i (- (double x) (double h))]
-    (when (< i (+ x w))
-      (.strokeLine gc i (+ y h) (+ i h) y)
-      (recur (+ i 6.0))))
-  (.restore gc))
+  (clipped! gc x y w h
+            (fn []
+              (.setStroke gc cc/tl-hatch)
+              (.setLineWidth gc 1.0)
+              (loop [i (- (double x) (double h))]
+                (when (< i (+ x w))
+                  (.strokeLine gc i (+ y h) (+ i h) y)
+                  (recur (+ i 6.0)))))))
 
 (defn- draw-outline!
   [^GraphicsContext gc x y w h {:keys [selected? hover?]}]
@@ -119,24 +130,21 @@
     (when (> w 24)
       (let [label-y (if light-clip? (+ y title-h -3.0) (+ y (/ h 2.0) 4))
             label-bg (if light-clip? title-fill body)]
-        (.save gc)
-        (.beginPath gc)
-        (.rect gc (+ x 4) y (- w 8) h)
-        (.clip gc)
-        (.setFont gc cc/tl-font-clip)
-        (.setTextAlign gc TextAlignment/LEFT)
-        (.setFill gc (cond
-                       dimmed? cc/tl-text-muted
-                       (< (cc/luminance label-bg) 0.5) cc/tl-text-light
-                       :else cc/tl-text-dark))
-        (.fillText gc (clip-label clip) label-x label-y)
-        (when disclosure-x
-          (draw-disclosure! gc (+ (double disclosure-x) 5.0) (+ y (/ title-h 2.0)) open?))
-        (when-let [n (not-empty (:effects clip))]
-          (.setFont gc cc/tl-font-small)
-          (.setTextAlign gc TextAlignment/RIGHT)
-          (.fillText gc (str "fx " (count n)) (+ x w -6) label-y))
-        (.restore gc)))
+        (clipped! gc (+ x 4) y (- w 8) h
+                  (fn []
+                    (.setFont gc cc/tl-font-clip)
+                    (.setTextAlign gc TextAlignment/LEFT)
+                    (.setFill gc (cond
+                                   dimmed? cc/tl-text-muted
+                                   (< (cc/luminance label-bg) 0.5) cc/tl-text-light
+                                   :else cc/tl-text-dark))
+                    (.fillText gc (clip-label clip) label-x label-y)
+                    (when disclosure-x
+                      (draw-disclosure! gc (+ (double disclosure-x) 5.0) (+ y (/ title-h 2.0)) open?))
+                    (when-let [n (not-empty (:effects clip))]
+                      (.setFont gc cc/tl-font-small)
+                      (.setTextAlign gc TextAlignment/RIGHT)
+                      (.fillText gc (str "fx " (count n)) (+ x w -6) label-y))))))
     (when audience?
       (.setFill gc cc/tl-record-mark)
       (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))

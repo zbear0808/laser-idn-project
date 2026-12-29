@@ -132,50 +132,47 @@
         visible? (fn [c] (and (< (- (double (model/clip-start c)) half-mark) b1)
                               (> (+ (double (model/clip-end c)) half-mark) b0)))
         regions (comp-regions-of (:items cue) (into #{} (keep #(when (= :take (:kind %)) (:track-id %))) rows))]
-    (.save gc)
-    (.beginPath gc)
-    (.rect gc 0 (:ruler-h m) width (- height (:ruler-h m)))
-    (.clip gc)
-    (doseq [r rows
-            :let [y (layout/row-y view r)]
-            :when (and (< y height) (> (+ y (:h r)) (:ruler-h m)))]
-      (case (:kind r)
-        :effect (draw/draw-effect-row! gc view r width)
-        :pose (draw/draw-pose-row! gc view r (get pose-picks (:effect-id r)) (when (= (:id r) (:lane pose-swept)) ((juxt :start :end) pose-swept)) width)
-        :envelope (draw/draw-envelope-row! gc view r width (layout/selection-band view r auto-selection))
-        :folder
-        (doseq [c (:summary-clips r) :when (visible? c)]
-          (draw/draw-summary-bar! gc view r c (draw/summary-color (get colors (:track-id c)))))
-        (let [lane? (= :take (:kind r))
-              track-id (if lane? (:track-id r) (:id r))
-              auditioned (get audition track-id)
-              lane-dim? (if lane? (not= auditioned (:take-id r)) (some? auditioned))
-              lane-regions (when lane? (get-in regions [track-id (:take-id r)]))
-              clips (layout/clip-draw-order r selection)]
-          (when-let [band (layout/selection-band view r auto-selection)]
-            (draw/draw-selection-band! gc view r band))
-          (doseq [c clips :when (visible? c)
-                  :let [opts {:selected? (contains? selection (:id c))
-                              :hover? (= hover-id (:id c))
-                              :dimmed? (or lane-dim?
-                                           (true? (:muted? c))
-                                           (false? (:enabled? c))
-                                           (contains? muted-track-ids (:track-id c)))
-                              :color (:color r)
-                              :open? (= (:id c) (get open-clips (:track-id c)))
-                              :audience? (contains? audience-ids (:id c))
-                              :regions lane-regions}]]
-            (case (:type c)
-              :press (draw/draw-mark! gc view r c opts)
-              :blackout (draw/draw-blackout! gc view r c opts)
-              :note (draw/draw-note! gc view r c opts)
-              (draw/draw-clip! gc view r c opts)))
-          (draw/draw-overlaps! gc view r (filter visible? (:clips r)))
-          (when (range-row? sel-range r)
-            (draw-range! gc view r sel-range))
-          (when (time-selection-row? time-selection r)
-            (draw-time-selection! gc view r time-selection)))))
-    (.restore gc)))
+    (draw/clipped! gc 0 (:ruler-h m) width (- height (:ruler-h m))
+      (fn []
+        (doseq [r rows
+                :let [y (layout/row-y view r)]
+                :when (and (< y height) (> (+ y (:h r)) (:ruler-h m)))]
+          (case (:kind r)
+            :effect (draw/draw-effect-row! gc view r width)
+            :pose (draw/draw-pose-row! gc view r (get pose-picks (:effect-id r)) (when (= (:id r) (:lane pose-swept)) ((juxt :start :end) pose-swept)) width)
+            :envelope (draw/draw-envelope-row! gc view r width (layout/selection-band view r auto-selection))
+            :folder
+            (doseq [c (:summary-clips r) :when (visible? c)]
+              (draw/draw-summary-bar! gc view r c (draw/summary-color (get colors (:track-id c)))))
+            (let [lane? (= :take (:kind r))
+                  track-id (if lane? (:track-id r) (:id r))
+                  auditioned (get audition track-id)
+                  lane-dim? (if lane? (not= auditioned (:take-id r)) (some? auditioned))
+                  lane-regions (when lane? (get-in regions [track-id (:take-id r)]))
+                  clips (layout/clip-draw-order r selection)]
+              (when-let [band (layout/selection-band view r auto-selection)]
+                (draw/draw-selection-band! gc view r band))
+              (doseq [c clips :when (visible? c)
+                      :let [opts {:selected? (contains? selection (:id c))
+                                  :hover? (= hover-id (:id c))
+                                  :dimmed? (or lane-dim?
+                                               (true? (:muted? c))
+                                               (false? (:enabled? c))
+                                               (contains? muted-track-ids (:track-id c)))
+                                  :color (:color r)
+                                  :open? (= (:id c) (get open-clips (:track-id c)))
+                                  :audience? (contains? audience-ids (:id c))
+                                  :regions lane-regions}]]
+                (case (:type c)
+                  :press (draw/draw-mark! gc view r c opts)
+                  :blackout (draw/draw-blackout! gc view r c opts)
+                  :note (draw/draw-note! gc view r c opts)
+                  (draw/draw-clip! gc view r c opts)))
+              (draw/draw-overlaps! gc view r (filter visible? (:clips r)))
+              (when (range-row? sel-range r)
+                (draw-range! gc view r sel-range))
+              (when (time-selection-row? time-selection r)
+                (draw-time-selection! gc view r time-selection)))))))))
 
 (defn- draw-past-end!
   [^GraphicsContext gc {:keys [view cue]} width height]
@@ -211,38 +208,35 @@
   (when preview
     (let [ruler-h (:ruler-h m)
           row-by-id (fn [id] (u/seek #(= id (:id %)) rows))]
-      (.save gc)
-      (.beginPath gc)
-      (.rect gc 0 ruler-h width (- height ruler-h))
-      (.clip gc)
-      (when-let [r (row-by-id (:highlight-row preview))]
-        (.setFill gc cc/tl-drop-lane)
-        (.fillRect gc 0 (layout/row-y view r) width (:h r)))
-      (when-let [id (:highlight-clip preview)]
-        (doseq [r rows
-                c (:clips r)
-                :when (= id (:id c))
-                :let [[x y w h] (layout/clip-rect view r c)]]
-          (.setStroke gc cc/tl-drop-target)
-          (.setLineWidth gc 2.0)
-          (.strokeRect gc (+ x 1) (+ y 1) (- w 2) (- h 2))))
-      (when-let [{:keys [row-id new-track? start length]} (:ghost preview)]
-        (let [x (draw/crisp (layout/beat->x view start))]
-          (.setStroke gc cc/tl-snap-guide)
-          (.setLineWidth gc 1.0)
-          (.strokeLine gc x ruler-h x height)
-          (when-let [r (if new-track? (layout/new-track-row rows (:tracks cue [])) (row-by-id row-id))]
-            (when new-track?
-              (.setFill gc cc/tl-drop-lane)
-              (.fillRect gc 0 (layout/row-y view r) width (:h r)))
-            (let [[cx cy cw ch] (layout/clip-rect view r {:timeline/start start :timeline/duration length})
-                  hex (or (:color r) "#808080")]
-              (.setFill gc (cc/color hex 0.35))
-              (.fillRect gc cx cy cw ch)
-              (.setStroke gc (cc/color hex))
-              (.setLineDashes gc (double-array [4.0 3.0]))
-              (.strokeRect gc (draw/crisp cx) (draw/crisp cy) (dec cw) (dec ch))))))
-      (.restore gc))))
+      (draw/clipped! gc 0 ruler-h width (- height ruler-h)
+        (fn []
+          (when-let [r (row-by-id (:highlight-row preview))]
+            (.setFill gc cc/tl-drop-lane)
+            (.fillRect gc 0 (layout/row-y view r) width (:h r)))
+          (when-let [id (:highlight-clip preview)]
+            (doseq [r rows
+                    c (:clips r)
+                    :when (= id (:id c))
+                    :let [[x y w h] (layout/clip-rect view r c)]]
+              (.setStroke gc cc/tl-drop-target)
+              (.setLineWidth gc 2.0)
+              (.strokeRect gc (+ x 1) (+ y 1) (- w 2) (- h 2))))
+          (when-let [{:keys [row-id new-track? start length]} (:ghost preview)]
+            (let [x (draw/crisp (layout/beat->x view start))]
+              (.setStroke gc cc/tl-snap-guide)
+              (.setLineWidth gc 1.0)
+              (.strokeLine gc x ruler-h x height)
+              (when-let [r (if new-track? (layout/new-track-row rows (:tracks cue [])) (row-by-id row-id))]
+                (when new-track?
+                  (.setFill gc cc/tl-drop-lane)
+                  (.fillRect gc 0 (layout/row-y view r) width (:h r)))
+                (let [[cx cy cw ch] (layout/clip-rect view r {:timeline/start start :timeline/duration length})
+                      hex (or (:color r) "#808080")]
+                  (.setFill gc (cc/color hex 0.35))
+                  (.fillRect gc cx cy cw ch)
+                  (.setStroke gc (cc/color hex))
+                  (.setLineDashes gc (double-array [4.0 3.0]))
+                  (.strokeRect gc (draw/crisp cx) (draw/crisp cy) (dec cw) (dec ch)))))))))))
 
 (defn- render-lanes!
   [^Canvas canvas value drag-info]
