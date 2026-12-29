@@ -46,8 +46,8 @@
     (is (= [":id must be a keyword"] (driver/validate (test-driver {:id "nova"}))))
     (is (= [":name must be a string"] (driver/validate (test-driver {:name nil}))))
     (is (= [":close! must be a function"] (driver/validate (test-driver {:close! :nope}))))
-    (is (= [":ready? must be a function" ":discover must be a function"]
-           (driver/validate (test-driver {:ready? true :discover []})))
+    (is (= [":open-dry must be a function" ":ready? must be a function" ":discover must be a function"]
+           (driver/validate (test-driver {:open-dry {} :ready? true :discover []})))
         "the optional functions are checked when present")
     (is (= [] (driver/validate (test-driver {:ready? (fn [_] true) :on-error (fn [_ _]) :discover (fn [_] [])
                                              :describe (fn [_] "h:1") :capabilities {:max-points-per-frame 4096}}))))))
