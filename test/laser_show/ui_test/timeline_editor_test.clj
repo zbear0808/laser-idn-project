@@ -23,6 +23,7 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
+            [laser-show.views.components.preview :as preview]
             [laser-show.views.keys :as keys])
   (:import [javafx.scene.input KeyCode MouseButton]
            [javafx.stage Stage Window]
@@ -526,13 +527,35 @@
         message (fn [i] (ui/on-fx-thread #(.getAccessibleText ^javafx.scene.Node (ui/query (pane i)))))
         left-edge (fn [i]
                     (let [pixels (ui/node-pixels (pane i))]
-                      (apply max (map brightest (mapcat #(take 3 %) (partition (:width (meta pixels)) pixels))))))]
+                      (apply max (map brightest (mapcat #(take 3 %) (partition (:width (meta pixels)) pixels))))))
+        caption #(ui/node-text "#editor-preview-caption")
+        playback #(:playback (state/get-raw-state))
+        cursor! (fn [beat] (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (sid) :beat beat}))]
     (open-timeline!)
     (ui/wait-for! #(some? (ui/query (pane 0))))
     (fixtures/with-clock
       (fn [_]
-        (ui/wait-for! #(= "Nothing playing" (message 0)))
+        (testing "stopped, it draws the moment at the cursor and plays nothing"
+          (let [before (playback)]
+            (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+            (cursor! 1.0)
+            (ui/wait-for! #(= "1.2.1 · not sent" (caption)))
+            (ui/wait-for! #(pos? (lit 0)))
+            (cursor! 1000.0)
+            (ui/wait-for! #(= "Nothing here" (message 0)))
+            (is (= before (playback)))
+            (cursor! 1.0)
+            (ui/wait-for! #(pos? (lit 0)))))
+        (testing "a pane that throws says so, and the others draw on"
+          (let [cell-points preview/cell-points]
+            (with-redefs [preview/cell-points (fn [shown cell] (if (= :auto/left (:target cell)) (throw (ex-info "one pane" {})) (cell-points shown cell)))]
+              (ui/wait-for! #(= "Can't draw this moment" (message 1)))
+              (ui/wait-for! #(= "Nothing aimed at Right" (message 2)))
+              (cursor! 1000.0)
+              (ui/wait-for! #(= "Nothing here" (message 2)))
+              (cursor! 1.0))))
         (ui/click! robot "#timeline-play")
+        (ui/wait-for! #(= "Playing" (caption)))
         (ui/wait-for! #(pos? (lit 0)))
         (ui/wait-for! #(= "Nothing aimed at Left" (message 1)))
         (is (< (left-edge 1) 50) "the words fit the small pane, clear of its edge")))

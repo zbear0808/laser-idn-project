@@ -1,7 +1,7 @@
 (ns laser-show.services.open-sweep-test
   "Every number a saved show, cue or effect file holds, one per path shape, made each of
    sweep/bad-values, opened as Open (or a file's load) opens it and played on the clock:
-   nothing may throw, darken every laser or stop the status, and no tick may pass
+   nothing may throw, the editor's still included, darken every laser or stop the status, and no tick may pass
    tick-limits. A field the fixture doesn't hold isn't swept; settings.edn's are in
    settings-file-test/every-bad-number-reads-safe-test."
   (:require [clojure.java.io :as io]
@@ -18,6 +18,7 @@
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
+            [laser-show.services.editor-picture :as editor-picture]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.cell-file :as cell-file]
@@ -65,6 +66,15 @@
           (concat (for [id (vals (get-in st [:grid :cues]))] [(grid-layout/cue-key id) {}])
                   (for [id [sweep/replay-show sweep/recorded-show sweep/mtc-show sweep/cdj-show]] [(shows/play-key id) {:timeline? true :start-beat 0.0}]))))
 
+(defn- still-trouble
+  [st]
+  (some (fn [[id show]]
+          (let [st (assoc-in st [:ui :timeline-editor id] {:cursor-beat 1.0 :selection (set (map :id (:items show)))})
+                {:keys [beat]} (try (editor-picture/picture st nil id nil)
+                                    (catch Throwable _ nil))]
+            (when-not (number? beat) (str "a still of " id " throws"))))
+        (get-in st [:chains :shows])))
+
 (defn- trouble
   [st]
   (state/init-state! st)
@@ -73,6 +83,7 @@
   (or (try (input-handlers/handle {:event/type :input/sync :state st}) nil
            (catch Throwable e (str ":input/sync: " (.getSimpleName (class e)))))
       (some tick-trouble tick-times-ns)
+      (still-trouble st)
       (some (fn [id]
               (let [lead ((me/lead-ms-of id))]
                 (when-not (and (int? lead) (<= 5 lead 250)) (str id "'s lead is " (pr-str lead)))))
