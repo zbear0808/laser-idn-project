@@ -371,13 +371,15 @@
     (cond-> (assoc now :waiting? waiting?)
       waiting? (assoc :logged-ms (if log? (:wall-ms now) (:logged-ms prev))))))
 
+(def ^:private ^:const LATE_WAIT_NS 100000)
+
 (defn- run-clock
   [running?]
   (let [interval (timing/fps->interval-nanos TICK_HZ)
         keep-running? #(deref running?)]
     (loop [deadline (System/nanoTime)
            prev nil]
-      (timing/park-until deadline keep-running?)
+      (timing/park-until (max deadline (+ (System/nanoTime) LATE_WAIT_NS)) keep-running?)
       (when @running?
         (let [prev (step! prev)]
           (recur (timing/next-deadline deadline (System/nanoTime) interval) prev))))))

@@ -134,6 +134,19 @@
       (event-handler/wrap-async {:error-handler (fn [_ e] (throw e))
                                  :fx/executor events/event-executor})))
 
+(deftest a-clock-that-falls-behind-still-waits-after-every-tick-test
+  (let [threads (java.lang.management.ManagementFactory/getThreadMXBean)
+        waited #(.getWaitedCount (.getThreadInfo threads (.threadId (Thread/currentThread))))
+        !waited (atom [])]
+    (with-redefs [show-clock/tick! (fn [_ _]
+                                     (swap! !waited conj (waited))
+                                     (let [done (+ (System/nanoTime) 17000000)]
+                                       (while (< (System/nanoTime) done))))]
+      (show-clock/start!)
+      (is (wait/until #(< 12 (count @!waited)) {:timeout-ms 5000}))
+      (show-clock/stop!))
+    (is (apply < (take 12 @!waited)) "a thread that never waits loses its real-time priority")))
+
 (deftest slow-event-cannot-move-a-cue-back-test
   (testing "an event handled while the clock ticks writes back its old snapshot, but
             positions aren't in app state any more (c5)"
