@@ -9,13 +9,14 @@
             [laser-show.animation.frames :as frames]
             [laser-show.animation.ilda :as ilda]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.ilda-files :as ilda-files])
   (:import [java.io File]
            [java.nio.file Files]
-           [java.util.concurrent LinkedBlockingQueue ThreadPoolExecutor TimeUnit]))
+           [java.util.concurrent CompletableFuture LinkedBlockingQueue ThreadPoolExecutor TimeUnit]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -35,6 +36,8 @@
 (def ^:private ^:const thumbnail-bpm 120.0)
 
 (def ^:private ^:const max-thumbnails 400)
+
+(def ^:private ^:const max-rest-ns 50000000)
 
 (def playable-kinds
   "The kinds of file browser entries that have a thumbnail and play."
@@ -121,7 +124,7 @@
     (:example-cue :grid-cue) {:cue cue}
     :library-preset {:cue {:items [(preset id (if (map? params) params {}) [])]}}
     :library-effect (library-effect-cue id item-name)
-    :example-effect (effects-cue item-effects item-name)
+    (:example-effect :grid-effects) (effects-cue item-effects item-name)
     :cue (let [{:keys [cell error]} (cell-file/read-file :cue path)]
            (if error {:error error} {:cue cell}))
     :effect (let [{:keys [cell error]} (cell-file/read-file :effect path)]
@@ -129,10 +132,8 @@
     (:ilda :svg) (file-cue (ilda-files/read-file path))
     {:error (str item-name " can't be played.")}))
 
-(defn picture
-  "Every zone's frame of cue at moment {:time-ms :effective-beats} at bpm, as one frame, []
-   for none: without its Reroutes, the grid's effects or any laser's calibration. Reports nothing."
-  [cue {:keys [time-ms effective-beats]} bpm]
+(defn- picture-with
+  [cue {:keys [time-ms effective-beats]} bpm memos]
   (let [ctx {:accumulated-beats effective-beats
              :accumulated-ms time-ms
              :phase-offset 0.0
@@ -141,8 +142,14 @@
              :bpm bpm
              :input-values {}}
         by-zone (output-errors/without-reports
-                 (frame-service/generate-frames-by-zone (dissoc cue :reroutes) ctx {:global-ctx ctx :input-values {}}))]
+                 (frame-service/generate-frames-by-zone (dissoc cue :reroutes) ctx (assoc memos :global-ctx ctx :input-values {})))]
     (or (frames/concatenate-frames (vec (vals by-zone))) [])))
+
+(defn picture
+  "Every zone's frame of cue at moment {:time-ms :effective-beats} at bpm, as one frame, []
+   for none: without its Reroutes, the grid's effects or any laser's calibration. Reports nothing."
+  [cue moment bpm]
+  (picture-with cue moment bpm {}))
 
 (defn thin
   "f with about limit of its points: every nth, the last, and each beside a change between lit and
@@ -175,19 +182,26 @@
 
 (defn- as-thumbnail
   [pictures]
-  (let [thinned (mapv #(thin % THUMBNAIL_POINTS) pictures)]
+  (let [thinned (mapv #(thin % THUMBNAIL_POINTS) pictures)
+        still (apply max-key #(lit-length (nth thinned %)) (reverse (range (count thinned))))]
     {:frames thinned
-     :still (apply max-key #(lit-length (nth thinned %)) (reverse (range (count thinned))))}))
+     :still still
+     :lit? (pos? (lit-length (nth thinned still)))}))
 
 (defn cue-thumbnail
   "A thumbnail of cue: {:frames, THUMBNAIL_FRAMES thinned pictures over THUMBNAIL_BEATS
-   beats, :still, the index of the one with the longest lit line}."
+   beats, :still, the index of the one with the longest lit line, :lit?, whether that one
+   has a line}. What stands still is drawn once for all the pictures."
   [cue]
-  (as-thumbnail
-   (mapv (fn [i]
-           (let [beats (* (double i) (/ THUMBNAIL_BEATS (double THUMBNAIL_FRAMES)))]
-             (picture cue {:effective-beats beats :time-ms (* beats (/ 60000.0 thumbnail-bpm))} thumbnail-bpm)))
-         (range THUMBNAIL_FRAMES))))
+  (loop [i 0 presets nil chains nil pictures []]
+    (if (= i THUMBNAIL_FRAMES)
+      (as-thumbnail pictures)
+      (let [beats (* (double i) (/ THUMBNAIL_BEATS (double THUMBNAIL_FRAMES)))
+            preset-memo (frame-service/preset-memo presets)
+            chain-memo (frame-service/chain-memo chains)
+            shown (picture-with cue {:effective-beats beats :time-ms (* beats (/ 60000.0 thumbnail-bpm))} thumbnail-bpm
+                                {:preset-memo preset-memo :chain-memo chain-memo})]
+        (recur (inc i) (frame-service/preset-frames preset-memo) (frame-service/chain-frames chain-memo) (conj pictures shown))))))
 
 (defn- ilda-thumbnail
   [path]
@@ -223,19 +237,52 @@
                                     (doto (.newThread factory r)
                                       (.setPriority Thread/MIN_PRIORITY))))))))
 
+(defn- thumbnail-key
+  [{:keys [cue params] item-effects :effects :as item}]
+  [(item-key item) cue params item-effects])
+
+(defn cached-thumbnail
+  "The thumbnail of item if it is made, :none when it can't be, nil before. Starts nothing.
+   Any thread."
+  [item]
+  (let [made (get @!thumbnails (thumbnail-key item))]
+    (when (not= :pending made) made)))
+
+(defn- with-room
+  [thumbnails]
+  (if (>= (count thumbnails) (long max-thumbnails)) {} thumbnails))
+
+(defn- rest-after!
+  [^long started-ns]
+  (let [now (timing/nanotime)]
+    (timing/park-until (+ now (min max-rest-ns (* 4 (- now started-ns)))) (constantly true))))
+
+(defn- make!
+  [item deliver!]
+  (if-some [made (cached-thumbnail item)]
+    (deliver! made)
+    (let [started (timing/nanotime)
+          k (thumbnail-key item)
+          made (render-thumbnail item)]
+      (swap! !thumbnails #(assoc (if (contains? % k) % (with-room %)) k made))
+      (deliver! made)
+      (rest-after! started))))
+
+(defn make-thumbnail!
+  "Calls (deliver! thumbnail) with item's, made or :none, once, from the thumbnails' thread,
+   at least delay-ms from now, unless (wanted?) is false by then. That thread rests after
+   each it renders, so many at once take a small part of one core."
+  [item delay-ms wanted? deliver!]
+  (.execute (CompletableFuture/delayedExecutor (long delay-ms) TimeUnit/MILLISECONDS ^ThreadPoolExecutor @executor)
+            #(when (wanted?) (make! item deliver!))))
+
 (defn thumbnail
   "The thumbnail (cue-thumbnail) of a browser's item, as it is now: :pending while it
    renders, which the first call starts, :none when it can't be. Past max-thumbnails all are
    dropped, and those asked for again render again. Any thread."
   [item]
-  (let [k [(item-key item) (:cue item) (:params item)]
-        [before after] (swap-vals! !thumbnails (fn [m]
-                                                 (cond
-                                                   (contains? m k) m
-                                                   (>= (count m) (long max-thumbnails)) {k :pending}
-                                                   :else (assoc m k :pending))))]
+  (let [k (thumbnail-key item)
+        [before after] (swap-vals! !thumbnails #(if (contains? % k) % (assoc (with-room %) k :pending)))]
     (when-not (contains? before k)
-      (.execute ^ThreadPoolExecutor @executor
-                #(let [made (render-thumbnail item)]
-                   (swap! !thumbnails (fn [m] (cond-> m (contains? m k) (assoc k made)))))))
+      (.execute ^ThreadPoolExecutor @executor #(make! item identity)))
     (get after k)))

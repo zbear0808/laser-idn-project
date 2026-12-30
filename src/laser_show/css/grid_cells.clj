@@ -60,6 +60,9 @@
         :-fx-wrap-text true
         :-fx-text-alignment "center"}
 
+       ".grid-cell-picture-label"
+       {:-fx-wrap-text false}
+
        ".grid-cell-learning-badge"
        {:-fx-text-fill orange
         :-fx-font-size 8

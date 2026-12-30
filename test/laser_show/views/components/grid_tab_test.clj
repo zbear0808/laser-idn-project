@@ -148,7 +148,12 @@
                ["renamed" #(-> %
                                (tg/assoc-cue-in [3 2] [:name] "Outro")
                                (tg/assoc-fx-in [3 2] [:name] "Wiggle"))
-                both ["Outro" "Wiggle"]]])))))
+                both ["Outro" "Wiggle"]]
+               ["a parameter edit: the pictures' alone, no cell described"
+                #(-> %
+                     (tg/assoc-cue-in [3 2] [:items 0 :params] {:radius 0.3})
+                     (tg/assoc-fx-in [3 2] [:items 0 :params] {:x-scale 0.3}))
+                #{} ["Outro" "Wiggle"]]])))))
 
 (deftest cell-label-says-an-ilda-file-test
   (is (= "GHOST.ild" (cue-chains/label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 1})))
