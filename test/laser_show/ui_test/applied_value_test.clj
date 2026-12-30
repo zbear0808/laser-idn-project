@@ -10,7 +10,8 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.gesture :as gesture]
-            [laser-show.views.components.number-spinner :as number-spinner])
+            [laser-show.views.components.number-spinner :as number-spinner]
+            [laser-show.views.keys :as keys])
   (:import [javafx.scene Node Scene]
            [javafx.scene.control CheckBox CheckMenuItem ChoiceBox ColorPicker ComboBox MenuButton MenuItem RadioMenuItem
             Slider Spinner TextInputControl ToggleButton]
@@ -136,7 +137,20 @@
               (is (= [{:event/type :edit/undo}] @sent))
               (ui/fill! robot spinner-editor "8")
               (ui/press! robot KeyCode/SHORTCUT KeyCode/Z)
-              (is (= [{:event/type :edit/undo}] @sent))))
+              (is (= [{:event/type :edit/undo}] @sent)))
+            (testing "in a window with a home, Enter applies and goes there, and Escape puts the text back and goes there"
+              (let [witness (ui/on-fx-thread #(.lookup root "#applied-witness"))]
+                (ui/on-fx-thread #(keys/set-home! witness))
+                (doseq [[key expected] [[KeyCode/ENTER [8.0]] [KeyCode/ESCAPE []]]]
+                  (leave!)
+                  (render-at! [:test key] 4.0 period)
+                  (reset! sent [])
+                  (ui/focus! robot "#applied-spinner")
+                  (ui/fill! robot spinner-editor "8")
+                  (ui/press! robot key)
+                  (is (ui/wait-for! #(ui/on-fx-thread (fn [] (.isFocused ^Node witness)))) (str key))
+                  (is (= expected (steps)) (str key))
+                  (is (ui/wait-for! #(= "4" (text))) (str key))))))
           (finally
             (ui/on-fx-thread #(do (.close ^Stage stage)
                                   (fx/delete-component @component)))))

@@ -4,12 +4,13 @@
   (:require [cljfx.api :as fx]
             [laser-show.common.text :as phrases]
             [laser-show.views.components.applied-value :as applied-value]
-            [laser-show.views.components.commit-field :as commit-field])
+            [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.keys :as keys])
   (:import [javafx.beans.value ChangeListener]
            [javafx.event EventHandler]
            [javafx.scene.control Spinner SpinnerValueFactory SpinnerValueFactory$DoubleSpinnerValueFactory
             SpinnerValueFactory$IntegerSpinnerValueFactory]
-           [javafx.scene.input KeyEvent]
+           [javafx.scene.input KeyCode KeyEvent]
            [javafx.util StringConverter]))
 
 (defn- shown-text
@@ -58,17 +59,26 @@
                 (reify ChangeListener
                   (changed [_ _ _ focused?]
                     (when-not focused? (.cancelEdit spinner)))))
+  (.addEventHandler spinner KeyEvent/KEY_PRESSED
+                    (reify EventHandler
+                      (handle [_ e]
+                        (when (and (= KeyCode/ESCAPE (.getCode ^KeyEvent e)) (keys/home spinner))
+                          (.consume ^KeyEvent e)
+                          (.cancelEdit spinner)
+                          (keys/go-home! spinner)))))
   (doto (.getEditor spinner)
     (.setOnAction (reify EventHandler
                     (handle [_ _]
                       (.commitValue spinner)
-                      (.cancelEdit spinner))))
+                      (.cancelEdit spinner)
+                      (keys/go-home! spinner))))
     (.addEventFilter KeyEvent/KEY_PRESSED (commit-field/undo-filter (fn [_] (unedited? spinner))))))
 
 (defn number-spinner
   "A spinner showing :value (at :address, as applied-control's), stepped by its arrows or
    typed into, held to :min to :max and whole when :whole?: (:on-change n) is the event.
-   ⌘Z / ⇧⌘Z are the app's Undo and Redo while nothing is half typed."
+   ⌘Z / ⇧⌘Z are the app's Undo and Redo while nothing is half typed. In a window with a home
+   (keys/home) Enter and Escape go there, Escape with the number put back."
   [{:keys [id address value min max step whole? pref-width disable on-change]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created make-typable!
