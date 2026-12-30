@@ -153,24 +153,40 @@
           {}
           tracks))
 
+(defn- slot-starts
+  [scheme tracks]
+  (:starts (reduce (fn [{:keys [next-slot] :as acc} [i {:keys [id minutes anchor-ms]}]]
+                     (let [slot (if (= :hour-per-track scheme) (* 3600.0 (inc i)) next-slot)
+                           start (+ slot (/ anchor-ms 1000.0))]
+                       (-> acc
+                           (assoc-in [:starts id] start)
+                           (assoc :next-slot (* 60.0 (Math/ceil (/ (+ start (m minutes 0)) 60.0)))))))
+                   {:next-slot 3600.0 :starts {}}
+                   (filter (comp :chosen? second) (map-indexed vector tracks)))))
+
+(defn- follow-from [library starts]
+  (reduce-kv (fn [library id start] (update library id assoc :timeline/chase :mtc :timeline/tc-start start))
+             library
+             starts))
+
 (defn- import-failure
   [scheme tracks]
   (let [library (library-of tracks)
         rows (vec (map-indexed (fn [i {:keys [id chosen?]}] (if chosen? (row i id) {:index i :choice :skip})) tracks))
         {:keys [assignments refused]} (rtc/assign rows library {:scheme scheme :gap-s 0 :fps 30})
-        follow (fn [library id start] (update library id assoc :timeline/chase :mtc :timeline/tc-start start))
-        applied (reduce-kv follow library assignments)
+        slots (slot-starts scheme tracks)
+        applied (follow-from library assignments)
         overlaps (shows/invariant-violations applied)
-        fits (when (= :hour-per-track scheme)
-               (filterv (fn [{:keys [index]}]
-                          (let [{:keys [id anchor-ms]} (nth tracks index)
-                                start (+ (* 3600.0 (inc index)) (/ anchor-ms 1000.0))]
-                            (nil? (shows/timecode-problem (follow applied id start) id))))
-                        refused))]
+        fits (filterv (fn [{:keys [index]}]
+                        (let [id (:id (nth tracks index))]
+                          (nil? (shows/timecode-problem (follow-from applied (select-keys slots [id])) id))))
+                      refused)]
     (cond
       (seq overlaps) {:why :assigned-over-a-taken-range :overlaps overlaps}
       (seq fits) {:why :refused-a-free-slot :refused fits}
-      (not= (count (filter :chosen? tracks)) (+ (count assignments) (count refused))) {:why :a-row-with-no-answer})))
+      (and (seq refused) (empty? (shows/invariant-violations (follow-from library slots))))
+      {:why :refused-though-every-slot-fits :refused refused}
+      (not= (count slots) (+ (count assignments) (count refused))) {:why :a-row-with-no-answer})))
 
 (deftest assigned-starts-fit-beside-the-old-ones-that-stay-test
   (doseq [seed seeds
