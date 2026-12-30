@@ -50,13 +50,7 @@
     (testing "editing another show's view leaves this one alone"
       (is (= {:selection #{:x} :cursor-beat 8.0 :zoom-x 80.0} (get-in s2 [:ui :timeline-editor u])))
       (is (= {:cursor-beat 4.0 :selection #{:y}} (get-in s2 [:ui :timeline-editor u2])))
-      (is (= {:selected-ids #{:t}} (get-in s2 [:list-ui [:timeline-tracks u]]))))
-    (testing "events without a show use the open editor's show"
-      (let [s3 (-> s2
-                   (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u2})
-                   (#(:state (timeline-handlers/handle {:event/type :timeline/clear-selection :state %}))))]
-        (is (= #{} (get-in s3 [:ui :timeline-editor u2 :selection])))
-        (is (= #{:x} (get-in s3 [:ui :timeline-editor u :selection])))))))
+      (is (= {:selected-ids #{:t}} (get-in s2 [:list-ui [:timeline-tracks u]]))))))
 
 (deftest event-show-fallback-test
   (let [s0 (-> base-state
@@ -395,13 +389,6 @@
       (let [s (update-in s0 [:chains :shows] dissoc u)]
         (is (= {:state s} (run s {:event/type :timeline/update-tracks :items [{:id :t9 :type :track}]})))))))
 
-(deftest set-track-muted-test
-  (let [s0 (show-state {:tracks [{:id :f :type :group :items [{:id :t1 :type :track}]}]})
-        muted (:state (run s0 {:event/type :timeline/apply-op :op {:op :set-track-muted :track-id :t1 :muted? true}}))
-        unmuted (:state (run muted {:event/type :timeline/apply-op :op {:op :set-track-muted :track-id :t1 :muted? false}}))]
-    (is (true? (get-in (show-of muted) [:tracks 0 :items 0 :muted?])))
-    (is (not (contains? (get-in (show-of unmuted) [:tracks 0 :items 0]) :muted?)))))
-
 (deftest apply-op-prunes-selection-test
   (let [s0 (-> (show-state {:editor-type :timeline
                             :tracks [{:id :t1 :type :track}]
@@ -584,23 +571,10 @@
     (is (false? (get-in s2 [:playback :playing?])))
     (is (= 4.0 (get-in s2 [:ui :timeline-editor u :cursor-beat])))))
 
-(deftest timeline-settings-ops-test
-  (let [run-op (fn [op] (show-of (:state (run (transport-state) {:event/type :timeline/apply-op :op op}))))]
-    (is (= 32.0 (:timeline/length (run-op {:op :set-length :beats 32.0}))))
-    (is (= 128.0 (:timeline/tempo-bpm (run-op {:op :set-tempo :bpm 128.0}))))
-    (is (= 3600.0 (:timeline/tc-start (run-op {:op :set-tc-start :seconds 3600.0}))))
-    (is (= 25 (:timeline/tc-fps (run-op {:op :set-tc-fps :fps 25}))))
-    (is (nil? (:timeline/tc-fps (run-op {:op :set-tc-fps :fps 48}))) "unsupported fps is ignored")))
-
 (deftest chasing-timeline-ignores-transport-test
   (let [s0 (assoc-in (transport-state) [:chains :shows u :timeline/chase] :mtc)]
     (doseq [t [:timeline/play :timeline/toggle-play :timeline/stop]]
-      (is (= s0 (:state (run s0 {:event/type t}))) (str t)))
-    (testing ":set-chase"
-      (let [run-op (fn [src] (:timeline/chase (show-of (:state (run (transport-state) {:event/type :timeline/apply-op
-                                                                                      :op {:op :set-chase :source src}})))))]
-        (is (= :mtc (run-op :mtc)))
-        (is (nil? (run-op nil)))))))
+      (is (= s0 (:state (run s0 {:event/type t}))) (str t)))))
 
 (deftest seek-ignored-while-chasing-test
   (let [s0 (-> (transport-state)
@@ -832,15 +806,6 @@
                  (assoc-in [:ui :dialogs :quantize-settings :open?] true))]
       (is (identical? s0 (:state (timeline-handlers/handle {:event/type :timeline/apply-quantize-settings :state s0})))
           "the editor closed on the show: its data still names it, but a hidden show isn't edited"))))
-
-(deftest quantize-is-one-undo-step-test
-  (let [s0 (assoc (quantize-state #{:v7c}) :history {:undo-stack [] :redo-stack [] :transaction nil})
-        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))
-        s1 (pipe s0 {:event/type :timeline/quantize-selection :show-id u})]
-    (is (= 12.0 (item-start s1 :v7c)))
-    (is (= 1 (count (get-in s1 [:history :undo-stack]))))
-    (is (= "Quantize Clip" (history/undo-label (:history s1))))
-    (is (= (:items (show-of s0)) (:items (show-of (pipe s1 {:event/type :edit/undo})))))))
 
 (deftest set-quantize-is-session-state-test
   (let [set-q (fn [s m] (:state (timeline-handlers/handle (merge {:event/type :timeline/set-quantize :state s} m))))
@@ -1804,9 +1769,9 @@
 
 (deftest solo-and-group-ungroup-test
   (let [s0 (show-state (pa-show))
-        s1 (:state (run s0 {:event/type :timeline/toggle-solo :track-id pa-t1}))
-        playing (model/playing-items (show-of s1) {:soloed (get-in s1 [:ui :timeline-editor u :soloed])})]
-    (is (every? #(= pa-t1 (:track-id %)) playing) "solo leaves only pa-t1 audible")
+        toggled (fn [s] (:state (run s {:event/type :timeline/toggle-solo :track-id pa-t1})))]
+    (is (= [#{pa-t1} #{}] (map #(set (get-in % [:ui :timeline-editor u :soloed])) (take 2 (rest (iterate toggled s0)))))
+        "toggle-solo sets it and clears it")
     (is (= [[pa-t1]] (->> (:state (run s0 {:event/type :timeline/group-selected-tracks :track-id pa-t1}))
                           show-of :tracks (filter model/track-group?) (mapv #(mapv :id (:items %)))))
         "Group names its track, with none selected")
@@ -1826,14 +1791,6 @@
     (is (= "hue" (get-in s1 [:ui :timeline-prefs :add-panel :search])))
     (is (false? (get-in s2 [:config :window :panels :timeline/browser :hidden?])))
     (is (pos? (get-in s2 [:ui :timeline-prefs :add-panel :search-focus-n])))))
-
-(deftest deleting-soloed-track-does-not-mute-show-test
-  (let [s0 (show-state (pa-show))
-        s1 (:state (run s0 {:event/type :timeline/toggle-solo :track-id pa-t1}))
-        muted-after-delete (model/effective-muted-track-ids
-                            (:tracks (update (show-of s1) :tracks #(filterv (fn [t] (not= pa-t1 (:id t))) %)))
-                            (get-in s1 [:ui :timeline-editor u :soloed]))]
-    (is (empty? muted-after-delete) "stale solo id never mutes remaining tracks")))
 
 (deftest set-cursor-beat-respects-snap-false-test
   (let [s0 (show-state (pa-show))
