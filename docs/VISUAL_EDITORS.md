@@ -350,7 +350,7 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 **`laser-show.views.components.list/list-editor`**, the hierarchical list:
 
 - `:items` and `:component-id` are required; the selection lives in
-  `[:list-ui component-id]` (`subs/list-ui-state`).
+  `[:list-ui component-id]` (`subs/list-ui`).
 - The label: `:get-item-label` (item → string), or `:item-id-key` with
   `:item-registry-fn` (the registry entry's `:name`) and `:fallback-label`,
   required with them, for an item it doesn't know.

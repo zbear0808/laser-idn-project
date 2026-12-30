@@ -436,29 +436,26 @@
     (ui/on-fx-thread #(.setText field "Closer"))
     opened))
 
-(deftest enter-on-an-untouched-blank-name-changes-nothing-test
-  (let [robot (ui/robot)
-        cell #(tg/cue-at (state/get-raw-state) [5 3])
-        [stage _] (sr-untouched-name-field! robot (assoc (first sr-name-dialogs)
-                                                         :open #(events/dispatch! {:event/type :cue-chain/open-editor :col 5 :row 3})))
-        before (sr-undo-count)]
-    (ui/press! robot KeyCode/ENTER)
-    (ui/wait-for! #(nil? (in-stage stage "#cue-chain-name-field")))
-    (events/flush!)
-    (is (= {:items []} (cell)) "the cell stays empty")
-    (is (= before (sr-undo-count)) "no undo step")))
-
 (deftest enter-renames-a-chain-once-test
   (let [robot (ui/robot)
         {:keys [prefix name] :as d} (first sr-name-dialogs)
-        [stage ^TextField field] (sr-name-field! robot d)
-        before (sr-undo-count)]
-    (ui/press! robot KeyCode/ENTER)
-    (ui/wait-for! #(= "Closer" (name)))
-    (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
-    (events/flush!)
-    (is (= (inc before) (sr-undo-count)) "one undo step: the blur after Enter sends nothing more")
-    (is (not (ui/on-fx-thread #(.isFocused field))))))
+        enter! (fn [stage]
+                 (ui/press! robot KeyCode/ENTER)
+                 (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
+                 (events/flush!))]
+    (testing "a blank name left as it was: the cell stays empty, with no undo step"
+      (let [[stage _] (sr-untouched-name-field! robot (assoc d :open #(events/dispatch! {:event/type :cue-chain/open-editor :col 5 :row 3})))
+            before (sr-undo-count)]
+        (enter! stage)
+        (is (= {:items []} (tg/cue-at (state/get-raw-state) [5 3])))
+        (is (= before (sr-undo-count)))))
+    (testing "a typed name"
+      (let [[stage ^TextField field] (sr-name-field! robot d)
+            before (sr-undo-count)]
+        (enter! stage)
+        (ui/wait-for! #(= "Closer" (name)))
+        (is (= (inc before) (sr-undo-count)) "one undo step: the blur after Enter sends nothing more")
+        (is (not (ui/on-fx-thread #(.isFocused field))))))))
 
 (deftest escape-keeps-a-chains-old-name-test
   (let [robot (ui/robot)

@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.calibration-editor-test
   "The calibration editor: the curves' channel stays with its effect when the list is
-   reordered, a Grid Warp node drags in one undo step, and a renamed effect shows its
-   name."
+   reordered, a Grid Warp node drags in one undo step, a renamed effect shows its name,
+   and of two selected effects the one left shows its editor."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -109,3 +109,12 @@
       (is (some #{"Edit: Old scanners"} (ui/texts "#projector-column-right .label-bold")))
       (set-chain! [(assoc (decimate id) :name " ")])
       (is (ui/wait-for! #(= #{default} (names))) "a blank name is none"))))
+
+(deftest the-selected-effect-that-is-left-shows-its-editor-test
+  (let [[kept gone] (repeatedly 2 random-uuid)
+        editor #(ui/first-node "#param-kpps-field")]
+    (show-chain! [(decimate kept) (curves gone)] kept #(some? (editor)))
+    (events/dispatch! {:event/type :list/select-item :component-id [:projector-effects :a] :item-id gone :mode :ctrl})
+    (ui/wait-for! #(nil? (editor)))
+    (set-chain! [(decimate kept)])
+    (is (ui/wait-for! #(some? (editor))))))
