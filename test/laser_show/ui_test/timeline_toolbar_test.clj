@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.timeline-toolbar-test
+(ns laser-show.ui-test.timeline-toolbar-test
   "The timeline's top bar: too narrow, it tucks into » whose items do what the tucked
    controls do, all at one height; wide, nothing tucks. The show's name always shows and
    renames in place."
@@ -143,7 +143,7 @@
 (defn- loop-on? []
   (boolean (get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :loop :enabled?))))
 
-(deftest timeline-toolbar-tucks-what-doesnt-fit-test
+(deftest ^:os-specific timeline-toolbar-tucks-what-doesnt-fit-test
   (open-toolbar-editor-at! 960)
   (assert-bar-fits! 960)
   (assert-overflow-holds-the-tucked!)
@@ -179,7 +179,7 @@
 (defn- zoom-slider-pref []
   (ui/on-fx-thread #(.prefWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider") -1)))
 
-(deftest a-little-too-narrow-only-zoom-is-in-the-menu-test
+(deftest ^:os-specific a-little-too-narrow-only-zoom-is-in-the-menu-test
   (open-toolbar-editor-at! 1600)
   (let [gave-way? (loop [width 1580 gave-way? false]
                     (toolbar-size! width)
@@ -195,7 +195,7 @@
   [(ui/on-fx-thread #(.isSelected ^ToggleButton (in-editor "#timeline-tempo-lock")))
    (ui/on-fx-thread #(.isSelected ^CheckMenuItem (item-by-id (.getItems (overflow-button)) "timeline-overflow-tempo-lock")))])
 
-(deftest a-refused-tempo-lock-shows-what-applies-test
+(deftest ^:os-specific a-refused-tempo-lock-shows-what-applies-test
   (open-toolbar-editor-at! 1400)
   (let [robot (ui/robot)
         tempo #(get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :timeline/tempo-bpm))
@@ -219,7 +219,7 @@
 (defn- inspector-toggle-right []
   (nth (ui/scene-bounds (in-editor "#timeline-panel-toggle-right")) 2))
 
-(deftest timeline-toolbar-keeps-one-row-when-wide-test
+(deftest ^:os-specific timeline-toolbar-keeps-one-row-when-wide-test
   (open-toolbar-editor-at! 1600)
   (events/write-state! assoc-in (conj (shows/show-path (show-editor/dialog-show)) :timeline/chase) :mtc)
   (testing "at 1600 px, the MTC chip showing, the panel toggles end the bar at the right"
@@ -233,7 +233,7 @@
                                      (fn [] (mapv (fn [^Node b] (Math/round (.getCenterY (.localToScene b (.getBoundsInLocal b)))))
                                                   (toolbar-buttons))))))))))
 
-(deftest timeline-toolbar-fits-the-default-editor-test
+(deftest ^:os-specific timeline-toolbar-fits-the-default-editor-test
   (show-editor/new-show-from-cue! 0 0)
   (ui/wait-for! show-editor/editor-shown?)
   (ui/wait-for! #(= 1280.0 (ui/on-fx-thread (fn [] (.getWidth (toolbar-editor-stage))))))
@@ -262,7 +262,7 @@
   (ui/wait-for! #(some? (popup-item-node text)))
   (ui/click-node! robot (popup-item-node text)))
 
-(deftest timeline-overflow-radios-keep-their-mark-test
+(deftest ^:os-specific timeline-overflow-radios-keep-their-mark-test
   (open-toolbar-editor-at! 640)
   (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-ruler"))
   (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-snap"))
@@ -285,7 +285,7 @@
 (defn- sub-item [^Menu menu id]
   (item-by-id (ui/on-fx-thread #(vec (.getItems menu))) id))
 
-(deftest record-quantization-radios-keep-their-mark-test
+(deftest ^:os-specific record-quantization-radios-keep-their-mark-test
   (open-toolbar-editor-at! 1400)
   (ui/wait-for! #(< (- 1400 40) (inspector-toggle-right) 1400))
   (let [robot (ui/robot)
@@ -314,7 +314,7 @@
                                                                   (in-editor "#timeline-show-name-label")))))
               "timeline-rename-show"))
 
-(deftest timeline-show-name-renames-in-the-bar-test
+(deftest ^:os-specific timeline-show-name-renames-in-the-bar-test
   (open-toolbar-editor-at! 1280)
   (let [robot (ui/robot)]
     (testing "a double-click on the name in the bar edits it in place; Enter renames the show"

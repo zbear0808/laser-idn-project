@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.key-filter-test
+(ns laser-show.ui-test.key-filter-test
   "The key filter goes with its scene."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is use-fixtures]]

@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.addons-settings-test
+(ns laser-show.ui-test.addons-settings-test
   "Settings → Add-ons: what loaded at startup, Install add-on…, add-ons loaded
    before the startup scan, and an add-on's driver added in Add Manual streaming
    through the real output path. The jars are built from test-resources/addons
@@ -67,7 +67,7 @@
   (ui/scroll-into-view! selector)
   (ui/click! (ui/robot) selector))
 
-(deftest lists-loaded-failed-and-skipped-addons-test
+(deftest ^:os-specific lists-loaded-failed-and-skipped-addons-test
   (let [sample (jar/build! (addons-dir) "sample")
         _ (jar/build! (addons-dir) "broken")
         _ (jar/build! (addons-dir) "windows-only")]
@@ -96,7 +96,7 @@
     (is (= "Sample add-on stream" (get-in (state/get-raw-state) [:backend :output :drivers :test/sample-stream :name]))
         "and its descriptor is in app state, for the Type picker")))
 
-(deftest install-button-installs-and-shows-pending-test
+(deftest ^:os-specific install-button-installs-and-shows-pending-test
   (let [staging (io/file *dir* "Downloads")
         {:keys [file]} (jar/build! staging "sample")
         asked (atom [])
@@ -127,7 +127,7 @@
       (is (= "sample.jar" (text "#addon-row-0-file")))
       (is (nil? (ui/query "#addon-pending-row-0"))))))
 
-(deftest start-loads-addons-before-the-scan-test
+(deftest ^:os-specific start-loads-addons-before-the-scan-test
   (app/stop!)
   (jar/build! (addons-dir) "sample")
   (let [order (atom [])
@@ -178,7 +178,7 @@
   [receiver]
   (mapv #(String. ^bytes (:bytes %) StandardCharsets/UTF_8) @(:received receiver)))
 
-(deftest addon-driver-appears-and-streams-from-the-ui-test
+(deftest ^:os-specific addon-driver-appears-and-streams-from-the-ui-test
   (jar/build! (addons-dir) "udp")
   (let [receiver (rx/start!)]
     (try

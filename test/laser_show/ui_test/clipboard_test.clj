@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.clipboard-test
+(ns laser-show.ui-test.clipboard-test
   "One clipboard: copy writes [:ui :clipboard] and the clip's EDN to the OS clipboard;
    paste reads the slot, and the OS clipboard only while it is empty. The OS clipboard
    is the headless platform's; a visible run puts the Mac's pasteboard back."
@@ -88,7 +88,7 @@
     (ui/sync-fx!)
     ms))
 
-(deftest copy-and-paste-do-not-hold-up-other-events-test
+(deftest ^:os-specific copy-and-paste-do-not-hold-up-other-events-test
   (set-os-text! "")
   (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                      :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
@@ -101,7 +101,7 @@
     (is (< (behind-a-busy-fx-thread [(copy-event)]) not-held-up-ms)))
   (ui/wait-for! #(= :cue-chain-items (:type (slot)))))
 
-(deftest cut-with-a-failing-os-write-keeps-the-items-test
+(deftest ^:os-specific cut-with-a-failing-os-write-keeps-the-items-test
   (let [robot (ui/robot)]
     (set-os-text! "")
     (open-cue-editor!)
@@ -116,7 +116,7 @@
       (ui/wait-for! #(= [:circle :square :triangle] (mapv :preset-id (cue-items)))))
     (is (= "" (os-text)) "the OS write failed, and nothing else was lost")))
 
-(deftest fresh-app-pastes-from-the-system-clipboard-test
+(deftest ^:os-specific fresh-app-pastes-from-the-system-clipboard-test
   (let [robot (ui/robot)]
     (set-os-text! "")
     (open-cue-editor!)
@@ -185,7 +185,7 @@
       f)
     @reads))
 
-(deftest nothing-reads-the-system-clipboard-while-rendering-test
+(deftest ^:os-specific nothing-reads-the-system-clipboard-while-rendering-test
   (let [robot (ui/robot)
         [a _] (two-projectors!)
         reads (count-os-reads
@@ -213,7 +213,7 @@
                                  (ui/wait-for! #(= "Nothing to paste here" (get-in (raw) [:ui :notice :text])))
                                  (flush!))))))))
 
-(deftest copy-lights-the-same-chains-paste-test
+(deftest ^:os-specific copy-lights-the-same-chains-paste-test
   (let [robot (ui/robot)
         [a b] (two-projectors!)]
     (events/dispatch! {:event/type :grid/copy-cell :col 0 :row 0})
@@ -251,7 +251,7 @@
     (flush!)
     (not= before (items))))
 
-(deftest paste-button-and-shortcut-agree-test
+(deftest ^:os-specific paste-button-and-shortcut-agree-test
   (let [robot (ui/robot)
         _ (two-projectors!)
         fx-items #(get-in (raw) (tg/fx-path (raw) [0 3] :items))
@@ -308,7 +308,7 @@
                                                      false (not meta?) false meta?)))
     (ui/sync-fx!)))
 
-(deftest paste-is-a-maybe-before-the-first-copy-test
+(deftest ^:os-specific paste-is-a-maybe-before-the-first-copy-test
   (let [robot (ui/robot)]
     (set-os-text! "hello from another app")
     (is (nil? (slot)))
@@ -329,7 +329,7 @@
       (is (= [:circle] (mapv :preset-id (cue-items))) "nothing pasted")
       (is (nil? (slot)) "and nothing copied"))))
 
-(deftest menu-paste-agrees-with-the-clipboard-test
+(deftest ^:os-specific menu-paste-agrees-with-the-clipboard-test
   (let [robot (ui/robot)
         cell #(get-in (raw) (tg/cue-path (raw) %))]
     (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
@@ -362,7 +362,7 @@
       (is (true? (cell-paste-disabled? "#effects-cell-0-0")))
       (ui/wait-for! #(true? (edit-paste-disabled?))))))
 
-(deftest cut-then-paste-restores-the-items-test
+(deftest ^:os-specific cut-then-paste-restores-the-items-test
   (let [robot (ui/robot)
         cut "#list-editor-cue-chain-0-0 #chain-cut-selection"]
     (set-os-text! "")
@@ -383,7 +383,7 @@
     (ui/click! robot cue-paste)
     (ui/wait-for! #(= [:circle :square :triangle] (mapv :preset-id (cue-items))))))
 
-(deftest step-grid-paste-follows-the-one-clipboard-test
+(deftest ^:os-specific step-grid-paste-follows-the-one-clipboard-test
   (set-os-text! "")
   (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
                      :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
@@ -399,7 +399,7 @@
   (ui/wait-for! #(not (disabled? "#step-grid-paste")))
   (is (nil? (get-in (raw) [:ui :step-grid :clipboard])) "no clipboard of its own"))
 
-(deftest the-toolkit-fixture-puts-back-all-of-the-clipboard-test
+(deftest ^:os-specific the-toolkit-fixture-puts-back-all-of-the-clipboard-test
   (let [take-all #'fixtures/os-clipboard
         put-back! #'fixtures/restore-os-clipboard!
         image (WritableImage. 2 2)]
