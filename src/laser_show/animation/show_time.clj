@@ -2,8 +2,9 @@
   "Show time: the global clock, every playing cue and the newest tick's
    frames. The show clock thread is the only writer: 60 times a second it
    steps !runtime from app state's intents, requests and presses
-   ([:playback]), renders and publishes; engines wait on frame-signal. What
-   the clock learns goes back to app state as events (step's :reports)."
+   ([:playback]) and a ruler drag's scrub!, renders and publishes; engines
+   wait on frame-signal. What the clock learns goes back to app state as
+   events (step's :reports)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.pulses :as pulses]
@@ -503,15 +504,28 @@
   [runtime state]
   (update runtime :pulses pulses/stamp (get-in state [:playback :pulses]) (:pulse-clock runtime)))
 
+(defn- scrubbed
+  [runtime state {k :key beat :beat}]
+  (let [run-id (get-in (ex/active-cues state) [k :run])]
+    (if (and (contains? (:runs runtime) run-id)
+             (nil? (recording/session state))
+             (< (double beat) (shows/length-beats (shows/cue-at state k))))
+      (update-in runtime [:runs run-id] cue-timing/seek beat)
+      runtime)))
+
 (defn step
   "{:runtime r :reports [event …]}: show time one tick on at now-ms, from app
-   state and inputs' :timecode :djlink :faders :live :input-values. Pure: no
-   clock read, no random id; a run or follower that throws stays put."
+   state and inputs' :timecode :djlink :faders :live :input-values :scrub. Pure:
+   no clock read, no random id; a run or follower that throws stays put. A
+   :scrub (take-scrub!) moves its show, playing or paused, but not while
+   recording, where each move would end the pass, nor to its end, which would
+   stop it."
   [runtime state inputs now-ms]
   (let [bpm (ex/bpm state)
         rt (-> runtime
                (apply-requests (get-in state [:playback :requests]))
                (reconcile-runs state now-ms)
+               (scrubbed state (:scrub inputs))
                (advance state bpm now-ms (:input-values inputs))
                (stamp-pulses state)
                (chase state inputs bpm now-ms)
@@ -662,16 +676,34 @@
   []
   @!snapshot)
 
+(defonce ^:private !scrub
+  (atom nil))
+
+(defn scrub!
+  "Ask the next tick to move the show at key k to beat, while a drag is on its
+   timeline's ruler: no event and no app state, so the UI doesn't render for
+   it. A newer request replaces one no tick has taken."
+  [k beat]
+  (reset! !scrub {:key k :beat beat}))
+
+(defn take-scrub!
+  "The newest scrub! no tick has taken, {:key :beat}, or nil; given once."
+  []
+  (when @!scrub
+    (first (reset-vals! !scrub nil))))
+
 (defn reset-runtime!
-  "Forget show time and the newest tick (tests, app/start-test!). Given app
-   state (show-clock/start!), the requests already in it count as applied
-   and its presses as stamped, so restarting the clock replays neither."
+  "Forget show time, the newest tick and a scrub! not taken (tests,
+   app/start-test!). Given app state (show-clock/start!), the requests already
+   in it count as applied and its presses as stamped, so restarting the clock
+   replays neither."
   ([] (reset-runtime! nil))
   ([state]
    (reset! !runtime (assoc initial-runtime
                            :applied (request-ids state)
                            :pulses (pulses/seed (get-in state [:playback :pulses]))))
    (reset! !snapshot nil)
+   (reset! !scrub nil)
    nil))
 
 (defn snapshot-age-ms
