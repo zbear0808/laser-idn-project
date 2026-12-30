@@ -13,6 +13,7 @@
             [laser-show.routing.reroute :as reroute]
             [laser-show.vibes.groups :as groups]
             [laser-show.vibes.reactions :as reactions]
+            [laser-show.views.components.audition-view :as audition-view]
             [laser-show.views.components.export-menu :as export-menu]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
@@ -95,15 +96,50 @@
     MouseButton/SECONDARY :right-click
     nil))
 
+(defn- indicators
+  [cell-type col row {:keys [learning? has-trigger? warning]}]
+  (when (or learning? has-trigger? warning)
+    {:fx/type :h-box
+     :stack-pane/alignment :top-left
+     :stack-pane/margin 3
+     :max-width :use-pref-size
+     :max-height :use-pref-size
+     :mouse-transparent true
+     :alignment :center-left
+     :spacing 3
+     :children (filterv some?
+                        [(when learning?
+                           {:fx/type :label
+                            :text "LEARN"
+                            :style-class "grid-cell-learning-badge"})
+                         (when has-trigger?
+                           {:fx/type :label
+                            :text "⚡"
+                            :style-class "grid-cell-trigger-indicator"})
+                         (when warning
+                           {:fx/type :label
+                            :id (format "%s-cell-warning-%d-%d" (name cell-type) col row)
+                            :text "⚠"
+                            :style-class "grid-cell-warning-indicator"})])}))
+
+(defn- move-picture! [^MouseEvent e]
+  (audition-view/move-picture! (.getSource e)))
+
+(defn- still-picture! [^MouseEvent e]
+  (audition-view/still-picture! (.getSource e)))
+
 (defn generic-grid-cell
-  "A grid cell. :on-click, :on-edit, :on-right-click (click-action), :on-pointer (presses,
-   releases) and :on-drag-end get only :col and :row (the handler reads the cell); no
-   :drag-config, no drag handlers; :context-menu-items take the right-click."
+  "A grid cell. :on-click, :on-edit, :on-right-click, :on-pointer and :on-drag-end get only :col
+   and :row; no :drag-config, no drag handlers; :context-menu-items take the right-click;
+   :picture, a desc given the cell's :label, takes its place and moves under the pointer."
   [{:keys [col row cell-type display-data on-click on-edit on-right-click on-pointer on-drag-end
-           drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
-  (let [{:keys [active? has-content?]} display-data
+           drag-config label-fn tooltip-fn context-menu-items size font-size badge picture]}]
+  (let [{:keys [has-content?]} display-data
         [width height] (or size [80 60])
-        label-text (label-fn display-data)
+        label (cond-> {:fx/type :label
+                       :text (label-fn display-data)
+                       :style-class (cond-> ["grid-cell-label"] picture (conj "grid-cell-picture-label"))}
+                font-size (assoc :style (str "-fx-font-size: " font-size "px;")))
         tooltip-text (when tooltip-fn (tooltip-fn display-data))
         style-classes (build-style-classes cell-type display-data)
         drag-type (:drag-type drag-config)
@@ -132,39 +168,14 @@
                                           events/dispatch!))
 
               :children (filterv some?
-                                 [{:fx/type :v-box
-                                   :alignment :center
-                                   :spacing 2
-                                   :children (filterv some?
-                                                      [(when (:learning? display-data)
-                                                         {:fx/type :label
-                                                          :text "LEARN"
-                                                          :style-class "grid-cell-learning-badge"})
-                                                       (cond-> {:fx/type :label
-                                                                :text label-text
-                                                                :style-class "grid-cell-label"}
-                                                         font-size (assoc :style (str "-fx-font-size: " font-size "px;")))
-                                                       (when active?
-                                                         {:fx/type :region
-                                                          :pref-width 8
-                                                          :pref-height 8
-                                                          :style-class "grid-cell-active-indicator"})
-                                                       (when (or (:has-trigger? display-data) (:warning display-data))
-                                                         {:fx/type :h-box
-                                                          :alignment :center
-                                                          :spacing 3
-                                                          :children (filterv some?
-                                                                             [(when (:has-trigger? display-data)
-                                                                                {:fx/type :label
-                                                                                 :text "⚡"
-                                                                                 :style-class "grid-cell-trigger-indicator"})
-                                                                              (when (:warning display-data)
-                                                                                {:fx/type :label
-                                                                                 :id (format "%s-cell-warning-%d-%d" (name cell-type) col row)
-                                                                                 :text "⚠"
-                                                                                 :style-class "grid-cell-warning-indicator"})])})])}
+                                 [(if picture
+                                    (assoc picture :label label)
+                                    label)
+                                  (indicators cell-type col row display-data)
                                   badge])}
         node (cond-> node
+               picture
+               (assoc :on-mouse-entered move-picture! :on-mouse-exited still-picture!)
                drag-config
                (assoc :on-drag-detected (dd/make-drag-detected-handler
                                          {:drag-type drag-type
@@ -272,10 +283,29 @@
                   (map #(item (name %) (and chosen? (= % group)) (groups/group-names %) %))
                   groups/groups)}))
 
+(defn- cue-picture
+  [{:keys [fx/context col row size label]}]
+  (let [[width height] size]
+    (audition-view/grid-picture
+     {:item {:kind :grid-cue :cue (dissoc (fx/sub-ctx context subs/cue-cell-chain col row) :name)}
+      :side (- (min width height) 10)
+      :label label
+      :alone? true})))
+
+(defn- effects-picture
+  [{:keys [fx/context col row size font-size label]}]
+  (let [[width height] size
+        name-height (+ 2 (Math/round (* 1.35 (double font-size))))]
+    (audition-view/grid-picture
+     {:item {:kind :grid-effects :effects (select-keys (fx/sub-ctx context subs/effect-cell-chain col row) [:items])}
+      :side (min (- width 10) (- height 6 name-height))
+      :label label
+      :alone? false})))
+
 (defn grid-cell
-  "A cue cell: a click plays it (or selects it when empty), a While-held cue from the
-   press to its release; an Alt-click opens its cue chain editor, as a double-click on an
-   empty one does, a right-click its menu; it drags and drops its content."
+  "A cue cell, its picture alone, or its name while it has none: a click plays it (or selects an
+   empty one), a While-held cue from press to release; an Alt-click, or a double-click on an
+   empty one, opens its editor, a right-click its menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
         cue-key (fx/sub-ctx context subs/cue-key-at col row)
@@ -357,6 +387,7 @@
                    :on-drop {:event/type :grid/move-cell}}
      :label-fn cue-chains/label
      :tooltip-fn cue-tooltip
+     :picture (when has-content? {:fx/type cue-picture :col col :row row :size size})
      :badge (when (or badge steps-text) (target-badge col row cue-key (assoc badge :steps? (some? steps-text))))
      :context-menu-items (into base-menu-items trigger-menu-items)}))
 
@@ -472,4 +503,5 @@
                    :on-drop {:event/type :effects/move-cell}}
      :label-fn effects-label
      :tooltip-fn effects-tooltip
+     :picture (when has-content? {:fx/type effects-picture :col col :row row :size size :font-size font-size})
      :context-menu-items context-menu-items}))

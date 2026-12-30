@@ -13,6 +13,7 @@
             [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.vibes.faders :as faders])
@@ -142,6 +143,57 @@
       (is (= "#656565" (fill-hex "#effects-cell-0-0")) "off, hovered")
       (move-away! robot "#effects-cell-0-0")
       (is (= "#505050" (fill-hex "#effects-cell-0-0"))))))
+
+(defn- picture-pixels
+  [cell]
+  (let [^Node canvas (ui/first-node (str cell " .grid-picture > Canvas"))]
+    (ui/on-fx-thread
+     #(let [image (.snapshot canvas nil nil)
+            reader (.getPixelReader image)]
+        (vec (for [x (range (int (.getWidth image))) y (range (int (.getHeight image)))
+                   :when (> (.getBrightness (.getColor reader x y)) 0.3)]
+               [x y]))))))
+
+(defn- name-shows? [cell]
+  (ui/on-fx-thread #(.isVisible ^Node (.lookup ^Node (ui/first-node cell) ".grid-cell-label"))))
+
+(deftest cells-show-their-pictures-test
+  (let [robot (ui/robot)
+        cue (fn [params] {:name "Turning" :items [{:type :preset :id (random-uuid) :preset-id :square :params params :enabled? true
+                                                   :effects [{:id (random-uuid) :effect-id :rotation :enabled? true
+                                                              :params {:angle {:type :sawtooth :min 0.0 :max 80.0 :period 4.0 :phase 0.0}}}]}]})
+        drawn? #(and (ui/visible? (str % " .grid-picture > Canvas")) (seq (picture-pixels %)))
+        timers (do (ui/wait-for! #(drawn? "#grid-cell-0-0"))
+                   (clock-view/running-timers))]
+    (events/write-state! tg/with-cue [0 0] (cue {:size 0.4}))
+    (testing "a cue is its picture, its name hidden, and no timer draws it"
+      (ui/wait-for! #(not (name-shows? "#grid-cell-0-0")))
+      (is (= timers (clock-view/running-timers)))
+      (events/write-state! tg/set-cues {})
+      (ui/wait-for! #(nil? (ui/query "#grid-cell-0-0 .grid-picture")))
+      (is (= timers (clock-view/running-timers)) "as many with no cue at all"))
+    (testing "it moves under the pointer, and is still again after"
+      (events/write-state! tg/with-cue [0 0] (cue {:size 0.4}))
+      (move-away! robot)
+      (ui/wait-for! #(drawn? "#grid-cell-0-0"))
+      (let [still (picture-pixels "#grid-cell-0-0")]
+        (ui/hover! robot "#grid-cell-0-0")
+        (ui/wait-for! #(not= still (picture-pixels "#grid-cell-0-0")))
+        (move-away! robot)
+        (ui/wait-for! #(= still (picture-pixels "#grid-cell-0-0")))
+        (testing "an edit draws it anew"
+          (events/write-state! tg/with-cue [0 0] (cue {:size 1.0}))
+          (ui/wait-for! #(not= still (picture-pixels "#grid-cell-0-0"))))))
+    (testing "a cue with nothing to draw says its name"
+      (events/write-state! tg/with-cue [0 0] (assoc-in (cue {}) [:items 0 :enabled?] false))
+      (ui/wait-for! #(name-shows? "#grid-cell-0-0"))
+      (is (= "Turning" (label-text "#grid-cell-0-0 .grid-cell-label"))))
+    (testing "an effects cell has its picture over its name"
+      (events/write-state! tg/with-fx [0 0] {:name "Small" :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true
+                                                                     :params {:x-scale 0.5 :y-scale 0.5}}]})
+      (ui/click! robot "#effects-tab")
+      (ui/wait-for! #(drawn? "#effects-cell-0-0"))
+      (is (name-shows? "#effects-cell-0-0")))))
 
 (defn- handled!
   [& events]
