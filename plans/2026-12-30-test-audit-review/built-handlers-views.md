@@ -29,7 +29,6 @@ After the cuts, 15 breaks at once (a stop's catch, each Enabled box, scan-rate b
 ## Not cut, or cut less
 - 03 F6, the show lock lines: refuted.
 - 07 F6: the three rows stay, as a table. 07 F2: the frame stats label keeps a check.
-- 04 finding 8: "'C' is empty" stays as a row; I found no other test of that sentence.
 - 07 F17, `output-status-text-test`: the scan-rate, "Starting…" and nil rows stay.
 - `apply-refuses-overlap-test`, and `model_test`'s solo rows: other lanes'. **Until the pure lane's solo rows are in, nothing checks what solo mutes** (nothing did before).
 

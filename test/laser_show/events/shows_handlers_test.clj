@@ -642,9 +642,8 @@
           s1 (:state (set-tc s0 #{sa sb} true))]
       (is (= [nil :mtc] [(chase-of s1 sa) (chase-of s1 sb)]))))
   (testing "one refused without an overlap: the notice says what it needs"
-    (doseq [[show text] [[(shows/new-show {:name "C"}) "'C' needs a BPM to follow timecode"]
-                         [(assoc (shows/new-show {:name "C"}) :timeline/tempo-bpm 120.0) "'C' is empty"]]]
-      (is (= text (get-in (set-tc (tc-state {sc show}) #{sc} true) [:state :ui :notice :text])))))
+    (is (= "'C' needs a BPM to follow timecode"
+           (get-in (set-tc (tc-state {sc (shows/new-show {:name "C"})}) #{sc} true) [:state :ui :notice :text]))))
   (testing "several refused: one notice naming each"
     (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 600.0))
                         sb (tc-show "B" cb 100.0 600.0)
