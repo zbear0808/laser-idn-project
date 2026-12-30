@@ -163,7 +163,10 @@
            (compose/contributions {[:auto/left :auto/right] A} r :p2)))
     (testing "so it takes no part in the split"
       (is (= [(join B A) 0] (draws [(cue {[:all :auto/left] A :auto/right B})] r :p2))
-          "Right's B alone is tagged: both whole, the single key first"))))
+          "Right's B alone is tagged: both whole, the single key first")
+      (is (= 0 (second (draws [(cue {[:auto/left :auto/right] A :auto/right B})] r :p2))) "one key on both sides")
+      (is (= 0 (second (draws [(cue {:auto/left A :auto/right A}) (cue {:auto/right B})] r :p2)))
+          "one picture under two keys, a side each"))))
 
 (deftest split-middle-draws-both-halves-test
   (testing "three lasers, the middle split; Left and Right at once"
