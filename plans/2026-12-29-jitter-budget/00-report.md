@@ -66,13 +66,14 @@ Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN
 ## 5. What to do, in order
 | # | Step | Gain | Safety review? |
 |---|---|---|---|
-| 0 | **Fix going dark on Helios IDN.** By its code it drops our empty frame and repeats the lit one, so BLACKOUT and E-STOP may not darken it (05 §7) | safety | **Yes** |
 | 1 | **Real-time show clock and senders, every other thread raised,** after the warm-up: Mac first, then Linux through RealtimeKit | The tail: what makes a lower lead possible | No stage moves; check E-STOP to dark under load |
 | 2 | **Tick at once on a press** | 8 ms mean, 13 p99, same buffer | Yes: a tick can release the dark latch sooner |
 | 3 | **Hold back fewer points after a late send** | A second delay no longer adds up | No stage moves; a few more points play after E-STOP |
 | 4 | **Correct the clock drift** from the FB4's replies and FB3's write times | Makes any lead real | No stage moves; needs hardware |
 | 5 | **Lower the lead** to 20, then 15, with the calibration test | 1 ms per ms; darker sooner on E-STOP | No |
 | 6 | `-XX:-ZProactive` | Mac: late moments about 8 times rarer, the worst about the same. Linux: none | No |
+
+**Set aside (the owner, 2026-12-29):** the app was never built for a Helios DAC. By its public code, one running OpenIDN drops our empty frame and repeats the lit one (05 §7). It matters only if somebody connects one, or another IDN receiver that does the same.
 
 **Not worth it:** IDN wave mode, 120 Hz at 96 lasers.
 
@@ -93,7 +94,7 @@ Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN
 - **OS settings don't replace it:** a sync's threads rise to our priority or above when an app waits on them. Low Power Mode slows us, and Focus only hides notifications. A show account with no Apple Account does stop Contacts and iCloud syncing.
 
 ## 6. Only hardware can settle
-- Whether a Helios goes dark on BLACKOUT and E-STOP. First.
+- Whether each IDN receiver the owner uses goes dark on BLACKOUT and E-STOP.
 - FB3 and FB4: FIFO size, clock drift, and what they show when dry.
 - The delay from the queue to light, with a photodiode.
 
