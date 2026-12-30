@@ -415,6 +415,11 @@
        (reset! *test-mode true)
        app))))
 
+(defn running?
+  "Is an app mounted now, by start! or start-test!?"
+  []
+  (some? @*app))
+
 (defn test-mode?
   "Is the app running now one start-test! mounted? True from its end until
    start! or stop! begins; a flag of this namespace."

@@ -229,7 +229,7 @@
   (is (dac/quiet? *dac* 300)))
 
 (deftest host-edit-restarts-the-engine-test
-  (let [other (dac/start!)]
+  (let [other (fake-dac/start!)]
     (try
       (init-with-projectors! {:a (projector 1 true) :b (projector 2 true)})
       (dispatch! {:event/type :idn/start-multi-streaming})

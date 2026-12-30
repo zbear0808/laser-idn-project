@@ -5,7 +5,6 @@
    of the machine's, like the rig's and recent.edn."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
@@ -22,14 +21,9 @@
   "This computer's settings couldn't be read; they're back to their defaults.")
 
 (defn default-path
-  "Where settings.edn lives: the JVM property laser-show.settings-file when
-   it is set (the test runner points it at a temp folder), else in the app
-   folder (app-dirs/app-dir)."
+  "Where settings.edn lives: in the app folder (app-dirs/app-dir)."
   []
-  (let [property (System/getProperty "laser-show.settings-file")]
-    (if (str/blank? property)
-      (app-dirs/app-file "settings.edn")
-      property)))
+  (app-dirs/app-file "settings.edn"))
 
 (defn- keep-aside!
   [^File file]
