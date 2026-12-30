@@ -236,6 +236,11 @@
                           (every? #(str/includes? hay %) terms)))))
              items)))
 
+(defn- clips-can-take?
+  [effect-def]
+  (let [c (:category effect-def)]
+    (boolean (seq (disj (if (set? c) c #{c}) :calibration :zone)))))
+
 (defn browser-items
   "All browsable items in the timeline browser: presets, effects, ILDA files,
    Text presets, and non-empty Grid cues, filtered by category and query."
@@ -269,7 +274,7 @@
                                                     (keyword? c) (name c)
                                                     (set? c) (str/join " " (map name c))
                                                     :else "")}))
-                             (remove effects/zone-effect? (effects/list-effects)))
+                             (filter clips-can-take? (effects/list-effects)))
         grid (fx/sub-val context get-in [:chains :cue-chains])
         grid-entries (into []
                            (keep (fn [[id cue]]

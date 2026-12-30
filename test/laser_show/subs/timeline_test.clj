@@ -92,7 +92,7 @@
     (is (= ["Intro Drop"] (mapv :name (timeline-subs/browser-search-items items :grid "drop"))))
     (is (= [] (timeline-subs/browser-search-items items :effects "circle")))))
 
-(deftest browser-items-omits-reroute-test
+(deftest browser-items-omits-what-a-clip-cant-take-test
   (let [ids (set (map :id (fx/sub-ctx (context base-state) timeline-subs/browser-items :effects "")))]
-    (is (contains? ids :scale))
-    (is (not (contains? ids :reroute)))))
+    (is (every? ids [:scale :corner-pin :decimate]))
+    (is (not-any? ids [:reroute :grid-warp :rgb-curves]))))
