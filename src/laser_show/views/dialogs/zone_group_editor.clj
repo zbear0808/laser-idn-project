@@ -57,7 +57,7 @@
                            :style-class ["hint"]}
                           {:fx/type :text-field
                            :id "zone-group-color-field"
-                           :text (or selected-color (:color domains/new-zone-group))
+                           :text selected-color
                            :pref-width 90
                            :style-class ["text-input" "text-field" "text-monospace"]
                            :on-text-changed {:event/type :ui/update-dialog-data
@@ -66,7 +66,7 @@
                           {:fx/type :region
                            :pref-width 24
                            :pref-height 24
-                           :style (str "-fx-background-color: " (or selected-color (:color domains/new-zone-group)) "; "
+                           :style (str "-fx-background-color: " selected-color "; "
                                       "-fx-background-radius: 4;")}]}]})
 
 (defn- zone-group-editor-content

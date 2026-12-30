@@ -13,7 +13,7 @@
            [java.util IdentityHashMap]
            [javafx.application Platform]
            [javafx.scene Node Parent]
-           [javafx.scene.control Control MenuItem]))
+           [javafx.scene.control Control MenuItem ScrollPane]))
 
 (defn on-fx
   "(f) on the FX thread: its value, or what it threw, thrown here."
@@ -197,9 +197,12 @@
   (filter map? (tree-seq coll? seq desc)))
 
 (defn nodes
-  "node and every node under it (a control's skin's too)."
+  "node and every node under it (a control's skin's too, and a scroll pane's content
+   before it has a skin)."
   [^Node node]
-  (cons node (when (instance? Parent node) (mapcat nodes (.getChildrenUnmodifiable ^Parent node)))))
+  (let [children (when (instance? Parent node) (seq (.getChildrenUnmodifiable ^Parent node)))
+        unskinned (when (and (nil? children) (instance? ScrollPane node)) (some-> (.getContent ^ScrollPane node) list))]
+    (cons node (mapcat nodes (concat children unskinned)))))
 
 (defn selected
   "state with the list component-id's selection set to ids."

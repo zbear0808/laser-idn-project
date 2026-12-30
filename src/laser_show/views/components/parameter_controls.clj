@@ -143,7 +143,7 @@
   (get labels item (name item)))
 
 (defn- param-choice
-  [{:keys [param-key param-spec current-value on-change-event label-width id]}]
+  [{:keys [param-key param-spec current-value on-change-event label-width]}]
   (let [{:keys [choices labels]} param-spec
         value (if (keyword? current-value) current-value (:default param-spec))
         display-label (param-label param-key param-spec)]
@@ -154,8 +154,8 @@
                :value value
                :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
                :desc (view-text/combo {:fx/type :combo-box
-                                       :id (or id (str "param-" (name param-key) "-choice"))
-                                       :items (vec (or choices []))
+                                       :id (str "param-" (name param-key) "-choice")
+                                       :items (vec choices)
                                        :pref-width (if labels 180 150)}
                                       [choice-text labels])})))
 

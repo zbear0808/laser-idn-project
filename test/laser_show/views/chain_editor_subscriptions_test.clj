@@ -72,8 +72,7 @@
    :on-change-event :chain/set-items
    :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
    :header-label "CHAIN"
-   :empty-text "No effects"
-   :scrollable? false})
+   :empty-text "No effects"})
 
 (defn- row-nodes
   [root]

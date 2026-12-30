@@ -282,8 +282,7 @@
     node))
 
 (defn- group-header
-  [{:keys [group label rename-from depth selected? dragging? drop-position renaming? parent-disabled?
-           show-enable-toggle? menus]}]
+  [{:keys [group label rename-from depth selected? dragging? drop-position renaming? parent-disabled? menus]}]
   (let [group-id (:id group)
         enabled? (:enabled? group true)
         effectively-disabled? (or (not enabled?) parent-disabled?)
@@ -306,9 +305,7 @@
                      :desc {:fx/type :h-box
                             :style-class header-classes
                             :alignment :center-left
-                            :children (filterv
-                                       some?
-                                       [{:fx/type :button
+                            :children [{:fx/type :button
                                         :graphic {:fx/type fa/icon
                                                   :name (if collapsed? :circle-chevron-right :circle-chevron-down)
                                                   :size 14
@@ -317,10 +314,9 @@
                                         :tooltip {:fx/type :tooltip :text (if collapsed? "Expand" "Collapse")}
                                         :on-action (fn [e] (some-> (event-address e) (send! :list/toggle-collapse (rest change-keys) {:item-id group-id})))}
 
-                                       (when show-enable-toggle?
-                                         {:fx/type :check-box
-                                          :selected enabled?
-                                          :on-action (enable-action group-id)})
+                                       {:fx/type :check-box
+                                        :selected enabled?
+                                        :on-action (enable-action group-id)}
 
                                        (if renaming?
                                          {:fx/type rename-text-field
@@ -341,13 +337,12 @@
                                         :text "⊗"
                                         :style-class "group-ungroup-btn"
                                         :tooltip {:fx/type :tooltip :text "Ungroup: keep the items, lose the group"}
-                                        :on-action (fn [e] (some-> (event-address e) (send! :list/ungroup change-keys {:item-id group-id})))}])}}
+                                        :on-action (fn [e] (some-> (event-address e) (send! :list/ungroup change-keys {:item-id group-id})))}]}}
         context-menu (some-> (:group menus) (text/call-spec group))]
     (with-menu context-menu header-node)))
 
 (defn- list-item-card
-  [{:keys [item label rename-from depth selected? dragging? drop-position renaming? parent-disabled?
-           show-enable-toggle? menus]}]
+  [{:keys [item label rename-from depth selected? dragging? drop-position renaming? parent-disabled? menus]}]
   (let [item-id (:id item)
         enabled? (:enabled? item true)
         effectively-disabled? (or (not enabled?) parent-disabled?)
@@ -370,28 +365,25 @@
                                    (setup-click-handler! node item-id)))
                    :desc {:fx/type :h-box
                           :style-class item-classes
-                          :children (filterv
-                                     some?
-                                     [(when show-enable-toggle?
-                                        {:fx/type :check-box
-                                         :selected enabled?
-                                         :on-action (enable-action item-id)})
+                          :children [{:fx/type :check-box
+                                      :selected enabled?
+                                      :on-action (enable-action item-id)}
 
-                                      (if renaming?
-                                        {:fx/type rename-text-field
-                                         :item-id item-id
-                                         :current-name rename-from
-                                         :style-class "list-item-name-input"}
-                                        {:fx/type :label
-                                         :text (or label "Unknown")
-                                         :style-class name-classes})])}}
+                                     (if renaming?
+                                       {:fx/type rename-text-field
+                                        :item-id item-id
+                                        :current-name rename-from
+                                        :style-class "list-item-name-input"}
+                                       {:fx/type :label
+                                        :text label
+                                        :style-class name-classes})]}}
         context-menu (some-> (:item menus) (text/call-spec item))]
     (with-menu context-menu card-node)))
 
 (declare render-list-item)
 
 (defn- row
-  [{:keys [labels ui show-enable-toggle? menus depth parent-disabled?]} item]
+  [{:keys [labels ui menus depth parent-disabled?]} item]
   (let [label (row-text labels item)]
     (cond-> {:fx/type render-list-item
              :fx/key (:id item)
@@ -401,12 +393,11 @@
              :label label
              :rename-from (rename-text labels item label)
              :ui (ui-within ui (row-ids item))
-             :show-enable-toggle? show-enable-toggle?
              :menus menus}
       (chains/group? item) (assoc :labels labels))))
 
 (defn- render-list-item
-  [{:keys [item depth parent-disabled? label rename-from ui show-enable-toggle? menus labels]}]
+  [{:keys [item depth parent-disabled? label rename-from ui menus labels]}]
   (let [item-id (:id item)
         {:keys [selected dragging drop renaming]} ui
         own {:depth depth
@@ -417,10 +408,9 @@
              :drop-position (when (and drop (= item-id (first drop))) (second drop))
              :renaming? (and (some? renaming) (= item-id renaming))
              :parent-disabled? parent-disabled?
-             :show-enable-toggle? show-enable-toggle?
              :menus menus}]
     (if (chains/group? item)
-      (let [rows-props {:labels labels :ui ui :show-enable-toggle? show-enable-toggle? :menus menus
+      (let [rows-props {:labels labels :ui ui :menus menus
                         :depth (inc depth)
                         :parent-disabled? (or (not (:enabled? item true)) parent-disabled?)}]
         {:fx/type :v-box
@@ -461,18 +451,15 @@
   (list-dnd/setup-container-drop-target! node #(list-address node)))
 
 (defn- list-sidebar
-  [{:keys [fx/context items labels menus show-enable-toggle?
-           header-label header-action empty-text allow-groups? component-id
-           compact? scrollable?]}]
+  [{:keys [fx/context items labels menus header-label header-action empty-text component-id]}]
   (let [ui-state (fx/sub-ctx context subs/list-ui-state component-id)
         selection-count (count (:selected-ids ui-state))
         chain-depth (chains/nesting-depth items)
-        can-create-group? (and allow-groups? (< chain-depth chains/max-nesting-depth))
+        can-create-group? (< chain-depth chains/max-nesting-depth)
         list-type (clipboard/list-type component-id)
         can-paste? (and (some? list-type) (fx/sub-ctx context subs/can-paste? list-type))
         rows-props {:labels labels
                     :ui (list-ui ui-state)
-                    :show-enable-toggle? show-enable-toggle?
                     :menus menus
                     :depth 0
                     :parent-disabled? false}
@@ -483,60 +470,56 @@
                        :v-box/vgrow :always
                        :on-created setup-background-drop!
                        :on-advanced (fn [_ node] (setup-background-drop! node))
-                       :desc (cond
-                               (empty? items) {:fx/type :label
-                                               :text empty-text
-                                               :style-class "chain-empty-text"}
-                               scrollable? {:fx/type :scroll-pane
-                                            :fit-to-width true
-                                            :fit-to-height false
-                                            :hbar-policy :as-needed
-                                            :style-class "scroll-pane-base"
-                                            :content items-vbox}
-                               :else items-vbox)}]
+                       :desc (if (empty? items)
+                               {:fx/type :label
+                                :text empty-text
+                                :style-class "chain-empty-text"}
+                               {:fx/type :scroll-pane
+                                :fit-to-width true
+                                :fit-to-height false
+                                :hbar-policy :as-needed
+                                :style-class "scroll-pane-base"
+                                :content items-vbox})}]
     {:fx/type :v-box
      :style-class "chain-sidebar"
      :children
-     (if compact?
-       [items-content]
-       [{:fx/type :h-box
-         :spacing 8
-         :alignment :center-left
-         :children (filterv some?
-                            [{:fx/type :label
-                              :text header-label
-                              :style-class "section-title"}
-                             {:fx/type :region :h-box/hgrow :always}
-                             (when (pos? selection-count)
-                               {:fx/type :label
-                                :text (str selection-count " selected")
-                                :style-class "chain-selection-count"})
-                             header-action])}
-        {:fx/type :label
-         :text (str (shortcuts/shortcut-text "Click") " multi-select • Drag to reorder • "
-                    (shortcuts/shortcut-text :g) " group")
-         :style-class ["label" "hint" "compact" "chain-hint-text"]}
+     [{:fx/type :h-box
+       :spacing 8
+       :alignment :center-left
+       :children (filterv some?
+                          [{:fx/type :label
+                            :text header-label
+                            :style-class "section-title"}
+                           {:fx/type :region :h-box/hgrow :always}
+                           (when (pos? selection-count)
+                             {:fx/type :label
+                              :text (str selection-count " selected")
+                              :style-class "chain-selection-count"})
+                           header-action])}
+      {:fx/type :label
+       :text (str (shortcuts/shortcut-text "Click") " multi-select • Drag to reorder • "
+                  (shortcuts/shortcut-text :g) " group")
+       :style-class ["label" "hint" "compact" "chain-hint-text"]}
 
-        (when allow-groups?
-          {:fx/type group-toolbar
-           :selection-count selection-count
-           :can-create-group? can-create-group?})
+      {:fx/type group-toolbar
+       :selection-count selection-count
+       :can-create-group? can-create-group?}
 
-        {:fx/type :h-box
-         :spacing 4
-         :children [(tool-button "chain-copy-selection" "Copy" {:name :copy :style :regular}
-                                 (str "Copy the selected items (" (shortcuts/shortcut-text :c) ")")
-                                 :list/copy-selected (zero? selection-count))
-                    (tool-button "chain-cut-selection" "Cut" {:name :scissors}
-                                 (str "Cut the selected items (" (shortcuts/shortcut-text :x) ")")
-                                 :list/cut-selected (zero? selection-count))
-                    (tool-button "chain-paste-items" "Paste" {:name :clipboard}
-                                 (str "Paste after the selection (" (shortcuts/shortcut-text :v) ")")
-                                 :list/paste-items (not can-paste?))
-                    (tool-button "chain-delete-selection" "Delete" {:name :trash-can}
-                                 "Delete the selected items (Delete)"
-                                 :list/delete-selected (zero? selection-count))]}
-        items-content])}))
+      {:fx/type :h-box
+       :spacing 4
+       :children [(tool-button "chain-copy-selection" "Copy" {:name :copy :style :regular}
+                               (str "Copy the selected items (" (shortcuts/shortcut-text :c) ")")
+                               :list/copy-selected (zero? selection-count))
+                  (tool-button "chain-cut-selection" "Cut" {:name :scissors}
+                               (str "Cut the selected items (" (shortcuts/shortcut-text :x) ")")
+                               :list/cut-selected (zero? selection-count))
+                  (tool-button "chain-paste-items" "Paste" {:name :clipboard}
+                               (str "Paste after the selection (" (shortcuts/shortcut-text :v) ")")
+                               :list/paste-items (not can-paste?))
+                  (tool-button "chain-delete-selection" "Delete" {:name :trash-can}
+                               "Delete the selected items (Delete)"
+                               :list/delete-selected (zero? selection-count))]}
+      items-content]}))
 
 (defn- setup-keyboard-handlers!
   [^javafx.scene.Node node]
@@ -584,18 +567,10 @@
    get-item-name: what a rename starts from, for a label that says more than the name."
   [{:keys [items component-id
            get-item-label get-item-name get-group-label
-           get-context-menu get-group-context-menu
+           get-context-menu
            item-id-key item-registry-fn
            on-change-event on-change-params items-path
-           header-label header-action empty-text allow-groups? fallback-label
-           compact? scrollable? show-enable-toggle?]
-    :or {header-label "LIST"
-         empty-text "No items"
-         allow-groups? true
-         fallback-label "Unknown"
-         compact? false
-         scrollable? true
-         show-enable-toggle? true}}]
+           header-label header-action empty-text fallback-label]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^javafx.scene.Node node]
                  (setup-keyboard-handlers! node)
@@ -609,10 +584,9 @@
                                     [component-id]))))
           :user-data {::address (u/->map component-id items-path on-change-event on-change-params)}
           :children [(u/->map&
-                      items header-label header-action empty-text allow-groups? component-id
-                      compact? scrollable? show-enable-toggle?
+                      items header-label header-action empty-text component-id
                       :fx/type list-sidebar
                       :v-box/vgrow :always
                       :labels (u/->map get-item-label get-item-name get-group-label item-id-key item-registry-fn fallback-label)
                       :menus {:item get-context-menu
-                              :group (or get-group-context-menu get-context-menu)})]}})
+                              :group get-context-menu})]}})

@@ -47,7 +47,7 @@
 
 (def ^:private canvas-desc
   {:fx/type ci/interactive-canvas
-   :id "scroll-canvas" :width 200 :height 100 :value 3
+   :id "scroll-canvas" :cursor "default" :width 200 :height 100 :value 3
    :render! (fn [_canvas _value _drag])})
 
 (deftest keys-reach-the-canvas-and-the-wheel-its-parent-test
@@ -79,7 +79,7 @@
 (defn- counting-desc
   [draws draw-key value]
   (cond-> {:fx/type ci/interactive-canvas
-           :id "draw-canvas" :width 200 :height 100 :value value
+           :id "draw-canvas" :cursor "default" :width 200 :height 100 :value value
            :render! (fn [_canvas v drag] (swap! draws conj [v (:dragging? drag)]))
            :on-press (fn [_x _y _button _value _drag] {:drag-start true})
            :on-drag (fn [x _y _value _drag] {:preview-value (long x)})}
@@ -133,7 +133,7 @@
 
 (defn- pumped-desc
   [extra]
-  (merge {:fx/type ci/interactive-canvas :id "pump-canvas" :width 200 :height 100 :value 0 :pump? true
+  (merge {:fx/type ci/interactive-canvas :id "pump-canvas" :cursor "default" :width 200 :height 100 :value 0 :pump? true
           :render! (fn [_canvas _value _drag])
           :on-press (fn [_x _y _button _value _drag] {:drag-start true})
           :on-drag (fn [x _y _value _drag] {:dispatch {:event/type :test/drag :x (long x)} :preview-value (long x)})

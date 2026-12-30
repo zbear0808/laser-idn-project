@@ -6,7 +6,7 @@
 (defn- held-cue-cell
   [active?]
   (grid-cell/generic-grid-cell
-   {:col 2 :row 1 :cell-type :grid :display-data {:has-content? true :active? active?}
+   {:col 2 :row 1 :size [80 60] :cell-type :grid :display-data {:has-content? true :active? active?}
     :label-fn (constantly "A") :on-drag-end {:event/type :grid/pad-release}
     :drag-config {:drag-type :grid-cell :on-drop {:event/type :grid/move-cell}}}))
 

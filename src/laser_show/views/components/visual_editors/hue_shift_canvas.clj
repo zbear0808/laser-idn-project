@@ -80,8 +80,7 @@
       :on-drag
       (fn [mx _my value drag-info]
         (when on-degrees-change
-          (let [last-x (or (:last-x drag-info) mx)
-                dx (- mx last-x)
+          (let [dx (- mx (:last-x drag-info))
                 degree-delta (- (* (/ dx (double width)) 360.0))
                 new-degrees (+ value degree-delta)]
             {:preview-value new-degrees

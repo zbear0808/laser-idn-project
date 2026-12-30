@@ -45,7 +45,7 @@
 (defn- drag
   [{:keys [on-press on-drag value]} press-at drag-to]
   (let [[px py] press-at
-        pressed (on-press px py MouseButton/PRIMARY value {})
+        pressed (on-press px py MouseButton/PRIMARY value {:modifiers {:click-count 1}})
         info (merge {:dragging? true :drag-id (:drag-id pressed)} (:drag-updates pressed))]
     (on-drag (first drag-to) (second drag-to) value info)))
 

@@ -28,16 +28,14 @@
                              (.consume e))))))
 
 (defn tabbed-bank
-  "A tabbed item bank: :items, or :items-by-category {tab items}; each item {:id :name},
+  "A tabbed item bank of :items-by-category {tab items}; each item {:id :name},
    with :params added to its event and drag, :key to tell same ids apart; :headers puts
    nodes before a tab's items."
  [{:keys [tab-definitions active-tab on-tab-change
-          items items-by-category
+          items-by-category
           item-event-template drag-kind empty-text hgap vgap padding fill? hint hint-id headers]}]
   (let [active (or active-tab (:id (first tab-definitions)))
-        display-items (or items
-                         (get items-by-category active)
-                         [])
+        display-items (get items-by-category active)
         header (vec (get headers active))
         h 80]
     {:fx/type :v-box
