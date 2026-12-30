@@ -865,14 +865,14 @@
       :else cue)))
 
 (defn- with-effect-enabled
-  [node id enabled?]
+  [node ids enabled?]
   (cond-> node
-    (seq (:effects node)) (update :effects update-items-by-id #{id} #(assoc % :enabled? enabled?))
-    (seq (:items node)) (update :items (partial mapv #(with-effect-enabled % id enabled?)))))
+    (seq (:effects node)) (update :effects update-items-by-id ids #(assoc % :enabled? enabled?))
+    (seq (:items node)) (update :items (partial mapv #(with-effect-enabled % ids enabled?)))))
 
 (defn- set-effect-enabled
-  [cue {:keys [clip-ids track-id effect-instance-id enabled?]}]
-  (let [f #(with-effect-enabled % effect-instance-id (boolean enabled?))]
+  [cue {:keys [clip-ids track-id effect-instance-ids enabled?]}]
+  (let [f #(with-effect-enabled % effect-instance-ids (boolean enabled?))]
     (cond
       clip-ids (update cue :items update-items-by-id clip-ids f)
       track-id (update-track cue track-id f)
@@ -1222,7 +1222,7 @@
                                                         :effect-id (:effect-id o)
                                                         :params (:params o)
                                                         :enabled? true})))
-    :remove-effect (update-effects cue o (fn [effects _] (remove-ids effects #{(:effect-instance-id o)})))
+    :remove-effect (update-effects cue o (fn [effects _] (remove-ids effects (:effect-instance-ids o))))
     :set-effect-enabled (set-effect-enabled cue o)
     :move-effect (update-effects cue o (fn [effects _] (move-effect effects (:effect-instance-id o) (:to o))))
     :set-clip-track (if (let [clip-tracks (clip-track-ids (:tracks cue))]
@@ -1424,7 +1424,7 @@
     :replace-content (str "Replace " (n-clips (count (:contents o))))
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
     :add-effect (str "Add Effect" (when (next clip-ids) (str " to " (n-clips (count clip-ids)))))
-    :remove-effect "Remove Effect"
+    :remove-effect (str "Remove Effect" (when (next clip-ids) (str " from " (n-clips (count clip-ids)))))
     :set-effect-enabled "Toggle Effect"
     :move-effect "Move Effect"
     :set-clip-track "Move Clip to Track"

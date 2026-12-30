@@ -46,7 +46,7 @@
    modulator field), so a slider re-rendered for another one ends its press."
   [kind k template]
   [kind k (select-keys template (if (some #(some? (get template %)) [:effect-instance-id :item-id :clip-id])
-                                  [:domain :entity-key :col :row :owner-id :effect-instance-id :item-id
+                                  [:domain :entity-key :col :row :owner-id :effect-instance-id :shared-with :item-id
                                    :show-id :clip-id :keyframe-idx :param-key]
                                   [:domain :entity-key :effect-path :keyframe-idx :param-key]))])
 

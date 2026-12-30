@@ -1,8 +1,9 @@
 (ns laser-show.events.handlers.chain.helpers
   "Chain event helpers with no other chain sub-module dependency: a handler
    run only while its owner is there (for-owner), where an effect instance or
-   an owner's effects are now, and the pipeline step that finds an edit's
-   effect by its instance. Where each chain lives: animation.chain-paths."
+   an owner's effects are now, and the pipeline steps that find an edit's
+   effect by its instance and make it on several clips' effects. Where each
+   chain lives: animation.chain-paths."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]))
@@ -75,3 +76,22 @@
         (handler (assoc event :effect-path path))
         {})
       (handler event))))
+
+(defn- with-result
+  [result {:keys [state] :history/keys [recording]}]
+  (cond-> result
+    (some? state) (assoc :state state)
+    (some? recording) (update :history/recording #(if % (update % :moves into (:moves recording)) recording))))
+
+(defn wrap-shared-effect
+  "Pipeline step just outside wrap-effect-instance-target: an event with
+   :shared-with ({:owner-id :effect-instance-id} each) is handled for its own
+   effect, then for each of those on the state so far, as one event."
+  [handler]
+  (fn [{:keys [shared-with] :as event}]
+    (reduce (fn [result address]
+              (with-result result
+                (handler (cond-> (merge event address)
+                           (some? (:state result)) (assoc :state (:state result))))))
+            (handler event)
+            shared-with)))

@@ -686,6 +686,40 @@
         (ui/click! robot "#timeline-device-remove-1")
         (ui/wait-for! #(nil? (ui/query "#timeline-device-fold-all")))))))
 
+(deftest an-effect-on-several-clips-is-edited-once-test
+  (let [robot (ui/robot)
+        fxs (fn [] (mapv #(first (:effects %)) (get-in (state/get-raw-state) (show-path :items))))
+        angles (fn [] (mapv #(get-in % [:params :angle]) (fxs)))
+        steps (fn [] (events/flush!) (fixtures/undo-depth))]
+    (open-timeline!)
+    (add-clip-at-zero!)
+    (let [ids (mapv :id (get-in (state/get-raw-state) (show-path :items)))]
+      (is (= 2 (count ids)))
+      (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids ids :mode :replace})
+      (ui/wait-for! #(str/starts-with? (ui/node-text "#timeline-device-hint") "No effect is on all 2 clips"))
+      (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id (sid) :item-id :rotation :target-item-ids (set ids)})
+      (ui/wait-for! #(= ["EFFECTS · 2 clips" "Rotation"] (map ui/node-text ["#timeline-device-title" "#timeline-device-name-0"])))
+      (is (every? #(nil? (ui/query %)) ["#timeline-device-automate-0" "#timeline-device-write-0" "#timeline-device-right-0" "#keyframe-enabled"]))
+      (testing "a value typed once goes on both, in one step"
+        (let [before (steps)
+              was (angles)]
+          (events/dispatch! {:event/type :chain/set-ui-mode :domain :timeline-items :entity-key (play-key)
+                             :effect-instance-id (:id (first (fxs))) :owner-id (first ids) :mode :numeric})
+          (ui/fill! robot "#param-angle-field" "90")
+          (ui/submit! robot "#param-angle-field")
+          (ui/wait-for! #(= [90.0 90.0] (angles)))
+          (is (= (inc before) (steps)))
+          (events/dispatch! {:event/type :edit/undo})
+          (ui/wait-for! #(= was (angles)))))
+      (testing "set differently, it keeps its switch and ✕ only"
+        (events/write-state! assoc-in (show-path :items 1 :effects 0 :params :angle) 45.0)
+        (ui/wait-for! #(ui/visible? "#timeline-device-differs-0"))
+        (ui/click! robot "#timeline-device-enabled-0")
+        (ui/wait-for! #(= [false false] (mapv :enabled? (fxs))))
+        (ui/click! robot "#timeline-device-remove-0")
+        (ui/wait-for! #(= [nil nil] (fxs)))
+        (is (= "Remove Effect from 2 Clips" (history/undo-label (:history (state/get-raw-state)))))))))
+
 (defn- canvas-width []
   (.getWidth ^javafx.scene.canvas.Canvas (ui/query "#timeline-canvas")))
 

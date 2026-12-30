@@ -231,7 +231,7 @@
                                  :timeline/start 0.0 :timeline/duration 4.0
                                  :effects [{:id :e0 :effect-id :scale :params {} :enabled? true}]}]})
         op (fn [on] {:event/type :timeline/set-effect-enabled :fx/event on
-                     :op {:op :set-effect-enabled :clip-ids #{:c1} :effect-instance-id :e0}})]
+                     :op {:op :set-effect-enabled :clip-ids #{:c1} :effect-instance-ids #{:e0}}})]
     (testing "the card's check box set to the value it shows: no edit, no undo step"
       (let [res (run s0 (op true))]
         (is (identical? s0 (:state res)))
@@ -1282,7 +1282,7 @@
         deleted (:state (run s1 {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))]
     (is (= {} (get-in deleted [:ui :timeline-editor u :open-clips])))
     (is (empty? (open-lanes (:state (run s1 {:event/type :timeline/apply-op
-                                             :op {:op :remove-effect :clip-ids #{pa-c1} :effect-instance-id pa-e1}}))))
+                                             :op {:op :remove-effect :clip-ids #{pa-c1} :effect-instance-ids #{pa-e1}}}))))
         "its effect removed")))
 
 (deftest automate-track-param-adds-or-selects-test
@@ -1397,7 +1397,7 @@
   (let [s1 (select-auto (auto-sel-state) :lanes [env-lane track-lane])]
     (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1}))))) "its clip's effects closed")
     (is (= [env-lane track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace}))))))
-    (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7}})))))
+    (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :remove-effect :track-id pa-t1 :effect-instance-ids #{pa-e7}}})))))
         "removing the effect drops its track envelope lane")
     (let [only-env (select-auto (auto-sel-state))]
       (is (nil? (auto-sel (:state (run only-env {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))))

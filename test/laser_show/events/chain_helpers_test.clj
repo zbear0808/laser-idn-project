@@ -2,8 +2,13 @@
   "Where an edit's effect and an owner's effects are now, for a grid cell's
    key and a show's."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.shape]
+            [laser-show.animation.modulators]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
-            [laser-show.test-support.grid :as tg]))
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (def u #uuid "6f1c0000-0000-0000-0000-000000000001")
 
@@ -51,3 +56,53 @@
              ["a folder's own" in-track tracks [{:id p :type :group :effects [fx-a] :items []}] [0 :effects 0]]]]
       (testing what
         (is (= path (chain-helpers/resolve-effect-instance-path (assoc-in {} root items) address)))))))
+
+(deftest shared-effect-edit-test
+  (let [clips [:a :b :c]
+        fx-of {:a :fx-a :b :fx-b :c :fx-c}
+        with (fn [effect]
+               (-> (domains/build-initial-state)
+                   (assoc-in [:chains :shows u]
+                             {:editor-type :timeline :tracks [{:id :t :type :track}]
+                              :items (mapv (fn [c start] {:id c :type :preset :preset-id :circle :track-id :t :timeline/start start :timeline/duration 4.0
+                                                          :effects [(assoc effect :id (fx-of c) :enabled? true)]})
+                                           clips [0.0 4.0 8.0])})
+                   (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})))
+        event (fn [type more]
+                (merge {:event/type type :domain :timeline-items :entity-key [:show u] :owner-id :a :effect-instance-id :fx-a
+                        :shared-with [{:owner-id :b :effect-instance-id :fx-b} {:owner-id :gone :effect-instance-id :fx-gone}
+                                      {:owner-id :c :effect-instance-id :fx-c}]}
+                       more))
+        effects (fn [s] (mapv #(first (:effects %)) (get-in s [:chains :shows u :items])))
+        run (fn [s & events] (reduce pipeline/run-event s events))
+        same (fn [s read] (let [found (map read (effects s))] (when (apply = found) (first found))))
+        scale (with {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0}})
+        modulate (event :modulator/toggle {:param-key :x-scale :param-spec {:min 0.0 :max 2.0} :fx/event true})]
+    (testing "one edit reaches every clip's own effect, in one undo step; one that's gone is skipped"
+      (doseq [[why s0 e read expected]
+              [["a slider" scale (event :chain/update-param {:param-key :x-scale :fx/event 1.5}) (comp :x-scale :params) 1.5]
+               ["a canvas" scale (event :chain/update-spatial-params {:point-id :p :x 0.5 :y 2.0 :param-map {:p {:x :x-scale :y :y-scale}}})
+                :params {:x-scale 0.5 :y-scale 2.0}]
+               ["a colour" (with {:effect-id :set-color :params {:red 1.0 :green 1.0 :blue 1.0}})
+                (event :chain/update-color-param {:color [1.0 0.0 0.5]}) :params {:red 1.0 :green 0.0 :blue 0.5}]
+               ["Modulate on" scale modulate (comp :type :x-scale :params) :sine]
+               ["its Period" (run scale modulate) (event :modulator/update-param {:param-key :x-scale :mod-param-key :period :fx/event 2.5})
+                (comp :period :x-scale :params) 2.5]
+               ["Clamp after" scale (event :chain/set-clamp-after {:value false}) :clamp-after? false]]
+              :let [s1 (run s0 e)]]
+        (is (= expected (same s1 read)) why)
+        (is (= 1 (- (pipeline/undo-depth s1) (pipeline/undo-depth s0))) why)
+        (is (= (effects s0) (effects (run s1 {:event/type :edit/undo}))) why)))
+    (testing "the first clip's own effect gone: the others still change"
+      (let [s (run (update-in scale [:chains :shows u :items 0] dissoc :effects)
+                   (event :chain/update-param {:param-key :x-scale :fx/event 1.5}))]
+        (is (= [nil 1.5 1.5] (mapv (comp :x-scale :params) (effects s))))))
+    (testing "◆ left on for the first clip's: a value on each, no point in one"
+      (let [s (run (assoc-in scale [:ui :timeline-editor u :write-curves] #{:fx-a})
+                   (event :chain/update-param {:param-key :x-scale :fx/event 1.5}))]
+        (is (= [[1.5 nil] [1.5 nil] [1.5 nil]] (map (juxt (comp :x-scale :params) :automation) (effects s))))))
+    (testing "a slider's drag stays one step"
+      (let [begin {:event/type :history/begin-transaction :label "Adjust X" :source-id :s :history/gesture-id u}
+            drag (fn [v] (event :chain/update-param {:param-key :x-scale :fx/event v :history/gesture-id u}))
+            s (run scale begin (drag 1.2) (drag 1.7) {:event/type :history/commit-transaction :source-id :s :history/gesture-id u})]
+        (is (= [1.7 1] [(same s (comp :x-scale :params)) (pipeline/undo-depth s)]))))))

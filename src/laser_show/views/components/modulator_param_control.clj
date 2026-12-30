@@ -25,7 +25,7 @@
 
 (defn- field-event
   [base event-type param-key]
-  (assoc (select-keys base [:domain :entity-key :effect-instance-id :owner-id :dialog-id])
+  (assoc (select-keys base [:domain :entity-key :effect-instance-id :owner-id :shared-with :dialog-id])
          :event/type event-type
          :param-key param-key))
 

@@ -355,7 +355,7 @@
         params (lane-params effect-def)
         param-key (lane-param params shown-param)
         value-key (or param-key (-> effect-def :parameters first :key))
-        event (fn [type] (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
+        event (fn [type] (assoc (select-keys effect-keys chain-paths/address-keys)
                                 :event/type type))
         settings {:dims dims
                   :enabled? enabled?
@@ -429,7 +429,7 @@
   (let [keyframes (:keyframes keyframe-modulator)
         marked (kf/marked-indices keyframes marks selected-idx)
         many? (some? (next marked))
-        event (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
+        event (assoc (select-keys effect-keys chain-paths/address-keys)
                      :event/type :keyframe/set-interpolation :keyframe-idx selected-idx)]
     {:fx/type :h-box
      :alignment :center-left

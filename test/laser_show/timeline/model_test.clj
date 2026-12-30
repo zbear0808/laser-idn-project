@@ -606,8 +606,17 @@
         (is (= [:z :x :y] (fx-ids (t2 (op {:op :move-effect :effect-instance-id :z :to 0})))))
         (is (= [:y :z :x] (fx-ids (t2 (op {:op :move-effect :effect-instance-id :x :to 99})))) "clamped"))
       (testing "enable and remove"
-        (is (= [true false true] (mapv :enabled? (t2 (op {:op :set-effect-enabled :effect-instance-id :y :enabled? false})))))
-        (is (= [:x :z] (fx-ids (t2 (op {:op :remove-effect :effect-instance-id :y}))))))
+        (is (= [true false true] (mapv :enabled? (t2 (op {:op :set-effect-enabled :effect-instance-ids #{:y} :enabled? false})))))
+        (is (= [:x :z] (fx-ids (t2 (op {:op :remove-effect :effect-instance-ids #{:y}}))))))
+      (testing "on several clips, each its own"
+        (let [two (-> (op-cue (clip :a 0.0 4.0 :t1) (clip :b 4.0 4.0 :t1))
+                      (model/apply-op {:op :add-effect :clip-ids #{:a :b} :effect-id :scale :params {} :new-ids {:a :x :b :y}} q))
+              both {:clip-ids #{:a :b} :effect-instance-ids #{:x :y}}]
+          (is (= [[:x] [:y]] (map (comp fx-ids :effects) (:items two))))
+          (is (= [false false] (map (comp :enabled? first :effects)
+                                    (:items (model/apply-op two (assoc both :op :set-effect-enabled :enabled? false) q)))))
+          (is (= [[] []] (map (comp fx-ids :effects) (:items (model/apply-op two (assoc both :op :remove-effect) q)))))
+          (is (= "Remove Effect from 2 Clips" (model/op-label (assoc both :op :remove-effect))))))
       (testing "an unknown target changes nothing"
         (is (= r (model/apply-op r {:op :add-effect :track-id :nope :effect-id :scale :params {}} q)))))))
 
@@ -1260,7 +1269,7 @@
           (is (nil? (get-in (set-env added :clear) (conj path :automation))))
           (is (= [pa-c1 pa-e1] ((juxt (comp :id :clip) (comp :id :effect)) (automation/envelope-of added pa-c1 pa-e1 :x-scale)))
               "found with the top-level clip, whose beats it plays on"))
-        (is (false? (get-in (model/apply-op cue {:op :set-effect-enabled :clip-ids #{pa-c1} :effect-instance-id pa-e1 :enabled? false})
+        (is (false? (get-in (model/apply-op cue {:op :set-effect-enabled :clip-ids #{pa-c1} :effect-instance-ids #{pa-e1} :enabled? false})
                             (conj path :enabled?))))))))
 
 (deftest edit-automation-is-one-step-test
