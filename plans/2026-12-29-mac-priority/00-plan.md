@@ -19,7 +19,7 @@ Tier 1, on `mac-priority/build`. Built and measured. Next is: the integrator's r
 **Decided by measurement:** raise from the start (As built).
 
 ## Rules to keep
-A thread below 31, above it or real-time is left alone. Nothing throws into the clock or an engine. A refusal is logged once. Windows is unchanged; Linux gets nothing. The sanitize call and the safety stage aren't touched.
+Only a thread of the default QoS class is lifted. Nothing throws into the clock or an engine. A refusal is logged once. Windows is unchanged; Linux gets nothing. The sanitize call and the safety stage aren't touched.
 
 ## Tests (`laser-show.common.process-priority-test`)
 - `raise-asks-windows-and-leaves-other-systems-alone-test`: its row for macOS.
@@ -31,7 +31,7 @@ A thread below 31, above it or real-time is left alone. Nothing throws into the 
 FB4 at 16 and IDN at 4 (2 × 5 min an arm), cold starts at 16 and 96, FB4 at 96, a leak check, the stand-in press.
 
 ## As built (2026-12-30)
-**Commits:** `18d7c2218` raise! and real-time! on macOS; the next one, give-way!; then docs and this note.
+**Commits:** `18d7c2218` raise! and real-time! on macOS; `330102c99` give-way!; then docs. After three reviews and CI: see "After the reviews", which corrects what is above it where they differ.
 
 **From the start, not after the warm-up.** 96 FB4s, Stream pressed 1 s into the warm-up, 5 starts each on a fairly quiet Mac:
 
@@ -78,5 +78,31 @@ FB4 at 16 and IDN at 4 (2 × 5 min an arm), cold starts at 16 and 96, FB4 at 96,
 
 **Open**
 - No Intel or newer Mac, real DAC, real E-STOP press to dark, launch from Finder, or run over 5 min.
-- `verify-output-lifecycle` covers `streaming_engine.clj`: `start!`'s thread now sets its priority before `run-engine`. No modelled step changed by my reading; TLC wasn't run, nor its sync commit moved.
-- Data and scripts: `~/scratch-macprio/` (`cold*.plan`, `main.plan`, `cold_ana.py`, `ana.py`, `out.noindex/`).
+- On a Mac with all 8 cores taken, the buffer calibration says "too slow" with the fix and without (below). Its few stalls aren't explained, and it wasn't run on a quiet Mac.
+- Data and scripts: `~/scratch-macprio/` (`cold*.plan`, `main.plan`, `cold_ana.py`, `ana.py`, `out.noindex/`). `re.plan` and `re2.plan` are the runs after the reviews.
+
+### After the reviews (2026-12-30)
+| Finding | Reproduced | Fix |
+|---|---|---|
+| The buffer calibration's senders gave way | the new test's row | `40e4e38db`: an engine option, `:gives-way?`, set by the warm-up alone. The calibration's senders and tick thread are real-time |
+| A hidden app's UI thread, or a low one a lock boosts, was lifted for good | the reviewer's probes, and the Mac test: 31 to 46 | `0562864a9`: the requested QoS tier must be the default |
+| A throw in the first pass left it all off; ports lost on a throw; a pass after a test's reset | read; the throw is a row in the refusal test | `9927435cd` |
+| Silent refusals, "nil" in the log; and one refusal hid later ones of another kind | the refusal test, 4 rows | `89cbad2f3`: each kind once |
+| CI's Mac runner holds ordinary threads at 20 | `taskpolicy -c utility` | `33c115853`: the default tier alone decides, the log says the threads stay at 20, and the test takes the ordinary priority from an untouched thread |
+
+**Would a user's app be held low?** Measured with a small test program: opened from Finder's `open`, in front or behind, and from a terminal, ordinary threads are at 31 and lift to 46. A launchd job is held at 20, as is `taskpolicy -c utility`: no lift, but real-time still gives 97. `taskpolicy -b` holds even real-time threads at 4. A lift made under a hold takes effect when it ends, so looking at the priority first gained nothing.
+
+**Measured again,** every core taken by other sessions (7.0-7.7 of 8). The runs but the calibration's last three were made at `89cbad2f3`, whose rule lifts the same threads as today's when nothing holds the app low.
+
+| | Result |
+|---|---|
+| FB4 16, 36 bursts | median 3.2-3.5 ms, worst 11.7; between bursts 12.6; no queue dry |
+| Two cold starts, 96 FB4s, Stream at 1 s | all lit after 5.9 s both times; worst 47 and 26 ms; compiler 3.3-3.5 cores in the first 2 s |
+| Threads during a calibration of 16 | its 16 senders, its tick thread and the show clock at 97 (the tick thread in all 2,790 looks, 20 ms apart). Compiler, collector and JavaFX threads at 46. At 31: one with the user-interactive class, and a compiler thread just started |
+| Its answer, 60 s | worst 69.5 and 70.7 ms with the fix, 104.8 without; 4 stalls each |
+
+JavaFX ran headless here, where its thread is an ordinary one. In a real window it is the main thread, with its own class, and is left alone.
+
+**Leaks:** checked again with the QoS call: none; 0.3 ms and 291 KB a pass.
+**Tests:** 165 in the touched namespaces, 0 failures; `process-priority-test` also under `taskpolicy -c utility`. kondo and the reflection check clean. `clj -M:tlc` on `verify-output-lifecycle`: every result as recorded, and no modelled step changed; its sync commit moves in a commit of its own.
+**Left:** a thread that gives way in the few microseconds between a pass's look and its lift ends at 46. CI's macOS job hasn't run on these commits.
