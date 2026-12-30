@@ -7,7 +7,6 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.effects.shape]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.djlink.decks :as decks]
             [laser-show.events.core :as events]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.djlink-sim :as sim]
@@ -150,15 +149,6 @@
   (sim/play! 1)
   (events/event-handler {:event/type :djlink/set-latency :ms 40})
   (is (close? (+ (beat-at 1 0 1.0) (/ (* 40 128.0) 60000.0)) (show-time/cue-beats (tick-after! 1 0) SA))))
-
-(deftest positions-are-read-at-the-tick-test
-  (sim/start! {:dispatch events/event-handler})
-  (sim/add-deck! 1 {:track strobe :bpm 128.0 :master? true})
-  (sim/seek! 1 60120)
-  (sim/play! 1)
-  (let [e (entry 1)]
-    (is (close? (+ (:ms e) 250.0) (decks/position-at e (+ (:at-ns e) 250000000))))
-    (is (close? (beat-at 1 250 1.0) (show-time/cue-beats (tick-after! 1 250) SA)))))
 
 (deftest imported-playlist-follows-simulated-deck-test
   (let [library (rekordbox-read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"})

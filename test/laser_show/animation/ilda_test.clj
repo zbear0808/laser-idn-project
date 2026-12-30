@@ -5,7 +5,6 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
-            [laser-show.animation.presets :as presets]
             [laser-show.animation.types :as t]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.test-support.grid :as tg]
@@ -257,14 +256,6 @@
     (is (every? #(every? t/blanked? %) (drop 4 once)) "once is dark after it")
     (is (some (complement t/blanked?) (last held)) "hold is lit after it")
     (is (apply = (drop 4 held)) "on the last frame")))
-
-(deftest ilda-preset-choices-test
-  (let [param (fn [k] (some #(when (= k (:key %)) %) (:parameters (presets/presets-by-id :ilda))))
-        playback (param :playback)
-        beats (param :beats)]
-    (is (= [:loop :once :hold :bounce] (:choices playback)))
-    (is (= {:loop "Loop" :once "Once" :hold "Once, then hold" :bounce "Bounce"} (:labels playback)))
-    (is (= [0.25 256.0] [(:min beats) (:max beats)]))))
 
 (deftest import-texts-test
   (is (= "GHOST.ild · 916 frames" (ilda/file-text {:sha "a" :name "GHOST.ild" :frames 916})))

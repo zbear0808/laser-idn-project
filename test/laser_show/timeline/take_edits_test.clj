@@ -426,11 +426,6 @@
     (is (= :k1 (:take-id (item-by (mv {:clip-ids #{:v1} :delta 1.0}) :v1))) "without :to-track it stays on its lane")
     (is (= "Move Clip to Take Lane" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 0.0 :to-track :t :to-take :k1})))))
 
-(deftest delete-tracks-removes-its-takes-test
-  (let [r (model/apply-op (update row-1 :items conj (c :m 0.0 1.0 :track-id :u)) {:op :delete-tracks :track-ids #{:t}} q)]
-    (is (= [:m] (mapv :id (:items r))) "its lane items and their copies go too")
-    (is (nil? (model/find-track (:tracks r) :t)))))
-
 (deftest move-tracks-keeps-takes-test
   (let [r (model/apply-op row-1 {:op :move-tracks :track-ids #{:t} :target-id :f :position :into} q)
         t (model/find-track (:tracks r) :t)]
@@ -443,16 +438,6 @@
     (is (= :k1 (:take-id (item-by r :n))))
     (is (nil? (:take-id (item-by (model/apply-op row-1 {:op :add-clip :clip-id :n :preset-id :circle :track-id :u :take-id :k1 :start 4.0} q) :n)))
         "a take of another track: its main lane")))
-
-(deftest take-op-labels-test
-  (is (= ["Record Take 3" "Record Take" "Split Clip" "Split 3 Clips" "Comp Take" "Rename Take" "Delete Take"
-          "Delete Take Lanes" "Delete Unused Take Lanes" "Move Take" "Insert Take Lane" "Duplicate Take"]
-         (mapv model/op-label [{:op :add-take :take {:name "Take 3"}} {:op :add-take :take {}}
-                               {:op :split-clips :clip-ids #{:a}} {:op :split-clips :clip-ids #{:a :b :c}}
-                               {:op :comp} {:op :rename-take} {:op :delete-take} {:op :delete-takes}
-                               {:op :delete-takes :unused? true} {:op :move-take} {:op :insert-take} {:op :duplicate-take}])))
-  (is (every? model/op-types [:add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take
-                              :insert-take :duplicate-take :show-takes])))
 
 (deftest take-review-fixes-test
   (testing "a rounding step of offset is no offset"

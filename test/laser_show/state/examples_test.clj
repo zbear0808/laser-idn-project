@@ -17,6 +17,9 @@
 (def ^:private at-zero
   {:effective-beats 0.0 :accumulated-beats 0.0 :time-ms 0.0 :accumulated-ms 0.0 :phase-offset 0.0 :bpm 120.0 :trigger-time 0})
 
+(def ^:private examples-read
+  (delay (into {} (map (juxt :id (comp examples/read-example :id))) examples/examples)))
+
 (defn- targets
   [x]
   (into #{} (keep :target) (tree-seq coll? seq x)))
@@ -24,7 +27,7 @@
 (deftest every-example-reads-test
   (doseq [{:keys [id]} examples/examples]
     (is (= "file" (.getProtocol ^java.net.URL (io/resource (str (examples/folder id) "content.edn")))) (name id))
-    (is (seq (get-in (examples/read-example id) ["content.edn" :chains :cue-chains])) (str id " has cues"))))
+    (is (seq (get-in (@examples-read id) ["content.edn" :chains :cue-chains])) (str id " has cues"))))
 
 (deftest every-example-ships-the-ilda-files-it-plays-test
   (doseq [{:keys [id]} examples/examples
@@ -42,12 +45,12 @@
 
 (deftest every-example-fits-the-grid-test
   (doseq [{:keys [id]} examples/examples
-          [col row :as cell] (keys (get-in (examples/read-example id) ["project-metadata.edn" :grid :cues]))]
+          [col row :as cell] (keys (get-in (@examples-read id) ["project-metadata.edn" :grid :cues]))]
     (is (and (< -1 col 8) (< -1 row ex/max-cue-rows)) (str id " " cell " is on the 8-column grid"))))
 
 (deftest examples-round-trip-test
   (doseq [{:keys [id]} examples/examples
-          :let [contents (examples/read-example id)]]
+          :let [contents (@examples-read id)]]
     (is (= contents (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state) contents)))
         (str "resources/" (examples/folder id) " isn't what this build writes for it: run (laser-show.default-show/export-example! "
              id ") on it (dev/laser_show/default_show.clj)"))))
@@ -60,7 +63,7 @@
 (deftest shipped-cues-draw-on-all-test
   (testing "no cue keeps a BEYOND zone: each follows its column and the show, then All"
     (doseq [[label contents] (cons ["the default show" @persistent/default-show]
-                                   (map (juxt :id (comp examples/read-example :id)) examples/examples))
+                                   @examples-read)
             :let [cues (get-in contents ["content.edn" :chains :cue-chains])]]
       (is (= #{} (targets cues)) (str label))
       (is (= #{:graphics :crowd} (set (keys (get-in contents ["hardware.edn" :zone-groups])))) (str label))
@@ -69,16 +72,16 @@
             (str label " " cell " draws on All"))))))
 
 (deftest default-show-cues-come-from-the-examples-test
-  (let [example-cues (into #{} (comp (mapcat #(vals (get-in (examples/read-example (:id %)) ["content.edn" :chains :cue-chains])))
+  (let [example-cues (into #{} (comp (mapcat #(vals (get-in % ["content.edn" :chains :cue-chains])))
                                      (map #(dissoc % :name)))
-                           examples/examples)]
+                           (vals @examples-read))]
     (doseq [[cell cue] (get-in @persistent/default-show ["content.edn" :chains :cue-chains])]
       (is (contains? example-cues (dissoc cue :name)) (str cell " " (:name cue) " is an example's cue, renamed")))))
 
 (deftest browser-lists-each-examples-cues-test
   (doseq [{:keys [id]} examples/examples
           :let [path (examples/folder id)
-                contents (examples/read-example id)
+                contents (@examples-read id)
                 cues (get-in contents ["content.edn" :chains :cue-chains])
                 layout (get-in contents ["project-metadata.edn" :grid :cues])
                 {:keys [entries]} (examples/list-folder path)]]

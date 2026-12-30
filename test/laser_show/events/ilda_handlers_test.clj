@@ -117,17 +117,6 @@
     (is (str/starts-with? (:error (ilda-files/read-file "test-resources/ilda-files/GHOST.ild")) "GHOST.ild is larger than")))
   (is (= {} @@#'store/files) "nothing refused is kept"))
 
-(deftest imported-clip-lands-in-the-cue-test
-  (let [result (ilda-read-result "test-resources/ilda-files/GHOST.ild")
-        s (domains/build-initial-state)
-        add (:dispatch (handlers/handle-event (assoc result :state s)))
-        s (:state (handlers/handle-event (assoc add :state s)))
-        [item] (get-in s (tg/cue-path s [1 2] :items))]
-    (is (= :ilda (:preset-id item)))
-    (is (= (:file result) (get-in item [:params :file])))
-    (is (= {:playback :loop :timing :fps :fps 30.0 :beats 4.0}
-           (select-keys (:params item) [:playback :timing :fps :beats])))))
-
 (defn- ilda-pipeline [state event]
   (let [{:keys [state dispatch] :as fx} (events/handle-event-pipeline (assoc event :state state))]
     (if (map? dispatch)

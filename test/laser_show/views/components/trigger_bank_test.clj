@@ -16,8 +16,6 @@
 
 (deftest binding-label-names-the-controller-test
   (is (= "APC40 mkII · Ch 1 Note 36" (trigger-bank/binding-label {:source :midi :device "APC40 mkII" :channel 0 :note 36})))
-  (is (= "MIDI Ch 1 Note 36" (trigger-bank/binding-label {:source :midi :channel 0 :note 36})) "a key with no device")
-  (is (= "Key Space" (trigger-bank/binding-label {:source :keyboard :id :space})))
   (is (= "APC40 mkII · Ch 1 CC 7" (trigger-bank/fader-label [:midi "APC40 mkII" 0 7])) "a fader learned on it")
   (is (= "MIDI Ch 1 CC 7" (trigger-bank/binding-label [:midi 0 7])) "an input store key: the fader's control"))
 

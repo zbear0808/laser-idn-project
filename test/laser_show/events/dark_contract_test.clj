@@ -281,7 +281,9 @@
             pointer {:event/type :vibe/pointer :role :blackout}]
         (is (= ["blackout-btn" "BLACKOUT" pointer pointer] ((juxt :id :text :on-mouse-pressed :on-touch-pressed) label)))
         (is (not-any? #{"blackout-btn-on"} (:style-class label)))
-        (is (some #{"blackout-btn-on"} (:style-class (dc-blackout-label dark))))))
+        (is (some #{"blackout-btn-on"} (:style-class (dc-blackout-label dark))))
+        (is (= [pointer pointer] ((juxt :on-mouse-pressed :on-touch-pressed) (dc-blackout-label dark)))
+            "and still the same press then: never a Play")))
     (testing "a second press, a tap or a hold: still dark"
       (doseq [[label up] [["a tap" 3200] ["a hold" 5000]]]
         (let [s (dark-contract-at dark [[(dc-press :blackout) 3000] [(dc-release :blackout) up]])]

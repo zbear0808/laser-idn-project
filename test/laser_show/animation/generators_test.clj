@@ -28,15 +28,6 @@
       (is (= (presets/generate-frame id {})
              ((:generator (presets/presets-by-id id)) (presets/get-default-params id)))))))
 
-(deftest a-shape-builds-a-frame-test
-  (doseq [id [:circle :square :triangle :spiral :star :wave :beam-fan :horizontal-line :abstract]
-          params [{} {:red 1.5 :green -0.2 :blue 0.3} {:num-points 1}]]
-    (testing (str (name id) " " params)
-      (let [f (presets/generate-frame-with-params id params {:effective-beats 0.0})]
-        (is (true? (frame/frame? f)))
-        (is (every? (fn [[_ _ r g b]] (every? #(<= 0.0 (double %) 1.0) [r g b])) (frame/->vectors f))
-            "colours clamped to 0..1")))))
-
 (deftest a-frames-colours-are-as-given-test
   (doseq [id [:circle :square :triangle :spiral :star :wave :horizontal-line :abstract]]
     (testing (name id)

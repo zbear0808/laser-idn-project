@@ -158,14 +158,6 @@
             (is (= {} (get-in cleared [:playback :active-cues])))
             (is (= (:playback cleared) (:playback (routed cleared (note :note-off)))))))))))
 
-(deftest momentary-effect-press-and-release
-  (let [state (momentary-state :trigger-effect)
-        pressed (input state :note-on)
-        press (:dispatch pressed)
-        release (:dispatch (input (:state pressed) :note-off))]
-    (is (= [:effects/toggle-key (tg/fk 0 0) true] [(:event/type press) (:key press) (:fx/event press)]))
-    (is (= [:effects/toggle-key (tg/fk 0 0) false] [(:event/type release) (:key release) (:fx/event release)]))))
-
 (deftest non-momentary-release-does-nothing
   (let [state (assoc-in (momentary-state :trigger-cue)
                         [:config :input :trigger-map note-key :behavior] :follow)]

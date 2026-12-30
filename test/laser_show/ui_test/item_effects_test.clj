@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.item-effects-test
+(ns laser-show.ui-test.item-effects-test
   "The cue chain editor's item effects name the item by id and the effect by instance,
    so a reorder queued ahead of an input can't move it: a drop, a bank click and a
    typed parameter each land on their own item, one undo step."
@@ -57,7 +57,7 @@
 
 (defn- effect-rows [] (ui/query-all (str item-effects-list " .chain-item")))
 
-(deftest item-effect-inputs-behind-a-reorder-land-on-their-item-test
+(deftest ^:os-specific item-effect-inputs-behind-a-reorder-land-on-their-item-test
   (let [{:keys [circle square a b c]} (open-on-circle!)
         reorder! #(fixtures/set-cue-items! (vec (reverse (items))))]
     (testing "a drop in the item effects list, queued behind the cue list's reorder"
@@ -93,7 +93,7 @@
         (is (= [1.0] (amounts square)) "Square's C, where A was shown, as it was")
         (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the edit's")))))
 
-(deftest several-selected-effects-show-no-editor-test
+(deftest ^:os-specific several-selected-effects-show-no-editor-test
   (let [{:keys [a b]} (open-on-circle!)
         placeholder? #(boolean (some #{"Select an effect from the chain"} (ui/texts ".hint")))
         select! (fn [id mode] (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id id :mode mode}))]

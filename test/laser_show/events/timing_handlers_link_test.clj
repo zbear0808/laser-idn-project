@@ -32,7 +32,7 @@
         link-after #(get-in (handled %) [:backend :link])]
     (testing "a connect: the flag, the other link keys kept"
       (is (= (assoc before :carabiner-connected? true) (link-after {:connected? true}))))
-    (testing "not connected (a connect that failed, or the connection closed, follow-up N5): Link is off, its tempo and peers forgotten"
+    (testing "not connected (a connect that failed, or the connection closed): Link is off, its tempo and peers forgotten"
       (is (= (assoc before :link-enabled? false :link-bpm nil :link-peers 0) (link-after {:connected? false}))
           "following Link's tempo stays selected, for when Link is enabled again")
       (is (= (:timing state) (:timing (handled {:connected? false}))) "the app keeps its tempo"))

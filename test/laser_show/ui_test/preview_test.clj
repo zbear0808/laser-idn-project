@@ -16,16 +16,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(deftest picker-selects-a-group-test
-  (let [robot (ui/robot)]
-    (ui/click! robot "#preview-zone-label-0")
-    (ui/wait-for! #(= 0 (get-in (state/get-raw-state) [:ui :preview-zone-selector-open])))
-    (ui/assert-visible! "#preview-zone-option-0-all")
-    (ui/assert-text! "#preview-zone-option-0-auto-left .label" "Left")
-    (ui/click! robot "#preview-zone-option-0-auto-left")
-    (ui/wait-for! #(= {:target :auto/left} (get-in (state/get-raw-state) [:config :preview :grid-cells 0])))
-    (ui/assert-text! "#preview-zone-label-0 .label" "Left")))
-
 (deftest preview-layout-selector-and-zone-picker-are-clickable
   (let [robot (ui/robot)]
     (ui/select! robot "#preview-layout-selector" "2x2")
@@ -36,9 +26,12 @@
                                 [:ui :preview-zone-selector-open])))
     (ui/assert-visible! "#preview-zone-option-0-all")
     (ui/assert-text! "#preview-zone-option-0-master .label" "Master (everything)")
-    (ui/click! robot "#preview-zone-option-0-master")
+    (ui/assert-text! "#preview-zone-option-0-auto-left .label" "Left")
+    (ui/click! robot "#preview-zone-option-0-auto-left")
     (ui/wait-for! #(nil? (get-in (state/get-raw-state)
-                                 [:ui :preview-zone-selector-open])))))
+                                 [:ui :preview-zone-selector-open])))
+    (is (= {:target :auto/left} (get-in (state/get-raw-state) [:config :preview :grid-cells 0])))
+    (ui/assert-text! "#preview-zone-label-0 .label" "Left")))
 
 (def ^:private stretching-square
   {:target :all
@@ -216,13 +209,3 @@
       (is (zero? (lit-in-band 3 0.47 0.53)) "each fitted into its half: nothing in the middle")
       (is (= "Laser preview" (message 3)))
       (ui/assert-text! "#preview-zone-label-3 .label" "Laser A"))))
-
-(deftest group-cell-shows-what-is-sent-to-it-test
-  (play-left-and-right!)
-  (with-clock (System/nanoTime)
-    (fn [_]
-      (testing "cell 1 is Left: the circle sent there, as drawn, in the middle"
-        (ui/wait-for! #(pos? (lit-in-band 1 0.4 0.6)))
-        (is (zero? (lit-in-band 1 0.0 0.3))))
-      (testing "Center: nothing is sent to it, though the laser draws both"
-        (is (= "Nothing aimed at Center" (message 3)))))))

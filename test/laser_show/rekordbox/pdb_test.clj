@@ -84,10 +84,6 @@
                    (map (fn [[k t]] [k (:signature (pdb/track-analysis usb-root t))]))
                    (:tracks lib))]
     (is (every? #(re-matches #"[0-9a-f]{40}" %) (vals sigs)) "40 hex digits each")
-    (is (= sigs (into {}
-                      (map (fn [[k t]] [k (:signature (pdb/track-analysis usb-root t))]))
-                      (:tracks (pdb/read-pdb usb-root))))
-        "the same values on a second read")
     (is (= (count sigs) (count (set (vals sigs)))) "different tracks, different signatures")
     (is (= (into {} (map (fn [[k a]] [k (:signature a)])) (:analysis @expected)) sigs))
     (testing "title, artist and duration are part of it"

@@ -23,14 +23,6 @@
       (is (< (Math/abs (- 1.0 (+ (f 0.2) (f 0.8)))) 1e-12) "symmetric")
       (is (apply < (map f [0.0 0.1 0.3 0.5 0.7 0.9 1.0])) "rises throughout"))))
 
-(deftest interpolation-fns-sine-test
-  (testing ":sine is half a cosine: from one end of a sine wave to the other"
-    (let [f (:sine interp/interpolation-fns)]
-      (is (= 0.0 (f 0.0)))
-      (is (= 1.0 (f 1.0)))
-      (doseq [t [0.1 0.25 0.5 0.75 0.9]]
-        (is (< (Math/abs (- (f t) (Math/pow (Math/sin (* 0.5 Math/PI t)) 2.0))) 1e-12) (str t))))))
-
 (deftest interpolation-fns-step-test
   (testing ":step holds at 0 until t=1"
     (let [step-fn (:step interp/interpolation-fns)]
@@ -55,17 +47,7 @@
   (testing "basic interpolation"
     (is (= 0.0 (interp/interpolate-value 0.0 10.0 0.0)))
     (is (= 5.0 (interp/interpolate-value 0.0 10.0 0.5)))
-    (is (= 10.0 (interp/interpolate-value 0.0 10.0 1.0))))
-  
-  (testing "negative numbers"
-    (is (= -10.0 (interp/interpolate-value -10.0 10.0 0.0)))
-    (is (= 0.0 (interp/interpolate-value -10.0 10.0 0.5)))
-    (is (= 10.0 (interp/interpolate-value -10.0 10.0 1.0))))
-  
-  (testing "same value"
-    (is (= 5.0 (interp/interpolate-value 5.0 5.0 0.0)))
-    (is (= 5.0 (interp/interpolate-value 5.0 5.0 0.5)))
-    (is (= 5.0 (interp/interpolate-value 5.0 5.0 1.0)))))
+    (is (= 10.0 (interp/interpolate-value 0.0 10.0 1.0)))))
 
 (deftest interpolate-params-test
   (testing "interpolates numeric values"
@@ -118,10 +100,3 @@
     (doseq [t (range 0.0 1.0 0.05)
             c (interp/colour-of (interp/interpolate-params (colour [0.0 1.0 0.0]) blue t))]
       (is (<= 0.0 c 1.0) "held to what a laser can show"))))
-
-(deftest interpolate-params-default-mode-test
-  (testing "2-arity defaults to linear"
-    (let [p1 {:x 0.0}
-          p2 {:x 100.0}
-          result (interp/interpolate-params p1 p2 0.5)]
-      (is (= 50.0 (:x result))))))

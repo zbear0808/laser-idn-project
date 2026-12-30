@@ -28,7 +28,7 @@
             [laser-show.timeline.takes :as takes])
   (:import [java.util SplittableRandom]))
 
-(def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242]))
+(def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242 12]))
 
 (def ^:private steps-per-seed 500)
 
