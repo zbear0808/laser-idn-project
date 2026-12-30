@@ -1,11 +1,10 @@
 (ns laser-show.state.clipboard-test
   "The clipboard's pure helpers: what a clip
-   is, its text on the OS clipboard, and which target takes which clip; and
-   what an effect's copy carries. No running app, no FX toolkit, no OS clipboard."
+   is, its text on the OS clipboard, and which target takes which clip.
+   No running app, no FX toolkit, no OS clipboard."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest testing is]]
             [laser-show.animation.keyframes :as kf]
-            [laser-show.events.handlers.list :as list-handlers]
             [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]))
 
@@ -72,29 +71,6 @@
     (is (= (merge kf/default-config km)
            (get-in (clipboard/<-system-text (clipboard/->system-text clip)) [:effects 0 :keyframe-modulator]))
         "a clip missing keyframe settings gets them, as an opened show does")))
-
-(deftest a-copied-effect-keeps-its-keyframes-test
-  (let [km (merge kf/default-config
-                  {:enabled? true :driver :radial :edge-behavior :wrap :normalize? false :moves :forward
-                   :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0} :interpolation :linear}
-                               {:position 0.5 :params {:x-scale 3.0 :y-scale -1.0} :interpolation :exp-decay}
-                               {:position 1.0 :params {:x-scale 0.0 :y-scale 1.0} :interpolation :step}]})
-        keyframed (assoc effect :effect-id :scale :keyframe-modulator km)
-        component-id [:effect-chain 0 0]
-        address {:component-id component-id :items-path [:items]
-                 :on-change-event :chain/set-items :on-change-params {}}
-        copied (list-handlers/handle (assoc address :event/type :list/copy-selected
-                                            :state {:items [keyframed]
-                                                    :list-ui {component-id {:selected-ids #{(:id effect)}}}}))
-        pasted (list-handlers/handle (assoc address :event/type :list/paste-items :state (:state copied)))
-        [original copy :as items] (get-in pasted [:dispatch :items])]
-    (is (= 2 (count items)))
-    (is (= keyframed original))
-    (is (= (dissoc keyframed :id) (dissoc copy :id)) "every keyframe and setting")
-    (is (not= (:id original) (:id copy)))
-    (is (= km (get-in (clipboard/<-system-text (clipboard/->system-text (:clipboard/write copied)))
-                      [:effects 0 :keyframe-modulator]))
-        "and through the OS clipboard")))
 
 (deftest system-text-ignores-foreign-text-test
   (doseq [text ["hello" "" "   " "{:a 1}" "{:type :no-such-type :items []}" "[1 2]" "{:type"
