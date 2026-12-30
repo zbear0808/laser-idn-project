@@ -7,7 +7,7 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u])
-  (:import [clojure.lang IFn$LOO]))
+  (:import [clojure.lang IFn$DD IFn$LOO]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -39,19 +39,24 @@
   ^double [v]
   (t/clamp-unit (double v)))
 
+(defn- trace
+  [{:keys [red green blue]} ^long n x-at y-at]
+  (let [r (colour red) g (colour green) b (colour blue)
+        last-point (double (dec n))
+        bld (frame/builder (inc n))]
+    (.addClamped bld (.invokePrim ^IFn$DD x-at 0.0) (.invokePrim ^IFn$DD y-at 0.0) 0.0 0.0 0.0)
+    (dotimes [i n]
+      (let [s (/ (double i) last-point)]
+        (.addClamped bld (.invokePrim ^IFn$DD x-at s) (.invokePrim ^IFn$DD y-at s) r g b)))
+    (.build bld)))
+
 (defn circle-frame
   "A circle frame of params :radius, :num-points and :red :green :blue."
-  [{:keys [num-points radius red green blue]}]
-  (let [r (colour red) g (colour green) b (colour blue)
-        radius' (double radius)
-        num-pts (at-most num-points max-points)
-        num-segments (double (dec num-pts))
-        bld (frame/builder (inc num-pts))]
-    (.addClamped bld (+ 0.0 radius') 0.0 0.0 0.0 0.0)
-    (dotimes [i num-pts]
-      (let [angle (* TWO-PI (/ (double i) num-segments))]
-        (.addClamped bld (+ 0.0 (* radius' (Math/cos angle))) (+ 0.0 (* radius' (Math/sin angle))) r g b)))
-    (.build bld)))
+  [{:keys [num-points radius] :as params}]
+  (let [radius (double radius)]
+    (trace params (at-most num-points max-points)
+           (fn ^double [^double s] (* radius (Math/cos (* TWO-PI s))))
+           (fn ^double [^double s] (* radius (Math/sin (* TWO-PI s)))))))
 
 (defn- line-frame
   [{:keys [num-points start end red green blue]}]
@@ -110,21 +115,13 @@
 
 (defn spiral-frame
   "A spiral frame of params :turns, :start-radius, :end-radius, :num-points and :red :green :blue."
-  [{:keys [num-points turns start-radius end-radius red green blue]}]
-  (let [r (colour red) g (colour green) b (colour blue)
-        start-radius' (double start-radius)
-        end-radius' (double end-radius)
-        turns' (double turns)
-        num-pts (at-most num-points max-points)
-        num-segments (double (dec num-pts))
-        bld (frame/builder (inc num-pts))]
-    (.addClamped bld (+ 0.0 start-radius') 0.0 0.0 0.0 0.0)
-    (dotimes [i num-pts]
-      (let [t (/ (double i) num-segments)
-            angle (* TWO-PI turns' t)
-            radius (lerp start-radius' end-radius' t)]
-        (.addClamped bld (+ 0.0 (* radius (Math/cos angle))) (+ 0.0 (* radius (Math/sin angle))) r g b)))
-    (.build bld)))
+  [{:keys [num-points turns start-radius end-radius] :as params}]
+  (let [turns (double turns)
+        start-radius (double start-radius)
+        end-radius (double end-radius)]
+    (trace params (at-most num-points max-points)
+           (fn ^double [^double s] (* (lerp start-radius end-radius s) (Math/cos (* TWO-PI turns s))))
+           (fn ^double [^double s] (* (lerp start-radius end-radius s) (Math/sin (* TWO-PI turns s)))))))
 
 (defn star-frame
   "A star frame of params :spikes, :outer-radius, :inner-radius, :num-points and :red :green :blue."
