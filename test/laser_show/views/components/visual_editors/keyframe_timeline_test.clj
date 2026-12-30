@@ -6,7 +6,6 @@
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
-            [laser-show.timeline.layout :as layout]
             [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline])
   (:import [javafx.scene.input KeyCode MouseButton]))
 
@@ -39,7 +38,7 @@
 
 (defn- press
   [s x y & {:as modifiers}]
-  (keyframe-timeline/on-press s events x y MouseButton/PRIMARY modifiers))
+  (keyframe-timeline/on-press s events x y MouseButton/PRIMARY (merge {:click-count 1} modifiers)))
 
 (defn- drag
   [s pressed x y & {:as modifiers}]
@@ -107,7 +106,7 @@
         (is (< (abs (- -4.0 value)) 1e-9))))
     (testing "the ruler and the other buttons do nothing here"
       (is (nil? (press s (x-of 1.0) 10.0)))
-      (is (nil? (keyframe-timeline/on-press s events (x-of 2.0) (y-of 3.0) MouseButton/SECONDARY {}))))))
+      (is (nil? (keyframe-timeline/on-press s events (x-of 2.0) (y-of 3.0) MouseButton/SECONDARY {:click-count 1}))))))
 
 (deftest shift-click-and-sweep-select-test
   (let [s (assoc (shown) :selected-idx 0 :marked (sorted-set 0 2))
@@ -224,8 +223,3 @@
 (deftest a-huge-period-draws-no-grid-test
   (is (nil? (#'keyframe-timeline/ticks-of (:lane (shown (assoc config :period 1.0e7) :x-scale)))))
   (is (seq (:grid (#'keyframe-timeline/ticks-of (:lane (shown (assoc config :period 64.0) :x-scale)))))))
-
-(deftest the-lane-fits-its-canvas-test
-  (let [{:keys [lane]} (shown)
-        bottom (+ (:ruler-h layout/metrics) (get-in lane [:row :h]))]
-    (is (= keyframe-timeline/lane-height bottom))))

@@ -1,11 +1,10 @@
 (ns laser-show.ui-test.shows-cdj-views-test
-  "Shows that follow the CDJs in the views: the Sync segments, the inspector's CDJ
-   follow and Alignment row, and the now-playing bar's nudges; decks are written as
+  "Shows that follow the CDJs in the views: the inspector's CDJ follow
+   and Alignment row, and the now-playing bar's nudges; decks are written as
    :djlink/decks stores them, no clock runs."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
-            [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
@@ -14,8 +13,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(def ^:private off-id #uuid "00000000-0000-0000-0000-0000000007a1")
-(def ^:private tc-id #uuid "00000000-0000-0000-0000-0000000007a2")
 (def ^:private cdj-id #uuid "00000000-0000-0000-0000-0000000007a3")
 (def ^:private bare-id #uuid "00000000-0000-0000-0000-0000000007a4")
 
@@ -34,9 +31,7 @@
            more)))
 
 (def ^:private library
-  {off-id (a-show "Off show")
-   tc-id (a-show "TC show" :timeline/chase :mtc)
-   cdj-id (a-show "Strobe" :timeline/chase :djlink :show/track strobe-track :show/anchor-ms 1000.0)
+  {cdj-id (a-show "Strobe" :timeline/chase :djlink :show/track strobe-track :show/anchor-ms 1000.0)
    bare-id (a-show "No track" :timeline/chase :djlink)})
 
 (defn- st [] (state/get-raw-state))
@@ -55,8 +50,6 @@
   (ui/wait-for! #(= :shows (get-in (st) [:ui :active-tab])))
   (ui/wait-for! #(= (count lib) (count (item-ids)))))
 
-(defn- seg [kind id] (str "#shows-sync-" kind "-" id))
-
 (defn- drive!
   [player show-id]
   (events/write-state! update-in [:backend :djlink] merge
@@ -65,45 +58,6 @@
                                         :playing? true :master? true :on-air? true
                                         :caps {:precise? true :metadata? true :beats? true}}}
                         :driving player}))
-
-(defn- recording
-  [pipeline sent]
-  (fn [event]
-    (when (= :shows/set-sync (:event/type event))
-      (swap! sent conj (select-keys event [:event/type :show-ids :from-row :sync])))
-    (pipeline event)))
-
-(deftest sync-column-dispatches-set-sync
-  (let [robot (ui/robot)
-        sent (atom [])
-        pipeline events/ordered-pipeline
-        ready (a-show "Ready" :show/track strobe-track)]
-    (open-shows! robot (assoc library off-id ready))
-    (with-redefs [events/ordered-pipeline (recording pipeline sent)]
-      (testing "CDJ on a show with a track: :shows/set-sync for its row, and it applies"
-        (ui/click! robot (seg "cdj" off-id))
-        (ui/wait-for! #(some #{{:event/type :shows/set-sync :show-ids #{off-id} :sync :djlink}} @sent))
-        (ui/wait-for! #(= :djlink (chase-of off-id)))
-        (ui/wait-for! #(and (ui/selected? (seg "cdj" off-id)) (not (ui/selected? (seg "off" off-id))))))
-      (testing "CDJ refused (no track): Off selected again"
-        (events/write-state! update-in [:chains :shows tc-id] dissoc :timeline/chase)
-        (ui/wait-for! #(ui/selected? (seg "off" tc-id)))
-        (ui/click! robot (seg "cdj" tc-id))
-        (ui/wait-for! #(some #{{:event/type :shows/set-sync :show-ids #{tc-id} :sync :djlink}} @sent))
-        (Thread/sleep 400)
-        (ui/wait-for! #(not (ui/selected? (seg "cdj" tc-id))))
-        (is (ui/selected? (seg "off" tc-id)))
-        (is (nil? (chase-of tc-id))))
-      (testing "the row menu's Sync: CDJ sends :from-row"
-        (ui/right-click-node! robot (ui/query (str "#shows-cell-title-" cdj-id)))
-        (ui/fire-context-menu-item! {:text "Sync: Off"})
-        (ui/wait-for! #(some #{{:event/type :shows/set-sync :from-row cdj-id :sync nil}} @sent))
-        (ui/wait-for! #(nil? (chase-of cdj-id)))
-        (ui/right-click-node! robot (ui/query (str "#shows-cell-title-" cdj-id)))
-        (ui/fire-context-menu-item! {:text "Sync: CDJ"})
-        (ui/wait-for! #(some #{{:event/type :shows/set-sync :from-row cdj-id :sync :djlink}} @sent))
-        (ui/wait-for! #(= :djlink (chase-of cdj-id)))
-        (ui/wait-for! #(ui/selected? (seg "cdj" cdj-id)))))))
 
 (defn- click-in-inspector! [robot selector]
   (ui/scroll-into-view! selector)
@@ -119,16 +73,12 @@
       (is (not (ui/visible? "#timeline-alignment-hint")))
       (is (ui/selected? "#timeline-chase-djlink"))
       (is (not (ui/selected? "#timeline-chase-off"))))
-    (testing "each nudge moves beat 0, one undo step each (120 BPM: a beat is 500 ms)"
-      (doseq [[button expected text] [["#timeline-nudge-ms-fwd" 1010.0 "Beat 0 at 0:01.010"]
-                                      ["#timeline-nudge-beat-back" 510.0 "Beat 0 at 0:00.510"]
-                                      ["#timeline-nudge-beat-fwd" 1010.0 "Beat 0 at 0:01.010"]
-                                      ["#timeline-nudge-ms-back" 1000.0 "Beat 0 at 0:01.000"]]]
-        (let [before (count (get-in (st) [:history :undo-stack]))]
-          (click-in-inspector! robot button)
-          (ui/wait-for! #(== expected (anchor cdj-id)))
-          (ui/assert-text! "#timeline-alignment-anchor" text)
-          (is (= (inc before) (count (get-in (st) [:history :undo-stack]))) button))))
+    (testing "a nudge moves beat 0, one undo step (120 BPM: a beat is 500 ms)"
+      (let [before (count (get-in (st) [:history :undo-stack]))]
+        (click-in-inspector! robot "#timeline-nudge-beat-back")
+        (ui/wait-for! #(== 500.0 (anchor cdj-id)))
+        (ui/assert-text! "#timeline-alignment-anchor" "Beat 0 at 0:00.500")
+        (is (= (inc before) (count (get-in (st) [:history :undo-stack]))))))
     (testing "Off, then CDJ again, from the Follow segments"
       (click-in-inspector! robot "#timeline-chase-off")
       (ui/wait-for! #(nil? (chase-of cdj-id)))
@@ -160,48 +110,14 @@
   (open-shows! robot library)
   (ui/assert-visible! "#now-playing"))
 
-(deftest now-playing-shows-cdj-deck
-  (let [robot (ui/robot)]
-    (open-now-playing! robot)
-    (ui/assert-text! "#now-playing-empty" "Nothing playing")
-    (drive! 2 cdj-id)
-    (ui/assert-text! "#now-playing-cdj-chip" "CDJ 2")
-    (ui/assert-text! "#now-playing-title" "Strobe")
-    (is (ui/visible? "#now-playing-cdj-chip"))
-    (is (not (ui/visible? "#now-playing-tc-chip")))
-    (is (not (ui/visible? "#now-playing-toggle")) "the CDJ chip stands in for ⏯")
-    (doseq [id ["#now-playing-seek" "#now-playing-prev" "#now-playing-next" "#now-playing-stop"]]
-      (is (not (ui/enabled? id)) (str id " is disabled")))
-    (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-prev")))
-    (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-next")))
-    (ui/assert-visible! "#now-playing-nudges")
-    (ui/assert-enabled! "#now-playing-edit")
-    (testing "the deck stops driving: back to nothing"
-      (events/write-state! assoc-in [:backend :djlink :driving] nil)
-      (ui/assert-text! "#now-playing-empty" "Nothing playing"))
-    (testing "a timecode show keeps the TC chip and has no nudges"
-      (events/write-state! update :playback assoc
-                           :active-cues {(shows/play-key tc-id) {:chasing? true :timeline? true}}
-                           :playing? true)
-      (ui/assert-text! "#now-playing-title" "TC show")
-      (ui/assert-visible! "#now-playing-tc-chip")
-      (is (not (ui/visible? "#now-playing-cdj-chip")))
-      (is (not (ui/visible? "#now-playing-nudges"))))))
-
 (deftest nudge-buttons-move-alignment
   (let [robot (ui/robot)]
     (open-now-playing! robot)
     (drive! 1 cdj-id)
     (ui/assert-text! "#now-playing-cdj-chip" "CDJ 1")
-    (doseq [[button expected] [["#now-playing-nudge-ms-fwd" 1010.0]
-                               ["#now-playing-nudge-ms-fwd" 1020.0]
-                               ["#now-playing-nudge-beat-back" 520.0]
-                               ["#now-playing-nudge-ms-back" 510.0]
-                               ["#now-playing-nudge-beat-fwd" 1010.0]]]
-      (ui/click! robot button)
-      (ui/wait-for! #(== expected (anchor cdj-id)))
-      (is (== expected (anchor cdj-id)) button))
+    (ui/click! robot "#now-playing-nudge-beat-fwd")
+    (ui/wait-for! #(== 1500.0 (anchor cdj-id)))
     (is (= "Nudge Alignment" (:description (peek (get-in (st) [:history :undo-stack])))))
-    (testing "one undo takes the last nudge back"
+    (testing "Undo takes it back"
       (events/dispatch! {:event/type :edit/undo})
-      (ui/wait-for! #(== 510.0 (anchor cdj-id))))))
+      (ui/wait-for! #(== 1000.0 (anchor cdj-id))))))

@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.window-size-test
+(ns laser-show.ui-test.window-size-test
   "The main window's size is this computer's (settings.edn): the stage opens
    at [:config :window]'s size, and Exit writes the size it has now."
   (:require [clojure.test :refer [deftest is use-fixtures]]
@@ -21,7 +21,7 @@
 (defn- stage-size []
   (ui/on-fx-thread #(let [^Stage s (ui/main-window)] {:width (.getWidth s) :height (.getHeight s)})))
 
-(deftest exit-writes-the-size-the-window-has-now-test
+(deftest ^:os-specific exit-writes-the-size-the-window-has-now-test
   (let [opened (opened-size)]
     (is (= (update-vals opened double) (stage-size)) "it opens at the size state gives it")
     (ui/set-size! (ui/main-window) 900 700)

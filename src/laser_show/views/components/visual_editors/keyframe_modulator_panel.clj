@@ -2,7 +2,7 @@
   "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
    radial), the keyframe lane and the parameter it shows, the selected keyframe's value
    or colour and shape, and the driver's settings (period, unit, loop and restart, or repeats,
-   scroll, normalize and moves, with edge for both)."
+   scroll, normalize and moves, whose period and loop show while it moves, with edge for both)."
   (:require
    [cljfx.api :as fx]
    [laser-show.animation.chain-paths :as chain-paths]
@@ -14,6 +14,7 @@
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
+   [laser-show.views.components.number-spinner :as number-spinner]
    [laser-show.views.components.parameter-controls :as param-controls]
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
@@ -35,7 +36,7 @@
   [mode]
   (if mode (get (into {} interpolation/shape-names) mode (name mode)) ""))
 
-(defn- numeric-value-factory
+(defn- numeric-range
   [{:keys [type default min max]} stored-value]
   (let [kind (cond (#{:float :int} type) type
                    (and (nil? type) (number? default)) :float)
@@ -45,10 +46,8 @@
             hi (double (or (cue-timing/finite max) 9999.0))
             shown (clojure.core/max lo (clojure.core/min hi (double value)))]
         (if (= :int kind)
-          {:fx/type :integer-spinner-value-factory
-           :min (long lo) :max (long hi) :amount-to-step-by 1 :value (long shown)}
-          {:fx/type :double-spinner-value-factory
-           :min lo :max hi :amount-to-step-by 0.1 :value shown})))))
+          {:min (long lo) :max (long hi) :step 1 :whole? true :value (long shown)}
+          {:min lo :max hi :step 0.1 :whole? false :value shown})))))
 
 (defn- labelled-choice
   [label id width items text-fn address value on-change]
@@ -151,18 +150,15 @@
    :spacing 5
    :children [{:fx/type :label
                :text label}
-              {:fx/type applied-value/applied-control
-               :property :value
+              {:fx/type number-spinner/number-spinner
+               :id id
                :address [on-settings-event k]
                :value (double value)
-               :on-change (setting-change on-settings-event k)
-               :desc {:fx/type :spinner
-                      :id id
-                      :pref-width 80
-                      :value-factory {:fx/type :double-spinner-value-factory
-                                      :min min
-                                      :max max
-                                      :amount-to-step-by step}}}]})
+               :min min
+               :max max
+               :step step
+               :pref-width 80
+               :on-change (setting-change on-settings-event k)}]})
 
 (defn- period-control
   [on-settings-event period]
@@ -173,19 +169,22 @@
   (labelled-choice nil "keyframe-time-unit" 90 [:beats :seconds] name
                    [on-settings-event :time-unit] time-unit (setting-change on-settings-event :time-unit)))
 
+(defn- loop-control
+  [on-settings-event loop-mode]
+  (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
+                   [on-settings-event :loop-mode] loop-mode (setting-change on-settings-event :loop-mode)))
+
 (defn- time-settings-row
   [{:keys [period time-unit loop-mode restart-on edge-behavior on-edge-behavior-change on-settings-event enabled? dims]}]
-  (let [{:keys [choices labels]} modulators/restart-on-param
-        setting (partial setting-change on-settings-event)]
+  (let [{:keys [choices labels]} modulators/restart-on-param]
     (assoc
      (settings-row
       dims "keyframe-panel-settings" (:settings-gap dims)
       [(period-control on-settings-event period)
        (time-unit-control on-settings-event time-unit)
-       (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
-                        [on-settings-event :loop-mode] loop-mode (setting :loop-mode))
+       (loop-control on-settings-event loop-mode)
        (labelled-choice "Restart on:" "keyframe-restart-on" 150 choices labels
-                        [on-settings-event :restart-on] restart-on (setting :restart-on))
+                        [on-settings-event :restart-on] restart-on (setting-change on-settings-event :restart-on))
        {:fx/type edge-behavior-dropdown
         :edge-behavior edge-behavior
         :enabled? enabled?
@@ -196,7 +195,7 @@
   {:still "Still" :forward "Forward" :back "Back"})
 
 (defn- spatial-driver-settings-row
-  [{:keys [driver edge-behavior normalize? repeats scroll moves period time-unit on-edge-behavior-change on-normalize-change
+  [{:keys [driver edge-behavior normalize? repeats scroll moves period time-unit loop-mode on-edge-behavior-change on-normalize-change
            on-settings-event enabled? dims]}]
   (let [moving? (contains? #{:forward :back} moves)]
     (assoc
@@ -218,7 +217,8 @@
                                  [on-settings-event :moves] (if moving? moves :still)
                                  (setting-change on-settings-event :moves))
                 (when moving? (period-control on-settings-event period))
-                (when (or moving? (not (zero? (double scroll)))) (time-unit-control on-settings-event time-unit))]))
+                (when (or moving? (not (zero? (double scroll)))) (time-unit-control on-settings-event time-unit))
+                (when moving? (loop-control on-settings-event loop-mode))]))
      :disable (not enabled?))))
 
 (defn- param-picker
@@ -277,8 +277,8 @@
                       (nth keyframes selected-idx))
         many? (some? (next marked))
         colour? (= :color param-key)
-        value-factory (when (and selected-kf param-key)
-                        (numeric-value-factory param-spec (get-in selected-kf [:params param-key])))]
+        value-range (when (and selected-kf param-key)
+                      (numeric-range param-spec (get-in selected-kf [:params param-key])))]
     (assoc
      (settings-row
       dims "keyframe-panel-actions" (:actions-gap dims)
@@ -303,20 +303,17 @@
                                 :event on-update-color
                                 :style-class ["combo-box-base" "color-picker" "swatch-only"]}]})
 
-                 (when value-factory
+                 (when value-range
                    {:fx/type :h-box
                     :alignment :center-left
                     :spacing 5
                     :children [{:fx/type :label :text "Value:"}
-                               {:fx/type applied-value/applied-control
-                                :property :value
-                                :address [on-update-param :value]
-                                :value (:value value-factory)
-                                :on-change (fn [v] (when (some? v) (assoc on-update-param :value v)))
-                                :desc {:fx/type :spinner
-                                       :id "keyframe-value"
-                                       :pref-width 80
-                                       :value-factory (dissoc value-factory :value)}}]})
+                               (assoc value-range
+                                      :fx/type number-spinner/number-spinner
+                                      :id "keyframe-value"
+                                      :address [on-update-param :value]
+                                      :pref-width 80
+                                      :on-change (fn [v] (assoc on-update-param :value v)))]})
                  
                  (when selected-kf (shape-choice "keyframe-interp" 125 keyframes marked on-set-interpolation))]))
      :disable (not enabled?))))
@@ -341,9 +338,7 @@
             (remove (comp interpolation/channel :key))
             params))))
 
-(defn lane-param
-  "The parameter the lane shows of params, those a curve can draw: picked while it is
-   one of them, else the first; nil for none."
+(defn- lane-param
   [params picked]
   (:key (or (u/seek #(= picked (:key %)) params) (first params))))
 
@@ -366,6 +361,7 @@
                   :enabled? enabled?
                   :period (:period keyframe-modulator)
                   :time-unit (:time-unit keyframe-modulator)
+                  :loop-mode (:loop-mode keyframe-modulator)
                   :edge-behavior (:edge-behavior keyframe-modulator)
                   :on-edge-behavior-change (event :keyframe/set-edge-behavior)
                   :on-settings-event (event :keyframe/update-setting)}]
@@ -424,7 +420,6 @@
                                   :on-normalize-change (event :keyframe/set-normalize))
                            (assoc settings
                                   :fx/type time-settings-row
-                                  :loop-mode (:loop-mode keyframe-modulator)
                                   :restart-on (:restart-on keyframe-modulator :own)))])))}))
 
 (defn pose-line

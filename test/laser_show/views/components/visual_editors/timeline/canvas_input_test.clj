@@ -74,8 +74,7 @@
              ["shortcut T inserts track" KeyCode/T {:shortcut? true} value {:dispatch (ev :timeline/add-track) :consumed? true}]
              ["shortcut G groups" KeyCode/G {:shortcut? true} value {:dispatch (ev :timeline/group-selected-tracks) :consumed? true}]
              ["shortcut Shift G ungroups" KeyCode/G {:shortcut? true :shift? true} value {:dispatch (ev :timeline/ungroup-selected-track) :consumed? true}]
-             ["Escape with nothing selected E-STOPs" KeyCode/ESCAPE {} value {:dispatch {:event/type :vibe/estop-on} :consumed? true}]
-             ["Escape clears the selection" KeyCode/ESCAPE {} selected {:dispatch (ev :timeline/clear-selection) :consumed? true}]
+             ["Escape is the window's" KeyCode/ESCAPE {} selected nil]
              ["Escape mid-drag cancels it" KeyCode/ESCAPE {:dragging? true} value {:cancel-drag? true :consumed? true}]
              ["shortcut D duplicates the selection" KeyCode/D {:shortcut? true} selected
               {:dispatch (ev :timeline/duplicate-region) :consumed? true}]
@@ -87,7 +86,6 @@
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
              ["shortcut Shift U opens them mid-drag too" KeyCode/U {:shortcut? true :shift? true :dragging? true} value
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
-             ["U folds" KeyCode/U {} value {:dispatch (ev :timeline/toggle-fold-track) :consumed? true}]
              ["shortcut E splits at selection or cursor" KeyCode/E {:shortcut? true} selected
               {:dispatch (ev :timeline/split-region) :consumed? true}]
              ["shortcut E with nothing selected splits at cursor" KeyCode/E {:shortcut? true} value
@@ -228,32 +226,67 @@
   (is (= {:hover-id nil :cursor "hand"} (input/on-hover (x-of 1.5) 10.0 value nil)))
   (is (= {:hover-id nil :cursor "default"} (input/on-hover (x-of 6.0) main-y value nil))))
 
+(defn- item-of [items id] (some #(when (= id (:id %)) %) items))
+
 (defn- item-ids [items] (mapv #(if (map? %) (:id %) %) items))
 
 (deftest clip-menu-items-test
   (testing "a main-lane clip: no Copy to Main Lane"
     (let [items (input/clip-menu-items value (input/hit value (x-of 1.5) main-y) #{:m1})]
-      (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
-              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
-              :timeline-clip-effects :timeline-clip-deactivate :separator :timeline-clip-delete]
+      (is (= [:timeline-clip-replace :timeline-clip-replace-to :separator
+              :timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
+              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split :timeline-clip-consolidate
+              :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-time :separator :timeline-clip-delete]
              (item-ids items)))
-      (is (= (str "Cut (" (shortcuts/shortcut-text :x) ")") (:text (first items))))
-      (is (= (ev :timeline/split-region) (:event (nth items 8))))
+      (is (= (str "Cut (" (shortcuts/shortcut-text :x) ")") (:text (item-of items :timeline-clip-cut))))
+      (is (= (ev :timeline/split-region) (:event (item-of items :timeline-clip-split))))
+      (is (= (ev :timeline/consolidate) (:event (item-of items :timeline-clip-consolidate))))
       (is (= (ev :timeline/delete-selection) (:event (peek items))))))
   (testing "a take lane's clip: Copy to Main Lane comps its extent"
     (let [items (input/clip-menu-items value (input/hit value (x-of 3.5) lane-y) [:c2])]
-      (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
-              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
-              :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-copy-to-main :separator :timeline-clip-delete]
+      (is (= [:timeline-clip-replace :timeline-clip-replace-to :separator
+              :timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
+              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split :timeline-clip-consolidate
+              :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-copy-to-main :timeline-clip-time :separator
+              :timeline-clip-delete]
              (item-ids items)))
       (is (= (ev :timeline/apply-op :op {:op :comp :track-id :t1 :take-id :k1 :start 3.0 :end 4.0})
-             (:event (nth items 11)))))))
+             (:event (item-of items :timeline-clip-copy-to-main)))))))
+
+(deftest clip-menu-replaces-the-clips-it-acts-on-test
+  (let [menu (fn [v selected ids] (input/clip-menu-items (assoc v :browser-selected selected) (input/hit v (x-of 1.5) main-y) ids))
+        replace-by (fn [item] (ev :timeline/replace-content :clip-id :m1 :item item))
+        cell #uuid "6f1c0000-0000-4000-8000-000000000003"
+        triangle {:kind :preset :id :triangle :name "Triangle"}
+        with-note (update-in value [:cue :items] conj {:id :n :type :note :track-id :t1 :timeline/start 6.0 :timeline/duration 1.0})
+        with-press (update-in value [:cue :items] conj {:id :p :type :press :track-id :t1 :timeline/start 6.0 :timeline/duration 1.0})
+        shown (juxt :text (comp boolean :disable?))]
+    (is (= ["Replace with Triangle" false (replace-by {:kind :preset :id :triangle})]
+           ((juxt :text :disable? :event) (first (menu value triangle #{:m1})))))
+    (is (= (replace-by {:kind :grid :id cell}) (:event (first (menu value {:kind :grid :id cell :name "Drop"} #{:m1})))))
+    (doseq [selected [nil {:kind :effect :id :scale :name "Scale"}]]
+      (is (= ["Replace with Browser Selection" true] (shown (first (menu value selected #{:m1}))))))
+    (let [presets (second (menu value nil #{:m1}))]
+      (is (= ["Replace with" false] (shown presets)))
+      (is (= (replace-by {:kind :preset :id :circle}) (:event (item-of (:items presets) "timeline-clip-replace-circle")))))
+    (testing "several: how many, by the selection or the time selected, notes and presses not counted"
+      (is (= ["Replace 2 Clips with Triangle" "Replace 2 Clips with"]
+             (mapv :text (take 2 (menu value triangle #{:m1 :c2})))))
+      (is (= "Replace 2 Clips with Triangle" (:text (first (menu with-press triangle #{:m1 :c2 :p})))))
+      (is (= "Replace 2 Clips with Triangle"
+             (:text (first (menu (assoc value :time-selection {:from 1.5 :to 3.5 :lanes [{:track :t1} {:track :t1 :take :k1}]})
+                                 triangle #{}))))))
+    (testing "with a note too: both"
+      (is (= [:timeline-clip-replace :timeline-clip-replace-to :separator :timeline-note-convert :timeline-note-convert-to :separator]
+             (take 6 (item-ids (menu with-note triangle #{:m1 :n}))))))
+    (testing "no clip among them: no Replace"
+      (is (nil? (item-of (input/clip-menu-items with-press {:clip {:id :p :type :press}} #{:p}) :timeline-clip-replace))))))
 
 (deftest note-menu-converts-to-the-browsers-item-or-a-preset-test
   (let [note-value (update-in value [:cue :items] (partial mapv #(cond-> % (= :m1 (:id %)) (assoc :type :note))))
         menu (fn [selected] (input/clip-menu-items (assoc note-value :browser-selected selected)
                                                    (input/hit note-value (x-of 1.5) main-y) #{:m1}))
-        convert (fn [item] (ev :timeline/convert-notes :item item))]
+        convert (fn [item] (ev :timeline/convert-notes :clip-id :m1 :item item))]
     (is (= [:timeline-note-convert :timeline-note-convert-to :separator :timeline-clip-cut]
            (take 4 (item-ids (menu nil)))))
     (is (:disable? (first (menu nil))))
@@ -263,19 +296,70 @@
     (is (= (convert {:kind :preset :id :circle})
            (:event (some #(when (= "timeline-note-convert-circle" (:id %)) %) (:items (second (menu nil)))))))))
 
+(defn- time-items [menu] (:items (item-of menu :timeline-clip-time)))
+
+(defn- time-over [from to] (value-with true {:time-selection {:from from :to to :lanes [{:track :t1}]}}))
+
 (deftest on-context-menu-test
   (testing "on an unselected clip: selects it, then the menu acts on it"
     (let [r (input/on-context-menu (x-of 1.5) main-y value nil)]
       (is (= [(ev :timeline/select-items :ids [:m1] :mode :replace)] (:dispatch r)))
       (is (= :timeline-clip-menu (:menu-id r)))
-      (is (= (ev :timeline/split-region) (:event (nth (:menu r) 8))))))
+      (is (= (ev :timeline/split-region) (:event (item-of (:menu r) :timeline-clip-split))))))
   (testing "on a clip in the selection: the selection stays"
     (let [r (input/on-context-menu (x-of 1.5) main-y (value-with true {:selection #{:m1 :c2}}) nil)]
       (is (= [] (:dispatch r)))
-      (is (= (ev :timeline/split-region) (:event (nth (:menu r) 8))))))
-  (testing "off a clip: no menu"
-    (is (nil? (input/on-context-menu (x-of 6.0) main-y value nil)))
-    (is (nil? (input/on-context-menu (x-of 1.5) 10.0 value nil)))))
+      (is (= (ev :timeline/split-region) (:event (item-of (:menu r) :timeline-clip-split))))))
+  (testing "on a clip's title in the time selected: the time stays, and the menu acts on it"
+    (let [r (input/on-context-menu (x-of 1.5) main-y (time-over 0.0 32.0) nil)]
+      (is (= [] (:dispatch r)))
+      (is (= "From bar 1 to 9 · 8 bars" (:text (first (time-items (:menu r))))))))
+  (testing "on an unselected clip outside it: the clip alone, by its title or its body"
+    (doseq [[label x y v ids text] [["its title" 1.5 main-y (time-over 8.0 16.0) [:m1] "From bar 1.2 to 1.3 · 1 beat"]
+                                    ["its body" 1.5 (+ main-y 16.0) (value-with true {:selection #{:c2}}) [:m1]
+                                     "From bar 1.2 to 1.3 · 1 beat"]
+                                    ["a take's, with the time on the main lane" 3.5 lane-y (time-over 0.0 32.0) [:c2]
+                                     "From bar 1.4 to 2 · 1 beat"]]]
+      (testing label
+        (let [r (input/on-context-menu (x-of x) y v nil)]
+          (is (= [(ev :timeline/select-items :ids ids :mode :replace)] (:dispatch r)))
+          (is (= text (:text (first (time-items (:menu r)))))))))))
+
+(deftest time-menu-test
+  (let [menu (fn [x y v] (input/on-context-menu (x-of x) y v nil))
+        looped (fn [v] (assoc-in v [:cue :loop] {:enabled? false :start 4.0 :duration 4.0}))
+        enabled (fn [r] (into [] (comp (filter map?) (remove :disable?) (map :id)) (:menu r)))]
+    (testing "on the ruler, an empty lane and below the tracks"
+      (doseq [[x y] [[1.5 10.0] [6.0 main-y] [6.0 lane-y] [6.0 390.0]]]
+        (is (= [:timeline-time-menu []] ((juxt :menu-id :dispatch) (menu x y value))) (pr-str x y))))
+    (testing "on the loop and the end marker too"
+      (is (= :timeline-time-menu (:menu-id (menu 5.0 33.0 (looped value)))))
+      (is (= :timeline-time-menu (:menu-id (menu 4.0 10.0 value)))))
+    (testing "over a span: what it covers, then each command as its key sends it"
+      (is (= [[:timeline-time-span "From bar 33 to 41 · 8 bars" nil true]
+              [:timeline-time-insert (str "Insert Silence (" (shortcuts/shortcut-text :i) ")") (ev :timeline/insert-silence) false]
+              [:timeline-time-duplicate (str "Duplicate Time (" (shortcuts/shortcut-text-with :d {:shift? true}) ")")
+               (ev :timeline/duplicate-time) false]
+              [:timeline-time-delete (str "Delete Time (" (shortcuts/shortcut-text-with :Delete {:shift? true}) ")")
+               (ev :timeline/delete-time) false]
+              :separator
+              [:timeline-time-cut (str "Cut Time (" (shortcuts/shortcut-text-with :x {:shift? true}) ")") (ev :timeline/cut-time) false]
+              [:timeline-time-copy (str "Copy Time (" (shortcuts/shortcut-text-with :c {:shift? true}) ")") (ev :timeline/copy-time) false]
+              [:timeline-time-paste (str "Paste Time at Bar 5 (" (shortcuts/shortcut-text-with :v {:shift? true}) ")")
+               (ev :timeline/paste-time) false]
+              :separator
+              [:timeline-time-loop (str "Loop Selection (" (shortcuts/shortcut-text :l) ")") (ev :timeline/loop-selection) false]
+              [:timeline-time-select-loop (str "Select Loop (" (shortcuts/shortcut-text-with :l {:shift? true}) ")")
+               (ev :timeline/select-loop) false]]
+             (mapv #(if (map? %) [(:id %) (:text %) (:event %) (boolean (:disable? %))] %)
+                   (:menu (menu 1.5 10.0 (looped (assoc (time-over 128.0 160.0) :cursor-beat 16.1))))))))
+    (testing "a span of beats, and one off the beat"
+      (is (= "From bar 2 to 2.3 · 2 beats" (:text (first (:menu (menu 1.5 10.0 (time-over 4.0 6.0)))))))
+      (is (= "From bar 2 to 2 · 0.5 beats" (:text (first (:menu (menu 1.5 10.0 (time-over 4.0 4.5))))))))
+    (testing "nothing selected: how to select time, Paste Time, and Select Loop with a loop"
+      (is (= "Drag across a track to select time" (:text (first (:menu (menu 1.5 10.0 value))))))
+      (is (= [:timeline-time-paste] (enabled (menu 1.5 10.0 value))))
+      (is (= [:timeline-time-paste :timeline-time-select-loop] (enabled (menu 1.5 10.0 (looped value))))))))
 
 (def ^:private env-open {:open-clips {:t1 :c1} :open-effects #{:e1}})
 
@@ -302,6 +386,21 @@
 (defn- env-y [v] (+ 107.0 (* 90.0 (- 1.0 (double v)))))
 
 (defn- env-press [v x y] (input/on-press x y MouseButton/PRIMARY v {:modifiers {}}))
+
+(deftest an-envelope-lanes-menu-test
+  (let [lane [:envelope :c1 :e1 :x-scale]
+        menu (:menu (input/on-context-menu 200 (env-y 0.3) (env-value) nil))
+        event (fn [items id] (:event (item-of items id)))]
+    (is (= [:timeline-auto-copy :timeline-auto-paste :separator :timeline-auto-segment-shape :separator
+            :timeline-auto-shape-sine :timeline-auto-shape-triangle :timeline-auto-shape-saw :timeline-auto-shape-square
+            :timeline-auto-shape-ramp-up :timeline-auto-shape-ramp-down :timeline-auto-shape-adsr :separator
+            :timeline-auto-simplify :timeline-auto-clear]
+           (item-ids menu)))
+    (is (= [(ev :timeline/insert-shape :lane lane :shape :sine :cycles 1) (ev :timeline/simplify-automation :lane lane)
+            (ev :timeline/clear-automation :lane lane)]
+           (map #(event menu %) [:timeline-auto-shape-sine :timeline-auto-simplify :timeline-auto-clear])))
+    (is (= (ev :timeline/shape-automation :lane lane :beat 10.0 :shape :ease-in-out)
+           (event (:items (item-of menu :timeline-auto-segment-shape)) :timeline-auto-segment-ease-in-out)))))
 
 (deftest a-clips-disclosure-and-effect-row-test
   (let [v (env-value)
@@ -383,13 +482,6 @@
     (is (= :timeline/delete-point (deletes :auto-point (assoc point :beat 5.0))) "gone already: a second Delete never takes the clip")
     (is (= :timeline/delete-selection (deletes :auto-point point :time-selection {:from 0.0 :to 2.0 :lanes [{:track :t1}]})))
     (is (= :timeline/delete-automation-selection (deletes :auto-point point :auto-selection {:lanes [env-lane] :start 9.0 :end 11.0})))))
-
-(deftest escape-leaves-a-clips-effects-open-test
-  (is (= {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true}
-         (key-result KeyCode/ESCAPE {} (env-value)))
-      "it clears the selection")
-  (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value)))
-      "a drag first"))
 
 (deftest preview-value-keeps-the-envelope-row-test
   (let [v (env-value)
@@ -506,11 +598,32 @@
         "with a time selection on a lane: what the lane's menu names the key for")
     (is (= {:dispatch (ev region) :consumed? true} (key-result code {:shortcut? true} (env-value))) "without one: the clips")))
 
-(deftest escape-clears-the-time-selection-first-test
-  (is (= {:dispatch (ev :timeline/clear-automation-selection) :consumed? true}
-         (key-result KeyCode/ESCAPE {} (env-value :auto-selection time-selection))))
-  (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value :auto-selection time-selection)))
-      "a drag before either"))
+(deftest escape-event-test
+  (let [clear (ev :timeline/clear-selection)
+        blackout {:event/type :vibe/press :role :blackout}
+        none (env-value :selection #{})
+        with (fn [& extra] (apply env-value :selection #{} extra))
+        point {:lane env-lane :beat 0.0 :index 0}]
+    (doseq [[label v expected]
+            [["nothing selected" none blackout]
+             ["no show" nil blackout]
+             ["clips" (env-value) clear]
+             ["time" (with :time-selection {:from 0.0 :to 2.0 :lanes [{:track :t1}]}) clear]
+             ["a take's range" (with :range main-range) clear]
+             ["automation, before the clip" (env-value :auto-selection time-selection) (ev :timeline/clear-automation-selection)]
+             ["automation in a lane that is folded away" (with :auto-selection {:from 0.0 :to 4.0 :lanes [[:gone]]}) blackout]
+             ["a picked point" (with :auto-point point) clear]
+             ["a point that has gone" (with :auto-point (assoc point :beat 5.0)) blackout]
+             ["a pose lane, a pose picked" (with :auto-point {:lane [:poses :c1 :e1] :picked? true}) clear]
+             ["a pose lane, only focused" (with :auto-point {:lane [:poses :c1 :e1] :picked? false}) blackout]]]
+      (is (= expected (input/escape-event show-id v nil)) label))
+    (testing "a second Escape before the first one's clear has run is BLACKOUT"
+      (let [v (env-value)]
+        (is (= blackout (input/escape-event show-id v v)))
+        (is (= blackout (input/escape-event show-id (assoc v :cursor-beat 9.0) v)) "whatever else changed")
+        (is (= clear (input/escape-event show-id (assoc v :selection (into #{} [:c1])) v)) "the same clip selected anew")
+        (is (= clear (input/escape-event show-id (dissoc v :auto-selection) (env-value :auto-selection time-selection)))
+            "the automation cleared, the clip next")))))
 
 (defn- drag-twice
   [v [x0 y0] [x1 y1] [x2 y2]]

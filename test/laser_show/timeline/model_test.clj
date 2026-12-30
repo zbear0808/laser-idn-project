@@ -88,11 +88,9 @@
     (is (= ["Change Clip Target" "Change Track Target"]
            [(model/op-label {:op :set-clip-target}) (model/op-label {:op :set-track-target})]))
     (is (every? model/op-types [:set-clip-target :set-track-target]))
-    (is (not-any? model/op-types [:set-clip-zone :set-track-zone]) "the zone ops are gone")
     (testing "a new track or folder takes a target"
       (is (= :auto/center (:target (model/create-track {:target :auto/center}))))
-      (is (not (contains? (model/create-track {}) :target)))
-      (is (= "Track" (:name (model/create-track {:target :auto/center}))) "named Track, not after a zone"))))
+      (is (not (contains? (model/create-track {}) :target))))))
 
 (deftest set-cue-target-removes-steps-test
   (let [show {:editor-type :timeline :tracks [] :items []
@@ -323,7 +321,12 @@
                                :items [{:id :t1 :type :track}
                                        {:id :g :type :group :items [{:id :t2} {:id :t3 :type :track}]}]}
                               {:id :t4 :type :track}])))
-  (is (= #{:t4} (model/muted-track-ids [{:id :t4 :type :track :muted? true}]))))
+  (is (= #{:t4} (model/muted-track-ids [{:id :t4 :type :track :muted? true}])))
+  (testing "a solo mutes every other track; one of a track that's gone mutes nothing"
+    (let [tracks [{:id :t1 :type :track} {:id :f :type :group :items [{:id :t2 :type :track}]}]]
+      (is (= #{:t2} (model/effective-muted-track-ids tracks #{:t1})))
+      (is (= #{:t1} (model/effective-muted-track-ids tracks #{:f})) "a folder's: its tracks play")
+      (is (= #{} (model/effective-muted-track-ids tracks #{:gone}))))))
 
 (deftest active-at?-is-the-item-window-test
   (doseq [[item active] [[{} #{0.0 1.9 2.0 3.0 4.999 5.0 100.0}]
@@ -381,7 +384,7 @@
   (testing "unknown ids leave the cue unchanged"
     (let [c (op-cue (clip :a 1.0 4.0 :t1))]
       (doseq [op [{:op :move-clips :clip-ids #{:zz} :delta 1.0}
-                  {:op :trim-start :clip-id :zz :to 0.0}
+                  {:op :trim-start :clip-ids #{:zz} :anchor-id :zz :to 0.0}
                   {:op :delete-tracks :track-ids #{:zz}}
                   {:op :rename-track :track-id :zz :name "x"}
                   {:op :no-such-op}]]
@@ -399,8 +402,8 @@
                   {:op :set-tempo :bpm "128"}
                   {:op :move-clips :clip-ids #{:a} :delta ##Inf :snap? false}
                   {:op :move-clips :clip-ids #{:a} :delta ##NaN}
-                  {:op :trim-start :clip-id :a :to ##-Inf}
-                  {:op :trim-end :clip-id :a :to ##Inf :snap? false}
+                  {:op :trim-start :clip-ids #{:a} :anchor-id :a :to ##-Inf}
+                  {:op :trim-end :clip-ids #{:a} :anchor-id :a :to ##Inf :snap? false}
                   {:op :set-loop :start ##NaN}
                   {:op :set-loop :enabled? true :duration ##Inf}
                   {:op :move-loop :delta ##NaN}
@@ -414,8 +417,8 @@
     (testing "a NaN or an infinity under a key timing-keys doesn't name: refused too"
       (doseq [op [{:op :set-tempo :bpm 128.0 :at ##NaN}
                   {:op :set-length :beats 8.0 :snap? false :grid ##Inf}
-                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##NaN}
-                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##-Inf}
+                  {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :n :index ##NaN}
+                  {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :n :index ##-Inf}
                   {:op :set-tc-fps :fps ##Inf}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "an op with no number where it needs one, or text: refused"
@@ -457,7 +460,7 @@
 
 (deftest trim-end-to-a-length-test
   (let [c (op-cue (clip :a 1.0 4.0 :t1))
-        trim #(model/apply-op %1 (merge {:op :trim-end :clip-id :a} %2) q)
+        trim #(model/apply-op %1 (merge {:op :trim-end :clip-ids #{:a}} %2) q)
         span #(let [a (first (:items %))] [(:timeline/start a) (:timeline/duration a)])]
     (is (= [1.0 2.0] (span (trim c {:length 2.0}))))
     (is (= [5.0 2.0] (span (-> c
@@ -467,6 +470,26 @@
     (is (= [1.0 2.0] (span (trim c {:length 2.0 :to 9.0}))) "a length wins over an end")
     (is (= [1.0 takes/min-clip-length] (span (trim c {:length 0.0}))) "at least min-clip-length")
     (is (identical? c (trim c {:length ##Inf})) "a length that isn't finite changes nothing")))
+
+(deftest trim-several-test
+  (let [spans #(mapv (juxt :timeline/start :timeline/duration :timeline/offset) (:items %))
+        trim (fn [[a-start a-length] [b-start b-length] op]
+               (spans (model/apply-op (op-cue (clip :a a-start a-length :t1) (clip :b b-start b-length :t2) (clip :c 40.0 4.0 :t2))
+                                      (merge {:clip-ids #{:a :b} :anchor-id :a} op) q)))]
+    (doseq [[label a b op a' b']
+            [["ends, by as much as the dragged one moves" [0.0 4.0] [16.0 4.0] {:op :trim-end :to 16.0} [0.0 16.0 nil] [16.0 16.0 nil]]
+             ["a short one stops at the shortest length" [0.0 4.0] [8.0 1.0] {:op :trim-end :to 2.0}
+              [0.0 2.0 nil] [8.0 takes/min-clip-length nil]]
+             ["starts, one stopping at 0" [2.0 4.0] [1.0 4.0] {:op :trim-start :to 0.0} [0.0 6.0 -2.0] [0.0 5.0 -1.0]]
+             ["the grid is the dragged one's" [0.0 4.0] [16.125 4.0] {:op :trim-start :to 0.9} [1.0 3.0 1.0] [17.125 3.0 1.0]]
+             ["past the dragged one's own limit: as far as it went" [1.0 2.0] [8.0 4.0] {:op :trim-start :to -3.0}
+              [0.0 3.0 -1.0] [7.0 5.0 -1.0]]
+             ["one length for all" [0.0 4.0] [16.0 1.0] {:op :trim-end :length 2.0} [0.0 2.0 nil] [16.0 2.0 nil]]]]
+      (testing label
+        (is (= [a' b' [40.0 4.0 nil]] (trim a b op)))))
+    (testing "the dragged one gone: no change"
+      (let [c (op-cue (clip :b 0.0 4.0 :t1))]
+        (is (identical? c (model/apply-op c {:op :trim-end :clip-ids #{:a :b} :anchor-id :a :to 8.0} q)))))))
 
 (deftest move-clips-keeps-relative-offsets-test
   (let [rnd (java.util.Random. 7)]
@@ -499,8 +522,8 @@
         fresh #(java.util.UUID. 9 (.nextLong rnd))]
     (case (.nextInt rnd 24)
       0 {:op :move-clips :clip-ids (set (take 2 (seeded-shuffle clip-ids))) :delta (beats) :to-track (pick track-ids)}
-      1 {:op :trim-start :clip-id (pick clip-ids) :to (beats)}
-      2 {:op :trim-end :clip-id (pick clip-ids) :to (beats)}
+      1 (let [ids (take 2 (seeded-shuffle clip-ids))] {:op :trim-start :clip-ids (set ids) :anchor-id (first ids) :to (beats)})
+      2 (let [ids (take 2 (seeded-shuffle clip-ids))] {:op :trim-end :clip-ids (set ids) :anchor-id (first ids) :to (beats)})
       3 {:op :delete-clips :clip-ids #{(pick clip-ids)}}
       4 {:op :duplicate-clips :clip-ids (set (take 2 clip-ids))}
       5 {:op :add-clip :preset-id :circle :track-id (pick track-ids) :start (beats)}
@@ -555,7 +578,9 @@
   (is (= "Move Clip" (model/op-label {:op :move-clips :clip-ids #{:a} :start 2.0 :to-track :t}))
       "a start moves it, so it isn't only a change of track")
   (is (= "Move Clip to New Track" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 1.0 :to-track :t :new-track? true})))
-  (is (= "Trim Clip" (model/op-label {:op :trim-start})))
+  (is (= "Trim Clip" (model/op-label {:op :trim-start :clip-ids #{:a}})))
+  (is (= "Trim 9 Clips" (model/op-label {:op :trim-end :clip-ids (set (range 9))})))
+  (is (= "Replace 2 Clips" (model/op-label {:op :replace-content :contents {:a {} :b {}}})))
   (is (= "Delete Track" (model/op-label {:op :delete-tracks :track-ids #{:t}})))
   (is (= "Edit Loop" (model/op-label {:op :move-loop})))
   (is (= "Quantize Clip" (model/op-label {:op :quantize :clip-ids #{:a}})))
@@ -566,7 +591,7 @@
 
 (deftest effect-ops-target-clips-tracks-and-folders-test
   (let [c (op-cue (clip :a 0.0 4.0 :t1))
-        add (fn [cue target id] (model/apply-op cue (merge target {:op :add-effect :effect-id :scale
+        add (fn [cue target id] (model/apply-op cue (merge target {:op :add-effect :effect-id :scale :params {}
                                                                   :effect-instance-id id}) q))
         fx-ids (fn [effects] (mapv :id effects))]
     (testing "add to a clip, a track and a folder"
@@ -588,14 +613,14 @@
         (is (= [true false true] (mapv :enabled? (t2 (op {:op :set-effect-enabled :effect-instance-id :y :enabled? false})))))
         (is (= [:x :z] (fx-ids (t2 (op {:op :remove-effect :effect-instance-id :y}))))))
       (testing "an unknown target changes nothing"
-        (is (= r (model/apply-op r {:op :add-effect :track-id :nope :effect-id :scale} q)))))))
+        (is (= r (model/apply-op r {:op :add-effect :track-id :nope :effect-id :scale :params {}} q)))))))
 
 (deftest add-effect-at-index-test
   (let [c (-> (op-cue (clip :a 0.0 4.0 :t1))
-              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :x} q)
-              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :y} q))
+              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :x} q)
+              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :y} q))
         add (fn [target index]
-              (model/apply-op c (cond-> (merge target {:op :add-effect :effect-id :rotation :effect-instance-id :n})
+              (model/apply-op c (cond-> (merge target {:op :add-effect :effect-id :rotation :params {} :effect-instance-id :n})
                                   (some? index) (assoc :index index))
                               q))
         clip-fx #(mapv :id (get-in (by-id %) [:a :effects]))]
@@ -606,8 +631,8 @@
     (is (= [:x :y :n] (clip-fx (add {:clip-id :a} nil))) "no index appends")
     (testing "on a folder"
       (let [f (-> c
-                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :effect-instance-id :fx1} q)
-                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :effect-instance-id :fx0 :index 0} q))]
+                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :params {} :effect-instance-id :fx1} q)
+                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :params {} :effect-instance-id :fx0 :index 0} q))]
         (is (= [:fx0 :fx1] (mapv :id (:effects (model/find-track (:tracks f) :f)))))
         (is (model/track-group? (model/find-track (:tracks f) :f)))))
     (is (= "Add Effect" (model/op-label {:op :add-effect :index 1})))))
@@ -903,7 +928,7 @@
       (is (= [2.0 6.0 -2.0] (trim {:id :b :type :blackout :timeline/start 4.0 :timeline/duration 4.0} 2.0))))
     (testing "the op, as the editor sends it"
       (let [cue (op-cue (clip :a 1.0 4.0 :t1))
-            a (first (:items (model/apply-op cue {:op :trim-start :clip-id :a :to 0.0} q)))]
+            a (first (:items (model/apply-op cue {:op :trim-start :clip-ids #{:a} :anchor-id :a :to 0.0} q)))]
         (is (= [0.0 5.0 -1.0] ((juxt :timeline/start :timeline/duration :timeline/offset) a)))))
     (testing "loops keep only start and length"
       (is (= {:enabled? true :start 0.0 :duration 5.0} (model/trim-loop-start {:enabled? true :start 1.0 :duration 4.0} 0.0 nil))))))
@@ -963,7 +988,8 @@
       (let [cue {:editor-type :timeline :tracks [{:id :t1 :type :track} {:id :t2 :type :track} {:id :t3 :type :track}]
                  :items [{:id :fx :type :fx :track-id :t2} {:id :other :type :preset :track-id :t2} {:id :clip :type :preset :track-id :t1}
                          {:id :bed :type :group :track-id :t2 :recorded {:voice :bed}} {:id :bk :type :blackout :track-id :t3}]}]
-        (is (= [:other] (ids cue {:pass {:tracks #{:t1} :fx? true :bed? true :blackout? true}})))))
+        (is (= [:other] (ids cue {:pass {:tracks #{:t1} :fx? true :bed? true :blackout? true}})))
+        (is (= [:fx :other] (ids cue {:pass {:tracks #{:t1} :bed? true :blackout? true}})) "a pass that keeps no looks leaves them playing")))
     (testing "nothing left out: (:items cue) itself"
       (let [old {:editor-type :timeline :tracks [{:id :t :type :track}] :items [{:id :a :track-id :t}]}]
         (is (identical? (:items old) (model/playing-items old {})))
@@ -1150,7 +1176,7 @@
 
 (deftest add-clip-with-params-test
   (let [file {:sha "g" :name "GHOST.ild" :frames 916}
-        c (first (:items (model/apply-op (op-cue) {:op :add-clip :clip-id :n :preset-id :ilda :params {:file file} :length 61.0} q)))]
+        c (first (:items (model/apply-op (op-cue) {:op :add-clip :clip-id :n :preset-id :ilda :params {:file file} :start 0.0 :length 61.0} q)))]
     (is (= file (get-in c [:params :file])))
     (is (= :fps (get-in c [:params :timing])))
     (is (= 61.0 (:timeline/duration c)))))
@@ -1332,13 +1358,3 @@
               :items []})]
     (is (= [[0.0 0.5]] (get-in cue [:tracks 0 :effects 0 :automation :amount]))
         "normal form doesn't read the effect registry to drop it")))
-
-(deftest clip-modulation-op-test
-  (let [cue (model/apply-op (pa-show) {:op :set-clip-modulation
-                                        :clip-id pa-c1
-                                        :effect-instance-id pa-e1
-                                        :param-key :x-scale
-                                        :edit :add
-                                        :point [2.0 0.75]})
-        fx (some #(when (= pa-e1 (:id %)) %) (:effects (some #(when (= pa-c1 (:id %)) %) (:items cue))))]
-    (is (= [[2.0 0.75]] (get-in fx [:modulation :x-scale])))))

@@ -870,6 +870,30 @@
         (Thread/sleep 100)
         (is (= [:open :send :send :close] (kinds @(:calls rec))))))))
 
+(deftest stop-returns-while-a-send-no-close-can-end-is-stuck-test
+  (testing "C-4: once it has closed the session, Stop doesn't wait for the send to return"
+    (with-redefs [se/STOP_JOIN_MS 100
+                  se/CLOSE_MS 100]
+      (let [sending (promise)
+            release (promise)
+            rec (rd/recording-driver {:result (fn [_]
+                                                (deliver sending true)
+                                                (deref release 20000 nil)
+                                                nil)})
+            engine (start-driver-engine! rec (constantly lit-frame) :id :never-ends)
+            ^Thread sender @(:thread engine)]
+        (is (deref sending 2000 false))
+        (let [stop (future (se/stop-all! [engine]))]
+          (try
+            (is (not= :waiting (deref stop 5000 :waiting)))
+            (is (.isAlive sender) "the send is still stuck")
+            (is (= [:open :send :close] (kinds @(:calls rec))))
+            (finally
+              (deliver release true)
+              @stop)))
+        (.join sender 2000)
+        (is (= [:open :send :close] (kinds @(:calls rec))) "and nothing is sent after it")))))
+
 (defn- late-tail-cutoff
   ^long [engine]
   (- (long @(:stop-deadline engine)) (quot (timing/fps->interval-nanos 5) 4)))

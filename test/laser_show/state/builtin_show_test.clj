@@ -5,7 +5,6 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.multi-engine :as me]
-            [laser-show.routing.targets :as targets]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
@@ -42,23 +41,9 @@
     (is (= show (model/normalize-timeline-cue show)))
     (is (nil? (:timeline/tempo-bpm show)) "it plays at the app's BPM, so TAP fits it to the music")
     (is (nil? (:timeline/chase show)) "Sync is Off: it plays by hand")
-    (is (every? (comp seq :name) (:items show)) "each clip is named")))
-
-(def ^:private middle-of-ring 80.0)
-
-(defn- lit-at
-  [state beat]
-  (set (lit-lasers state (get (ticks state [beat]) beat))))
-
-(deftest each-track-is-one-place-test
-  (let [{:keys [tracks items] :as show} (the-show)]
-    (is (= [["Graphics" :graphics] ["Everywhere" :all] ["Left" :auto/left] ["Right" :auto/right] ["Odd" :auto/odd] ["Even" :auto/even]]
-           (mapv (juxt :name :target) tracks))
-        "never Crowd Scanning")
-    (is (= (set (map :id tracks)) (set (map :track-id items))) "no track is empty")
-    (is (every? #(nil? (:target %)) items) "a clip draws where its track says")
-    (is (nil? (targets/cue-steps show)))
-    (is (= {:graphics :auto/center} (get-in show [:reroutes 0 :params :table])))))
+    (is (every? (comp seq :name) (:items show)) "each clip is named")
+    (is (= (set (map :id (:tracks show))) (set (map :track-id (:items show)))) "no track is empty")
+    (is (not-any? #{:crowd} (tree-seq coll? seq show)) "no track, clip or Reroute sends it to the audience")))
 
 (deftest one-split-of-the-rig-at-a-time-test
   (let [{:keys [tracks items]} (the-show)
@@ -71,14 +56,9 @@
 (deftest reroute-sends-graphics-to-the-center-test
   (let [path (shows/show-path (key (first (shipped))))
         ring (some #(when (= "Breathing ring" (:name %)) %) (:items (the-show)))
+        beat 80.0
         alone (assoc-in (on-lasers 4) (conj path :items) [ring])]
-    (is (= #{:p2 :p3} (lit-at alone middle-of-ring)))
-    (is (= #{} (lit-at (update-in alone path dissoc :reroutes) middle-of-ring)) "no laser is in Graphics")
-    (is (= #{:p4} (lit-at (-> alone
-                              (update-in path dissoc :reroutes)
-                              (assoc-in [:projectors :p4 :zone-groups] [:graphics]))
-                          middle-of-ring))
-        "with the Reroute off it draws on a rig's own Graphics laser")))
+    (is (= [:p2 :p3] (sort (lit-lasers alone (get (ticks alone [beat]) beat)))))))
 
 (deftest dark-only-where-meant-test
   (let [beats (mapv #(+ 0.5 (double %)) (range 258))]

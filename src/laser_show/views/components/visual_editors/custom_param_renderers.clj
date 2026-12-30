@@ -9,6 +9,7 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.warp :as warp]
             [laser-show.css.core :as css]
+            [laser-show.views.components.number-spinner :as number-spinner]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
@@ -305,15 +306,16 @@
    :spacing 4
    :alignment :center-left
    :children [{:fx/type :label :text label}
-              {:fx/type :spinner
+              {:fx/type number-spinner/number-spinner
                :id id
+               :address [size-event axis]
+               :value value
+               :min warp/mesh-min-size
+               :max warp/mesh-max-size
+               :step 1
+               :whole? true
                :pref-width 64
-               :style-class ["spinner"]
-               :value-factory {:fx/type :integer-spinner-value-factory
-                               :min warp/mesh-min-size
-                               :max warp/mesh-max-size
-                               :value value}
-               :on-value-changed (assoc size-event :axis axis)}]})
+               :on-change (fn [n] (assoc size-event :axis axis :fx/event n))}]})
 
 (defn grid-warp-visual-editor
   "Grid Warp's editor: its :mesh (warp/read-mesh) as a node to drag per point, node

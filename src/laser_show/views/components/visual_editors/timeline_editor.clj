@@ -20,6 +20,7 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.editor-preview :as editor-preview]
             [laser-show.views.components.side-panel :as side-panel]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
@@ -31,8 +32,10 @@
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view]
             [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
-            [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
-  (:import [javafx.scene.canvas Canvas GraphicsContext]
+            [laser-show.views.components.visual-editors.timeline.viewport :as viewport]
+            [laser-show.views.keys :as keys])
+  (:import [javafx.application Platform]
+           [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input DragEvent KeyCode]
            [javafx.scene.layout Region]
            [javafx.scene.text TextAlignment]))
@@ -176,7 +179,7 @@
                 (draw-time-selection! gc view r time-selection)))))))))
 
 (defn- draw-past-end!
-  [^GraphicsContext gc {:keys [view cue]} width height]
+  [^GraphicsContext gc {:keys [rows view cue]} width height]
   (when-let [end (layout/end-beat cue)]
     (let [x (layout/beat->x view end)]
       (when (< x width)
@@ -187,7 +190,14 @@
           (.setLineWidth gc 1.0)
           (.strokeLine gc (draw/crisp x) 0 (draw/crisp x) height)
           (.setFill gc cc/tl-end-marker)
-          (.fillRect gc (- (draw/crisp x) 3) 4 6 14))))))
+          (.fillRect gc (- (draw/crisp x) 3) 4 6 14))
+        (when (layout/clip-past-end? cue)
+          (let [text "Past the end: doesn't play"
+                [w h] (draw/label-size text)
+                under-rows (+ (:ruler-h m) (- (double (layout/content-height rows)) (double (:scroll-y view))))]
+            (draw/draw-label! gc text
+                              (min (+ (max 0.0 x) 8.0) (- width w))
+                              (min (+ under-rows 4.0) (- height h 4.0)))))))))
 
 (defn- draw-empty-state! [^GraphicsContext gc {:keys [rows view cue cursor-beat]} width height]
   (.setFont gc cc/tl-font-hint)
@@ -214,10 +224,10 @@
           (when-let [r (row-by-id (:highlight-row preview))]
             (.setFill gc cc/tl-drop-lane)
             (.fillRect gc 0 (layout/row-y view r) width (:h r)))
-          (when-let [id (:highlight-clip preview)]
+          (when-let [ids (:highlight-clips preview)]
             (doseq [r rows
                     c (:clips r)
-                    :when (= id (:id c))
+                    :when (contains? ids (:id c))
                     :let [[x y w h] (layout/clip-rect view r c)]]
               (.setStroke gc cc/tl-drop-target)
               (.setLineWidth gc 2.0)
@@ -283,9 +293,7 @@
   (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
     (drop/drop-target payload
                       (assoc (input/hit value x y) :beat (layout/x->beat (:view value) x))
-                      {:show-id (:show-id value)
-                       :tracks (get-in value [:cue :tracks] [])
-                       :snap (:snap value)})))
+                      (select-keys value [:show-id :cue :snap :selection :time-selection]))))
 
 (defn- on-drop-over [x y e value _]
   (let [t (drop-at e value x y)]
@@ -369,7 +377,11 @@
    :panel :timeline/inspector
    :side :left
    :desc (assoc inspector-props :fx/type inspector/inspector :target target)
-   :rest {:fx/type device-chain/device-chain :show-id show-id :target target}})
+   :rest {:fx/type side-panel/side-panel
+          :panel :timeline/preview
+          :side :right
+          :desc {:fx/type editor-preview/editor-preview :show-id show-id}
+          :rest {:fx/type device-chain/device-chain :show-id show-id :target target}}})
 
 (defn- selection-span-of
   [value]
@@ -518,7 +530,8 @@
             :children
             [{:fx/type fx/ext-on-instance-lifecycle
               :on-created (fn [^javafx.scene.Node c]
-                            (javafx.application.Platform/runLater #(.requestFocus c)))
+                            (Platform/runLater #(do (keys/set-home! c)
+                                                    (.requestFocus c))))
               :desc
               {:fx/type ci/interactive-canvas
                :id "timeline-canvas"

@@ -6,7 +6,10 @@
 (deftest cue-usage-text-test
   (is (= "Used by no cues" (zones-tab/cue-usage-text 0)))
   (is (= "Used by 1 cue" (zones-tab/cue-usage-text 1)))
-  (is (= "Used by 3 cues" (zones-tab/cue-usage-text 3))))
+  (is (= "Used by 3 cues" (zones-tab/cue-usage-text 3 0)) "no shows: cues only")
+  (is (= "Used by 3 cues and 1 show" (zones-tab/cue-usage-text 3 1)))
+  (is (= "Used by 1 cue and 2 shows" (zones-tab/cue-usage-text 1 2)))
+  (is (= "Used by 1 show" (zones-tab/cue-usage-text 0 1))))
 
 (deftest group-explanation-test
   (let [explain (fn [group & {:keys [n middle middle-name] :or {n 3 middle (get-in (domains/build-initial-state) [:rig :middle]) middle-name "Laser C"}}]
@@ -31,9 +34,3 @@
     (is (= "Just Laser C." (explain {:id :auto.laser/c :kind :laser :name "Laser C (off)" :description "Just Laser C."})))
     (is (= "Click a laser to add it to Graphics or take it out. The boxes under the cards on the Projectors tab are the same ones."
            (explain {:id :graphics :kind :custom :name "Graphics"})))))
-
-(deftest cue-usage-text-counts-shows-apart-test
-  (is (= "Used by 3 cues and 1 show" (zones-tab/cue-usage-text 3 1)))
-  (is (= "Used by 1 cue and 2 shows" (zones-tab/cue-usage-text 1 2)))
-  (is (= "Used by 1 show" (zones-tab/cue-usage-text 0 1)))
-  (is (= "Used by 3 cues" (zones-tab/cue-usage-text 3 0)) "no shows: cues only"))

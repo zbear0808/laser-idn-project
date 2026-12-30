@@ -50,8 +50,7 @@
   [a b]
   (< (Math/abs (- (double a) (double b))) same-beat))
 
-(defn indices-at
-  "The indices of fx's poses at own beats bs."
+(defn- indices-at
   [fx bs]
   (into (sorted-set)
         (keep-indexed (fn [i b] (when (some #(same-beat? b %) bs) i)))
@@ -71,15 +70,22 @@
   [fx]
   (mapv vector (beats fx) (:keyframes (:keyframe-modulator fx)) (range)))
 
-(defn- first-pose
-  [fx beat [_ end]]
+(defn- first-poses
+  [fx beats [_ end]]
   (let [own (merge (effects/get-default-params (:effect-id fx)) (:params fx))
+        params (kf/plain-params own)
         p (max 1.0 (double end))]
     (assoc fx
            :params (kf/without-modulators (:params fx))
            :keyframe-modulator (assoc kf/default-config
                                       :enabled? true :loop-mode :once :period p
-                                      :keyframes [{:position (/ (double beat) p) :params (kf/plain-params own) :interpolation :linear}]))))
+                                      :keyframes (mapv (fn [b] {:position (/ (double b) p) :params params :interpolation :linear}) beats)))))
+
+(defn started
+  "fx with its keyframes made and on: a pose at each end of window, own beats [lo hi], holding
+   the effect's values now, played once."
+  [fx window]
+  (first-poses fx window window))
 
 (defn- bounds
   [fx window]
@@ -101,7 +107,7 @@
       (posed? fx) fx
       (:enabled? km) nil
       (timed? km) (-> fx (assoc-in [:keyframe-modulator :enabled?] true) (update :params kf/without-modulators))
-      :else (first-pose fx (held beat window) window))))
+      :else (first-poses fx [(held beat window)] window))))
 
 (defn- added
   [fx {:keys [beat]} window]

@@ -147,6 +147,7 @@
   [_]
   {:fx/type common/dialog-stage
    :dialog-id :add-projector-manual
+   :own-escape? true
    :title "Add Projector"
    :fit-to-content? true
    :content {:fx/type add-projector-form}})

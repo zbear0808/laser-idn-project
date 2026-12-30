@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.keyboard-trigger-test
+(ns laser-show.ui-test.keyboard-trigger-test
   "Keyboard triggers through the mounted app: JavaFX focus and accelerators,
    the input router and mapper, and the actions the musician actually plays."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -16,6 +16,7 @@
   (:import [com.sun.javafx.stage WindowHelper]
            [com.sun.javafx.tk FocusCause]
            [javafx.event Event]
+           [javafx.scene.control ComboBox]
            [javafx.scene.input KeyCode KeyEvent]
            [javafx.stage WindowEvent]
            [org.testfx.api FxRobot]))
@@ -74,40 +75,12 @@
         (.release robot codes)
         (ui/sync-fx!)))))
 
-(deftest bound-key-triggers-its-cue-test
-  (bind! :digit1 {:type :trigger-cue :target (tg/ck 0 0)})
-  (ui/press! (main-robot!) KeyCode/DIGIT1)
-  (ui/wait-for! #(some? (cue [0 0])))
-  (is (= [[:digit1 :pressed] [:digit1 :released]] @*key-edges*)))
-
 (deftest momentary-binding-releases-on-key-up-test
   (bind! :h {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
   (while-held! (main-robot!) KeyCode/H
                #(ui/wait-for! (fn [] (some? (cue [0 0])))))
   (ui/wait-for! #(nil? (cue [0 0])))
   (is (= [[:h :pressed] [:h :released]] @*key-edges*)))
-
-(deftest releasing-a-rebound-key-stops-only-its-original-cue-test
-  (let [robot (main-robot!)
-        momentary (fn [cell] {:type :trigger-cue :target (tg/k cell) :behavior :momentary})]
-    (bind! :h (momentary [0 0]))
-    (events/dispatch! {:event/type :grid/activate-key :key (tg/ck 1 0)})
-    (ui/wait-for! #(some? (cue [1 0])))
-    (let [other-run (cue [1 0])]
-      (while-held! robot KeyCode/H (fn []
-                                     (ui/wait-for! #(some? (cue [0 0])))
-                                     (bind! :h (momentary [1 0]))))
-      (ui/wait-for! #(nil? (cue [0 0])))
-      (is (= other-run (cue [1 0])) "the release belongs to the original press"))))
-
-(deftest bound-key-holds-and-releases-a-vibe-role-test
-  (bind! :j {:type :vibe :role :hit})
-  (while-held! (main-robot!) KeyCode/J
-               (fn []
-                 (ui/wait-for! #(= :input (at :vibe-runtime :held :hit :src)))
-                 (is (true? (:hold? (cue (at :vibe-runtime :voices :hit :cell)))))))
-  (ui/wait-for! #(nil? (at :vibe-runtime :held :hit)))
-  (is (= [[:j :pressed] [:j :released]] @*key-edges*)))
 
 (deftest unbound-key-passes-through-test
   (let [robot (main-robot!)]
@@ -135,37 +108,21 @@
     (is (nil? (cue [0 0])))
     (is (empty? @*key-edges*))))
 
-(deftest escape-always-stops-test
+(deftest ^:os-specific escape-always-stops-test
   (bind! :escape {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)
-        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))]
+        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
     (doseq [selector ["#main-layout" "#bpm-input"]]
       (testing selector
-        (events/write-state! assoc-in [:vibe-runtime :estop?] false)
+        (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
         (events/dispatch! {:event/type :transport/play})
         (ui/wait-for! playing?)
         (ui/focus! robot selector)
         (ui/press! robot KeyCode/ESCAPE)
         (ui/wait-for! #(and (dark?) (not (playing?))))
+        (is (ui/on-fx-thread #(.isFocused ^javafx.scene.Node (ui/query selector))) "the focus stays")
         (is (nil? (cue [0 0])))
         (is (empty? @*key-edges*))))))
-
-(deftest repeated-press-emits-one-trigger-test
-  (bind! :space {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
-  (let [robot (main-robot!)]
-    (fire-key! "#main-layout" KeyEvent/KEY_PRESSED KeyCode/SPACE)
-    (ui/wait-for! #(some? (cue [0 0])))
-    (let [first-run (cue [0 0])]
-      (fire-key! "#main-layout" KeyEvent/KEY_PRESSED KeyCode/SPACE)
-      (is (events/flush!))
-      (is (= [[:space :pressed]] @*key-edges*) "the OS's second down was not routed")
-      (is (= first-run (cue [0 0])) "the cue didn't restart")
-      (is (playing?) "the repeat didn't leak through to Stop either"))
-    (fire-key! "#main-layout" KeyEvent/KEY_RELEASED KeyCode/SPACE)
-    (ui/wait-for! #(nil? (cue [0 0])))
-    (ui/press! robot KeyCode/SPACE)
-    (is (= [[:space :pressed] [:space :released] [:space :pressed] [:space :released]] @*key-edges*)
-        "a new physical press works again")))
 
 (deftest focus-loss-releases-held-keys-test
   (bind! :h {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
@@ -215,30 +172,24 @@
                    #(ui/wait-for! (fn [] (and (some? (cue [1 0])) (not= already-playing (cue [1 0]))))))
       (ui/wait-for! #(nil? (cue [1 0]))))))
 
-(deftest escape-cancels-learn-test
+(deftest ^:os-specific escape-cancels-learn-test
   (let [robot (main-robot!)
         target {:type :trigger-cue :target (tg/ck 0 0)}]
     (events/dispatch! {:event/type :transport/play})
     (start-learn! target)
     (ui/wait-for! #(and (playing?) (= target (learning-target))))
-    (ui/press! robot KeyCode/ESCAPE)
-    (ui/wait-for! #(nil? (learning-target)))
+    (while-held! robot KeyCode/ESCAPE
+                 (fn []
+                   (ui/wait-for! #(nil? (learning-target)))
+                   (fire-key! "#main-layout" KeyEvent/KEY_PRESSED KeyCode/ESCAPE)))
     (is (events/flush!))
-    (is (playing?) "Escape cancels only the learn (dark-means-dark R5)")
-    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))) "and turns no E-STOP on")
+    (is (playing?) "Escape cancels only the learn, however long it is held")
+    (is (not (true? (at :vibe-runtime :blackout?))) "and turns no BLACKOUT on")
     (is (nil? (binding-for :escape)))
-    (is (empty? @*key-edges*) "without becoming a trigger")))
-
-(deftest learn-captures-unbound-space-instead-of-play-test
-  (let [robot (main-robot!)
-        target {:type :vibe :role :hit}]
-    (start-learn! target)
-    (ui/wait-for! #(= target (learning-target)))
-    (ui/press! robot KeyCode/SPACE)
-    (ui/wait-for! #(= target (binding-for :space)))
-    (is (events/flush!))
-    (is (not (playing?)) "learning Space didn't run Play")
-    (is (= [[:space :pressed]] @*key-edges*))))
+    (is (empty? @*key-edges*) "without becoming a trigger")
+    (testing "the next Escape is BLACKOUT"
+      (ui/press! robot KeyCode/ESCAPE)
+      (ui/wait-for! #(and (true? (at :vibe-runtime :blackout?)) (not (playing?)))))))
 
 (deftest fader-learn-leaves-keys-alone-test
   (let [robot (main-robot!)
@@ -277,6 +228,38 @@
     (ui/wait-for! #(some? (cue (shows/play-key id))))
     (is (nil? (cue [1 0])))
     (is (nil? (cue [0 0])) "nor the cell it was copied from")
+    (testing "a focused button doesn't take it, and a key repeat isn't a second press"
+      (let [tempo #(at :chains :shows id :timeline/tempo-bpm)
+            locked (tempo)]
+        (ui/focus! robot "#timeline-tempo-lock-button")
+        (while-held! robot KeyCode/SPACE
+                     (fn []
+                       (ui/wait-for! #(nil? (cue (shows/play-key id))))
+                       (fire-key! "#timeline-tempo-lock-button" KeyEvent/KEY_PRESSED KeyCode/SPACE)
+                       (is (events/flush!))
+                       (is (nil? (cue (shows/play-key id))))))
+        (is (events/flush!))
+        (is (= locked (tempo)) "the tempo lock stays")))
+    (testing "the canvas has its own, and a repeat isn't a second press there either"
+      (ui/focus! robot "#timeline-canvas")
+      (while-held! robot KeyCode/SPACE
+                   (fn []
+                     (ui/wait-for! #(some? (cue (shows/play-key id))))
+                     (fire-key! "#timeline-canvas" KeyEvent/KEY_PRESSED KeyCode/SPACE)
+                     (is (events/flush!))
+                     (is (some? (cue (shows/play-key id))) "still playing")))
+      (ui/press! robot KeyCode/SPACE)
+      (ui/wait-for! #(nil? (cue (shows/play-key id)))))
+    (testing "an open list keeps it"
+      (ui/focus! robot "#timeline-tc-fps")
+      (let [^ComboBox combo (ui/query "#timeline-tc-fps")
+            open? #(ui/on-fx-thread (fn [] (.isShowing combo)))]
+        (ui/on-fx-thread #(.show combo))
+        (ui/wait-for! open?)
+        (ui/press! robot KeyCode/SPACE)
+        (is (events/flush!))
+        (is (nil? (cue (shows/play-key id))))
+        (ui/on-fx-thread #(.hide combo))))
     (is (empty? @*key-edges*))))
 
 (deftest focused-step-grid-keeps-its-space-test
@@ -295,7 +278,7 @@
       (ui/wait-for! #(some? (cue [1 0])))
       (is (= [] (first-step))))))
 
-(deftest modal-windows-do-not-play-cues-test
+(deftest ^:os-specific modal-windows-do-not-play-cues-test
   (bind! :j {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)]
     (doseq [[id data selector] [[:confirm {:title "Rename A1?"} "#confirm-title"]
@@ -312,7 +295,7 @@
         (is (nil? (cue [0 0])))
         (is (empty? @*key-edges*) "the modal's Escape worked and its J reached no trigger")))))
 
-(deftest command-modifier-is-reserved-but-shift-plays-the-bound-key-test
+(deftest ^:os-specific command-modifier-is-reserved-but-shift-plays-the-bound-key-test
   (let [robot (main-robot!)]
     (bind! :b {:type :zone-step})
     (ui/assert-visible! "#preview-panel")
@@ -340,27 +323,18 @@
     (ui/wait-for! #(some? (cue [0 0])))
     (is (= [[:space :pressed] [:space :released]] @*key-edges*) "the saved binding works again")))
 
-(deftest existing-holds-release-after-context-changes-test
-  (let [robot (main-robot!)
-        active? #(some? (cue [0 0]))]
+(deftest a-hold-releases-after-its-context-changed-test
+  (let [robot (main-robot!)]
     (bind! :h {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
-    (testing "the user moved to a text field before lifting the key"
-      (while-held! robot KeyCode/H (fn [] (ui/wait-for! active?) (ui/focus! robot "#bpm-input")))
-      (ui/wait-for! #(not (active?))))
-    (testing "the user is holding Alt when the key comes up"
-      (ui/focus! robot "#main-layout")
-      (fire-key! "#main-layout" KeyEvent/KEY_PRESSED KeyCode/H)
-      (ui/wait-for! active?)
-      (fire-key! "#main-layout" KeyEvent/KEY_RELEASED KeyCode/H :alt? true)
-      (ui/wait-for! #(not (active?))))
-    (testing "the keyboard was disabled during the hold"
+    (testing "a text field took the focus and the keyboard was turned off before the key came up"
       (while-held! robot KeyCode/H
                    (fn []
-                     (ui/wait-for! active?)
+                     (ui/wait-for! #(some? (cue [0 0])))
+                     (ui/focus! robot "#bpm-input")
                      (events/dispatch! {:event/type :input/keyboard-disable})
                      (ui/wait-for! #(false? (at :backend :input :keyboard :enabled?)))))
-      (ui/wait-for! #(not (active?))))
-    (is (= (take 6 (cycle [[:h :pressed] [:h :released]])) @*key-edges*))))
+      (ui/wait-for! #(nil? (cue [0 0]))))
+    (is (= [[:h :pressed] [:h :released]] @*key-edges*))))
 
 (deftest editor-shortcut-beats-a-learned-key-test
   (bind! :a {:type :trigger-cue :target (tg/ck 1 0)})

@@ -1,63 +1,76 @@
 (ns laser-show.common.process-priority
-  "This process's standing with the Windows scheduler, so another program's
-   burst of work, or a hidden window, doesn't hold up the lasers' frames.
-   Needs no admin rights. Other systems are left alone."
+  "This process's standing with the system's scheduler, so another program's
+   burst of work, or a hidden window, doesn't hold up the lasers' frames:
+   raise! for the whole app, once, real-time! for each thread that ticks or sends,
+   and give-way! for one that can wait. With no admin rights."
   (:require [clojure.tools.logging :as log]
-            [laser-show.common.app-dirs :as app-dirs])
-  (:import [java.lang.foreign Arena FunctionDescriptor Linker Linker$Option MemoryLayout MemorySegment
-            SymbolLookup ValueLayout ValueLayout$OfInt]
-           [java.lang.invoke MethodHandle]))
+            [laser-show.common.app-dirs :as app-dirs]
+            [laser-show.common.process-priority.linux :as linux]
+            [laser-show.common.process-priority.macos :as macos]
+            [laser-show.common.process-priority.windows :as windows]))
 
-(def ^:private ^:const ABOVE_NORMAL_PRIORITY_CLASS 0x8000)
-(def ^:private ^:const ProcessPowerThrottling 4)
-(def ^:private ^:const POWER_THROTTLING_VERSION 1)
-(def ^:private ^:const THROTTLE_EXECUTION_SPEED 1)
-(def ^:private ^:const THROTTLE_IGNORE_TIMER_RESOLUTION 4)
+(def ^:private systems
+  {:windows {:os-name "Windows" :system windows/system}
+   :macos {:os-name "macOS" :system macos/system}
+   :linux {:os-name "Linux" :system linux/system}})
 
-(def ^:private ^ValueLayout$OfInt int32 ValueLayout/JAVA_INT)
-(def ^:private pointer ValueLayout/ADDRESS)
+(defonce ^:private !system (atom nil))
 
-(defn- native-call
-  [^SymbolLookup library fn-name result args]
-  (let [^MethodHandle handle (.downcallHandle (Linker/nativeLinker)
-                                              ^MemorySegment (.get (.find library fn-name))
-                                              (FunctionDescriptor/of result (into-array MemoryLayout args))
-                                              (make-array Linker$Option 0))]
-    (fn [& xs]
-      (.invokeWithArguments handle ^objects (object-array xs)))))
+(defn- warn-once!
+  [os-name warned t message]
+  (let [[before _] (swap-vals! warned conj message)]
+    (when-not (contains? before message)
+      (log/log :warn t (str os-name " priority: " message)))))
 
-(defn- windows-api
-  [^Arena arena]
-  (let [kernel32 (SymbolLookup/libraryLookup "kernel32" arena)
-        process ((native-call kernel32 "GetCurrentProcess" pointer []))
-        set-class (native-call kernel32 "SetPriorityClass" int32 [pointer int32])
-        get-class (native-call kernel32 "GetPriorityClass" int32 [pointer])
-        set-information (native-call kernel32 "SetProcessInformation" int32 [pointer int32 pointer int32])]
-    {:raise! #(not (zero? (int (set-class process (int ABOVE_NORMAL_PRIORITY_CLASS)))))
-     :raised? #(= ABOVE_NORMAL_PRIORITY_CLASS (int (get-class process)))
-     :refuse-throttling! (fn []
-                           (let [state (.allocateFrom arena int32
-                                                      (int-array [POWER_THROTTLING_VERSION
-                                                                  (bit-or THROTTLE_EXECUTION_SPEED THROTTLE_IGNORE_TIMER_RESOLUTION)
-                                                                  0]))]
-                             (not (zero? (int (set-information process (int ProcessPowerThrottling)
-                                                               state (int (.byteSize state))))))))}))
+(defn- start-system!
+  [{:keys [os-name system]}]
+  (let [id (Object.)
+        started (system {:warn-once! (partial warn-once! os-name (atom #{}))
+                         :current? #(identical? id (:id @!system))})]
+    (reset! !system (assoc started :id id))
+    ((:raise! started))))
 
 (defn raise!
-  "On Windows, puts the whole process (so E-STOP and the compiler too, not only the senders)
-   above other programs, its timers exact with the window hidden. {:raised? :unthrottled?},
-   or nil on another system or when Windows can't be asked. Logs which."
+  "Puts the whole app above other programs and logs how: on Windows the process, {:raised? :unthrottled?}; on
+   macOS each thread, later ones as they start, {:raised?}; on Linux nobody yet, nil. nil too when it can't.
+   real-time! works from then on."
   []
-  (when (= :windows (:os (app-dirs/platform)))
+  (when-let [{:keys [os-name] :as found} (systems (:os (app-dirs/platform)))]
     (try
-      (with-open [arena (Arena/ofConfined)]
-        (let [{:keys [raise! raised? refuse-throttling!]} (windows-api arena)
-              result {:raised? (and (raise!) (raised?))
-                      :unthrottled? (refuse-throttling!)}]
-          (if (every? true? (vals result))
-            (log/info "Windows priority: above normal, power throttling refused")
-            (log/warn "Windows priority: not all of it was granted" result))
-          result))
+      (start-system! found)
       (catch Throwable t
-        (log/warn t "Windows priority: couldn't be set; other programs can hold up the lasers")
+        (log/warn t os-name "priority: couldn't be set; other programs can hold up the lasers")
         nil))))
+
+(defn real-time!
+  "Puts the calling thread, a :clock or a :sender by role, before every ordinary program's once raise! has run; on
+   Linux after real-time-after!'s promise, and all such threads or none. For one that waits after each few ms of
+   work: one that runs on loses it, on macOS after 1 s, on Linux with all the others after 50 to 100 ms. Never throws."
+  [role]
+  (when-let [real-time! (:real-time! @!system)]
+    (real-time! role))
+  nil)
+
+(defn real-time-after!
+  "On Linux, lets real-time!'s threads be raised once ended, a promise, is delivered: the warm-up's, whose
+   first frames run too long for it. Until this is called none is. Else does nothing."
+  [ended]
+  (when-let [real-time-after! (:real-time-after! @!system)]
+    (real-time-after! ended))
+  nil)
+
+(defn wait-if-late!
+  "For a :clock whose next tick is due at deadline (System/nanoTime): on Linux, real-time and with that tick due already,
+   waits 0.1 ms, since ticks that follow each other without a wait lose the class. Else returns at once."
+  [deadline]
+  (when-let [wait-if-late! (:wait-if-late! @!system)]
+    (wait-if-late! deadline))
+  nil)
+
+(defn give-way!
+  "Leaves the calling thread behind the app's other ones, on macOS once raise! has run; else does
+   nothing. For work that can wait, such as the warm-up's senders. Never throws; a refusal is logged once."
+  []
+  (when-let [give-way! (:give-way! @!system)]
+    (give-way!))
+  nil)

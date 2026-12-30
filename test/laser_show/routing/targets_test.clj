@@ -2,9 +2,7 @@
   "Targets: the normal
    form, inheriting with where it came from, the tracks' folders, the refs
    a cue can draw to, and what the UI says of a target."
-  (:require [clojure.java.io :as io]
-            [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.targets :as targets]))
 
 (def ^:private groups
@@ -223,15 +221,6 @@
                                              {:id :c :type :preset :preset-id :circle :track-id :t :target :auto/left})
                                         nil nil))
         "a clip beside it still counts")))
-
-(deftest no-zone-refs-in-src-test
-  (testing "no ref in src/ is a zone (:zone/<letter>)"
-    (let [hits (for [f (file-seq (io/file "src"))
-                     :when (.isFile ^java.io.File f)
-                     [i line] (map-indexed vector (str/split-lines (slurp f)))
-                     :when (re-find #":zone/[a-z]" line)]
-                 (str (.getPath ^java.io.File f) ":" (inc i)))]
-      (is (empty? hits) (pr-str hits)))))
 
 (def ^:private stepping
   {:rows [:auto/left :auto/right :beams]

@@ -4,7 +4,8 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.events.core :as events]
-            [laser-show.output.fields :as fields])
+            [laser-show.output.fields :as fields]
+            [laser-show.views.keys :as keys])
   (:import [javafx.animation PauseTransition]
            [javafx.event EventHandler]
            [javafx.scene.control TextField]
@@ -28,17 +29,17 @@
 (def ^:private redo-keys
   (KeyCodeCombination. KeyCode/Z (into-array KeyCombination$Modifier [KeyCombination/SHORTCUT_DOWN KeyCombination/SHIFT_DOWN])))
 
-(defn- undo-filter
-  ^EventHandler []
+(defn undo-filter
+  "A key filter for a text field: ⌘Z / ⇧⌘Z are the app's Undo and Redo while
+   (unedited? field), and the field's own while something is half typed."
+  ^EventHandler [unedited?]
   (reify EventHandler
     (handle [_ e]
       (let [^KeyEvent e e
-            ^TextField field (.getSource e)
-            {:keys [text]} (.getUserData field)
             event (cond
                     (.match ^KeyCodeCombination redo-keys e) :edit/redo
                     (.match ^KeyCodeCombination undo-keys e) :edit/undo)]
-        (when (and event (= text (.getText field)))
+        (when (and event (unedited? (.getSource e)))
           (.consume e)
           (events/dispatch! {:event/type event}))))))
 
@@ -73,9 +74,9 @@
     (.play)))
 
 (defn commit-field
-  "A text field that applies what was typed on Enter or on focus loss: (on-commit typed)
-   is the event, or nil to reject it and show :text again, as a refused event does too.
-   ⌘Z / ⇧⌘Z are the app's Undo and Redo."
+  "A text field that applies what was typed on Enter or focus loss: (on-commit typed) is the event, or
+   nil to show :text again, as a refused event does too. ⌘Z / ⇧⌘Z are the app's Undo and Redo. In a
+   window with a home (keys/home) Enter and Escape go there, Escape with :text put back."
   [{:keys [id text on-commit pref-width min-width disable style-class prompt-text]
     :or {style-class ["text-input" "text-field"]}}]
   (let [commit! (fn [^TextField field]
@@ -94,7 +95,8 @@
                                      (when-not focused?
                                        (when-let [f (:commit! (.getUserData field))]
                                          (f field))))))
-                   (.addEventFilter field KeyEvent/KEY_PRESSED (undo-filter)))
+                   (.addEventFilter field KeyEvent/KEY_PRESSED
+                                    (undo-filter (fn [^TextField field] (= (:text (.getUserData field)) (.getText field))))))
      :desc (cond-> {:fx/type :text-field
                     :id id
                     :text text
@@ -102,7 +104,16 @@
                     :disable (boolean disable)
                     :style-class style-class
                     :user-data {:commit! commit! :text text}
+                    :on-key-pressed (fn [^KeyEvent e]
+                                      (let [^TextField field (.getSource e)]
+                                        (when (and (= KeyCode/ESCAPE (.getCode e)) (keys/home field))
+                                          (.consume e)
+                                          (.setText field text)
+                                          (keys/go-home! field))))
                     :on-action (fn [^javafx.event.ActionEvent e]
-                                 (commit! (.getSource e)))}
+                                 (let [^TextField field (.getSource e)]
+                                   (if (and (.isFocused field) (keys/home field))
+                                     (keys/go-home! field)
+                                     (commit! field))))}
              min-width (assoc :min-width min-width)
              prompt-text (assoc :prompt-text prompt-text))}))

@@ -8,6 +8,7 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
@@ -35,13 +36,13 @@
 
 (defn create-track
   "A new track, with a fresh UUID. Without a :target (routing.targets: where
-   its clips go) it inherits its folder's, or the cue's; :name defaults to
-   \"Track\"; :color is a hex string."
+   its clips go) it inherits its folder's, or the cue's; :color is a
+   hex string."
   [{:keys [target name color]}]
   (u/assoc-some
    {:id (random-uuid)
     :type :track
-    :name (or name "Track")
+    :name name
     :collapsed? false}
    :target (targets/normalize-target target)
    :color color))
@@ -503,7 +504,7 @@
   (if (cue-chains/timeline-cue? cue-chain)
     cue-chain
     (let [cc (or cue-chain {:items []})
-          cc (if (seq (:tracks cc)) cc (auto-initialize-tracks cc (or names {})))
+          cc (if (seq (:tracks cc)) cc (auto-initialize-tracks cc names))
           items (mapv (fn [item]
                         (cond-> item
                           (nil? (clip-start item)) (assoc :timeline/start 0.0)
@@ -547,6 +548,14 @@
   [cue]
   (or (:timeline/length cue) (content-end cue)))
 
+(defn whole-loop
+  "The loop range that covers all of show, {:start 0.0 :duration beats}; nil when show is
+   too short to loop."
+  [show]
+  (when-let [end (cue-timing/finite (effective-length show))]
+    (when (>= (double end) takes/min-clip-length)
+      {:start 0.0 :duration (double end)})))
+
 (defn- update-items-by-id
   [items ids f]
   (mapv (fn [item]
@@ -562,6 +571,9 @@
         (comp (remove #(contains? ids (:id %)))
               (map #(if (seq (:items %)) (update % :items remove-ids ids) %)))
         items))
+
+(defn- top-level-clip [cue id]
+  (u/seek #(= id (:id %)) (:items cue)))
 
 (defn- top-level-clips [cue ids]
   (filter #(contains? ids (:id %)) (:items cue [])))
@@ -693,6 +705,21 @@
         (if (seq stretches)
           (envelope-ranges/move cue' (update-vals (group-by first stretches) #(mapv (fn [[_ s e]] [s e]) %)) applied)
           cue')))))
+
+(defn- trim-clips
+  [cue {:keys [clip-ids anchor-id to]} edge trim snap-opts]
+  (if-let [anchor (when (contains? clip-ids anchor-id) (top-level-clip cue anchor-id))]
+    (let [by (- (double (edge (trim anchor to snap-opts))) (double (edge anchor)))]
+      (update cue :items update-items-by-id clip-ids
+              #(if (= anchor-id (:id %))
+                 (trim % to snap-opts)
+                 (trim % (+ (double (edge %)) by) nil))))
+    cue))
+
+(defn- set-lengths
+  [cue {:keys [clip-ids length]} snap-opts]
+  (update cue :items update-items-by-id clip-ids
+          #(trim-end % (+ (double (clip-start %)) (double length)) snap-opts)))
 
 (defn- quantize-item
   [item {:keys [ends? pass] :as opts}]
@@ -880,21 +907,18 @@
       (cond-> (assoc cue :show/anchor-ms (+ anchor d))
         (some? tc) (assoc :timeline/tc-start (+ (double tc) (/ d 1000.0)))))))
 
-(defn- top-level-clip [cue id]
-  (u/seek #(= id (:id %)) (:items cue)))
-
 (defn- with-fx-curve
-  [node effect-instance-id curve-key param-key pts']
+  [node effect-instance-id param-key pts']
   (automation/map-effects
    (fn [fx]
      (if (not= effect-instance-id (:id fx))
        fx
        (if (seq pts')
-         (assoc-in fx [curve-key param-key] pts')
-         (let [updated (dissoc (get fx curve-key) param-key)]
+         (assoc-in fx [:automation param-key] pts')
+         (let [updated (dissoc (:automation fx) param-key)]
            (if (seq updated)
-             (assoc fx curve-key updated)
-             (dissoc fx curve-key))))))
+             (assoc fx :automation updated)
+             (dissoc fx :automation))))))
    node))
 
 (defn- set-envelope
@@ -908,7 +932,7 @@
           cue
           (-> cue
               (update :items update-items-by-id #{clip-id}
-                      #(with-fx-curve % effect-instance-id :automation param-key pts'))
+                      #(with-fx-curve % effect-instance-id param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
 
 (defn- edit-poses
@@ -956,29 +980,16 @@
         (if (identical? pts pts')
           cue
           (-> cue
-              (update-track track-id #(with-fx-curve % effect-instance-id :automation param-key pts'))
+              (update-track track-id #(with-fx-curve % effect-instance-id param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
-
-(defn- set-clip-modulation
-  [cue {:keys [clip-id effect-instance-id param-key] :as o}]
-  (let [{clip :clip fx :effect :as found} (automation/envelope-of cue clip-id effect-instance-id param-key)]
-    (if-not found
-      cue
-      (let [pts (get-in fx [:modulation param-key] [])
-            pts' (automation/edit-points pts o (automation/envelope-window clip))]
-        (if (identical? pts pts')
-          cue
-          (update cue :items update-items-by-id #{clip-id}
-                  #(with-fx-curve % effect-instance-id :modulation param-key pts')))))))
 
 (defn- edit-automation
   [cue {:keys [edits]}]
-  (if (and (sequential? edits) (every? #(contains? #{:set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope} (:op %)) edits))
+  (if (and (sequential? edits) (every? #(contains? #{:set-envelope :set-track-envelope :set-master-envelope} (:op %)) edits))
     (reduce (fn [c e]
               (case (:op e)
                 :set-envelope (set-envelope c e)
                 :set-track-envelope (set-track-envelope c e)
-                :set-clip-modulation (set-clip-modulation c e)
                 :set-master-envelope (set-master-envelope c e)))
             cue
             edits)
@@ -1114,14 +1125,33 @@
 (def ^:private note-place-keys
   [:id :track-id :take-id :timeline/start :timeline/duration :muted?])
 
+(def ^:private clip-own-keys
+  (into note-place-keys [:take/source :timeline/offset :enabled? :target :effects :recorded]))
+
+(defn- with-content
+  [content item own-keys]
+  (merge (chains/deep-copy-item content) (select-keys item own-keys)))
+
+(defn- in-colour-of
+  [content item]
+  (if (and (interpolation/colour-of (:params content)) (interpolation/colour-of (:params item)))
+    (update content :params merge (select-keys (:params item) interpolation/colour-keys))
+    content))
+
+(defn- replace-content
+  [cue {:keys [contents]}]
+  (update cue :items
+          (partial mapv (fn [item]
+                          (let [content (get contents (:id item))]
+                            (if (and content (takes/makes-light? item))
+                              (with-content (in-colour-of content item) item clip-own-keys)
+                              item))))))
+
 (defn- convert-notes
   [cue {:keys [contents]}]
   (let [converts? #(and (= :note (:type %)) (contains? contents (:id %)))
         items (:items cue [])
-        items' (mapv #(if (converts? %)
-                        (merge (chains/deep-copy-item (get contents (:id %))) (select-keys % note-place-keys))
-                        %)
-                     items)
+        items' (mapv #(if (converts? %) (with-content (get contents (:id %)) % note-place-keys) %) items)
         converted (into #{} (comp (filter converts?) (map :id)) items)]
     (if (empty? converted)
       cue
@@ -1133,12 +1163,10 @@
     :group-tracks (group-tracks cue o)
     :ungroup-track (ungroup-track cue o)
     :move-clips (move-clips-op cue o snap-opts)
-    :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
-    :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
-                      #(trim-end % (if-some [length (:length o)]
-                                     (+ (double (clip-start %)) (double length))
-                                     (:to o))
-                                 snap-opts))
+    :trim-start (trim-clips cue o clip-start trim-start snap-opts)
+    :trim-end (if (:length o)
+                (set-lengths cue o snap-opts)
+                (trim-clips cue o clip-end trim-end snap-opts))
     :delete-clips (update cue :items #(remove-ids % (with-partners % (:clip-ids o) (:tracks cue))))
     :duplicate-clips (duplicate-clips cue o)
     :split-region (split-region cue o snap-opts)
@@ -1169,15 +1197,16 @@
                              (assoc :id (or (:clip-id o) (random-uuid))
                                     :track-id track-id)
                              (u/assoc-some :take-id (:take-id o))
-                             (assoc :timeline/start (max 0.0 (snap (or (:start o) 0.0) snap-opts))
+                             (assoc :timeline/start (max 0.0 (snap (:start o) snap-opts))
                                     :timeline/duration (or (:length o) default-clip-length)))]
                 (update cue :items #(conj (region/overwrite-for-items (or % []) [clip]) clip)))
     :import-notes (import-notes cue o)
     :convert-notes (convert-notes cue o)
+    :replace-content (replace-content cue o)
     :add-effect (update-effects cue o #(insert-effect % (:index o)
                                                       {:id (or (:effect-instance-id o) (random-uuid))
                                                        :effect-id (:effect-id o)
-                                                       :params (or (:params o) {})
+                                                       :params (:params o)
                                                        :enabled? true}))
     :remove-effect (update-effects cue o #(remove-ids % #{(:effect-instance-id o)}))
     :set-effect-enabled (set-effect-enabled cue o)
@@ -1228,7 +1257,6 @@
     :set-cue-target (let [cue (dissoc cue :target-steps)] (if-let [t (:target o)] (assoc cue :target t) (dissoc cue :target)))
     :set-envelope (set-envelope cue o)
     :set-track-envelope (set-track-envelope cue o)
-    :set-clip-modulation (set-clip-modulation cue o)
     :set-master-envelope (set-master-envelope cue o)
     :edit-automation (edit-automation cue o)
     :edit-poses (edit-poses cue o)
@@ -1240,7 +1268,7 @@
 (def op-types
   "Every op apply-op knows."
   #{:move-clips :trim-start :trim-end :delete-clips :duplicate-clips :add-clip
-    :import-notes :convert-notes
+    :import-notes :convert-notes :replace-content
     :split-region :clear-region :paste-region :duplicate-region :move-region
     :set-clips-muted :rename-clip
     :insert-silence :delete-time :paste-time :duplicate-time :consolidate
@@ -1253,7 +1281,7 @@
     :quantize
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
     :duplicate-take :show-takes :set-track-input
-    :set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope :edit-automation
+    :set-envelope :set-track-envelope :set-master-envelope :edit-automation
     :edit-poses :split-poses
     :re-enable-automation :re-enable-all-automation})
 
@@ -1347,7 +1375,7 @@
     :move-clips (str "Move " (n-clips (count clip-ids))
                      (cond
                        new-track? " to New Track"
-                       (not (and to-track (nil? start) (zero? (double (or delta 0.0))))) nil
+                       (not (and to-track (nil? start) (zero? (double delta)))) nil
                        (some? to-take) " to Take Lane"
                        :else " to Track"))
     :add-take (str "Record " (or (get-in o [:take :name]) takes/take-prefix))
@@ -1360,7 +1388,7 @@
     :insert-take "Insert Take Lane"
     :duplicate-take "Duplicate Take"
     :show-takes "Show Take Lanes"
-    (:trim-start :trim-end) "Trim Clip"
+    (:trim-start :trim-end) (str "Trim " (n-clips (count clip-ids)))
     :delete-clips (str "Delete " (n-clips (count clip-ids)))
     :duplicate-clips (str "Duplicate " (n-clips (count clip-ids)))
     :split-region "Split"
@@ -1378,6 +1406,7 @@
     :add-clip "Add Clip"
     :import-notes "Import MIDI Notes"
     :convert-notes "Convert Notes to Clips"
+    :replace-content (str "Replace " (n-clips (count (:contents o))))
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
     :add-effect "Add Effect"
     :remove-effect "Remove Effect"
@@ -1405,21 +1434,21 @@
     :set-cue-target "Change Show Target"
     (:set-tc-start :set-tc-fps) "Set Timecode"
     :nudge-alignment "Nudge Alignment"
-    (:set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope) (case (:edit o)
-                                                                                     :add "Add Automation Point"
-                                                                                     :set "Set Automation Point"
-                                                                                     :move "Move Automation Point"
-                                                                                     :remove "Delete Automation Point"
-                                                                                     :draw "Draw Automation"
-                                                                                     :curve "Curve Automation"
-                                                                                     :shape "Shape Automation"
-                                                                                     :insert-shape "Insert Shape"
-                                                                                     :scale-span "Transform Automation"
-                                                                                     :simplify "Simplify Automation"
-                                                                                     :clear "Clear Automation"
-                                                                                     :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
-                                                                                     :move-span "Move Automation"
-                                                                                     "Edit Automation")
+    (:set-envelope :set-track-envelope :set-master-envelope) (case (:edit o)
+                                                                :add "Add Automation Point"
+                                                                :set "Set Automation Point"
+                                                                :move "Move Automation Point"
+                                                                :remove "Delete Automation Point"
+                                                                :draw "Draw Automation"
+                                                                :curve "Curve Automation"
+                                                                :shape "Shape Automation"
+                                                                :insert-shape "Insert Shape"
+                                                                :scale-span "Transform Automation"
+                                                                :simplify "Simplify Automation"
+                                                                :clear "Clear Automation"
+                                                                :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
+                                                                :move-span "Move Automation"
+                                                                "Edit Automation")
     :edit-poses (case (:edit o)
                   :add "Add Pose"
                   :move "Move Pose"

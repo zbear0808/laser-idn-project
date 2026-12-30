@@ -12,43 +12,16 @@
 (defn- oklab->oklch [L a b]
   (colors/let-oklch [[C h] [a b]] [L C h]))
 
-(deftest test-hsv-to-normalized
-  (testing "HSV to normalized RGB conversion"
-    (let [[r g b] (colors/hsv->normalized 0 1.0 1.0)]
-      (is (> r 0.99) "Red channel should be ~1.0")
-      (is (< g 0.01) "Green channel should be ~0.0")
-      (is (< b 0.01) "Blue channel should be ~0.0"))
-    (let [[r g b] (colors/hsv->normalized 120 1.0 1.0)]
-      (is (< r 0.01) "Red channel should be ~0.0")
-      (is (> g 0.99) "Green channel should be ~1.0")
-      (is (< b 0.01) "Blue channel should be ~0.0"))
-    (let [[r g b] (colors/hsv->normalized 240 1.0 1.0)]
-      (is (< r 0.01) "Red channel should be ~0.0")
-      (is (< g 0.01) "Green channel should be ~0.0")
-      (is (> b 0.99) "Blue channel should be ~1.0"))
-    (let [[r g b] (colors/hsv->normalized 0 0.0 1.0)]
-      (is (> r 0.99) "Red channel should be ~1.0")
-      (is (> g 0.99) "Green channel should be ~1.0")
-      (is (> b 0.99) "Blue channel should be ~1.0"))
-    (let [[r g b] (colors/hsv->normalized 0 1.0 0.0)]
-      (is (< r 0.01) "Red channel should be ~0.0")
-      (is (< g 0.01) "Green channel should be ~0.0")
-      (is (< b 0.01) "Blue channel should be ~0.0"))))
-
-(deftest test-normalized-to-hsv
-  (testing "Normalized RGB to HSV conversion"
-    (let [[h s v] (rgb->hsv 1.0 0.0 0.0)]
-      (is (or (< h 1) (> h 359)) "Hue should be ~0")
-      (is (> s 0.99) "Saturation should be ~1.0")
-      (is (> v 0.99) "Value should be ~1.0"))
-    (let [[h s v] (rgb->hsv 0.0 1.0 0.0)]
-      (is (and (> h 119) (< h 121)) "Hue should be ~120")
-      (is (> s 0.99) "Saturation should be ~1.0")
-      (is (> v 0.99) "Value should be ~1.0"))
-    (let [[h s v] (rgb->hsv 0.0 0.0 1.0)]
-      (is (and (> h 239) (< h 241)) "Hue should be ~240")
-      (is (> s 0.99) "Saturation should be ~1.0")
-      (is (> v 0.99) "Value should be ~1.0"))))
+(deftest hsv-and-rgb-of-the-same-colours-test
+  (let [near? (fn [tolerance want got] (every? true? (map #(< (Math/abs (- (double %1) (double %2))) tolerance) want got)))]
+    (doseq [[hsv rgb] [[[0 1.0 1.0] [1.0 0.0 0.0]]
+                       [[120 1.0 1.0] [0.0 1.0 0.0]]
+                       [[240 1.0 1.0] [0.0 0.0 1.0]]
+                       [[0 0.0 1.0] [1.0 1.0 1.0]]
+                       [[0 0.0 0.0] [0.0 0.0 0.0]]]]
+      (is (near? 0.01 rgb (apply colors/hsv->normalized hsv)) (str hsv))
+      (is (near? 0.01 hsv (apply rgb->hsv rgb)) (str rgb)))
+    (is (near? 0.01 [0.0 0.0 0.0] (colors/hsv->normalized 0 1.0 0.0)) "no value: black, whatever its saturation")))
 
 (deftest test-hsv-roundtrip
   (testing "HSV to RGB and back preserves values"

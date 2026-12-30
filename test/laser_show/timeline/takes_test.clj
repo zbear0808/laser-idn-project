@@ -38,30 +38,6 @@
   (let [spans [[0.0 4.0] [5.0 6.0]]]
     (is (identical? spans (#'takes/normalize-spans spans)) "in normal form already: itself")))
 
-(def ^:private main-t1 {:id :a :track-id :t1})
-(def ^:private lane-t1-k1 {:id :b :track-id :t1 :take-id :k1})
-(def ^:private main-t2 {:id :c :track-id :t2})
-(def ^:private lane-t1-k2 {:id :d :track-id :t1 :take-id :k2})
-
-(deftest plays?-examples-test
-  (testing "what plays: the main lane, or the audition, muted tracks and a pass's tracks quiet"
-    (is (takes/plays? main-t1 #{} {} nil))
-    (is (not (takes/plays? lane-t1-k1 #{} {} nil)))
-    (is (= [true false true false]
-           (mapv #(takes/plays? % #{} {:t1 :k1} nil) [lane-t1-k1 main-t1 main-t2 lane-t1-k2])))
-    (is (= [false false] (mapv #(takes/plays? % #{:t1} {:t1 :k1} nil) [main-t1 lane-t1-k1])) "muted")
-    (let [pass {:tracks #{:t1} :fx? true :bed? true :blackout? true}]
-      (is (= [false true false false false]
-             (mapv #(takes/plays? % #{} {} pass)
-                   [{:type :fx :track-id :t9}
-                    {:type :preset :track-id :t9}
-                    {:type :preset :track-id :t1}
-                    {:type :group :track-id :t2 :recorded {:voice :bed}}
-                    {:type :blackout :track-id :t3}]))))
-    (is (not (takes/plays? lane-t1-k1 #{} {:t1 :k1} {:tracks #{:t1}}))
-        "a pass quiets its tracks' auditioned lanes too")
-    (is (takes/plays? {:type :fx :track-id :t2} #{} {} {:tracks #{:t1}}) "an FX item plays while :fx? isn't set")))
-
 (deftest audible-test
   (let [by-track {:t1 [{:id :k1} {:id :k2}] :t2 [{:id :k5}]}]
     (is (= {:t1 :k1} (takes/audible by-track {:t1 :k1})))

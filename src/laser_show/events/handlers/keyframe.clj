@@ -15,7 +15,9 @@
    [laser-show.common.text :as phrases]
    [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
-   [laser-show.events.handlers.chain.params :as params]))
+   [laser-show.events.handlers.chain.params :as params]
+   [laser-show.timeline.automation :as automation]
+   [laser-show.timeline.poses :as poses]))
 
 (defn- get-keyframe-modulator-path
   [config effect-path]
@@ -90,22 +92,27 @@
   [state config effect-path f & args]
   (apply update-in state (get-effect-path-for-params config effect-path) f args))
 
+(defn- new-keyframes
+  [state {:keys [domain items-path] :as config} effect-path]
+  (if (= :timeline-items domain)
+    (let [clip (get-in state (conj items-path (first effect-path)))
+          effect (get-in state (into items-path effect-path))]
+      (:keyframe-modulator (poses/started effect (automation/envelope-window clip))))
+    (assoc kf/default-config
+           :enabled? true
+           :keyframes (create-default-keyframes (kf/plain-params (get-effect-params state config effect-path))))))
+
 (defn handle-toggle-enabled
-  "Toggles the keyframe modulator, made with defaults when enabling none;
-   enabling normalizes the params and turns off every per-param modulator
-   (the two are exclusive)."
+  "Toggles the keyframe modulator; enabling none makes one, played once over the
+   clip for a clip's effect, else with the defaults. Enabling turns off every
+   per-param modulator (the two are exclusive)."
   [state config effect-path enabled?]
   (let [current-mod (get-keyframe-modulator state config effect-path)]
     (if (and enabled? (nil? current-mod))
-      (let [params (get-effect-params state config effect-path)
-            normalized-params (kf/plain-params params)
-            new-mod (assoc kf/default-config
-                           :enabled? true
-                           :keyframes (create-default-keyframes normalized-params))]
-        (-> state
-            (update-effect-params config effect-path kf/without-modulators)
-            (set-keyframe-modulator config effect-path new-mod)
-            (select-keyframe config effect-path 0)))
+      (-> state
+          (update-effect-params config effect-path kf/without-modulators)
+          (set-keyframe-modulator config effect-path (new-keyframes state config effect-path))
+          (select-keyframe config effect-path 0))
       (if enabled?
         (-> state
             (update-effect-params config effect-path kf/without-modulators)
@@ -216,9 +223,7 @@
                                    (into [] (keep-indexed (fn [i kf] (when (contains? kept i) kf))) keyframes))
         (select-keyframe config effect-path (max 0 (dec (count (filter #(<= % (first gone)) kept))))))))
 
-(defn handle-update-keyframe-param
-  "Update a specific parameter in the selected keyframe.
-   Unchanged when keyframe-idx is no keyframe's."
+(defn- handle-update-keyframe-param
   [state config effect-path keyframe-idx param-key value]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state
@@ -288,9 +293,7 @@
                                update-in [:keyframes keyframe-idx :params] merge defaults-map)
     state))
 
-(defn handle-set-interpolation
-  "Sets a keyframe's interpolation to the next one (:linear :exp-decay
-   :exp-grow :ease-in-out :sine :step); unchanged for an invalid index."
+(defn- handle-set-interpolation
   [state config effect-path keyframe-idx interpolation]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state
@@ -394,7 +397,7 @@
       {:state (handle-set-edge-behavior state config effect-path (or (:edge-behavior event) (:fx/event event)))}
 
       :keyframe/set-normalize
-      {:state (handle-set-normalize state config effect-path (h/first-some (:normalize? event) (:fx/event event)))}
+      {:state (handle-set-normalize state config effect-path (:fx/event event))}
 
       :keyframe/update-color-param
       (let [path (chain-helpers/resolve-effect-instance-path state event)

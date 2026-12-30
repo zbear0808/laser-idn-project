@@ -47,7 +47,7 @@
 
 (def ^:private canvas-desc
   {:fx/type ci/interactive-canvas
-   :id "scroll-canvas" :width 200 :height 100 :value 3
+   :id "scroll-canvas" :cursor "default" :width 200 :height 100 :value 3
    :render! (fn [_canvas _value _drag])})
 
 (deftest keys-reach-the-canvas-and-the-wheel-its-parent-test
@@ -79,7 +79,7 @@
 (defn- counting-desc
   [draws draw-key value]
   (cond-> {:fx/type ci/interactive-canvas
-           :id "draw-canvas" :width 200 :height 100 :value value
+           :id "draw-canvas" :cursor "default" :width 200 :height 100 :value value
            :render! (fn [_canvas v drag] (swap! draws conj [v (:dragging? drag)]))
            :on-press (fn [_x _y _button _value _drag] {:drag-start true})
            :on-drag (fn [x _y _value _drag] {:preview-value (long x)})}
@@ -133,7 +133,7 @@
 
 (defn- pumped-desc
   [extra]
-  (merge {:fx/type ci/interactive-canvas :id "pump-canvas" :width 200 :height 100 :value 0 :pump? true
+  (merge {:fx/type ci/interactive-canvas :id "pump-canvas" :cursor "default" :width 200 :height 100 :value 0 :pump? true
           :render! (fn [_canvas _value _drag])
           :on-press (fn [_x _y _button _value _drag] {:drag-start true})
           :on-drag (fn [x _y _value _drag] {:dispatch {:event/type :test/drag :x (long x)} :preview-value (long x)})
@@ -325,6 +325,8 @@
       (is (<= @writes 3) "the release's edit and its commit")
       (finally (remove-watch (state/get-context-atom) ::writes)))))
 
+(defn- with-a-short-settle [f] (with-redefs-fn {#'ci/settle-ns 100000000} f))
+
 (deftest esc-reverts-the-laser-test
   (let [dial (open-dial!)
         steps (fixtures/undo-depth)]
@@ -338,15 +340,17 @@
     (is (= steps (fixtures/undo-depth)))))
 
 (deftest closing-mid-drag-leaves-no-live-edit-test
-  (let [dial (open-dial!)]
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 30.0))
-    (ui/wait-for! #(some? (live-entry)))
-    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
-    (ui/wait-for! #(nil? (the-dial)))
-    (ui/wait-for! #(empty? (live-edits/entries)))
-    (ui/wait-for! #(zero? (ci/running-pumps)))
-    (is (< (Math/abs (- 30.0 (angle))) 1e-3) "the value it showed is committed, as a lost release commits it")))
+  (with-a-short-settle
+   (fn []
+     (let [dial (open-dial!)]
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 30.0))
+       (ui/wait-for! #(some? (live-entry)))
+       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
+       (ui/wait-for! #(nil? (the-dial)))
+       (ui/wait-for! #(empty? (live-edits/entries)))
+       (ui/wait-for! #(zero? (ci/running-pumps)))
+       (is (< (Math/abs (- 30.0 (angle))) 1e-3) "the value it showed is committed, as a lost release commits it")))))
 
 (defn- angle-readout
   []
@@ -395,7 +399,9 @@
         (fire! (mouse MouseEvent/MOUSE_RELEASED 40.0 5.0))
         (dotimes [_ 5] (pulse!))
         (is (not-any? #{0} @draws) "before the commit lands the canvas keeps the value it showed, not the props' 0")
-        (is (= 1 (ci/running-pumps)) "and settles until app state brings it")))))
+        (is (= 1 (ci/running-pumps)) "and settles until app state brings it")
+        (fire! (mouse MouseEvent/MOUSE_PRESSED 40.0 5.0) (key-press KeyCode/ESCAPE))
+        (is (zero? (ci/running-pumps)))))))
 
 (deftest settling-ends-when-props-bring-the-value-test
   (let [draws (atom [])
@@ -408,8 +414,9 @@
                                 (Event/fireEvent canvas (mouse MouseEvent/MOUSE_DRAGGED 40.0 5.0))))
           (reset! draws [])
           (fire-on! canvas (mouse MouseEvent/MOUSE_RELEASED 40.0 5.0))
+          (is (= 1 (ci/running-pumps)))
           (advance! (desc 40))
-          (ui/wait-for! #(zero? (ci/running-pumps)))
+          (is (zero? (ci/running-pumps)) "at once, not at its timeout")
           (is (not-any? #{0} @draws) "from release until the props bring 40, never the old value"))))))
 
 (def ^:private formatted (atom 0))
@@ -464,16 +471,18 @@
     (is (empty? (live-edits/entries)))))
 
 (deftest a-press-before-the-commit-leaves-no-entry-test
-  (let [dial (open-dial!)]
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 20.0))
-    (ui/wait-for! #(some? (live-entry)))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 20.0))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
-    (ui/wait-for! #(empty? (live-edits/entries)))
-    (ui/wait-for! #(zero? (ci/running-pumps)))
-    (is (< (Math/abs (- 20.0 (angle))) 1e-3))))
+  (with-a-short-settle
+   (fn []
+     (let [dial (open-dial!)]
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 20.0))
+       (ui/wait-for! #(some? (live-entry)))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 20.0))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
+       (ui/wait-for! #(empty? (live-edits/entries)))
+       (ui/wait-for! #(zero? (ci/running-pumps)))
+       (is (< (Math/abs (- 20.0 (angle))) 1e-3))))))
 
 (deftest release-puts-the-newest-live-value-in-the-store-test
   (let [live-drag (fn [x _y _value _drag]

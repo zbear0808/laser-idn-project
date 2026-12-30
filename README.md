@@ -47,7 +47,7 @@ From a fresh install to a beam, with the laser at low power and pointed somewher
 2. Open the **Projectors** tab and click **Scan**. Each laser output it finds becomes a card. Found nothing? Click **Add Manual...**, pick IDN and type the DAC's IP address (port 7255). The card then says **Answers · <its name>** or **No answer from <address>**; right-click it for **Check address** to ask again. **Answers, but …** says why a laser that answers may stay dark: a malfunction, not ready, set to refuse this app, or every connection in use. A broadcast or multicast address (such as `192.168.1.255`) works too, with a warning that never blocks: every unit that takes the packets draws this laser's picture, whatever that unit's own zone says.
 3. Tick **On** on the card: a new laser comes in off.
 4. Click **Stream** in the toolbar. Stream on checks each laser that is on, and a notice names any that didn't answer.
-5. Click a cue on the **Grid**. Space stops the show, **BLACKOUT** goes dark until you start something, **E-STOP** (Esc) goes dark and stops every cue, and **Stop streaming** closes the streams.
+5. Click a cue on the **Grid**. Space stops the show, **BLACKOUT** (Esc) goes dark until you start something, **E-STOP** goes dark and stops every cue, and **Stop streaming** closes the streams.
 
 **No laser yet?** Run [idn-mock-receiver](https://github.com/zbear0808/idn-mock-receiver) on the same computer: it answers IDN-Hello like a DAC and shows what each laser would get. Add it with **Add Manual...** → IDN, host `127.0.0.1` and the port it prints.
 
@@ -63,9 +63,9 @@ The header's sentence says which of these to check:
 
 ## A Tour of the App
 
-The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Retrigger, the red **E-STOP** button and **BLACKOUT**, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. Space stops the show and holds its cues until Space again, with the streams still open; **Stop streaming** (Stream, once on) closes every laser's stream. BLACKOUT and E-STOP (Esc) go dark at once and keep the streams open. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header).
+The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Retrigger, the red **E-STOP** button and **BLACKOUT**, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. Space stops the show and holds its cues until Space again, with the streams still open; **Stop streaming** (Stream, once on) closes every laser's stream. BLACKOUT (Esc) and E-STOP go dark at once and keep the streams open. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header).
 
-**Side panels.** Drag a side panel's edge to resize it, double-click the edge for the default size, or drag it far in to hide the panel. The small window icons at the right of the tabs, the **View** menu and these keys hide and show them: **Ctrl+B** (⌘B on a Mac) the left panel, **Ctrl+J** (⌘J) the bottom one, **Ctrl+Alt+B** (⌥⌘B) the right one. In the timeline editor Ctrl+B is the browser and **Ctrl+Alt+3** (⌥⌘3) the detail panel, as Ctrl+J consolidates there. This computer remembers them, not the show.
+**Side panels.** Drag a side panel's edge to resize it, double-click the edge for the default size, or drag it far in to hide the panel. The small window icons at the right of the tabs, the **View** menu and these keys hide and show them: **Ctrl+B** (⌘B on a Mac) the left panel, **Ctrl+J** (⌘J) the bottom one, **Ctrl+Alt+B** (⌥⌘B) the right one. In the timeline editor Ctrl+B is the browser, **Ctrl+Alt+3** (⌥⌘3) the detail panel, as Ctrl+J consolidates there, and **Ctrl+Alt+V** (⌥⌘V) the preview. This computer remembers them, not the show.
 
 ### Grid
 
@@ -167,7 +167,7 @@ These settings are saved on this computer, not in the show, as are the timecode 
 
 To play a cue from your keyboard, right-click its cell, choose **Configure Controls…**, click **Learn Control…**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. A MIDI binding names its controller as your computer reports it ("APC40 mkII · Ch 1 Note 36"), so two controllers on one channel play their own bindings; on a computer where the controller has another name, learn it again. **Settings → Keyboard** turns keyboard controls on or off.
 
-Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with (Space still toggles a step in the step grid); elsewhere a bound Space overrides Play/Stop. Escape cannot be bound: it is E-STOP (on, never off), and while a learn waits it only cancels the learn. Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
+Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with (Space still toggles a step in the step grid); elsewhere a bound Space overrides Play/Stop. In the timeline editor Space plays from anywhere but a text box, a focused button included, and Enter, Escape or a click elsewhere leaves the box. Escape cannot be bound: it is BLACKOUT in every window. Where it has something to cancel it only does that, and the next press is BLACKOUT: a learn, a rename, a drag, a selection or a picked point, an open list or colour palette, the text in the Shows search, an item playing from a focused row of the timeline's browser or the file browser, or a window with a Cancel button. Holding it down counts as one press. Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
 
 ## Timeline Shows
 
@@ -176,18 +176,57 @@ The **Shows** tab is the project's library of timelines. Choose **+ New Show** f
 A new project comes with one show, **First Light**: 64 bars, about two minutes at 120 BPM, at whatever BPM the app is at. Double-click it to play it, or right-click it and choose **Open in Editor** to see how it's made: a track for each place it draws, clips with effects, automation and an Intensity fade. Its big pictures are on **Graphics**, and its **Reroute** sends Graphics to Center so they show on any rig: with a laser of your own in Graphics, turn the Reroute off. A show with a Reroute can't be recorded into; remove it first.
 
 - **Find and edit:** type in the search field or click a column header to sort. To change metadata, select the cell, click it again, type, and press Enter. To edit tracks and clips, right-click the row and choose **Open in Editor**.
-- **Play by hand:** double-click a row, or select it and press Enter. Use the bar below the table to pause, seek, stop or move to the next show. Space in the table pauses or resumes the show.
+- **Play by hand:** double-click a row, or select it and press Enter. Use the bar below the table to pause, seek, stop or move to the next show; **⏮** goes back to the start of this one, and **Loop** loops it, the same loop as in the timeline editor. Space in the table pauses or resumes the show.
 - **Follow timecode:** give the show a locked BPM, a duration and a **TC start** (where beat zero falls), then set **Sync** to **TC**; Off plays it by hand again. Overlapping shows can't both be enabled from the table. **Settings → Timecode** picks where timecode comes from: MIDI timecode (MTC), or SMPTE LTC on an audio input (pick the input and its channel; the signal meter says whether LTC arrives). It also sets an **offset** (−500 to 500 ms; positive runs the show earlier) and a **freewheel** (how long a lost signal carries on before the show goes dark, 500 to 5000 ms). Art-Net timecode joins the list once the app listens for Art-Net.
 
-In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor; playback stops at the end unless looping is enabled.
+In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor, wherever the keyboard is but in a text box; Enter, Escape or a click elsewhere leaves the box. Playback stops at the end unless **Loop** is on. The first time, Loop covers the time you've selected, or else the whole show; after that it keeps its range.
 
 ![The Shows tab: six shows, two following timecode, one playing](docs/images/shows-library.png)
 
-The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync.
+The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync. While the show plays, the preview at the lower right draws it alone, without the cues that play beside it, in the same panes as the main window's Preview Grid.
+
+**Select and trim clips:** click a clip anywhere to select it, Ctrl/Cmd-click to add it to the selection or take it out, Shift-click to add it. Drag an edge of a selected clip and every selected clip's edge moves by the same amount, each as far as it can. With a stretch of time selected, a Shift-click below a clip's title makes that longer instead.
+
+**Replace what a clip draws:** right-click the clip and choose **Replace with** the look picked in the browser, or one from its list. It keeps its place, length, colour, target and effects, and nothing beside it is cut. With several clips selected, or a stretch of time, all of them change in one step. A look dragged from the browser onto a clip replaces it the same way, and the clips that will change are outlined; on an empty part of a track it adds a clip. To lay a look over part of a clip, put the cursor there and double-click the look.
+
+**Select time:** drag across a track, or several, then right-click it or the ruler. The menu says which bars you've selected and has **Insert Silence** (Ctrl/Cmd+I), **Duplicate Time** (Ctrl/Cmd+Shift+D), **Delete Time** (Ctrl/Cmd+Shift+Delete), **Cut**, **Copy** and **Paste Time** (Ctrl/Cmd+Shift+X, C and V), **Loop Selection** (Ctrl/Cmd+L) and **Select Loop** (Ctrl/Cmd+Shift+L). They act on every track. A clip's right-click menu has them under **Time**.
+
+**Keys in the timeline editor** (Ctrl is ⌘ on a Mac, Alt is ⌥):
+
+| Key | |
+|---|---|
+| Space, Shift+Space | play from the cursor, pause or carry on |
+| Home | the cursor to the start |
+| Ctrl+Shift+Space | the cursor to the playhead |
+| Escape | cancel a drag, or clear the selection; with nothing selected, BLACKOUT |
+| ← →, Shift+← → | move what's selected one grid step, make the time selected longer or shorter |
+| Ctrl+A | select every clip |
+| Ctrl+X, C, V, D | cut, copy, paste, duplicate |
+| Delete | delete what's selected |
+| Ctrl+E, Ctrl+J | split at the cursor or the time selected, consolidate |
+| Ctrl+U, Ctrl+Shift+U | quantize, its settings |
+| 0 | deactivate or activate the clips, or the track |
+| Ctrl+I | insert silence |
+| Ctrl+Shift+X, C, V, D | cut, copy, paste, duplicate time |
+| Ctrl+Shift+Delete | delete time |
+| Ctrl+L, Ctrl+Shift+L | loop the selection, select the loop |
+| Ctrl+T, Ctrl+R | add a track, rename the one selected |
+| Ctrl+G, Ctrl+Shift+G | group the track in a folder, ungroup the folder |
+| S, C, U | solo the track, arm it, fold the folder |
+| Alt+Plus, Alt+Minus | a taller or lower track |
+| Enter, Ctrl+↓, Ctrl+↑ | comp the range selected on a take, the next take, the one before |
+| A, B | Automation Mode, draw automation |
+| Ctrl+1, Ctrl+2 | a finer or coarser grid |
+| Ctrl+3, Ctrl+4, Ctrl+5 | triplets, snap, grid lines that follow the zoom |
+| Plus, Minus | zoom in, out |
+| Z, X | zoom to what's selected, and back |
+| W, H | fit the whole show, scroll to the top track |
+| Alt+Shift+F | follow the playhead |
+| Ctrl+F | search the browser |
 
 **Import MIDI notes:** the folder button in the timeline toolbar has **Import MIDI Notes…**, which reads a `.mid` file into a new folder, a track for each MIDI track that has notes. Notes land by beat from the start of the show; the file's tempo is ignored. A note is a placeholder: it makes no light, but moves, trims, snaps and quantizes like a clip. To make it a cue, drag a preset or grid cue from the browser onto it (every selected note converts when you drop on one of them), or select notes and use **Convert** in the inspector or the right-click menu.
 
-![The timeline editor: three tracks of clips, a clip's effects in the inspector](docs/images/timeline-editor.png)
+![The timeline editor: a show playing, a clip's settings and effects below it and the show's preview at their right](docs/images/timeline-editor.png)
 
 ### Recording a performance
 
@@ -245,8 +284,8 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 
 **Safety:**
 - A cue that can reach the audience (one that can draw on a laser in Crowd Scanning or set to Scans the audience) is never picked unless the vibe ticks **Allow audience cues**. Perform then says AUDIENCE ALLOWED, and AUDIENCE on each pad that may play one. Unticking it stops such a cue at once. A cue whose steps light such a group on any step counts as one on every step. Nor does a vibe switch on an effect cell whose Reroute can send pictures there (Perform says which).
-- **BLACKOUT** (Perform's pad, its learned key, the toolbar button) goes dark at once and holds what was playing; every press does it again, and nothing brings the light back by itself: not auto-advance, nor a vibe edit. The next thing you start (a cue, a vibe key, VIBE, Space or a show) brings the held cues and the bed back with it.
-- **E-STOP** (the red toolbar button, **Transport → E-STOP** and Esc) is the emergency stop. It goes dark at once and stops every cue. While it is on nothing lights: a cue you start waits, Play is refused, and a show that timecode or a CDJ takes over waits too. It clears only when its button is held for 1 s and let go, and then nothing comes back: the stage stays dark, as after BLACKOUT, until you start something. Esc and the menu only turn it on, and New and Open leave it on. It's a software control: keep the projector's own emergency stop in reach.
+- **BLACKOUT** (Perform's pad, its learned key, the button in the toolbar and the timeline editor's top bar, **Transport → BLACKOUT** and Esc) goes dark at once and holds what was playing; every press does it again, and nothing brings the light back by itself: not auto-advance, nor a vibe edit. The exception is a show that timecode or a CDJ starts: it lights once nothing is held. The next thing you start (a cue, a vibe key, VIBE, Space or a show) brings the held cues and the bed back with it.
+- **E-STOP** (the red button in the toolbar and the timeline editor's top bar, and **Transport → E-STOP**) is the emergency stop. It goes dark at once and stops every cue. While it is on nothing lights: a cue you start waits, Play is refused, and a show that timecode or a CDJ takes over waits too. It clears only when its button is held for 1 s and let go, and then nothing comes back: the stage stays dark, as after BLACKOUT, until you start something. The menu only turns it on, and New and Open leave it on. It's a software control: keep the projector's own emergency stop in reach.
 - **SHOW LOCK** (Perform header) refuses what would change the show under you until you unlock it: moving, clearing or pasting cells, undo and redo, New, Open and Save, vibe edits, projector and zone group changes, a timeline show's tempo and timecode start, removing a cell's controls or changing their behavior, and showing the test pattern. The pads, BLACKOUT, E-STOP, Stop, Play, grid clicks, the global tempo, streaming, learning an unused control and hiding the test pattern always work, and Exit still asks about unsaved changes. A learn that would take a control from another cue, effect, show, pad or fader is refused, and the notice says whose it is.
 - A key that holds HIT, ACCENT, FLASH or VIBE for 60 s is let go of as stuck, and its pad says so; the key's next press plays again. A While-held cue switches off after 60 s too, whatever holds it, and the status bar says so; its later release does nothing. A While-held effect cell has no limit, since ending one that dims, such as the Master, would make more light. A hold on E-STOP is let go of as well, and clears nothing. MIDI All Notes Off (CC 123), All Sound Off (CC 120) and disconnecting a MIDI device let go of every key.
 - Playing while nothing streams shows **NO OUTPUT** on Perform.

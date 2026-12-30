@@ -104,9 +104,7 @@
 
 (def ^:private targets-a-line 2)
 
-(defn target-lines
-  "How many lines a track's or folder's header gives target under its name: none for one
-   destination, which fits beside it, else one for each two."
+(defn- target-lines
   ^long [target]
   (let [n (count (targets/target-refs target))]
     (if (< n 2) 0 (quot (+ n (dec (long targets-a-line))) (long targets-a-line)))))
@@ -353,10 +351,7 @@
                               (:items item))))]
       (vec (of-item clip (inc (long (:depth under))) (:enabled? clip true))))))
 
-(defn with-clip-effect-rows
-  "rows with the effects of each clip in view's :open-clips ({track-id clip-id}) after its
-   row: a row an effect, over what moves it while it is in :open-effects, and one a group,
-   over what it holds unless it is in :folded-groups. None for a clip with no row."
+(defn- with-clip-effect-rows
   [rows cue {:keys [open-clips] :as view}]
   (reduce (fn [rows clip-id]
             (let [clip (u/seek #(= clip-id (:id %)) (:items cue))
@@ -405,12 +400,13 @@
    :automation-mode? :shown-lanes :hidden-lanes :folded-lanes])
 
 (defn with-track-automation-rows
-  "rows with each track's and folder's automation lanes under it and the Master's
-   last, in view's :automation-mode?: those with points or in :shown-lanes, less
-   :hidden-lanes and the owners in :folded-lanes (view has row-view-keys)."
+  "rows with the lanes of each track and folder under it and the Master's last: with points
+   or in :shown-lanes, less :hidden-lanes and owners in :folded-lanes (view: row-view-keys).
+   Without its :automation-mode?, only the Master's with points, a track high."
   [rows cue {:keys [automation-mode? folded-lanes] :as view}]
   (if-not automation-mode?
-    rows
+    (stacked (concat rows (for [lane (master-lane-rows cue view) :when (seq (:points lane))]
+                            (assoc lane :h (:track-h metrics)))))
     (let [off (automation/tracks-off-keys (:tracks cue []))
           lanes-of-row (fn [{:keys [id kind] :as row}]
                          (when (and (contains? #{:track :folder} kind) (not (contains? folded-lanes id)))
@@ -855,6 +851,16 @@
   (let [end (model/effective-length cue)]
     (when (and (nil? (model/loop-of cue)) (pos? (double end)))
       end)))
+
+(defn clip-past-end?
+  "Does an item of cue's main lanes start or run past its end-beat, where it doesn't
+   play?"
+  [cue]
+  (if-let [end (end-beat cue)]
+    (boolean (some #(when-not (:take-id %)
+                      (when-let [e (model/clip-end %)] (> (double e) (+ (double end) beat-eps))))
+                   (:items cue)))
+    false))
 
 (defn segment-point
   "The index of the point of segment i of pts (own beat 0 at origin) nearest

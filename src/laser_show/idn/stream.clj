@@ -132,8 +132,7 @@
        frame-chunk-header-size
        (* bytes-per-pt (long point-count)))))
 
-(defn packet-size-without-config
-  "Calculate total IDN message size without channel configuration"
+(defn- packet-size-without-config
   ^long [point-count output-config]
   (let [bytes-per-pt (output-config/bytes-per-sample output-config)]
     (+ channel-message-header-size

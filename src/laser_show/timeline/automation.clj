@@ -157,7 +157,6 @@
   [fx]
   (-> fx
       (normal-key :automation normal-envelope)
-      (normal-key :modulation normal-envelope)
       (normal-key :automation-off normal-off)))
 
 (defn normal-item
@@ -330,9 +329,7 @@
       (when (and i (< -1 (long i) (count points)))
         {:lane lane :beat (nth (nth points i) 0) :index i}))))
 
-(defn curve-name
-  "An envelope's name: the effect's name and the parameter's label,
-   \"Set Hue · Hue\"."
+(defn- curve-name
   [effect-name param-label]
   (str effect-name " · " param-label))
 
@@ -537,15 +534,12 @@
         (into drawn)
         (into (drop-while #(<= (double (nth % 0)) hi)) pts))))
 
-(defn generate-shape
-  "Points [[beat v] …] for an Insert Shape preset over span [lo hi] with
-   cycles repetitions: :sine, :triangle, :saw, :inv-saw, :square, :ramp-up,
-   :ramp-down, or :adsr."
+(defn- generate-shape
   [shape [lo hi] cycles]
   (let [lo (double lo)
         hi (double hi)
         len (- hi lo)
-        cyc (max 1 (long (or (cue-timing/finite cycles) 1)))]
+        cyc (long cycles)]
     (when (pos? len)
       (let [step (/ len (double cyc))]
         (case shape

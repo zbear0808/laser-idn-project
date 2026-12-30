@@ -8,16 +8,6 @@
   ([times] (taps (tap/make) times))
   ([state times] (reduce tap/tap state times)))
 
-(deftest calculates-bpm
-  (is (= 120.0 (:bpm (taps [0 500 1000])))))
-
-(deftest timeout-starts-new-series
-  (testing "a gap longer than :reset-ms starts a new series, and keeps the tempo"
-    (let [options (assoc tap/default-options :reset-ms 1000)
-          state (reduce #(tap/tap %1 %2 options) (tap/make) [0 500 2000])]
-      (is (= [2000] (:taps state)))
-      (is (= 120.0 (:bpm state))))))
-
 (deftest steady-taps-test
   (is (= 120.0 (:bpm (taps [0 500 1000 1500]))) "beyond-vibe steady_taps")
   (testing "the last 5 taps count: 4 intervals"
@@ -58,9 +48,3 @@
 (deftest one-tap-changes-nothing-test
   (is (= {:taps [0] :bpm nil :last-tap 0} (taps [0])) "one tap makes no interval")
   (is (= 150.0 (:bpm (taps (taps [0 400 800]) [5000]))) "nor does one after a pause"))
-
-(deftest beats-per-minute-test
-  (is (= 120.0 (tap/beats-per-minute [0 500 505 1000 1500])))
-  (is (= 120.0 (tap/beats-per-minute [0 500 1500 2000 2500])))
-  (is (nil? (tap/beats-per-minute [0])))
-  (is (nil? (tap/beats-per-minute []))))

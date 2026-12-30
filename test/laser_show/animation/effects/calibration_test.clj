@@ -43,7 +43,7 @@
   (<= (Math/abs (- (double expected) (double actual))) tolerance))
 
 (deftest identity-curves-change-nothing-test
-  (testing "review 03 #2: a new projector's calibration chain leaves every colour as it is"
+  (testing "a new projector's calibration chain leaves every colour as it is"
     (let [in (d-grey-ramp)
           chain {:effects (filterv #(= :rgb-curves (:effect-id %)) projector-handlers/DEFAULT_PROJECTOR_EFFECTS)}]
       (is (= 1 (count (:effects chain))))

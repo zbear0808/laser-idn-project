@@ -222,7 +222,7 @@
 (defn- show-insertion!
   [^Parent chain {:keys [index cards] :as at}]
   (let [n (count cards)]
-    (doseq [[i ^Node c] (map-indexed vector (or (cards-of chain) []))]
+    (doseq [[i ^Node c] (map-indexed vector (cards-of chain))]
       (.pseudoClassStateChanged c drop-before (boolean (and at (or (< index n) (zero? n)) (= i index))))
       (.pseudoClassStateChanged c drop-after (boolean (and at (>= index n) (= i (dec n))))))
     (when-let [hint (.lookup chain "#timeline-device-hint")]

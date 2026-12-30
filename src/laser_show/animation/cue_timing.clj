@@ -39,8 +39,8 @@
 
 (defn finite
   "x as a double when it is a finite number, else nil: how show time reads
-   a cue's numbers, which a hand-edited or foreign file can make anything
-   (review 03 #4). A Double is returned as it is."
+   a cue's numbers, which a hand-edited or foreign file can make anything.
+   A Double is returned as it is."
   [x]
   (when (number? x)
     (let [d (double x)]

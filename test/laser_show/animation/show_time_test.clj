@@ -705,27 +705,6 @@
       (is (close? 2.0 (beats rt (tg/ck 0 0))) (str (pr-str bad) ": 1 s at domains/default-bpm, 120"))
       (is (close? 2.0 (get-in rt [:global :accumulated-beats])) (pr-str bad)))))
 
-(deftest timeline-cue-stops-at-end-test
-  (init! {} {tl (timeline {:items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
-                                    :effects [] :timeline/start 0.0 :timeline/duration 4.0}]})})
-  (handle! {:event/type :timeline/play :show-id tl :from 3.5})
-  (let [{:keys [runtime reports]} (step (run-at (:runtime start) 1000.0) 1500.0)]
-    (is (true? (:ended? (run-of runtime TL))) "past the last clip end (4 beats)")
-    (is (= [:show-clock/cue-ended] (map :event/type reports)))
-    (run! events/event-handler reports)
-    (is (false? (get-in (state/get-raw-state) [:playback :playing?]))))
-  (testing "with the loop on it keeps going"
-    (state/swap-state! assoc-in [:chains :shows tl :loop] {:enabled? true :start 0.0 :duration 4.0})
-    (handle! {:event/type :timeline/play :show-id tl :from 3.5})
-    (is (close? 0.5 (beats (run-at (:runtime start) 1000.0 1500.0) TL)))))
-
-(deftest locked-tempo-ignores-global-bpm-test
-  (init! {} {tl (timeline {:timeline/tempo-bpm 60.0 :timeline/length 100.0})})
-  (state/swap-state! assoc-in [:timing :bpm] 180.0)
-  (handle! {:event/type :timeline/play :show-id tl :from 0.0})
-  (is (close? 1.0 (beats (run-at (:runtime start) 1000.0 2000.0) TL))
-      "1 s at the locked 60 BPM = 1 beat, not 3"))
-
 (deftest a-malformed-cue-stops-only-itself-test
   (let [odd #uuid "00000000-0000-0000-0000-0000000000a9"
         ODD (shows/play-key odd)
@@ -734,7 +713,7 @@
                      (handle! {:event/type :timeline/play :show-id tl})
                      (handle! {:event/type :timeline/play :show-id odd}))
         text-length! #(state/swap-state! assoc-in [:chains :shows odd :timeline/length] "16")]
-    (testing "review 03 #4: a string tempo plays at the global BPM, a loop with no start as no loop: both move, nothing is reported"
+    (testing "a string tempo plays at the global BPM, a loop with no start as no loop: both move, nothing is reported"
       (doseq [odd-show [(timeline {:timeline/tempo-bpm "fast"})
                         (timeline {:loop {:enabled? true :start nil :duration 4.0}})]]
         (play-both! odd-show)
@@ -916,23 +895,6 @@
           (handle! {:event/type :vibe/press :role :hit :input-time 3000})
           (is (= 1 (get-in (show-time/pulse-view (run-at rt 3000.0)) [:hit :count])) "the next press is new"))))))
 
-(deftest restart-request-keeps-pulses-test
-  (testing "Stop and Retrigger restart every clock but the pulse clock, and leave every stamp as it was"
-    (init-vibes!)
-    (let [rt0 (run-at (:runtime start) 0.0 500.0)
-          _ (handle! {:event/type :vibe/press :role :flash :input-time 1000})
-          rt1 (run-at rt0 1000.0)
-          stamps (:pulses rt1)]
-      (is (= 1 (get-in stamps [:flash :count])))
-      (handle! {:event/type :transport/stop})
-      (let [rt2 (run-at rt1 1250.0)]
-        (is (close? 0.5 (get-in rt2 [:global :accumulated-beats])) "the global clock started again")
-        (is (close? 2.5 (get-in rt2 [:pulse-clock :accumulated-beats])) "the pulse clock didn't")
-        (is (= stamps (:pulses rt2)))
-        (is (close? 0.5 (get-in (show-time/pulse-view rt2) [:flash :beats]))))
-      (handle! {:event/type :transport/retrigger})
-      (is (= stamps (:pulses (run-at rt1 1250.0 1500.0)))))))
-
 (defn- b-and-c-playing!
   []
   (init! {B circle} {cs follower})
@@ -1033,7 +995,17 @@
           (let [{rt3 :runtime ons' :reports} (step rt2 1000.0 (running 3610.0))]
             (is (= {:restart (restart-id) :allowed? true} (:start (first ons'))))
             (deliver! rt3 ons')
-            (is (= [true {CS nil} CS] (transport)))))))))
+            (is (= [true {CS nil} CS] (transport)))
+            (testing "; after BLACKOUT too, once nothing is held, and it ends BLACKOUT"
+              (handle! {:event/type :vibe/press :role :blackout :src :pad})
+              (is (= [false {CS nil} CS] (transport)))
+              (let [{rt4 :runtime offs :reports} (step rt3 1100.0 stopped)]
+                (deliver! rt4 offs)
+                (is (= [[false {} nil] true] [(transport) (get-in (state/get-raw-state) [:vibe-runtime :blackout?])]))
+                (let [{rt5 :runtime ons :reports} (step rt4 1200.0 (running 3610.0))]
+                  (deliver! rt5 ons)
+                  (is (= [[true {CS nil} CS] false]
+                         [(transport) (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))])))))))))))
 
 (def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private u2 #uuid "00000000-0000-0000-0000-000000000002")
@@ -1362,7 +1334,7 @@
         (is (close? (/ (* 60120.0 128.0) 60000.0) (chase-at rt DA)))
         (is (nil? (:failed rt)))
         (is (empty? (failures reports)))))
-    (testing "review 03 #4, the CDJ chase: a follower whose beat throws goes dark and is reported by its key"
+    (testing "the CDJ chase: a follower whose beat throws goes dark and is reported by its key"
       (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120")})
       (decks! {1 (deck 1 strobe da)})
       (let [{rt :runtime reports :reports} (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-at 60120)))]

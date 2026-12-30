@@ -97,7 +97,7 @@
   [^javafx.event.Event e]
   (let [canvas ^Canvas (.getSource e)
         canvas-id (:canvas-id (.getUserData canvas))
-        drag-state (or (get-drag-state canvas) {})]
+        drag-state (get-drag-state canvas)]
     (cond-> {:e e
              :canvas canvas
              :canvas-id canvas-id
@@ -399,8 +399,7 @@
            on-drag-over on-drag-exited on-drag-dropped
            initial-drag-state history-transaction? claimed-keys
            cursor focus-traversable? id style-class managed pump? readout-key]
-    :or {cursor "crosshair"
-         history-transaction? true}
+    :or {history-transaction? true}
     :as opts}]
   (let [paint-props (cond-> {:render! render! :value value :readout-key readout-key}
                       (contains? opts :draw-key) (assoc :draw-key draw-key))
@@ -442,7 +441,7 @@
                   (let [press-id (when (and (:drag-start result) history-transaction?)
                                    (:gesture-id (gesture/capture! canvas {:source-id (source-id canvas)}
                                                                   #(press-ended! canvas %1 %2))))
-                        drag-state (or (get-drag-state canvas) drag-state)
+                        drag-state (get-drag-state canvas)
                         new-drag (cond-> (assoc drag-state :hover-draw nil)
                                    (:drag-start result) (assoc :dragging? true :drag-id (:drag-id result))
                                    (contains? result :preview-value) (assoc :preview-value (:preview-value result))
@@ -536,7 +535,7 @@
             (assoc :on-context-menu-requested
                    (fn [^ContextMenuEvent e]
                      (let [canvas ^Canvas (.getSource e)
-                           drag-state (or (get-drag-state canvas) {})
+                           drag-state (get-drag-state canvas)
                            result (on-context-menu (.getX e) (.getY e) value drag-state)]
                        (end-press! canvas :menu)
                        (when result
@@ -570,5 +569,7 @@
                            {:keys [dispatch drag-updates]} (on-drag-dropped x y e value drag-state)]
                        (dispatch-result! dispatch)
                        (.setDropCompleted e (some? dispatch))
+                       (when (and dispatch (.isFocusTraversable ^Canvas canvas))
+                         (.requestFocus ^Canvas canvas))
                        (merge-and-render! canvas paint-props drag-state drag-updates)
                        (.consume e)))))}))

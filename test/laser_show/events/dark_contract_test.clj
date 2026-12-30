@@ -19,8 +19,8 @@
             [laser-show.test-support.desc :as desc]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.rotation :as rotation]
-            [laser-show.views.components.title-bar :as title-bar]
-            [laser-show.views.toolbar :as toolbar])
+            [laser-show.views.components.dark-controls :as dark-controls]
+            [laser-show.views.components.title-bar :as title-bar])
   (:import [javafx.scene.input MouseButton MouseEvent]))
 
 (def ^:private dc-s1 #uuid "00000000-0000-0000-0000-0000000000d1")
@@ -177,6 +177,8 @@
       (is (= #{[1 0]} (dc-intents s)) "the held cues are let go"))
     (is (= #{dc-s1-key} (dc-lit (dark-contract-run stopped [{:event/type :shows/play :show-id dc-s1}])))
         "a show's start too")
+    (is (= #{dc-s1-key} (dc-lit (dark-contract-run stopped [{:event/type :timeline/play-from-cursor :show-id dc-s1}])))
+        "and Space in the editor on the held show")
     (is (= #{[0 0]} (dc-lit (dark-contract-run stopped [{:event/type :grid/activate-key :key (tg/ck 0 0)}])))
         "a momentary press on a held cell restarts it alone")
     (testing "a Toggle click on a held cell stops it and lights nothing"
@@ -192,26 +194,33 @@
 
 (deftest r04-escape-test
   (let [playing (dc-playing-world)
-        stopped (dark-contract-run playing [dc-stop])]
-    (doseq [[label state] [["playing" playing] ["stopped" stopped] ["idle" (dark-contract-world)]]]
-      (is (= {:text "E-STOP" :accelerator [:escape] :disable false :on-action {:event/type :vibe/estop-on}}
-             (dc-escape-item state))
-          (str label ": a visible E-STOP"))
+        stopped (dark-contract-run playing [dc-stop])
+        blackout {:text "BLACKOUT" :accelerator [:escape] :on-action {:event/type :vibe/press :role :blackout}}
+        estop-item (fn [state] (select-keys (desc/by-id {:children (dc-menu state)} "transport-estop-item")
+                                            [:text :accelerator :disable :on-action]))]
+    (doseq [[label state] [["playing" playing] ["stopped" stopped] ["idle" (dark-contract-world)]
+                           ["after BLACKOUT" (dark-contract-run playing [(dc-press :blackout)])]]]
+      (is (= blackout (dc-escape-item state)) (str label ": a visible BLACKOUT, never greyed out"))
       (let [dark (dark-contract-run state [(:on-action (dc-escape-item state))])]
-        (is (dc-estop? dark) (str label ": E-STOP on (R6's press)"))
+        (is (dc-blackout? dark) (str label ": BLACKOUT on (R7's press)"))
+        (is (not (dc-estop? dark)) label)
         (is (= #{} (dc-lit dark)) label)
-        (is (= #{} (dc-held dark)) (str label ": every cue let go"))))
-    (testing "and never off"
-      (let [dark (dc-estop-world)]
-        (is (= {:text "E-STOP is on" :accelerator [:escape] :disable true :on-action {:event/type :vibe/estop-on}}
-               (dc-escape-item dark)))
-        (is (dc-estop? (dark-contract-run dark [{:event/type :vibe/estop-on}] 3000)))))))
+        (is (= (dc-intents state) (dc-held dark)) (str label ": every cue held"))))
+    (testing "E-STOP's item turns it on, has no key, and never turns it off"
+      (is (= {:text "E-STOP" :disable false :on-action {:event/type :vibe/estop-on}} (estop-item playing)))
+      (is (= {:text "E-STOP is on" :disable true :on-action {:event/type :vibe/estop-on}} (estop-item (dc-estop-world)))))
+    (testing "Escape during E-STOP leaves it on, and the playback as it was (R23)"
+      (let [dark (dc-estop-world)
+            s (dark-contract-run dark [(:on-action (dc-escape-item dark))] 3000)]
+        (is (= blackout (dc-escape-item dark)))
+        (is (dc-estop? s))
+        (is (= (:playback dark) (:playback s)))))))
 
 (deftest r05-escape-during-a-learn-test
-  (is (= {:consume? true :emit nil :cancel-learn? true}
+  (is (= {:consume? true :emit :hold :cancel-learn? true}
          (keyboard/decide {:key-id :escape :phase :pressed :learning :press}))
-      "the learn cancelled, and the key consumed: nothing else")
-  (is (= {:consume? false :emit nil :cancel-learn? false}
+      "the learn cancelled, and the key consumed, its repeats too: nothing else")
+  (is (= {:consume? false :emit :hold :cancel-learn? false}
          (keyboard/decide {:key-id :escape :phase :pressed}))
       "no learn"))
 
@@ -225,11 +234,11 @@
 
 (defn- dc-estop-label
   [state]
-  (first (:children (#'toolbar/estop-button (dc-context state)))))
+  (first (:children (dark-controls/estop-button (assoc (dc-context state) :id-prefix "")))))
 
 (defn- dc-blackout-label
   [state]
-  (#'toolbar/blackout-button (dc-context state)))
+  (dark-controls/blackout-button (assoc (dc-context state) :id-prefix "")))
 
 (deftest r06-toolbar-estop-test
   (let [before (dc-vibe-world)
@@ -272,7 +281,9 @@
             pointer {:event/type :vibe/pointer :role :blackout}]
         (is (= ["blackout-btn" "BLACKOUT" pointer pointer] ((juxt :id :text :on-mouse-pressed :on-touch-pressed) label)))
         (is (not-any? #{"blackout-btn-on"} (:style-class label)))
-        (is (some #{"blackout-btn-on"} (:style-class (dc-blackout-label dark))))))
+        (is (some #{"blackout-btn-on"} (:style-class (dc-blackout-label dark))))
+        (is (= [pointer pointer] ((juxt :on-mouse-pressed :on-touch-pressed) (dc-blackout-label dark)))
+            "and still the same press then: never a Play")))
     (testing "a second press, a tap or a hold: still dark"
       (doseq [[label up] [["a tap" 3200] ["a hold" 5000]]]
         (let [s (dark-contract-at dark [[(dc-press :blackout) 3000] [(dc-release :blackout) up]])]
@@ -297,7 +308,14 @@
     (is (= #{} (dc-lit s)) "nothing")
     (is (= #{[1 0]} (dc-held s)) "the start joins the held cues")
     (is (= (get-in dark [:playback :pulses :cue]) (get-in s [:playback :pulses :cue])) "and writes no :cue pulse")
-    (is (= {} (get-in s [:vibe-runtime :voices])) "the vibe keys stay off")))
+    (is (= {} (get-in s [:vibe-runtime :voices])) "the vibe keys stay off")
+    (testing "Play on a show already held: held still"
+      (let [waiting (dark-contract-run dark [{:event/type :shows/play :show-id dc-s1}] 3000)]
+        (doseq [event [{:event/type :timeline/play-from-cursor :show-id dc-s1}
+                       {:event/type :timeline/toggle-play :show-id dc-s1}
+                       {:event/type :shows/toggle-play}]
+                :let [s (dark-contract-run waiting [event] 4000)]]
+          (is (= [#{} #{dc-s1-key}] [(dc-lit s) (dc-held s)]) (str (:event/type event))))))))
 
 (deftest r09-play-during-estop-test
   (let [dark (dc-estop-world)]
@@ -473,7 +491,42 @@
         (is (= lit (dc-lit s)) (str label " lights, and brings the held cues and the bed back with it"))
         (is (not (dc-blackout? s)) (str label " ends BLACKOUT"))
         (is (true? (get-in s (tg/fx-path s [0 3] :active?))) (str label ": the FX set with them"))
-        (is (nil? (get-in s [:projector-ui :calibrating-projector-id])) (str label ": no test pattern"))))))
+        (is (nil? (get-in s [:projector-ui :calibrating-projector-id])) (str label ": no test pattern")))))
+  (testing "a show it holds lights with one press of Play, wherever Play is"
+    (let [playing (-> (dc-vibe-world)
+                      (dark-contract-run [{:event/type :shows/play :show-id dc-s1}])
+                      (assoc-in [:ui :timeline-editor dc-s1 :cursor-beat] 6.0))
+          run-of #(get-in % [:playback :active-cues dc-s1-key :run])]
+      (doseq [[held before] [["playing" playing]
+                             ["paused" (dark-contract-run playing [{:event/type :shows/toggle-play}])]]
+              [label event start] [["the editor's Space" {:event/type :timeline/play-from-cursor :show-id dc-s1} 6.0]
+                                   ["the editor's Shift+Space" {:event/type :timeline/continue-play :show-id dc-s1} 6.0]
+                                   ["the editor's ▶" {:event/type :timeline/toggle-play :show-id dc-s1} 6.0]
+                                   ["the player's ▶" {:event/type :shows/toggle-play} 0.0]]
+              :let [dark (dark-contract-run before [(dc-press :blackout)] 2000)
+                    s (dark-contract-run dark [event] 3000)
+                    label (str label ", " held " before")]]
+        (is (contains? (dc-held dark) dc-s1-key) label)
+        (is (= #{dc-s1-key [2 0] [0 1]} (dc-lit s)) label)
+        (is (= [false start nil] [(dc-blackout? s)
+                                  (get-in s [:playback :active-cues dc-s1-key :start-beat])
+                                  (get-in s [:playback :active-cues dc-s1-key :paused?])])
+            label)
+        (is (not= (run-of dark) (run-of s)) (str label ": a new run")))
+      (testing "one that follows timecode comes back with the rest, as from Space in the main window"
+        (let [chased (dc-vibe-world)
+              dark (dark-contract-run chased [(dc-chase-on chased) (dc-press :blackout)] 2000)]
+          (is (contains? (dc-held dark) dc-tc-key))
+          (doseq [type [:timeline/play-from-cursor :timeline/continue-play :timeline/toggle-play]
+                  :let [event {:event/type type :show-id dc-tc}
+                        s (dark-contract-run dark [event] 3000)]]
+            (is (= (dc-held dark) (dc-lit s)) (str type))
+            (is (not (dc-blackout? s)) (str type))
+            (is (= (:playback s) (:playback (dark-contract-run s [event] 4000))) (str type " while it plays: timecode's")))))
+      (testing "and the editor's ■ lets it go in the dark"
+        (let [s (dark-contract-run playing [(dc-press :blackout) {:event/type :timeline/stop :show-id dc-s1}] 2000)]
+          (is (= #{} (dc-lit s)))
+          (is (= #{[2 0] [0 1]} (dc-held s))))))))
 
 (def ^:private dc-vibe-2
   (assoc dc-vibe :id :vibe-2 :name "Lines" :bed (tg/ck 1 0)))

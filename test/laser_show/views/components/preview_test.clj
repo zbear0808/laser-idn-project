@@ -3,7 +3,6 @@
   (:require [cljfx.api :as fx]
             [laser-show.animation.frame :as frame]
             [clojure.test :refer [deftest testing is]]
-            [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.preview :as preview]))
@@ -11,9 +10,29 @@
 (deftest empty-message-test
   (is (= "Nothing playing" (preview/empty-message {:stale? false :playing? false :target-name "Master"}))
       "no cue plays")
-  (is (= "Nothing aimed at Left" (preview/empty-message {:stale? false :playing? true :target-name "Left"}))
+  (is (= "Nothing aimed at Left" (preview/empty-message {:stale? false :playing? true :drawn? true :target-name "Left"}))
       "a cue plays, but not to this pane's target")
-  (is (= "Show clock stalled" (preview/empty-message {:stale? true :playing? true :target-name "Left"}))))
+  (is (= "Nothing here" (preview/empty-message {:stale? false :playing? true :drawn? false :target-name "Left"}))
+      "a show plays, but nothing in it draws now: a gap, or every track muted")
+  (is (= "Show clock stalled" (preview/empty-message {:stale? true :playing? true :target-name "Left"})))
+  (doseq [[message points? dark-ms why] [["Nothing aimed at Left" false 900 "no points: the Master isn't why"]
+                                         [nil true 0 "a picture, or black for another cause"]
+                                         [nil true 499 "a strobe drawn on the Master"]
+                                         ["Master is at 0 %" true 500 "a fade held at 0"]]]
+    (is (= message (preview/empty-message {:stale? false :playing? true :drawn? true :target-name "Left" :points? points? :dark-ms dark-ms})) why)))
+
+(deftest master-dark-test
+  (let [black (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]])
+        faint (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.004 0.0]])
+        lit (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 1.0]])
+        at (fn [v] [{:cell :other} {:cell :show :automation {:slider-1 v}}])]
+    (doseq [[dark? cues points why] [[true (at 0.0) black "the show's Master is at 0"]
+                                     [true (at 0.004) faint "and just above it, where it rounds to 0 %"]
+                                     [false (at 0.005) black "higher: another cause"]
+                                     [false (at 0.0) lit "another cue is lit"]
+                                     [false [{:cell :show :automation {:slider-2 0.0}}] black "only Morph has a curve"]
+                                     [false [{:cell :show}] black "no curve, or overridden by hand"]]]
+      (is (= dark? (preview/master-dark? cues points)) why))))
 
 (deftest cell-points-test
   (let [preview {:points [:every-point]
@@ -96,14 +115,6 @@
   (testing "never negative"
     (is (= 0 (preview/canvas-side 3 2 10 10 20)))))
 
-(deftest frame-stats-for-everyone-test
-  (let [header-ids (fn [dev?]
-                     (with-redefs [dev-config/dev-mode? (constantly dev?)]
-                       (->> (preview/preview-grid-header
-                             {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})
-                            :children
-                            (keep #(or (:id %) (get-in % [:desc :id])))
-                            set)))]
-    (doseq [dev? [true false]]
-      (is (contains? (header-ids dev?) "preview-frame-stats"))
-      (is (contains? (header-ids dev?) "preview-layout-selector")))))
+(deftest header-shows-the-frame-stats-test
+  (is (some #(= "preview-frame-stats" (get-in % [:desc :id] (:id %)))
+            (:children (preview/preview-grid-header {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})))))

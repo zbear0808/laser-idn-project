@@ -95,6 +95,12 @@
       (is (= "   Center · audience" (:text (center add))) "+ Row's menu too")
       (is (= "✓ Right" (:text (some #(when (re-find #"Right" (str (:text %))) %) add))) "a row already: ticked, no mark"))))
 
+(deftest start-from-buttons-send-their-pattern-test
+  (let [tree (step-grid-window (steps-on-a1 [:auto/left :auto/right]))]
+    (is (= [[:step-grid/start-from :chase] [:step-grid/start-from :center-out] [:step-grid/clear nil]]
+           (map #((juxt :event/type :style) (:on-action (desc/by-id tree %)))
+                ["step-grid-start-chase" "step-grid-start-center-out" "step-grid-clear"])))))
+
 (deftest a-cue-without-steps-says-so-test
   (let [s (-> (steps-on-a1 [:auto/left :auto/right])
               (tg/update-cue-in [0 0] [] dissoc :target-steps))

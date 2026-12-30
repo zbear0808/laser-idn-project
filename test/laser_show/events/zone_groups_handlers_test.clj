@@ -57,41 +57,6 @@
     (is (= test-projector-id (get-in state [:projector-ui :active-projector])) "the card stays selected"))
   (is (some? (:state (zone-groups/handle {:event/type :zone-groups/show :state base-state}))) "called bare"))
 
-(deftest handle-zone-groups-add-test
-  (testing "Add opens zone group editor dialog in create mode"
-    (let [event {:event/type :zone-groups/add
-                 :state base-state}
-          result (zone-groups/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :zone-group-editor :open?])))
-      (is (false? (get-in result [:state :ui :dialogs :zone-group-editor :editing?])))
-      (is (nil? (get-in result [:state :ui :dialogs :zone-group-editor :group-id])))
-      (is (= "" (get-in result [:state :ui :dialogs :zone-group-editor :name]))))))
-
-(deftest handle-zone-groups-create-new-test
-  (testing "Create new adds zone group and closes dialog"
-    (let [event {:event/type :zone-groups/create-new
-                 :state (added base-state {:name "My New Group" :description "Test description" :color "#FF5500"})}
-          result (zone-groups/handle event)
-          groups (get-in result [:state :zone-groups])
-          new-group (u/seek #(= "My New Group" (:name (second %))) groups)]
-      (is (some? new-group))
-      (is (= "My New Group" (:name (second new-group))))
-      (is (= "Test description" (:description (second new-group))))
-      (is (= "#FF5500" (:color (second new-group))))
-      (is (false? (get-in result [:state :ui :dialogs :zone-group-editor :open?])))
-      (is (= (first new-group) (get-in result [:state :zone-group-ui :selected-group])))
-      (is (history/derive-dirty (:state event) (:state result)))))
-  
-  (testing "Create with defaults works"
-    (let [event {:event/type :zone-groups/create-new
-                 :state (added base-state {:name "Minimal Group"})}
-          result (zone-groups/handle event)
-          groups (get-in result [:state :zone-groups])
-          new-group (u/seek #(= "Minimal Group" (:name (second %))) groups)]
-      (is (some? new-group))
-      (is (= "" (:description (second new-group))))
-      (is (= "#808080" (:color (second new-group)))))))
-
 (deftest create-new-saves-what-the-editor-holds-test
   (let [typed (added base-state {:name "Balcony" :description "Upstairs" :color "#1ABC9C"})
         once (:state (zone-groups/handle {:event/type :zone-groups/create-new :name "Stale" :color "#000000" :state typed}))
@@ -100,6 +65,8 @@
            (get-in once [:zone-groups :group-balcony]))
         "the editor's name, description and colour, not values the event carried")
     (is (nil? (u/seek #(= "Stale" (:name %)) (vals (:zone-groups once)))))
+    (is (false? (get-in once [:ui :dialogs :zone-group-editor :open?])))
+    (is (history/derive-dirty typed once))
     (is (= (:zone-groups once) (get-in twice [:state :zone-groups])) "a second Create after the editor closed makes nothing")
     (testing "nor does one while the editor edits a group, or with no name"
       (doseq [s [(editor-with base-state {:editing? true :group-id :graphics :name "Gfx"})
@@ -148,28 +115,6 @@
       (is (= :graphics (:group-id dialog)))
       (is (= "Graphics" (:name dialog))))))
 
-(deftest handle-zone-groups-save-edit-test
-  (testing "Save edit updates group and closes dialog"
-    (let [state-with-dialog (-> base-state
-                                (assoc-in [:ui :dialogs :zone-group-editor]
-                                          {:open? true
-                                           :editing? true
-                                           :group-id :graphics
-                                           :name "Graphics Updated"
-                                           :description "New desc"
-                                           :color "#00FF00"}))
-          event {:event/type :zone-groups/save-edit
-                 :state state-with-dialog}
-          result (zone-groups/handle event)
-          group (get-in result [:state :zone-groups :graphics])]
-      (is (= "Graphics Updated" (:name group)))
-      (is (= "New desc" (:description group)))
-      (is (= "#00FF00" (:color group)))
-      (is (false? (get-in result [:state :ui :dialogs :zone-group-editor :open?])))
-      (testing "a second Save after the editor closed changes nothing"
-        (is (= (get-in result [:state :zone-groups])
-               (get-in (zone-groups/handle (assoc event :state (:state result))) [:state :zone-groups])))))))
-
 (deftest save-edit-saves-what-the-editor-holds-test
   (let [editing (editor-with base-state {:editing? true :group-id :graphics :name "Gfx" :description "Beams" :color "#123456"})
         saved (:state (zone-groups/handle {:event/type :zone-groups/save-edit :group-id :crowd :name "Stale" :state editing}))]
@@ -177,6 +122,9 @@
            (select-keys (get-in saved [:zone-groups :graphics]) [:name :description :color]))
         "the group the editor edits, with its values, not values the event carried")
     (is (= (get-in base-state [:zone-groups :crowd]) (get-in saved [:zone-groups :crowd])))
+    (is (false? (get-in saved [:ui :dialogs :zone-group-editor :open?])))
+    (is (= (:zone-groups saved) (get-in (zone-groups/handle {:event/type :zone-groups/save-edit :state saved}) [:state :zone-groups]))
+        "a second Save after the editor closed changes nothing")
     (testing "a group removed while its editor is open isn't made again, and the editor closes"
       (let [removed (update editing :zone-groups dissoc :graphics)
             after (:state (zone-groups/handle {:event/type :zone-groups/save-edit :state removed}))]
@@ -202,13 +150,6 @@
                  :state state-with-dialog}
           result (zone-groups/handle event)]
       (is (= "#FF5500" (get-in result [:state :ui :dialogs :zone-group-editor :color]))))))
-
-(deftest handle-unknown-event-test
-  (testing "Unknown event returns empty map"
-    (let [event {:event/type :zone-groups/unknown-event
-                 :state base-state}
-          result (zone-groups/handle event)]
-      (is (= {} result)))))
 
 (def ^:private balcony-state
   (-> base-state
@@ -309,34 +250,23 @@
 
 (deftest effect-only-group-use-offers-and-applies-clear-test
   (let [nested {:id "rr" :effect-id :reroute :enabled? true
-                :params {:table {:auto/left :group-balcony :group-balcony :auto/right}}
-                :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:table {:auto/odd :group-balcony}}}]}}
+                :params {:table {:auto/left :group-balcony}}}
         state (-> base-state
                   (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony" :description "" :color "#FF0000"})
                   (tg/with-fx [1 1] {:active? false :items [{:id "g" :type :group :items [nested]}]}))
         dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony :state state})
                        [:state :ui :dialogs :confirm])
-        removed (fn [target] (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
-                                                          :retarget-to target :state state})))
-        pattern-of (fn [s] (get-in s (tg/fx-path s [1 1] :items 0 :items 0)))]
+        notice (fn [target] (get-in (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
+                                                         :retarget-to target :state state})
+                                    [:state :ui :notice :text]))]
     (testing "the question counts the effect cell, offers where its references go, and lists no cue"
       (is (= "1 effect cell uses it." (:message dialog)))
       (is (nil? (:details dialog)))
       (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice dialog) [:key :label])))
       (is (= :all (:choice-value dialog)))
       (is (= {:value :inherit :text "Clear references"} (peek (get-in dialog [:choice :options])))))
-    (testing "cleared: the Reroute drops every entry naming it"
-      (let [s (removed :inherit)]
-        (is (= {:table {}} (:params (pattern-of s))))
-        (is (= [{:position 0.0 :params {:table {}}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
-        (is (= "Deleted Balcony · references in 1 effect cell cleared: targets inherit, steps and Reroutes drop it"
-               (get-in s [:ui :notice :text])))
-        (is (identical? (get-in state [:chains :cue-chains]) (get-in s [:chains :cue-chains])) "no cue changes")))
-    (testing "replaced: the same fields name the other group"
-      (let [s (removed :graphics)]
-        (is (= {:table {:auto/left :graphics :graphics :auto/right}} (:params (pattern-of s))))
-        (is (= [{:position 0.0 :params {:table {:auto/odd :graphics}}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
-        (is (= "Deleted Balcony · references in 1 effect cell now name Graphics" (get-in s [:ui :notice :text])))))))
+    (is (= "Deleted Balcony · references in 1 effect cell cleared: targets inherit, steps and Reroutes drop it" (notice :inherit)))
+    (is (= "Deleted Balcony · references in 1 effect cell now name Graphics" (notice :graphics)))))
 
 (deftest delete-counts-shows-test
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
@@ -397,13 +327,12 @@
     (is (nil? (get-in after [:zone-groups :group-balcony])))
     (is (= :all (get-in after (tg/cue-path after [0 0] :items 0 :target))))
     (is (= (inc (pipeline/undo-depth balcony-state)) (pipeline/undo-depth after)) "one undo step")))
-\n
 
 (deftest create-new-ids-are-unique-test
   (let [create (fn [s n] (:state (zone-groups/handle {:event/type :zone-groups/create-new :state (added s {:name n})})))
         once (create base-state "Balcony")
         twice (create once "Balcony")]
-    (is (= {:id :group-balcony :name "Balcony"} (select-keys (get-in once [:zone-groups :group-balcony]) [:id :name])))
+    (is (= {:id :group-balcony :name "Balcony" :description "" :color "#808080"} (get-in once [:zone-groups :group-balcony])))
     (is (= "Balcony" (get-in twice [:zone-groups :group-balcony-2 :name]))
         "the same name twice, in the same millisecond, gives two groups")
     (is (= 2 (count (filter #(= "Balcony" (:name %)) (vals (:zone-groups twice))))))

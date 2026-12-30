@@ -34,7 +34,7 @@
             :group :group :group :group :group :group :group :group :group
             :separator :combine]
            (kinds rows))
-        "Inherit, All, GROUPS, then Combine (zone maps removal Q7: no zones, no Pin)")
+        "Inherit, All, GROUPS, then Combine: no zones, no Pin")
     (testing "Inherit says what it inherits and from where, ticked while the level sets nothing"
       (is (= {:kind :inherit :text "Inherit (Left · from column 3)" :checked? true :target nil}
              (first rows))))

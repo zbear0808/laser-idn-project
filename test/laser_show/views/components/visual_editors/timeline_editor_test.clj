@@ -106,10 +106,44 @@
     (is (= {:toolbar 1 :header 0 :rows 0 :chips 0} (bodies zoomed))
         "a zoom: the toolbar's slider")))
 
+(deftest track-menus-group-and-ungroup-test
+  (let [tree (editor (desc/starter-state)
+                     (model/normalize-timeline-cue {:editor-type :timeline :items []
+                                                    :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]}))
+        action #(:on-action (desc/by-id tree %))]
+    (is (= {:event/type :timeline/group-selected-tracks :show-id show-id :track-id :t} (action "timeline-track-group")))
+    (is (= {:event/type :timeline/apply-op :show-id show-id :op {:op :ungroup-track :track-id :f}}
+           (action "timeline-track-ungroup")))))
+
+(deftest transport-tooltips-name-what-drives-the-show-test
+  (let [state (assoc-in (desc/starter-state) [:backend :timecode] {:source :ltc :state :running :fps 25 :text "01:02:03:10"})
+        cue (model/normalize-timeline-cue {:editor-type :timeline :items [] :timeline/chase :mtc})
+        transport (fn [s] (let [tree (editor s cue)]
+                            (map (fn [id] [(boolean (:disable (desc/by-id tree id))) (desc/tooltip tree id)])
+                                 ["timeline-to-start" "timeline-play" "timeline-stop"])))
+        following [true "Following LTC (Settings → Timecode)"]]
+    (is (= [following following following] (transport state)))
+    (is (= [following [false "Play what BLACKOUT holds (Space)"] following] (transport (assoc-in state [:vibe-runtime :blackout?] true)))
+        "after BLACKOUT ▶ brings the light back, and only it")))
+
 (deftest toolbar-buttons-send-their-events-test
   (let [cue (model/normalize-timeline-cue {:editor-type :timeline :items []})
-        tree (editor (desc/starter-state) cue)]
+        tree (editor (desc/starter-state) cue)
+        loopable (editor (desc/starter-state) (assoc cue :timeline/length 16.0))]
     (is (= {:event/type :timeline/add-track :show-id show-id}
            (:on-action (desc/by-id tree "timeline-add-track"))))
     (is (= {:event/type :timeline/toggle-loop :show-id show-id}
-           (:on-action (desc/by-id tree "timeline-loop-toggle"))))))
+           (:on-action (desc/by-id loopable "timeline-loop-toggle"))
+           (:on-action (desc/by-id loopable "timeline-loop"))))
+    (is (= [[true "Nothing to loop yet"] [true "Nothing to loop yet"]]
+           (map (fn [id] [(:disable (desc/by-id tree id)) (desc/tooltip tree id)]) ["timeline-loop-toggle" "timeline-loop"]))
+        "an empty show")
+    (is (= ["0.00" "16.00"] (map #(:text (desc/by-id loopable %)) ["timeline-loop-start" "timeline-loop-length"]))
+        "with no range yet, the one Loop would turn on")
+    (testing "E-STOP and BLACKOUT are the main window's, under ids of their own"
+      (let [events (juxt :on-mouse-pressed :on-mouse-released :on-touch-pressed :on-touch-released)
+            estop {:event/type :vibe/pointer :role :estop}
+            blackout {:event/type :vibe/pointer :role :blackout}]
+        (is (= [estop estop estop estop] (events (desc/by-id tree "timeline-estop-btn"))))
+        (is (= [blackout nil blackout nil] (events (desc/by-id tree "timeline-blackout-btn"))))
+        (is (nil? (desc/by-id tree "estop-btn")))))))

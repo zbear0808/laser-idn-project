@@ -106,16 +106,16 @@
         id (:id (v1c-of row-1))
         op #(model/apply-op %1 %2 q)]
     (is (backed? row-1) "as add-take makes it")
-    (is (backed? (op row-1 {:op :trim-end :clip-id id :to 1.5})) "shortened at its end")
-    (is (backed? (op row-1 {:op :trim-start :clip-id id :to 1.5})) "shortened at its start")
+    (is (backed? (op row-1 {:op :trim-end :clip-ids #{id} :anchor-id id :to 1.5})) "shortened at its end")
+    (is (backed? (op row-1 {:op :trim-start :clip-ids #{id} :anchor-id id :to 1.5})) "shortened at its start")
     (is (not (backed? (op row-1 {:op :move-clips :clip-ids #{id} :delta 0.25}))) "moved")
     (is (not (backed? (op row-1 {:op :quantize :clip-ids #{id} :grid 4.0 :amount 1.0 :starts? true}))) "quantized")
     (let [dup (op row-1 {:op :duplicate-clips :clip-ids #{id}})
           copy (last (:items dup))]
       (is (= [:k1 :v1] (source-of copy)) "a duplicate keeps the source (P-10)")
       (is (not (takes/backed? (:items dup) copy)) "but isn't backed where it lands"))
-    (is (not (backed? (op row-1 {:op :trim-end :clip-id id :to 3.0}))) "extended past its source")
-    (is (not (backed? (op row-1 {:op :add-effect :clip-id id :effect-id :scale :effect-instance-id :e}))) "an effect added")
+    (is (not (backed? (op row-1 {:op :trim-end :clip-ids #{id} :anchor-id id :to 3.0}))) "extended past its source")
+    (is (not (backed? (op row-1 {:op :add-effect :clip-id id :effect-id :scale :params {} :effect-instance-id :e}))) "an effect added")
     (is (not (backed? (op row-1 {:op :move-clips :clip-ids #{:v1} :delta 0.5}))) "its source moved")
     (is (not (backed? (op row-1 {:op :delete-clips :clip-ids #{:v1}}))) "its source went")
     (is (not (backed? (update-v1c row-1 #(assoc % :timeline/offset 1e-6)))) "an origin 1e-6 off")
@@ -229,12 +229,12 @@
     (testing "row 16"
       (let [r (after-row-1 #(model/apply-op % {:op :move-clips :clip-ids #{v1c-id p1c-id} :delta 0.25} q))]
         (is (= #{[1.25 2.25 nil] [1.25 1.5 nil]} (set (map win (kept-of r)))) "moved, both are kept where they are"))
-      (let [r (after-row-1 #(model/apply-op % {:op :trim-end :clip-id v1c-id :to 3.0} q))]
+      (let [r (after-row-1 #(model/apply-op % {:op :trim-end :clip-ids #{v1c-id} :anchor-id v1c-id :to 3.0} q))]
         (is (= [[1.0 3.0 nil]] (mapv win (kept-of r))) "dragged long, v1c alone, whole")))
     (testing "row 17"
-      (let [r (after-row-1 #(model/apply-op % {:op :add-effect :clip-id v1c-id :effect-id :scale :effect-instance-id :e} q))]
+      (let [r (after-row-1 #(model/apply-op % {:op :add-effect :clip-id v1c-id :effect-id :scale :params {} :effect-instance-id :e} q))]
         (is (= [[:scale]] (mapv #(mapv :effect-id (:effects %)) (kept-of r))) "its effect included"))
-      (let [trimmed (model/apply-op row-1 {:op :trim-end :clip-id v1c-id :to 1.5} q)
+      (let [trimmed (model/apply-op row-1 {:op :trim-end :clip-ids #{v1c-id} :anchor-id v1c-id :to 1.5} q)
             r (record trimmed :k2 [0.0 8.0] [])]
         (is (= 2 (count (t-takes r))) "trimmed, still backed: no Kept take")
         (let [back (model/apply-op r {:op :comp :track-id :t :take-id :k1 :start 1.0 :end 1.5} q)
@@ -312,7 +312,7 @@
         (is (= "Kept 1" (:name kept)))
         (is (= [[1.25 2.25 nil]] (mapv win (on-lane r (:id kept)))) "a1c as it is")
         (is (= #{[[:k2 :b1] [3.0 4.0 nil]] [[:k1 :a2] [5.0 7.0 nil]]} (main r))))
-      (let [fx (model/apply-op comp-cue {:op :add-effect :clip-id :a2c :effect-id :scale :effect-instance-id :e} q)
+      (let [fx (model/apply-op comp-cue {:op :add-effect :clip-id :a2c :effect-id :scale :params {} :effect-instance-id :e} q)
             r (comp-of fx :k2 2.0 6.0)
             kept (second (t-takes r))]
         (is (= [[2.0 6.0]] (:spans kept)))
@@ -426,11 +426,6 @@
     (is (= :k1 (:take-id (item-by (mv {:clip-ids #{:v1} :delta 1.0}) :v1))) "without :to-track it stays on its lane")
     (is (= "Move Clip to Take Lane" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 0.0 :to-track :t :to-take :k1})))))
 
-(deftest delete-tracks-removes-its-takes-test
-  (let [r (model/apply-op (update row-1 :items conj (c :m 0.0 1.0 :track-id :u)) {:op :delete-tracks :track-ids #{:t}} q)]
-    (is (= [:m] (mapv :id (:items r))) "its lane items and their copies go too")
-    (is (nil? (model/find-track (:tracks r) :t)))))
-
 (deftest move-tracks-keeps-takes-test
   (let [r (model/apply-op row-1 {:op :move-tracks :track-ids #{:t} :target-id :f :position :into} q)
         t (model/find-track (:tracks r) :t)]
@@ -443,16 +438,6 @@
     (is (= :k1 (:take-id (item-by r :n))))
     (is (nil? (:take-id (item-by (model/apply-op row-1 {:op :add-clip :clip-id :n :preset-id :circle :track-id :u :take-id :k1 :start 4.0} q) :n)))
         "a take of another track: its main lane")))
-
-(deftest take-op-labels-test
-  (is (= ["Record Take 3" "Record Take" "Split Clip" "Split 3 Clips" "Comp Take" "Rename Take" "Delete Take"
-          "Delete Take Lanes" "Delete Unused Take Lanes" "Move Take" "Insert Take Lane" "Duplicate Take"]
-         (mapv model/op-label [{:op :add-take :take {:name "Take 3"}} {:op :add-take :take {}}
-                               {:op :split-clips :clip-ids #{:a}} {:op :split-clips :clip-ids #{:a :b :c}}
-                               {:op :comp} {:op :rename-take} {:op :delete-take} {:op :delete-takes}
-                               {:op :delete-takes :unused? true} {:op :move-take} {:op :insert-take} {:op :duplicate-take}])))
-  (is (every? model/op-types [:add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take
-                              :insert-take :duplicate-take :show-takes])))
 
 (deftest take-review-fixes-test
   (testing "a rounding step of offset is no offset"

@@ -11,7 +11,9 @@
     (when (= :px unit) (is (<= lo default hi) (pr-str id)))
     (is (= default (panels/saved-size id default)) (pr-str id))
     (is (or (nil? inside) (contains? panels/specs inside)) (pr-str id)))
-  (is (every? #(:title (panels/specs %)) (mapcat vals (vals panels/places))) "one with a button has a name"))
+  (is (= (set (keep (fn [[id {:keys [title]}]] (when title id)) panels/specs))
+         (set (mapcat vals (vals panels/places))))
+      "every panel that can be hidden has a window and side whose button and keys show it, and no other"))
 
 (deftest drag-test
   (doseq [[why px start delta total] [["bigger" 310.0 230 80 1200]
@@ -27,7 +29,8 @@
   (testing "the default, a stored size, and a share of the whole"
     (is (= 230.0 (panels/panel-px groups nil 1200 panels/unbounded)))
     (is (= 310.0 (panels/panel-px groups 310.0 1200 panels/unbounded)))
-    (is (= 480.0 (panels/panel-px (panels/specs :main/preview) 0.4 1200 panels/unbounded))))
+    (is (= 480.0 (panels/panel-px (panels/specs :main/preview) 0.4 1200 panels/unbounded)))
+    (is (= 0.4 (panels/stored-size :main/preview 480 1200)) "which a drag stores"))
   (testing "it shrinks to its smallest when there is no room, then to what there is"
     (is (= 160.0 (panels/panel-px groups 310.0 500 panels/unbounded)))
     (is (= 98.0 (panels/panel-px groups 310.0 100 panels/unbounded)))
@@ -55,8 +58,9 @@
 (deftest key-slot-test
   (let [slot (fn [place code & mods] (panels/key-slot place {:code code :shortcut? true :alt? (some? (some #{:alt} mods)) :shift? (some? (some #{:shift} mods))}))]
     (is (= [:left :bottom :right] [(slot :zones :b) (slot :zones :j) (slot :zones :b :alt)]))
-    (is (= [:left :left :bottom nil nil]
+    (is (= [:left :left :bottom :right nil nil nil]
            [(slot :timeline-cue-editor :b) (slot :timeline-cue-editor :b :alt) (slot :timeline-cue-editor :digit3 :alt)
+            (slot :timeline-cue-editor :v :alt) (slot :timeline-cue-editor :v)
             (slot :timeline-cue-editor :digit3) (slot :timeline-cue-editor :j)]))
     (is (nil? (slot :zones :b :shift)))
     (is (nil? (panels/key-slot :zones {:code :b :shortcut? false :alt? false :shift? false})))))

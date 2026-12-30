@@ -48,7 +48,13 @@
     (is (= [[3.0 0.5]] (shown effect)) "holds what the effect had, a modulator's static value")
     (is (= #{0} idxs))
     (is (poses/posed? effect))
-    (is (false? (get-in effect [:params :x :active?])) "poses and modulators are exclusive"))
+    (is (false? (get-in effect [:params :x :active?])) "poses and modulators are exclusive")
+    (testing "started: one at each end of the clip, once, over a period of at least a beat"
+      (doseq [[window period] [[[0.0 1.0] 1.0] [[0.0 8.0] 8.0] [[2.0 3.0] 3.0] [[0.0 0.5] 1.0]]
+              :let [effect (poses/started plain window)]]
+        (is (= [(mapv #(vector % 0.5) window) period false true]
+               [(shown effect) (poses/period effect) (poses/loops? effect) (poses/posed? effect)])
+            (pr-str window)))))
   (let [{:keys [effect]} (poses/edited (fx {} [1.0 0.7]) {:edit :delete :idxs #{0}} window)]
     (is (nil? (:keyframe-modulator effect)))
     (is (= 0.7 (get-in effect [:params :x])) "the effect stays as it looked")))

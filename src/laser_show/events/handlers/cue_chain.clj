@@ -201,7 +201,7 @@
 
 (defn- handle-cue-chain-set-trigger-mode
   [{:keys [col row fx/event state]}]
-  (let [mode (or (:mode event) (:id event) :toggle)
+  (let [mode (or (:id event) :toggle)
         state (placed state col row)]
     (log/debug "Setting per-cue trigger mode:" {:col col :row row :mode mode :fx-event event})
     {:state (assoc-in state (grid/path (grid/key-at state :cues [col row]) :trigger-mode) mode)}))

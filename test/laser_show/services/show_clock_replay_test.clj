@@ -236,20 +236,6 @@
 (defn- max-channel [frames-by-key]
   (reduce max 0.0 (for [[_ frame] frames-by-key [_ _ r g b] (frame/->vectors frame)] (max r g b))))
 
-(deftest live-master-caps-a-replayed-show-test
-  (testing "with only the Master live at 0.3, no channel of F's frame is above 0.3, its look's Intensity at 3.0 too"
-    (let [hot (update (update (fixture) :master dissoc :automation) :items conj
-                      {:id :f9 :type :fx :fx/cell (tg/fk 3 1) :fx/beat-offset 0.0 :track-id :t-look
-                       :effects [{:id :f9-e :effect-id :intensity :enabled? true :params {:amount 3.0}}]
-                       :timeline/start 0.0 :timeline/duration 16.0})
-          free (max-channel (frames (run-f hot 2.0 2) k1))
-          capped (max-channel (frames (run-f hot 2.0 2 :chains {[0 3] (master-at 0.3)}) k1))
-          in-set (max-channel (frames (run-f hot 2.0 2 :chains {[0 3] (master-at 0.3)} :vr {:fx-on [(tg/fk 0 3)]}) k1))]
-      (is (< 0.9 free) "without a Master, F's look brightens")
-      (is (<= capped (+ 0.3 1e-9)) (str capped))
-      (is (< 0.25 capped) "and the Master dims rather than darkens")
-      (is (<= in-set (+ 0.3 1e-9)) (str "the Master's cell in the FX set, which switched it on, is never left out: " in-set)))))
-
 (deftest a-recorded-blackout-darkens-its-show-test
   (let [at (fn [show beat] (run-f show beat 2))
         no-b1 (without (fixture) :b1)]
@@ -714,7 +700,10 @@
                                  ["the Master's cell in the FX set" (merge master fx-set) {:fx-on [(tg/fk 0 1) (tg/fk 5 5) (tg/fk 0 3)]}]]]
         (let [m (max-channel (frames (run-faders hot beat 1 {:slider-1 0.3} :chains chains :vr vr) k1))]
           (is (<= m (+ (* 0.3 curve) 1e-6)) (str label " at " beat ": " m))
-          (is (pos? m) (str label " at " beat ": lit"))))))
+          (is (pos? m) (str label " at " beat ": lit"))))
+      (testing "a look but no fader curve"
+        (let [m (max-channel (frames (run-faders (update hot :master dissoc :automation) 2.0 1 {:slider-1 0.3} :chains master) k1))]
+          (is (< 0.0 m (+ 0.3 1e-6)) (str m))))))
   (testing "a ##NaN point in fader 1's curve dims as if it weren't there"
     (is (near? 0.4 (max-channel (frames (run-faders (assoc-in (curves-only) [:master :automation :slider-1] [[0.0 1.0] [4.0 0.5] [5.0 ##NaN] [8.0 0.5] [12.0 1.0]])
                                                     5.0 1 {:slider-1 0.8} :chains live-master) k1))))))

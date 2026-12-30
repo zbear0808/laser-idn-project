@@ -26,9 +26,7 @@
   []
   @!waiting)
 
-(defn deliver-capture!
-  "The one place a listener hands on what it took: event to gate, as
-   {:captured event}, once (a gate already delivered keeps what it has)."
+(defn- deliver-capture!
   [gate event]
   (deliver gate {:captured event}))
 
@@ -41,7 +39,7 @@
 (defn takes?
   "Whether a role's or pad's learn attempt takes event: :observe anything
    from its :source, :press a note on or a button press, never a CC, nor one
-   from an OSC fader (:fader?, input.osc/step). A fader's learn goes by fader-step."
+   from an OSC fader (:fader?, input.osc). A fader's learn goes by fader-step."
   [{:keys [capture source]} event]
   (case capture
     :observe (= source (:source event))

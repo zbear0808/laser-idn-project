@@ -483,7 +483,7 @@
                                  nil shapes)
           w (.getWidth b) h (.getHeight b)
           s (/ fit-width (Math/max w h))]
-      (when (and (some? (cue-timing/finite s)) (pos? s))
+      (when (cue-timing/positive s)
         (AffineTransform. s 0.0 0.0 (- s) (- (* s (.getCenterX b))) (* s (.getCenterY b)))))))
 
 (defn- total-points ^long [runs ^double spacing]

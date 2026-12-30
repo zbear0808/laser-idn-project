@@ -21,7 +21,7 @@
 
 (def ^:private show-id #uuid "6f1c0000-0000-4000-8000-000000000001")
 
-(def ^:private opts {:show-id show-id :tracks (:tracks cue) :snap {:enabled? true :value 0.25}})
+(def ^:private opts {:show-id show-id :cue cue :snap {:enabled? true :value 0.25}})
 
 (def ^:private square {:laser-show/drag :bank-item :kind :preset :id :square :category :geometric})
 (def ^:private scale {:laser-show/drag :bank-item :kind :effect :id :scale :category :shape})
@@ -55,18 +55,30 @@
   (testing "no leaf track anywhere: nothing to add to"
     (let [tracks [{:id :g :type :group :items []}]
           r (first (layout/rows tracks []))]
-      (is (nil? (drop/drop-target square {:type :lane :row r :row-idx 0 :beat 1.0} (assoc opts :tracks tracks)))))))
+      (is (nil? (drop/drop-target square {:type :lane :row r :row-idx 0 :beat 1.0} (assoc opts :cue {:tracks tracks})))))))
 
-(deftest preset-on-clip-adds-overlapping-clip-test
-  (is (= {:event (assoc add-clip :track-id :t1 :start 3.0)
-          :preview {:ghost {:row-id :t1 :start 3.0 :length 4.0}}}
-         (drop-at square 150 81))))
+(deftest preset-or-grid-cue-on-a-clip-replaces-it-test
+  (let [replace-by (fn [item ids] {:event {:event/type :timeline/replace-content :show-id show-id :clip-id :a :item item}
+                                   :preview {:highlight-clips ids}})
+        square-item {:kind :preset :id :square}
+        beside (fn [id more] (merge {:id id :type :preset :preset-id :circle :track-id :t2 :timeline/start 3.0 :timeline/duration 2.0} more))
+        with (update cue :items conj (beside :b {}) (beside :n {:type :note}) (beside :p {:type :press}))
+        drop-with (fn [more] (drop/drop-target square (hit 150 81) (merge opts {:cue with} more)))]
+    (is (= (replace-by square-item #{:a}) (drop-at square 150 81)))
+    (is (= (replace-by {:kind :grid :id show-id} #{:a}) (drop-at {:kind :grid :id show-id} 150 81)))
+    (testing "every clip that will change is outlined, no note or press"
+      (is (= (replace-by square-item #{:a :b}) (drop-with {:selection #{:a :b :n :p}})))
+      (is (= (replace-by square-item #{:a :b})
+             (drop-with {:time-selection {:from 2.5 :to 3.5 :lanes [{:track :t1} {:track :t2}]}})))
+      (is (= (replace-by square-item #{:a}) (drop-with {:selection #{:b :n}})) "outside the selection: it alone"))))
 
 (deftest a-preset-or-grid-cue-on-a-note-converts-it-test
   (let [note-hit (assoc-in (hit 150 81) [:clip :type] :note)
+        opts (assoc opts :selection #{:a :b :c}
+                    :cue (assoc cue :items [(assoc clip-a :type :note) (assoc clip-a :id :b :type :note) (assoc clip-a :id :c)]))
         cell #uuid "6f1c0000-0000-4000-8000-000000000002"
         convert (fn [item] {:event {:event/type :timeline/convert-notes :show-id show-id :clip-id :a :item item}
-                            :preview {:highlight-clip :a}})]
+                            :preview {:highlight-clips #{:a :b}}})]
     (is (= (convert {:kind :preset :id :square}) (drop/drop-target square note-hit opts)))
     (is (= (convert {:kind :preset :id :text :params {:text "HI"}})
            (drop/drop-target {:kind :preset :id :text :params {:text "HI"}} note-hit opts)))
@@ -91,7 +103,7 @@
 
 (deftest effect-on-clip-targets-clip-test
   (is (= {:event (assoc add-fx :target-item-id :a :select-target? true)
-          :preview {:highlight-clip :a}}
+          :preview {:highlight-clips #{:a}}}
          (drop-at scale 150 81))))
 
 (deftest effect-on-lane-header-and-summary-targets-track-test
@@ -139,7 +151,7 @@
                {:kind :effect :id :scale :category "shape"} {:kind :effect :id :scale :category #{"shape"}}]]
       (is (nil? (drop/drop-target p (hit 413 118) opts)) (pr-str p))))
   (testing "odd opts don't throw"
-    (is (nil? (drop/drop-target square (hit 150 49) {:tracks :nonsense})))))
+    (is (nil? (drop/drop-target square (hit 150 49) {:cue {:tracks :nonsense}})))))
 
 (deftest chain-insert-index-test
   (let [spans [[0 320] [326 320]]]
@@ -175,7 +187,7 @@
 (defn- lane-drop [payload x y]
   (drop/drop-target payload
                     (assoc (hits/hit-test lane-rows lane-cue view x y #{}) :beat (layout/x->beat view x))
-                    (assoc opts :tracks (:tracks lane-cue))))
+                    (assoc opts :cue lane-cue)))
 
 (defn- lane-row-y [pred]
   (let [r (first (filter pred lane-rows))]
@@ -188,7 +200,10 @@
   (is (= {:event (assoc add-clip :track-id :t2 :take-id :k1 :start 8.0)
           :preview {:ghost {:row-id [:t2 :k1] :start 8.0 :length 4.0}}}
          (lane-drop square 400 k1-y)))
-  (is (= [:t2 :k1] ((juxt :track-id :take-id) (:event (lane-drop square 50 k1-y)))) "on a lane item too"))
+  (is (= [:timeline/replace-content :la] ((juxt :event/type :clip-id) (:event (lane-drop square 50 k1-y))))
+      "a lane's clip is replaced there")
+  (doseq [[what x] [["a press" 150] ["a blackout" 550] ["an FX item" 750]]]
+    (is (= [:timeline/add-preset-to-track :t2] ((juxt :event/type :track-id) (:event (lane-drop square x t2-y)))) what)))
 
 (deftest effect-drop-on-a-no-light-item-is-refused-test
   (doseq [[what x] [["a press" 150] ["a blackout" 550]]]

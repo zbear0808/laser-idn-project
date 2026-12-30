@@ -18,8 +18,8 @@
 
 (defn whole-long
   "x as a long when it is a whole number a long holds, else nil: NaN, the
-   infinities, a fraction and |x| past 2^63 (a bad saved value, review 04
-   A1) are not whole, so a caller draws them as a fraction."
+   infinities, a fraction and |x| past 2^63 (a bad saved value)
+   are not whole, so a caller draws them as a fraction."
   [x]
   (when-let [d (cue-timing/finite x)]
     (let [d (double d)]

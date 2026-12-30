@@ -231,7 +231,7 @@
     (testing "an ActionEvent or another non-number commits nothing"
       (doseq [payload [(ActionEvent.) ##NaN ##-Inf "0.4" :alternate nil]]
         (is (= {} (commit {:fx/event payload})) (pr-str payload))))
-    (testing "an :int parameter's (Decimate's scan rate): the slider's number as a whole one (follow-up N1)"
+    (testing "an :int parameter's (Decimate's scan rate): the slider's number as a whole one"
       (let [off {:type :sine :active? false :min 10.0 :max 40.0 :period 1.0 :value 25}
             state (tg/placed {:chains {:effect-chains {[0 0] {:items [{:id effect-id :effect-id :decimate :params {:kpps off :fps 30}}]}}}})
             slid #(commit {:state state :param-key :kpps :fx/event %})

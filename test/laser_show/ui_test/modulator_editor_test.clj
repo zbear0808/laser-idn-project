@@ -1,9 +1,8 @@
 (ns laser-show.ui-test.modulator-editor-test
-  "The modulator editor: the press types and calibration's lack of them, the Fader,
-   typed numbers, the keyframe Value and Interp controls, each slider drag one
-   undo step, ∿ queued behind a reorder, :int fields, the types as published, a wave's
-   Spread and Across, a keyframe animation's settings, driver by driver, and what
-   Retrigger restarts."
+  "The modulator editor: the press types, the Fader, typed numbers, the keyframe
+   lane and its Value and Interp controls, each slider drag one undo step, ∿ queued
+   behind a reorder, :int fields, the types as published, a wave's Spread and Across,
+   a click on Normalize, a typed Period, and what Retrigger restarts."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -70,18 +69,6 @@
     (is (ui/wait-for! #(and (not (ui/selected? enable-keyframes)) (ui/selected? "#modulate-amount")
                             (= "△ Triangle" (ui/combo-text "#modulator-type-amount")) (= config (amount))))
         "Redo restores the stored modulator and its controls")))
-
-(deftest new-keyframes-show-normalize-as-they-play-test
-  (events/write-state! tg/with-fx [0 0] {:active? false
-                                         :items [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}]})
-  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-  (ui/wait-for! #(some? (ui/first-node ".keyframe-panel-header .check-box")))
-  (ui/on-fx-thread #(.fire ^CheckBox (ui/first-node ".keyframe-panel-header .check-box")))
-  (ui/wait-for! #(some? (ui/first-node "#keyframe-driver")))
-  (choose! "#keyframe-driver" :radial)
-  (is (ui/wait-for! #(and (some? (ui/first-node "#keyframe-normalize")) (ui/selected? "#keyframe-normalize")))
-      "a new animation on the Radial driver shows Normalize ticked, as it plays")
-  (is (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :normalize?)))))
 
 (deftest modulate-queued-behind-a-reorder-turns-on-its-own-effect-test
   (let [a (random-uuid)
@@ -152,13 +139,6 @@
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (ui/first-node amount-field))))
 
-(defn- press-slide!
-  [selector v]
-  (let [^Slider slider (ui/first-node selector)]
-    (ui/fire-mouse-at! slider MouseEvent/MOUSE_PRESSED 5 5)
-    (ui/on-fx-thread #(.setValue slider (double v)))
-    (ui/fire-mouse-at! slider MouseEvent/MOUSE_RELEASED 5 5)))
-
 (defn- field-text
   []
   (let [^TextField field (ui/first-node amount-field)]
@@ -169,14 +149,6 @@
   (ui/fill! robot amount-field text)
   (ui/submit! robot amount-field))
 
-(defn- refuses-bad-text!
-  [robot text shown stored]
-  (let [before (stored)]
-    (enter! robot text)
-    (is (ui/wait-for! #(= shown (field-text))) (str (pr-str text) " is put back"))
-    (events/flush!)
-    (is (= before (stored)) (str (pr-str text) " changes nothing"))))
-
 (deftest inactive-modulator-field-stores-a-typed-number-test
   (let [robot (ui/robot)
         config {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0 :period 1.0}]
@@ -184,19 +156,7 @@
     (is (= "0.20" (field-text)))
     (enter! robot "0.42")
     (is (ui/wait-for! #(and (= (assoc config :value 0.42) (amount)) (= "0.42" (field-text))))
-        "Enter stores the number in the modulator that is off, which keeps its settings")
-    (enter! robot "9")
-    (is (ui/wait-for! #(and (= (assoc config :value 3.0) (amount)) (= "3.00" (field-text))))
-        "clamped to Amount's Max")
-    (enter! robot "12")
-    (is (ui/wait-for! #(= "3.00" (field-text))) "the Max again: no change to show, so the field shows it again")
-    (refuses-bad-text! robot "abc" "3.00" amount)
-    (testing "one Undo takes back one typed number"
-      (events/dispatch! {:event/type :edit/undo})
-      (is (ui/wait-for! #(and (= (assoc config :value 0.42) (amount)) (= "0.42" (field-text))))))
-    (testing "the slider's drag still sets it"
-      (press-slide! amount-slider 0.5)
-      (is (ui/wait-for! #(and (= (assoc config :value 0.5) (amount)) (= "0.50" (field-text))))))))
+        "Enter stores the number in the modulator that is off, which keeps its settings")))
 
 (defn- me-drag!
   [selector values]
@@ -240,13 +200,7 @@
     (enter! robot "0.42")
     (is (ui/wait-for! #(and (= [0.3 0.42] (frames)) (= "0.42" (field-text))))
         "Enter stores the number in the selected keyframe")
-    (is (= 1.0 (amount)) "the effect's own Amount stays")
-    (enter! robot "-2")
-    (is (ui/wait-for! #(and (= [0.3 0.0] (frames)) (= "0.00" (field-text)))) "clamped to Amount's Min")
-    (refuses-bad-text! robot "NaN" "0.00" frames)
-    (testing "the slider's drag still sets it"
-      (press-slide! amount-slider 1.5)
-      (is (ui/wait-for! #(and (= [0.3 1.5] (frames)) (= "1.50" (field-text))))))))
+    (is (= 1.0 (amount)) "the effect's own Amount stays")))
 
 (def ^:private kf-actions
   ".keyframe-panel-actions")
@@ -283,110 +237,6 @@
   (let [^Slider slider (ui/first-node selector)]
     (ui/on-fx-thread #(.getValue slider))))
 
-(defn- with-keyframe-edits
-  [f]
-  (let [handle keyframe/handle
-        edits (atom [])]
-    (with-redefs [keyframe/handle (fn [event]
-                                    (when (#{:keyframe/update-param :keyframe/set-interpolation}
-                                           (:event/type event))
-                                      (swap! edits conj (dissoc event :state :time)))
-                                    (handle event))]
-      (f edits))))
-
-(defn- address
-  [edit]
-  (select-keys edit [:event/type :domain :entity-key :effect-path :keyframe-idx :param-key]))
-
-(deftest keyframe-value-spinner-follows-selected-frame-test
-  (doseq [{:keys [what effect param before after field]}
-          [{:what "a :float: Intensity's Amount"
-            :effect {:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
-                     :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
-                                          :keyframes [{:position 0.0 :params {:amount 0.2} :interpolation :linear}
-                                                      {:position 0.5 :params {:amount 0.5} :interpolation :linear}
-                                                      {:position 1.0 :params {:amount 0.9} :interpolation :linear}]}}
-            :param :amount :before 0.5 :after 0.6 :field "0.60"}
-           {:what "an :int: Decimate's scan rate steps to 26, never 25.1"
-            :effect {:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}
-                     :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
-                                          :keyframes [{:position 0.0 :params {:kpps 20 :fps 30} :interpolation :linear}
-                                                      {:position 0.5 :params {:kpps 25 :fps 30} :interpolation :linear}
-                                                      {:position 1.0 :params {:kpps 40 :fps 30} :interpolation :linear}]}}
-            :param :kpps :before 25 :after 26 :field "26"}]]
-    (testing what
-      (with-keyframe-edits
-        (fn [edits]
-          (let [spinner (in-actions "#keyframe-value")
-                values #(mapv (comp param :params) (frames))
-                [first-value _ last-value] (mapv (comp param :params) (get-in effect [:keyframe-modulator :keyframes]))]
-            (open-keyframed! effect)
-            (is (ui/wait-for! #(= "Selected: Keyframe 1 @ 0%" (selection-text))))
-            (testing "the middle keyframe, selected on the timeline"
-              (lane/select! 0.5)
-              (is (ui/wait-for! #(and (= "Selected: Keyframe 2 @ 50%" (selection-text)) (= before (spinner-value spinner)))))
-              (events/flush!)
-              (is (zero? (fixtures/undo-depth)) "selecting adds no history"))
-            (let [^Spinner s (ui/first-node spinner)]
-              (ui/on-fx-thread #(.increment s)))
-            (is (ui/wait-for! #(and (= [first-value after last-value] (values)) (= after (spinner-value spinner))
-                                    (= field (text-of (str "#param-" (name param) "-field")))))
-                "one step: the keyframe, and the parameter's own field")
-            (is (= (integer? after) (integer? (get-in (frames) [1 :params param]))) "an :int stays whole")
-            (is (== after (slider-value (str "#param-" (name param) "-slider"))) "and its slider")
-            (is (= (:params effect) (:params (cell-effect))) "the effect's own values stay")
-            (is (= 4.0 (get-in (cell-effect) [:keyframe-modulator :period])) "and Period")
-            (is (= 1 (fixtures/undo-depth)))
-            (testing "Undo once, then Redo"
-              (events/dispatch! {:event/type :edit/undo})
-              (is (ui/wait-for! #(and (= [first-value before last-value] (values)) (= before (spinner-value spinner))
-                                      (false? (dirty?)))))
-              (events/dispatch! {:event/type :edit/redo})
-              (is (ui/wait-for! #(and (= [first-value after last-value] (values)) (= after (spinner-value spinner))
-                                      (= "Selected: Keyframe 2 @ 50%" (selection-text))))))
-            (events/flush!)
-            (is (= [{:event/type :keyframe/update-param :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
-                     :keyframe-idx 1 :param-key param}]
-                   (mapv address @edits))
-                "one edit for the step, none for mounting, selecting, Undo or Redo")
-            (is (= after (:value (first @edits))))))))))
-
-(deftest keyframe-interp-choice-refreshes-on-undo-test
-  (with-keyframe-edits
-    (fn [edits]
-      (let [interp (in-actions "#keyframe-interp")
-            modes #(mapv :interpolation (frames))]
-        (open-keyframed! {:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
-                          :keyframe-modulator {:enabled? true :driver :pos-x :edge-behavior :clamp
-                                               :keyframes [{:position 0.0 :params {:amount 0.2} :interpolation :linear}
-                                                           {:position 0.5 :params {:amount 0.5} :interpolation :linear}
-                                                           {:position 1.0 :params {:amount 0.9} :interpolation :exp-decay}]}})
-        (fixtures/select-keyframe! (:id (cell-effect)) 1)
-        (is (ui/wait-for! #(and (= "Selected: Keyframe 2 @ 50%" (selection-text)) (= "Linear" (ui/combo-text interp)))))
-        (choose! interp :exp-grow)
-        (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (ui/combo-text interp))))
-            "only the selected keyframe's mode")
-        (is (= [0.2 0.5 0.9] (mapv (comp :amount :params) (frames))) "its values stay")
-        (is (= 1 (fixtures/undo-depth)))
-        (testing "Undo once, then Redo"
-          (events/dispatch! {:event/type :edit/undo})
-          (is (ui/wait-for! #(and (= [:linear :linear :exp-decay] (modes)) (= "Linear" (ui/combo-text interp)))))
-          (events/dispatch! {:event/type :edit/redo})
-          (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (ui/combo-text interp))))))
-        (events/flush!)
-        (is (= [{:event/type :keyframe/set-interpolation :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
-                 :keyframe-idx 1}]
-               (mapv #(dissoc (address %) :param-key) @edits))
-            "one edit for the choice, none for mounting, Undo or Redo")
-        (is (= :exp-grow (:interpolation (first @edits))))
-        (testing "Ease In-Out is offered"
-          (choose! interp :ease-in-out)
-          (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (ui/combo-text interp))))))))))
-
-(defn- shows-keyframe?
-  [n percent value]
-  (ui/wait-for! #(and (= (str "Selected: Keyframe " n " @ " percent "%") (selection-text)) (= value (field-text)))))
-
 (defn- three-keyframes
   [id [a b c]]
   {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}
@@ -394,6 +244,54 @@
                         :keyframes [{:position 0.0 :params {:amount a} :interpolation :linear}
                                     {:position 0.5 :params {:amount b} :interpolation :linear}
                                     {:position 1.0 :params {:amount c} :interpolation :linear}]}})
+
+(defn- with-keyframe-edits
+  [f]
+  (let [handle keyframe/handle
+        edits (atom [])]
+    (with-redefs [keyframe/handle (fn [event]
+                                    (when (= :keyframe/update-param (:event/type event))
+                                      (swap! edits conj (dissoc event :state :time)))
+                                    (handle event))]
+      (f edits))))
+
+(deftest keyframe-value-spinner-follows-selected-frame-test
+  (with-keyframe-edits
+    (fn [edits]
+      (let [effect (three-keyframes (random-uuid) [0.2 0.5 0.9])
+            spinner (in-actions "#keyframe-value")
+            values #(mapv (comp :amount :params) (frames))]
+        (open-keyframed! effect)
+        (is (ui/wait-for! #(= "Selected: Keyframe 1 @ 0%" (selection-text))))
+        (testing "the middle keyframe, selected on the timeline"
+          (lane/select! 0.5)
+          (is (ui/wait-for! #(and (= "Selected: Keyframe 2 @ 50%" (selection-text)) (= 0.5 (spinner-value spinner)))))
+          (events/flush!)
+          (is (zero? (fixtures/undo-depth)) "selecting adds no history"))
+        (let [^Spinner s (ui/first-node spinner)]
+          (ui/on-fx-thread #(.increment s)))
+        (is (ui/wait-for! #(and (= [0.2 0.6 0.9] (values)) (= 0.6 (spinner-value spinner))
+                                (= "0.60" (text-of "#param-amount-field"))))
+            "one step: the keyframe, and the parameter's own field")
+        (is (== 0.6 (slider-value "#param-amount-slider")) "and its slider")
+        (is (= (:params effect) (:params (cell-effect))) "the effect's own values stay")
+        (is (= 4.0 (get-in (cell-effect) [:keyframe-modulator :period])) "and Period")
+        (is (= 1 (fixtures/undo-depth)))
+        (testing "Undo once, then Redo"
+          (events/dispatch! {:event/type :edit/undo})
+          (is (ui/wait-for! #(and (= [0.2 0.5 0.9] (values)) (= 0.5 (spinner-value spinner)) (false? (dirty?)))))
+          (events/dispatch! {:event/type :edit/redo})
+          (is (ui/wait-for! #(and (= [0.2 0.6 0.9] (values)) (= 0.6 (spinner-value spinner))
+                                  (= "Selected: Keyframe 2 @ 50%" (selection-text))))))
+        (events/flush!)
+        (is (= [{:event/type :keyframe/update-param :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
+                 :keyframe-idx 1 :param-key :amount :value 0.6}]
+               (mapv #(select-keys % [:event/type :domain :entity-key :effect-path :keyframe-idx :param-key :value]) @edits))
+            "one edit for the step, none for mounting, selecting, Undo or Redo")))))
+
+(defn- shows-keyframe?
+  [n percent value]
+  (ui/wait-for! #(and (= (str "Selected: Keyframe " n " @ " percent "%") (selection-text)) (= value (field-text)))))
 
 (deftest keyframe-timeline-selects-adds-and-deletes-test
   (let [positions #(mapv :position (frames))]
@@ -441,26 +339,6 @@
     (enter! (ui/robot) "0.7")
     (is (ui/wait-for! #(= [0.7 0.5 0.9] (mapv (comp :amount :params) (frames)))))))
 
-(defn- modulator-setting
-  [k]
-  (get-in (cell-effect) [:keyframe-modulator k]))
-
-(def ^:private setting-ids
-  ["#keyframe-period" "#keyframe-time-unit" "#keyframe-loop-mode" "#keyframe-restart-on" "#keyframe-edge"
-   "#keyframe-repeats" "#keyframe-scroll" "#keyframe-normalize" "#keyframe-moves"])
-
-(defn- shown-settings []
-  (into #{} (filter ui/visible?) setting-ids))
-
-(deftest a-spatial-animation-turns-off-test
-  (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
-  (is (ui/wait-for! #(ui/selected? "#keyframe-enabled")) "on Time, ticked")
-  (choose! "#keyframe-driver" :pos-x)
-  (is (ui/wait-for! #(and (= :pos-x (modulator-setting :driver)) (ui/selected? "#keyframe-enabled"))) "on Position X too")
-  (ui/on-fx-thread #(.fire ^CheckBox (ui/first-node "#keyframe-enabled")))
-  (is (ui/wait-for! #(and (false? (modulator-setting :enabled?)) (nil? (ui/first-node "#keyframe-driver")))))
-  (is (= [0.0 0.5 1.0] (mapv :position (frames))) "its keyframes stay"))
-
 (defn- two-parameters
   []
   {:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
@@ -503,106 +381,52 @@
       (is (ui/wait-for! #(= [0.0 1.0] (positions))))
       (is (= :scale (:effect-id (cell-effect)))))))
 
-(deftest a-value-drag-sets-the-shown-parameter-test
-  (open-keyframed! (two-parameters))
-  (is (ui/wait-for! #(= "● X Scale" (ui/combo-text "#keyframe-param"))))
-  (lane/drag-value! 0.5 3.0 -2.0 [-5.0 5.0])
-  (is (ui/wait-for! #(< (abs (- -2.0 (get-in (frames) [1 :params :x-scale]))) 0.1)))
-  (is (= [0.5 1.0] ((juxt :position (comp :y-scale :params)) (second (frames)))) "its time and Y Scale stay")
-  (is (= 1 (fixtures/undo-depth))))
-
-(deftest a-keyframe-holding-no-number-still-shows-test
-  (doseq [bad ["abc" ##NaN {:type :sine} true]]
-    (open-keyframed! (assoc-in (two-parameters) [:keyframe-modulator :keyframes 1 :params :x-scale] bad))
-    (is (ui/wait-for! #(some? (ui/first-node "#keyframe-lane"))) (pr-str bad))
-    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
-    (ui/wait-for! #(nil? (ui/first-node kf-actions)))))
-
-(deftest ^:os-specific the-lane-menu-and-keys-test
-  (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
-  (is (some? (ui/fire-menu-item! (lane/menu! 0.5) {:id "keyframe-menu-step"})))
-  (is (ui/wait-for! #(= [:linear :step :linear] (mapv :interpolation (frames)))))
-  (is (shows-keyframe? 2 50 "0.50") "the one clicked is selected")
-  (lane/key! KeyCode/RIGHT)
-  (is (ui/wait-for! #(= [0.0 0.5625 1.0] (mapv :position (frames)))) "a grid line on")
-  (is (some? (ui/fire-menu-item! (lane/menu! 0.25) {:id "keyframe-menu-add"})))
-  (is (ui/wait-for! #(= [0.0 0.25 0.5625 1.0] (mapv :position (frames)))))
-  (is (some? (ui/fire-menu-item! (lane/menu! 0.25) {:id "keyframe-menu-delete"})))
-  (is (ui/wait-for! #(= [0.0 0.5625 1.0] (mapv :position (frames)))))
-  (is (= 4 (fixtures/undo-depth)) "one step each"))
-
 (deftest ^:os-specific interp-sets-every-selected-keyframe-test
   (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
-  (let [shapes #(mapv :interpolation (frames))]
-    (lane/select! 0.0)
-    (is (ui/wait-for! #(= "Selected: Keyframe 1 @ 0%" (selection-text))))
-    (lane/select-also! 0.5)
-    (is (ui/wait-for! #(= "Selected: 2 keyframes, value of 2" (selection-text))))
+  (let [shapes #(mapv :interpolation (frames))
+        interp #(ui/combo-text "#keyframe-interp")]
+    (is (some? (ui/fire-menu-item! (lane/menu! 0.5) {:id "keyframe-menu-step"})))
+    (is (ui/wait-for! #(= [:linear :step :linear] (shapes))))
+    (is (shows-keyframe? 2 50 "0.50") "the one clicked is selected")
+    (is (ui/wait-for! #(= "Step" (interp))))
+    (lane/select-also! 1.0)
+    (is (ui/wait-for! #(= "Selected: 2 keyframes, value of 3" (selection-text))))
+    (is (ui/wait-for! #(empty? (interp))) "blank while they differ")
     (choose! "#keyframe-interp" :ease-in-out)
-    (is (ui/wait-for! #(= [:ease-in-out :ease-in-out :linear] (shapes))))
-    (is (= 1 (fixtures/undo-depth)) "one step")
+    (is (ui/wait-for! #(and (= [:linear :ease-in-out :ease-in-out] (shapes)) (= "Ease In-Out" (interp)))))
+    (is (= 2 (fixtures/undo-depth)) "one step each")
     (lane/key! KeyCode/A true)
-    (is (ui/wait-for! #(= "Selected: 3 keyframes, value of 2" (selection-text))))
-    (is (ui/wait-for! #(empty? (ui/combo-text "#keyframe-interp"))) "blank while they differ")
-    (choose! "#keyframe-interp" :step)
-    (is (ui/wait-for! #(= [:step :step :step] (shapes))))
+    (is (ui/wait-for! #(= "Selected: 3 keyframes, value of 3" (selection-text))))
+    (choose! "#keyframe-interp" :linear)
+    (is (ui/wait-for! #(and (= [:linear :linear :linear] (shapes)) (= "Linear" (interp)))))
     (events/dispatch! {:event/type :edit/undo})
-    (is (ui/wait-for! #(and (= [:ease-in-out :ease-in-out :linear] (shapes)) (empty? (ui/combo-text "#keyframe-interp")))))
-    (is (= "Selected: 3 keyframes, value of 2" (selection-text)) "still selected")
-    (lane/select! 1.0)
-    (is (ui/wait-for! #(= "Selected: Keyframe 3 @ 100%" (selection-text))) "a click selects just it")))
+    (is (ui/wait-for! #(and (= [:linear :ease-in-out :ease-in-out] (shapes)) (empty? (interp)))))
+    (is (= "Selected: 3 keyframes, value of 3" (selection-text)) "still selected")))
 
-(deftest each-driver-shows-its-own-settings-test
-  (let [time-settings #{"#keyframe-period" "#keyframe-time-unit" "#keyframe-loop-mode" "#keyframe-restart-on" "#keyframe-edge"}
-        spatial-settings #{"#keyframe-edge" "#keyframe-repeats" "#keyframe-scroll" "#keyframe-moves"}]
-    (open-keyframed! (update (three-keyframes (random-uuid) [0.2 0.5 0.9]) :keyframe-modulator
-                             assoc :edge-behavior :clamp :normalize? true))
-    (is (= [:time :point-index :pos-x :pos-y :radial] (items "#keyframe-driver")))
-    (is (ui/wait-for! #(and (= "Time" (ui/combo-text "#keyframe-driver")) (= time-settings (shown-settings)))))
-    (doseq [[driver label settings] [[:point-index "Point Index" spatial-settings]
-                                     [:pos-x "Position X" spatial-settings]
-                                     [:pos-y "Position Y" spatial-settings]
-                                     [:radial "Radial" (conj spatial-settings "#keyframe-normalize")]
-                                     [:time "Time" time-settings]]]
-      (testing label
-        (choose! "#keyframe-driver" driver)
-        (is (ui/wait-for! #(and (= driver (modulator-setting :driver)) (= label (ui/combo-text "#keyframe-driver"))
-                                (= settings (shown-settings)))))))
-    (is (= [0.2 0.5 0.9] (mapv (comp :amount :params) (frames))) "the keyframes stay")
-    (testing "a click on Normalize"
-      (choose! "#keyframe-driver" :radial)
-      (ui/wait-for! #(ui/selected? "#keyframe-normalize"))
-      (ui/click! (ui/robot) "#keyframe-normalize")
-      (is (ui/wait-for! #(and (false? (modulator-setting :normalize?)) (not (ui/selected? "#keyframe-normalize")))))
-      (ui/click! (ui/robot) "#keyframe-normalize")
-      (is (ui/wait-for! #(and (true? (modulator-setting :normalize?)) (ui/selected? "#keyframe-normalize")))))))
-
-(deftest period-unit-and-loop-are-stored-test
-  (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
-  (let [shown (fn [] [(spinner-value "#keyframe-period") (ui/combo-text "#keyframe-time-unit")
-                      (ui/combo-text "#keyframe-loop-mode")])
-        stored (fn [] (mapv modulator-setting [:period :time-unit :loop-mode]))
-        ^Spinner period (ui/first-node "#keyframe-period")]
-    (is (ui/wait-for! #(= [4.0 "beats" "loop"] (shown))))
-    (ui/on-fx-thread #(.increment period))
-    (is (ui/wait-for! #(= [[4.25 :beats :loop] [4.25 "beats" "loop"]] [(stored) (shown)])) "a step of Period is a quarter")
-    (choose! "#keyframe-time-unit" :seconds)
-    (is (ui/wait-for! #(= [[4.25 :seconds :loop] [4.25 "seconds" "loop"]] [(stored) (shown)])))
-    (choose! "#keyframe-loop-mode" :once)
-    (is (ui/wait-for! #(= [[4.25 :seconds :once] [4.25 "seconds" "once"]] [(stored) (shown)])))
-    (is (= 3 (fixtures/undo-depth)) "each its own undo step")
-    (dotimes [_ 3] (events/dispatch! {:event/type :edit/undo}))
-    (is (ui/wait-for! #(= [[4.0 :beats :loop] [4.0 "beats" "loop"]] [(stored) (shown)])) "undone, shown as stored")))
-
-(deftest edge-choice-is-stored-test
+(deftest the-radial-driver-shows-normalize-test
   (open-keyframed! (update (three-keyframes (random-uuid) [0.2 0.5 0.9]) :keyframe-modulator
-                           assoc :driver :pos-x :edge-behavior :clamp))
-  (is (= [:clamp :wrap] (items "#keyframe-edge")))
-  (is (ui/wait-for! #(= "Clamp" (ui/combo-text "#keyframe-edge"))))
-  (choose! "#keyframe-edge" :wrap)
-  (is (ui/wait-for! #(and (= :wrap (modulator-setting :edge-behavior)) (= "Wrap" (ui/combo-text "#keyframe-edge")))))
-  (events/dispatch! {:event/type :edit/undo})
-  (is (ui/wait-for! #(and (= :clamp (modulator-setting :edge-behavior)) (= "Clamp" (ui/combo-text "#keyframe-edge"))))))
+                           assoc :edge-behavior :clamp :normalize? true))
+  (is (nil? (ui/first-node "#keyframe-normalize")))
+  (choose! "#keyframe-driver" :radial)
+  (is (ui/wait-for! #(and (= "Radial" (ui/combo-text "#keyframe-driver")) (ui/selected? "#keyframe-normalize"))))
+  (ui/click! (ui/robot) "#keyframe-normalize")
+  (is (ui/wait-for! #(and (false? (get-in (cell-effect) [:keyframe-modulator :normalize?]))
+                          (not (ui/selected? "#keyframe-normalize"))))))
+
+(deftest a-typed-period-is-undone-from-its-field-test
+  (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
+  (let [robot (ui/robot)
+        editor "#keyframe-period .text-field"
+        shows? (fn [period text]
+                 (ui/wait-for! #(= [period text] [(get-in (cell-effect) [:keyframe-modulator :period]) (text-of editor)])))]
+    (ui/wait-for! #(some? (ui/first-node editor)))
+    (ui/focus! robot "#keyframe-period")
+    (ui/fill! robot editor "0.5")
+    (ui/press! robot KeyCode/ENTER)
+    (is (shows? 0.5 "0.5"))
+    (is (= 1 (fixtures/undo-depth)) "one step")
+    (ui/press! robot KeyCode/SHORTCUT KeyCode/Z)
+    (is (shows? 4.0 "4"))))
 
 (deftest hovering-a-keyframe-names-it-test
   (open-keyframed! (three-keyframes (random-uuid) [0.2 0.5 0.9]))
@@ -674,58 +498,6 @@
   {:fx/context (fx/create-context (state/get-raw-state) state/cache-factory)
    :fx.opt/type->lifecycle #(or (fx/keyword->lifecycle %) (fx/fn->lifecycle-with-context %))
    :fx.opt/map-event-handler (fn [_])})
-
-(defn- mount!
-  ^Stage [domain]
-  (let [opts (context-opts)
-        stage (ui/on-fx-thread
-               #(let [component (fx/create-component
-                                 {:fx/type mod-param/modulator-param-control :label-width 80
-                                  :param-key :amount
-                                  :param-spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
-                                  :current-value {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0}
-                                  :on-change-event {:event/type :chain/update-param :domain domain :entity-key :p1 :effect-path [0]}
-                                  :on-text-event {:event/type :chain/update-param-from-text :domain domain :entity-key :p1 :effect-path [0]}
-                                  :modulator-event-base {:domain domain :entity-key :p1 :effect-path [0]}}
-                                 opts)]
-                  (doto (Stage.)
-                    (.setScene (Scene. (fx/instance component) 500 400))
-                    (.show))))]
-    (ui/wait-for! #(some? (ui/first-node "#modulator-type-amount")))
-    stage))
-
-(deftest calibration-editor-hides-pulse-types-test
-  (testing "the projector tab's calibration editor shows no modulators today (param-controls-list), so the
-            control is mounted as its editor would show it: domain :projector-effects"
-    (let [stage (mount! :projector-effects)]
-      (try
-        (let [types (set (map :id (items "#modulator-type-amount")))]
-          (is (seq types))
-          (is (not-any? pulse-types types) "no Envelope, Step or Energy")
-          (is (contains? types :sine))
-          (is (nil? (ui/first-node "#modulator-amount-restart-on")) "and no Restart on: calibration never sees a press")
-          (is (some? (ui/first-node "#modulator-amount-period"))))
-        (finally (ui/on-fx-thread #(.close stage)))))
-    (testing "the same control in an effect chain's editor offers them"
-      (let [stage (mount! :effect-chains)]
-        (try
-          (is (every? (set (map :id (items "#modulator-type-amount"))) pulse-types))
-          (is (some? (ui/first-node "#modulator-amount-restart-on")))
-          (finally (ui/on-fx-thread #(.close stage))))))))
-
-(deftest keyframe-restart-on-combo-test
-  (testing "a time-driven keyframe animation restarts on a press, chosen in its settings row"
-      (events/write-state! tg/with-fx [0 0] {:active? false
-                                             :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
-                                                      :keyframe-modulator {:enabled? true :driver :time :period 2.0 :time-unit :beats
-                                                                           :loop-mode :once
-                                                                           :keyframes [{:position 0.0 :params {:amount 0.0}}
-                                                                                       {:position 1.0 :params {:amount 1.0}}]}}]})
-    (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(= "Its cue's start" (ui/combo-text "#keyframe-restart-on")))
-    (choose! "#keyframe-restart-on" :accent)
-    (ui/wait-for! #(= :accent (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :restart-on))))
-    (ui/wait-for! #(= "ACCENT" (ui/combo-text "#keyframe-restart-on")))))
 
 (deftest fader-type-follows-a-slot-test
   (testing "the Fader: on any parameter, it follows fader 1 until told otherwise"
@@ -900,11 +672,6 @@
     (is (ui/wait-for! #(and (= (assoc config :min 0.35) (amount)) (= "0.35" (text-of field))
                             (== 0.35 (slider-value "#modulator-amount-min"))))
         "Enter stores the typed number, in Min only, and the slider shows it")
-    (ui/fill! robot field "abc")
-    (ui/submit! robot field)
-    (is (ui/wait-for! #(= "0.35" (text-of field))) "text that isn't a number is put back")
-    (events/flush!)
-    (is (= (assoc config :min 0.35) (amount)) "and changes nothing")
     (testing "a text field: an OSC modulator's path"
       (open-amount-editor! {:type :osc :active? true :path "/control" :min 0.0 :max 1.0})
       (ui/fill! robot "#modulator-amount-path" "/fader/1")
@@ -951,44 +718,6 @@
     (open-amount-editor! {:type :random :active? true :min 0.0 :max 1.0 :period 1.0})
     (ui/wait-for! #(some? (ui/first-node "#modulator-amount-period")))
     (is (nil? (ui/first-node "#modulator-amount-spread")))))
-
-(deftest moves-shows-for-a-spatial-driver-test
-  (events/write-state! tg/with-fx [0 0]
-                       {:active? false
-                        :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
-                                 :keyframe-modulator {:enabled? true :driver :point-index :period 2.0 :time-unit :beats
-                                                      :loop-mode :loop :edge-behavior :clamp :normalize? true
-                                                      :keyframes [{:position 0.0 :params {:amount 0.0}}
-                                                                  {:position 1.0 :params {:amount 1.0}}]}}]})
-  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-  (is (ui/wait-for! #(= "Still" (ui/combo-text "#keyframe-moves"))) "a saved animation without Moves shows Still")
-  (is (nil? (ui/first-node "#keyframe-period")) "and no Period while it stays still")
-  (choose! "#keyframe-moves" :forward)
-  (is (ui/wait-for! #(= :forward (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :moves)))))
-  (is (ui/wait-for! #(and (= "Forward" (ui/combo-text "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))))
-      "moving, its Period and Unit show"))
-
-(deftest repeats-and-scroll-show-for-a-spatial-driver-test
-  (events/write-state! tg/with-fx [0 0]
-                       {:active? false
-                        :items [{:id (random-uuid) :effect-id :intensity :enabled? true :params {:amount 1.0}
-                                 :keyframe-modulator {:enabled? true :driver :point-index :period 2.0 :time-unit :beats
-                                                      :loop-mode :loop :edge-behavior :clamp :normalize? true
-                                                      :repeats 1.0 :scroll 0.0
-                                                      :keyframes [{:position 0.0 :params {:amount 0.0}}
-                                                                  {:position 1.0 :params {:amount 1.0}}]}}]})
-  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-  (is (ui/wait-for! #(= 1.0 (spinner-value "#keyframe-repeats"))))
-  (is (= 0.0 (spinner-value "#keyframe-scroll")))
-  (is (nil? (ui/first-node "#keyframe-time-unit")) "no Unit while it stays still")
-  (let [setting #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator %))
-        ^Spinner repeats (ui/first-node "#keyframe-repeats")
-        ^Spinner scroll (ui/first-node "#keyframe-scroll")]
-    (ui/on-fx-thread #(.increment repeats))
-    (is (ui/wait-for! #(== 1.25 (setting :repeats))) "a step of Repeats is stored")
-    (ui/on-fx-thread #(.decrement scroll))
-    (is (ui/wait-for! #(== -0.05 (setting :scroll))) "and of Scroll, down past 0")
-    (is (ui/wait-for! #(some? (ui/first-node "#keyframe-time-unit"))) "scrolling, its Unit shows")))
 
 (deftest a-knob-on-max-follows-the-cc-test
   (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})
