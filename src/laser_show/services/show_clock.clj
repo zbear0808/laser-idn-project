@@ -380,6 +380,7 @@
         keep-running? #(deref running?)]
     (loop [deadline (System/nanoTime)
            prev nil]
+      (process-priority/wait-if-late! deadline)
       (timing/park-until deadline keep-running?)
       (when @running?
         (let [prev (step! prev)]
@@ -399,7 +400,7 @@
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
             thread (worker/daemon-thread "show-clock" (fn []
-                                                       (process-priority/real-time!)
+                                                       (process-priority/real-time! :clock)
                                                        (run-clock running?)))]
         (reset! !loop {:thread thread :running? running?})
         (show-time/set-clock-running! true)
