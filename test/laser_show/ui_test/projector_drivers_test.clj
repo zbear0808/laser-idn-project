@@ -391,7 +391,17 @@
           "the sentence, what to do and the whole message in its tooltip")
       (ui/click! robot "#stream-btn")
       (ui/wait-for! #(nil? (ui/query "#projector-status-nova"))))
-    (is (= nova (get-in (state/get-raw-state) [:projectors :nova])) "kept as it was")))
+    (is (= nova (get-in (state/get-raw-state) [:projectors :nova])) "kept as it was")
+    (testing "what an installed driver's card says fits it too"
+      (events/write-state! assoc-in [:projectors :bridge] bridge)
+      (let [status (atom nil)]
+        (with-redefs [output-runtime/status #(deref status)]
+          (doseq [[shown error] [["Driver not responding" {:kind :stuck :error "The output driver is not responding"}]
+                                 ["In use by ShowCtl on 10.0.0.3" {:busy? true :error "In use by ShowCtl on 10.0.0.3"}]
+                                 ["test: send 123 failed" {:error "test: send 123 failed"}]]]
+            (reset! status {:engines 1 :wanted 1 :pending? false :projectors {:bridge (assoc error :state :error)}})
+            (ui/assert-text! "#projector-status-bridge" shown)
+            (assert-fits! "#projector-status-bridge" :bridge)))))))
 
 (defn- driver-projector [driver-id]
   {:name (str "Driver " (name driver-id)) :driver driver-id :driver-config {}

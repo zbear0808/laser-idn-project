@@ -56,13 +56,20 @@
   (ui/select! (ui/robot) "#timecode-mtc-input" "Any input")
   (ui/wait-for! #(nil? (:mtc-input (timecode)))))
 
+(defn- list-ltc!
+  [devices]
+  (events/write-state! assoc-in [:backend :input :ltc :requests :list] :listing)
+  (events/dispatch! {:event/type :timecode/ltc-listed :request-id :listing :devices devices}))
+
+(defn- reads!
+  [text selector]
+  (is (ui/wait-for! #(= text (ui/combo-text selector)))))
+
 (deftest ltc-device-list-and-readout-test
   (events/write-state! assoc-in [:config :timecode :source] :ltc)
   (open-settings!)
   (ui/assert-text! "#timecode-ltc-level" "Not open")
-  (events/write-state! assoc-in [:backend :input :ltc :requests :list] :listing)
-  (events/dispatch! {:event/type :timecode/ltc-listed :request-id :listing
-                     :devices [{:name "USB Audio" :channels 2} {:name "Built-in Microphone" :channels 1}]})
+  (list-ltc! [{:name "USB Audio" :channels 2} {:name "Built-in Microphone" :channels 1}])
   (ui/select! (ui/robot) "#timecode-ltc-device" "USB Audio")
   (ui/wait-for! #(= "USB Audio" (get-in (timecode) [:ltc :device])))
   (ui/assert-text! "#timecode-ltc-error" "Could not open the audio input USB Audio")
@@ -75,7 +82,11 @@
   (ui/assert-text! "#timecode-readout" "SMPTE LTC (audio input): Running · 01:02:03:10 · 25 fps")
   (events/write-state! assoc-in [:backend :timecode] {:source :ltc :state :stopped :fps nil :text nil :level :none :at-ms 2})
   (ui/assert-text! "#timecode-ltc-level" "No signal")
-  (ui/assert-text! "#timecode-readout" "SMPTE LTC (audio input): Stopped"))
+  (ui/assert-text! "#timecode-readout" "SMPTE LTC (audio input): Stopped")
+  (testing "the input it is set to, unplugged"
+    (reads! "USB Audio" "#timecode-ltc-device")
+    (list-ltc! [])
+    (reads! "USB Audio (not found)" "#timecode-ltc-device")))
 
 (deftest a-bad-saved-ltc-channel-draws-channel-1-test
   (doseq [bad [##Inf "1" nil 1000000000 -2 1.5]]
@@ -84,15 +95,6 @@
     (ui/wait-for! #(= "Channel 1" (some-> ^ComboBox (ui/query "#timecode-ltc-channel") .getValue :name)))
     (is (= 1 (count (.getItems ^ComboBox (ui/query "#timecode-ltc-channel")))) (pr-str bad))
     (ui/click! (ui/robot) "#grid-tab")))
-
-(defn- list-ltc!
-  [devices]
-  (events/write-state! assoc-in [:backend :input :ltc :requests :list] :listing)
-  (events/dispatch! {:event/type :timecode/ltc-listed :request-id :listing :devices devices}))
-
-(defn- reads!
-  [text selector]
-  (is (ui/wait-for! #(= text (ui/combo-text selector)))))
 
 (deftest a-choice-shows-its-text-when-its-list-changes-with-it-test
   (events/write-state! update-in [:config :timecode] assoc :source :ltc :ltc {:device "Mic" :channel 0})
