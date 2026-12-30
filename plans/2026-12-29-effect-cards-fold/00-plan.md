@@ -1,7 +1,9 @@
 # Effect cards that fold, as Ableton's devices do
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 368f3988c
+**Status:** Ready (2026-12-29)   **Last verified against:** 368f3988c
 **Depends on:** none (editor-keyboard-focus P2 is built)   **Supersedes:** none   **Related findings:** none (the owner's request, 2026-12-29)
+
+**Decided (2026-12-30):** go. The owner said "continue" with the recommendations in front of him, and it was read as a yes to them: say so if a detail comes up that he would want to choose.
 
 Tier 1: a view and session-only UI state. Nothing saved, sent or safety-related changes. Read, not run. **Next is** P1, once the owner says go; there are no questions. Paths are under `src/laser_show/`; *editor/* is `views/components/visual_editors/timeline/`.
 

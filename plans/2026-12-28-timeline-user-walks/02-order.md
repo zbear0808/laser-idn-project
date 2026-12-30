@@ -49,7 +49,7 @@ Escape-blackout P1 goes first of all: today ▶ doesn't light a show after BLACK
 
 After each wave, walk its jobs again on one commit (`.agents/skills/ui-walk/walks.py start <run> <jobs>`, about $3 a job): B1, B2, B3, L1, L2 and P2 after wave 1; E1, E2 and E4 after wave 2; E5 and P1 after wave 3.
 
-Two more plans were asked for on 2026-12-29, `2026-12-29-detail-panel-clip` and `2026-12-29-effect-cards-fold`. They're written and in wave 2 above. Wave 2 starts with what they don't hold up ([brief-wave2.md](brief-wave2.md)). **Open:** detail-panel-clip D1 to D3, and a go for effect-cards-fold. Edit-many-clips P1 puts its shared settings in detail-panel-clip's fold and looks ids up with `show-clip`, so a cue inside a clip counts.
+Two more plans were asked for on 2026-12-29, `2026-12-29-detail-panel-clip` and `2026-12-29-effect-cards-fold`. They're written and in wave 2 above. Wave 2 starts with what they don't hold up ([brief-wave2.md](brief-wave2.md)). Their questions are answered, and the rest of waves 2 and 3 is briefed in [brief-wave3.md](brief-wave3.md). Edit-many-clips P1 puts its shared settings in detail-panel-clip's fold and looks ids up with `show-clip`, so a cue inside a clip counts.
 
 ## Wave 1: built, and walked again (2026-12-30, `f28b0a59a`)
 
@@ -91,6 +91,8 @@ The counts barely moved; what changed is what goes wrong. Nobody lost the Previe
 - A wave put on Scale swings from -5 to 5 (E1). A double-click in a number box leaves the minus sign (E1).
 - While looping, the lanes page past the loop's end (B3, three runs in a row).
 - Once, the editor opened with its title bar above the screen (E1; not checked, may be the rig's window manager).
+
+**Flaky, older than this work:** `ui-test.timeline-editor-test` times out now and then after a double-click on a browser item (`text-clip-edit-test`, `hidden-bank-preview-follows-the-gesture-source-test`): seen at `120e3daba`, before wave 1, and at `474be065c`. Cause not looked into.
 
 ## Where they meet
 
