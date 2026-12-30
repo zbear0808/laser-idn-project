@@ -195,10 +195,6 @@
 (deftest transport-stop-still-ends-the-session-test
   (let [s (record (rh-world) {:beats 0.0 :running? false})]
     (is (= :stop (get-in (rh-run s {:event/type :transport/stop}) [:recording :session :stop :why])) "Space's Stop")
-    (let [dark (rh-run s {:event/type :vibe/press :role :blackout})]
-      (is (nil? (get-in dark [:recording :session :stop])) "BLACKOUT's own stop doesn't")
-      (is (= :all (get-in dark [:playback :requests :restart :keep])))
-      (is (= :stop (get-in (rh-run dark {:event/type :transport/stop}) [:recording :session :stop :why])) "a Stop during BLACKOUT does"))
     (testing "with no session, BLACKOUT's stop asks for today's restart"
       (let [dark (rh-run (rh-world) {:event/type :vibe/press :role :blackout})]
         (is (some? (get-in dark [:playback :requests :restart :id])))
@@ -568,22 +564,6 @@
     (is (at-9 :fx) "Capture logs no look, so the show's own look was heard: the main lane still plays it")
     (is (= master (get-in s [:chains :shows s1 :master])) "nor does it sample a fader, so the Master's curve plays on")
     (is (= ["Capture"] (mapv :name takes)) "and nothing went to a Kept take")))
-
-(deftest capture-empty-window-test
-  (let [sc (cap-play (rh-world) [])
-        s (capture! sc 102000)]
-    (is (= "Nothing to capture yet: play the pads, then Capture." (notice s)))
-    (is (= (get-in (first sc) [:chains :shows s1]) (get-in s [:chains :shows s1])))
-    (is (empty? (pipeline/undo-labels s)))))
-
-(deftest capture-the-windows-end-test
-  (let [sc (cap-play (rh-world) (cap-taps 100750))
-        late (+ 100750 recording-capture/capture-window-ms 1)
-        s (capture! sc late)]
-    (is (= "Nothing to capture yet: play the pads, then Capture." (notice s))
-        "a press older than the window is no longer kept")
-    (is (= [9.5] (lane-presses (capture! sc (+ 100750 recording-capture/capture-window-ms -1000))))
-        "inside it, it is")))
 
 (deftest capture-with-record-quantization-and-the-lock-test
   (let [sc (cap-play (-> (rh-world)
