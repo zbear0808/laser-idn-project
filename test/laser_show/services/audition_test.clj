@@ -45,7 +45,31 @@
   (let [{:keys [frames still]} (audition/cue-thumbnail (:cue (audition/effects-cue {:items [spin]} "Spin")))]
     (is (= audition/THUMBNAIL_FRAMES (count frames)))
     (is (< 1 (count (distinct (map frame/->vectors frames)))))
-    (is (frame/any-points? (nth frames still)))))
+    (is (frame/any-points? (nth frames still))))
+  (testing "what stands still is drawn once, and each picture is the cue's at its moment"
+    (doseq [fx [[] [spin] [red spin]]
+            :let [cue (:cue (audition/effects-cue {:items (conj fx (assoc red :enabled? false))} "Cue"))]]
+      (is (= (for [i (range audition/THUMBNAIL_FRAMES)]
+               (frame/->vectors (audition/thin (audition/picture cue {:effective-beats (* i 0.5) :time-ms (* i 250.0)} 120.0)
+                                               audition/THUMBNAIL_POINTS)))
+             (map frame/->vectors (:frames (audition/cue-thumbnail cue))))))))
+
+(deftest only-the-wanted-thumbnail-renders-test
+  (let [items (for [i (range 60)]
+                {:kind :grid-effects :effects {:items [(assoc-in spin [:params :angle :max] (double i))]} :sha (random-uuid)})
+        wanted (last items)
+        rendered (atom 0)
+        delivered (promise)
+        cue-thumbnail audition/cue-thumbnail]
+    (with-redefs [audition/cue-thumbnail (fn [cue] (swap! rendered inc) (cue-thumbnail cue))]
+      (doseq [item items]
+        (audition/make-thumbnail! item 20 #(identical? item wanted) #(deliver delivered [item %])))
+      (let [[item made] (deref delivered 10000 nil)]
+        (is (identical? wanted item))
+        (is (:lit? made))
+        (is (= made (audition/cached-thumbnail wanted))))
+      (is (= 1 @rendered) "a drag's 60 edits render once")
+      (is (nil? (audition/cached-thumbnail (first items)))))))
 
 (deftest a-failing-cue-reports-nothing-test
   (let [before (output-errors/snapshot)]
