@@ -80,9 +80,7 @@
                    {:event (assoc base :target-item-ids ids)})
 
                  (and id (nat-int? index) (or (= :clip kind) (and (= :track kind) (not zone?))))
-                 {:event (assoc base :index index
-                                (if (= :clip kind) :target-item-ids :target-track-id)
-                                (if (= :clip kind) #{id} id))}))
+                 {:event (merge base {:index index} (if (= :clip kind) {:target-item-ids #{id}} {:target-track-id id}))}))
       nil)))
 
 (defn drop-target

@@ -1,11 +1,11 @@
 # Effect cards that fold, as Ableton's devices do
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 368f3988c
+**Status:** Built, not merged: P1 and P2 (2026-12-30)   **Last verified against:** 76e31d712
 **Depends on:** none (editor-keyboard-focus P2 is built)   **Supersedes:** none   **Related findings:** none (the owner's request, 2026-12-29)
 
 **Decided (2026-12-30):** go. The owner said "continue" with the recommendations in front of him, and it was read as a yes to them: say so if a detail comes up that he would want to choose.
 
-Tier 1: a view and session-only UI state. Nothing saved, sent or safety-related changes. Read, not run. **Next is** P1, once the owner says go; there are no questions. Paths are under `src/laser_show/`; *editor/* is `views/components/visual_editors/timeline/`.
+Tier 1: a view and session-only UI state. Nothing saved, sent or safety-related changes. **Next is** the merge, then walk E5 again (As built, at the end). Paths are under `src/laser_show/`; *editor/* is `views/components/visual_editors/timeline/`.
 
 **Now.** Every card is 320 px wide (`css/timeline.clj`, `.tl-device`) and always open (`editor/device_chain.clj:127`). At 1280 px two fit beside the inspector, and a third all but its edge. With `2026-12-29-editor-preview` P1's picture there too, two will just fit. The row scrolls sideways. An effect group's card (`:193`) takes 320 px for one sentence.
 
@@ -37,4 +37,13 @@ Tier 1: a view and session-only UI state. Nothing saved, sent or safety-related 
 
 **Left out:** saving folds with the show (a look at a card would then mark it unsaved, or be lost silently); folding the same effect on every clip at once; dragging cards to reorder them; folding in the cue and effect editors, which show one effect at a time.
 
-**As built:** nothing yet.
+## As built
+
+**P1** (`1c3e3a029`) and **P2** (`d977bd2d7`), 2026-12-30, branch `timeline-panel/cards`.
+- **Red first:** `timeline-handlers-test` 4 failures, `subs.timeline-test` 1, `waves-test` didn't compile (`waves/movers`), and `effect-cards-fold-test` timed out on the first fold, then on `#timeline-device-fold-all`.
+- **Green, focused:** `waves-test`, `layout-test`, `drop-test`, `device-chain-test`, `subs.timeline-test`, `timeline-handlers-test`, `comments-test`; TestFX `timeline-editor-test`, `timeline-automation-test`, `keyframe-visual-test`, `compact-editors-test`, `dark-controls-test`. kondo and reflection clean. The full suites haven't run.
+- **The unverified point was wrong in one case.** A button keeps its own clicks, but a grey one lets them through to the header, so two quick clicks on a ◀ that can't move the card folded it. A double-click now counts only where no button is under it.
+- **What differed:** the shared reader is `waves/playing-curves`. A double-click anywhere on the strip opens it, not only on its header. ◀ and ▶ got ids (`timeline-device-left-0`, `-right-0`).
+- **No Escape row:** the chevron, the strip and Fold all don't take the focus.
+- **Screenshots looked at** (`debug-output/`, not committed): strips on a clip at panel heights 300 and 160 px; at 160 the name is cut at its end, as planned. No picture of a track's strips: the fixture's track had no effects. They are the same card.
+- **Left:** walk E5 again.
