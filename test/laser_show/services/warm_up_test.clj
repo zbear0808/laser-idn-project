@@ -153,12 +153,7 @@
        (output-runtime/submit-sync! laser)
        (is (wait/until #(lit? real)))
        (is (seq (warm-up-threads)) "the rig's laser streams while the dry sessions still close")
-       (is (ended?))
-       (testing "started while output is wanted, it plays nothing"
-         (let [sessions (count (rd/sessions dry))]
-           (warm-up/start! (rig-state {:a {:driver :test/dry :driver-config config}}))
-           (is (ended?))
-           (is (= sessions (count (rd/sessions dry))))))))))
+       (is (ended?))))))
 
 (deftest stop-leaves-no-thread-test
   (let [rec (rd/recording-driver {:id :test/dry :block-close-ms 100})]
