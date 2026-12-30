@@ -78,15 +78,15 @@
              :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]
              :items [{:id :c :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]}
         track-target (model/apply-op cue {:op :set-track-target :id :f :target [:auto/right :auto/left]})
-        clip-target (model/apply-op track-target {:op :set-clip-target :id :c :target :graphics})]
+        clip-target (model/apply-op track-target {:op :set-clip-target :clip-ids #{:c} :target :graphics})]
     (is (= [:auto/left :auto/right] (get-in track-target [:tracks 0 :target])) "in normal form")
     (is (= :graphics (get-in clip-target [:items 0 :target])))
-    (is (not (contains? (get-in (model/apply-op clip-target {:op :set-clip-target :id :c :target nil}) [:items 0]) :target))
+    (is (not (contains? (get-in (model/apply-op clip-target {:op :set-clip-target :clip-ids #{:c} :target nil}) [:items 0]) :target))
         "nil: it inherits")
     (is (not (contains? (get-in (model/apply-op track-target {:op :set-track-target :id :f :target []}) [:tracks 0]) :target)))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-target :id :nope :target :graphics})) "an unknown id: no change")
+    (is (identical? cue (model/apply-op cue {:op :set-clip-target :clip-ids #{:nope} :target :graphics})) "an unknown id: no change")
     (is (= ["Change Clip Target" "Change Track Target"]
-           [(model/op-label {:op :set-clip-target}) (model/op-label {:op :set-track-target})]))
+           [(model/op-label {:op :set-clip-target :clip-ids #{:c}}) (model/op-label {:op :set-track-target})]))
     (is (every? model/op-types [:set-clip-target :set-track-target]))
     (is (not-any? model/op-types [:set-clip-zone :set-track-zone]) "the zone ops are gone")
     (testing "a new track or folder takes a target"
@@ -1100,6 +1100,33 @@
         (is (= [0.0 8.0] (span :f1)) "its start on the grid already, its end 8.1 to 8.0")
         (is (= [8.0 8.0] [(first (span :c1)) (first (span :f4))]) "the vibe change and the cell it switched on")))))
 
+(deftest move-several-across-tracks-test
+  (let [tracks [{:id :t1 :type :track} {:id :f :type :group :collapsed? true :items [{:id :t2 :type :track} {:id :t3 :type :track}]}
+                {:id :t4 :type :track} {:id :t5 :type :track}]
+        show (fn [& clips] (model/normalize-timeline-cue {:editor-type :timeline :tracks tracks :items (vec clips)}))
+        two (show (clip :a 0.0 4.0 :t1) (clip :b 8.0 4.0 :t3))
+        at (fn [cue id] ((juxt :track-id :timeline/start) (get (by-id cue) id)))
+        drag (fn [cue ids anchor to delta]
+               (let [cue' (model/apply-op cue {:op :move-clips :clip-ids ids :anchor-id anchor :delta delta :to-track to} q)]
+                 (is (= to (model/landing-track cue ids anchor to) (:track-id (get (by-id cue') anchor))) "where the dragged one lands")
+                 cue'))]
+    (testing "every clip moves as many tracks as the dragged one, a closed folder's among them"
+      (let [moved (drag two #{:a :b} :a :t2 1.0)]
+        (is (= [[:t2 1.0] [:t4 9.0]] (map #(at moved %) [:a :b])))
+        (is (= two (drag moved #{:a :b} :b :t3 -1.0)) "and back")))
+    (testing "held where the lowest or the highest still fits"
+      (doseq [[from anchor to a b] [[:t1 :a :t5 :t3 :t5] [:t2 :b :t1 :t1 :t3]]
+              :let [cue (show (clip :a 0.0 4.0 from) (clip :b 8.0 4.0 (if (= :t1 from) :t3 :t4)))
+                    moved (model/apply-op cue {:op :move-clips :clip-ids #{:a :b} :anchor-id anchor :delta 0.0 :to-track to} q)]]
+        (is (= [a b] (map (comp first #(at moved %)) [:a :b])) (pr-str from to))
+        (is (= (first (at moved anchor)) (model/landing-track cue #{:a :b} anchor to)))))
+    (testing "a recorded press goes with its clip; a folder is no place to land"
+      (let [hit {:session :s :pass 1}
+            cue (show (assoc (clip :a 0.0 4.0 :t1) :recorded (assoc hit :role :hit)) (clip :b 8.0 4.0 :t3)
+                      {:id :p :type :press :role :hit :recorded hit :track-id :t1 :timeline/start 0.0 :timeline/duration 0.5})]
+        (is (= [[:t2 0.0] [:t4 8.0] [:t2 0.0]] (map #(at (drag cue #{:a :b} :a :t2 0.0) %) [:a :b :p])))
+        (is (= cue (model/apply-op cue {:op :move-clips :clip-ids #{:a :b} :anchor-id :a :delta 0.0 :to-track :f} q)))))))
+
 (deftest an-fx-item-keeps-its-track-when-its-press-changes-track-test
   (let [cue (model/normalize-timeline-cue (update (fx-fixture) :tracks conj {:id :t-other :type :track}))
         at (fn [c id] (some #(when (= id (:id %)) ((juxt :track-id :timeline/start) %)) (:items c)))]
@@ -1178,12 +1205,12 @@
 
 (deftest set-clip-param-test
   (let [cue (op-cue (clip :a 0.0 4.0 :t1) {:id :fx1 :type :fx :timeline/start 0.0 :timeline/duration 2.0 :track-id :t1})]
-    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-params :clip-id :a :params {:radius 0.25}} q)
+    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-params :clip-ids #{:a} :params {:radius 0.25}} q)
                         [:items 0 :params :radius])))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :gone :params {:radius 0.25}} q)))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :fx1 :params {:radius 0.25}} q))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-ids #{:gone} :params {:radius 0.25}} q)))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-ids #{:fx1} :params {:radius 0.25}} q))
         "a clip with no preset has no params")
-    (is (= "Edit Clip" (model/op-label {:op :set-clip-params})))))
+    (is (= "Edit Clip" (model/op-label {:op :set-clip-params :clip-ids #{:a}})))))
 
 (def ^:private pa-t1 #uuid "00000000-0000-4000-8000-0000000d0001")
 (def ^:private pa-f #uuid "00000000-0000-4000-8000-0000000d000f")

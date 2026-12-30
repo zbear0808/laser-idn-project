@@ -75,6 +75,66 @@
         clip (first (:items (-> cue (model/apply-op (:op start)) (model/apply-op (:op length)))))]
     (is (= [3.0 2.0] [(model/clip-start clip) (model/clip-length clip)]))))
 
+(deftest several-clips-panel-test
+  (let [show (update cue :items conj {:id :b :type :preset :preset-id :circle :track-id :t1 :params {:red 0.0 :radius 0.9}
+                                      :timeline/start 8.0 :timeline/duration 2.0})
+        ids #{:a :b}
+        panel (inspector/inspector {:show-id show-id :cue show :tracks (:tracks show) :global-bpm 120.0
+                                    :target (inspector/selection-target show ids nil)})
+        length (sent panel "timeline-clips-length" "4")
+        settings (some #(when (:settings %) (:settings %)) (tree-seq coll? seq panel))]
+    (is (= "Mixed" (:text (field panel "timeline-clips-length"))))
+    (is (= {:event/type :timeline/apply-op :show-id show-id :op {:op :trim-end :clip-ids ids :length 4.0 :snap? false}} length)
+        "the first clip's own length is an edit: the other has another")
+    (is (= [[4.0 4.0] nil] [(map model/clip-length (:items (model/apply-op show (:op length))))
+                            (sent (inspector/inspector {:show-id show-id :cue (model/apply-op show (:op length)) :tracks (:tracks show)
+                                                        :global-bpm 120.0 :target {:kind :clips :ids ids}})
+                                  "timeline-clips-length" "4")])
+        "then both have it, and typing it again is no edit")
+    (is (= {:event/type :timeline/update-clip-color :show-id show-id :clip-ids ids} (:event (field panel "timeline-clips-color"))))
+    (is (true? (:mixed? (field panel "timeline-clips-color"))))
+    (is (= {:event/type :timeline/set-clip-target :show-id show-id :clip-ids ids} (:on-set (field panel "target-chip-clips"))))
+    (is (= [ids #{:radius}] ((juxt :ids :mixed) settings)))))
+
+(deftest contents-test
+  (let [preset (fn [id track start & {:as more}]
+                 (merge {:id id :type :preset :preset-id :circle :track-id track :timeline/start start :timeline/duration 1.0} more))
+        inside (fn [id & {:as more}] (merge {:id id :type :preset :preset-id :circle :params {}} more))
+        show (-> (model/normalize-timeline-cue
+                  {:editor-type :timeline
+                   :tracks [{:id :sides :type :group :name "Sides"
+                             :items [{:id :left :type :track :name "Left"}
+                                     {:id :middle :type :group :name "Middle" :items [{:id :m1 :type :track} {:id :m2 :type :track}]}]}
+                            {:id :empty :type :track :name "Empty"}]
+                   :items [(preset :late :left 40.0 :muted? true)
+                           (preset :early :left 32.0 :name "Rising line")
+                           {:id :p :type :press :role :hit :track-id :left :timeline/start 33.0 :timeline/duration 0.5}
+                           {:id :n :type :note :track-id :left :timeline/start 34.0 :timeline/duration 0.5}
+                           {:id :drop :type :group :name "Drop" :track-id :m1 :timeline/start 0.0 :timeline/duration 4.0
+                            :items [(inside :c) (inside :s :preset-id :square :enabled? false)
+                                    {:id :g :type :group :name "Beams" :items [(inside :b1) (inside :b2)]}]}]})
+                 (model/apply-op {:op :add-take :track-id :left :take {:id :k1 :span [60.0 64.0] :quiet {}
+                                                                       :items [(preset :v1 :left 60.0)]}}))
+        listed (fn [selection track] (inspector/contents show (inspector/selection-target show selection track)))
+        main-left (count (filter #(and (= :left (:track-id %)) (nil? (:take-id %)) (takes/makes-light? %)) (:items show)))]
+    (is (= {:kind :cues :total 3
+            :rows [{:id :c :name "Circle" :off? false :opens? true}
+                   {:id :s :name "Square" :off? true :opens? true}
+                   {:id :g :name "Beams" :off? false :opens? false :holds "2 cues"}]}
+           (listed #{:drop} :m1)) "a grid cue's own items, off ones said so, a group in it one row")
+    (let [{:keys [kind total rows]} (listed #{} :left)]
+      (is (= [:clips main-left main-left] [kind total (count rows)]))
+      (is (= [{:id :early :name "Rising line" :start 32.0 :at "9.1.1" :off? false}
+              {:id :late :name "Circle" :start 40.0 :at "11.1.1" :off? true}]
+             (vec (take 2 rows))) "by start, not as saved")
+      (is (not-any? #{:v1 :p :n} (map :id rows)) "no take lane's clip, press or note"))
+    (is (= {:kind :tracks :total 2
+            :rows [{:id :left :name "Left" :holds (str main-left " clips")} {:id :middle :name "Middle" :holds "2 tracks"}]}
+           (listed #{} :sides)) "a folder's own tracks and folders")
+    (is (= {:kind :clips :total 0 :rows []} (listed #{} :empty)))
+    (doseq [selection [#{:early} #{:p} #{:early :late} #{}]]
+      (is (nil? (listed selection nil)) (pr-str selection)))))
+
 (def ^:private take-cue
   (-> (model/normalize-timeline-cue
        {:editor-type :timeline :tracks [{:id :t1 :type :track}]

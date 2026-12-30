@@ -86,7 +86,7 @@
       (is (not (contains? op :new-track?)))))
   (testing "past the canvas's bottom edge isn't the open area"
     (is (nil? (:to-track (:op (gesture/finish (drag [150 row1-y] [150 450])))))))
-  (testing "several clips keep their tracks, as between rows"
+  (testing "several clips keep their tracks there, as between rows"
     (let [v (assoc view :selection #{:a :b})]
       (is (nil? (:to-track (:op (gesture/finish (drag-in v [150 row1-y] [150 200]))))))))
   (testing "Alt copies onto the new track"
@@ -94,6 +94,27 @@
           {:keys [copy-move]} (gesture/finish (gesture/update start {:x 150 :y 200 :alt? true} cue view))]
       (is (true? (:new-track? copy-move)))
       (is (uuid? (:to-track copy-move))))))
+
+(deftest drag-several-to-another-track-test
+  (let [show (-> cue
+                 (update :tracks conj {:id :t3 :type :track})
+                 (update :items conj {:id :b :type :preset :preset-id :circle :track-id :t2 :timeline/start 8.0 :timeline/duration 2.0}))
+        rows (layout/rows (:tracks show) (:items show))
+        v (assoc view :rows rows :selection #{:a :b})
+        y-of (fn [id] (let [r (some #(when (= id (:id %)) %) rows)] (+ (double (layout/row-y v r)) 5.0)))
+        dragged (fn [show & [mods]]
+                  (fn [to]
+                    (gesture/finish (gesture/update (gesture/start (hits/hit-test rows show v 150 (y-of :t1) #{:a :b})
+                                                                   (merge {:x 150 :y (y-of :t1)} mods) show v)
+                                                    {:x 150 :y (y-of to)} show v))))
+        to #((juxt (comp :to-track :op) :select-track) ((dragged show) %))]
+    (is (= [:t2 :t2] (to :t2)))
+    (is (= [:t2 :t2] (to :t3)) "the other is at the bottom by then: the track selected is the one it lands on")
+    (is (= [nil nil] (to :f)) "a folder row keeps their tracks")
+    (is (= [nil nil] ((juxt (comp :to-track :op) :select-track)
+                      ((dragged (update show :items (partial mapv #(cond-> % (= :b (:id %)) (assoc :take-id :k1))))) :t2)))
+        "so does a clip on a take lane among them")
+    (is (nil? (get-in ((dragged show {:alt? true}) :t2) [:copy-move :to-track])) "an Alt-drag copies on their own tracks")))
 
 (deftest scrolled-view-test
   (testing "moves are the same under a scrolled viewport"

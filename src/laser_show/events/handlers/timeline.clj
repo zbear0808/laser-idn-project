@@ -304,8 +304,9 @@
   (tc/op-effects state show-id {:op :set-track-target :id track-id :target target}))
 
 (defn- handle-set-clip-target
-  [{:keys [show-id item-id target state]}]
-  (tc/op-effects state show-id {:op :set-clip-target :id item-id :target target}))
+  [{:keys [show-id clip-ids target state]}]
+  (tc/op-effects state show-id {:op :set-clip-target :target target
+                                :clip-ids (into #{} (map :id) (tc/show-clips state show-id clip-ids))}))
 
 (defn- handle-add-track
   [{:keys [show-id target state]}]
@@ -414,27 +415,33 @@
   [spec {:keys [text] :as event}]
   (if (contains? event :text)
     (phrases/parse-number-text text (:min event) (:max event) (:is-int? event))
-    (params/param-value spec (h/first-some (:fx/event event) (:value event)))))
+    (let [value (params/param-value spec (h/first-some (:fx/event event) (:value event)))]
+      (if (params/numeric-spec? spec) (cue-timing/finite value) value))))
+
+(defn- clips-taking
+  [clips param-key spec]
+  (into #{} (comp (filter #(= spec (params/item-param-spec % param-key))) (map :id)) clips))
 
 (defn- handle-update-clip-param
-  [{:keys [show-id clip-id param-key state] :as event}]
-  (let [spec (params/item-param-spec (tc/show-clip state show-id clip-id) param-key)
+  [{:keys [show-id clip-ids param-key state] :as event}]
+  (let [clips (tc/show-clips state show-id clip-ids)
+        spec (params/item-param-spec (first clips) param-key)
         value (when (and (some? spec) (contains? clip-param-types (:type spec :float)))
                 (clip-param-value spec event))]
-    (tc/set-clip-params state show-id clip-id (when (some? value) {param-key value}))))
+    (tc/set-clip-params state show-id (clips-taking clips param-key spec) (when (some? value) {param-key value}))))
 
 (defn- handle-update-clip-color
-  [{:keys [show-id clip-id state] :as event}]
-  (let [clip (tc/show-clip state show-id clip-id)]
-    (tc/set-clip-params state show-id clip-id
-                        (when-let [[r g b] (when (:color-group? (params/item-param-spec clip :red))
-                                             (params/color-value event))]
-                          {:red r :green g :blue b}))))
+  [{:keys [show-id clip-ids state] :as event}]
+  (tc/set-clip-params state show-id
+                      (into #{} (comp (filter #(:color-group? (params/item-param-spec % :red))) (map :id))
+                            (tc/show-clips state show-id clip-ids))
+                      (when-let [[r g b] (params/color-value event)]
+                        {:red r :green g :blue b})))
 
 (defn- handle-apply-clip-look
   [{:keys [show-id clip-id look-id state]}]
   (let [look (presets/look-params (:preset-id (tc/show-clip state show-id clip-id)) look-id)
-        result (tc/set-clip-params state show-id clip-id look)]
+        result (tc/set-clip-params state show-id #{clip-id} look)]
     (cond-> result
       (:history/description result) (assoc :history/description "Apply Look"))))
 

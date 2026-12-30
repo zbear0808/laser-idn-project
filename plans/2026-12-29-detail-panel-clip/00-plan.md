@@ -1,11 +1,11 @@
 # The bottom panel's left part: settings that fold, and what's inside
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 368f3988c
+**Status:** Built (2026-12-30), not landed: P1 and P2   **Last verified against:** a6098c2b8
 **Depends on:** none (order with its neighbours: below)   **Supersedes:** none   **Related findings:** none; the owner's own request, 2026-12-29
 
 **Decided (2026-12-30):** D1, D2 and D3 are ★: a folder lists its tracks, a click on a preset inside a grid cue's clip opens its settings, and the settings start shut. The owner said "continue" with the recommendations in front of him, and it was read as a yes to them: say so if a detail comes up that he would want to choose.
 
-Tier 1: one view, one new event, one more remembered flag in this computer's settings. No show file, wire format or safety code changes. Read, not run. **Next is** P1, once D3 is answered; D1 and D2 block P2. Paths are under `src/laser_show/`; `tl/` is `views/components/visual_editors/timeline/`.
+Tier 1: one view, one new event, one more remembered flag in this computer's settings. No show file, wire format or safety code changes. Both phases are built (As built, at the end). **Next is** the gate, and the two walks. Paths are under `src/laser_show/`; `tl/` is `views/components/visual_editors/timeline/`.
 
 ## Now
 - **One preset selected:** `tl/inspector.clj` shows name, take, Start, Length, Track and Target (`clip-section`, `:132`), then all the preset's settings under PARAMS (`clip-params-section`, `:159`). They don't fold.
@@ -84,4 +84,23 @@ The list shows with or without effects. A preset clip, an FX clip, several clips
 
 Reply "all ★", or name the ones you'd change.
 
-**As built:** nothing yet.
+## As built
+
+Branch `timeline-panel/clips`, 2026-12-30. The faults were as written.
+
+| Commit | What |
+|---|---|
+| `5492f70a7` | P1: the fold, `:ui/show-panel`, `:timeline/preset` |
+| `9e4aaeb8f` | `docs/images/timeline-editor.png`, folded (First Light, taken headless) |
+| `2f7a84658` | P2: `inspector/contents`, `contents-list`, `viewport/reveal-beat!` |
+
+- **Red first.** P1: 8 failures in `ui-handlers-test` and `settings-file-test`, and `text-clip-edit-test` timed out waiting for the fold. P2: no `inspector/contents`; both new UI tests timed out waiting for a row.
+- **Tests,** focused, all green: `panels-test`, `ui-handlers-test`, `settings-file-test`, `inspector-test`, `timeline-handlers-test`, `applied-controls-test`, `child-context-retention-test`, `comments-test`, `or-defaults-test`, and TestFX `timeline-editor-test`, `resizable-panels-test`, `shows-cdj-views-test`, `timeline-automation-test`, `timeline-record-test`. kondo and reflection clean. The full suites haven't run.
+- **What differed:**
+  - `preset-settings` takes `{:ids :preset-id :values}`, not an item, so several clips use it too.
+  - NEW `grid-cue-lists-its-presets-test` (TestFX): opening a listed preset is local view state, which no lower test sees.
+  - A preset inside a clip was already reached by its id: its row in `update-clip-param-test` was green at once.
+  - The README image wasn't taken again for P2: it shows a clip, which P2 doesn't change.
+- **The cost, tried once** on a track of about 230 clips: an edit of the show to its render was 30 ms (median) with the list showing, and 22 ms with one clip selected. *Unverified*: 60 edits each, on a machine that other lanes were using.
+- **Master** (Linux's real-time priority, `4008c8f59`) changed nothing for this plan.
+- **Left:** the gate; the walks P2 and P1 again.

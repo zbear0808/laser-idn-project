@@ -115,7 +115,8 @@
     {:state (case type
               :ui/set-panel-size (h/update-panels state panels/with-size panel size)
               :ui/reset-panel-size (h/update-panels state panels/with-default-size panel)
-              :ui/hide-panel (hide-panel state panel))}
+              :ui/hide-panel (hide-panel state panel)
+              :ui/show-panel (h/show-panel state panel))}
     {}))
 
 (defn- handle-ui-toggle-panel
@@ -190,7 +191,7 @@
     :problems/dismiss (handle-problems-dismiss event)
     :problems/clear-all (handle-problems-clear-all event)
     :ui/confirm (handle-ui-confirm event)
-    (:ui/set-panel-size :ui/reset-panel-size :ui/hide-panel) (handle-ui-panel event)
+    (:ui/set-panel-size :ui/reset-panel-size :ui/hide-panel :ui/show-panel) (handle-ui-panel event)
     :ui/toggle-panel (handle-ui-toggle-panel event)
     :ui/window-resized (handle-ui-window-resized event)
     :preview/set-grid-layout (handle-preview-set-grid-layout event)

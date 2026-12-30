@@ -1466,6 +1466,7 @@
       (app/start-test!))
     (ui/sync-fx!)
     (open-timeline!)
+    (events/dispatch! {:event/type :ui/show-panel :panel :timeline/preset})
     (open-browser! robot)
     (ui/click! robot "#timeline-browser-cat-ilda")
     (ui/click! robot "#ilda-import")
@@ -1495,9 +1496,16 @@
     (open-browser! robot)
     (ui/click! robot "#timeline-browser-cat-text")
     (click-bank-button! robot "Text")
-    (testing "the Text tab adds a Text clip, and the inspector shows its text"
+    (testing "the Text tab adds a Text clip, its settings folded under its Start"
       (is (ui/wait-for! #(some? (text-clip))))
-      (ui/assert-text! "#param-text-text" "LASER"))
+      (ui/assert-visible! "#timeline-clip-start")
+      (ui/assert-text! "#timeline-preset-fold" "Text settings")
+      (is (nil? (ui/query "#param-text-text"))))
+    (testing "the fold opens them and leaves the keyboard on the lanes"
+      (ui/focus! robot "#timeline-canvas")
+      (ui/click! robot "#timeline-preset-fold")
+      (ui/assert-text! "#param-text-text" "LASER")
+      (is (canvas-has-keyboard?)))
     (testing "typed text and Enter set it, as one undo step, and the clip is named by it"
       (ui/type! robot "#param-text-text" "DROP")
       (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode [javafx.scene.input.KeyCode/ENTER]))
@@ -1506,7 +1514,96 @@
       (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^javafx.scene.control.Labeled l)) (ui/query-all ".tl-inspector-name"))))
           "the inspector names the clip by it")
       (events/dispatch! {:event/type :edit/undo})
-      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))
+      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))
+    (testing "and shuts them"
+      (ui/click! robot "#timeline-preset-fold")
+      (is (ui/wait-for! #(nil? (ui/query "#param-text-text"))))
+      (ui/assert-visible! "#timeline-clip-start"))))
+
+(deftest recolour-several-clips-test
+  (let [robot (ui/robot)
+        picker (fn ^javafx.scene.control.ColorPicker [] (ui/query "#timeline-clips-color"))
+        shown #(ui/on-fx-thread (fn [] (.getValue ^javafx.scene.control.ColorPicker (picker))))
+        clips #(filterv (comp #{:square} :preset-id) (items))
+        colours #(mapv (comp (juxt :red :green :blue) :params) (clips))
+        red [1.0 0.0 0.0]
+        blue [0.0 0.0 1.0]]
+    (open-timeline!)
+    (doseq [colour [red blue]]
+      (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square
+                         :params (assoc (zipmap [:red :green :blue] colour) :size (if (= red colour) 0.3 0.6))}))
+    (ui/wait-for! #(= [red blue] (colours)))
+    (events/dispatch! {:event/type :ui/show-panel :panel :timeline/preset})
+    (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids (mapv :id (clips))})
+    (testing "two clips that differ say so"
+      (is (ui/wait-for! #(some? (picker))))
+      (is (= javafx.scene.paint.Color/TRANSPARENT (shown)))
+      (ui/assert-text! "#param-size-field" "Mixed"))
+    (testing "the first one's own colour, picked, reaches both in one undo step"
+      (ui/on-fx-thread #(ui/pick-color! (picker) javafx.scene.paint.Color/RED))
+      (is (ui/wait-for! #(= [red red] (colours))))
+      (is (= "Edit 2 Clips" (undo-label)))
+      (is (ui/wait-for! #(= javafx.scene.paint.Color/RED (shown))))
+      (events/dispatch! {:event/type :edit/undo})
+      (is (ui/wait-for! #(= [red blue] (colours))))
+      (is (ui/wait-for! #(= javafx.scene.paint.Color/TRANSPARENT (shown))))
+      (is (= [red blue] (colours)) "showing it as mixed again sends nothing"))
+    (testing "a typed setting too"
+      (ui/scroll-into-view! "#param-size-field")
+      (ui/type! robot "#param-size-field" "0.45")
+      (ui/press! robot KeyCode/ENTER)
+      (is (ui/wait-for! #(= [0.45 0.45] (mapv (comp :size :params) (clips)))))
+      (ui/assert-text! "#param-size-field" "0.45"))))
+
+(deftest track-list-opens-its-clips-test
+  (let [robot (ui/robot)
+        selection #(get-in (state/get-raw-state) (ui-path :selection))
+        track-id (fn [] (:id (model/first-leaf-track (get-in (state/get-raw-state) (show-path :tracks)))))]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :track-id (track-id) :start 200.0})
+    (ui/wait-for! #(seq (selection)))
+    (let [far (first (selection))
+          row (str "#timeline-content-" far)
+          shown-from #(ui/on-fx-thread (fn [] (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-hscroll"))))
+          list-title (fn [] (ui/node-text "#timeline-contents-title"))]
+      (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+      (events/dispatch! {:event/type :timeline/select-track :show-id (sid) :track-id (track-id)})
+      (is (ui/wait-for! #(some? (ui/query row))) "the track lists its clips")
+      (ui/focus! robot "#timeline-canvas")
+      (is (zero? (double (shown-from))))
+      (let [undos (fixtures/undo-depth)
+            listed (list-title)]
+        (ui/scroll-into-view! row)
+        (ui/click! robot row)
+        (testing "a click selects the clip and scrolls to it, the keyboard still the lanes'"
+          (is (ui/wait-for! #(= #{far} (selection))))
+          (ui/assert-visible! "#timeline-clip-start")
+          (is (ui/wait-for! #(< 150.0 (double (shown-from)) 200.0)))
+          (is (canvas-has-keyboard?))
+          (is (= undos (fixtures/undo-depth)) "nothing to undo"))
+        (testing "Escape is back at the list"
+          (ui/press! robot KeyCode/ESCAPE)
+          (is (ui/wait-for! #(= listed (list-title))))
+          (is (empty? (selection))))))))
+
+(deftest grid-cue-lists-its-presets-test
+  (let [robot (ui/robot)
+        inner (fn [] (first (:items (first (filter #(= :group (:type %)) (items))))))
+        cue-id (first (keys (get-in (state/get-raw-state) [:chains :cue-chains])))]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timeline/add-grid-cue-to-track :show-id (sid) :item-id cue-id
+                       :track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (show-path :tracks))))})
+    (ui/wait-for! #(some? (inner)))
+    (let [row (str "#timeline-content-" (:id (inner)))]
+      (is (ui/wait-for! #(some? (ui/query row))))
+      (is (nil? (ui/query "#timeline-inspector .param-section, #param-color-picker")) "shut")
+      (ui/scroll-into-view! row)
+      (ui/click! robot row)
+      (is (ui/wait-for! #(some? (ui/query "#param-color-picker"))) "its settings open under it")
+      (ui/on-fx-thread #(ui/pick-color! (ui/query "#param-color-picker") javafx.scene.paint.Color/RED))
+      (is (ui/wait-for! #(= [1.0 0.0 0.0] ((juxt :red :green :blue) (:params (inner))))))
+      (ui/click! robot row)
+      (is (ui/wait-for! #(nil? (ui/query "#param-color-picker"))) "a second click shuts them"))))
 
 (deftest split-at-the-clicked-point-test
   (let [robot (ui/robot)]

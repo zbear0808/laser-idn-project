@@ -484,7 +484,7 @@
              :show-id show-id :target target
              :inspector-props {:show-id show-id :cue cue :tracks tracks
                                :explain explain :global-bpm global-bpm
-                               :browser-selected browser-selected}}
+                               :browser-selected browser-selected :viewport viewport}}
       :rest
       {:fx/type side-panel/side-panel
        :panel :timeline/browser

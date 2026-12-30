@@ -158,6 +158,15 @@
         :-fx-padding [0 2 0 2]
         :-fx-text-fill text-secondary
         :-fx-cursor "hand"}
+       ".button.tl-fold"
+       {:-fx-background-color "transparent"
+        :-fx-border-color "transparent"
+        :-fx-padding [2 4 2 0]
+        :-fx-font-size 11
+        :-fx-font-weight "bold"
+        :-fx-text-fill text-secondary
+        :-fx-cursor "hand"
+        ":hover" {:-fx-text-fill text-primary}}
        ".tl-mute"
        {:-fx-min-width 18 :-fx-pref-width 18 :-fx-max-width 18
         :-fx-min-height 18 :-fx-pref-height 18 :-fx-max-height 18

@@ -49,6 +49,10 @@
     (let [rows (target-control/menu-model (assoc ctx :own :auto/right))]
       (is (false? (:checked? (first rows))))
       (is (:checked? (row rows :group :auto/right)))))
+  (testing "clips whose targets differ: nothing ticked, not even Inherit"
+    (let [rows (target-control/menu-model (assoc ctx :mixed? true :own :auto/right))]
+      (is (= {:kind :inherit :text "Inherit" :checked? false :target nil} (first rows)))
+      (is (not-any? :checked? (concat rows (:rows (last rows)))))))
   (testing "a group the target names that the show no longer has comes first, ticked"
     (let [rows (target-control/menu-model (assoc ctx :own :front))
           groups (filter #(= :group (:kind %)) rows)]

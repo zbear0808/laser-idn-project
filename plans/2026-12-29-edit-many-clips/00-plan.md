@@ -1,13 +1,13 @@
 # Edit many clips at once
 
-**Status:** In progress: phase 2 built (2026-12-30); phase 1 waits for its place in the fold   **Last verified against:** 689221b04
+**Status:** In progress: phases 1, 2 and 5 built (2026-12-30), 1 and 5 not landed; 3 and 4 are lane B's   **Last verified against:** a6098c2b8
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #1; 2026-12-03-ux-review TS-9 (a drag changes track only for one clip)
 
 **The owner decided (2026-12-29):** D1 is A.
 
 ## Start here
 
-Select several clips and set their colour, length, target and settings together; trim them together; put one effect on all and edit it once; drag them to other tracks together. Five phases, in order of use. Each ships alone; phase 4 needs phase 3. Phase 2 is built (As built, at the end). **Next is phase 1**, which goes in the detail panel's fold and waits for the owner's answers there; then phase 3.
+Select several clips and set their colour, length, target and settings together; trim them together; put one effect on all and edit it once; drag them to other tracks together. Five phases, in order of use. Each ships alone; phase 4 needs phase 3. Phases 1, 2 and 5 are built (As built, at the end). **Next is phase 3**, then 4.
 
 Tier 1 by its paths: no saved key, wire format, add-on API or safety file changes. It uses the full template because it has five phases. Paths are under `src/laser_show/`; `tl/` is `views/components/visual_editors/timeline/`.
 
@@ -208,4 +208,22 @@ Reply "★", or name the letter you'd rather have.
   - A trim to a beat needs `:anchor-id` among `:clip-ids`, else it changes nothing.
   - Ctrl- or Shift-click on a take's clip with a range on the main lane comps it, as its title does.
 - **For phase 3:** `:highlight-clips` and the selection in `drop-target` are there (`2026-12-29-replace-clip-content`).
-- **Left:** phases 1, 3, 4 and 5; walk E1 again.
+- **Left:** walk E1 again.
+
+**Phase 1** (2026-12-30, `442a6e9ec`, branch `timeline-panel/clips`). The faults were as written.
+- **Red first,** the new tests on the old `src/`: 29 failures and 1 error in 219 tests.
+- **Tests,** focused, all green: `clip-settings-test`, `timeline-handlers-test`, `model-test`, `takes-walk-test`, `inspector-test`, `applied-controls-test`, `target-control-test`, `parameter-controls-test`, `modulator-param-control-test`, `show-lock-test`, `open-sweep-test`, `chain-editor-subscriptions-test`, `step-grid-desc-test`, `zones-desc-test`, `comments-test`, `or-defaults-test`, and TestFX `timeline-editor-test`, `color-picker-test`, `step-grid-test`, `dark-controls-test/escape-blacks-out-from-every-focus-owner-test`. kondo and reflection clean.
+- **What differed:**
+  - `shared`'s parts each carry their own `:ids`: `:length {:ids :beats :mixed?}`, and `:target` has `:own` and `:inherited` when they agree. `:of` is gone: the panel counts against `:count`, so "2 of 3 clips" agrees with "3 clips selected".
+  - Colour stays out of the fold's settings, as it has its own row above them.
+  - A target that no clip sets is still "Mixed" when their tracks send them to different places.
+  - A setting whose value isn't finite is now refused. A slider's NaN got through before.
+  - `:timeline/apply-clip-look` keeps its one `:clip-id`: Looks are left out for several.
+- **Escape** with several clips selected clears the selection first (from a number box: leaves the box, then clears), and the next press is BLACKOUT. The dark-controls test has a row for it (`:cancels`).
+
+**Phase 5** (2026-12-30, `58d1216d5`, same branch). As written.
+- **Red first:** 2 failures in `gesture-test`; `model-test` had no `model/landing-track`.
+- **Tests,** focused, all green: `model-test`, `take-edits-test`, `takes-walk-test` (default seeds), `automation-test`, `region-test`, `gesture-test`, `canvas-input-test`, `timeline-handlers-test`, `open-sweep-test`, `comments-test`, and TestFX `timeline-editor-test`. kondo and reflection clean.
+- **What differed:** the gesture sends the track the dragged clip really lands on (NEW `model/landing-track`), not the one under the pointer, so the track selected afterwards is right when the others held it back.
+- **Master** (Linux's real-time priority, `4008c8f59`) changed nothing for either phase.
+- **Left:** the gate and a 200-seed walk; walk E2 again.
