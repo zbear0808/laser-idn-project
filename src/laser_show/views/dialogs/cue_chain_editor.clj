@@ -7,6 +7,7 @@
             [laser-show.subs.routing :as routing-subs]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.text :as phrases]
             [laser-show.events.core :as events]
             [laser-show.views.components.list :as list-view]
@@ -195,18 +196,15 @@
         {:keys [col row active-preset-tab active-effect-tab] cue-key :key} dialog-data
         cue-id (grid/key-id cue-key)
 
-        cue-list-state (fx/sub-ctx context subs/list-ui-state [:cue-chain col row])
-        selected-ids (:selected-ids cue-list-state #{})
-
-        item-effects-list-state (fx/sub-ctx context subs/list-ui-state [:item-effects col row])
-        selected-effect-ids (:selected-ids item-effects-list-state #{})
-
         cue-chain (fx/sub-ctx context subs/cue-chain-of cue-key)
-
+        {:keys [selected-ids]} (item-tree/live-selection (fx/sub-ctx context subs/list-ui-state [:cue-chain col row])
+                                                         (:items cue-chain))
         [first-selected-path selected-item] (chains/sole-selected (:items cue-chain) selected-ids)
         first-selected-id (:id selected-item)
         has-item? (boolean selected-item)
         item-effects (:effects selected-item [])
+        selected-effect-ids (:selected-ids (item-tree/live-selection (fx/sub-ctx context subs/list-ui-state [:item-effects col row])
+                                                                     item-effects))
 
         label-ctx {:names (fx/sub-ctx context routing-subs/names-ctx)
                    :explain (fx/sub-ctx context routing-subs/target-explain cue-key)}
