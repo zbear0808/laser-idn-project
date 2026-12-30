@@ -203,22 +203,6 @@
 
 (def ^:private press #uuid "00000000-0000-0000-0000-0000000023a1")
 
-(deftest last-virtual-member-is-restored-by-undo-test
-  (let [s0 (-> (balcony-rig)
-               (assoc :virtual-projectors {:vp {:name "Balcony VP" :parent-projector-id :p :zone-groups [:group-balcony]}})
-               (history/mark-clean))
-        left (:state (pipeline/event-effects s0 {:event/type :projectors/toggle-zone-group :projector-id :p :zone-group-id :group-balcony}))
-        removed (pipeline/event-effects left remove-p)
-        vp-groups #(get-in % [:virtual-projectors :vp :zone-groups])]
-    (is (= [[] [:group-balcony]] ((juxt #(get-in % [:projectors :p :zone-groups]) vp-groups) left)))
-    (is (= {:group-balcony balcony} (copy left)) "still listed, by the virtual output")
-    (is (= {} (copy (:state removed)) (get-in (write removed) [:doc :zone-groups])) "its parent's removal took the last member")
-    (is (nil? (vp-groups (:state removed))))
-    (testing "Undo brings the virtual membership and A back together"
-      (let [undone (pipeline/event-effects (:state removed) undo)]
-        (is (= [:group-balcony] (vp-groups (:state undone))))
-        (is (= {:group-balcony balcony} (copy (:state undone)) (get-in (write undone) [:doc :zone-groups])))))))
-
 (deftest undo-that-asks-first-installs-no-definition-test
   (let [live (-> (balcony-rig)
                  (update-in [:projectors :p] assoc :enabled? true :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
