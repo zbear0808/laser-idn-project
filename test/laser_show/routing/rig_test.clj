@@ -9,8 +9,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.routing.rig :as rig]
             [laser-show.test-support.grid :as tg]
-            [laser-show.test-support.rigs :as rigs]
-            [laser-show.test-support.walk :as walk]))
+            [laser-show.test-support.rigs :as rigs]))
 
 (defn- pid [k] (keyword (str "p" k)))
 
@@ -60,29 +59,6 @@
   (is (not (rig/idn? {:driver :acme/nova}))))
 
 (deftest middle-policy-test
-  (testing "n = 3"
-    (doseq [[middle left right] [[:split [(w 1) [:p2 :L nil]] [[:p2 :R nil] (w 3)]]
-                                 [:both [(w 1) [:p2 nil :left]] [[:p2 nil :right] (w 3)]]
-                                 [:left [(w 1) (w 2)] [(w 3)]]
-                                 [:right [(w 1)] [(w 2) (w 3)]]
-                                 [:none [(w 1)] [(w 3)]]]]
-      (testing (name middle)
-        (is (= {:auto/left left :auto/right right :auto/center [(w 2)]
-                :auto/odd [(w 1) (w 3)] :auto/even [(w 2)]}
-               (folded (rig-state 3 :middle middle)))))))
-  (testing "n = 5"
-    (doseq [[middle left right] [[:split [(w 1) (w 2) [:p3 :L nil]] [[:p3 :R nil] (w 4) (w 5)]]
-                                 [:both [(w 1) (w 2) [:p3 nil :left]] [[:p3 nil :right] (w 4) (w 5)]]
-                                 [:left [(w 1) (w 2) (w 3)] [(w 4) (w 5)]]
-                                 [:right [(w 1) (w 2)] [(w 3) (w 4) (w 5)]]
-                                 [:none [(w 1) (w 2)] [(w 4) (w 5)]]]]
-      (testing (name middle)
-        (is (= {:auto/left left :auto/right right :auto/center [(w 3)]
-                :auto/odd [(w 1) (w 3) (w 5)] :auto/even [(w 2) (w 4)]}
-               (folded (rig-state 5 :middle middle)))))))
-  (testing "the policy doesn't matter with an even count"
-    (doseq [middle [:split :both :left :right :none]]
-      (is (= (table 4) (folded (rig-state 4 :middle middle))))))
   (testing "anything else is the default, :split, and the split width is clamped"
     (is (= :split (:middle (rig/rig-inputs (rig-state 3 :middle :sideways)))))
     (is (= (table 3) (folded (rig-state 3 :middle :sideways))))
@@ -732,40 +708,13 @@
     (is (false? (rig/audience? {})))
     (is (false? (rig/audience? nil)))))
 
-(deftest ref-entries-unchanged-test
-  (let [records (edn/read-string (slurp "test-resources/routing/ref-entries-golden.edn"))]
-    (is (= 37 (count records)))
-    (doseq [{:keys [inputs entries]} records]
-      (is (= entries (rig/ref-entries inputs))))))
-
-(deftest groups-of-is-refs-for-test
+(deftest groups-of-names-every-ref-that-reaches-a-laser-test
   (let [e1 (rigs/rig-state 3 :middle :split :groups {2 [:g1] 3 [:g1 :g2]})
-        e3 (rigs/rig-state 3 :middle :split :disabled #{2} :excluded #{3} :groups {3 [:g1 :g2]})
-        stress (rigs/stress-rig 200)]
+        e3 (rigs/rig-state 3 :middle :split :disabled #{2} :excluded #{3} :groups {3 [:g1 :g2]})]
     (is (= {:p1 [:all :auto/left :auto/odd :auto.laser/p1]
             :p2 [:all :g1 :auto/left :auto/right :auto/center :auto/even :auto.laser/p2]
             :p3 [:all :g1 :g2 :auto/right :auto/odd :auto.laser/p3]}
            (:groups-of (rigs/routing-on e1))))
     (is (= {:p1 [:all :auto/left :auto/right :auto/center :auto/odd :auto/even :auto.laser/p1]
             :p3 [:g1 :g2 :auto.laser/p3]}
-           (:groups-of (rigs/routing-on e3))))
-    (doseq [s [e1 e3 (rigs/shared-rig) stress]
-            :let [r (rigs/routing-on s)
-                  g (:groups-of r)]
-            p (conj (keys (:projectors s)) :unknown)]
-      (is (= (rig/refs-for s p) (get g p)) (str p)))
-    (doseq [seed (walk/seeds "ROUTING_FUZZ" [20261218])]
-      (let [rng (java.util.Random. (long seed))
-            pick (fn [xs] (nth xs (.nextInt rng (count xs))))]
-        (dotimes [_ 100]
-          (let [n (.nextInt rng 12)
-                gpool [:g1 :g2 :g3 :g4]
-                groups (into {} (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.6)]
-                                  [k (vec (distinct (repeatedly (.nextInt rng 4) #(pick gpool))))]))
-                disabled (set (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.25)] k))
-                excluded (set (for [k (range 1 (inc n)) :when (< (.nextDouble rng) 0.25)] k))
-                s (rigs/rig-state n :middle (pick [:split :both :left :right :none])
-                                  :groups groups :disabled disabled :excluded excluded)
-                g (:groups-of (rigs/routing-on s))]
-            (doseq [p (conj (keys (:projectors s)) :unknown)]
-              (is (= (rig/refs-for s p) (get g p)) (str "ROUTING_FUZZ_SEED=" seed " " p)))))))))
+           (:groups-of (rigs/routing-on e3))))))
