@@ -250,6 +250,7 @@ On macOS and on Windows, with a controller connected in **Settings → MIDI Conf
 4. With a projector on, drag the Rotation dial: the laser follows the drag at the same rate; Esc mid-drag puts it back; Ctrl/Cmd+Z after a drag undoes the whole drag in one step.
 5. On Windows, open the timeline editor at its default size and narrower: no icon shows "…", the » menu holds what's tucked, and the compact editors in a timeline card, the cue chain editor and the projectors tab don't scroll. The hue strips have no dark vertical streaks (they show only in headless screenshots).
 6. Optional numbers: M1 and M2 of §8 (render pass time and frame gaps during a dial drag), alone on the machine.
+7. In the timeline editor, drag along the ruler with a show paused, then playing: the preview (and the projector, if one is on) shows the frame at the pointer as it goes, the drag is smooth, and letting go leaves the show there. Try it on the longest show at hand; headless, the software renderer drew 38 to 52 frames a second.
 
 **If not:** note which editor and which step. A stepped drag with dev-validate off points at the pump in `canvas_interaction.clj`; a jumpy playhead at `clock_view.clj`'s position at the pulse; a flash at release at the settle step.
 
@@ -414,6 +415,14 @@ On a real display, start and stop the app many times from its REPL (20 or more),
 Hide and show the preview on a full Grid (Ctrl+Alt+B, ⌥⌘B on a Mac), then the timeline editor's browser and detail panel, with a show playing. Each slides without a visible stutter, and the edges are easy to grab. With the OS set to reduce motion, they appear at once.
 
 **If not:** give the panel `:rest-jumps?` in `state/panels.clj`, so what it sits beside is laid out once instead of at every step.
+
+## H34 · A short buffer on a real FB3 or FB4
+
+**Why:** Settings → Buffer may offer a buffer as short as 15 ms, from simulated sessions on this computer. The network or USB, and what the device does when its queue runs dry, were never measured. A queue that runs dry might hold the last lit point instead of going dark.
+
+Aim at a wall, with nobody in the beam. Set the laser's Lead to 5 and load the computer until the picture breaks up: each gap must be dark, never a still bright point. Then run "Test this computer", use its result, and play a show for 30 minutes with the usual programs open: no flicker.
+
+**If a still point shows:** stop, set the Lead back to 30, and treat it as a safety fault. **If it flickers:** raise that laser's Lead, and the test's margin (`MARGIN_MS`, `output/lead_advice.clj`) needs to grow.
 
 ## Done since the follow-ups list
 

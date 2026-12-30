@@ -640,7 +640,7 @@
                         :id "set-color-picker"
                         :current-params current-params
                         :event event-template
-                        :style "-fx-color-label-visible: false;"}
+                        :style-class ["combo-box-base" "color-picker" "swatch-only"]}
                  (not (:hints? dims)) (assoc :tooltip {:fx/type :tooltip :text hint}))
         swatch-row {:fx/type :h-box
                     :spacing (:readout-gap dims)

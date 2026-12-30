@@ -18,6 +18,7 @@
    [laser-show.events.handlers.connection :as connection]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.chain.core :as chain]
+   [laser-show.events.handlers.lead-test :as lead-test]
    [laser-show.events.handlers.list :as list-handlers]
    [laser-show.events.handlers.modulator :as modulator]
    [laser-show.events.handlers.keyframe :as keyframe]
@@ -68,6 +69,7 @@
       "project" (menu/handle event)
       "idn" (connection/handle event)
       "output" (connection/handle event)
+      "lead-test" (lead-test/handle event)
       "config" (connection/handle event)
       "file" (menu/handle event)
       "edit" (menu/handle event)

@@ -151,30 +151,44 @@
    :style-class ["label-warning"]})
 
 (defn- lead-cells
-  [row id lead-ms]
-  {:fx/type :h-box
+  [row id own-ms computer-ms]
+  {:fx/type :v-box
    :fx/key :lead
    :grid-pane/row row
    :grid-pane/column 1
-   :spacing 8
-   :alignment :center-left
-   :children [{:fx/type commit-field/commit-field
-               :id "projector-lead-field"
-               :text (str lead-ms)
-               :pref-width 80
-               :on-commit (fn [typed]
-                            (let [lead (fields/clamp-lead-ms (parse-long (str/trim typed)))]
-                              (when (and lead (not= lead lead-ms))
-                                {:event/type :projectors/update-settings
-                                 :projector-id id
-                                 :updates {:lead-ms lead}})))}
-              {:fx/type :label
-               :text (str "ms of points queued (" (:min fields/lead-ms) "–" (:max fields/lead-ms) ")")
-               :tooltip {:fx/type :tooltip
-                         :text "How far ahead its driver keeps the queue filled. Shorter follows the beat closer; longer rides out a busy computer."
-                         :wrap-text true
-                         :max-width 320}
-               :style-class ["label-secondary"]}]})
+   :spacing 4
+   :children [{:fx/type :h-box
+               :spacing 8
+               :alignment :center-left
+               :children [{:fx/type commit-field/commit-field
+                           :id "projector-lead-field"
+                           :text (str (or own-ms computer-ms))
+                           :pref-width 80
+                           :on-commit (fn [typed]
+                                        (let [lead (fields/clamp-lead-ms (parse-long (str/trim typed)))]
+                                          (when (and lead (not= lead own-ms))
+                                            {:event/type :projectors/update-settings
+                                             :projector-id id
+                                             :updates {:lead-ms lead}})))}
+                          {:fx/type :label
+                           :id "projector-lead-note"
+                           :text (if own-ms
+                                   (str "ms queued (" (:min fields/lead-ms) "–" (:max fields/lead-ms) ")")
+                                   "ms queued, this computer's")
+                           :tooltip {:fx/type :tooltip
+                                     :text "How far ahead its driver keeps the queue filled. Shorter follows the beat closer; longer rides out a busy computer. Settings, under Buffer, has this computer's."
+                                     :wrap-text true
+                                     :max-width 320}
+                           :style-class ["label-secondary"]}]}
+              {:fx/type :button
+               :id "projector-lead-use-computer"
+               :text (str "Use this computer's (" computer-ms " ms)")
+               :visible (some? own-ms)
+               :managed (some? own-ms)
+               :style-class ["button"]
+               :on-action {:event/type :projectors/update-settings
+                           :projector-id id
+                           :updates {:lead-ms nil}}}]})
 
 (defn- projector-basic-settings
   [{:keys [fx/context projector]}]
@@ -243,8 +257,9 @@
                    (cond-> (scan-rate/too-fast? runs-at)
                      (conj (scan-rate-warning (inc rate-row))))
                    (cond-> (and installed? (:buffered? descriptor))
-                     (conj (driver-fields/label-cell lead-row "Lead:")
-                           (lead-cells lead-row id lead-ms)))
+                     (conj (assoc (driver-fields/label-cell lead-row "Lead:") :grid-pane/valignment :top)
+                           (lead-cells lead-row id (fields/clamp-lead-ms lead-ms)
+                                       (fx/sub-ctx context projector-subs/computer-lead-ms))))
                    (cond-> (and idn? service-id (pos? service-id))
                      (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label

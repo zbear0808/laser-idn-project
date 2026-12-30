@@ -10,7 +10,8 @@ For a change to views, UI event handlers, subscriptions, UI state, CSS, the app'
 While you work, run only the affected UI test namespace or var (find it with `--list`) and the related unit tests; full suites run at integration (the `integrate` skill).
 
 ```sh
-clj -M:test-ui:<platform>:test-ui-headless -n laser-show.ui-test.<feature>-test
+clj -M:warm -n laser-show.ui-test.<feature>-test [part-of-test-name]   # unit tests too, in a JVM that stays up and reloads what changed: the one to use while you edit
+clj -M:test-ui:<platform>:test-ui-headless -n laser-show.ui-test.<feature>-test   # the same in a fresh JVM
 clj -M:test-ui:<platform>:test-ui-headless <part-of-test-name>   # substring, any case; several are OR'ed; no match exits non-zero
 clj -M:<platform>:test <part-of-test-name>
 ```

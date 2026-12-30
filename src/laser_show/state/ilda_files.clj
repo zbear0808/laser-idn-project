@@ -144,18 +144,32 @@
   [sha]
   (str "ilda/" sha ".ild"))
 
+(defn- checked-members
+  [found refs]
+  (into {}
+        (map (fn [[sha file-name]]
+               (let [^bytes data (get found (zip-member sha))]
+                 (when-not data
+                   (throw (ex-info (str "the ILDA file " file-name " isn't in it") {:entry (zip-member sha)})))
+                 (when-not (= sha (store/sha-256 data))
+                   (throw (ex-info (str "the ILDA file " file-name " isn't the one its show names") {:entry (zip-member sha)})))
+                 [sha data])))
+        refs))
+
 (defn read-members
   "{sha bytes} of the ILDA files refs ({sha name}) names, from the zip at
    zip-path. Throws ex-info naming the file when one isn't in it, is longer
    than max-bytes, can't be read whole, or hasn't the hash it is named by."
   [zip-path refs]
-  (let [found (ser/member-bytes zip-path (map zip-member (keys refs)) max-bytes)]
-    (into {}
-          (map (fn [[sha file-name]]
-                 (let [^bytes data (get found (zip-member sha))]
-                   (when-not data
-                     (throw (ex-info (str "the ILDA file " file-name " isn't in it") {:entry (zip-member sha)})))
-                   (when-not (= sha (store/sha-256 data))
-                     (throw (ex-info (str "the ILDA file " file-name " isn't the one its show names") {:entry (zip-member sha)})))
-                   [sha data])))
-          refs)))
+  (checked-members (ser/member-bytes zip-path (map zip-member (keys refs)) max-bytes) refs))
+
+(defn read-resources
+  "read-members for a show shipped on the classpath: each file under folder,
+   found with resource-fn."
+  [folder resource-fn refs]
+  (checked-members (into {}
+                         (keep (fn [member]
+                                 (when-let [url (resource-fn (str folder member))]
+                                   [member (with-open [in (io/input-stream url)] (.readAllBytes in))])))
+                         (map zip-member (keys refs)))
+                   refs))

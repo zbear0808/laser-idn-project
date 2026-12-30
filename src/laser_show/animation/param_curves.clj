@@ -3,7 +3,8 @@
    of the declared range: what they are worth at a beat, the values they
    stand for, and thinning them. Pure, and value-at allocates nothing: a
    show reads it every frame."
-  (:require [laser-show.animation.cue-timing :as cue-timing]
+  (:require [laser-show.animation.colors :as colors]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.interpolation :as interpolation]))
 
 (set! *warn-on-reflection* true)
@@ -115,6 +116,22 @@
     (let [lo (double (:min spec))
           span (- (double (:max spec)) lo)]
       (if (pos? span) (Math/clamp (/ (- (double x) lo) span) 0.0 1.0) 0.0))))
+
+(defn tint
+  "The colour, [r g b], a curve of the parameter spec describes is drawn in at v, 0 to 1:
+   its :tint (:hue, what red turns into; :saturation; :red :green :blue, that light from
+   grey up), for a parameter that sets a colour. nil for one with none."
+  [spec v]
+  (let [v (double v)
+        grey 0.5
+        channel (fn [k] (assoc [(- grey (* 0.2 v)) (- grey (* 0.2 v)) (- grey (* 0.2 v))] k (+ grey (* 0.5 v))))]
+    (case (:tint spec)
+      :hue (colors/hsv->normalized (scaled v spec) 0.9 1.0)
+      :saturation (colors/hsv->normalized 36.0 (Math/clamp (double (scaled v spec)) 0.0 1.0) 1.0)
+      :red (channel 0)
+      :green (channel 1)
+      :blue (channel 2)
+      nil)))
 
 (defn param-specs
   "{key spec} of effect-def's parameters a curve can drive (C-4.2): :float or

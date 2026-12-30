@@ -320,19 +320,28 @@
    resources/default-show/ in a checkout, default-show/ in the jar."
   "default-show/")
 
+(defn referenced-ilda
+  "{sha name} of every ILDA file data names (ilda/files-in)."
+  [data]
+  (update-vals (ilda/files-in data) #(str (:name %))))
+
 (defn read-show-resource
-  "A show shipped on the classpath as read-project gives a zip: each member
-   under folder found with resource-fn (io/resource: a checkout's file or the
-   jar's), read strictly and checked. nil when it doesn't read (logged)."
+  "The show shipped under folder on the classpath, as read-project gives a zip,
+   its ILDA files put in the ILDA store; resource-fn finds each member
+   (io/resource). nil when it doesn't read (logged)."
   [folder resource-fn]
   (try
-    (checked-project-files
-     (into {}
-           (keep (fn [member]
-                   (when-let [^java.net.URL url (resource-fn (str folder member))]
-                     [member (ser/read-edn-member member (with-open [in (.openStream url)]
-                                                           (.readAllBytes in)))])))
-           (sort member-names)))
+    (let [files (checked-project-files
+                 (into {}
+                       (keep (fn [member]
+                               (when-let [^java.net.URL url (resource-fn (str folder member))]
+                                 [member (ser/read-edn-member member (with-open [in (.openStream url)]
+                                                                       (.readAllBytes in)))])))
+                       (sort member-names)))
+          refs (referenced-ilda files)]
+      (doseq [[sha data] (ilda-files/read-resources folder resource-fn refs)]
+        (ilda-files/admit! (get refs sha) data))
+      files)
     (catch Exception e
       (log/error "Could not read the show in" folder "-" (ex-message e))
       nil)))
@@ -437,11 +446,6 @@
                           #{:machine})
         (with-live-settings initial)
         (with-saved-window-size window))))
-
-(defn referenced-ilda
-  "{sha name} of every ILDA file data names (ilda/files-in)."
-  [data]
-  (update-vals (ilda/files-in data) #(str (:name %))))
 
 (defn- read-reason
   [^Exception e]

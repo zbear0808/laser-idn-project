@@ -1,6 +1,6 @@
 # DMX in: Art-Net 4 and sACN (E1.31)
 
-How the app reads Art-Net 4 and sACN (ANSI E1.31), and where it reads the specifications one particular way. This is the contract for the pure DMX code in `src/laser_show/dmx/`: `laser-show.dmx.artnet/decode`, `laser-show.dmx.sacn/decode`, `laser-show.dmx.merge/step` and `laser-show.dmx.edges/step`. The plan is `plans/2026-12-09-protocols/03-phase-p3-dmx-artnet-sacn.md` (P3a).
+How the app reads Art-Net 4 and sACN (ANSI E1.31), and where it reads the specifications one particular way. This is the contract for the pure DMX code in `src/laser_show/dmx/`: `laser-show.dmx.artnet/decode`, `laser-show.dmx.sacn/decode`, `laser-show.dmx.merge/step` and `laser-show.dmx.edges/step`.
 
 The owner's rule (2026-12-12) is to abide strictly by the specifications. Received data that breaks a MUST or SHALL is dropped and counted, never fixed up: decode returns `{:op :rejected :reason …}`. A reading taken where a spec is silent, or a SHOULD the app doesn't follow, is listed below with its reason.
 
@@ -75,9 +75,3 @@ The DMX Settings help (or the README) states:
 > sACN: the app merges up to 16 sources per universe. The highest priority wins, and sources at the same priority merge HTP (highest level per channel). If 16 sources at or above a new source's priority are already sending, the new one is ignored and Settings shows "sources exceeded" for that universe. A source that stops for 2.5 s, or ends its stream, leaves the merge; when none is left, the universe's channels go to 0 and its held presses are released.
 >
 > Art-Net: the first two sources of a universe merge HTP; a third is ignored, and Settings shows "sources exceeded". A source that stops for 10 s leaves the merge; when none is left, the universe goes to 0 as for sACN.
-
-## 5. Decided by the owner (2026-12-12, round 2)
-
-- **Q-PR-3-j, the Art-Net loss timeout: 10 s.** An unchanging Art-Net 4 source may re-send only every 4 s. Data Merging's 10 s is the spec's own timeout for a failed source. sACN keeps E131_NETWORK_DATA_LOSS_TIMEOUT, 2.5 s, and both still go dark on loss.
-- **Q-PR-3-k, Port-Address 0: accepted on receive, never sent.** It is deprecated, not invalid, and desks still default to it.
-- **Q-PR-3-l, the E1.31 edition: 2018.** 2025 is checked later.

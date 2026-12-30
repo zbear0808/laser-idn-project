@@ -41,7 +41,7 @@
   :name "Hue Shift"
   :category :color
   :ui-hints {:renderer :hue-shift-strip}
-  :parameters [{:key :degrees :label "Degrees" :type :float :default 0.0 :min -180.0 :max 180.0}]
+  :parameters [{:key :degrees :label "Degrees" :tint :hue :type :float :default 0.0 :min -180.0 :max 180.0}]
   :touches :rgb
   :point-kernel hue-shift-kernel})
 
@@ -60,7 +60,7 @@
   :reads-time? false
   :name "Saturation"
   :category :color
-  :parameters [{:key :amount :label "Amount" :type :float :default 1.0 :min 0.0 :max 2.0}]
+  :parameters [{:key :amount :label "Amount" :tint :saturation :type :float :default 1.0 :min 0.0 :max 2.0}]
   :touches :rgb
   :point-kernel saturation-kernel})
 
@@ -76,9 +76,9 @@
   :reads-time? false
   :name "Color Filter"
   :category :color
-  :parameters [{:key :r-mult :label "Red Multiplier" :type :float :default 1.0 :min 0.0 :max 2.0}
-               {:key :g-mult :label "Green Multiplier" :type :float :default 1.0 :min 0.0 :max 2.0}
-               {:key :b-mult :label "Blue Multiplier" :type :float :default 1.0 :min 0.0 :max 2.0}]
+  :parameters [{:key :r-mult :label "Red Multiplier" :tint :red :type :float :default 1.0 :min 0.0 :max 2.0}
+               {:key :g-mult :label "Green Multiplier" :tint :green :type :float :default 1.0 :min 0.0 :max 2.0}
+               {:key :b-mult :label "Blue Multiplier" :tint :blue :type :float :default 1.0 :min 0.0 :max 2.0}]
   :touches :rgb
   :point-kernel color-filter-kernel})
 
@@ -95,7 +95,7 @@
   :name "Set Hue"
   :category :color
   :ui-hints {:renderer :hue-slider}
-  :parameters [{:key :hue :label "Hue" :type :float :default 0.0 :min 0.0 :max 360.0}]
+  :parameters [{:key :hue :label "Hue" :tint :hue :type :float :default 0.0 :min 0.0 :max 360.0}]
   :touches :rgb
   :point-kernel set-hue-kernel})
 
@@ -110,9 +110,9 @@
   :name "Set Color"
   :category :color
   :ui-hints {:renderer :set-color-picker}
-  :parameters [{:key :red :label "Red" :type :float :default 1.0 :min 0.0 :max 1.0}
-               {:key :green :label "Green" :type :float :default 1.0 :min 0.0 :max 1.0}
-               {:key :blue :label "Blue" :type :float :default 1.0 :min 0.0 :max 1.0}]
+  :parameters [{:key :red :label "Red" :tint :red :type :float :default 1.0 :min 0.0 :max 1.0}
+               {:key :green :label "Green" :tint :green :type :float :default 1.0 :min 0.0 :max 1.0}
+               {:key :blue :label "Blue" :tint :blue :type :float :default 1.0 :min 0.0 :max 1.0}]
   :touches :rgb-write
   :point-kernel set-color-kernel})
 
@@ -133,6 +133,6 @@
   :name "Oklab Hue Shift"
   :category :color
   :ui-hints {:renderer :oklab-hue-shift-strip}
-  :parameters [{:key :degrees :label "Degrees" :type :float :default 0.0 :min -180.0 :max 180.0}]
+  :parameters [{:key :degrees :label "Degrees" :tint :hue :type :float :default 0.0 :min -180.0 :max 180.0}]
   :touches :rgb
   :point-kernel oklab-hue-shift-kernel})

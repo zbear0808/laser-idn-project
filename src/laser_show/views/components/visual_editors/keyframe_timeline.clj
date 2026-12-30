@@ -1,9 +1,11 @@
 (ns laser-show.views.components.visual-editors.keyframe-timeline
   "The keyframe lane: an automation lane over one period, drawing one parameter's curve
-   as it plays, the others faint. A keyframe is a point, and a stem since it holds every
-   parameter: across moves it in time, up and down sets the shown value. Several can be
-   selected, for their shape or to delete them."
+   as it plays, the others faint, or a colour as the gradient it plays. A keyframe is a
+   point, or a swatch of its colour, and a stem since it holds every parameter: across
+   moves it in time, up and down sets the shown value. Several can be selected, for their
+   shape or to delete them."
   (:require
+   [laser-show.animation.interpolation :as interpolation]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.param-curves :as curves]
    [laser-show.css.canvas :as cc]
@@ -38,9 +40,11 @@
   (format "%.0f%%" (* 100.0 (double position))))
 
 (defn varies?
-  "Do keyframes hold different values for parameter k: does it move?"
+  "Do keyframes hold different values for parameter k, or for one of a colour's
+   channels: does it move?"
   [keyframes k]
-  (< 1 (count (into #{} (map #(get-in % [:params k])) keyframes))))
+  (let [ks (if (= :color k) interpolation/colour-keys [k])]
+    (< 1 (count (into #{} (map #(select-keys (:params %) ks)) keyframes)))))
 
 (defn- period-of
   ^double [config]
@@ -65,11 +69,13 @@
     (mapv #(update % 0 (fn [p] (* period (double p)))) (keyframe-curves/shown-curve config k spec))))
 
 (defn lane
-  "What the lane of config, a keyframe animation, shows of parameter param-key at width:
-   its layout view and row (beats of the period, 0 to 1 for a spatial driver), :points
-   the curve and :others the other moving parameters'. No curve without a spec."
+  "What the lane of config, a keyframe animation, shows of parameter param-key at width: its
+   layout view and row (beats of the period, 0 to 1 for a spatial driver), :points the curve
+   (none without a spec), :others the other moving ones', or :colours, a colour's :channels."
   [config specs param-key width]
-  (let [spec (get specs param-key)
+  (let [shown (get specs param-key)
+        colours (:channels shown)
+        spec (when-not colours shown)
         keyframes (:keyframes config)
         row {:kind :envelope :y 0.0 :h (- lane-height (double (:ruler-h layout/metrics)))
              :origin 0.0 :lit [0.0 (period-of config)]}]
@@ -77,10 +83,11 @@
      :view (lane-view config width)
      :row row
      :spec spec
+     :colours colours
      :param-key param-key
      :points (when spec (points-in-beats config param-key spec))
-     :others (into [] (comp (filter (fn [[k _]] (and (not= k param-key) (varies? keyframes k))))
-                            (map (fn [[k spec]] (points-in-beats config k spec))))
+     :others (into [] (comp (filter (fn [[k spec]] (and (not= k param-key) (not (:channels spec)) (varies? keyframes k))))
+                            (map (fn [[k spec]] {:spec spec :points (points-in-beats config k spec)})))
                    specs)}))
 
 (defn lane-value
@@ -130,9 +137,14 @@
       (<= (double (or (line-distance lane x y) Double/POSITIVE_INFINITY)) (double line-px)) {:on :line}
       :else {:on :lane})))
 
+(defn- colour-text
+  [rgb]
+  (apply format "#%02X%02X%02X" (map #(Math/round (* 255.0 (double %))) rgb)))
+
 (defn- readout
-  [{:keys [spec] :as lane} kf]
-  (str (when spec (str (draw/readout-text spec (lane-value lane kf)) " · "))
+  [{:keys [spec colours] :as lane} kf]
+  (str (when colours (str (colour-text (kf/shown-colour (:params kf) colours)) " · "))
+       (when spec (str (draw/readout-text spec (lane-value lane kf)) " · "))
        (position-text (:position kf))))
 
 (defn- line-readout
@@ -426,23 +438,37 @@
     (.setLineWidth gc width-px)
     (.strokeLine gc (draw/crisp x) top (draw/crisp x) (+ top (double (:h row))))))
 
+(defn- draw-swatches!
+  [gc {:keys [colours]} keyframes xys selected-idx marked]
+  (doseq [i (concat (remove #{selected-idx} (range (count xys))) (when (get xys selected-idx) [selected-idx]))
+          :let [[x y] (nth xys i)
+                selected? (= i selected-idx)]]
+    (draw/draw-swatch! gc x y (kf/shown-colour (:params (nth keyframes i)) colours)
+                       {:selected? selected? :large? (or selected? (contains? marked i))})))
+
+(defn- draw-points!
+  [gc lane keyframes xys selected-idx marked]
+  (let [plain (remove #(or (= % selected-idx) (contains? marked %)) (range (count xys)))]
+    (draw/draw-point-handles! gc (map xys plain) (:spec lane) (map #(lane-value lane (nth keyframes %)) plain))
+    (doseq [i marked :let [xy (get xys i)] :when (and xy (not= i selected-idx))]
+      (draw/draw-selected-point! gc xy))
+    (when-let [selected (get xys selected-idx)] (draw/draw-selected-point! gc selected))))
+
 (defn draw-keyframes!
-  "Every keyframe's stem and point, the selected one's brighter and larger, those marked
-   with it larger, a hovered one's stem wider."
+  "Every keyframe's stem and point, or its colour's swatch, the selected one's brighter and
+   larger, those marked with it larger, a hovered one's stem wider."
   [^GraphicsContext gc lane keyframes selected-idx marked hover-idx]
   (let [xys (mapv #(point-xy lane %) keyframes)
-        selected (get xys selected-idx)
-        plain? (fn [i] (not (or (= i selected-idx) (contains? marked i))))]
+        selected (get xys selected-idx)]
     (doseq [[i xy] (map-indexed vector xys) :when (not= i selected-idx)]
       (draw-stem! gc lane xy false (if (= i hover-idx) 2.0 1.0)))
     (when selected (draw-stem! gc lane selected true 1.0))
-    (draw/draw-point-handles! gc (keep-indexed (fn [i xy] (when (plain? i) xy)) xys))
-    (doseq [i marked :let [xy (get xys i)] :when (and xy (not= i selected-idx))]
-      (draw/draw-selected-point! gc xy))
-    (when selected (draw/draw-selected-point! gc selected))))
+    (if (:colours lane)
+      (draw-swatches! gc lane keyframes xys selected-idx marked)
+      (draw-points! gc lane keyframes xys selected-idx marked))))
 
 (defn- render-lane!
-  [^Canvas canvas {:keys [view row points others config] :as lane} selected-idx marked {:keys [dragging? drag-id lane-drag sweep hover-id hover-draw]}]
+  [^Canvas canvas {:keys [view row points others config colours] :as lane} selected-idx marked {:keys [dragging? drag-id lane-drag sweep hover-id hover-draw]}]
   (let [gc (.getGraphicsContext2D canvas)
         width (.getWidth canvas)
         height (.getHeight canvas)
@@ -452,10 +478,12 @@
         {:keys [ruler grid]} (ticks-of lane)]
     (draw/draw-lane-back! gc view row width)
     (draw/draw-grid! gc grid width height)
-    (doseq [pts others :when (seq pts)]
-      (draw/draw-lane-curve! gc view (assoc row :faint? true) pts width))
+    (when (and colours (seq keyframes))
+      (draw/draw-colours! gc view row config colours (layout/beat->x view 0.0) (* (period-of config) (double (:zoom view)))))
+    (doseq [{:keys [spec points]} others :when (seq points)]
+      (draw/draw-lane-curve! gc view (assoc row :faint? true :spec spec) points width))
     (when (seq points)
-      (draw/draw-lane-curve! gc view row points width))
+      (draw/draw-lane-curve! gc view (assoc row :spec (:spec lane)) points width))
     (draw/draw-lane-edges! gc view row width)
     (when-let [{:keys [from to]} (when dragging? sweep)]
       (draw/draw-selection-band! gc view row [(min (double from) (double to)) (max (double from) (double to))]))
