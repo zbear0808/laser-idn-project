@@ -875,9 +875,9 @@
       (ui/click! robot "#grid-cell-2-0")
       (ui/wait-for! #(and (one-at-a-time-lit? "#grid-cell-2-0") (one-at-a-time-lit? "#grid-cell-2-1"))))))
 
-(defn- double-click-cell! [^FxRobotInterface robot selector]
+(defn- double-click-cell! [selector]
   (ui/assert-visible! selector)
-  (.doubleClickOn robot ^Node (ui/first-node selector) (into-array MouseButton [MouseButton/PRIMARY]))
+  (ui/fire-double-click! (ui/first-node selector))
   (ui/sync-fx!))
 
 (defn- editor-open? [dialog-id]
@@ -892,15 +892,15 @@
 (deftest double-click-on-a-filled-cell-is-one-click-test
   (let [robot (ui/robot)]
     (testing "a cue plays from the first click, and the second neither stops it nor opens its editor"
-      (double-click-cell! robot "#grid-cell-0-0")
+      (double-click-cell! "#grid-cell-0-0")
       (ui/wait-for! #(cue-playing? [0 0]))
       (is (ui/holds-for! 700 #(and (cue-playing? [0 0]) (not (editor-open? :cue-chain-editor))))))
     (testing "a playing cue stops, and stays stopped"
-      (double-click-cell! robot "#grid-cell-0-0")
+      (double-click-cell! "#grid-cell-0-0")
       (ui/wait-for! #(not (cue-playing? [0 0])))
       (is (ui/holds-for! 700 #(and (not (cue-playing? [0 0])) (not (editor-open? :cue-chain-editor))))))
     (testing "an empty cell's still opens the editor on a new cue"
-      (double-click-cell! robot "#grid-cell-0-1")
+      (double-click-cell! "#grid-cell-0-1")
       (ui/wait-for! #(and (editor-open? :cue-chain-editor)
                           (= [0 1] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor]))))))
     (handled! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
@@ -908,7 +908,7 @@
       (events/write-state! tg/with-fx [2 0] {:active? false
                                              :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
       (ui/click! robot "#effects-tab")
-      (double-click-cell! robot "#effects-cell-2-0")
+      (double-click-cell! "#effects-cell-2-0")
       (ui/wait-for! #(fx-on? [2 0]))
       (is (ui/holds-for! 700 #(and (fx-on? [2 0]) (not (editor-open? :effect-chain-editor))))))))
 
@@ -952,7 +952,7 @@
       (ui/click! robot "#effects-cell-0-3")
       (ui/wait-for! #(= master (get-in (state/get-raw-state) [:effects :selected-cell])))
       (is (ui/holds-for! 600 #(fx-on? master)))
-      (double-click-cell! robot "#effects-cell-0-3")
+      (double-click-cell! "#effects-cell-0-3")
       (is (ui/holds-for! 600 #(fx-on? master)))
       (is (str/includes? (cell-tooltip "#effects-cell-0-3") "Active box")))
     (testing "its editor's Active box switches it off"
