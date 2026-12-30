@@ -270,9 +270,7 @@
 (def ^:private kind-texts
   {:all "built in" :auto "automatic" :laser "one laser" :custom "your group"})
 
-(defn crowd-text
-  "Crowd Scanning's sentence in place of a description, naming the lasers
-   set to Scans the audience (names, in rig order)."
+(defn- crowd-text
   [names]
   (str "Every laser set to Scans the audience: " (if (seq names) (u/and-list names) "none yet") ". "
        "Vibes keep every cue that reaches one of them out of their picks unless the vibe allows the audience."))

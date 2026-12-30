@@ -302,10 +302,7 @@
     (#{:crowd} (library/unplayable (fx/sub-ctx context vibe-audience-routing) (fx/sub-ctx context subs/cue-key-at col row)
                                    (fx/sub-ctx context subs/cue-cell-chain col row) groups))))
 
-(defn vibe-cell-blocked
-  "Why the vibe edited never plays the cue at [col row]: :crowd (it can
-   reach the audience, which the vibe doesn't allow); nil when it plays it,
-   or the cell is empty."
+(defn- vibe-cell-blocked
   [context col row]
   (fx/sub-ctx context cell-blocked col row))
 
@@ -321,7 +318,8 @@
 
 (defn vibe-pick-cell
   "A cue cell of the Vibes picker: {:in? :pos (its place in a HIT or
-   ACCENT pool, from 1) :roles :others :blocked (vibe-cell-blocked)}."
+   ACCENT pool, from 1) :roles :others :blocked}, :blocked :crowd when the cue
+   can reach the audience, which the vibe doesn't allow, else nil."
   [context col row]
   (assoc (pick-state (fx/sub-ctx context vibe-edit-target) (fx/sub-ctx context cell-vibes :cue col row))
          :blocked (fx/sub-ctx context vibe-cell-blocked col row)))

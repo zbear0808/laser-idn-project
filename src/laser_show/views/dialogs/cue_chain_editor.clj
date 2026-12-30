@@ -271,8 +271,7 @@
                                  :on-change-params {:col col :row row :item-id first-selected-id}
                                  :items-path {:domain :cue-chains :entity-key cue-id :owner-id first-selected-id}
                                  :header-label "ITEM EFFECTS"
-                                 :empty-text "No effects\nAdd from bank →"
-                                 :allow-groups? true}
+                                 :empty-text "No effects\nAdd from bank →"}
                                 {:fx/type :v-box
                                  :style-class "dialog-placeholder"
                                  :alignment :center

@@ -55,7 +55,7 @@
       (let [[x1 y1] (world-to-canvas (:x from-point) (:y from-point) width height bounds)
             [x2 y2] (world-to-canvas (:x to-point) (:y to-point) width height bounds)]
         (.setStroke gc (if color (cc/color color) cc/ve-accent))
-        (.setLineWidth gc (or line-width 2))
+        (.setLineWidth gc line-width)
         (.strokeLine gc x1 y1 x2 y2)))))
 
 (defn- draw-polygon

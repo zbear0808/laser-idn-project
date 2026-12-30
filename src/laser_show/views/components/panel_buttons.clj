@@ -12,8 +12,7 @@
   "The sides a panel can be on, in button order."
   [:left :bottom :right])
 
-(defn slot-keys
-  "The text of the keys that show or hide place's panel on side slot."
+(defn- slot-keys
   [place slot]
   (case slot
     :left (shortcuts/shortcut-text :b)
