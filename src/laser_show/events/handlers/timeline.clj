@@ -226,7 +226,7 @@
 (defn- handle-set-grid
   [{:keys [action state]}]
   (let [{:keys [enabled? value triplet? adaptive?] :as current} (tc/snap-opts state)
-        cur-val (double (or value 0.25))
+        cur-val (double value)
         next-snap (case action
                     :narrow (assoc current :value (max (if triplet? (/ 0.0625 1.5) 0.0625) (/ cur-val 2.0)))
                     :widen (assoc current :value (min (if triplet? (/ 4.0 1.5) 4.0) (* cur-val 2.0)))
@@ -344,7 +344,7 @@
 
 (defn- handle-set-browser-category
   [{:keys [category state]}]
-  {:state (tc/prefs-assoc state [:add-panel :category] (or category :all))})
+  {:state (tc/prefs-assoc state [:add-panel :category] category)})
 
 (defn- handle-set-browser-search
   [{:keys [fx/event query state]}]

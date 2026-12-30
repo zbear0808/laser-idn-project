@@ -76,7 +76,7 @@
   "Get the map of active cues: {key intent}, a key a grid cell [col row] or
    a show [:show id] (timeline.shows/play-key)."
   [state]
-  (or (:active-cues (playback state)) {}))
+  (:active-cues (playback state)))
 
 (defn resync-rate
   "Get the phase resync rate (beats to reach ~63% correction)."
