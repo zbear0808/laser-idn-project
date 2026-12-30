@@ -451,6 +451,15 @@
   [cue ui]
   (layout/with-track-automation-rows (layout/rows (:tracks cue) (:items cue)) cue ui))
 
+(deftest the-masters-curve-shows-without-automation-mode-test
+  (let [off (assoc auto-ui :automation-mode? false)
+        tracks [[:t1 :track 0 44] [:f :folder 45 26] [:t4 :track 72 44]]
+        no-points (assoc-in track-auto-cue [:master :automation :slider-1] [])]
+    (is (= (conj tracks [[:master-envelope :slider-1] :envelope 117 44]) (shape (auto-rows track-auto-cue off)))
+        "last, and a track high")
+    (is (= tracks (shape (auto-rows track-auto-cue (assoc off :hidden-lanes {:master [:slider-1]})))) "hidden")
+    (is (= tracks (shape (auto-rows no-points (assoc off :shown-lanes {:master [:slider-1]})))) "no points")))
+
 (defn- lane-ids [cue ui] (into [] (keep layout/lane-id) (auto-rows cue ui)))
 
 (deftest a-folders-lanes-stay-under-it-test
@@ -583,7 +592,7 @@
 (deftest shown-lanes-are-the-rows-lanes-test
   (is (= #{[:track-envelope :t1 :e7 :hue] [:track-envelope :f :e8 :x-scale] [:master-envelope :slider-1]}
          (layout/shown-lanes track-auto-cue auto-ui)))
-  (is (= #{} (layout/shown-lanes track-auto-cue nil)) "automation mode off: no inline lanes")
+  (is (= #{[:master-envelope :slider-1]} (layout/shown-lanes track-auto-cue nil)) "automation mode off: only the Master's")
   (is (= #{[:track-envelope :f :e8 :x-scale] [:master-envelope :slider-1]}
          (layout/shown-lanes track-auto-cue (assoc auto-ui :folded-lanes #{:t1})))
       "folded track hides its lane")
