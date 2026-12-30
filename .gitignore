@@ -63,3 +63,6 @@ test-*.log
 /frontend/node_modules/
 /legacy/
 /test-output/
+
+# Python bytecode of the skills' scripts
+__pycache__/
