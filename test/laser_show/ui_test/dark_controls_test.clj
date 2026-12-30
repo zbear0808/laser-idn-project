@@ -12,10 +12,15 @@
             [laser-show.state.grid :as grid-layout]
             [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.root :as root])
-  (:import [javafx.scene.control ComboBox]
-           [javafx.scene.input KeyCode]))
+  (:import [com.sun.javafx.stage WindowHelper]
+           [com.sun.javafx.tk FocusCause]
+           [javafx.event Event]
+           [javafx.scene.control ColorPicker ComboBox MenuButton Tooltip]
+           [javafx.scene.input KeyCode KeyEvent]
+           [org.testfx.api FxRobot]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -153,7 +158,22 @@
     (is (ui/holds-for! 1100 dark-controls-estop?))
     (ui/release-node! robot "#estop-btn")
     (is (events/flush!))
-    (is (dark-controls-estop?) "the hold went with the focus: its release clears nothing")))
+    (is (dark-controls-estop?) "the hold went with the focus: its release clears nothing")
+    (testing "in the timeline editor too"
+      (show-editor/new-show-from-cue! 0 0)
+      (let [stage (ui/stage-titled "Timeline Editor")
+            focus! (fn [gained?]
+                     (ui/on-fx-thread #(.changedFocused (WindowHelper/getPeerListener stage) gained?
+                                                        (if gained? FocusCause/ACTIVATED FocusCause/DEACTIVATED)))
+                     (ui/sync-fx!))]
+        (focus! true)
+        (ui/press-node! robot "#timeline-estop-btn")
+        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:vibe-runtime :held :estop])))
+        (focus! false)
+        (is (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:vibe-runtime :held :estop]))))
+        (ui/release-node! robot "#timeline-estop-btn")
+        (is (events/flush!))
+        (is (dark-controls-estop?))))))
 
 (deftest ^:os-specific escape-turns-blackout-on-test
   (let [robot (ui/robot)]
@@ -171,7 +191,27 @@
       (ui/press! robot KeyCode/ESCAPE)
       (ui/wait-for! #(and (dark-controls-blackout?) (not (dark-controls-playing?))))
       (is (not (dark-controls-estop?)))
-      (is (= #{[0 0]} (dark-controls-cues)) "the cue is held"))))
+      (is (= #{[0 0]} (dark-controls-cues)) "the cue is held"))
+    (testing "after a menu button's menu"
+      (events/write-state! #(-> %
+                                (assoc :projectors (into {} (for [id [:a :b]]
+                                                              [id {:name (name id) :host "127.0.0.1" :port 7255 :service-id 1 :enabled? true
+                                                                   :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}])))
+                                (assoc-in [:projector-ui :active-projector] :a)))
+      (ui/click! robot "#projectors-tab")
+      (doseq [selector ["#projector-add-effect-menu" "#safety-copy-menu"]]
+        (testing selector
+          (ui/wait-for! #(ui/enabled? selector))
+          (ui/scroll-into-view! selector)
+          (let [^MenuButton button (ui/query selector)
+                open? #(ui/on-fx-thread (fn [] (.isShowing button)))]
+            (ui/click! robot selector)
+            (ui/wait-for! open?)
+            (ui/press! robot KeyCode/ESCAPE)
+            (ui/wait-for! #(not (open?)))
+            (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
+            (ui/press! robot KeyCode/ESCAPE)
+            (is (ui/wait-for! dark-controls-blackout?))))))))
 
 (def ^:private dark-controls-windows
   [["Cue Chain Editor" :cue-chain-editor {:event/type :cue-chain/open-editor :col 0 :row 0}]
@@ -185,12 +225,15 @@
   (let [robot (ui/robot)
         lit! #(do (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
                   (dark-latch/release! (dark-latch/generation)))]
+    (events/write-state! tg/with-fx [0 0] {:active? false :items [{:id (random-uuid) :effect-id :set-color :enabled? true
+                                                                   :params {:red 1.0 :green 1.0 :blue 1.0}}]})
     (doseq [[title dialog-id open] dark-controls-windows]
       (testing title
         (events/dispatch! open)
         (ui/wait-for! #(some? (ui/stage-titled title)))
         (let [stage (ui/stage-titled title)
-              root (ui/on-fx-thread #(.getRoot (.getScene stage)))]
+              root (ui/on-fx-thread #(.getRoot (.getScene stage)))
+              tip (ui/on-fx-thread #(Tooltip. "resting on a button"))]
           (ui/on-fx-thread #(do (.toFront stage) (.requestFocus stage)))
           (when (= :cue-chain-editor dialog-id)
             (testing "an open list's Escape closes it and does no more"
@@ -204,11 +247,27 @@
                 (ui/wait-for! #(not (open?)))
                 (is (events/flush!))
                 (is (not (or (dark-controls-blackout?) (dark-latch/engaged?)))))))
+          (when (= :effect-chain-editor dialog-id)
+            (testing "an open colour palette's too"
+              (let [^ColorPicker picker (ui/first-node "#set-color-picker")
+                    open? #(ui/on-fx-thread (fn [] (.isShowing picker)))]
+                (ui/focus! robot "#set-color-picker")
+                (lit!)
+                (dotimes [_ 2]
+                  (ui/on-fx-thread #(.show picker))
+                  (ui/wait-for! open?)
+                  (ui/press! robot KeyCode/ESCAPE)
+                  (ui/wait-for! #(not (open?)))
+                  (is (events/flush!))
+                  (is (not (or (dark-controls-blackout?) (dark-latch/engaged?))))))))
           (ui/on-fx-thread #(.requestFocus root))
           (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused stage) (identical? root (.getFocusOwner (.getScene root)))))))
           (lit!)
+          (ui/on-fx-thread #(.show tip stage))
+          (ui/wait-for! #(ui/on-fx-thread (fn [] (.isShowing tip))))
           (ui/press! robot KeyCode/ESCAPE)
-          (is (dark-latch/engaged?) "latched at the key press")
+          (is (dark-latch/engaged?) "latched at the key press, a tooltip showing")
+          (is (not (ui/on-fx-thread #(.isShowing tip))) "which goes")
           (ui/wait-for! dark-controls-blackout?)
           (is (ui/on-fx-thread #(.isShowing stage)) "and the window stays open")
           (events/dispatch! {:event/type :ui/close-dialog :dialog-id dialog-id})
@@ -226,10 +285,13 @@
                           :document-id (h/document-id (state/get-raw-state))})
        (ui/wait-for! #(some? (learning)))
        (ui/focus! robot "#main-layout")
-       (ui/press! robot KeyCode/ESCAPE)
+       (.press ^FxRobot robot (into-array KeyCode [KeyCode/ESCAPE]))
        (ui/wait-for! #(nil? (learning)))
+       (ui/on-fx-thread #(Event/fireEvent (ui/first-node "#main-layout")
+                                          (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/ESCAPE false false false false)))
+       (.release ^FxRobot robot (into-array KeyCode [KeyCode/ESCAPE]))
        (is (events/flush!))
-       (is (dark-controls-playing?) "the learn is cancelled and nothing else")
+       (is (dark-controls-playing?) "the learn is cancelled and nothing else, however long the key is held")
        (is (not (dark-controls-blackout?)))
        (testing "the next Escape is BLACKOUT"
          (ui/press! robot KeyCode/ESCAPE)
