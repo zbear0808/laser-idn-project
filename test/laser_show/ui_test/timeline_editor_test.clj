@@ -687,15 +687,15 @@
           track (first-leaf-id)
           undo-before (fixtures/undo-depth)]
       (testing "hovering shows a ghost where the clip will go"
-        (is (:accepted? (ui/fire-drop! canvas square 413 first-track-y :drop? false :exit? false)))
-        (is (= {:ghost {:row-id track :start 8.25 :length 4.0}} (canvas-drop-preview))))
+        (is (:accepted? (ui/fire-drop! canvas square 863 first-track-y :drop? false :exit? false)))
+        (is (= {:ghost {:row-id track :start 17.25 :length 4.0}} (canvas-drop-preview))))
       (testing "the drop adds one clip at the snapped beat, as one undo step"
         (ui/focus! robot "#timeline-length")
-        (is (:completed? (ui/fire-drop! canvas square 413 first-track-y)))
+        (is (:completed? (ui/fire-drop! canvas square 863 first-track-y)))
         (is (canvas-has-keyboard?) "Delete and Ctrl+D reach the new clip")
-        (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= track (:track-id c)) (= 8.25 (:timeline/start c)))) (items)))
+        (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= track (:track-id c)) (= 17.25 (:timeline/start c)))) (items)))
         (let [clip (last (items))]
-          (is (= [:square track 8.25] [(:preset-id clip) (:track-id clip) (:timeline/start clip)]))
+          (is (= [:square track 17.25] [(:preset-id clip) (:track-id clip) (:timeline/start clip)]))
           (is (= #{(:id clip)} (get-in (state/get-raw-state) (ui-path :selection)))))
         (is (= (inc undo-before) (fixtures/undo-depth)))
         (is (= "Add Clip" (undo-label)))
@@ -704,8 +704,8 @@
           (testing "the ruler, foreign text and other drag types are refused"
             (is (not (:accepted? (ui/fire-drop! canvas square 150 20))))
             (is (not (:accepted? (ui/fire-drop! canvas (doto (javafx.scene.input.ClipboardContent.) (.putString "square"))
-                                                413 first-track-y))))
-            (is (not (:accepted? (ui/fire-drop! canvas (dd/drag-content :grid-cell {:col 0 :row 0}) 413 first-track-y))))
+                                                863 first-track-y))))
+            (is (not (:accepted? (ui/fire-drop! canvas (dd/drag-content :grid-cell {:col 0 :row 0}) 863 first-track-y))))
             (ui/sync-fx!)
             (is (= after-drop (count (items)))))
           (testing "a bank click after a drop still adds exactly one clip"
@@ -809,9 +809,9 @@
       (let [before (count (items))
             button #(ui/bank-button "Square")]
         (ui/wait-for! #(some? (button)))
-        (ui/drag-node-to! robot (button) (ui/query "#timeline-canvas") 413 first-track-y)
+        (ui/drag-node-to! robot (button) (ui/query "#timeline-canvas") 863 first-track-y)
         (ui/wait-for! 5000 #(= (inc before) (count (items))))
-        (is (= 8.25 (:timeline/start (last (items)))))
+        (is (= 17.25 (:timeline/start (last (items)))))
         (is (not (.isArmed ^javafx.scene.control.ButtonBase (button))) "the button isn't left armed")
         (testing "a click right after the drag adds exactly one clip"
           (click-bank-button! robot "Square")
@@ -857,7 +857,7 @@
         (is (fixtures/drag-kept? scene) "the button's drag, kept on its window's scene")
         (testing "over the lanes, the clip under the pointer is marked; leaving clears the mark, not the drag"
           (is (:accepted? (over! canvas 100 first-track-y)))
-          (is (= {:highlight-clip clip-id} (canvas-drop-preview)))
+          (is (= {:highlight-clips #{clip-id}} (canvas-drop-preview)))
           (leave! canvas 100 first-track-y)
           (is (nil? (canvas-drop-preview)))
           (is (fixtures/drag-kept? scene)))
@@ -1528,9 +1528,9 @@
       (let [circle (ui/bank-button "Circle")
             added #(clip-by-id (first (get-in (state/get-raw-state) (ui-path :selection))))]
         (start-bank-drag! circle)
-        (is (:completed? (ui/fire-drop! (ui/query "#timeline-canvas") (bank-content :preset :circle :geometric) 413 first-track-y
+        (is (:completed? (ui/fire-drop! (ui/query "#timeline-canvas") (bank-content :preset :circle :geometric) 863 first-track-y
                                         :gesture-source circle)))
-        (ui/wait-for! #(= 8.25 (:timeline/start (added))))
+        (ui/wait-for! #(= 17.25 (:timeline/start (added))))
         (is (= :circle (:preset-id (added))) "dropped where the pointer was")
         (ui/fire-drag-done! circle javafx.scene.input.TransferMode/COPY))
       (doseq [code [KeyCode/ENTER KeyCode/ESCAPE]]
