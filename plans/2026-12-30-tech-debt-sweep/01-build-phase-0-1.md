@@ -67,7 +67,7 @@ The lock may only refuse more. No row of `show_lock_test` that expects a refusal
 ## 8. Tests
 
 - Handler and pure tests first; one row in an existing test before a new `deftest` (AGENTS.md § Testing). `test-audit-review/*` is deleting tests now: before you extend one, check that `git diff origin/master...test-audit-review/integration -- <file>` and the audit's lane branches don't delete it, and pick another home if they do.
-- Lanes run focused namespaces with `clj -M:warm`. The integrator runs the full gate, and 200-seed sweeps of the trigger, vibe engine, recording and region walks.
+- **Memory is short** (16 GB, and another session's lanes run here too), so no lane keeps a warm JVM. Run focused namespaces, several in one run, behind one of two shared slots: `lockf -k /tmp/tech-debt-sweep/slot1.lock clj -M:mac-arm:test -n <ns> -n <ns>`. `clips`, `canvases` and `tools` use `slot1`; `holds`, `lists` and `files` use `slot2`. UI tests (`clj -M:test-ui:mac-arm:test-ui-headless -n <ns>`), kondo, the reflection check and probes go behind the same slot. Allow for the wait in your command's timeout. Kill only what you started, by pid. The integrator runs the full gate, and 200-seed sweeps of the trigger, vibe engine, recording and region walks.
 
 ## 9. Out of scope
 
