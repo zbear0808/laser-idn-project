@@ -714,7 +714,10 @@
                                  ["the Master's cell in the FX set" (merge master fx-set) {:fx-on [(tg/fk 0 1) (tg/fk 5 5) (tg/fk 0 3)]}]]]
         (let [m (max-channel (frames (run-faders hot beat 1 {:slider-1 0.3} :chains chains :vr vr) k1))]
           (is (<= m (+ (* 0.3 curve) 1e-6)) (str label " at " beat ": " m))
-          (is (pos? m) (str label " at " beat ": lit"))))))
+          (is (pos? m) (str label " at " beat ": lit"))))
+      (testing "a look but no fader curve"
+        (let [m (max-channel (frames (run-faders (update hot :master dissoc :automation) 2.0 1 {:slider-1 0.3} :chains master) k1))]
+          (is (< 0.0 m (+ 0.3 1e-6)) (str m))))))
   (testing "a ##NaN point in fader 1's curve dims as if it weren't there"
     (is (near? 0.4 (max-channel (frames (run-faders (assoc-in (curves-only) [:master :automation :slider-1] [[0.0 1.0] [4.0 0.5] [5.0 ##NaN] [8.0 0.5] [12.0 1.0]])
                                                     5.0 1 {:slider-1 0.8} :chains live-master) k1))))))
