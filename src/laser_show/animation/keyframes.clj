@@ -2,7 +2,7 @@
   "Keyframe animations: a parameter's values at positions (0..1) of a period,
    or across a frame for a spatial driver (repeated, scrolled and moved: see
    spatial-position), each keyframe's :interpolation (:linear, :exp-decay,
-   :exp-grow, :ease-in-out, :step) curving to the next:
+   :exp-grow, :ease-in-out, :sine, :step) curving to the next:
    {:keyframes [{:position 0.0 :params {:x 0} :interpolation :linear} …] :period 2.0}"
   (:require
    [laser-show.animation.cue-timing :as cue-timing]

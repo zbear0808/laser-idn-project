@@ -41,14 +41,14 @@
       (is (close? 180.0 (curves/scaled 0.5 {:type :float :min 0.0 :max 360.0}))))))
 
 (deftest apply-curve-interpolation-modes-test
-  (doseq [shape [:linear :exp-decay :exp-grow :ease-in-out]
+  (doseq [shape [:linear :exp-decay :exp-grow :ease-in-out :sine]
           t [0.0 0.25 0.5 0.75 1.0]]
     (is (= (interpolation/apply-interpolation t shape) (curves/apply-curve t shape)) (str shape " at " t)))
   (is (every? #(= 0.0 (curves/apply-curve % :step)) [0.0 0.5 1.0]) ":step holds to the next point")
   (is (= 0.25 (curves/apply-curve 0.25 :bogus)) "an unknown shape is straight"))
 
 (deftest onward-preserves-curved-keyword-segment-test
-  (doseq [shape [:exp-decay :exp-grow :ease-in-out]
+  (doseq [shape [:exp-decay :exp-grow :ease-in-out :sine]
           cut [0.5 2.0 3.5]
           :let [pts [[0.0 0.0 shape] [4.0 1.0]]
                 after (curves/onward pts cut)]

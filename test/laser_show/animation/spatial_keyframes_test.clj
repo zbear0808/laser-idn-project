@@ -50,7 +50,7 @@
                                                      :red (pick [0.0 1.0 (.nextDouble rng)])
                                                      :green (pick [0.0 1.0 (.nextDouble rng)])
                                                      :blue (pick [0.0 1.0 (.nextDouble rng)])}
-                                            :interpolation (pick [nil :linear :exp-decay :exp-grow :ease-in-out :step]))))}))
+                                            :interpolation (pick [nil :linear :exp-decay :exp-grow :ease-in-out :sine :step]))))}))
 
 (defn- first-disagreement
   [seed]

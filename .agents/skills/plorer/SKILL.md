@@ -1,29 +1,22 @@
 ---
 name: plorer
-description: Inspect and drive the running laser show UI with cljfx.plorer from the app's REPL. Find windows and controls, click, right-click, type, pick menu and list items, wait for results, read app state and take screenshots. Use it when the app's REPL is running and you need to see or operate the live app.
+description: Inspect and drive the running laser show UI with cljfx.plorer from the app's REPL - find controls, click, type, pick menu items, wait for results, read state, take screenshots. Use to see or operate the live app.
 ---
 
 # Driving the running UI with plorer
 
-[cljfx.plorer](https://github.com/cljfx/plorer) inspects and drives the live JavaFX scene graph from the app's REPL. It is a `:dev` dependency in `deps.edn`.
-
-This skill assumes your own app REPL is running: started with the `:dev` alias, with its port in `.nrepl-port`. If it isn't, use the `app-repl` skill to start one; use a REPL you didn't start, such as the owner's Calva REPL, only when the owner says so. For repeatable regression tests, use the `targeted-ui-testing` skill instead. Without a REPL of your own, the same helpers run in a one-shot probe's script (the `app-repl` skill, "A one-shot probe, no REPL").
+[cljfx.plorer](https://github.com/cljfx/plorer) (a `:dev` dependency) drives the live scene graph. It needs your own `:dev` REPL (the `app-repl` skill, which also says when you may use another's); without one, the same helpers run in its one-shot probe. For repeatable regression tests use `targeted-ui-testing`.
 
 ## Evaluating the forms
 
-Everything below is a Clojure form to evaluate in that REPL. From the repo root:
+Evaluate the forms below in that REPL, from the repo root (client options, quoting and errors: the `app-repl` skill). Put multi-line forms in a file under `debug-output/`:
 
 ```sh
 clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj '(windows)'
 clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj @debug-output/step.clj
 ```
 
-- Each call takes a second or two, so put several forms in one call. The call prints what the forms print, then each form's value. The app-repl skill describes the client's options: a timeout, stdin, the output caps.
-- Inside the shell's single quotes, write `(quote x)` for `'x`. Put multi-line forms, and forms with single quotes, in a file under `debug-output/` (gitignored) and pass `@path`.
-- A form that throws doesn't stop the later forms in the same call, but it prints its stack trace and the call exits with status 1. Wrap steps that depend on each other in `(do ...)`.
-- `def`s and the app persist between calls. A `dlg` reference is useful while that window remains mounted; after a close/reopen or editor retarget, find the window and its controls again and check which entity is displayed.
-
-If you reach the REPL another way, such as Calva or an MCP eval tool, evaluate the same forms in the `user` namespace.
+`def`s persist between calls, but after a window closes or an editor retargets, find it and its controls again and check which entity it shows. In another eval tool, use the `user` namespace.
 
 ## Setup, once per REPL session
 
@@ -42,16 +35,14 @@ The helpers file also requires plorer as `p`.
 (wait-for main-window 10000)
 ```
 
-Loading the helpers or the app prints a `Reflection warning` from `cljfx/coerce.clj`. It is harmless.
-
-Ask the owner before running `(start)`, which starts the real app: it scans the network for projectors and starts MIDI, OSC and Link.
+Loading prints a harmless `Reflection warning` from `cljfx/coerce.clj`.
 
 ## The loop: look, act, wait, check
 
-1. Look: `(windows)`, `(ids)`, `(outline (main-window) :depth 4)`, `(shot!)`.
-2. Act: `click!`, `right-click!`, `double-click!`, `choose!`, `type!`, `fill!`, or plorer's own input functions.
-3. Wait: event handling, worker completion and JavaFX rendering are separate. `events/flush!` only waits for events ahead of its marker. Use `wait-for` with the state or visible result you need.
-4. Check both sides of an edit: the committed value via `(state path)` and the displayed value via `text-of` or `p/props` on a freshly queried control. A JavaFX control may change itself before the app accepts or rejects the input.
+1. Look: `(windows)`, `(ids)`, `(outline (main-window) :depth 4)`, `(shot!)` (open the PNG with `read`).
+2. Act: `click!`, `right-click!`, `double-click!`, `choose!`, `type!`, `fill!`, or plorer's input functions.
+3. Wait with `wait-for` for the state or visible result. `events/flush!` covers events only, not workers or rendering.
+4. Check both the committed value (`(state path)`) and the displayed one (`text-of`, or `p/props` on a freshly queried control): a control may change itself before the app accepts the input.
 
 For example, set the tempo and confirm it:
 
@@ -61,8 +52,6 @@ For example, set the tempo and confirm it:
                 (= "128.0" (text-of "#bpm-input"))))
 (shot! (main-window) "bpm")                   ; => "debug-output/bpm.png"
 ```
-
-Open a screenshot with the `read` tool to see it.
 
 ## Helpers
 
@@ -101,7 +90,7 @@ Open a screenshot with the `read` tool to see it.
 
 ## App state
 
-`(state path)` reads a `get-raw-state` snapshot for inspection. It does not establish a render dependency. If the database changed but the control didn't, check that the production view subscribes via its supplied `:fx/context`. If the wrong entity changed, repeat on disposable data: open A, retarget the same editor to B, invoke the real shortcut, then compare A and B. See [Reactive state in this app](../../../docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app).
+`(state path)` reads a snapshot, not a render dependency: if state changed but the control didn't, check the view subscribes through its `:fx/context`. If the wrong entity changed, repeat on disposable data: open A, retarget the editor to B, use the real shortcut, compare both.
 
 | What | Path |
 |---|---|
@@ -133,7 +122,7 @@ With nothing playing, or without the show clock (`start-test!` runs none), engin
 
 ## Recipes
 
-These examples use test mode. Exercise the input that actually triggers the change (Enter, selection, focus loss or a key in the focused list); dispatching an equivalent event by hand would skip the listener under investigation.
+For test mode. Use the input that really triggers the change (Enter, selection, focus loss, a key in the focused list): dispatching the event by hand skips the listener under test.
 
 ```clojure
 ;; Switch tabs.
@@ -222,7 +211,7 @@ Use these for anything the helpers don't cover. `(clojure.repl/doc p/all)` and t
 (p/screenshot! node)                          ; temporary PNG; shot! copies it to debug-output/
 ```
 
-Input functions take a window or scene and a position in that scene's coordinates. `p/point` converts a position inside a node. The helpers pick the node's own window for you.
+Input functions take a window or scene and scene coordinates (`p/point` converts from a node).
 
 ## Gotchas
 
