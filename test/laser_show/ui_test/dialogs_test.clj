@@ -293,6 +293,17 @@
         (ask! :rig-report {:event/type :rig/open-report} "friday.zip on this rig")
         (ui/press! robot k)
         (is (closed? :rig-report "friday.zip on this rig") (str k))))
+    (testing "About: Enter and Escape both close it"
+      (doseq [k [KeyCode/ENTER KeyCode/ESCAPE]]
+        (ask! :about {:event/type :help/about} "About Laser Show")
+        (ui/press! robot k)
+        (is (closed? :about "About Laser Show") (str k))))
+    (testing "the recovery question: Escape is Don't restore"
+      (ask! :recovery-offer #(events/write-state! assoc-in [:ui :dialogs :recovery-offer]
+                                                  {:open? true :source nil :written-at 1000000})
+            "Recover unsaved work")
+      (ui/press! robot KeyCode/ESCAPE)
+      (is (closed? :recovery-offer "Recover unsaved work")))
     (testing "unsaved changes: Escape cancels, Enter saves"
       (let [file (File/createTempFile "dialogs-test" ".zip")
             path (.getPath file)]
