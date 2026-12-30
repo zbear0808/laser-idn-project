@@ -126,7 +126,6 @@
                     :current-params current-params
                     :on-change-event on-change-event
                     :on-text-event on-text-event
-                    :enable-modulators? (not keyframe-enabled?)
                     :modulator-event-base modulator-event-base}))
         params-key (when (:ui-hints effect-def)
                      (if keyframe-enabled?

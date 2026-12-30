@@ -83,7 +83,7 @@
   (rig! {:state :error :error "gone"})
   (fail-to-open! "a show with quite a long name, as shows have after a tour.zip")
   (ui/wait-for! #(some? (ui/query "#status-notice-text")))
-  (is (<= 360 (ui/on-fx-thread #(.getWidth ^javafx.scene.control.Label (ui/query "#status-notice-text")))))
+  (is (ui/wait-for! #(<= 360 (ui/on-fx-thread (fn [] (.getWidth ^javafx.scene.control.Label (ui/query "#status-notice-text")))))))
   (fail-to-open! "a.zip")
   (ui/assert-text! "#status-notice-text" "Could not open a.zip: it isn't there")
   (ui/wait-for! #(= "Could not open a.zip: it isn't there" (ui/shown-text (ui/query "#status-notice-text")))))

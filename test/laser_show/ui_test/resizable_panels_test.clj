@@ -6,7 +6,9 @@
             [laser-show.state.core :as state]
             [laser-show.state.panels :as panels]
             [laser-show.test-support.grid :as tg]
+            [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.side-panel :as side-panel])
   (:import [javafx.event Event]
@@ -185,4 +187,15 @@
       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
       (open-cell-editor! :effect-chain-editor)
       (ui/wait-for! #(some? (ui/query "#effect-chain-close")))
-      (toggles! #(ui/query "#effect-chain-close") KeyCode/B false :effect-chain/chain))))
+      (toggles! #(ui/query "#effect-chain-close") KeyCode/B false :effect-chain/chain)
+      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor}))
+    (testing "in the timeline editor, its lanes focused and a clip copied: the preview, and nothing is pasted"
+      (let [id (show-editor/new-show-from-cue! 0 0)
+            items #(get-in (state/get-raw-state) (conj (shows/show-path id) :items))
+            before (items)]
+        (events/write-state! assoc-in [:ui :timeline-editor id :selection] (into #{} (map :id) before))
+        (events/dispatch! {:event/type :timeline/copy-region :show-id id})
+        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :clipboard])))
+        (ui/focus! (ui/robot) "#timeline-canvas")
+        (toggles! #(ui/query "#timeline-canvas") KeyCode/V true :timeline/preview)
+        (is (= before (items)))))))

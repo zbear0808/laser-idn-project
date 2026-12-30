@@ -833,7 +833,7 @@
 
 (deftest play-refused-while-following-timecode-test
   (let [ku (shows/play-key u)]
-    (testing ":manual follows timecode now: ⏯, ⏹, seek, ⏭ and ⏮ do nothing"
+    (testing ":manual follows timecode now: ⏯, ⏹, seek and ⏭ do nothing"
       (let [marker {:chasing? true :timeline? true :chase-id [:d ku 0 nil 1]}
             s (-> (with-shows (play-state) {u follower v a-show})
                   (assoc-in [:ui :shows :manual] u)
@@ -842,8 +842,7 @@
         (doseq [event [{:event/type :shows/toggle-play}
                        {:event/type :shows/stop}
                        {:event/type :shows/seek :show-id u :beat 4.0}
-                       {:event/type :shows/next}
-                       {:event/type :shows/previous}]]
+                       {:event/type :shows/next}]]
           (is (= {:state s} (handle s event)) (str (:event/type event))))))
     (testing "and without a marker too"
       (let [s (-> (with-shows (play-state) {u follower v a-show})
@@ -851,42 +850,34 @@
         (is (= {:state s} (handle s {:event/type :shows/toggle-play})))
         (is (nil? (intent (send-event s {:event/type :shows/next}) (shows/play-key v))))))))
 
-(deftest next-previous-follow-visible-order-test
+(deftest next-follows-visible-order-test
   (let [s (abc-state)
         with-manual #(assoc-in s [:ui :shows :manual] %)
         step (fn [state type] (send-event state {:event/type type}))]
-    (testing "visible [A B C], :manual B: next plays C, previous plays A"
-      (let [n (step (with-manual show-b) :shows/next)
-            p (step (with-manual show-b) :shows/previous)]
+    (testing "visible [A B C], :manual B: next plays C"
+      (let [n (step (with-manual show-b) :shows/next)]
         (is (= show-c (manual n)))
-        (is (= #{show-c} (playing-shows-of n)))
-        (is (= show-a (manual p)))
-        (is (= #{show-a} (playing-shows-of p)))))
+        (is (= #{show-c} (playing-shows-of n)))))
     (testing "B playing: next stops it and plays C from beat 0"
       (let [s' (-> s (send-event {:event/type :shows/play :show-id show-b}) (step :shows/next))]
         (is (= #{show-c} (playing-shows-of s')))
         (is (= 0.0 (:start-beat (intent s' (shows/play-key show-c)))))))
-    (testing "at either end: unchanged"
-      (is (= {:state (with-manual show-c)} (handle (with-manual show-c) {:event/type :shows/next})))
-      (is (= {:state (with-manual show-a)} (handle (with-manual show-a) {:event/type :shows/previous}))))
+    (testing "at the end: unchanged"
+      (is (= {:state (with-manual show-c)} (handle (with-manual show-c) {:event/type :shows/next}))))
     (testing "the table's order, not the library's: sorted by title descending"
       (let [desc (assoc-in (with-manual show-b) [:ui :shows :sort] {:column :title :dir :desc})]
-        (is (= show-a (manual (step desc :shows/next))))
-        (is (= show-c (manual (step desc :shows/previous))))))
-    (testing ":manual filtered out, or none: next plays the first visible row, previous the last"
+        (is (= show-a (manual (step desc :shows/next))))))
+    (testing ":manual filtered out, or none: next plays the first visible row"
       (let [filtered (-> (with-manual show-b) (assoc-in [:ui :shows :query] "a"))]
         (is (= [show-a] (shows/visible-ids filtered)))
-        (is (= show-a (manual (step filtered :shows/next))))
-        (is (= show-a (manual (step filtered :shows/previous)))))
-      (is (= show-a (manual (step s :shows/next))))
-      (is (= show-c (manual (step s :shows/previous)))))
+        (is (= show-a (manual (step filtered :shows/next)))))
+      (is (= show-a (manual (step s :shows/next)))))
     (testing "a show that follows timecode is passed over"
       (let [s' (-> (with-manual show-a) (assoc-in (conj (shows/show-path show-b) :timeline/chase) :mtc))]
         (is (= show-c (manual (step s' :shows/next))))))
     (testing "no shows: nothing"
       (let [empty (with-shows (play-state) {})]
-        (is (= {:state empty} (handle empty {:event/type :shows/next})))
-        (is (= {:state empty} (handle empty {:event/type :shows/previous})))))))
+        (is (= {:state empty} (handle empty {:event/type :shows/next})))))))
 
 (deftest toggle-play-test
   (let [ku (shows/play-key u)

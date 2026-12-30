@@ -6,6 +6,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
+            [laser-show.common.timing :as timing]
             [laser-show.events.safety-guard :as guard]
             [laser-show.routing.rig :as rig]
             [laser-show.state.history :as history]
@@ -29,14 +30,14 @@
         (h/prune-projector-ui))))
 
 (defn- handle-begin-transaction
-  [{:keys [label source-id ui-context state time] id :history/gesture-id}]
+  [{:keys [label source-id ui-context state] id :history/gesture-id :as event}]
   (let [current-history (:history state)
         updated-history (history/begin-transaction current-history state
-                                                   {:label (or label "Edit")
+                                                   {:label label
                                                     :gesture-id id
                                                     :source-id source-id
                                                     :ui-context ui-context
-                                                    :now time})]
+                                                    :now (timing/current-time-ms event)})]
     {:state (assoc state :history updated-history)}))
 
 (defn- handle-commit-transaction
@@ -56,9 +57,9 @@
       {:state (assoc state :history history)})))
 
 (defn- handle-gesture-timeout
-  [{:keys [state time] id :history/gesture-id}]
+  [{:keys [state] id :history/gesture-id :as event}]
   (let [h (:history state)
-        now (or time (System/currentTimeMillis))]
+        now (timing/current-time-ms event)]
     (cond
       (or (nil? id) (not= id (history/gesture-id h))) {}
       (history/stale-transaction? h now) {:state (assoc state :history (history/commit-transaction h state))}
@@ -344,16 +345,15 @@
     new-state))
 
 (defn- step-snapshot
-  [state type description now]
+  [state type description]
   (history/make-snapshot {:state state
                           :description (or description (format-event-description type))
-                          :ui-context (ui-context state)
-                          :timestamp now}))
+                          :ui-context (ui-context state)}))
 
 (defn- push-step
   [history-state state type description coalesce-key now recording]
   (history/push-undo-snapshot history-state
-                              (cond-> (step-snapshot state type description now)
+                              (cond-> (step-snapshot state type description)
                                 recording (assoc :recording recording))
                               history/default-max-depth
                               {:coalesce-key coalesce-key :now now}))
@@ -414,8 +414,8 @@
 
       recording-write
       (assoc effects :state (assoc new-state :history (history/recording-step (:history new-state)
-                                                                              (step-snapshot state type description now)
-                                                                              state new-state description recording-write now)))
+                                                                              (step-snapshot state type description)
+                                                                              state new-state description recording-write)))
 
       (and (some? id) (= id (history/gesture-id (:history new-state))))
       (assoc effects :state (cond-> (update new-state :history history/touch-transaction id now)
@@ -440,7 +440,7 @@
    press extends its transaction, any other change seals it."
   [handler]
   (fn [event]
-    (let [now (or (:time event) (System/currentTimeMillis))
+    (let [now (timing/current-time-ms event)
           given (:state event)
           {:keys [state event/type] :as event} (seal-due event now)
           id (:history/gesture-id event)

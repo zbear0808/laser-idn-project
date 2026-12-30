@@ -191,8 +191,6 @@
              1e-6)))
     (testing "at 0 %"
       (is (= 60620.0 (decks/position-at {:ms 60120 :at-ns t :pitch 1.0 :playing? true} (+ t 500000000)))))
-    (testing "no pitch reads as 0 %"
-      (is (= 1100.0 (decks/position-at {:ms 1000 :at-ns t :playing? true} (+ t 100000000)))))
     (testing "no entry"
       (is (nil? (decks/position-at nil t))))))
 

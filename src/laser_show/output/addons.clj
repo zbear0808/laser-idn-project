@@ -370,15 +370,15 @@
 (defn load-all!
   "Load every add-on and return a status for each tried, in order: the
    classpath's descriptors, then the folder's jars by name; never throws.
-   opts: :dir (required), :platform, :classpath-loader, :parent-loader."
-  [{:keys [dir platform parent-loader] :as opts}]
+   opts: :dir (required), :platform, :classpath-loader."
+  [{:keys [dir platform] :as opts}]
   (let [context (.getContextClassLoader (Thread/currentThread))
         dir (io/file dir)
         platform (or platform (app-dirs/platform))
         dir-status (ensure-dir! dir)
         swap-statuses (when-not dir-status (swap-pending! dir))
         sources (concat (classpath-sources (get opts :classpath-loader context))
-                        (when-not dir-status (jar-sources dir (or parent-loader context))))]
+                        (when-not dir-status (jar-sources dir context)))]
     (:statuses
      (reduce (fn [{:keys [loaded] :as acc} source]
                (let [status (load-one source platform loaded)]

@@ -164,13 +164,13 @@
         (is (close? 1.25 (x-scale-at split 10)))
         (is (close? 0.875 (x-scale-at split 15)))))
     (testing "trim start to 10: own 2 there"
-      (is (close? 1.25 (x-scale-at (op cue {:op :trim-start :clip-id c1 :to 10.0}) 10))))
+      (is (close? 1.25 (x-scale-at (op cue {:op :trim-start :clip-ids #{c1} :anchor-id c1 :to 10.0}) 10))))
     (testing "trim end to 12 and back keeps the hidden point"
-      (let [back (-> cue (op {:op :trim-end :clip-id c1 :to 12.0}) (op {:op :trim-end :clip-id c1 :to 16.0}))]
+      (let [back (-> cue (op {:op :trim-end :clip-ids #{c1} :anchor-id c1 :to 12.0}) (op {:op :trim-end :clip-ids #{c1} :anchor-id c1 :to 16.0}))]
         (is (= env-pts (get-in (first (clips back)) [:effects 0 :automation :x-scale])))
         (is (close? 0.875 (x-scale-at back 15)))))
     (testing "trim end to 20: the last value held, never snapping back inside the clip"
-      (is (close? 0.5 (x-scale-at (op cue {:op :trim-end :clip-id c1 :to 20.0}) 19))))
+      (is (close? 0.5 (x-scale-at (op cue {:op :trim-end :clip-ids #{c1} :anchor-id c1 :to 20.0}) 19))))
     (testing "moved by 4"
       (is (close? 1.25 (x-scale-at (op cue {:op :move-clips :clip-ids #{c1} :delta 4.0}) 14))))
     (testing "a duplicate plays as its source at the same own beat, with fresh effect ids"

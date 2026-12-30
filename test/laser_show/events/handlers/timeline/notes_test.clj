@@ -2,9 +2,10 @@
   "A .mid file into a show and its notes into clips, through the timeline's
    event handler; the read effect on real files."
   (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is]]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.animation.presets :as presets]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.state.domains :as domains]
@@ -100,15 +101,70 @@
         "the clip under it is cut, as under an added clip")))
 
 (deftest which-notes-convert-test
-  (let [converted (fn [selection clip-id]
-                    (let [result (send-event (note-state selection)
-                                             (cond-> {:event/type :timeline/convert-notes :item square}
-                                               clip-id (assoc :clip-id clip-id)))]
-                      (set (filter #(= :square (:preset-id (by-id result %))) [:old :n1 :n2]))))]
-    (is (= #{:n1 :n2} (converted #{:old :n1 :n2} nil)) "the selection's notes, never its clips")
-    (is (= #{:n1 :n2} (converted #{:n1 :n2} :n1)) "dropped on a selected note: all of them")
-    (is (= #{:n2} (converted #{:n1} :n2)) "dropped on another: that one")
-    (is (= #{} (converted #{} nil)))))
+  (let [far {:id :far :type :preset :preset-id :circle :track-id :t1 :timeline/start 20.0 :timeline/duration 4.0}
+        changed (fn [event-type selection time clip-id]
+                  (let [state (-> (note-state selection)
+                                  (update-in [:chains :shows show-id :items] conj far)
+                                  (assoc-in [:ui :timeline-editor show-id :time-selection]
+                                            (when time {:from (first time) :to (second time) :lanes [{:track :t1}]})))
+                        result (send-event state (cond-> {:event/type event-type :item square}
+                                                   clip-id (assoc :clip-id clip-id)))]
+                    (set (filter #(= :square (:preset-id (by-id result %))) [:old :n1 :n2 :far]))))]
+    (doseq [[label selection time clip-id notes clips]
+            [["the selection: Convert takes its notes, Replace its clips" #{:old :n1 :n2} nil nil #{:n1 :n2} #{:old}]
+             ["on a selected one: all of them" #{:n1 :n2 :old :far} nil :n1 #{:n1 :n2} #{:old :far}]
+             ["on a note outside the selection: that one" #{:n1 :old} nil :n2 #{:n2} #{}]
+             ["on a clip outside it: that one" #{:n1 :old} nil :far #{} #{:far}]
+             ["the time selected, whole clips it touches" #{} [6.0 8.25] nil #{:n2} #{:old}]
+             ["on one in the time selected" #{} [6.0 21.0] :far #{:n2} #{:old :far}]
+             ["on one outside the time selected" #{} [6.0 8.25] :far #{} #{:far}]
+             ["nothing selected" #{} nil nil #{} #{}]]]
+      (testing label
+        (is (= notes (changed :timeline/convert-notes selection time clip-id)))
+        (is (= clips (changed :timeline/replace-content selection time clip-id)))))))
+
+(deftest a-clip-is-replaced-in-place-test
+  (let [turn {:id :fx :effect-id :rotation :enabled? true :params {:angle 0.0}
+              :automation {:angle [[0.0 0.0] [1.0 1.0]]}}
+        keyed {:id :kfx :effect-id :rotation :enabled? true :params {:angle 0.0}
+               :keyframe-modulator (assoc kf/default-config
+                                          :enabled? true :loop-mode :loop :period 0.5
+                                          :keyframes [{:position 0.0 :params {:angle 0.0} :interpolation :linear}
+                                                      {:position 1.0 :params {:angle 90.0} :interpolation :linear}])}
+        red-square {:id :c :type :preset :preset-id :square :name "Mine" :enabled? true :track-id :t1
+                    :timeline/start 4.0 :timeline/duration 1.0 :timeline/offset 0.5 :target :auto/right :muted? true
+                    :recorded {:role :hit :voice :hit :session :s :pass 1 :allow-audience? false}
+                    :params {:size 0.8 :red 1.0 :green 0.0 :blue 0.0} :effects [turn keyed]}
+        beside [{:id :before :type :preset :preset-id :circle :track-id :t1 :timeline/start 3.0 :timeline/duration 1.0}
+                {:id :over :type :preset :preset-id :circle :track-id :t1 :timeline/start 4.5 :timeline/duration 4.0}]
+        with-clip (fn [clip] (assoc-in (note-state #{:c}) [:chains :shows show-id]
+                                       (model/normalize-timeline-cue (assoc show :items (conj beside clip)))))
+        replaced (fn [state item] (send-event state {:event/type :timeline/replace-content :item item :clip-id :c}))
+        own [:id :track-id :timeline/start :timeline/duration :timeline/offset :target :muted? :enabled? :recorded :effects]
+        colour (juxt :red :green :blue)]
+    (testing "another look: the clip's place, colour, target and effects, the look's settings"
+      (let [state (with-clip red-square)
+            result (replaced state {:kind :preset :id :triangle})
+            clip (by-id result :c)]
+        (is (= (select-keys red-square own) (select-keys clip own)))
+        (is (= [:preset :triangle nil [1.0 0.0 0.0]] ((juxt :type :preset-id :name (comp colour :params)) clip)))
+        (is (= (:size (presets/get-default-params :triangle)) (get-in clip [:params :size])))
+        (is (= beside (filterv #(not= :c (:id %)) (:items (notes-show result)))) "what it overlaps isn't cut")
+        (is (= "Replace Clip" (:history/description result)))
+        (is (= (get-in state [:ui :timeline-editor]) (get-in result [:state :ui :timeline-editor])))))
+    (testing "a file has no colour to take"
+      (is (= {:file {:sha "g"}} (select-keys (:params (by-id (replaced (with-clip red-square)
+                                                                       {:kind :preset :id :ilda :params {:file {:sha "g"}}}) :c))
+                                             [:file :red :green :blue]))))
+    (testing "a grid cue: what is in it goes, the clip's own effects stay; and back"
+      (let [state (assoc-in (with-clip red-square) [:chains :cue-chains grid-id :items 0 :effects] [(assoc keyed :id :inside)])
+            group (by-id (replaced state {:kind :grid :id grid-id}) :c)
+            back (by-id (replaced (with-clip group) {:kind :preset :id :circle}) :c)]
+        (is (= [:group "Drop" [turn keyed]] ((juxt :type :name :effects) group)))
+        (is (= 1.5 (first (peek (get-in group [:items 0 :effects 0 :automation :angle]))))
+            "its keyframes become curves to the trimmed clip's end")
+        (is (= [:preset :circle nil [1.0 1.0 1.0] [turn keyed]]
+               ((juxt :type :preset-id :items (comp colour :params) :effects) back)))))))
 
 (deftest grid-cue-notes-hold-their-own-copies-test
   (let [result (send-event (note-state #{:n1 :n2}) {:event/type :timeline/convert-notes :item {:kind :grid :id grid-id}})
@@ -137,8 +193,11 @@
 
 (deftest what-cant-be-a-clip-changes-nothing-test
   (let [state (note-state #{:n1})]
-    (doseq [item [{:kind :effect :id :scale} {:kind :preset :id :no-such-preset} {:kind :grid :id show-id} {}]]
-      (is (identical? state (:state (send-event state {:event/type :timeline/convert-notes :item item}))) (pr-str item)))))
+    (doseq [item [{:kind :effect :id :scale} {:kind :preset :id :no-such-preset} {:kind :grid :id show-id} {}]
+            event [{:event/type :timeline/convert-notes} {:event/type :timeline/replace-content :clip-id :old}]
+            :let [result (send-event state (assoc event :item item))]]
+      (is (identical? state (:state result)) (pr-str event item))
+      (is (nil? (:history/description result))))))
 
 (deftest a-note-takes-no-effect-test
   (let [state (note-state #{:n1})]

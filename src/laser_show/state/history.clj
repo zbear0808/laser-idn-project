@@ -15,10 +15,6 @@
   "Default maximum number of history snapshots to retain."
   50)
 
-(def default-description
-  "An undo step's description when its edit gave none."
-  "Action")
-
 (def coalesce-window-ms
   "Pushes with the same :coalesce-key within this window merge into one undo step."
   1000)
@@ -376,16 +372,13 @@
 (defn make-snapshot
   "A snapshot of state: its document, :rig-only-group-definitions and
    :effect-owners and :selected-keyframes (what a restore needs), :description
-   (default-description's when none), :ui-context and :timestamp."
-  [{:keys [state description ui-context timestamp]}]
+   and :ui-context."
+  [{:keys [state description ui-context]}]
   (let [document-state (extract-document-state state)
         rig-only-group-definitions (rig-only-definitions state)
         effect-owners (refs/fx-owners state)
-        selected (selected-keyframes state)
-        description (or description default-description)
-        snapshot-time (or timestamp (System/currentTimeMillis))]
-    (cond-> (u/->map& document-state rig-only-group-definitions description ui-context
-                      :timestamp snapshot-time)
+        selected (selected-keyframes state)]
+    (cond-> (u/->map document-state rig-only-group-definitions description ui-context)
       effect-owners (assoc :effect-owners effect-owners)
       (seq selected) (assoc :selected-keyframes selected))))
 
@@ -403,13 +396,12 @@
    (push-undo-snapshot history-state snapshot max-depth nil))
   ([history-state snapshot max-depth {:keys [coalesce-key now]}]
    (let [undo-stack (:undo-stack history-state [])
-         top (peek undo-stack)
-         now (or now (System/currentTimeMillis))]
+         top (peek undo-stack)]
      (if (and coalesce-key
               top
               (= coalesce-key (:coalesce-key top))
               (empty? (:redo-stack history-state))
-              (< (- now (or (:last-touched top) (:timestamp top) 0)) coalesce-window-ms))
+              (< (- now (:last-touched top)) coalesce-window-ms))
        (assoc history-state :undo-stack (conj (pop undo-stack) (assoc top :last-touched now)))
        (assoc history-state
               :undo-stack (conj (cap-stack undo-stack max-depth)
@@ -469,12 +461,11 @@
     history-state))
 
 (defn begin-transaction
-  "A transaction owned by gesture-id (a fresh UUID, the press's): a baseline
-   snapshot at now. The same press again is inert; another press seals the
+  "A transaction owned by gesture-id (a fresh UUID, the press's), from a
+   baseline snapshot of current-state. The same press again is inert; another press seals the
    open one first. No UUID, nothing begins."
   [history-state current-state {:keys [label gesture-id source-id ui-context now]}]
-  (let [open-tx (:transaction history-state)
-        now (or now (System/currentTimeMillis))]
+  (let [open-tx (:transaction history-state)]
     (cond
       (not (uuid? gesture-id)) history-state
       (= gesture-id (:gesture-id open-tx)) history-state
@@ -484,8 +475,7 @@
                             history-state)
             baseline (make-snapshot {:state current-state
                                      :description label
-                                     :ui-context ui-context
-                                     :timestamp now})]
+                                     :ui-context ui-context})]
         (-> history-state
             (dissoc :aborted-gesture)
             (assoc :transaction (u/->map& gesture-id label source-id
@@ -549,7 +539,7 @@
   "history-state after recording session sid's write, one undo step
    labelled description (C-4.6): the session's tagged hand moves folded into
    it; another open press sealed first, the session's own left open."
-  [history-state before-snapshot before-state after-state description sid now]
+  [history-state before-snapshot before-state after-state description sid]
   (let [tx (:transaction history-state)
         own? (and tx (sessions? sid tx))
         h (if (and tx (not own?)) (commit-transaction history-state before-state) history-state)
@@ -562,7 +552,7 @@
     (if tx
       (assoc h :transaction (assoc tx :baseline-snapshot
                                    (make-snapshot {:state after-state :description (:label tx)
-                                                   :ui-context (:ui-context (:baseline-snapshot tx)) :timestamp now})))
+                                                   :ui-context (:ui-context (:baseline-snapshot tx))})))
       h)))
 
 (defn- swap-top

@@ -182,6 +182,7 @@
                  :on-change-event :chain/set-items
                  :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
                  :items-key :items
+                 :items-path [:chains :effect-chains (tg/fid 0 0) :items]
                  :state state}
           result (list-handlers/handle event)]
       (is (nil? (get-in result [:state :list-ui :test-list :dragging-ids])))
@@ -207,6 +208,7 @@
                  :on-change-event :chain/set-items
                  :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
                  :items-key :items
+                 :items-path [:chains :effect-chains (tg/fid 0 0) :items]
                  :state state}
           result (list-handlers/handle event)]
       (is (nil? (get-in result [:state :list-ui :test-list :dragging-ids])))

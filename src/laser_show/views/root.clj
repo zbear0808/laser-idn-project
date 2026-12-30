@@ -15,6 +15,7 @@
    [laser-show.views.components.tabs :as tabs]
    [laser-show.views.key-triggers :as key-triggers]
    [laser-show.views.keys :as keys]
+   [laser-show.views.popups :as popups]
    [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
    [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
    [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
@@ -101,27 +102,6 @@
        :rest content}
       content)))
 
-(defn- leave-text-field-on-click
-  [^javafx.event.Event e]
-  (when (= javafx.scene.input.MouseEvent/MOUSE_PRESSED (.getEventType e))
-    (let [^javafx.scene.Node layout (.getSource e)
-          owner (some-> layout .getScene .getFocusOwner)]
-      (when (instance? javafx.scene.control.TextInputControl owner)
-        (when-not (some #(.isFocusTraversable ^javafx.scene.Node %)
-                        (take-while #(not (identical? % layout)) (keys/lineage (.getTarget e))))
-          (.requestFocus layout))))))
-
-(defn- take-focus-from-removed-owners!
-  [^javafx.scene.Node layout]
-  (when-let [scene (.getScene layout)]
-    (.addListener (.focusOwnerProperty scene)
-                  ^javafx.beans.value.ChangeListener
-                  (reify javafx.beans.value.ChangeListener
-                    (changed [_ _ old _]
-                      (when (and (instance? javafx.scene.Node old)
-                                 (nil? (.getScene ^javafx.scene.Node old)))
-                        (javafx.application.Platform/runLater #(.requestFocus layout))))))))
-
 (defn- report-fullscreen-changes!
   [^javafx.scene.Node layout]
   (when-let [^javafx.stage.Stage stage (some-> layout .getScene .getWindow)]
@@ -138,14 +118,15 @@
   [{:keys [fx/context]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^javafx.scene.Node node]
+                 (popups/watch!)
                  (javafx.application.Platform/runLater
                   #(do (.requestFocus node)
-                       (take-focus-from-removed-owners! node)
+                       (keys/take-focus-from-removed-owners! node)
                        (report-fullscreen-changes! node))))
    :desc {:fx/type :border-pane
           :id "main-layout"
           :style-class ["container-primary"]
-          :event-filter leave-text-field-on-click
+          :event-filter keys/leave-text-field-on-click
           :top {:fx/type :v-box
                 :children [{:fx/type title-bar/header-view}
                            {:fx/type toolbar/toolbar}
@@ -205,7 +186,7 @@
                                   (events/dispatch! {:event/type :file/exit}))
               :scene (key-triggers/wrap-scene {:fx/type :scene
                                                :stylesheets stylesheets
-                                               :root {:fx/type main-layout}} #{})}]
+                                               :root {:fx/type main-layout}} {})}]
             (keep (fn [[id component]]
                     (when (fx/sub-ctx context subs/dialog-open? id)
                       {:fx/type @component :fx/key id})))

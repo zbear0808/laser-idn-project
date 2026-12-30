@@ -55,8 +55,9 @@
 (deftest key-slot-test
   (let [slot (fn [place code & mods] (panels/key-slot place {:code code :shortcut? true :alt? (some? (some #{:alt} mods)) :shift? (some? (some #{:shift} mods))}))]
     (is (= [:left :bottom :right] [(slot :zones :b) (slot :zones :j) (slot :zones :b :alt)]))
-    (is (= [:left :left :bottom nil nil]
+    (is (= [:left :left :bottom :right nil nil nil]
            [(slot :timeline-cue-editor :b) (slot :timeline-cue-editor :b :alt) (slot :timeline-cue-editor :digit3 :alt)
+            (slot :timeline-cue-editor :v :alt) (slot :timeline-cue-editor :v)
             (slot :timeline-cue-editor :digit3) (slot :timeline-cue-editor :j)]))
     (is (nil? (slot :zones :b :shift)))
     (is (nil? (panels/key-slot :zones {:code :b :shortcut? false :alt? false :shift? false})))))

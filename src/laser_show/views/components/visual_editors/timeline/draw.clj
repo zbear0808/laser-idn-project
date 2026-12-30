@@ -308,10 +308,7 @@
   (when-let [[r g b] (curves/tint spec v)]
     (Color/color r g b alpha)))
 
-(defn curve-paint
-  "What a curve of the parameter spec describes is stroked with, its value 0 at canvas
-   y-lo and 1 at y-hi: its tint at each height, or the curve's colour; see-through with
-   dim?."
+(defn- curve-paint
   ^Paint [spec y-lo y-hi dim?]
   (if (:tint spec)
     (let [alpha (if dim? dim-alpha 1.0)]
@@ -687,12 +684,29 @@
   [spec v]
   (str (:label spec) " " (automation/value-text v spec)))
 
+(defn label-size
+  "[w h] of draw-label!'s box for text."
+  [text]
+  [(+ 8.0 (* 6.5 (count text))) 16.0])
+
+(defn draw-label!
+  "text in a dark box whose top left corner is at canvas x, y."
+  [^GraphicsContext gc ^String text x y]
+  (let [[w h] (label-size text)]
+    (.setFill gc cc/tl-readout-bg)
+    (.fillRect gc x y w h)
+    (.setFont gc cc/tl-font-small)
+    (.setTextAlign gc TextAlignment/LEFT)
+    (.setFill gc cc/tl-text-light)
+    (.fillText gc text (+ (double x) 4.0) (+ (double y) 12.0))))
+
 (defn readout-box
   "[x y w h] of a readout's box for text at canvas x, y: above and right of the point,
    flipped where that would leave the lanes (top to height, 0 to width)."
   [x y text top width height]
-  (let [w (+ 8.0 (* 6.5 (count text)))
-        h 16.0
+  (let [[w h] (label-size text)
+        w (double w)
+        h (double h)
         x (double x)
         y (double y)
         bx (if (> (+ x 8.0 w) (double width)) (- x 8.0 w) (+ x 8.0))
@@ -704,14 +718,9 @@
 (defn draw-readout!
   "text in its readout-box by canvas x, y, inside a canvas width × height
    whose lanes start at top."
-  [^GraphicsContext gc x y text top width height]
-  (let [[bx by w h] (readout-box x y text top width height)]
-    (.setFill gc cc/tl-readout-bg)
-    (.fillRect gc bx by w h)
-    (.setFont gc cc/tl-font-small)
-    (.setTextAlign gc TextAlignment/LEFT)
-    (.setFill gc cc/tl-text-light)
-    (.fillText gc text (+ (double bx) 4.0) (+ (double by) 12.0))))
+  [gc x y text top width height]
+  (let [[bx by] (readout-box x y text top width height)]
+    (draw-label! gc text bx by)))
 
 (defn draw-segment-highlight!
   "The segment a click would act on, its line [[x y] …] (layout/segment-line), drawn

@@ -170,9 +170,9 @@
     (is (ui/visible? "#now-playing-cdj-chip"))
     (is (not (ui/visible? "#now-playing-tc-chip")))
     (is (not (ui/visible? "#now-playing-toggle")) "the CDJ chip stands in for ⏯")
-    (doseq [id ["#now-playing-seek" "#now-playing-prev" "#now-playing-next" "#now-playing-stop"]]
+    (doseq [id ["#now-playing-seek" "#now-playing-to-start" "#now-playing-next" "#now-playing-stop"]]
       (is (not (ui/enabled? id)) (str id " is disabled")))
-    (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-prev")))
+    (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-to-start")))
     (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-next")))
     (ui/assert-visible! "#now-playing-nudges")
     (ui/assert-enabled! "#now-playing-edit")

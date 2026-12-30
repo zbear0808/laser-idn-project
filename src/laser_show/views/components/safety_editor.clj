@@ -218,6 +218,7 @@
   [{:keys [id text projector-id others mirror? never-set?]}]
   {:fx/type :menu-button
    :id id
+   :focus-traversable false
    :text text
    :min-width :use-pref-size
    :disable never-set?

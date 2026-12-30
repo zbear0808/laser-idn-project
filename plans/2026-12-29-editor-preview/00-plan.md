@@ -1,9 +1,11 @@
 # A picture inside the timeline editor
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** In progress (P1 built 2026-12-30; P2 waits for its timing check)   **Last verified against:** 474be065c
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #2; 2026-12-03-ux-review TS-6
 
-Tier 1: a view, a side panel and a render that is never sent. No saved show, wire format or safety code changes. Nothing is built; nothing here was run. **Next is** P1, once D1 and D2 are answered; D3 blocks only P2. Paths are under `src/laser_show/`; `timeline_editor.clj` is in `views/components/visual_editors/`.
+**The owner decided (2026-12-29):** D1 to D3 are ★.
+
+Tier 1: a view, a side panel and a render that is never sent. No saved show, wire format or safety code changes. P1 is built (§ As built). **Next is** P2: read what P1 left it there, and time it alone on the machine before it lands. Paths are under `src/laser_show/`; `timeline_editor.clj` is in `views/components/visual_editors/`.
 
 **Now.** The editor is a 1280 × 760 window (`views/dialogs/timeline_cue_editor.clj:61`) over the main window, whose Preview sits at the right (`views/root.clj:93`). Its body has a toolbar, browser, lanes and detail panel, and no picture (`timeline_editor.clj:358-365`, `:448-485`). Walkers shrank it, dragged it off the screen or closed it to see anything. A stopped show draws nothing anywhere: the clock renders only while playing (`services/show_clock.clj:281`), so even a clear view of the Preview shows a moment only by playing it, to the lasers if Stream is on.
 
@@ -51,4 +53,30 @@ Tier 1: a view, a side panel and a render that is never sent. No saved show, wir
 
 Reply "all ★", or name the ones you'd change.
 
-**As built:** nothing yet.
+## As built
+
+**P1, 2026-12-30,** branch `timeline-fewer-clicks/picture`, not merged.
+
+| Commit | What |
+|---|---|
+| `e54d8abef` | `views/components/preview.clj`: `pane-layout`, `pane`, `framed-pane`, `pane-label`, `pane-grid`, `draw-pane!` and `stale?` taken out of the main Preview's cell. No change to what it shows |
+| `78998f4b5` | What an empty pane says fits the pane |
+| `be681bc58` | The panel, its button and key, `services/editor_picture.clj`, `views/components/editor_preview.clj`, the tests |
+| `205f7a769` | README: the key, a sentence on the preview, `docs/images/timeline-editor.png` (First Light playing, taken headless) |
+
+**Differs from the plan**
+- **`picture` is `[snapshot show-id]`,** without `state`: P1 reads nothing from it. P2 adds the argument with its first use. It gives `{:cues :preview}`, as the "Master is at 0 %" words need the show's own cues.
+- **The empty pane's words** didn't fit: "Nothing aimed at Left" lost both ends in a 117 px pane. They are measured, centred and made smaller (9 px at least). The main Preview's small panes get this too.
+- **Panes are 117 px,** not about 130: the panel's height (300 px) limits them, so a wider panel alone doesn't enlarge them; a taller detail panel does.
+- **The panel's limits:** at most 900 px, and it leaves the effects 320 px, one card. At 960 × 560 one whole card shows beside it.
+- **The key** was swallowed as written: with the slot known but Paste unchanged, `shortcuts-test` still failed.
+- **Focus:** nothing in the panel takes the keyboard or opens a popup, so `dark-controls-test` has no new row.
+
+**Tests.** Red first, as the commits say. Last runs, warm JVM, all green: `ui-test.timeline-editor-test` (55), `ui-test.preview-test`, `timeline-toolbar-test`, `compact-editors-test` and `resizable-panels-test` (32), `canvas-input-test` (34). Before the last edit to the UI test, also green: `ui-test.dark-controls-test`, `rig-card-test`, `child-context-retention-test`, `settings-file-test`, `ui-handlers-test`, `panels-test`, `editor-picture-test`. `comments-test` in a fresh JVM, the reflection check, and kondo on `src test`. The full suites haven't run.
+
+**A flake, not from this change as far as the runs show.** `ui-test.timeline-editor-test` failed in 2 of 8 whole runs with the change, each time one test waiting after a double-click on a browser item (`text-clip-edit-test`, `hidden-bank-preview-follows-the-gesture-source-test`), and in 2 of 8 with `src/` as before it (the second of those again, and `a-track-rename-takes-the-focus-and-commits-on-blur-test`). Other JVMs were busy in some runs. The cause wasn't looked for.
+
+**Left**
+- **Cost unverified:** the FX thread joins the show's frames again up to 30 times a second while it plays, beside the main Preview's own. Time it with P2's check.
+- **A laser's pane whose composition throws** stops the panes after it from drawing (one painter draws them all; the main Preview has one each). Nothing is known to throw there.
+- Walk E1 and E4 again.

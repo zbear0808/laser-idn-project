@@ -216,7 +216,7 @@
   "What :recording/capture reads of show time runtime rt, all from one
    tick: the capture stamps, the global clock's beats and the runs."
   [rt]
-  {:stamps (get-in rt [:capture :stamps])
+  {:stamps (get-in rt [:capture :stamps] {})
    :stamped-to (get-in rt [:capture :stamped-to])
    :tick-beats (double (get-in rt [:global :effective-beats] 0.0))
    :runs (:runs rt)})

@@ -132,23 +132,22 @@
 (deftest transport-menu-has-one-play-stop-item-test
   (let [robot (ui/robot)
         playing? #(get-in (state/get-raw-state) [:playback :playing?])]
-    (is (= ["Play" "E-STOP" "Retrigger"] (transport-items)) "one item plays or stops, not Pause and Stop, and E-STOP")
-    (testing "the open menu shows those three"
+    (is (= ["Play" "E-STOP" "BLACKOUT" "Retrigger"] (transport-items)) "one item plays or stops, not Pause and Stop")
+    (testing "the open menu shows those four"
       (ui/click! robot "#transport-menu")
       (ui/wait-for! #(some? (ui/query ".menu-item")))
-      (is (= 3 (count (filter #(.isVisible ^Node %) (ui/query-all ".menu-item")))))
+      (is (= 4 (count (filter #(.isVisible ^Node %) (ui/query-all ".menu-item")))))
       (ui/hide-context-menus!)
       (ui/wait-for! #(nil? (ui/query ".menu-item"))))
     (ui/click! robot "#grid-cell-0-0")
     (ui/wait-for! #(true? (playing?)))
-    (ui/wait-for! #(= ["Stop" "E-STOP" "Retrigger"] (transport-items)))
-    (is (= ["Stop" "E-STOP" "Retrigger"] (transport-items)))
-    (testing "Escape is the E-STOP item's shortcut (R4)"
+    (ui/wait-for! #(= ["Stop" "E-STOP" "BLACKOUT" "Retrigger"] (transport-items)))
+    (testing "Escape is the BLACKOUT item's shortcut (R4)"
       (press-in-main-window! KeyCode/ESCAPE)
       (ui/wait-for! #(false? (playing?)))
-      (is (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
-      (is (nil? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0)])) "the cue is let go")
-      (ui/wait-for! #(= ["Play" "E-STOP is on" "Retrigger"] (transport-items))))))
+      (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
+      (is (some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0)])) "the cue is held")
+      (ui/wait-for! #(= ["Play" "E-STOP" "BLACKOUT" "Retrigger"] (transport-items))))))
 
 (defn- view-item ^CheckMenuItem [text] (ui/menu-item "#view-menu" {:text text}))
 
@@ -249,12 +248,12 @@
         (press-in-main-window! KeyCode/F11)
         (ui/wait-for! #(and (true? (flag)) (stage-full?)))
         (is (true? (ui/on-fx-thread #(.isSelected (view-item "Fullscreen"))))))
-      (testing "Escape is E-STOP here: it goes dark and doesn't leave fullscreen"
+      (testing "Escape is BLACKOUT here: it goes dark and doesn't leave fullscreen"
         (ui/click! (ui/robot) "#grid-cell-0-0")
         (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
         (ui/press! (ui/robot) KeyCode/ESCAPE)
         (ui/wait-for! #(and (false? (get-in (state/get-raw-state) [:playback :playing?]))
-                            (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))))
+                            (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))))
         (events/flush!)
         (ui/sync-fx!)
         (is (stage-full?))
