@@ -38,7 +38,7 @@ The BPM field shows the loop: `subs/bpm` reads through the supplied context ([`t
 | Where an effect runs | Effects |
 |---|---|
 | event thread, inline: the event it leads to runs in this turn | `:dispatch`, `:dispatch-n`, `:show-clock/read`, `:project/save`, `:project/load`, `:example/load`, `:settings/write` (when it fails) |
-| event thread, nothing follows | `:state`, `:input/sync-learn`, `:recent/remember`, `:output/write-status`, `:output/error`, `:output/release-dark-latch`, `:system/exit`, `:dev/reload`, `:dev/deliver`, `:dev/swap-state` |
+| event thread, with no follow-up event in this turn | `:state`, `:input/sync-learn`, `:recent/remember`, `:output/write-status`, `:output/error`, `:output/release-dark-latch`, `:system/exit`, `:dev/reload`, `:dev/deliver`, `:dev/swap-state` |
 | effects pool (`events.effects.async`) | `:recent/read`, `:debug/save-state`, `:rekordbox/read`, `:ilda/read`, `:ilda/write`, `:midi-file/read`, `:export/write`, `:cell-file/read`, `:cell-file/write`, `:browser/list`, `:browser/read-item`, `:rig/flush`, `:addons/install`, `:projectors/scan`, `:projectors/check`, `:system/open-url`, `:system/open-folder` |
 | FX thread (`events.effects.async`) | `:fx/show-file-chooser`, `:clipboard/write`, `:clipboard/read`, `:window/set-fullscreen` |
 | timer thread (`events.effects.timers`) | `:dispatch-later`, `:history/gesture-alarm` |
