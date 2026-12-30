@@ -1100,6 +1100,33 @@
         (is (= [0.0 8.0] (span :f1)) "its start on the grid already, its end 8.1 to 8.0")
         (is (= [8.0 8.0] [(first (span :c1)) (first (span :f4))]) "the vibe change and the cell it switched on")))))
 
+(deftest move-several-across-tracks-test
+  (let [tracks [{:id :t1 :type :track} {:id :f :type :group :collapsed? true :items [{:id :t2 :type :track} {:id :t3 :type :track}]}
+                {:id :t4 :type :track} {:id :t5 :type :track}]
+        show (fn [& clips] (model/normalize-timeline-cue {:editor-type :timeline :tracks tracks :items (vec clips)}))
+        two (show (clip :a 0.0 4.0 :t1) (clip :b 8.0 4.0 :t3))
+        at (fn [cue id] ((juxt :track-id :timeline/start) (get (by-id cue) id)))
+        drag (fn [cue ids anchor to delta]
+               (let [cue' (model/apply-op cue {:op :move-clips :clip-ids ids :anchor-id anchor :delta delta :to-track to} q)]
+                 (is (= to (model/landing-track cue ids anchor to) (:track-id (get (by-id cue') anchor))) "where the dragged one lands")
+                 cue'))]
+    (testing "every clip moves as many tracks as the dragged one, a closed folder's among them"
+      (let [moved (drag two #{:a :b} :a :t2 1.0)]
+        (is (= [[:t2 1.0] [:t4 9.0]] (map #(at moved %) [:a :b])))
+        (is (= two (drag moved #{:a :b} :b :t3 -1.0)) "and back")))
+    (testing "held where the lowest or the highest still fits"
+      (doseq [[from anchor to a b] [[:t1 :a :t5 :t3 :t5] [:t2 :b :t1 :t1 :t3]]
+              :let [cue (show (clip :a 0.0 4.0 from) (clip :b 8.0 4.0 (if (= :t1 from) :t3 :t4)))
+                    moved (model/apply-op cue {:op :move-clips :clip-ids #{:a :b} :anchor-id anchor :delta 0.0 :to-track to} q)]]
+        (is (= [a b] (map (comp first #(at moved %)) [:a :b])) (pr-str from to))
+        (is (= (first (at moved anchor)) (model/landing-track cue #{:a :b} anchor to)))))
+    (testing "a recorded press goes with its clip; a folder is no place to land"
+      (let [hit {:session :s :pass 1}
+            cue (show (assoc (clip :a 0.0 4.0 :t1) :recorded (assoc hit :role :hit)) (clip :b 8.0 4.0 :t3)
+                      {:id :p :type :press :role :hit :recorded hit :track-id :t1 :timeline/start 0.0 :timeline/duration 0.5})]
+        (is (= [[:t2 0.0] [:t4 8.0] [:t2 0.0]] (map #(at (drag cue #{:a :b} :a :t2 0.0) %) [:a :b :p])))
+        (is (= cue (model/apply-op cue {:op :move-clips :clip-ids #{:a :b} :anchor-id :a :delta 0.0 :to-track :f} q)))))))
+
 (deftest an-fx-item-keeps-its-track-when-its-press-changes-track-test
   (let [cue (model/normalize-timeline-cue (update (fx-fixture) :tracks conj {:id :t-other :type :track}))
         at (fn [c id] (some #(when (= id (:id %)) ((juxt :track-id :timeline/start) %)) (:items c)))]

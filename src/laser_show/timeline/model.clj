@@ -658,6 +658,31 @@
          (grouped items by-fx #{:fx :press})
          (grouped items group-key)))))
 
+(defn- lane-shift
+  [cue clip-ids anchor-id to-track]
+  (let [order (tracks/lane-order (:tracks cue []))
+        lane (zipmap order (range))
+        clips (top-level-clips cue clip-ids)
+        anchor (or (u/seek #(= anchor-id (:id %)) clips) (first clips))
+        lanes (map #(lane (:track-id %)) clips)]
+    (if (and (lane to-track) (seq lanes) (every? some? lanes))
+      (Math/clamp (- (long (lane to-track)) (long (lane (:track-id anchor))))
+                  (- (long (apply min lanes)))
+                  (- (dec (count order)) (long (apply max lanes))))
+      0)))
+
+(defn- shifted-track
+  [tracks track-id shift]
+  (let [order (tracks/lane-order tracks)]
+    (nth order (+ (long (u/index-where #(= track-id %) order)) (long shift)))))
+
+(defn landing-track
+  "The track clip anchor-id lands on when clip-ids are dragged with it onto to-track: every
+   clip moves as many tracks down or up, so one at the top or the bottom holds the rest back."
+  [cue clip-ids anchor-id to-track]
+  (when-let [clip (top-level-clip cue anchor-id)]
+    (shifted-track (:tracks cue []) (:track-id clip) (lane-shift cue clip-ids anchor-id to-track))))
+
 (defn- move-clips
   [cue {:keys [clip-ids delta start to-track to-take anchor-id]} snap-opts]
   (let [ids (with-partners (:items cue []) clip-ids (:tracks cue))
@@ -676,15 +701,21 @@
             lane (when (and leaf? (some? to-take)
                             (some #(= to-take (:id %)) (:takes (find-track (:tracks cue []) to-track))))
                    to-take)
+            shift (if leaf? (lane-shift cue clip-ids anchor-id to-track) 0)
+            dest (fn [item]
+                   (if (and leaf? (contains? lands (:id item)))
+                     (shifted-track (:tracks cue []) (:track-id item) shift)
+                     (:track-id item)))
             land (fn [item]
-                   (let [item (assoc item :track-id to-track)]
-                     (if lane (assoc item :take-id lane) (dissoc item :take-id))))
+                   (let [to (dest item)
+                         item (assoc item :track-id to)]
+                     (if (and lane (= to-track to)) (assoc item :take-id lane) (dissoc item :take-id))))
             stretches (when-not (zero? applied)
                          (into []
                                (keep (fn [item]
                                        (let [tid (:track-id item)
                                              same-track? (or (not (and leaf? (contains? lands (:id item))))
-                                                             (and (= to-track tid) (nil? lane)))]
+                                                             (and (= tid (dest item)) (nil? lane)))]
                                          (when (and same-track?
                                                     (nil? (:take-id item))
                                                     (not (contains? takes/no-own-light-types (:type item)))
