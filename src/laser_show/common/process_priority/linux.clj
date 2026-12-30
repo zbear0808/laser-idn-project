@@ -88,24 +88,24 @@
     (cond
       (< RTKIT_THREADS (count (:threads @!state))) :full
       (< RTKIT_ASKS (+ (count asked) (count lost))) :later
-      (not (guard!)) :unguarded
+      (not (guard! :rtkit)) :unguarded
       :else (do (swap! !state assoc :asked (into asked (repeat (count lost) now)))
                 (with-rtkit #(ask-each linux % lost))))))
 
 (defn- ask!
-  [{:keys [direct!] :as linux} lost now]
-  (let [direct (ask-each linux direct! (take 1 lost))]
-    (if (= :granted direct)
-      {:by :kernel :answer (ask-each linux direct! (rest lost))}
-      {:by :rtkit :answer (try
-                            (ask-rtkit! linux lost now)
-                            (catch IllegalArgumentException _ :no-rtkit))})))
+  [{:keys [direct! guard!] :as linux} lost now]
+  (cond
+    (not (guard! :kernel)) {:answer :unguarded}
+    (= :granted (ask-each linux direct! (take 1 lost))) {:by :kernel :answer (ask-each linux direct! (rest lost))}
+    :else {:by :rtkit :answer (try
+                                (ask-rtkit! linux lost now)
+                                (catch IllegalArgumentException _ :no-rtkit))}))
 
 (def ^:private why-refused
   {:full "RealtimeKit has no room for them all"
    :refused "the system refused it"
    :no-answer "RealtimeKit didn't answer"
-   :unguarded "RealtimeKit's limit can't be guarded here"
+   :unguarded "the kernel's limit on real-time threads, which ends the app, can't be guarded here"
    :no-rtkit "there is no libsystemd to ask RealtimeKit through"})
 
 (def ^:private who-granted
@@ -141,7 +141,7 @@
     (cond
       (and up? (not-any? (comp #{:watchdog} :role) (vals threads))) (lower-all! linux)
       (and (seq lost) (may-ask? linux state now)) (raise-lost! linux lost now)
-      (and up? (= :rtkit by) (not (guard!))) (lower-all! linux))))
+      (and up? (not (guard! by))) (lower-all! linux))))
 
 (defn- rested
   [{:keys [trips] :as state} now]

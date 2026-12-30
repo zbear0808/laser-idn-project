@@ -34,7 +34,7 @@
   []
   (let [{:keys [guard! guard-acted]} (linux-api/api)
         kill (libc-call "kill" ffi/int32 [ffi/int32 ffi/int32])
-        guarded? (guard!)
+        guarded? (guard! :rtkit)
         going? (atom true)
         sums (doall (for [_ (range 4)]
                       (future (loop [n 0]
@@ -47,7 +47,7 @@
     {:guarded? guarded? :acted (guard-acted) :sums-ok? (every? #(zero? (mod @% 1000)) sums) :limits (limits-now)}))
 
 (defn- limit-without-a-handler!
-  []
+  [_]
   (with-open [arena (Arena/ofConfined)]
     (zero? (int ((libc-call "setrlimit" ffi/int32 [ffi/int32 ffi/pointer])
                  (int RLIMIT_RTTIME) (.allocateFrom arena ValueLayout/JAVA_LONG (long-array [200000 200000])))))))
@@ -110,7 +110,7 @@
   [{:keys [this-thread direct! with-rtkit lower! guard!]}]
   (let [tid (this-thread)
         answer {:kernel (direct! tid 10)
-                :rtkit (when (guard!)
+                :rtkit (when (guard! :rtkit)
                          (try (with-rtkit #(% tid 10))
                               (catch IllegalArgumentException _ :no-rtkit)))}]
     (lower! tid)

@@ -12,6 +12,7 @@
 (def ^:private ^:const SCHED_OTHER 0)
 (def ^:private ^:const SCHED_RESET_ON_FORK 0x40000000)
 (def ^:private ^:const RLIMIT_RTTIME 15)
+(def ^:private ^:const RLIM_INFINITY -1)
 (def ^:private ^:const SIGXCPU 24)
 (def ^:private ^:const SIG_DFL 0)
 (def ^:private ^:const SA_RESTART 0x10000000)
@@ -74,6 +75,10 @@
   (delay (when (= :x86-64 (:arch (app-dirs/platform)))
            (make-handler!))))
 
+(defn- min-limit
+  [limit most]
+  (if (= RLIM_INFINITY limit) most (min limit most)))
+
 (defn- handler-guard
   []
   (let [sigaction (ffi/native-call (libc) "sigaction" ffi/int32 [ffi/int32 ffi/pointer ffi/pointer])
@@ -91,20 +96,29 @@
                                   (.set action ValueLayout/JAVA_LONG 0 (.address code))
                                   (.set action ValueLayout/JAVA_INT SA_FLAGS_AT (int SA_RESTART))
                                   (ok? (sigaction (int SIGXCPU) action MemorySegment/NULL)))))))
-        limited? (fn [^Arena arena ^MemorySegment code]
-                   (let [limit (.allocate arena 16 8)]
-                     (when (ok? (getrlimit (int RLIMIT_RTTIME) limit))
-                       (let [hard-now (.get limit ValueLayout/JAVA_LONG 8)
-                             hard (if (neg? hard-now) HARD_LIMIT_US (min hard-now HARD_LIMIT_US))]
-                         (when (<= LEAST_HARD_LIMIT_US hard)
-                           (.set code ValueLayout/JAVA_LONG LIMIT_AT (long SOFT_LIMIT_US))
-                           (.set code ValueLayout/JAVA_LONG (+ LIMIT_AT 8) (long hard))
-                           (ok? (setrlimit (int RLIMIT_RTTIME) (.asSlice code LIMIT_AT 16))))))))]
-    {:guard! (fn []
-               (boolean
-                (when-let [code @handler]
-                  (with-open [arena (Arena/ofConfined)]
-                    (and (installed? arena code) (limited? arena code))))))
+        limit-now (fn [^Arena arena]
+                    (let [limit (.allocate arena 16 8)]
+                      (when (ok? (getrlimit (int RLIMIT_RTTIME) limit))
+                        (mapv #(.get limit ValueLayout/JAVA_LONG (long %)) [0 8]))))
+        unlimited? (fn [^Arena arena soft]
+                     (or (= RLIM_INFINITY soft)
+                         (ok? (setrlimit (int RLIMIT_RTTIME)
+                                         (.allocateFrom arena ValueLayout/JAVA_LONG (long-array [RLIM_INFINITY RLIM_INFINITY]))))))
+        limited? (fn [^MemorySegment code hard]
+                   (.set code ValueLayout/JAVA_LONG LIMIT_AT (long SOFT_LIMIT_US))
+                   (.set code ValueLayout/JAVA_LONG (+ LIMIT_AT 8) (long hard))
+                   (ok? (setrlimit (int RLIMIT_RTTIME) (.asSlice code LIMIT_AT 16))))]
+    {:guard! (fn [by]
+               (with-open [arena (Arena/ofConfined)]
+                 (let [[soft hard] (limit-now arena)
+                       hard (if (and (= :rtkit by) hard) (min-limit hard HARD_LIMIT_US) hard)]
+                   (boolean
+                    (cond
+                      (nil? hard) false
+                      (= RLIM_INFINITY hard) (unlimited? arena soft)
+                      (< (long hard) LEAST_HARD_LIMIT_US) false
+                      :else (when-let [code @handler]
+                              (and (installed? arena code) (limited? code hard))))))))
      :guard-acted (fn []
                     (if-let [^MemorySegment code (when (realized? handler) @handler)]
                       (.get code ValueLayout/JAVA_INT ACTED_AT)
@@ -150,8 +164,9 @@
 
 (defn api
   "The calls, by tid (:cpu-ns and :alive? by Thread). :direct! and what :with-rtkit gives its fn ask for a tid and a
-   priority: :granted, :full, :no-answer or :refused. :waits is how often it has waited, nil once it has ended. :guard! sets
-   SIGXCPU's handler and limits, true when both hold; :guard-acted counts the handler's runs. Throws off Linux."
+   priority: :granted, :full, :no-answer or :refused. :waits is how often it has waited, nil once it has ended. :guard!, by
+   :kernel or :rtkit, is true when no limit can kill the app: none is set, or SIGXCPU's handler acts before it;
+   :guard-acted counts the handler's runs. Throws off Linux."
   []
   (let [gettid (ffi/native-call (libc) "gettid" ffi/int32 [])
         set-scheduler (ffi/native-call (libc) "sched_setscheduler" ffi/int32 [ffi/int32 ffi/int32 ffi/pointer])

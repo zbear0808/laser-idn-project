@@ -31,9 +31,10 @@
         !cpu (atom {})
         !acted (atom 0)
         !dead (atom #{})
+        !guarded (atom guarded?)
         grant! (fn [tid priority] (swap! !class assoc tid priority) :granted)]
     {:!state (atom (assoc @#'linux/nobody :after (ended)))
-     :!class !class :!asks !asks :!warned !warned :!waits !waits :!cpu !cpu :!acted !acted :!dead !dead
+     :!class !class :!asks !asks :!warned !warned :!waits !waits :!cpu !cpu :!acted !acted :!dead !dead :!guarded !guarded
      :warn-once! (fn [_ message] (swap! !warned conj message))
      :wake-watchdog! (constantly nil)
      :alive? #(not (@!dead %))
@@ -45,7 +46,7 @@
                         (swap! !asks conj tid)
                         (if (< (count @!class) rtkit-room) (grant! tid priority) rtkit))))
      :lower! #(swap! !class dissoc %)
-     :guard! (constantly guarded?)
+     :guard! (fn [_] @!guarded)
      :guard-acted #(deref !acted)
      :waits #(get @!waits % 0)
      :cpu-ns #(get @!cpu % 0)}))
@@ -70,6 +71,7 @@
            ["more than it ever gives" {} 24 0 1]
            ["RealtimeKit refuses" {:rtkit-room 5 :rtkit :refused} 4 0 1]
            ["no handler for its limit" {:guarded? false} 4 0 1]
+           ["no handler for the limit the app inherited" {:guarded? false :kernel? true} 4 0 1]
            ["no libsystemd" {:rtkit (IllegalArgumentException. "test: no library")} 4 0 1]]
           :let [{:keys [!state !warned !asks] :as linux} (fake-linux answers)]]
     (testing what
@@ -97,6 +99,18 @@
     (deliver warm-up {:outcome :stopped})
     (pass! linux second-ns)
     (is (= 4 (raised linux)))))
+
+(deftest a-guard-that-goes-puts-all-back-within-a-pass-test
+  (doseq [answers [{:kernel? true} {}]
+          :let [{:keys [!state !guarded !warned] :as linux} (fake-linux answers)]]
+    (sign-up !state (show 2))
+    (pass! linux 0)
+    (is (= 4 (raised linux)))
+    (reset! !guarded false)
+    (pass! linux second-ns)
+    (is (zero? (raised linux)))
+    (pass! linux (* 2 second-ns))
+    (is (= [0 1] [(raised linux) (count @!warned)]) answers)))
 
 (deftest a-laser-past-the-room-puts-all-back-until-some-go-test
   (let [{:keys [!state !dead !warned] :as linux} (fake-linux {:rtkit-room 18})]
