@@ -22,13 +22,17 @@
 (def ^:private ^:const STUCK_NS 50000000)
 (def ^:private ^:const REST_NS 10000000000)
 (def ^:private ^:const MOST_REST_DOUBLINGS 6)
-(def ^:private ^:const ASK_AGAIN_NS 300000000000)
-(def ^:private ^:const UNANSWERED_TRIES 3)
+(def ^:private ^:const UNTOLD_NS 60000000000)
+
+(def ^:private ask-again-ns
+  {:no-answer [0 21000000000 300000000000]
+   :too-many [Long/MAX_VALUE]
+   :other [21000000000 300000000000]})
 
 (def ^:private nobody
   {:threads {} :after nil :up? false :over? false
    :trips 0 :rest-until nil :stuck {}
-   :asked [] :unanswered 0 :refused nil :held nil})
+   :asked [] :refused nil :held nil :untold-since nil})
 
 (defn- lower-all!
   [{:keys [!state lower!]}]
@@ -54,12 +58,18 @@
           stuck))
 
 (defn- refused?
-  [{:keys [refused held threads]} now]
-  (when-let [{:keys [full? at] refused-threads :threads} refused]
-    (let [these (set (keys threads))]
-      (if (= these refused-threads)
-        (or (not= held these) (< (- now at) ASK_AGAIN_NS))
-        (and full? (> (count these) (count refused-threads)))))))
+  [{:keys [refused threads]} now]
+  (when-let [{:keys [until size]} refused]
+    (and (< now until) (<= size (count threads)))))
+
+(defn- refuse
+  [{:keys [refused threads] :as state} answer now]
+  (let [times (:times refused 0)
+        waits (ask-again-ns answer (:other ask-again-ns))
+        wait (nth waits (min times (dec (count waits))))]
+    (assoc state :held nil :refused {:times (inc times)
+                                     :until (if (= Long/MAX_VALUE wait) wait (+ now wait))
+                                     :size (count threads)})))
 
 (defn- may-ask?
   [linux {:keys [threads after rest-until stuck] :as state} now]
@@ -72,65 +82,87 @@
          (waited-since? linux stuck threads)
          (not (refused? state now)))))
 
+(defn- ask-one
+  [{:keys [alive?]} ask! [thread {:keys [tid role]}]]
+  (let [answer (ask! tid (priorities role))]
+    (if (or (= :granted answer) (alive? thread)) answer :gone)))
+
 (defn- ask-each
-  [{:keys [alive?]} ask! lost]
-  (reduce (fn [_ [thread {:keys [tid role]}]]
-            (let [answer (ask! tid (priorities role))]
-              (if (or (= :granted answer) (not (alive? thread)))
-                :granted
-                (reduced answer))))
-          :granted
-          lost))
+  [linux ask! lost]
+  (or (first (remove #{:granted :gone} (map #(ask-one linux ask! %) lost)))
+      :granted))
 
 (defn- ask-rtkit!
   [{:keys [!state guard! with-rtkit] :as linux} lost now]
   (let [asked (filterv #(< (- now %) RTKIT_ASKS_NS) (:asked @!state))]
     (cond
-      (< RTKIT_THREADS (count (:threads @!state))) :full
+      (< RTKIT_THREADS (count (:threads @!state))) :too-many
       (< RTKIT_ASKS (+ (count asked) (count lost))) :later
       (not (guard! :rtkit)) :unguarded
       :else (do (swap! !state assoc :asked (into asked (repeat (count lost) now)))
                 (with-rtkit #(ask-each linux % lost))))))
 
+(defn- ask-first!
+  [{:keys [direct! guard!] :as linux} lost]
+  (if-not (guard! :kernel)
+    [:unguarded nil]
+    (loop [[thread & others] lost]
+      (let [answer (if thread (ask-one linux direct! thread) :gone)]
+        (if (and (= :gone answer) others)
+          (recur others)
+          [answer others])))))
+
 (defn- ask!
-  [{:keys [direct! guard!] :as linux} lost now]
-  (cond
-    (not (guard! :kernel)) {:answer :unguarded}
-    (= :granted (ask-each linux direct! (take 1 lost))) {:by :kernel :answer (ask-each linux direct! (rest lost))}
-    :else {:by :rtkit :answer (try
-                                (ask-rtkit! linux lost now)
-                                (catch IllegalArgumentException _ :no-rtkit))}))
+  [{:keys [direct!] :as linux} lost now]
+  (let [[answer others] (ask-first! linux lost)]
+    (case answer
+      :unguarded {:answer :unguarded}
+      :granted {:by :kernel :answer (ask-each linux direct! others)}
+      :gone {:answer :later}
+      :refused {:by :rtkit :answer (try
+                                     (ask-rtkit! linux lost now)
+                                     (catch IllegalArgumentException _ :no-rtkit))})))
 
 (def ^:private why-refused
-  {:full "RealtimeKit has no room for them all"
-   :refused "the system refused it"
+  {:too-many "RealtimeKit has room for 25 threads at most"
+   :denied "RealtimeKit said no: it has no room for them all, was asked too often just now, or doesn't serve this login"
+   :unreachable "the kernel doesn't allow it and there is no RealtimeKit"
+   :refused "the kernel allowed only some of them"
    :no-answer "RealtimeKit didn't answer"
    :unguarded "the kernel's limit on real-time threads, which ends the app, can't be guarded here"
-   :no-rtkit "there is no libsystemd to ask RealtimeKit through"})
+   :no-rtkit "the kernel doesn't allow it and there is no libsystemd to ask RealtimeKit through"})
 
 (def ^:private who-granted
   {:kernel "the kernel allows it"
    :rtkit "RealtimeKit allowed it"})
 
 (defn- raise-lost!
-  [{:keys [!state warn-once! wake-watchdog!] :as linux} lost now]
-  (let [{:keys [trips threads held unanswered]} (swap! !state assoc :up? true)
+  [{:keys [!state warn-once! wake-watchdog!] :as linux} {:keys [trips]} lost now]
+  (let [{:keys [threads held]} (swap! !state #(cond-> % (= trips (:trips %)) (assoc :up? true)))
         these (set (keys threads))
         _ (wake-watchdog!)
         {:keys [by answer]} (ask! linux lost now)]
     (cond
       (not= trips (:trips @!state)) (lower-all! linux)
-      (= :granted answer) (do (swap! !state assoc :held these :by by :refused nil :unanswered 0)
+      (= :granted answer) (do (swap! !state assoc :held these :by by :refused nil)
                               (when (not= held these)
                                 (log/info "Linux priority:" (dec (count these)) "threads and their watchdog are real-time;"
                                           (who-granted by))))
       (= :later answer) (lower-all! linux)
-      (and (= :no-answer answer) (< (inc unanswered) UNANSWERED_TRIES)) (do (lower-all! linux)
-                                                                            (swap! !state update :unanswered inc))
-      :else (do (lower-all! linux)
-                (swap! !state assoc :unanswered 0 :refused {:threads these :full? (= :full answer) :at now})
+      :else (let [{{:keys [until]} :refused} (do (lower-all! linux)
+                                                 (swap! !state refuse answer now))]
+              (when (< now until)
                 (warn-once! nil (str "the show clock and the lasers' threads stay ordinary: " (why-refused answer)
-                                     "; other programs can hold them up"))))))
+                                     "; other programs can hold them up")))))))
+
+(defn- say-when-untold!
+  [{:keys [!state warn-once!]} now]
+  (let [{:keys [after untold-since]} @!state]
+    (cond
+      after nil
+      (nil? untold-since) (swap! !state assoc :untold-since now)
+      (< UNTOLD_NS (- now untold-since))
+      (warn-once! nil "nothing said that the warm-up has ended, so no thread is real-time; other programs can hold up the lasers"))))
 
 (defn- pass!
   [{:keys [!state real-time? alive? guard!] :as linux} now]
@@ -138,9 +170,10 @@
         lost (->> threads
                   (remove (comp real-time? :tid val))
                   (sort-by (comp - priorities :role val)))]
+    (say-when-untold! linux now)
     (cond
       (and up? (not-any? (comp #{:watchdog} :role) (vals threads))) (lower-all! linux)
-      (and (seq lost) (may-ask? linux state now)) (raise-lost! linux lost now)
+      (and (seq lost) (may-ask? linux state now)) (raise-lost! linux state lost now)
       (and up? (not (guard! by))) (lower-all! linux))))
 
 (defn- rested

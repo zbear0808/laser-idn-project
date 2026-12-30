@@ -23,7 +23,7 @@
 (defn- fake-linux
   [answers]
   (let [{:keys [kernel? rtkit-room rtkit guarded?]}
-        (merge {:kernel? false :guarded? true :rtkit-room 25 :rtkit :full} answers)
+        (merge {:kernel? false :guarded? true :rtkit-room 25 :rtkit :denied} answers)
         !class (atom {})
         !asks (atom [])
         !warned (atom [])
@@ -35,7 +35,7 @@
         grant! (fn [tid priority] (swap! !class assoc tid priority) :granted)]
     {:!state (atom (assoc @#'linux/nobody :after (ended)))
      :!class !class :!asks !asks :!warned !warned :!waits !waits :!cpu !cpu :!acted !acted :!dead !dead :!guarded !guarded
-     :warn-once! (fn [_ message] (swap! !warned conj message))
+     :warn-once! (fn [_ message] (swap! !warned #(if (some #{message} %) % (conj % message))))
      :wake-watchdog! (constantly nil)
      :alive? #(not (@!dead %))
      :real-time? #(contains? @!class %)
@@ -69,7 +69,7 @@
            ["RealtimeKit has room for them all" {:rtkit-room 18} 16 18 0]
            ["one more than it has room for" {:rtkit-room 18} 17 0 1]
            ["more than it ever gives" {} 24 0 1]
-           ["RealtimeKit refuses" {:rtkit-room 5 :rtkit :refused} 4 0 1]
+           ["there is no RealtimeKit" {:rtkit-room 0 :rtkit :unreachable} 4 0 1]
            ["no handler for its limit" {:guarded? false} 4 0 1]
            ["no handler for the limit the app inherited" {:guarded? false :kernel? true} 4 0 1]
            ["no libsystemd" {:rtkit (IllegalArgumentException. "test: no library")} 4 0 1]]
@@ -79,8 +79,8 @@
       (pass! linux 0)
       (is (= expected (raised linux)))
       (let [asks (count @!asks)]
-        (doseq [s (range 1 60)] (pass! linux (* s 10 second-ns)))
-        (is (= asks (count @!asks)) "a refused set isn't asked for again"))
+        (doseq [s (range 1 21)] (pass! linux (* s second-ns)))
+        (is (= asks (count @!asks)) "not asked for again in a loop"))
       (is (= warned (count @!warned)) (str @!warned))))
   (testing "the watchdog is above the clock, and the clock above the senders"
     (let [{:keys [!state !class] :as linux} (fake-linux {})]
@@ -112,20 +112,58 @@
     (pass! linux (* 2 second-ns))
     (is (= [0 1] [(raised linux) (count @!warned)]) answers)))
 
+(defn- passes-that-ask
+  [{:keys [!asks] :as linux} seconds]
+  (vec (keep (fn [s]
+               (let [asks (count @!asks)]
+                 (pass! linux (* s second-ns))
+                 (when (< asks (count @!asks)) s)))
+             seconds)))
+
+(deftest a-refusal-that-may-pass-is-asked-again-test
+  (doseq [[answer times] {:denied [0 21 321 621]
+                          :no-answer [0 1 22 322 622]}
+          :let [{:keys [!state !warned] :as linux} (fake-linux {:rtkit-room 0 :rtkit answer})]]
+    (sign-up !state (show 2))
+    (is (= times (passes-that-ask linux (range 700))) answer)
+    (is (= 1 (count @!warned)))
+    (pass! (assoc linux :with-rtkit (:with-rtkit (fake-linux {}))) (* 1000 second-ns))
+    (is (nil? (:refused @!state)) "and once it says yes, that is that")))
+
 (deftest a-laser-past-the-room-puts-all-back-until-some-go-test
-  (let [{:keys [!state !dead !warned] :as linux} (fake-linux {:rtkit-room 18})]
-    (sign-up !state (show 15))
+  (doseq [[room lasers more fits] [[18 15 [:one :two] 17]
+                                   [25 23 [:one] 25]]
+          :let [{:keys [!state !dead !warned !asks] :as linux} (fake-linux {:rtkit-room room})]]
+    (sign-up !state (show lasers))
     (pass! linux 0)
-    (is (= 17 (raised linux)))
-    (sign-up !state [:one :two])
+    (is (= fits (raised linux)))
+    (sign-up !state more)
     (pass! linux (* 30 second-ns))
-    (is (zero? (raised linux)))
-    (sign-up !state [:three])
-    (pass! linux (* 60 second-ns))
     (is (= [0 1] [(raised linux) (count @!warned)]))
-    (reset! !dead #{:one :two})
-    (pass! linux (* 90 second-ns))
-    (is (= 18 (raised linux)))))
+    (when (= 25 room)
+      (let [asks (count @!asks)]
+        (doseq [s (range 31 2000 7)] (pass! linux (* s second-ns)))
+        (is (= asks (count @!asks)) "more than it ever gives: never asked")))
+    (swap! !dead conj :one)
+    (pass! linux (* 2060 second-ns))
+    (is (= (min room (+ lasers 1 (count more))) (raised linux)))))
+
+(deftest a-thread-that-has-ended-says-nothing-of-the-kernel-test
+  (let [{:keys [!state !class !warned direct!] :as linux} (fake-linux {})
+        dying (fn [tid priority]
+                (if (= :laser-0 tid) (do (swap! (:!dead linux) conj tid) :refused) (direct! tid priority)))]
+    (sign-up !state (show 2))
+    (pass! linux 0)
+    (swap! !class dissoc :laser-0 :laser-1)
+    (pass! (assoc linux :direct! dying) second-ns)
+    (is (= [true []] [(contains? @!class :laser-1) @!warned]) "RealtimeKit was still asked for the other")))
+
+(deftest a-warm-up-nobody-ends-is-said-once-test
+  (let [{:keys [!state !warned] :as linux} (fake-linux {})]
+    (swap! !state assoc :after nil)
+    (sign-up !state (show 2))
+    (doseq [s (range 200)] (pass! linux (* s second-ns)))
+    (is (= [0 1] [(raised linux) (count @!warned)]))))
 
 (deftest a-class-taken-away-is-asked-for-again-within-the-rate-test
   (let [{:keys [!state !class !asks !warned] :as linux} (fake-linux {})
@@ -143,29 +181,7 @@
     (doseq [minute (range 1 10)]
       (lose!)
       (pass! linux (* minute 60 second-ns)))
-    (is (= [16 []] [(raised linux) @!warned]))
-    (testing "refused what they had, they ask once more after 5 minutes"
-      (lose!)
-      (let [refuses (assoc linux :with-rtkit (fn [f] (f (fn [tid _] (swap! !asks conj tid) :refused))))
-            asks (count @!asks)]
-        (doseq [s (range 600 660)] (pass! refuses (* s second-ns)))
-        (is (= [0 (inc asks)] [(raised linux) (count @!asks)]))
-        (pass! linux (* 901 second-ns))
-        (is (= 16 (raised linux)))))))
-
-(deftest no-answer-from-realtimekit-is-asked-again-three-times-test
-  (let [{:keys [!state !class !asks !warned] :as linux} (fake-linux {})
-        silent (assoc linux :with-rtkit (fn [f] (f (fn [tid _] (swap! !asks conj tid) :no-answer))))]
-    (sign-up !state (show 2))
-    (pass! linux 0)
-    (reset! !class {})
-    (pass! silent (* 60 second-ns))
-    (is (= [0 5] [(raised linux) (count @!asks)]))
-    (pass! linux (* 61 second-ns))
-    (is (= [4 []] [(raised linux) @!warned]) "it was started again")
-    (reset! !class {})
-    (doseq [s (range 90 150)] (pass! silent (* s second-ns)))
-    (is (= [0 12 1] [(raised linux) (count @!asks) (count @!warned)]))))
+    (is (= [16 []] [(raised linux) @!warned]))))
 
 (defn- run-on!
   [{:keys [!cpu !waits]} thread cpu-ms waits]

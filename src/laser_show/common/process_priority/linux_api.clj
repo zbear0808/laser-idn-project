@@ -22,7 +22,9 @@
 (def ^:private ^:const PROT_WRITE 2)
 (def ^:private ^:const PROT_EXEC 4)
 (def ^:private ^:const MAP_PRIVATE_ANONYMOUS 0x22)
+(def ^:private ^:const EPERM -1)
 (def ^:private ^:const ENOMEM -12)
+(def ^:private ^:const EACCES -13)
 (def ^:private ^:const EBUSY -16)
 (def ^:private ^:const ETIMEDOUT -110)
 
@@ -138,7 +140,7 @@
                                            ["org.freedesktop.RealtimeKit1" "/org/freedesktop/RealtimeKit1"
                                             "MakeThreadRealtime" "tu"])]
       (if (neg? (int (open at-bus)))
-        (f (constantly :refused))
+        (f (constantly :unreachable))
         (let [bus (.get at-bus ValueLayout/ADDRESS 0)]
           (try
             (set-timeout bus ANSWER_WITHIN_US)
@@ -146,10 +148,11 @@
                  (let [answer (int (call bus service path service method MemorySegment/NULL MemorySegment/NULL
                                          types (long tid) (int priority)))]
                    (cond
-                     (contains? #{ENOMEM EBUSY} answer) :full
                      (= ETIMEDOUT answer) :no-answer
-                     (and (nat-int? (long answer)) (real-time? tid)) :granted
-                     :else :refused))))
+                     (contains? #{EPERM ENOMEM EACCES EBUSY} answer) :denied
+                     (neg? answer) :unreachable
+                     (real-time? tid) :granted
+                     :else :denied))))
             (finally
               (close bus))))))))
 
@@ -164,7 +167,7 @@
 
 (defn api
   "The calls, by tid (:cpu-ns and :alive? by Thread). :direct! and what :with-rtkit gives its fn ask for a tid and a
-   priority: :granted, :full, :no-answer or :refused. :waits is how often it has waited, nil once it has ended. :guard!, by
+   priority: :granted, or :refused by the kernel, or :denied, :no-answer or :unreachable. :waits is how often it has waited, nil once it has ended. :guard!, by
    :kernel or :rtkit, is true when no limit can kill the app: none is set, or SIGXCPU's handler acts before it;
    :guard-acted counts the handler's runs. Throws off Linux."
   []
