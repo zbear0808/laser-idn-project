@@ -87,7 +87,7 @@
      :param-key param-key
      :points (when spec (points-in-beats config param-key spec))
      :others (into [] (comp (filter (fn [[k spec]] (and (not= k param-key) (not (:channels spec)) (varies? keyframes k))))
-                            (map (fn [[k spec]] (points-in-beats config k spec))))
+                            (map (fn [[k spec]] {:spec spec :points (points-in-beats config k spec)})))
                    specs)}))
 
 (defn lane-value
@@ -447,9 +447,9 @@
                        {:selected? selected? :large? (or selected? (contains? marked i))})))
 
 (defn- draw-points!
-  [gc xys selected-idx marked]
-  (let [plain? (fn [i] (not (or (= i selected-idx) (contains? marked i))))]
-    (draw/draw-point-handles! gc (keep-indexed (fn [i xy] (when (plain? i) xy)) xys))
+  [gc lane keyframes xys selected-idx marked]
+  (let [plain (remove #(or (= % selected-idx) (contains? marked %)) (range (count xys)))]
+    (draw/draw-point-handles! gc (map xys plain) (:spec lane) (map #(lane-value lane (nth keyframes %)) plain))
     (doseq [i marked :let [xy (get xys i)] :when (and xy (not= i selected-idx))]
       (draw/draw-selected-point! gc xy))
     (when-let [selected (get xys selected-idx)] (draw/draw-selected-point! gc selected))))
@@ -465,7 +465,7 @@
     (when selected (draw-stem! gc lane selected true 1.0))
     (if (:colours lane)
       (draw-swatches! gc lane keyframes xys selected-idx marked)
-      (draw-points! gc xys selected-idx marked))))
+      (draw-points! gc lane keyframes xys selected-idx marked))))
 
 (defn- render-lane!
   [^Canvas canvas {:keys [view row points others config colours] :as lane} selected-idx marked {:keys [dragging? drag-id lane-drag sweep hover-id hover-draw]}]
@@ -480,10 +480,10 @@
     (draw/draw-grid! gc grid width height)
     (when (and colours (seq keyframes))
       (draw/draw-colours! gc view row config colours (layout/beat->x view 0.0) (* (period-of config) (double (:zoom view)))))
-    (doseq [pts others :when (seq pts)]
-      (draw/draw-lane-curve! gc view (assoc row :faint? true) pts width))
+    (doseq [{:keys [spec points]} others :when (seq points)]
+      (draw/draw-lane-curve! gc view (assoc row :faint? true :spec spec) points width))
     (when (seq points)
-      (draw/draw-lane-curve! gc view row points width))
+      (draw/draw-lane-curve! gc view (assoc row :spec (:spec lane)) points width))
     (draw/draw-lane-edges! gc view row width)
     (when-let [{:keys [from to]} (when dragging? sweep)]
       (draw/draw-selection-band! gc view row [(min (double from) (double to)) (max (double from) (double to))]))

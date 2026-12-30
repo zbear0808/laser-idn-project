@@ -242,6 +242,12 @@ a press, a restart on a press) or that varies along the shape is a band between 
 ends, with why. Keyframes a pose lane can't show are a band too. It is for reading:
 a press shows the effect's card, its menu turns it off.
 
+A curve or wave of a parameter that sets a colour is drawn in it: the line is, at each
+height, the colour its value there stands for, and so are its points. A parameter asks for
+it with `:tint` in its spec (`laser-show.animation.param-curves/tint`): `:hue`,
+`:saturation`, or `:red`, `:green` or `:blue`. Every other curve is orange, and one that
+is off is grey.
+
 A card shows an automated parameter's value at the insert marker
 (`laser-show.timeline.marker/values-at`). With its ◆ on and the show not playing,
 an edit there sets points at the marker; otherwise it overrides the curve

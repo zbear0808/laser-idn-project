@@ -131,6 +131,27 @@
       (events/dispatch! {:event/type :timeline/toggle-effect-row :show-id id :node-id (:id effect)}))
     (ui/wait-for! #(some? (ui/query (str "#timeline-pose-lane-" (:id effect)))))))
 
+(defn- open-colour-lanes! []
+  (let [hue (random-uuid)
+        channels (random-uuid)
+        amount (random-uuid)
+        effect (fn [id effect-id params automation] {:id id :effect-id effect-id :enabled? true :params params :automation automation})
+        clip {:id :c :type :preset :preset-id :circle :track-id :t :enabled? true :params {}
+              :timeline/start 1.0 :timeline/duration 14.0
+              :effects [(effect hue :set-hue {:hue 0.0} {:hue [[0.0 0.0] [5.0 0.9 :ease-in-out] [9.0 0.35] [11.0 0.35] [11.0 0.7] [14.0 0.7]]})
+                        (effect channels :set-color {:red 1.0 :green 1.0 :blue 1.0} {:blue [[0.0 1.0] [7.0 0.1] [14.0 1.0]]})
+                        (effect amount :hue-shift {:degrees {:type :sine :active? true :min -180.0 :max 180.0 :period 4.0}} nil)]}
+        id (show-editor/open-show! (random-uuid)
+                                   (model/normalize-timeline-cue
+                                    {:name "Colour lanes" :editor-type :timeline :timeline/length 16.0
+                                     :tracks [{:id :t :type :track :name "Track" :effects []}]
+                                     :items [clip]}))]
+    (events/dispatch! {:event/type :timeline/toggle-clip-effects :show-id id :clip-id :c})
+    (doseq [effect-id [hue channels amount]]
+      (ui/wait-for! #(some? (ui/query (str "#timeline-effect-row-open-" effect-id))))
+      (events/dispatch! {:event/type :timeline/toggle-effect-row :show-id id :node-id effect-id}))
+    (ui/wait-for! #(some? (ui/query (str "#timeline-wave-lane-" amount "-degrees"))))))
+
 (deftest ^:visual keyframe-screenshot-tour
   (if-not (enabled?)
     (is true "skipped: set LASER_SHOW_VISUAL=1 to take the screenshots")
@@ -153,4 +174,6 @@
       (open-timeline-card! (scale {}))
       (shot! "04-timeline-card")
       (open-pose-lane! (colours {}))
-      (shot! "11-colour-pose-lane"))))
+      (shot! "11-colour-pose-lane")
+      (open-colour-lanes!)
+      (shot! "12-colour-lanes"))))
