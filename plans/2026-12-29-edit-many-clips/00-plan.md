@@ -1,6 +1,6 @@
 # Edit many clips at once
 
-**Status:** In progress: phase 2 built (2026-12-30), not merged; phase 1 waits for its place in the fold   **Last verified against:** 689221b04
+**Status:** In progress: phase 2 built (2026-12-30); phase 1 waits for its place in the fold   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #1; 2026-12-03-ux-review TS-9 (a drag changes track only for one clip)
 
 **The owner decided (2026-12-29):** D1 is A.
