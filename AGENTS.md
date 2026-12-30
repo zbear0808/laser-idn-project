@@ -80,6 +80,10 @@ clj -M:tlc .agents/skills/verify-<area>   # model-check a verify skill's TLA+ sp
 clj -M:<platform>:reflection          # reflection check
 clj -M:<platform>:dev:test-ui-headless:ui-gallery   # headless screenshots of every tab, menu and dialog, with an index.md, for UI audits (app-repl skill)
 
+# Focused unit and headless UI tests while you work: a JVM per checkout that stays up and reloads what changed
+clj -M:warm -n laser-show.events.grid-handlers-test   # also -v, or part of a name after -n; the first run starts the JVM
+clj -M:warm --stop                    # when you finish (about 1 GB; it also quits after 30 idle minutes)
+
 clj -M:<platform>:test                # unit tests (no TestFX, no ^:timing tests)
 clj -M:<platform>:test -n laser-show.events.grid-handlers-test   # one namespace
 clj -M:<platform>:test history        # tests whose ns/name contains "history"
@@ -92,6 +96,8 @@ clj -M:test-ui:<platform>:test-ui-headless -n laser-show.ui-test.toolbar-test   
 clj -M:test-ui:<platform>:test-ui-headless -i :os-specific   # only the ^:os-specific tests
 clj -M:test-ui:<platform>:test-ui-headless             # the whole suite (see Parallel agents)
 ```
+
+`clj -M:warm` is for the edit loop: it takes no `*_SEED`, `*_SEEDS` or `LASER_SHOW_*` variable and no `^:timing` test, and never counts as the gate. A result you can't explain gets one run in a fresh JVM (`clj -M:<platform>:test`, or the `:test-ui` aliases) before you act on it: a warm one can hold state a fresh one wouldn't.
 
 Drop `:test-ui-headless` to watch a UI test in real windows: it takes over the mouse and keyboard, and the OS may need to grant the terminal permission to do that.
 
