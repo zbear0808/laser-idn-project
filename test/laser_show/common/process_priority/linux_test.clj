@@ -188,40 +188,75 @@
   (swap! !cpu update thread (fnil + 0) (* cpu-ms ms))
   (swap! !waits update thread (fnil + 0) waits))
 
-(deftest a-thread-that-runs-on-puts-all-back-to-ordinary-test
-  (let [{:keys [!state !acted] :as linux} (fake-linux {:kernel? true})
-        !logged (atom 0)
-        !seen (atom {:acted 0})
-        look! #(reset! !seen (watch! linux @!seen %))
-        raise! (fn [now] (run! (fn [thread] (run-on! linux thread 0 1)) (show 2)) (pass! linux now) (raised linux))]
+(defn- watching
+  [linux]
+  (let [!seen (atom {:acted @(:!acted linux)})]
+    (fn [now] (reset! !seen (watch! linux @!seen now)))))
+
+(defn- wait-all!
+  [linux threads]
+  (run! #(run-on! linux % 0 1) threads))
+
+(defn- counting-warnings
+  [f]
+  (let [!logged (atom 0)]
     (with-redefs [log/log* (fn [_ level _ _] (when (= :warn level) (swap! !logged inc)))]
-      (sign-up !state (show 2))
-      (is (= 4 (raise! 0)))
-      (look! 0)
-      (testing "busy, but it waits"
-        (dotimes [_ 50] (run-on! linux :clock 40 1) (look! 0))
-        (is (= 4 (raised linux))))
-      (testing "no wait"
-        (dotimes [_ 6] (run-on! linux :clock 10 0) (look! 0))
-        (is (= [0 1] [(raised linux) @!logged])))
-      (testing "it rests, then waits for the thread's first wait"
-        (pass! linux (* 9 second-ns))
-        (pass! linux (* 11 second-ns))
-        (is (zero? (raised linux)))
-        (is (= 4 (raise! (* 12 second-ns)))))
-      (testing "the handler acted: the second rest is twice as long"
-        (look! (* 12 second-ns))
-        (swap! !acted inc)
-        (look! (* 12 second-ns))
-        (is (zero? (raised linux)))
-        (is (zero? (raise! (* 31 second-ns))))
-        (is (= 4 (raise! (* 33 second-ns)))))
-      (testing "it acts while they are being asked for"
-        (let [direct! (:direct! linux)
-              acts (assoc linux :direct! (fn [tid priority]
-                                           (when (= :laser-0 tid)
-                                             (@#'linux/all-ordinary! linux "test" 0))
-                                           (direct! tid priority)))]
-          (reset! (:!class linux) {})
-          (pass! acts (* 34 second-ns))
-          (is (zero? (raised linux))))))))
+      (f !logged))))
+
+(deftest a-thread-that-runs-on-puts-all-back-to-ordinary-test
+  (counting-warnings
+   (fn [!logged]
+     (let [{:keys [!state !acted !class] :as linux} (fake-linux {:kernel? true})
+           look! (watching linux)
+           raise! (fn [now] (wait-all! linux (show 2)) (pass! linux now) (raised linux))
+           acts! (fn [thread cpu-ms] (run-on! linux thread cpu-ms 0) (swap! !class dissoc thread) (swap! !acted inc))]
+       (sign-up !state (show 2))
+       (is (= 4 (raise! 0)))
+       (look! 0)
+       (testing "busy, but it waits"
+         (dotimes [_ 50] (run-on! linux :clock 40 1) (look! 0))
+         (is (= 4 (raised linux))))
+       (testing "no wait"
+         (dotimes [_ 6] (run-on! linux :clock 10 0) (look! 0))
+         (is (= [0 1] [(raised linux) @!logged])))
+       (testing "it rests, then waits for that thread's first wait, whatever the others do"
+         (pass! linux (* 9 second-ns))
+         (run-on! linux :clock 1 0)
+         (pass! linux (* 11 second-ns))
+         (is (zero? (raised linux)))
+         (run-on! linux :clock 0 1)
+         (pass! linux (* 12 second-ns))
+         (is (= 4 (raised linux))))
+       (testing "the handler acted: the second rest is twice as long"
+         (look! (* 12 second-ns))
+         (acts! :clock 51)
+         (look! (* 12 second-ns))
+         (is (= [0 2] [(raised linux) @!logged]))
+         (is (zero? (raise! (* 31 second-ns)))))
+       (testing "a thread hung in a call uses no CPU time, which will do for a wait"
+         (pass! linux (* 33 second-ns))
+         (is (= 4 (raised linux))))
+       (testing "the kernel still counted what it ran before: it rests no longer for that"
+         (look! (* 33 second-ns))
+         (acts! :clock 2)
+         (look! (* 33 second-ns))
+         (is (= [0 2] [(raised linux) @!logged]))
+         (pass! linux (* 34 second-ns))
+         (is (= [4 2] [(raised linux) (:strikes @!state)])))
+       (testing "5 healthy minutes take one back"
+         (pass! linux (* 333 second-ns))
+         (is (= 1 (:strikes @!state)))
+         (pass! linux (* 340 second-ns))
+         (is (= 1 (:strikes @!state)))
+         (pass! linux (* 634 second-ns))
+         (is (= 0 (:strikes @!state))))
+       (testing "it acts before they are asked for, and while they are"
+         (doseq [when-acts [:guard! :direct!]
+                 :let [f (when-acts linux)
+                       acts (assoc linux when-acts (fn [& args]
+                                                     (@#'linux/all-ordinary! linux [] "test," 0)
+                                                     (apply f args)))]]
+           (reset! !class {})
+           (swap! !state assoc :rest-until nil)
+           (pass! acts (* 700 second-ns))
+           (is (zero? (raised linux)) when-acts)))))))

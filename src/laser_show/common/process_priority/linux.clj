@@ -22,6 +22,8 @@
 (def ^:private ^:const STUCK_NS 50000000)
 (def ^:private ^:const REST_NS 10000000000)
 (def ^:private ^:const MOST_REST_DOUBLINGS 6)
+(def ^:private ^:const CALM_NS 300000000000)
+(def ^:private ^:const HANDLER_ACTS_NS 45000000)
 (def ^:private ^:const UNTOLD_NS 60000000000)
 
 (def ^:private ask-again-ns
@@ -31,7 +33,7 @@
 
 (def ^:private nobody
   {:threads {} :after nil :up? false :over? false
-   :trips 0 :rest-until nil :stuck {}
+   :trips 0 :strikes 0 :calm-since nil :rest-until nil :ran-on {}
    :asked [] :refused nil :held nil :untold-since nil})
 
 (defn- lower-all!
@@ -51,11 +53,13 @@
   [threads alive?]
   (into {} (filter (comp alive? key)) threads))
 
-(defn- waited-since?
-  [{:keys [waits]} stuck threads]
-  (every? (fn [[thread n]]
-            (or (not (threads thread)) (not= n (waits (:tid (threads thread))))))
-          stuck))
+(defn- wait-seen?
+  [{:keys [waits cpu-ns]} ran-on threads]
+  (every? (fn [[thread then]]
+            (or (not (threads thread))
+                (not= (:waits then) (waits (:tid (threads thread))))
+                (= (:cpu then) (cpu-ns thread))))
+          ran-on))
 
 (defn- refused?
   [{:keys [refused threads]} now]
@@ -72,18 +76,19 @@
                                      :size (count threads)})))
 
 (defn- may-ask?
-  [linux {:keys [threads after rest-until stuck] :as state} now]
+  [linux {:keys [threads after rest-until ran-on] :as state} now]
   (let [roles (into #{} (map :role) (vals threads))]
     (and after
          (realized? after)
          (:watchdog roles)
          (< 1 (count roles))
          (or (nil? rest-until) (<= rest-until now))
-         (waited-since? linux stuck threads)
+         (wait-seen? linux ran-on threads)
          (not (refused? state now)))))
 
 (defn- ask-one
-  [{:keys [alive?]} ask! [thread {:keys [tid role]}]]
+  [{:keys [!state alive? cpu-ns]} ask! [thread {:keys [tid role]}]]
+  (swap! !state update-in [:threads thread] assoc :raised-cpu (cpu-ns thread))
   (let [answer (ask! tid (priorities role))]
     (if (or (= :granted answer) (alive? thread)) answer :gone)))
 
@@ -164,6 +169,12 @@
       (< UNTOLD_NS (- now untold-since))
       (warn-once! nil "nothing said that the warm-up has ended, so no thread is real-time; other programs can hold up the lasers"))))
 
+(defn- forgive
+  [{:keys [up? strikes calm-since] :as state} now]
+  (if (and up? (pos? strikes) (<= CALM_NS (- now calm-since)))
+    (assoc state :strikes (dec strikes) :calm-since now)
+    state))
+
 (defn- pass!
   [{:keys [!state real-time? alive? guard!] :as linux} now]
   (let [{:keys [threads up? by] :as state} (swap! !state update :threads without-the-dead alive?)
@@ -171,25 +182,33 @@
                   (remove (comp real-time? :tid val))
                   (sort-by (comp - priorities :role val)))]
     (say-when-untold! linux now)
+    (swap! !state forgive now)
     (cond
       (and up? (not-any? (comp #{:watchdog} :role) (vals threads))) (lower-all! linux)
       (and (seq lost) (may-ask? linux state now)) (raise-lost! linux state lost now)
       (and up? (not (guard! by))) (lower-all! linux))))
 
-(defn- rested
-  [{:keys [trips] :as state} now]
-  (assoc state
-         :up? false
-         :trips (inc trips)
-         :rest-until (+ now (* REST_NS (bit-shift-left 1 (min trips MOST_REST_DOUBLINGS))))))
+(defn- struck
+  [{:keys [strikes] :as state} now]
+  (let [rest-until (+ now (* REST_NS (bit-shift-left 1 (min strikes MOST_REST_DOUBLINGS))))]
+    (-> state
+        (assoc :up? false :strikes (inc strikes) :rest-until rest-until :calm-since rest-until)
+        (update :trips inc))))
 
 (defn- all-ordinary!
-  [{:keys [!state waits] :as linux} who now]
-  (let [{:keys [trips rest-until threads]} (swap! !state rested now)]
+  [{:keys [!state waits cpu-ns] :as linux} ran-on why now]
+  (let [{:keys [strikes rest-until threads]} (swap! !state struck now)]
     (lower-all! linux)
-    (swap! !state assoc :stuck (update-vals threads (comp waits :tid)))
-    (log/warn "Linux priority:" who "ran on without a wait, so every real-time thread is ordinary for"
-              (quot (- rest-until now) 1000000000) "s; times so far:" trips)))
+    (swap! !state assoc :ran-on (into {} (for [thread ran-on
+                                               :let [{:keys [tid]} (threads thread)]]
+                                           [thread {:waits (waits tid) :cpu (cpu-ns thread)}])))
+    (log/warn "Linux priority:" why "so every real-time thread is ordinary for"
+              (quot (- rest-until now) 1000000000) "s; times lately:" strikes)))
+
+(defn- all-ordinary-for-now!
+  [{:keys [!state] :as linux}]
+  (swap! !state update :trips inc)
+  (lower-all! linux))
 
 (defn- watched
   [mark cpu waits-now]
@@ -207,6 +226,23 @@
     (when (or (not= :stuck mark) (real-time? tid))
       mark)))
 
+(defn- handler-lowered
+  [{:keys [real-time?]} threads]
+  (vec (for [[thread {:keys [tid role]}] threads
+             :when (and (not= :watchdog role) (not (real-time? tid)))]
+         thread)))
+
+(defn- ran-since-raised?
+  [{:keys [cpu-ns]} threads thread]
+  (<= HANDLER_ACTS_NS (- (cpu-ns thread) (:raised-cpu (threads thread) 0))))
+
+(defn- after-the-handler!
+  [linux threads now]
+  (let [lowered (handler-lowered linux threads)]
+    (if (and (seq lowered) (not-any? #(ran-since-raised? linux threads %) lowered))
+      (all-ordinary-for-now! linux)
+      (all-ordinary! linux lowered (str (:name (threads (first lowered)) "a thread") " ran on without a wait,") now))))
+
 (defn- watch!
   [{:keys [!state guard-acted lower!] :as linux} {:keys [acted marks]} now]
   (let [acted-now (guard-acted)
@@ -215,12 +251,16 @@
                 (into {} (for [[thread {:keys [tid role]}] threads
                                :when (not= :watchdog role)]
                            [thread (watch-one linux (get marks thread) thread tid)])))
-        stuck (some (fn [[thread mark]] (when (= :stuck mark) (threads thread))) marks)]
-    (if (and up? (or stuck (not= acted acted-now)))
-      (do (some-> stuck :tid lower!)
-          (all-ordinary! linux (:name stuck "a thread") now)
-          {:acted acted-now})
-      {:acted acted-now :marks marks})))
+        stuck (some (fn [[thread mark]] (when (= :stuck mark) thread)) marks)
+        {:keys [tid name]} (threads stuck)]
+    (cond
+      (not up?) {:acted acted-now}
+      stuck (do (lower! tid)
+                (all-ordinary! linux [stuck] (str name " ran on without a wait,") now)
+                {:acted acted-now})
+      (not= acted acted-now) (do (after-the-handler! linux threads now)
+                                 {:acted acted-now})
+      :else {:acted acted-now :marks marks})))
 
 (defn- looked-after?
   [{:keys [!state current?]}]
