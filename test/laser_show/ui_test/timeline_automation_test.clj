@@ -13,7 +13,8 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.input KeyCode MouseButton]
+  (:import [javafx.scene Node]
+           [javafx.scene.input KeyCode MouseButton]
            [javafx.stage Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -530,7 +531,8 @@
   (show-editor/open-show! show-id (model/normalize-timeline-cue (assoc automation-show :master {:automation {:slider-1 pts}})))
   (wide-automation-editor!)
   (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
-  (ui/wait-for! #(some? (ui/query master-id))))
+  (ui/wait-for! #(when-let [^Node label (ui/query master-id)]
+                   (= 96.0 (ui/on-fx-thread (fn [] (.getHeight (.getLayoutBounds (.getParent label)))))))))
 
 (deftest master-lane-points-and-undo-test
   (let [robot (ui/robot)

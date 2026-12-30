@@ -111,6 +111,21 @@
    :managed (boolean visible)
    :on-action on-action})
 
+(defn- loop-toggle
+  [{:keys [show-id loop? loopable?]} chase-tip]
+  {:fx/type :toggle-button
+   :id "now-playing-loop"
+   :style-class ["toggle-button" "quiet"]
+   :focus-traversable false
+   :graphic {:fx/type fa/icon :name :repeat :size 12}
+   :selected (boolean loop?)
+   :disable (boolean (or chase-tip (not loopable?)))
+   :tooltip {:fx/type :tooltip :text (cond chase-tip chase-tip
+                                           (not loopable?) "Nothing to loop yet"
+                                           loop? "Loop (on)"
+                                           :else "Loop (off)")}
+   :on-action {:event/type :timeline/toggle-loop :show-id show-id}})
+
 (defn now-playing-bar
   "The bar (show-subs/now-playing), \"Nothing playing\" with nothing to show, when ⏯ plays
    the first selected show; a TC or CDJ n chip and the nudges while a chase drives it."
@@ -122,19 +137,20 @@
         tc-tip "Timecode drives this show"
         cdj-tip "Follows the CDJs"
         chase-tip (if cdj? cdj-tip tc-tip)
-        estop? (fx/sub-ctx context subs/estop-on?)]
+        estop? (fx/sub-ctx context subs/estop-on?)
+        playing? (and (= :playing state) (not held?))]
     {:fx/type :h-box
      :id "now-playing"
      :style-class "tl-toolbar"
      :alignment :center-left
      :spacing 6
      :children
-     (into [(icon-button {:id "now-playing-prev" :icon :backward-step
-                          :tooltip (if chased? chase-tip "Previous show")
-                          :disable chased?
-                          :on-action {:event/type :shows/previous}})
-            (icon-button {:id "now-playing-toggle" :icon (if (= :playing state) :pause :play)
-                          :tooltip (if (= :playing state) "Pause" "Play")
+     (into [(icon-button {:id "now-playing-to-start" :icon :backward-step
+                          :tooltip (if chased? chase-tip "Back to start")
+                          :disable (or chased? (nil? np) (= :stopped state))
+                          :on-action {:event/type :shows/seek :show-id show-id :beat 0.0}})
+            (icon-button {:id "now-playing-toggle" :icon (if playing? :pause :play)
+                          :tooltip (if playing? "Pause" "Play")
                           :visible (not chased?)
                           :on-action {:event/type :shows/toggle-play}})
             {:fx/type :label
@@ -160,7 +176,8 @@
             (icon-button {:id "now-playing-next" :icon :forward-step
                           :tooltip (if chased? chase-tip "Next show")
                           :disable chased?
-                          :on-action {:event/type :shows/next}})]
+                          :on-action {:event/type :shows/next}})
+            (loop-toggle np (when chased? chase-tip))]
            (if (nil? np)
              [{:fx/type :label
                :id "now-playing-empty"

@@ -46,6 +46,7 @@
           :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
                             (when (= (.getCode e) KeyCode/ESCAPE)
                               (let [^TextField field (.getSource e)]
+                                (.consume e)
                                 (done! field)
                                 (events/dispatch! (:on-cancel (.getUserData field))))))}})
 

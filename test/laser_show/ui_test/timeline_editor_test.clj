@@ -31,6 +31,11 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
+(defn- canvas-has-keyboard?
+  []
+  (let [canvas (ui/first-node "#timeline-canvas")]
+    (ui/on-fx-thread #(identical? canvas (.getFocusOwner (.getScene canvas))))))
+
 (defn- tick-clock!
   []
   (show-clock/tick! (System/nanoTime)))
@@ -62,7 +67,7 @@
 
 (def ^:private new-show-from-cue! show-editor/new-show-from-cue!)
 
-(def ^:private roomy-editor-width 1400.0)
+(def ^:private roomy-editor-width 1600.0)
 
 (def ^:private roomy-zoom 50.0)
 
@@ -302,7 +307,47 @@
       (ui/release! robot)
       (ui/sync-fx!)
       (is (= 0.0 (clip-start id)) "the clip didn't move")
-      (is (= before (fixtures/undo-depth)) "nothing was committed"))))
+      (is (= before (fixtures/undo-depth)) "nothing was committed")
+      (testing "two Escapes before the first one's clear has run: the second is BLACKOUT"
+        (let [sent (atom [])]
+          (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace})
+          (ui/wait-for! #(= #{id} (get-in (state/get-raw-state) (ui-path :selection))))
+          (ui/focus! robot "#timeline-canvas")
+          (with-redefs [events/dispatch! #(swap! sent conj %)]
+            (ui/press! robot KeyCode/ESCAPE)
+            (ui/press! robot KeyCode/ESCAPE))
+          (is (= [{:event/type :timeline/clear-selection :show-id (sid)} {:event/type :vibe/press :role :blackout}] @sent))))
+      (testing "a picked point's Escape only drops it, also one that an undo after a BLACKOUT brings back"
+        (let [state! (fn [] (get-in (state/get-raw-state) (ui-path :auto-point)))
+              dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))
+              escape! (fn []
+                        (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
+                        (ui/press! robot KeyCode/ESCAPE)
+                        (is (events/flush!))
+                        [(some? (state!)) (dark?)])
+              fx-id (random-uuid)
+              lane [:envelope id fx-id :x-scale]
+              pick! #(do (events/dispatch! {:event/type :timeline/select-point :show-id (sid) :lane lane :beat 0.0 :index 0})
+                         (is (events/flush!))
+                         (is (some? (state!)) "picked"))]
+          (events/write-state! update-in (show-path :items)
+                               (partial mapv #(cond-> % (= id (:id %)) (assoc :effects [{:id fx-id :effect-id :scale :enabled? true
+                                                                                         :params {:x-scale 1.0 :y-scale 1.0}
+                                                                                         :automation {:x-scale [[0.0 0.6] [2.0 0.5]]}}]))))
+          (events/dispatch! {:event/type :timeline/edit-envelope :show-id (sid) :clip-id id :effect-instance-id fx-id :param-key :x-scale})
+          (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+          (is (events/flush!))
+          (ui/focus! robot "#timeline-canvas")
+          (pick!)
+          (is (= [false false] (escape!)))
+          (pick!)
+          (events/dispatch! {:event/type :timeline/delete-point :show-id (sid)})
+          (is (events/flush!))
+          (is (true? (second (escape!))) "the point gone: BLACKOUT")
+          (events/dispatch! {:event/type :edit/undo})
+          (is (events/flush!))
+          (is (some? (state!)) "back, and picked")
+          (is (= [false false] (escape!))))))))
 
 (defn- previewed-cue
   []
@@ -645,7 +690,9 @@
         (is (:accepted? (ui/fire-drop! canvas square 413 first-track-y :drop? false :exit? false)))
         (is (= {:ghost {:row-id track :start 8.25 :length 4.0}} (canvas-drop-preview))))
       (testing "the drop adds one clip at the snapped beat, as one undo step"
+        (ui/focus! robot "#timeline-length")
         (is (:completed? (ui/fire-drop! canvas square 413 first-track-y)))
+        (is (canvas-has-keyboard?) "Delete and Ctrl+D reach the new clip")
         (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= track (:track-id c)) (= 8.25 (:timeline/start c)))) (items)))
         (let [clip (last (items))]
           (is (= [:square track 8.25] [(:preset-id clip) (:track-id clip) (:timeline/start clip)]))
@@ -929,6 +976,7 @@
       (ui/wait-for! #(nil? (ui/query "#timeline-track-rename")))
       (is (events/flush!))
       (is (= before (track-name)) "the blur after Esc commits nothing")
+      (ui/wait-for! canvas-has-keyboard?)
       (is (some? (ui/query "#timeline-track-header-0")) "no track deleted"))))
 
 (defn- rename-field-ready?
@@ -1104,6 +1152,24 @@
         (enter! "#timeline-length" "24")
         (ui/wait-for! #(= 24.0 (show :timeline/length)))
         (ui/assert-text! "#timeline-length" "24.00")))
+    (testing "Enter, Escape and a click off the box give the timeline the keyboard back"
+      (doseq [[how typed leave! length text]
+              [["Enter applies it, once" "28" #(ui/press! robot KeyCode/ENTER) 28.0 "28.00"]
+               ["Enter puts a refusal back" "NaN" #(ui/press! robot KeyCode/ENTER) 28.0 "28.00"]
+               ["Escape puts the old number back" "32" #(ui/press! robot KeyCode/ESCAPE) 28.0 "28.00"]
+               ["a click on the toolbar applies it" "36" #(ui/click! robot "#timeline-follow-toggle") 36.0 "36.00"]]
+              :let [steps (fixtures/undo-depth)
+                    before (show :timeline/length)]]
+        (testing how
+          (ui/focus! robot "#timeline-length")
+          (ui/fill! robot "#timeline-length" typed)
+          (leave!)
+          (ui/wait-for! canvas-has-keyboard?)
+          (ui/wait-for! #(= length (show :timeline/length)))
+          (ui/assert-text! "#timeline-length" text)
+          (is (events/flush!))
+          (is (= (cond-> steps (not= before length) inc) (fixtures/undo-depth)))
+          (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))))))
     (testing "the frame rate combo: a pick applies as one undo step"
       (let [steps (fixtures/undo-depth)]
         (ui/select! robot "#timeline-tc-fps" "25")
@@ -1300,6 +1366,20 @@
     (ui/wait-for! #(nil? (open-transaction)))
     (is (nil? (open-transaction)))))
 
+(deftest ruler-menu-inserts-silence-test
+  (open-timeline!)
+  (let [id (add-clip-at-1-1!)
+        was (clip-start id)
+        track (some #(when (= id (:id %)) (:track-id %)) (get-in (state/get-raw-state) (show-path :items)))]
+    (events/dispatch! {:event/type :timeline/select-time :show-id (sid) :from 0.0 :to 4.0 :lanes [{:track track}]})
+    (ui/wait-for! #(= 4.0 (get-in (state/get-raw-state) (ui-path :time-selection :to))))
+    (ui/sync-fx!)
+    (fire-at-canvas! 150 10 (first right-click) false [:press :menu :release])
+    (ui/wait-for! #(some? (ui/showing-context-menu "timeline-time-menu")))
+    (is (some? (ui/fire-menu-item! (ui/showing-context-menu "timeline-time-menu") {:id "timeline-time-insert"})))
+    (ui/wait-for! #(= (+ 4.0 was) (clip-start id)))
+    (is (= (+ 4.0 was) (clip-start id)) "the clip moved by the four beats selected")))
+
 (defn- record-quantization-items
   []
   (let [^javafx.scene.control.Menu menu (quantize-item "timeline-record-quantization")]
@@ -1452,7 +1532,12 @@
                                         :gesture-source circle)))
         (ui/wait-for! #(= 8.25 (:timeline/start (added))))
         (is (= :circle (:preset-id (added))) "dropped where the pointer was")
-        (ui/fire-drag-done! circle javafx.scene.input.TransferMode/COPY)))))
+        (ui/fire-drag-done! circle javafx.scene.input.TransferMode/COPY))
+      (doseq [code [KeyCode/ENTER KeyCode/ESCAPE]]
+        (ui/fill! robot "#timeline-browser-search" "circ")
+        (ui/press! robot code)
+        (ui/wait-for! canvas-has-keyboard?)
+        (is (= "circ" (ui/node-text "#timeline-browser-search")) (str code " leaves the search box and its text"))))))
 
 (deftest browser-plays-without-adding-test
   (let [robot (ui/robot)

@@ -351,7 +351,15 @@
 
 (defn- timeline-section [{:keys [show-id cue global-bpm]}]
   (let [enabled? (:enabled? (:loop cue))
-        {:keys [start duration]} (if (model/loop-brace cue) (:loop cue) model/empty-loop)
+        whole (model/whole-loop cue)
+        {:keys [start duration] :as loop-range} (if (model/loop-brace cue)
+                                                  (select-keys (:loop cue) [:start :duration])
+                                                  whole)
+        loop-event (fn [edit] (op-event show-id (merge {:op :set-loop} loop-range edit)))
+        loop-start-event (fn [new-start]
+                           (let [room (if whole (- (double (:duration whole)) (double new-start)) 0.0)]
+                             (loop-event (cond-> {:start new-start}
+                                           (>= room takes/min-clip-length) (assoc :duration (min (double duration) room))))))
         clips (remove :take-id (:items cue))
         take-count (reduce + 0 (map count (vals (model/takes-by-track (:tracks cue)))))
         explicit (:timeline/length cue)
@@ -387,6 +395,7 @@
                              {:fx/type :label :text (format "follows %.1f" (double global-bpm))
                               :style-class "tl-field-value"}))
                  (cell 1 2 {:fx/type :button
+                            :id "timeline-tempo-lock-button"
                             :text (if locked "Follow" "Lock")
                             :style-class ["button" "quiet"]
                             :on-action (op-event show-id {:op :set-tempo :bpm (when-not locked global-bpm)})})
@@ -413,17 +422,20 @@
      {:fx/type cdj-problem-hint :show-id show-id}
      {:fx/type alignment-section :show-id show-id}
      {:fx/type :check-box
+      :id "timeline-loop"
       :text "Loop"
       :selected (boolean enabled?)
-      :on-selected-changed (fn [on] (apply-op! show-id {:op :set-loop :enabled? on}))}
+      :disable (nil? whole)
+      :tooltip {:fx/type :tooltip :text (if whole "Loop the show" "Nothing to loop yet")}
+      :on-action {:event/type :timeline/toggle-loop :show-id show-id}}
      {:fx/type :grid-pane
       :hgap 8 :vgap 6
       :children [(cell 0 0 (field-label "Loop start"))
                  (cell 0 1 (beats-field {:id "timeline-loop-start" :value start :floor 0.0
-                                         :event-for #(op-event show-id {:op :set-loop :start %})}))
+                                         :event-for loop-start-event}))
                  (cell 1 0 (field-label "Loop length"))
                  (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor takes/min-clip-length
-                                         :event-for #(op-event show-id {:op :set-loop :duration %})}))]}
+                                         :event-for #(loop-event {:duration %})}))]}
      {:fx/type :label
       :text (str "Without a loop the timeline stops at its end. Lock the tempo for pre-recorded shows "
                  "so beats map to fixed times. Click or drag the ruler to move the cursor; Space plays from it.")

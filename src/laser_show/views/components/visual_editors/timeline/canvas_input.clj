@@ -4,7 +4,9 @@
    callbacks). Pure: the canvas's :value and the input in, the events to
    dispatch, the drag state, the preview and the menu out. Gestures come from
    timeline.gesture; this namespace turns their results into events."
-  (:require [laser-show.animation.interpolation :as interpolation]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.interpolation :as interpolation]
+            [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.hits :as hits]
@@ -253,10 +255,43 @@
                    (notes/preset-events show-id))}
      :separator]))
 
+(defn- span-text
+  [[from to]]
+  (let [beats (- (double to) (double from))
+        bars (/ beats cue-timing/beats-per-bar)
+        whole-bars (when (pos? bars) (phrases/whole-long bars))
+        beats-text (phrases/number-text beats)]
+    (str "From bar " (layout/bar-beat-label from) " to " (layout/bar-beat-label to) " · "
+         (if whole-bars
+           (phrases/count-text whole-bars "bar" "bars")
+           (str beats-text (if (= "1" beats-text) " beat" " beats"))))))
+
+(defn- time-menu-items
+  [{:keys [show-id cue cursor-beat snap]} span]
+  (let [item (fn [id text shortcut event-type disable?]
+               {:id id :text (str text " (" shortcut ")") :disable? disable?
+                :event {:event/type event-type :show-id show-id}})
+        shifted #(shortcuts/shortcut-text-with % {:shift? true})
+        no-span? (nil? span)
+        paste-at (max 0.0 (model/snap cursor-beat snap))]
+    [{:id :timeline-time-span :disable? true
+      :text (if span (span-text span) "Drag across a track to select time")}
+     (item :timeline-time-insert "Insert Silence" (shortcuts/shortcut-text :i) :timeline/insert-silence no-span?)
+     (item :timeline-time-duplicate "Duplicate Time" (shifted :d) :timeline/duplicate-time no-span?)
+     (item :timeline-time-delete "Delete Time" (shifted :Delete) :timeline/delete-time no-span?)
+     :separator
+     (item :timeline-time-cut "Cut Time" (shifted :x) :timeline/cut-time no-span?)
+     (item :timeline-time-copy "Copy Time" (shifted :c) :timeline/copy-time no-span?)
+     (item :timeline-time-paste (str "Paste Time at Bar " (layout/bar-beat-label paste-at)) (shifted :v)
+           :timeline/paste-time false)
+     :separator
+     (item :timeline-time-loop "Loop Selection" (shortcuts/shortcut-text :l) :timeline/loop-selection no-span?)
+     (item :timeline-time-select-loop "Select Loop" (shifted :l) :timeline/select-loop (nil? (model/loop-brace cue)))]))
+
 (defn clip-menu-items
   "The clip menu's items for the clip in hit, acting on ids: Convert when a
    MIDI note is among them, Cut, Copy, Paste, Duplicate, Quantize, Split,
-   Deactivate, Copy to Main Lane on a take lane's clip, and Delete."
+   Consolidate, Deactivate, Copy to Main Lane on a take lane's clip, the Time commands, and Delete."
   [{:keys [show-id cue] :as value} hit ids]
   (let [{:keys [clip row]} hit]
     (cond-> (if (seq (notes/selected-notes cue ids)) (note-menu-items value) [])
@@ -284,6 +319,9 @@
              {:id :timeline-clip-split
               :text (str "Split at Cursor (" (shortcuts/shortcut-text :e) ")")
               :event {:event/type :timeline/split-region :show-id show-id}}
+             {:id :timeline-clip-consolidate
+              :text (str "Consolidate (" (shortcuts/shortcut-text :j) ")")
+              :event {:event/type :timeline/consolidate :show-id show-id}}
              {:id :timeline-clip-effects
               :text (if (= (:id clip) (get-in value [:open-clips (:track-id clip)])) "Hide Effects" "Show Effects")
               :disable? (not (layout/clip-effects? clip))
@@ -298,7 +336,10 @@
                      :op {:op :comp :track-id (:track-id row) :take-id (:take-id row)
                           :start (model/clip-start clip) :end (model/clip-end clip)}}})
       true
-      (conj :separator
+      (conj {:id :timeline-clip-time
+             :text "Time"
+             :items (time-menu-items value (region/span-of cue (:time-selection value) (set ids)))}
+            :separator
             {:id :timeline-clip-delete
              :text "Delete"
              :event {:event/type :timeline/delete-selection :show-id show-id}}))))
@@ -387,22 +428,34 @@
      {:id :timeline-pose-split :text "Split into Curves" :disable? (empty? marks)
       :event {:event/type :timeline/split-poses :show-id show-id :clip-id clip-id :effect-instance-id effect-id}}]))
 
+(defn- active-time-selection?
+  [value]
+  (region/active-time-selection? (:time-selection value)))
+
+(defn- in-selection?
+  [{:keys [selection time-selection] :as value} {:keys [clip]} beat]
+  (or (contains? selection (:id clip))
+      (and (active-time-selection? value)
+           (<= (double (:from time-selection)) (double beat) (double (:to time-selection)))
+           (some #(= [(:track-id clip) (:take-id clip)] [(:track %) (:take %)]) (:lanes time-selection)))))
+
 (defn on-context-menu
-  "A menu asked for at mx, my: on a clip, the clip menu (selecting the clip
-   first unless already selected); on an editable automation lane, the lane
-   menu (copy, paste, shape, insert shape, clear); otherwise nothing."
+  "A menu asked for at mx, my: a clip's (the clip selected alone first, unless it is
+   selected or in the time selected), an editable automation lane's, a wave's or a pose's;
+   on the ruler, an empty lane or below the tracks, the time menu; else nothing."
   [mx my value _]
-  (let [{:keys [show-id selection]} value
+  (let [{:keys [show-id cue selection time-selection]} value
         h (hit value mx my)]
     (cond
       (= :clip (:type h))
-      (let [g (gesture/start h {:x mx :y my} (:cue value) (gesture-view value))
-            ids (if-let [ps (:press-select g)] (set (:ids ps)) selection)]
-        {:dispatch (cond-> []
-                     (:press-select g)
-                     (conj (assoc (:press-select g) :event/type :timeline/select-items :show-id show-id)))
+      (if (in-selection? value h (layout/x->beat (:view value) mx))
+        {:dispatch []
          :menu-id :timeline-clip-menu
-         :menu (clip-menu-items value h ids)})
+         :menu (clip-menu-items value h selection)}
+        (let [id (get-in h [:clip :id])]
+          {:dispatch [{:event/type :timeline/select-items :show-id show-id :ids [id] :mode :replace}]
+           :menu-id :timeline-clip-menu
+           :menu (clip-menu-items (dissoc value :time-selection) h #{id})}))
 
       (:editable? h)
       {:dispatch []
@@ -418,6 +471,11 @@
        :menu-id :timeline-pose-menu
        :menu (pose-menu-items value h)}
 
+      (contains? #{:ruler :loop :end :lane :empty} (:type h))
+      {:dispatch []
+       :menu-id :timeline-time-menu
+       :menu (time-menu-items value (region/span-of cue time-selection selection))}
+
       :else nil)))
 
 (defn- shown-selection
@@ -429,13 +487,30 @@
   [value]
   (= :poses (first (:lane (:auto-point value)))))
 
-(defn- active-time-selection?
-  [value]
-  (region/active-time-selection? (:time-selection value)))
+(def ^:private selections
+  [:auto-selection :selection :time-selection :range :auto-point])
+
+(defn escape-event
+  "What Escape sends in show-id's editor, showing value (its view, :cue and :rows): the event that
+   clears what is selected, else BLACKOUT's press. asked is the view at the window's last Escape, or
+   nil: while its selection is still there that clear hasn't run, and this Escape is BLACKOUT."
+  [show-id {:keys [cue selection time-selection range auto-point] :as value} asked]
+  (cond
+    (and asked (every? #(identical? (get asked %) (get value %)) selections))
+    {:event/type :vibe/press :role :blackout}
+
+    (shown-selection value)
+    {:event/type :timeline/clear-automation-selection :show-id show-id}
+
+    (or (seq selection) time-selection range (:picked? auto-point) (automation/point-index cue auto-point))
+    {:event/type :timeline/clear-selection :show-id show-id}
+
+    :else {:event/type :vibe/press :role :blackout}))
 
 (defn on-key
   "A key on the focused canvas: its dispatched event and whether consumed
-   (transport, Escape, edit, grid, loop, track, and automation shortcuts)."
+   (transport, edit, grid, loop, track, and automation shortcuts). Escape is
+   the canvas's only in a drag; else it is the window's (escape-event)."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows] sel-range :range} value
         shortcut? (:shortcut? modifiers)
@@ -450,12 +525,8 @@
       {:dispatch {:event/type :timeline/set-cursor-beat :show-id show-id :beat 0.0} :consumed? true}
 
       (= key-code KeyCode/ESCAPE)
-      (cond
-        dragging? {:cancel-drag? true :consumed? true}
-        (shown-selection value) {:dispatch {:event/type :timeline/clear-automation-selection :show-id show-id} :consumed? true}
-        (or (seq selection) (:time-selection value) sel-range)
-        {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true}
-        :else {:dispatch {:event/type :vibe/estop-on} :consumed? true})
+      (when dragging?
+        {:cancel-drag? true :consumed? true})
 
       (and (= key-code KeyCode/B) (not (or shortcut? shift? alt?)))
       {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}

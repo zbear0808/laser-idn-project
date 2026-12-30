@@ -21,6 +21,13 @@ For the agents that write the plans. Read this, then `01-report.md` in this fold
 | 8 | `2026-12-29-keyframe-period` | Typing in Period (and any other number field with the same fault), and what period and loop mode a new keyframe animation on a clip starts with | 3: where the keyboard goes after Enter |
 | 9 | `2026-12-29-replace-clip-content` | Swapping what one or many clips draw, keeping time, track, target and effects; what a drop on a clip does | 1: the panel for several clips |
 
+Two more (the owner, 2026-12-29). Plans 1 to 9 are answered and Ready, and 3 to 8 are being built now:
+
+| # | Folder under `plans/` | Owns | Leaves to |
+|---|---|---|---|
+| 11 | `2026-12-29-detail-panel-clip` | The left part of the editor's bottom panel (`timeline/inspector.clj`): the preset's settings folding away; what it lists when a track, a folder or a group is selected | 12: the effect cards. 1: the panel for several clips |
+| 12 | `2026-12-29-effect-cards-fold` | The right part (`timeline/device_chain.clj`): folding an effect's card, as Ableton folds a device | 11: everything left of the cards. 2: the picture beside them |
+
 Where your plan needs a neighbour's part, name that plan's folder under Depends on or in Out of scope. Don't design it.
 
 ## Rules

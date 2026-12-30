@@ -47,7 +47,8 @@
                       (fn [request]
                         (when-let [tick @!tick]
                           (me/projector-frame id tick request))))]
-    (dry-run/stream! (dry-run/engines ids (take SESSIONS (cycle kinds)) provider-of (:default fields/lead-ms))
+    (dry-run/stream! (dry-run/engines ids (take SESSIONS (cycle kinds)) provider-of
+                                      {:lead-ms (:default fields/lead-ms) :gives-way? true})
                      going?
                      #(play! (dry-run/cues state ids) !tick going?))
     (log/info (format "Warm-up %s after %d ms: %d dry sessions of %s"

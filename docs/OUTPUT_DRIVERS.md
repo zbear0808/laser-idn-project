@@ -111,6 +111,8 @@ Every call into an add-on's driver runs with the add-on's own classloader as the
 
 Each projector has its own thread, so a driver that blocks only stalls its own projector, and Stop always gets through.
 
+**Wait, don't spin.** On macOS that thread is real-time (`docs/PROCESS_PRIORITY.md`). One that works for about a second without a wait, such as a loop that polls a socket or a device, drops below every other thread for about 2 s, and its projector's frames stop. Block in the read or write, or park between polls.
+
 **A long `:open`.** Check `((:cancelled? ctx))` between its steps (each handshake try, each USB request), and give up by throwing once it says true: the app doesn't report an error then. If your `:open` returns a session after Stop anyway, the app closes it at once and never sends to it. Keep each step short (below `STUCK_MS` = 1000 ms), or the status says "The output driver is not responding" meanwhile (C-5).
 
 The app never interrupts a projector's streaming thread to stop a driver: an interrupt closes any NIO channel the thread is using and can break a native call. Discovery has its own threads and timeout (§1.12).

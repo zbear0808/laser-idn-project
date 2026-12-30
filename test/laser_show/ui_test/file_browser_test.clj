@@ -210,6 +210,7 @@
   (open-browser!)
   (fb-effects-tab!)
   (ui/wait-for! #(ui/visible? "#browser-effects-color-1"))
+  (ui/scroll-into-view! "#browser-effects-color-1")
   (ui/click-node! (ui/robot) (ui/first-node "#browser-effects-color-1"))
   (ui/wait-for! #(some? (row-named "Orange")))
   (is (= {:accepted? true :completed? true}

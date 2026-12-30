@@ -569,5 +569,7 @@
                            {:keys [dispatch drag-updates]} (on-drag-dropped x y e value drag-state)]
                        (dispatch-result! dispatch)
                        (.setDropCompleted e (some? dispatch))
+                       (when (and dispatch (.isFocusTraversable ^Canvas canvas))
+                         (.requestFocus ^Canvas canvas))
                        (merge-and-render! canvas paint-props drag-state drag-updates)
                        (.consume e)))))}))

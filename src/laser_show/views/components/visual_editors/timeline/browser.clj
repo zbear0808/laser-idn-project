@@ -14,8 +14,10 @@
             [laser-show.views.components.audition-view :as audition-view]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.shortcuts :as shortcuts]
-            [laser-show.views.components.visual-editors.timeline.inspector :as inspector])
+            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
+            [laser-show.views.keys :as keys])
   (:import [javafx.application Platform]
+           [javafx.event ActionEvent]
            [javafx.scene.control TextField]
            [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent TransferMode]))
 
@@ -150,6 +152,11 @@
                           :id "timeline-browser-search"
                           :prompt-text (str "Search (" (shortcuts/shortcut-text :f) ")…")
                           :text q
+                          :on-action (fn [^ActionEvent e] (keys/go-home! (.getSource e)))
+                          :on-key-pressed (fn [^KeyEvent e]
+                                            (when (= KeyCode/ESCAPE (.getCode e))
+                                              (.consume e)
+                                              (keys/go-home! (.getSource e))))
                           :on-text-changed {:event/type :timeline/set-browser-search}}}
                   {:fx/type :label
                    :id "timeline-drawer-hint"
