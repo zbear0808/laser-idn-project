@@ -188,7 +188,7 @@
       (is (near? 128.226 (show-beats (dj-chase {} inputs) s1)) "the chase sets it there"))
     (is (near? 128.085 (playback/djlink-beat cdj-show 60120 40 120.0)) "latency 40 ms plays ahead")
     (is (near? -0.149 (playback/djlink-beat cdj-show 50 0 120.0)) "before beat 0")
-    (is (nil? (playback/djlink-position (djlink {:ms 90000 :at-ns t-ns :playing? false}))) "paused: no position"))
+    (is (nil? (playback/djlink-position (djlink {:ms 90000 :at-ns t-ns :pitch 1.0 :playing? false}))) "paused: no position"))
   (testing "no locked tempo: the global BPM, as any cue"
     (is (near? 120.0 (playback/djlink-beat (dissoc cdj-show :timeline/tempo-bpm) 60120 0 120.0))))
   (testing "no anchor: beat 0 at the track's start"
@@ -196,29 +196,29 @@
   (is (nil? (playback/djlink-beat cdj-show nil 0 120.0)) "no position, no beat"))
 
 (deftest djlink-before-beat-zero-inactive-test
-  (is (nil? (show-beats (dj-chase {} (djlink {:ms 50 :at-ns t-ns :playing? true})) s1)) "beat −0.149")
-  (let [pb (dj-chase {} (djlink {:ms 60120 :at-ns t-ns :playing? true}))]
+  (is (nil? (show-beats (dj-chase {} (djlink {:ms 50 :at-ns t-ns :pitch 1.0 :playing? true})) s1)) "beat −0.149")
+  (let [pb (dj-chase {} (djlink {:ms 60120 :at-ns t-ns :pitch 1.0 :playing? true}))]
     (is (near? 128.0 (show-beats pb s1)))
     (is (true? (get-in pb [:active-cues [:show s1] :chasing?])))
-    (is (= {:active-cues {}} (dj-chase pb (djlink {:ms 100 :at-ns t-ns :playing? true})))
+    (is (= {:active-cues {}} (dj-chase pb (djlink {:ms 100 :at-ns t-ns :pitch 1.0 :playing? true})))
         "a jump back before beat 0 lets go")
-    (is (= {:active-cues {}} (dj-chase pb (djlink {:ms (+ 120 240000) :at-ns t-ns :playing? true})))
+    (is (= {:active-cues {}} (dj-chase pb (djlink {:ms (+ 120 240000) :at-ns t-ns :pitch 1.0 :playing? true})))
         "beat 512, the end: inactive"))
-  (is (near? 0.0 (show-beats (dj-chase {} (djlink {:ms 120 :at-ns t-ns :playing? true})) s1)) "beat 0 is inside"))
+  (is (near? 0.0 (show-beats (dj-chase {} (djlink {:ms 120 :at-ns t-ns :pitch 1.0 :playing? true})) s1)) "beat 0 is inside"))
 
 (deftest djlink-paused-inactive-test
-  (let [pb (dj-chase {} (djlink {:ms 60120 :at-ns t-ns :playing? true}))]
+  (let [pb (dj-chase {} (djlink {:ms 60120 :at-ns t-ns :pitch 1.0 :playing? true}))]
     (is (some? (show-beats pb s1)))
     (testing "paused, cueing or stopped is dark"
-      (is (= {:active-cues {}} (dj-chase pb (djlink {:ms 60120 :at-ns t-ns :playing? false}))))
+      (is (= {:active-cues {}} (dj-chase pb (djlink {:ms 60120 :at-ns t-ns :pitch 1.0 :playing? false}))))
       (is (= {:active-cues {}} (dj-chase pb (assoc (djlink nil) :positions {}))) "no position entry")
-      (is (= {:active-cues {}} (dj-chase pb (assoc (djlink {:ms 60120 :at-ns t-ns :playing? true}) :driving nil :show-key nil)))
+      (is (= {:active-cues {}} (dj-chase pb (assoc (djlink {:ms 60120 :at-ns t-ns :pitch 1.0 :playing? true}) :driving nil :show-key nil)))
           "no deck drives")
       (is (= {:active-cues {}} (dj-chase pb nil)) "no CDJ inputs at all"))))
 
 (deftest only-driving-deck-show-active-test
   (let [cues {[:show s1] cdj-show [:show s2] (assoc cdj-show :show/track {:title "Other"})}
-        playing {:ms 60120 :at-ns t-ns :playing? true}
+        playing {:ms 60120 :at-ns t-ns :pitch 1.0 :playing? true}
         on-2 {:positions {1 playing 2 playing} :driving 2 :show-key [:show s1] :latency-ms 0 :now-ns t-ns}
         pb (dj-chase {} cues on-2)]
     (is (= #{[:show s1]} (set (keys (:active-cues pb)))) "only the driving deck's show, though both decks play")
@@ -230,10 +230,10 @@
   (testing "other cues are untouched, the timecode ones too"
     (let [pb {:active-cues {[0 0] {:accumulated-beats 3.0} [:show s2] {:accumulated-beats 4.0}}}]
       (is (= pb (dj-chase pb {[0 0] chasing-cue [:show s2] (dissoc cdj-show :timeline/chase)}
-                          (djlink {:ms 60120 :at-ns t-ns :playing? true})))))))
+                          (djlink {:ms 60120 :at-ns t-ns :pitch 1.0 :playing? true})))))))
 
 (deftest latency-test
-  (let [entry {:ms 60120 :at-ns t-ns :playing? true}]
+  (let [entry {:ms 60120 :at-ns t-ns :pitch 1.0 :playing? true}]
     (is (near? 128.085 (show-beats (dj-chase {} (djlink entry t-ns 40)) s1)) "+40 ms: ahead")
     (is (near? (- 128.0 (/ (* 40 128.0) 60000)) (show-beats (dj-chase {} (djlink entry t-ns -40)) s1)) "−40 ms: behind")
     (is (near? 128.0 (show-beats (dj-chase {} (djlink entry t-ns nil)) s1)) "none set: 0")

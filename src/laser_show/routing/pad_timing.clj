@@ -34,7 +34,7 @@
    :input-time (a learned key's, on clock's :now-ms wall clock) by bpm, at
    most 250 ms and never ahead. A pad press has none: now."
   [{:keys [beats now-ms input-time]} bpm]
-  (let [beats (double (or beats 0.0))]
+  (let [beats (double beats)]
     (if (and (number? input-time) (number? now-ms) (number? bpm))
       (let [age (Math/clamp (- (double now-ms) (double input-time)) 0.0 max-input-age-ms)]
         (- beats (/ (* (double bpm) age) 60000.0)))

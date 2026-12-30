@@ -53,11 +53,7 @@
   [items]
   (persistent! (conj-leaves! (transient []) items)))
 
-(defn get-item-at-path
-  "Get an item from a chain at the given path.
-   Path is a vector like [1 :items 0].
-   
-   Returns: Item at path, or nil if not found"
+(defn- get-item-at-path
   [items path]
   (get-in (vec items) (vec path)))
 

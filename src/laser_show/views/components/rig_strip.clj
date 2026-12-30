@@ -83,8 +83,7 @@
     {:count (header-text cards)
      :scan (words/scan-summary last-scan cards)}))
 
-(defn check-button-text
-  "What the Check rig button says of n rows: \"Check rig (3)\", no number for none."
+(defn- check-button-text
   [n]
   (if (pos? n) (str "Check rig (" n ")") "Check rig"))
 
