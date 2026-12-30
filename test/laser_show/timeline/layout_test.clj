@@ -245,6 +245,20 @@
       (is (= 32.0 (layout/content-beats (cue lp))) (pr-str lp))
       (is (= 8.0 (layout/end-beat (cue lp))) (str (pr-str lp) ": it plays to its end, so the end is drawn")))))
 
+(deftest a-clip-past-the-end-test
+  (let [cue (fn [start more] (merge {:editor-type :timeline :tracks [{:id :t :type :track}] :timeline/length 16.0
+                                     :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
+                                              :timeline/start start :timeline/duration 8.0}]}
+                                    more))]
+    (doseq [[past? start more why] [[false 8.0 {} "ends at the end"]
+                                    [true 9.0 {} "runs past it"]
+                                    [true 20.0 {} "starts past it"]
+                                    [false 20.0 {:timeline/length nil} "no typed length: the last clip is the end"]
+                                    [false 20.0 {:loop {:enabled? true :start 0.0 :duration 4.0}} "a looping show has no end"]]]
+      (is (= past? (layout/clip-past-end? (cue start more))) why))
+    (is (false? (layout/clip-past-end? (assoc-in (cue 20.0 {}) [:items 0 :take-id] :k)))
+        "a take lane's item: not what the show plays")))
+
 (deftest automation-points-test
   (let [row {:kind :track :y 0 :h 36}
         item {:type :automation :timeline/start 4.0 :timeline/duration 4.0 :timeline/offset 4.0
@@ -451,6 +465,15 @@
   [cue ui]
   (layout/with-track-automation-rows (layout/rows (:tracks cue) (:items cue)) cue ui))
 
+(deftest the-masters-curve-shows-without-automation-mode-test
+  (let [off (assoc auto-ui :automation-mode? false)
+        tracks [[:t1 :track 0 44] [:f :folder 45 26] [:t4 :track 72 44]]
+        no-points (assoc-in track-auto-cue [:master :automation :slider-1] [])]
+    (is (= (conj tracks [[:master-envelope :slider-1] :envelope 117 44]) (shape (auto-rows track-auto-cue off)))
+        "last, and a track high")
+    (is (= tracks (shape (auto-rows track-auto-cue (assoc off :hidden-lanes {:master [:slider-1]})))) "hidden")
+    (is (= tracks (shape (auto-rows no-points (assoc off :shown-lanes {:master [:slider-1]})))) "no points")))
+
 (defn- lane-ids [cue ui] (into [] (keep layout/lane-id) (auto-rows cue ui)))
 
 (deftest a-folders-lanes-stay-under-it-test
@@ -583,7 +606,7 @@
 (deftest shown-lanes-are-the-rows-lanes-test
   (is (= #{[:track-envelope :t1 :e7 :hue] [:track-envelope :f :e8 :x-scale] [:master-envelope :slider-1]}
          (layout/shown-lanes track-auto-cue auto-ui)))
-  (is (= #{} (layout/shown-lanes track-auto-cue nil)) "automation mode off: no inline lanes")
+  (is (= #{[:master-envelope :slider-1]} (layout/shown-lanes track-auto-cue nil)) "automation mode off: only the Master's")
   (is (= #{[:track-envelope :f :e8 :x-scale] [:master-envelope :slider-1]}
          (layout/shown-lanes track-auto-cue (assoc auto-ui :folded-lanes #{:t1})))
       "folded track hides its lane")

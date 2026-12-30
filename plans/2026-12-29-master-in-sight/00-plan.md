@@ -1,11 +1,11 @@
 # The Master's fade in sight, and a preview that says why it's black
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
+**Status:** In progress (P1 ad9996c11, P2 10c40d88c, P3 f01eff230)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #4
 
 **The owner decided (2026-12-29):** D1 is ★ yes.
 
-Tier 1: editor rows and preview words only. No saved field, event or light changes. **Next is** P1, once D1 is answered.
+Tier 1: editor rows and preview words only. No saved field, event or light changes. **Next is** the merge, then walks E2 and L1 again: P1 to P3 are built on `timeline-walk-fixes/black`.
 
 **Repro (walks E2, L1).** Open First Light, paste bars 17-24 at bar 65, play. Clips run, the preview is black. The cause is the show's Master Intensity curve, `[[0 1] [240 1] [256 0]]` in `resources/default-show/content.edn`, which holds 0 after its last point.
 **Why nobody sees it (read, not run)**
@@ -41,4 +41,26 @@ Tier 1: editor rows and preview words only. No saved field, event or light chang
 - ★ Yes, as clips' open curves already allow. You see the fade and drag it. A stray click on the line adds a point but changes no light; a stray drag does, and undo takes it back.
 - No, look only, as in Ableton, where you press A first. Safer from stray drags, one more step, and more code.
 
-Reply "all ★", or say no to D1. **As built:** nothing yet.
+## As built (2026-12-29, branch `timeline-walk-fixes/black`)
+
+| Phase | Commit | Red first |
+|---|---|---|
+| P1 | ad9996c11 | `layout-test`: no Master row with the mode off (2 failures) |
+| P2 | 10c40d88c | `a-master-at-zero-says-so-test` timed out waiting for the pane's text |
+| P3 | f01eff230 | `a-clip-past-the-end-test` with `clip-past-end?` always false (2 failures); before it, no code said this |
+| Deslop | 8d44f0086 | a docstring and a coercion, no change in behaviour |
+
+**The causes held.** At a Master of 0 the points are there and black, and the pane said "Laser preview". First Light's Master row fits under its six tracks in a 1280 × 800 editor: seen in a headless screenshot, not kept.
+
+**What differed**
+- P1: Morph's curve keeps its lane too, when it has points. The plan says "a Master curve", and it is the same row.
+- P2: "all black" means every colour below 0.005, not 1e-6. A Master at 0.004 leaves colours of 0.004, which nobody can see, and the words would never have come.
+- P2: the pure check is its own fn, `master-dark?`, with its own table (`master-dark-test`); `empty-message` has the 500 ms and the words.
+- P2: with two shows playing, one at 0 % is enough for the words, even if the other is black for its own reason. The table says "a playing show's".
+- P3: the words are in a dark box under the last row, at the bottom of the lanes when the rows go past it. Where the shading is narrower than the words (177 px), the box starts left of the end marker, so they can be read whole.
+- P3: take lanes' own items don't count, only what the main lanes play. The words' place was looked at in screenshots with the end at beats 160 and 250; no test checks the drawing.
+- `draw-readout!` and P3 share a new `draw-label!` in `timeline/draw.clj`.
+
+**Tests, all green:** unit `timeline.layout-test`, `views.components.preview-test`, `timeline-editor-test`, `events.timeline-handlers-test`, the timeline's `canvas-input-test`, `gesture-test`, `recording-test` and `draw-test`, `services.open-sweep-test`, `comments-test`, `or-defaults-test`; headless UI `timeline-automation-test`, `timeline-record-test`, `preview-test`; kondo on `src test`; the reflection check. The record and handler tests ran after P1, before P2 and P3.
+
+**Left:** the full suites on the merged tree, and walks E2 and L1 again (the integrator's, after the wave).

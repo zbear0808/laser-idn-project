@@ -104,10 +104,10 @@
         width (.getWidth canvas)
         height (.getHeight canvas)]
     (draw-background gc width height)
-    (if (frame/any-points? points)
+    (if message
+      (draw-message gc width height message)
       (do (draw-lines! gc points width height)
-          (draw-dots! gc points width height))
-      (draw-message gc width height message))))
+          (draw-dots! gc points width height)))))
 
 (defn cell-points
   "The points a cell with config {:target ref} shows of a tick's preview: everything
@@ -120,27 +120,73 @@
       (rig/laser-of target) (or (some-> (get-in preview [:projector-frames (rig/laser-of target)]) deref :frame) [])
       :else (get-in preview [:ref-frames target] []))))
 
+(def ^:private ^:const level-seen
+  0.005)
+
+(defn- some-lit?
+  [points]
+  (let [n (frame/n points)
+        a (frame/array points)]
+    (loop [i 0]
+      (if (< i n)
+        (let [at (* 5 i)]
+          (if (or (>= (aget a (+ at 2)) level-seen) (>= (aget a (+ at 3)) level-seen) (>= (aget a (+ at 4)) level-seen))
+            true
+            (recur (inc i))))
+        false))))
+
+(defn master-dark?
+  "Are points all black while the Master Intensity curve of a show in cues, a tick's
+   :cues, plays below 0.005, which rounds to 0 %?"
+  [cues points]
+  (boolean (and (some (fn [cue]
+                        (when-some [level (get-in cue [:automation :slider-1])]
+                          (< (double level) level-seen)))
+                      cues)
+                (not (some-lit? points)))))
+
+(def ^:const MASTER_DARK_MS
+  "How long a pane is black under a Master at 0 before it says so: a strobe drawn on
+   the Master never does."
+  500)
+
 (defn empty-message
-  "What an empty pane says: \"Show clock stalled\", \"Nothing playing\" while no
-   cue plays, else \"Nothing aimed at <target-name>\"."
-  [{:keys [stale? playing? target-name]}]
+  "What a pane says instead of a picture: \"Show clock stalled\", \"Nothing playing\"
+   while no cue plays, \"Nothing aimed at <target-name>\" without :points?, \"Master is
+   at 0 %\" once it has been master-dark? for :dark-ms. Nil: it draws its points."
+  [{:keys [stale? playing? target-name points? dark-ms]}]
   (cond
     stale? "Show clock stalled"
     (not playing?) "Nothing playing"
-    :else (str "Nothing aimed at " target-name)))
+    (not points?) (str "Nothing aimed at " target-name)
+    (>= (long dark-ms) MASTER_DARK_MS) "Master is at 0 %"
+    :else nil))
+
+(defn- dark-ms!
+  ^long [^Canvas canvas dark?]
+  (let [props (.getProperties canvas)
+        now (timing/nanotime)]
+    (if dark?
+      (do (.putIfAbsent props ::dark-since now)
+          (quot (- now (long (.get props ::dark-since))) 1000000))
+      (do (.remove props ::dark-since)
+          0))))
 
 (defn- redraw-cell!
   [^Canvas canvas snapshot {:keys [target target-name width height]}]
   (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis))))
         preview (when-not stale? (some-> snapshot :preview deref))
         points (cell-points preview {:target target})
-        message (empty-message {:stale? stale? :playing? (frame/any-points? (:points preview)) :target-name target-name})
-        drawn [(when (frame/any-points? points) points) message width height]
+        points? (frame/any-points? points)
+        dark-ms (dark-ms! canvas (and points? (master-dark? (:cues snapshot) points)))
+        message (empty-message {:stale? stale? :playing? (frame/any-points? (:points preview)) :target-name target-name
+                                :points? points? :dark-ms dark-ms})
+        drawn [(when-not message points) message width height]
         props (.getProperties canvas)]
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (draw-preview canvas points message)
-      (clock-view/set-accessible-text! canvas (if (frame/any-points? points) "Laser preview" message)))))
+      (clock-view/set-accessible-text! canvas (or message "Laser preview")))))
 
 (def ^:private limit-color
   (Color/rgb 70 70 70))
