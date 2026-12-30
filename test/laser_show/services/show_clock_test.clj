@@ -534,8 +534,9 @@
 
 (deftest preview-is-built-after-the-engines-wake-test
   (testing "the snapshot's preview is never joined on the clock thread: the screen forces it (A3)"
-    (init! {[0 0] (cue :circle)})
+    (init! {[0 0] (cue :circle) [1 0] (cue :square)})
     (trigger! 0 0)
+    (trigger! 1 0)
     (let [seen (atom [])
           publish! show-time/publish!]
       (with-redefs [show-time/publish! (fn [s]
@@ -546,7 +547,8 @@
               second-tick (show-clock/tick! 16666667)]
           (is (= [false false] @seen) "not built when the engines wake")
           (is (not-any? #(realized? (:preview %)) [first-tick second-tick]) "nor after: no mirror builds it")
-          (is (pos? (frame/n (:points @(:preview second-tick)))) "forcing it gives the tick's preview"))))))
+          (is (pos? (frame/n (:points @(:preview second-tick)))) "forcing it gives the tick's preview")
+          (is (= #{(tg/ck 0 0) (tg/ck 1 0)} (set (keys (:cue-destinations @(:preview second-tick))))) "of every cue that plays"))))))
 
 (def ^:private status-paths
   [[:backend :timecode] [:backend :streaming :cue-warnings] [:playback :automation]])
@@ -1376,7 +1378,7 @@
           (is (= {:slider-1 0.75} (:faders s)))
           (is (= once calls)))))))
 
-(deftest audition-reaches-only-the-edited-show-test
+(deftest an-audition-and-a-solo-reach-only-the-edited-show-test
   (let [u1 #uuid "00000000-0000-0000-0000-0000000005b1"
         u2 #uuid "00000000-0000-0000-0000-0000000005b2"
         pass (fn [cue k preset-id]
@@ -1397,7 +1399,13 @@
       (is (seq (get f k1)))
       (is (not= (get f k1) (get f k2)) "the edited show plays its audition, Take 1's square")
       (is (= 65 (count (get-in f [k1 :all]))) "the square")
-      (is (not= 65 (count (get-in f [k2 :all]))) "the other, the main lane's triangle"))))
+      (is (not= 65 (count (get-in f [k2 :all]))) "the other, the main lane's triangle"))
+    (state/swap-state! #(-> %
+                            (update-in [:chains :shows u1 :tracks] conj {:id :u :type :track})
+                            (update-in [:chains :shows u2 :tracks] conj {:id :u :type :track})
+                            (assoc-in [:ui :timeline-editor u1] {:soloed #{:u}})))
+    (let [f (frames (ticks! 2 50000000))]
+      (is (= [true false] (mapv #(empty? (get f %)) [k1 k2])) "a solo plays only its track, in the edited show only"))))
 
 (deftest tick-passes-wall-ms-and-faders-test
   (let [seen (atom nil)
