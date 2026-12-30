@@ -166,10 +166,9 @@
     (catch IOException _)))
 
 (defn api
-  "The calls, by tid (:cpu-ns and :alive? by Thread). :direct! and what :with-rtkit gives its fn ask for a tid and a
-   priority: :granted, or :refused by the kernel, or :denied, :no-answer or :unreachable. :waits is how often it has waited, nil once it has ended. :guard!, by
-   :kernel or :rtkit, is true when no limit can kill the app: none is set, or SIGXCPU's handler acts before it;
-   :guard-acted counts the handler's runs. :cores is how many this process may use. Throws off Linux."
+  "The calls, by tid (:cpu-ns and :alive? by Thread). :direct! and what :with-rtkit gives its fn ask for a tid and a priority:
+   :granted, :refused by the kernel, or :denied, :no-answer or :unreachable. :waits is nil once the thread has ended. :guard!,
+   by :kernel or :rtkit: is the app safe from a limit's kill? :guard-acted counts its handler's runs. Throws off Linux."
   []
   (let [gettid (ffi/native-call (libc) "gettid" ffi/int32 [])
         set-scheduler (ffi/native-call (libc) "sched_setscheduler" ffi/int32 [ffi/int32 ffi/int32 ffi/pointer])

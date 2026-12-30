@@ -269,7 +269,8 @@
          (acts! :clock 51)
          (look! (* 12 second-ns))
          (is (= [0 2] [(raised linux) @!logged]))
-         (is (zero? (raise! (* 31 second-ns)))))
+         (pass! linux (* 31 second-ns))
+         (is (zero? (raised linux))))
        (testing "a thread hung in a call uses no CPU time, which will do for a wait"
          (pass! linux (* 33 second-ns))
          (is (= 4 (raised linux))))
