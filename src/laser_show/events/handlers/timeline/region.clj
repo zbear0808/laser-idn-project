@@ -214,7 +214,7 @@
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
         clip-ids (region/clips-to-edit cue (tc/view-get state show-id :time-selection)
-                                       (tc/view-get state show-id :selection) nil)]
+                                       (tc/view-get state show-id :selection) nil any?)]
     (if (seq clip-ids)
       (let [clips (filterv #(contains? clip-ids (:id %)) (:items cue []))
             all-muted? (and (seq clips) (every? #(true? (:muted? %)) clips))]

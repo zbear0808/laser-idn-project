@@ -50,14 +50,11 @@
 (defn- content-target
   [payload {:keys [type row clip]} {:keys [show-id cue time-selection selection]}]
   (when (and (notes/becomes-clip? payload) (= :clip type) (:id clip) (not= :folder (:kind row)))
-    (when-let [changes? (cond (notes/note? clip) notes/note? (takes/makes-light? clip) takes/makes-light?)]
-      (let [edited (region/clips-to-edit cue time-selection selection (:id clip))]
-        {:event (if (notes/note? clip)
-                  (assoc (notes/convert-event show-id payload) :clip-id (:id clip))
-                  (notes/replace-event show-id (:id clip) payload))
-         :preview {:highlight-clips (into #{}
-                                          (comp (filter #(and (contains? edited (:id %)) (changes? %))) (map :id))
-                                          (:items cue))}}))))
+    (when-let [changes? (cond (takes/note? clip) takes/note? (takes/makes-light? clip) takes/makes-light?)]
+      {:event (if (takes/note? clip)
+                (assoc (notes/convert-event show-id payload) :clip-id (:id clip))
+                (notes/replace-event show-id (:id clip) payload))
+       :preview {:highlight-clips (region/clips-to-edit cue time-selection selection (:id clip) changes?)}})))
 
 (defn- effect-target [base payload hit]
   (let [{:keys [type row clip track-id index target]} hit
