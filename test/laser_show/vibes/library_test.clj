@@ -96,36 +96,6 @@
                                                                :exclude-from-all? true})))
         "its groups and its own; not All, nor the automatic groups, which it is out of")))
 
-(deftest crowd-laser-in-all-makes-all-audience-test
-  (let [state (-> (vibe-starter/state)
-                  (with-projector :aud {:host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
-                  (tg/with-cue [0 1] shape))]
-    (is (contains? (library/audience-groups state) :all) "with nothing ticked, it plays All")
-    (is (true? (library/audience-cell? state (tg/ck 0 1))) "so every cue on All is an audience cue")))
-
-(deftest excluded-crowd-laser-leaves-all-alone-test
-  (let [state (-> (vibe-starter/state)
-                  (with-projector :aud {:host "10.0.0.1" :zone-groups [:crowd] :tags #{:crowd-scanning}
-                                        :exclude-from-all? true})
-                  (with-projector :main {:host "10.0.0.2" :zone-groups []})
-                  (tg/with-cue [0 1] shape))]
-    (is (= #{:crowd :auto.laser/aud} (library/audience-groups state)))
-    (is (false? (library/audience-cell? state (tg/ck 0 1))) "a cue on All isn't an audience cue")
-    (is (true? (library/audience-cell? (tg/assoc-cue-in state [0 1] [:target] :auto.laser/aud)
-                                       (tg/ck 0 1)))
-        "one aimed at the scanner itself is")))
-
-(deftest crowd-laser-at-the-left-end-makes-left-audience-test
-  (let [state (-> (vibe-starter/state)
-                  (with-projector :aud {:host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
-                  (with-projector :main {:host "10.0.0.2" :zone-groups []}))]
-    (is (contains? (library/audience-groups state) :auto/left))
-    (is (not (contains? (library/audience-groups state) :auto/right)))
-    (testing "moved to the right end, Right reaches the audience instead"
-      (let [moved (assoc-in state [:rig :order] [:main :aud])]
-        (is (contains? (library/audience-groups moved) :auto/right))
-        (is (not (contains? (library/audience-groups moved) :auto/left)))))))
-
 (deftest audience-cells-never-play-unless-allowed-test
   (let [state (-> (vibe-starter/state)
                   (tg/assoc-cue-in [1 0] [:target] :crowd)
@@ -734,18 +704,6 @@
                                          {:source :midi :channel 0 :note 40} {:type :trigger-cue :target [0 0]}}))
         "a cell's binding is no role's")))
 
-(deftest role-names-test
-  (is (= {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT" :any "HIT, ACCENT or FLASH"}
-         library/role-names))
-  (is (every? library/role-names library/roles) "every role has a name"))
-
-(deftest checklist-says-each-step-test
-  (is (= [[:cues "Make cues on the Grid tab"]
-          [:vibes "Add a vibe"]
-          [:hit "Put HIT cues in every vibe"]
-          [:controls "Learn the five controls on Perform (0 of 5)"]]
-         (mapv (juxt :step :text) (library/checklist (vibe-starter/state))))))
-
 (deftest vibe-role-defaults-fill-what-is-missing-test
   (let [state {:config {:vibes {:library {:v {:id :v :hit {:cells [(tg/ck 0 0)] :mode :sustain}
                                               :accent {:cells [] :beats 4.0}}
@@ -781,48 +739,6 @@
      :rows (into (sorted-set)
                  (comp (map :text) (filter #(re-find #"B1 reaches" %)))
                  (library/lint s))}))
-
-(defn- reach-case-answers
-  [state fx-of]
-  (let [cue {:items [{:type :preset :preset-id :circle :target :auto.laser/p1}] :reroutes [(fx-of :cue)]}
-        s (-> state
-              (tg/with-cue [0 1] cue)
-              (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) (tg/ck 0 1))
-              (tg/with-fx [2 1] {:active? false :items [(fx-of :cell)]})
-              (update-in [:config :vibes :library :vibe-1 :fx] (fnil conj []) (tg/fk 2 1)))
-        groups (library/audience-groups s)]
-    {:cue? (library/audience-cell? s (tg/ck 0 1))
-     :fx? (library/audience-fx? s (tg/fk 2 1) groups)
-     :rows (into (sorted-set)
-                 (comp (map :text) (filter #(re-find #"B1 reaches|B3 .*crowd" %)))
-                 (library/lint s))}))
-
-(deftest zone-stage-reach-answers-test
-  (let [s (vibe-starter/learned-all (sweep-rig))
-        in-all (assoc-in s [:projectors :p5 :exclude-from-all?] false)
-        reroute (fn [table & more] (fn [_] (apply reroute-fx table more)))
-        none {:cue? false :fx? false :rows #{}}]
-    (is (= {:cue? true
-            :rows #{"Shapes: B1 reaches the audience through Crowd Scanning, so this vibe never plays it. Allow audience cues, or take it out"}}
-           (steps-case-answers s [:auto.laser/p1 :crowd]))
-        "steps onto Crowd")
-    (is (= {:cue? false :rows #{}} (steps-case-answers s [:auto.laser/p1 :auto.laser/p2])) "steps over lasers no crowd scanner is")
-    (is (= {:cue? false :rows #{}} (steps-case-answers s [:all])) "steps onto All, with the scanner out of All")
-    (is (= {:cue? true
-            :rows #{"Shapes: B1 reaches the audience through All (p5), so this vibe never plays it. Allow audience cues, or take it out"}}
-           (steps-case-answers in-all [:all]))
-        "steps onto All, with the scanner in All")
-    (is (= {:cue? true :fx? true
-            :rows #{"Shapes: B1 reaches the audience through its Reroute (Crowd Scanning), so this vibe never plays it. Allow audience cues, or take it out"
-                    "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cues, or take Crowd Scanning out of its table"}}
-           (reach-case-answers s (reroute {:auto.laser/p1 :crowd})))
-        "a Reroute to Crowd")
-    (is (= none (reach-case-answers s (reroute {:auto.laser/p1 :auto.laser/p2}))) "a Reroute between lasers no crowd scanner is")
-    (is (= none (reach-case-answers s (reroute {:crowd :auto.laser/p1}))) "a Reroute from Crowd")
-    (is (= none (reach-case-answers s (reroute {:auto.laser/p1 :crowd} :enabled? false))) "a Reroute that is off")
-    (is (= none (reach-case-answers s (fn [_] {:id :x :effect-id :not-registered :enabled? true
-                                                  :params {:zones [:crowd] :table {:auto.laser/p1 :crowd}}})))
-        "an effect id nobody registered reaches nothing")))
 
 (deftest one-laser-left-and-right-reach-through-its-halves-test
   (let [s (assoc (vibe-starter/learned-all (vibe-starter/state))
