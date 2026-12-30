@@ -122,10 +122,9 @@
         (ui/focus! robot "#timeline-canvas")
         (let [canvas (ui/query "#timeline-canvas")
               claims? (fn [id] (ui/on-fx-thread #(keys/claims? (.getFocusOwner (.getScene canvas)) id)))]
-          (is (every? claims? [:left :right :delete :back_space :space :escape :enter])
-              "Enter comps a lane's range")
-          (is (not-any? claims? [:up :down]) "only horizontal nudges")
-          (is (every? claims? [:a :d]) "Automation Mode and Duplicate chord"))
+          (is (every? claims? [:left :right :delete :back_space :space :escape :enter :a])
+              "Enter comps a lane's range, A is Automation Mode")
+          (is (not-any? claims? [:up :down :d]) "only horizontal nudges, and a chord needs no claim"))
         (ui/press! robot javafx.scene.input.KeyCode/DELETE)
         (ui/wait-for! #(= count-before (count (get-in (state/get-raw-state) items-path))))
         (is (not-any? #(= added-id (:id %)) (get-in (state/get-raw-state) items-path)))
@@ -981,14 +980,21 @@
     (is (= before (tracks)) "no track moved")
     (is (empty? (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :dragging-ids])))))
 
-(deftest escape-cancels-a-track-rename-test
+(defn- push-keys! [robot & codes]
+  (.push ^org.testfx.api.FxRobot robot
+         ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode codes))
+  (ui/sync-fx!))
+
+(deftest ^:os-specific a-rename-by-shortcut-ends-on-escape-test
   (let [robot (ui/robot)
         track-name #(:name (first (get-in (state/get-raw-state) (show-path :tracks))))]
     (open-timeline!)
     (ui/wait-for! #(some? (ui/query "#timeline-track-header-0")))
     (let [before (track-name)]
-      (.doubleClickOn ^org.testfx.api.FxRobotInterface robot ^javafx.scene.Node (ui/query "#timeline-track-header-0")
-                      (into-array javafx.scene.input.MouseButton [javafx.scene.input.MouseButton/PRIMARY]))
+      (ui/click! robot "#timeline-track-header-0")
+      (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :selected-ids])))
+      (ui/focus! robot "#timeline-canvas")
+      (push-keys! robot javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/R)
       (ui/wait-for! #(some? (ui/query "#timeline-track-rename")))
       (ui/type! robot "#timeline-track-rename" "Lead")
       (ui/press! robot javafx.scene.input.KeyCode/BACK_SPACE)
@@ -1210,11 +1216,6 @@
     (let [id (first (get-in (state/get-raw-state) (ui-path :selection)))]
       (is (= 1.1 (clip-start id)))
       id)))
-
-(defn- push-keys! [robot & codes]
-  (.push ^org.testfx.api.FxRobot robot
-         ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode codes))
-  (ui/sync-fx!))
 
 (defn- quantize-item
   ^javafx.scene.control.MenuItem [id]

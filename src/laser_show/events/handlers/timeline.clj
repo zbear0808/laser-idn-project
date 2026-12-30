@@ -672,15 +672,6 @@
             (notice/merge-notice effects' before (turn-off-text library off) :warning)
             effects'))))))
 
-(defn- handle-start-rename
-  [{:keys [show-id state]}]
-  (let [sel (tc/view-get state show-id :selection)
-        tid (tc/selected-track-id state show-id)
-        target-id (or (first sel) tid)]
-    {:state (if target-id
-              (tc/view-assoc state show-id :renaming-id target-id)
-              state)}))
-
 (def ^:private show-handlers
   {:timeline/select-items handle-select-items
    :timeline/select-time tr/handle-select-time
@@ -692,7 +683,6 @@
    :timeline/duplicate-region tr/handle-duplicate-region
    :timeline/split-region tr/handle-split-region
    :timeline/toggle-deactivate tr/handle-toggle-deactivate
-   :timeline/start-rename handle-start-rename
    :timeline/copy-move-clips tr/handle-copy-move-clips
    :timeline/select-track handle-select-track
    :timeline/set-cursor-beat handle-set-cursor-beat

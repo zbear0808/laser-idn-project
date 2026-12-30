@@ -2,7 +2,9 @@
   "The timeline editor's readout while Record counts in, its tempo for a state, and the
    events of its toolbar's buttons, as descriptions (test-support.desc)."
   (:require [cljfx.api :as fx]
+            [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.input.keyboard :as keyboard]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.test-support.desc :as desc]
             [laser-show.timeline.model :as model]
@@ -14,7 +16,7 @@
             [laser-show.views.harness :as harness])
   (:import [javafx.scene Node]
            [javafx.scene.control ScrollBar Slider]
-           [javafx.scene.input PickResult ScrollEvent ScrollEvent$HorizontalTextScrollUnits
+           [javafx.scene.input KeyCode PickResult ScrollEvent ScrollEvent$HorizontalTextScrollUnits
             ScrollEvent$VerticalTextScrollUnits]
            [javafx.scene.layout Region]))
 
@@ -105,6 +107,17 @@
     (is (< (:zoom down) (:zoom zoomed)))
     (is (= {:toolbar 1 :header 0 :rows 0 :chips 0} (bodies zoomed))
         "a zoom: the toolbar's slider")))
+
+(deftest the-canvas-keeps-only-the-bare-keys-it-uses-test
+  (let [on-key (@#'timeline-editor/make-on-key {:swap-state (fn [& _]) :content-beats 16.0 :content-height 100.0})
+        used (into #{}
+                   (comp (filter #(on-key % false {:show-id show-id :cue {} :rows [] :selection #{}} {:dragging? true :modifiers {}}))
+                         (map #(keyboard/key-id (.name ^KeyCode %))))
+                   (KeyCode/values))]
+    (is (= {:claimed-and-unused #{} :used-and-unclaimed #{}}
+           {:claimed-and-unused (set/difference @#'timeline-editor/claimed-keys used)
+            :used-and-unclaimed (set/difference used @#'timeline-editor/claimed-keys)})
+        "a trigger learned on any other key plays")))
 
 (deftest track-menus-group-and-ungroup-test
   (let [tree (editor (desc/starter-state)
