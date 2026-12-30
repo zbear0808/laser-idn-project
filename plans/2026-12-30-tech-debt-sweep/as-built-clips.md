@@ -60,3 +60,17 @@
 
 - The `:rename-clip` op in `timeline/model.clj` still has no sender (06 #2 lists it with others).
 - Ctrl/Cmd+↓ after a plain drag on a take still does nothing: 01 #1 step 2, not in this plan's phases.
+
+## Fix round
+
+From `review-clips.md`, on the merged tree `47950b0ad`. All four findings hold; each was red before its fix.
+
+| Commit | Finding | Fix |
+|---|---|---|
+| `c4cc7ee90` | 1 | `region/clips->regions` gives a press the span of the clip that starts with it on its lane. This also covers a press picked together with its clip. A press picked without its clip keeps its own span. |
+| `dc90b2573` | 2, 3 | `tc/select-point` drops the time and the take range, and keeps the clips and the automation selected. Add Automation's first point goes through it too. Shift+arrow sets its time through `tc/select-time`. |
+| `201f3ffc0` | 4 | Ctrl+R does nothing when the track has no row on screen. Opening the folder would be an edit of the show, with an undo step. |
+
+**Tests:** rows in `one-current-selection-test` and `clip-commands-take-the-picked-clips-alone-test`, whose press is now 6 beats under a clip of 4. Finding 4 has a small deftest of its own, `the-rename-shortcut-opens-only-a-name-on-screen-test`: no existing test looks at what the shortcut sets.
+
+**Runs on the final code:** 254 unit tests (`timeline-handlers`, `timeline-editor`, `region`, `model`, `takes-walk`, `canvas-input`, `comments`, `docs`) and 88 headless UI tests (`timeline-editor`, `takes`, `timeline-automation`), 0 failures. kondo and the reflection check are clean.

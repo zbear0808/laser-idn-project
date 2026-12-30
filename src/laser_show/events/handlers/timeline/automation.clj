@@ -203,7 +203,7 @@
       (let [own (- (double beat) (double origin))]
         (-> (tc/op-effects state show-id (assoc op :edit :set :point [own (marker/value-now cue e k own (playback/cue-bpm cue (ex/bpm state)))]))
             (assoc :history/description "Add Automation")
-            (update :state #(tc/view-assoc % show-id :auto-point (automation/point-at (shows/show-at % show-id) lane beat nil))))))))
+            (update :state #(tc/select-point % show-id (automation/point-at (shows/show-at % show-id) lane beat nil))))))))
 
 (defn handle-edit-envelope
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
@@ -269,7 +269,7 @@
               (let [beat (Math/clamp (double beat) (double lo) (double hi))]
                 (-> state
                     (tc/view-assoc show-id :cursor-beat beat)
-                    (tc/view-assoc show-id :auto-point (automation/point-at cue lane beat index))))
+                    (tc/select-point show-id (automation/point-at cue lane beat index))))
               state)}))
 
 (defn handle-delete-point

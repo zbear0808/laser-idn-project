@@ -318,7 +318,7 @@
     (cond
       (and extend? ts)
       (let [new-to (max (double (:from ts)) (+ (double (:to ts)) step))]
-        {:state (tc/view-assoc state show-id :time-selection (assoc ts :to new-to))})
+        {:state (tc/select-time state show-id (assoc ts :to new-to))})
 
       (region/active-time-selection? ts)
       (let [rs (region/selection->regions cue ts)

@@ -1361,11 +1361,12 @@
 
 (deftest one-current-selection-test
   (let [live (fn [s] (into #{} (keep (fn [[k v]] (when (seq v) k)))
-                           (select-keys (get-in s [:ui :timeline-editor u]) [:selection :auto-selection :time-selection :range])))
+                           (select-keys (get-in s [:ui :timeline-editor u]) [:selection :auto-selection :auto-point :time-selection :range])))
         do! (fn [s event] (:state (run s event)))
         time {:event/type :timeline/select-time :from 1.0 :to 3.0 :lanes [{:track pa-t1}]}
         range {:event/type :timeline/select-range :track-id pa-t1 :start 1.0 :end 3.0}
         clip {:event/type :timeline/select-items :ids [pa-c2] :mode :replace}
+        point {:event/type :timeline/select-point :lane track-lane :beat 0.0 :index 0}
         s0 (-> (auto-sel-state)
                (assoc-in [:ui :timeline-editor u :selection] #{pa-c1})
                (update-in [:chains :shows u] model/apply-op {:op :set-loop :enabled? true :start 0.0 :duration 4.0}))]
@@ -1382,8 +1383,12 @@
             [before s] {"automation" (select-auto s0 :lanes [track-lane]) "time" (do! s0 time)}]
       (is (= expected (live (do! s event))) (str label ", after " before)))
     (is (= #{:time-selection} (live (-> s0 (do! range) (do! time)))) "time, after a range")
+    (is (= #{:time-selection} (live (-> s0 (do! (assoc time :to 1.0)) (do! {:event/type :timeline/nudge-selection :direction :right :extend? true}))))
+        "Shift+arrow gives the time a length: it replaces the clips")
     (doseq [event [time range]]
-      (is (= #{:auto-selection} (live (select-auto (do! s0 event) :lanes [track-lane]))) "automation, after time or a range"))
+      (is (= #{:auto-selection} (live (select-auto (do! s0 event) :lanes [track-lane]))) "automation, after time or a range")
+      (is (= #{:auto-point} (live (-> s0 (do! event) (do! point)))) "a point, after time or a range"))
+    (is (= #{:auto-point :selection} (live (do! s0 point))) "a point keeps the clips too")
     (is (= #{:auto-selection :selection} (live (select-auto s0)))
         "automation keeps the clips, whose effects' card stays open")))
 
@@ -1811,16 +1816,27 @@
                                                (assoc-in [:ui :timeline-editor u :time-selection] {:from 0.0 :to 12.0 :lanes [{:track pa-t1}]}))
                                            {:event/type :timeline/cut-region}))))
         "Cut of a time selection takes all in it"))
-  (testing "a recorded clip's press goes with it"
+  (testing "a recorded clip's press goes with it, and adds no time where it outlasts the clip"
     (let [recorded {:session :rec-1 :pass 1}
           s0 (update-in (picked-state [5.0 7.0]) [:chains :shows u :items]
                         (fn [items]
                           (conj (mapv #(cond-> % (= :a (:id %)) (assoc :recorded (assoc recorded :role :hit))) items)
                                 {:id :p :type :press :role :hit :press {:src :input} :track-id pa-t1 :recorded recorded
-                                 :timeline/start 0.0 :timeline/duration 0.5})))
-          presses #(sort (keep (fn [i] (when (= :press (:type i)) (:timeline/start i))) (:items (show-of (:state (run s0 {:event/type %}))))))]
-      (is (= [] (presses :timeline/cut-region)))
-      (is (= [0.0 12.0] (presses :timeline/duplicate-region))))))
+                                 :timeline/start 0.0 :timeline/duration 6.0})))
+          s0 (assoc-in s0 [:chains :shows u :tracks 0 :effects]
+                       [{:id pa-e7 :effect-id :scale :enabled? true :params {} :automation {:x-scale [[0.0 0.2] [5.0 0.8] [6.0 0.4]]}}])
+          starts (fn [s] (sort-by (juxt first (comp str second))
+                                  (keep #(when (or (= :press (:type %)) (= :circle (:preset-id %))) [(:timeline/start %) (:type %)]) (:items (show-of s)))))]
+      (doseq [picked [#{:a} #{:a :p}]
+              :let [do! (fn [s type] (:state (run s {:event/type type})))
+                    s0 (assoc-in s0 [:ui :timeline-editor u :selection] picked)
+                    cut (do! s0 :timeline/cut-region)
+                    pasted (-> s0 (do! :timeline/copy-region) (do! :timeline/paste-region))]]
+        (testing (pr-str picked)
+          (is (= [] (starts cut)))
+          (is (some #{[5.0 0.8]} (get-in (show-of cut) [:tracks 0 :effects 0 :automation :x-scale])) "automation after the clip stays")
+          (is (= [[0.0 :preset] [0.0 :press] [4.0 :preset] [4.0 :press]] (starts (do! s0 :timeline/duplicate-region))))
+          (is (= 24.0 (get-in pasted [:ui :timeline-editor u :cursor-beat])) "Paste ends where the clip does"))))))
 
 (deftest deactivate-toggles-clip-muted-test
   (let [s0 (assoc-in (show-state (pa-show)) [:ui :timeline-editor u :selection] #{pa-c1})
