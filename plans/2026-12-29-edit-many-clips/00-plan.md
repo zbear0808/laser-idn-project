@@ -1,13 +1,13 @@
 # Edit many clips at once
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
+**Status:** In progress: phase 2 built (2026-12-30), not merged; phase 1 waits for its place in the fold   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #1; 2026-12-03-ux-review TS-9 (a drag changes track only for one clip)
 
 **The owner decided (2026-12-29):** D1 is A.
 
 ## Start here
 
-Select several clips and set their colour, length, target and settings together; trim them together; put one effect on all and edit it once; drag them to other tracks together. Five phases, in order of use. Each ships alone; phase 4 needs phase 3. Nothing is built. **Next is phase 1**, which waits for no answer. D1 blocks phase 4 only.
+Select several clips and set their colour, length, target and settings together; trim them together; put one effect on all and edit it once; drag them to other tracks together. Five phases, in order of use. Each ships alone; phase 4 needs phase 3. Phase 2 is built (As built, at the end). **Next is phase 1**, which goes in the detail panel's fold and waits for the owner's answers there; then phase 3.
 
 Tier 1 by its paths: no saved key, wire format, add-on API or safety file changes. It uses the full template because it has five phases. Paths are under `src/laser_show/`; `tl/` is `views/components/visual_editors/timeline/`.
 
@@ -198,3 +198,14 @@ Every phase updates the README's timeline section in the same commit. No phase c
 - **C Not tied.** Stop after phase 3. The cost: P1's "twice as fast" is six edits.
 
 Reply "★", or name the letter you'd rather have.
+
+## As built
+
+**Phase 2** (2026-12-30, `64b9f8074`, branch `timeline-fewer-clicks/clips`). The faults were as written.
+- **Tests,** focused, all green: `gesture-test`, `canvas-input-test`, `inspector-test`, `model-test`, `take-edits-test`, `automation-test`, `takes-walk-test` (default seeds), `timeline-handlers-test`, `applied-controls-test`, `open-sweep-test`, `comments-test`, and TestFX `timeline-editor-test`, `timeline-automation-test`, `timeline-record-test`, `keyframe-visual-test`. Red first: 21 failures and 3 errors. kondo and reflection clean. The full suites and a 200-seed walk haven't run.
+- **What differed:**
+  - Phase 1's part of the trim ops came with it: `:trim-end` with `:length` takes `:clip-ids` (the inspector sends a set of one), and the undo label counts ("Trim 9 Clips").
+  - A trim to a beat needs `:anchor-id` among `:clip-ids`, else it changes nothing.
+  - Ctrl- or Shift-click on a take's clip with a range on the main lane comps it, as its title does.
+- **For phase 3:** `:highlight-clips` and the selection in `drop-target` are there (`2026-12-29-replace-clip-content`).
+- **Left:** phases 1, 3, 4 and 5; walk E1 again.
