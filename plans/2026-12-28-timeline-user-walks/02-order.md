@@ -3,6 +3,8 @@
 **Status:** In progress (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 01-report.md 1 to 9
 
+**Built and deleted:** escape-blackout, editor-keyboard-focus, time-commands-menu, keyframe-period and master-in-sight. Read one with `git show 8557297c1:plans/2026-12-29-<name>/00-plan.md`.
+
 Everything in the plans was read in the code, not run. Each phase starts with its failing test.
 
 ## Questions, all in one place
