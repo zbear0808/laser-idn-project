@@ -387,6 +387,11 @@
   [value]
   (region/span-of (:cue value) (:time-selection value) (:selection value)))
 
+(def ^:private claimed-keys
+  #{:space :escape :delete :back_space :left :right :enter :b :a :digit0 :numpad0
+    :s :u :c :h :w :x :z
+    :home :equals :plus :add :minus :subtract})
+
 (defn- make-on-key
   [viewport]
   (fn [^KeyCode key-code shift? value {:keys [modifiers] :as info}]
@@ -420,6 +425,9 @@
 
         (and shortcut? (not shift?) (not alt?) (= key-code KeyCode/F))
         {:dispatch {:event/type :timeline/open-browser-search} :consumed? true}
+
+        (and shortcut? (not shift?) (not alt?) (= key-code KeyCode/R))
+        (do ((:swap-state viewport) assoc :renaming-id (:selected-track-id value)) {:consumed? true})
 
         (and shortcut? shift? (= key-code KeyCode/SPACE))
         (if-let [beat (show-time/cue-beats @show-time/!runtime (shows/play-key (:show-id value)))]
@@ -508,7 +516,7 @@
            :rows rows :scroll-y (:scroll-y view) :viewport viewport :show-id show-id
            :selected-track-id selected-track-id
            :explain explain
-           :renaming-id (or (:renaming-id state) (:renaming-id timeline-ui)) :swap-state swap-state
+           :renaming-id (:renaming-id state) :swap-state swap-state
            :audition audition
            :soloed soloed
            :automation-mode? (boolean (:automation-mode? timeline-ui))
@@ -570,10 +578,7 @@
                :on-release input/on-release
                :on-hover input/on-hover
                :on-context-menu input/on-context-menu
-               :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b :a :digit0 :numpad0
-                               :digit1 :digit2 :digit3 :digit4 :digit5
-                               :s :u :c :d :e :f :g :h :i :j :l :r :t :v :w :x :z
-                               :home :equals :plus :add :minus :subtract}
+               :claimed-keys claimed-keys
                :on-key (make-on-key viewport)
                :on-drag-over on-drop-over
                :on-drag-exited on-drop-exit

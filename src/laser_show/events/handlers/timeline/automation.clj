@@ -209,7 +209,7 @@
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
   (if-let [{:keys [clip]} (automation/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)]
     (-> state
-        (tc/set-selection show-id #{(:id clip)})
+        (tc/select-clips show-id #{(:id clip)})
         (open-lanes show-id clip-id effect-instance-id)
         (update-lanes show-id :hidden-lanes clip-id (without-lane [effect-instance-id param-key]))
         (with-first-point show-id clip-id effect-instance-id param-key))
@@ -226,7 +226,7 @@
                                   :param-key param-key :param-spec (get (effects/number-specs (:effect-id fx)) param-key)})]
     (if (:state result)
       (cond-> (assoc result :history/description (if on? "Add Wave" "Turn Wave Off"))
-        on? (update :state #(-> (tc/set-selection % show-id #{clip-id})
+        on? (update :state #(-> (tc/select-clips % show-id #{clip-id})
                                 (open-lanes show-id clip-id effect-instance-id))))
       {:state state})))
 
@@ -252,7 +252,7 @@
 (defn handle-reveal-effect
   [{:keys [show-id clip-id node-id state]}]
   {:state (-> state
-              (tc/set-selection show-id #{clip-id})
+              (tc/select-clips show-id #{clip-id})
               (tc/view-assoc show-id :revealed {:effect-id node-id :n (inc (long (:n (tc/view-get state show-id :revealed) 0)))}))})
 
 (defn handle-toggle-write-curves
@@ -293,8 +293,7 @@
               given)
         sel (update sel :lanes (partial filterv (tc/shown-lanes state show-id cue)))]
     {:state (if (and (seq (:lanes sel)) (< (double (:start sel)) (double (:end sel))))
-              (-> (tc/view-assoc state show-id :auto-selection sel)
-                  (update-in (tc/view-path show-id) dissoc :time-selection :auto-point))
+              (tc/select-automation state show-id sel)
               (update-in state (tc/view-path show-id) dissoc :auto-selection))}))
 
 (defn handle-move-automation-selection
