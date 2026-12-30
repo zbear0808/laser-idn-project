@@ -1,11 +1,11 @@
 # Test audit: overview
 
-**Status:** Review (2026-12-30)   **Last verified against:** 120e3daba
+**Status:** In progress (2026-12-30)   **Last verified against:** 120e3daba
 **Depends on:** none   **Related findings:** the 2026-12-26 test review (`git show 8a500e697:plans/2026-12-26-test-pyramid-review/00-overview.md`)
 
 ## Start here
 
-The owner asked whether the tests added since the last review were useful, and which others aren't needed. Nine reviewers read the tree (01 to 09); six more tried to refute their cuts (verify-1 to verify-6). Nothing is cut yet: § 5 waits for the owner. **Where a verify file and a report differ, the verify file wins.** Next is: the answers to § 5, then the build in § 6.
+The owner asked whether the tests added since the last review were useful, and which others aren't needed. Nine reviewers read the tree (01 to 09); six more tried to refute their cuts (verify-1 to verify-6). **The owner answered "all ★" (2026-12-30): D1 to D7 are all A.** **Where a verify file and a report differ, the verify file wins.** Next is: the build in § 6.
 
 Not read again: the older `backend/`, `output/`, `idn/`, `dmx/` and `input/` tests, which the last review read almost whole.
 
@@ -102,7 +102,7 @@ The rows that must land before a cut are in the verify files' tables. `test-resu
 
 Kept without asking: five safety-zone tests that look repeated (04 § 4), `scanner_tuning_test` (an unmerged branch uses that code), `composition-invariants-test`, `effects_bits_test`.
 
-Reply "all ★", or name the ids you'd change.
+Answered: all ★.
 
 ## 6. Building it
 
