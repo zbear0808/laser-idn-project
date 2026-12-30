@@ -1,11 +1,11 @@
 # Thumbnails on the cue and effects grids
 
-**Status:** Proposed   **Last verified against:** 12c9bf385
+**Status:** In progress   **Last verified against:** 12c9bf385
 **Depends on:** none   **Supersedes:** none   **Related findings:** ux-review 02 (`plans/2026-12-03-ux-review/02-building-looks.md:164`: cells have no thumbnail)
 
 ## Start here
 
-Tier 1: no saved file, wire format or output path changes. Next is the owner's answers to D1 and D2, then step 1. The rule to keep: **a grid at rest costs nothing**, so no timers, no polling and no renders, and a drag in an editor starts none either.
+Tier 1: no saved file, wire format or output path changes. The owner answered D1 and D2 (§4). Next is step 1. The rule to keep: **a grid at rest costs nothing**, so no timers, no polling and no renders, and a drag in an editor starts none either.
 
 ## 1. Current behaviour and costs
 
@@ -27,7 +27,7 @@ So a picture is cheap once. Copying the browser's way into the grid would go wro
 1. **Cheaper render**, `services/audition.clj`: `cue-thumbnail` (`:182`) passes one `frame-service/preset-memo` and `chain-memo` (`services/frame_service.clj:141`, `:193`) along its 8 pictures, as `offline-render/play!` does. The browser gains too.
 2. **Ask once, hear once**, `services/audition.clj`: **NEW** `cached-thumbnail [item]` (nil when not made; starts nothing) and **NEW** `make-thumbnail! [item delay-ms wanted? deliver!]`. After the delay, on the existing thread, it does nothing unless `(wanted?)`; else it makes or finds the thumbnail and calls `(deliver! made)`. After each render that thread rests 4 times as long as the render took, 50 ms at most, so a big show filling in stays a trickle. `read-item` (`:116`) gains `:grid-effects`, and the cache key gains the item's `:effects`.
 3. **The canvas**, `views/components/audition_view.clj`: **NEW** `grid-picture {:item :side}`, a `:canvas` with a `make-ext-with-props` prop (as `text.clj:67`), so its setter runs only when the item or size changes. Cached: draw now. Empty canvas: ask with no delay. Otherwise keep the old picture and ask 300 ms after the last change; `wanted?` is "this canvas is still in a scene and still wants this item", so a drag's earlier requests do nothing. A resize redraws the picture it holds. Drawing stays `preview/draw-thumbnail!` (`preview.clj:155`), so it looks as in the browser.
-4. **The cells**, `grid_cell.clj`: `generic-grid-cell` (`:98`) takes an optional `:picture` desc, which the vibe picker doesn't pass. **NEW** private components `cue-picture` and `effects-picture` hold the content subscriptions, so an edit describes one canvas and not the cell with its menus. Their items leave out what doesn't change the picture (the name, on or off). No picture for an empty cell or one with only Reroutes. The label is one line with an ellipsis, the full name goes in the tooltip, and ⚡, ⚠ and the playing dot move to the top-left corner. CSS in `css/grid_cells.clj`.
+4. **The cells**, `grid_cell.clj`: `generic-grid-cell` (`:98`) takes an optional `:picture` desc, which the vibe picker doesn't pass. **NEW** private components `cue-picture` and `effects-picture` hold the content subscriptions, so an edit describes one canvas and not the cell with its menus. Their items leave out what doesn't change the picture (the name, on or off). No picture for an empty cell or one with only Reroutes. A cue cell is its picture alone, inset so the cell's colour still frames it (playing, held, selected); its name shows only while it has no lit picture. An effects cell keeps a one-line name under its picture. ⚡, ⚠, LEARN and the playing dot move to the top-left corner. CSS in `css/grid_cells.clj`.
 5. **Motion** (D2 ★): entering a cell starts one timer for that canvas, stepping its 8 kept pictures every 250 ms; leaving, or the canvas going, stops it and draws the still. Nothing renders.
 
 Pictures stay in the service's cache and on the canvas, never in app state: no events, no undo, not saved.
@@ -42,10 +42,8 @@ Pictures stay in the service's cache and on the canvas, never in app state: no e
 
 ## 4. Decisions
 
-- **D1, where the picture sits.** ★ (a) Above a one-line name (`mock-under.png`): both stay readable, but long names are cut. (b) Filling the cell behind the name (`mock-behind.png`): a bigger picture, but lines run through the text. The mock-ups still wrap names onto two lines; (a) wouldn't.
-- **D2, what moves.** ★ (a) Only the cell under the pointer, as in the browser. (b) Playing cells too, from the same 8 kept pictures: livelier, for 4 small redraws a second per playing cue, and it's a loop, not the live output.
-
-Reply all ★, or name the ids you'd change.
+- **D1, where the picture sits (the owner):** a cue cell shows no name: the picture says what it is, and the name is for the browser and the editor. Effects cells keep theirs (the integrator's reading: a Master, a Blackout and any effect that changes little at its values all draw the same sample picture).
+- **D2, what moves (the owner):** only the cell under the pointer, as in the browser.
 
 ## 5. Alternatives considered
 
