@@ -37,14 +37,17 @@
   (when-let [scene (.getScene node)]
     (.put (.getProperties scene) ::home node)))
 
+(defn- scene-home
+  ^Node [^Scene scene]
+  (when-let [^Node home (.get (.getProperties scene) ::home)]
+    (when (identical? scene (.getScene home))
+      home)))
+
 (defn home
   "The home of node's window (set-home!); nil when it has none, or it has
    left the window. Call on the FX thread."
   ^Node [^Node node]
-  (when-let [^Scene scene (.getScene node)]
-    (when-let [^Node home (.get (.getProperties scene) ::home)]
-      (when (identical? scene (.getScene home))
-        home))))
+  (some-> (.getScene node) scene-home))
 
 (defn go-home!
   "Gives the keyboard to the home of node's window (home), if it has one.
@@ -53,8 +56,8 @@
   (some-> (home node) .requestFocus))
 
 (defn- leave-to!
-  [^Node layout]
-  (.requestFocus ^Node (or (home layout) layout)))
+  [scene ^Node layout]
+  (.requestFocus ^Node (or (scene-home scene) layout)))
 
 (defn leave-text-field-on-click
   "An event filter for a window's layout: a press on nothing that takes the
@@ -66,7 +69,7 @@
       (when (typed-into? (some-> layout .getScene .getFocusOwner))
         (when-not (some #(.isFocusTraversable ^Node %)
                         (take-while #(not (identical? % layout)) (lineage (.getTarget e))))
-          (leave-to! layout))))))
+          (leave-to! (.getScene layout) layout))))))
 
 (defn take-focus-from-removed-owners!
   "When the focused node leaves layout's window (a rename that ends), the
@@ -78,7 +81,7 @@
                   (reify ChangeListener
                     (changed [_ _ old _]
                       (when (and (instance? Node old) (nil? (.getScene ^Node old)))
-                        (Platform/runLater #(leave-to! layout))))))))
+                        (Platform/runLater #(leave-to! scene layout))))))))
 
 (defn focus-within?
   "Is the focus on node or anywhere inside it?"

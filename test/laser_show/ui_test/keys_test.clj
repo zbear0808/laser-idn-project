@@ -99,6 +99,27 @@
       (finally
         (ui/on-fx-thread #(.hide ^Stage stage))))))
 
+(deftest a-removed-owners-focus-goes-home-in-a-replaced-layout-test
+  (let [[home gone layout ^Scene scene ^Stage stage]
+        (ui/on-fx-thread
+         (fn []
+           (let [old (VBox.)
+                 home (doto (Button. "home") (.setFocusTraversable false))
+                 gone (TextField.)
+                 layout (VBox. (into-array Node [home gone (Button. "next")]))
+                 scene (Scene. old 200 200)
+                 stage (doto (Stage.) (.setScene scene) (.show) (.requestFocus))]
+             (keys/take-focus-from-removed-owners! old)
+             (.setRoot scene layout)
+             (keys/set-home! home)
+             (.requestFocus gone)
+             [home gone layout scene stage])))]
+    (try
+      (ui/on-fx-thread #(.remove (.getChildren ^VBox layout) gone))
+      (is (ui/wait-for! #(ui/on-fx-thread (fn [] (identical? home (.getFocusOwner scene))))))
+      (finally
+        (ui/on-fx-thread #(.hide stage))))))
+
 (deftest claims-follow-only-the-focus-owners-ancestors-test
   (let [[editor child sibling]
         (ui/on-fx-thread
