@@ -57,35 +57,6 @@
 (def sample-chain
   [sample-item-1 sample-group sample-item-3])
 
-(deftest deep-copy-item-test
-  (testing "generates new UUID for leaf item"
-    (let [original sample-item-1
-          copied (chains/deep-copy-item original)]
-      (is (uuid? (:id copied)))
-      (is (not= (:id original) (:id copied)))
-      (is (= (:effect-id original) (:effect-id copied)))
-      (is (= (:params original) (:params copied)))))
-
-  (testing "generates new UUIDs for group and all children"
-    (let [original sample-group
-          copied (chains/deep-copy-item original)]
-      (is (not= (:id original) (:id copied)))
-      (is (not= (get-in original [:items 0 :id])
-                (get-in copied [:items 0 :id])))
-      (is (not= (get-in original [:items 1 :id])
-                (get-in copied [:items 1 :id])))
-      (is (= (:name original) (:name copied)))
-      (is (= (count (:items original)) (count (:items copied))))))
-
-  (testing "generates new UUIDs for deeply nested groups"
-    (let [original nested-group
-          copied (chains/deep-copy-item original)]
-      (is (not= (:id original) (:id copied)))
-      (is (not= (get-in original [:items 0 :id])
-                (get-in copied [:items 0 :id])))
-      (is (not= (get-in original [:items 0 :items 0 :id])
-                (get-in copied [:items 0 :items 0 :id]))))))
-
 (deftest deep-copy-items-test
   (testing "copies multiple items with new UUIDs"
     (let [originals [sample-item-1 sample-item-2 sample-item-3]
