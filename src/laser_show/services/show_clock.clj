@@ -11,6 +11,7 @@
             [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.common.process-priority :as process-priority]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.events.core :as events]
@@ -393,7 +394,9 @@
     (when-not @!loop
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
-            thread (worker/daemon-thread "show-clock" #(run-clock running?))]
+            thread (worker/daemon-thread "show-clock" (fn []
+                                                       (process-priority/real-time!)
+                                                       (run-clock running?)))]
         (reset! !loop {:thread thread :running? running?})
         (show-time/set-clock-running! true)
         (.start thread)

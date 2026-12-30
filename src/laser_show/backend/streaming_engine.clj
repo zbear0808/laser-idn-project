@@ -8,6 +8,7 @@
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.common.process-priority :as process-priority]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.idn.frame-rules :as frame-rules]
@@ -755,8 +756,9 @@
 
 (defn start!
   "Start a new run of the engine's thread, which opens the session open-after-ms later (at once in
-   the 1-arity; a stop before then opens nothing) and streams; within output-errors/without-reports
-   the run reports nothing either. Calls no driver, so never blocks (C-7); returns engine."
+   the 1-arity; a stop before then opens nothing) and streams, as a real-time! thread; within
+   output-errors/without-reports the run reports nothing and isn't one. Calls no driver, so never
+   blocks (C-7); returns engine."
   ([engine] (start! engine 0))
   ([engine open-after-ms]
     (when @(:running? engine)
@@ -772,7 +774,8 @@
           stream #(run-engine engine run open-after-ms)
           thread (worker/daemon-thread (thread-name engine)
                                        (if output-errors/*reporting?*
-                                         stream
+                                         #(do (process-priority/real-time!)
+                                              (stream))
                                          #(output-errors/without-reports (stream))))]
       (locking stop-deadline
         (reset! running? true))
