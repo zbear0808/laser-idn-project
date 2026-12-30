@@ -1,9 +1,9 @@
 # Keyframe Period: type it, and start it at the clip's length
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Built, not merged (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #8; 2026-12-03-ux-review BL-12 (its beat buttons stay there)
 
-Tier 1. Two phases, each ships alone; nothing is built. **Next is P1.** No owner questions. Saved shows keep their shape. Paths are under `src/laser_show/`; `panel` is `views/components/visual_editors/keyframe_modulator_panel.clj`. Everything here was read, not run.
+Tier 1. Two phases, both built on `timeline-walk-fixes/keyframes` ([As built](#as-built)). **Next is the merge**, then walk P2 again. No owner questions. Saved shows keep their shape. Paths are under `src/laser_show/`; `panel` is `views/components/visual_editors/keyframe_modulator_panel.clj`. The plan was read, not run; As built says what running it showed.
 
 ## What happens now
 - **Typing.** cljfx's `:spinner` isn't editable unless told, and none of the five in `src/` is: Period, Repeats and Scroll (`panel:158`), a keyframe's Value (`panel:303`), Link latency (`views/components/link_settings.clj:91`), Grid Warp's Columns and Rows (`views/components/visual_editors/custom_param_renderers.clj:308`).
@@ -29,3 +29,27 @@ Tier 1. Two phases, each ships alone; nothing is built. **Next is P1.** No owner
 - Walk **P2** again: 118 inputs on its second try, about 25 of them on Period and Loop, so **about 93**. Setting Period should take none.
 - Where the keyboard goes after Enter: `2026-12-29-editor-keyboard-focus`, which must hook `number-spinner` as well as `commit-field`. One effect or setting on many clips: `2026-12-29-edit-many-clips`.
 - Rejected: `commit-field` in place of the spinners. It's less code, but loses the arrows, which nudge a value while you watch the picture.
+
+## As built
+
+| Phase | Commit | |
+|---|---|---|
+| P1 | `0b2059d99` | `number-spinner` on all five sites |
+| P2 | `ef12c26a0` | The tick on a clip; Loop beside Period for a driver that moves |
+| P1 | `eb00bbc5e` | A type hint the reflection check asked for |
+
+**Red first** (Linux, headless)
+- P1: Period took no typing, so 0.5 was never stored. With `:editable true` alone, "100" over 4 sent 100 and then 64, and "abc" with Enter threw a `ParseException`, as the plan said.
+- P2: the tick put poses at 0 and 4, looping, on an 8-beat clip. Position X's Forward showed no Loop.
+
+**Green:** the unit tests `number-spinner-test`, `poses-test`, `timeline-handlers-test`, keyframe, chain-params, `applied-controls-test`, `show-lock-test`, comments, `or` defaults and docs (275 tests); the UI namespaces applied-value, modulator-editor, calibration-editor, compact-editors and keys (58 tests). kondo and the reflection check pass. The full suites weren't run.
+
+**What differs**
+- **No nil.** The converter gives back the number shown when the text is no edit, and the spinner then redraws its text. Going through nil would put the *stored* value back, which is a step behind while an arrow is held down.
+- **"Reads the same" compares text with the number shown,** so "1.334" over 1.3333 is an edit, though both would be labelled 1.33.
+- **The table is a unit test,** `number-spinner-test/typed-value-test`. The TestFX test keeps four rows, two on Enter and two on leaving: with all of them it took 14 s, now 6 s.
+- **Link latency has an id,** `link-latency`. Nothing tests typing in it, or in Repeats, Scroll, Value and Grid Warp's sizes: they share the one component.
+
+**Left for the integrator**
+- `keys/go-home!` after Enter: in `make-typable!` (`views/components/number_spinner.clj`), last in the editor's `.setOnAction` handler, after `.cancelEdit`. If Escape should drop half-typed text here as in `commit-field`, it is `.cancelEdit` too; what Escape does here today was not tested.
+- `commit-field/undo-filter` is public and takes a predicate, `(unedited? field)`.
