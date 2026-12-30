@@ -274,9 +274,8 @@
       :else
       (tc/op-effects state show-id
                      (merge {:op :set-loop :enabled? true}
-                            (if (region/active-time-selection? selected)
-                              (let [start (double (:from selected))]
-                                {:start start :duration (- (double (:to selected)) start)})
+                            (if-let [[s e] (region/span-of cue selected nil)]
+                              {:start s :duration (- (double e) (double s))}
                               whole))))))
 
 (defn handle-loop-selection
