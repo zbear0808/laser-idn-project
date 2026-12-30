@@ -3,10 +3,12 @@
    which cells of both grids an edit describes again."
   (:require [cljfx.api :as fx]
             [clojure.core.cache :as cache]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
+            [laser-show.vibes.faders :as faders]
             [laser-show.views.components.export-menu :as export-menu]
            [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.views.components.grid-tab :as grid-tab]))
@@ -149,6 +151,20 @@
                                (tg/assoc-cue-in [3 2] [:name] "Outro")
                                (tg/assoc-fx-in [3 2] [:name] "Wiggle"))
                 both ["Outro" "Wiggle"]]])))))
+
+(deftest effects-cell-says-what-it-holds-test
+  (let [effect (fn [effect-id] {:id (random-uuid) :type :effect :effect-id effect-id :enabled? true :params {}})
+        said (fn [cell]
+               (let [{:keys [display-data label-fn tooltip-fn]}
+                     (grid-cell/effects-cell {:fx/context (fx/create-context (tg/with-fx plain-grids [0 0] cell) cache/basic-cache-factory)
+                                              :col 0 :row 0 :size [80 60] :font-size 12})]
+                 [(label-fn display-data) (tooltip-fn display-data)]))]
+    (is (= ["scale +1" "scale\nhue shift"] (said {:items [(effect :scale) (effect :hue-shift)]})))
+    (is (= ["Groups only" nil] (said {:items [{:id (random-uuid) :type :group :items []}]})))
+    (testing "a Master beside another effect: both, and where to switch it off"
+      (let [[_ tooltip] (said (update (faders/master-cell) :items conj (effect :scale)))]
+        (is (str/starts-with? tooltip "intensity\nscale\n"))
+        (is (str/includes? tooltip "Active box"))))))
 
 (deftest cell-label-says-an-ilda-file-test
   (is (= "GHOST.ild" (cue-chains/label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 1})))

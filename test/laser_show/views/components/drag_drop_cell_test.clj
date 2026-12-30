@@ -45,6 +45,19 @@
     (doseq [bad [{:col -1 :row 0} {:col "0" :row 0} {:col 0} {:col 1.5 :row 0}]]
       (is (nil? (parse bad)) (pr-str bad)))))
 
+(deftest a-file-drag-fits-its-own-grid-test
+  (doseq [[payload cue-cell? effects-cell?]
+          [[{:path "/a.edn" :kind :cue} true false]
+           [{:path "/a.ild" :kind :ilda} true false]
+           [{:path "/a.svg" :kind :svg} true false]
+           [{:path "examples/a/" :kind :example-cue :example-cell [1 0]} true false]
+           [{:path "/a.edn" :kind :effect} false true]
+           [{:path "examples/a/" :kind :example-effect :example-cell [1 0]} false true]
+           [{:path "examples/a/" :kind :example-cue} false false]
+           [{:path "examples/a/" :kind :example-effect :example-cell [-1 0]} false false]
+           [{:kind :cue} false false]]]
+    (is (= [cue-cell? effects-cell?] [(dd/file-payload? payload) (dd/effect-file-payload? payload)]) (pr-str payload))))
+
 (deftest payload-of-reads-the-board-or-its-own-sources-drag-test
   (let [cell-coords? @#'dd/cell-coords?
         payload-of #(dd/payload-of %1 %2 :grid-cell cell-coords?)

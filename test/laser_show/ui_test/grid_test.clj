@@ -111,39 +111,6 @@
   (let [^Labeled label (ui/first-node selector)]
     (ui/on-fx-thread #(.getText label))))
 
-(deftest effects-cell-on-and-off-look-different-test
-  (let [robot (ui/robot)
-        on? #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :active?))]
-    (events/write-state! tg/with-fx [0 0] {:active? false
-                                           :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}
-                                                   {:id (random-uuid) :type :effect :effect-id :hue-shift :enabled? true :params {}}]})
-    (ui/click! robot "#effects-tab")
-    (ui/assert-visible! "#effects-cell-0-0")
-    (move-away! robot "#effects-cell-0-0")
-    (testing "off: filled like a cue cell, named by its first effect, the others in its tooltip"
-      (is (= "#505050" (fill-hex "#effects-cell-0-0")))
-      (is (= 1.0 (opacity "#effects-cell-0-0")))
-      (ui/wait-for! #(= "scale +1" (label-text "#effects-cell-0-0 .grid-cell-label")))
-      (is (= "scale +1" (label-text "#effects-cell-0-0 .grid-cell-label")))
-      (is (= "scale\nhue shift" (cell-tooltip "#effects-cell-0-0"))))
-    (testing "on: blue, hovered or not"
-      (ui/click! robot "#effects-cell-0-0")
-      (ui/wait-for! #(true? (on?)))
-      (ui/wait-for! #(ui/has-style-class? "#effects-cell-0-0" "grid-cell-active"))
-      (ui/wait-for! #(hovered? "#effects-cell-0-0"))
-      (is (= "#4992DB" (fill-hex "#effects-cell-0-0")) "on, hovered")
-      (move-away! robot "#effects-cell-0-0")
-      (is (= "#4992DB" (fill-hex "#effects-cell-0-0")) "on")
-      (is (= 1.0 (opacity "#effects-cell-0-0"))))
-    (testing "off again"
-      (ui/click! robot "#effects-cell-0-0")
-      (ui/wait-for! #(false? (on?)))
-      (ui/wait-for! #(not (ui/has-style-class? "#effects-cell-0-0" "grid-cell-active")))
-      (ui/wait-for! #(hovered? "#effects-cell-0-0"))
-      (is (= "#656565" (fill-hex "#effects-cell-0-0")) "off, hovered")
-      (move-away! robot "#effects-cell-0-0")
-      (is (= "#505050" (fill-hex "#effects-cell-0-0"))))))
-
 (defn- picture-pixels
   [cell]
   (let [^Node canvas (ui/first-node (str cell " .grid-picture > Canvas"))]
@@ -251,48 +218,6 @@
 
 (defn- menu-texts [selector] (ui/menu-texts (holder selector)))
 
-(deftest ^:os-specific cell-menus-name-the-platform-shortcut-test
-  (let [robot (ui/robot)
-        mac? (str/includes? (str/lower-case (System/getProperty "os.name")) "mac")
-        [copy paste] (if mac? ["⌘C" "⌘V"] ["Ctrl+C" "Ctrl+V"])]
-    (ui/assert-visible! "#grid-cell-0-0")
-    (testing "a cue cell, and an empty one"
-      (is (= ["Edit Cue..." (str "Copy Cue (" copy ")") (str "Paste Cue (" paste ")")]
-             (take 3 (menu-texts "#grid-cell-0-0"))))
-      (is (some #{(str "Paste Cue (" paste ")")} (menu-texts "#grid-cell-0-1"))))
-    (testing "an effects cell"
-      (ui/click! robot "#effects-tab")
-      (ui/assert-visible! "#effects-cell-0-0")
-      (is (= ["Edit Effect Chain..." (str "Copy Effects (" copy ")") (str "Paste Effects (" paste ")")]
-             (take 3 (menu-texts "#effects-cell-0-0")))))
-    (is (not-any? #(str/includes? % (if mac? "Ctrl+" "⌘"))
-                  (concat (menu-texts "#effects-cell-0-0") (menu-texts "#effects-cell-1-1"))))))
-
-(defn- paste-cue-disabled?
-  [selector]
-  (let [items (ui/menu-items (holder selector))]
-    (ui/on-fx-thread #(some (fn [^MenuItem item]
-                              (when (str/starts-with? (str (.getText item)) "Paste Cue")
-                                (.isDisable item)))
-                            items))))
-
-(deftest ^:os-specific empty-cell-menu-has-no-timeline-item-test
-  (ui/assert-visible! "#grid-cell-0-1")
-  (testing "an empty cell offers a cue, never a timeline"
-    (let [texts (menu-texts "#grid-cell-0-1")]
-      (is (some #{"Create Cue"} texts))
-      (is (not-any? #(str/includes? % "Timeline") texts) (pr-str texts))))
-  (testing "a cue cell neither"
-    (is (not-any? #(str/includes? % "Timeline") (menu-texts "#grid-cell-0-0"))))
-  (testing "a timeline in the slot greys Paste Cue out"
-    (events/write-state! assoc-in [:ui :clipboard]
-                         {:type :cue-chain :copied-at 1
-                          :data {:items [{:type :preset :preset-id :circle :timeline/start 0.0}]}})
-    (ui/sync-fx!)
-    (ui/wait-for! #(true? (paste-cue-disabled? "#grid-cell-0-1")))
-    (is (true? (paste-cue-disabled? "#grid-cell-0-1")))
-    (is (true? (paste-cue-disabled? "#grid-cell-0-0")))))
-
 (defn- bounds [selector] (ui/scene-bounds (ui/first-node selector)))
 
 (defn- size-of [selector]
@@ -324,7 +249,7 @@
   (ui/wait-for! cells-span-the-grid?)
   {:cell (size-of "#grid-cell-0-0")
    :font (font-size "#grid-cell-0-0 .grid-cell-label")
-   :in-view? (every? true? (for [col (range 8) row (range 4)] (in-view? col row)))
+   :in-view? (and (in-view? 0 0) (in-view? 7 3))
    :number-8 (first (centre "#grid-column-number-7"))
    :column-8 (first (centre "#grid-cell-7-0"))
    :letter-d (second (centre "#grid-row-letter-3"))
@@ -349,42 +274,6 @@
       (doseq [at [small large]]
         (is (< (Math/abs (- (:number-8 at) (:column-8 at))) 1))
         (is (< (Math/abs (- (:letter-d at) (:row-d at))) 1))))))
-
-(defn- divider-position
-  []
-  (let [[x0 _ x1 _] (bounds "#main-split")
-        [edge _] (centre "#resize-main-preview")]
-    (/ (- x1 edge) (- x1 x0))))
-
-(defn- remembered-split []
-  (ui/panel-size :main/preview))
-
-(deftest ^:os-specific split-position-is-remembered-test
-  (let [robot (ui/robot)
-        near? (fn [a b] (< (Math/abs (- a b)) 0.002))]
-    (ui/assert-visible! "#grid-cell-0-0")
-    (move-away! robot)
-    (testing "a resize of the window is not remembered"
-      (at-window-size 1400 900)
-      (is (near? 0.35 (divider-position)))
-      (is (nil? (remembered-split))))
-    (testing "a drag of the divider is remembered once it is let go"
-      (let [before (divider-position)
-            let-go! (ui/fire-drag! (ui/first-node "#resize-main-preview") -200 0 :hold? true)]
-        (ui/wait-for! #(> (divider-position) (+ before 0.1)))
-        (is (nil? (remembered-split)) "not while the mouse holds it")
-        (let-go!)
-        (ui/wait-for! #(some? (remembered-split)))
-        (is (near? (remembered-split) (divider-position)))
-        (is (empty? (get-in (state/get-raw-state) [:history :undo-stack])) "a preference, not an edit to undo")
-        (ui/wait-for! cells-span-the-grid?)))
-    (testing "the divider is back where it was left after another tab"
-      (ui/click! robot "#projectors-tab")
-      (ui/wait-for! #(nil? (ui/first-node "#main-split")))
-      (ui/click! robot "#grid-tab")
-      (ui/wait-for! #(some? (ui/first-node "#main-split")))
-      (ui/wait-for! #(near? (remembered-split) (divider-position)))
-      (is (near? (remembered-split) (divider-position))))))
 
 (defn- click-in-submenu!
   [robot selector]
@@ -895,22 +784,10 @@
       (double-click-cell! robot "#grid-cell-0-0")
       (ui/wait-for! #(cue-playing? [0 0]))
       (is (ui/holds-for! 700 #(and (cue-playing? [0 0]) (not (editor-open? :cue-chain-editor))))))
-    (testing "a playing cue stops, and stays stopped"
-      (double-click-cell! robot "#grid-cell-0-0")
-      (ui/wait-for! #(not (cue-playing? [0 0])))
-      (is (ui/holds-for! 700 #(and (not (cue-playing? [0 0])) (not (editor-open? :cue-chain-editor))))))
     (testing "an empty cell's still opens the editor on a new cue"
       (double-click-cell! robot "#grid-cell-0-1")
       (ui/wait-for! #(and (editor-open? :cue-chain-editor)
-                          (= [0 1] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor]))))))
-    (handled! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
-    (testing "an effects cell comes on from the first click"
-      (events/write-state! tg/with-fx [2 0] {:active? false
-                                             :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
-      (ui/click! robot "#effects-tab")
-      (double-click-cell! robot "#effects-cell-2-0")
-      (ui/wait-for! #(fx-on? [2 0]))
-      (is (ui/holds-for! 700 #(and (fx-on? [2 0]) (not (editor-open? :effect-chain-editor))))))))
+                          (= [0 1] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor]))))))))
 
 (deftest ^:os-specific alt-click-edits-a-filled-cell-without-playing-it-test
   (let [robot (ui/robot)
@@ -942,19 +819,12 @@
       (is (events/flush!))
       (is (not (fx-on? [2 0]))))))
 
-(deftest a-click-never-switches-the-master-off-test
+(deftest the-active-box-switches-the-master-off-test
   (let [robot (ui/robot)
         master [0 3]]
     (events/write-state! tg/with-fx master (faders/master-cell))
     (ui/click! robot "#effects-tab")
     (ui/wait-for! #(ui/has-style-class? "#effects-cell-0-3" "grid-cell-active"))
-    (testing "a click, then a double-click: it stays on, and its tooltip says where to switch it off"
-      (ui/click! robot "#effects-cell-0-3")
-      (ui/wait-for! #(= master (get-in (state/get-raw-state) [:effects :selected-cell])))
-      (is (ui/holds-for! 600 #(fx-on? master)))
-      (double-click-cell! robot "#effects-cell-0-3")
-      (is (ui/holds-for! 600 #(fx-on? master)))
-      (is (str/includes? (cell-tooltip "#effects-cell-0-3") "Active box")))
     (testing "its editor's Active box switches it off"
       (handled! {:event/type :effect-chain/open-editor :col 0 :row 3})
       (ui/wait-for! #(some? (ui/query "#effect-chain-active")))

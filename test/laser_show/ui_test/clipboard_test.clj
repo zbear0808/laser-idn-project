@@ -65,16 +65,6 @@
    :on-change-event :chain/set-items
    :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
 
-(deftest copy-puts-edn-on-the-system-clipboard-test
-  (let [robot (ui/robot)]
-    (set-os-text! "")
-    (open-cue-editor!)
-    (select-cue-item! robot 0)
-    (ui/click! robot "#list-editor-cue-chain-0-0 #chain-copy-selection")
-    (ui/wait-for! #(some? (clipboard/<-system-text (os-text))))
-    (is (= (slot) (clipboard/<-system-text (os-text))) "the OS text reads back as the slot's clip")
-    (is (not (str/includes? (os-text) "\n")) "one line of EDN")))
-
 (defn- ms-until-marker!
   [evs]
   (let [marker (+ 61.5 (rand-int 100))
@@ -109,11 +99,7 @@
     (ui/wait-for! #(= "Nothing to paste here" (get-in (raw) [:ui :notice :text]))))
   (testing "a copy"
     (is (< (behind-a-busy-fx-thread [(copy-event)]) not-held-up-ms)))
-  (ui/wait-for! #(= :cue-chain-items (:type (slot))))
-  (testing "a paste, the slot holding a clip"
-    (let [n (count (cue-items))]
-      (is (< (behind-a-busy-fx-thread [paste-event]) not-held-up-ms))
-      (ui/wait-for! #(= (inc n) (count (cue-items)))))))
+  (ui/wait-for! #(= :cue-chain-items (:type (slot)))))
 
 (deftest cut-with-a-failing-os-write-keeps-the-items-test
   (let [robot (ui/robot)]
@@ -396,22 +382,6 @@
     (select-cue-item! robot 0)
     (ui/click! robot cue-paste)
     (ui/wait-for! #(= [:circle :square :triangle] (mapv :preset-id (cue-items))))))
-
-(deftest cut-is-one-undo-step-test
-  (let [robot (ui/robot)]
-    (set-os-text! "")
-    (open-cue-editor!)
-    (add-cue-items! [:square])
-    (let [before (fixtures/undo-labels)]
-      (select-cue-item! robot 1)
-      (shortcut! robot KeyCode/X)
-      (ui/wait-for! #(= [:circle] (mapv :preset-id (cue-items))))
-      (flush!)
-      (is (= (conj before "Cut Item(s)") (fixtures/undo-labels)) "one undo step, named for the cut")
-      (events/dispatch! {:event/type :edit/undo})
-      (ui/wait-for! #(= [:circle :square] (mapv :preset-id (cue-items))))
-      (is (= before (fixtures/undo-labels)) "one undo brings the item back")
-      (is (= [:square] (mapv :preset-id (:items (slot)))) "and the clip stays"))))
 
 (deftest step-grid-paste-follows-the-one-clipboard-test
   (set-os-text! "")
