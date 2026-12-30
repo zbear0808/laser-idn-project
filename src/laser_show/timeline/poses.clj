@@ -50,8 +50,7 @@
   [a b]
   (< (Math/abs (- (double a) (double b))) same-beat))
 
-(defn indices-at
-  "The indices of fx's poses at own beats bs."
+(defn- indices-at
   [fx bs]
   (into (sorted-set)
         (keep-indexed (fn [i b] (when (some #(same-beat? b %) bs) i)))

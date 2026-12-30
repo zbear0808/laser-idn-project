@@ -187,8 +187,7 @@
   (-> (clear-items cue regions)
       (envelope-ranges/clear (envelope-spans (filterv non-empty-region? regions)))))
 
-(defn items-in-regions
-  "Top-level items of cue overlapping any region (point match when from == to)."
+(defn- items-in-regions
   [cue regions]
   (let [rs (filterv valid-region? regions)]
     (if (empty? rs)
@@ -392,10 +391,7 @@
       (assoc lp :start (max 0.0 s') :duration (max takes/min-clip-length (- e' s'))))
     lp))
 
-(defn move-result
-  "{:cue :moved-ids :selection} moving regions' contents by delta beats (and
-   optionally onto to-track / to-take), overwriting covered light clips; a
-   main lane that stays on its own track takes its envelopes along."
+(defn- move-result
   [cue regions delta to-track to-take]
   (let [rs (filterv non-empty-region? regions)]
     (if-let [[s _e] (region-span rs)]
