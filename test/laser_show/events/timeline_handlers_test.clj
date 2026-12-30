@@ -1364,7 +1364,10 @@
         s0 (auto-sel-state)]
     (is (= [:auto-selection] (keys (view (select-auto s0)))))
     (is (= [:time-selection] (keys (view (select-time (select-auto s0))))) "time on a track replaces a lane's, so ⌘C copies the clips")
-    (is (= [:auto-selection] (keys (view (select-auto (select-time s0) :lanes [track-lane])))) "and a lane's replaces a track's")))
+    (is (= [:auto-selection] (keys (view (select-auto (select-time s0) :lanes [track-lane])))) "and a lane's replaces a track's")
+    (doseq [mode [:replace :add :toggle]]
+      (is (= [] (keys (view (:state (run (select-time s0) {:event/type :timeline/select-items :ids [pa-c1] :mode mode})))))
+          (str "a clip selected with " mode ": Delete follows the clip, not the time selected before")))))
 
 (deftest move-automation-selection-test
   (let [s1 (select-auto (auto-sel-state))

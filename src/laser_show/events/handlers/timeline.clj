@@ -108,8 +108,9 @@
                                             (disj sel id)
                                             (conj sel id)))
                                         current id-set))]
-    {:state (cond-> (tc/set-selection state show-id new-selection)
-              (= :replace mode) (update-in (tc/view-path show-id) dissoc :range :time-selection))}))
+    {:state (cond-> (-> (tc/set-selection state show-id new-selection)
+                        (update-in (tc/view-path show-id) dissoc :time-selection))
+              (= :replace mode) (update-in (tc/view-path show-id) dissoc :range))}))
 
 (defn- handle-clear-selection
   [{:keys [show-id state]}]
