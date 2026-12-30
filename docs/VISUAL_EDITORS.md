@@ -23,6 +23,10 @@ shared components the editors sit in (§ Shared components).
 - A drag with an undo transaction is one press (`gesture/capture!`): its
   gesture id goes on the begin, on every event the press sends, and on its
   commit, so they are one undo step and nothing else joins it.
+- A held arrow key is one undo step: what a plain arrow (no shortcut key or
+  Alt) dispatches carries a `:history/coalesce-key`, a new one after each
+  press and each key that changes drag-info (Tab), so two points nudged one
+  after the other are two steps. A handler's own coalesce key wins.
 - Every end of a press goes through one table (`press-end`): release, the
   canvas's blur, its window's, a menu asked for and the canvas going send
   the last value, then commit, then settle (show that value until app state
