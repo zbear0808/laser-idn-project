@@ -178,6 +178,15 @@
     (pass! linux (* 2 second-ns))
     (is (= [:watchdog] (keys @(:!class linux))) "its own entry is no thread any more")))
 
+(deftest only-a-laser-that-has-ended-lost-the-class-test
+  (let [{:keys [!state !class !dead direct!] :as linux} (fake-linux {:kernel? true})]
+    (sign-up !state (show 2))
+    (pass! linux 0)
+    (swap! !class dissoc :laser-0)
+    (pass! (assoc linux :direct! (fn [tid priority] (if (= :laser-0 tid) (do (swap! !dead conj tid) :refused) (direct! tid priority))))
+           second-ns)
+    (is (= #{:watchdog :clock :laser-1} (set (keys @!class))) "the others keep it")))
+
 (deftest a-class-taken-away-is-asked-for-again-within-the-rate-test
   (let [{:keys [!state !class !asks !warned] :as linux} (fake-linux {})
         lose! #(reset! !class {})]

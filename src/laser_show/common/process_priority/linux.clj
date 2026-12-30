@@ -171,7 +171,7 @@
     (case answer
       :unguarded {:answer :unguarded}
       :granted {:by :kernel :answer (ask-each linux direct! others)}
-      :gone {:answer :later}
+      :gone {:answer :gone}
       :refused {:by :rtkit :answer (try
                                      (ask-rtkit! linux lost now)
                                      (catch IllegalArgumentException _ :no-rtkit))})))
@@ -234,7 +234,7 @@
       :else (all-ordinary-for-now! linux))))
 
 (defn- raise-lost!
-  [{:keys [!state warn-once! wake-watchdog!] :as linux} {:keys [trips]} lost now]
+  [{:keys [!state warn-once! wake-watchdog!] :as linux} {:keys [trips up?]} lost now]
   (let [{:keys [threads held]} (swap! !state assoc :up? true)
         these (set (keys threads))
         _ (wake-watchdog!)
@@ -244,11 +244,12 @@
       (pos? runs) (do (after-the-handler! linux runs now)
                       (lower-all! linux))
       (not= trips (:trips @!state)) (lower-all! linux)
+      (and up? (= :gone answer)) nil
       (= :granted answer) (do (swap! !state assoc :held these :by by :refused nil :ran-on {})
                               (when (not= held these)
                                 (log/info "Linux priority:" (dec (count these)) "threads and their watchdog are real-time;"
                                           (who-granted by))))
-      (= :later answer) (lower-all! linux)
+      (#{:later :gone} answer) (lower-all! linux)
       :else (let [{{:keys [until]} :refused} (do (lower-all! linux)
                                                  (swap! !state refuse answer now))]
               (when (< now until)

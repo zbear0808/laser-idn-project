@@ -31,7 +31,7 @@
 (def ^:private ^:const SOFT_LIMIT_US 50000)
 (def ^:private ^:const HARD_LIMIT_US 200000)
 (def ^:private ^:const LEAST_HARD_LIMIT_US 200000)
-(def ^:private ^:const ANSWER_WITHIN_US 2000000)
+(def ^:private ^:const ANSWER_WITHIN_US 500000)
 
 (def ^:private ^:const PAGE 4096)
 (def ^:private ^:const ACTED_AT 4096)
