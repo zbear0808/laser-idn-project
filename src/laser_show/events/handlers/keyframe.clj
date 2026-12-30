@@ -290,7 +290,7 @@
 
 (defn handle-set-interpolation
   "Sets a keyframe's interpolation to the next one (:linear :exp-decay
-   :exp-grow :ease-in-out :step); unchanged for an invalid index."
+   :exp-grow :ease-in-out :sine :step); unchanged for an invalid index."
   [state config effect-path keyframe-idx interpolation]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state

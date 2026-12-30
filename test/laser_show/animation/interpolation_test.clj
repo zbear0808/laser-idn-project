@@ -23,6 +23,14 @@
       (is (< (Math/abs (- 1.0 (+ (f 0.2) (f 0.8)))) 1e-12) "symmetric")
       (is (apply < (map f [0.0 0.1 0.3 0.5 0.7 0.9 1.0])) "rises throughout"))))
 
+(deftest interpolation-fns-sine-test
+  (testing ":sine is half a cosine: from one end of a sine wave to the other"
+    (let [f (:sine interp/interpolation-fns)]
+      (is (= 0.0 (f 0.0)))
+      (is (= 1.0 (f 1.0)))
+      (doseq [t [0.1 0.25 0.5 0.75 0.9]]
+        (is (< (Math/abs (- (f t) (Math/pow (Math/sin (* 0.5 Math/PI t)) 2.0))) 1e-12) (str t))))))
+
 (deftest interpolation-fns-step-test
   (testing ":step holds at 0 until t=1"
     (let [step-fn (:step interp/interpolation-fns)]
@@ -39,7 +47,7 @@
     (is (= 0.5 (interp/apply-interpolation 0.5 :unknown-mode))))
   
   (testing "boundary values for all modes"
-    (doseq [mode [:linear :exp-decay :exp-grow :ease-in-out :step]]
+    (doseq [mode [:linear :exp-decay :exp-grow :ease-in-out :sine :step]]
       (is (= 0.0 (interp/apply-interpolation 0.0 mode)) (str mode " at t=0"))
       (is (= 1.0 (interp/apply-interpolation 1.0 mode)) (str mode " at t=1")))))
 

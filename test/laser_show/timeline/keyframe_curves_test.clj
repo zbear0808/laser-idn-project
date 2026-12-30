@@ -140,7 +140,7 @@
   (is (= "Some keyframes stayed keyframes: they run across the shape, not over time; they restart on a press."
          (keyframe-curves/notice-text #{:press :spatial} 120.0))))
 
-(def ^:private modes [:linear :exp-decay :exp-grow :ease-in-out :step nil])
+(def ^:private modes [:linear :exp-decay :exp-grow :ease-in-out :sine :step nil])
 
 (defn- random-case
   [seed]
