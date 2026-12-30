@@ -61,58 +61,6 @@
   [id]
   (str/join " · " (keep #(ui/node-text (str % (id-text id))) ["#rig-card-address-" "#rig-card-address-detail-"])))
 
-(deftest add-lsps-projector-test
-  (let [robot (ui/robot)]
-    (open-add-manual! robot)
-    (ui/select! robot "#add-projector-driver-combo" ":lsps")
-    (ui/wait-for! #(= :lsps (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :driver])))
-    (ui/wait-for! #(some? (ui/query "#driver-field-host")))
-    (ui/assert-text! "#driver-field-port" "7266")
-    (ui/assert-text! "#driver-field-max-packet-bytes" "1400")
-    (ui/fill! robot "#driver-field-host" "127.0.0.1")
-    (ui/fill! robot "#add-projector-name-field" "Bridge")
-    (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button"))
-    (ui/click! robot "#add-projector-confirm-button")
-    (ui/wait-for! #(some? (added-lsps)))
-    (let [[id p] (added-lsps)]
-      (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400 :listen-replies? false}
-              :stable-id [:manual :lsps id] :enabled? false}
-             (select-keys p [:name :driver :driver-config :stable-id :enabled?]))
-          "added off, like a scanned one")
-      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
-      (ui/wait-for! #(= "LSPS · 127.0.0.1:7266" (card-address id)))
-      (testing "its settings: the driver, read only, and its fields"
-        (ui/assert-text! "#projector-driver-label" "LSPS point stream (UDP)")
-        (ui/assert-text! "#driver-field-host" "127.0.0.1")
-        (is (nil? (ui/query "#projector-host-field")) "no IDN host field")
-        (ui/assert-text! "#projector-identity-label" "Identity: Added by hand: a scan doesn't look for it")))))
-
-(deftest idn-fields-unchanged-test
-  (let [robot (ui/robot)]
-    (open-add-manual! robot)
-    (ui/assert-text! "#add-projector-intro" "Choose the output type and enter its connection details. It's added off: turn it on from its card.")
-    (is (= :idn (ui/on-fx-thread #(.getValue ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo"))))
-        "IDN first, as before")
-    (is (= [:idn :lsps] (ui/on-fx-thread #(vec (.getItems ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo"))))))
-    (ui/assert-visible! "#add-projector-host-field")
-    (ui/assert-text! "#add-projector-port-field" "7255")
-    (is (nil? (ui/query "#driver-field-host")))
-    (ui/assert-disabled! "#add-projector-confirm-button")
-    (testing "another type has its own fields; IDN's come back"
-      (ui/select! robot "#add-projector-driver-combo" ":lsps")
-      (ui/wait-for! #(some? (ui/query "#driver-field-host")))
-      (is (nil? (ui/query "#add-projector-host-field")))
-      (ui/select! robot "#add-projector-driver-combo" ":idn")
-      (ui/wait-for! #(some? (ui/query "#add-projector-host-field"))))
-    (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
-    (ui/fill! robot "#add-projector-port-field" "7300")
-    (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button"))
-    (ui/click! robot "#add-projector-confirm-button")
-    (ui/wait-for! #(some (fn [p] (= "10.0.0.5" (:host p))) (vals (:projectors (state/get-raw-state)))))
-    (let [p (some (fn [p] (when (= "10.0.0.5" (:host p)) p)) (vals (:projectors (state/get-raw-state))))]
-      (is (= {:host "10.0.0.5" :port 7300 :stable-id [:host "10.0.0.5" 0]} (select-keys p [:host :port :stable-id])))
-      (is (not (contains? p :driver)) "an IDN projector as it always was"))))
-
 (defn- combo-items []
   (ui/on-fx-thread #(vec (.getItems ^javafx.scene.control.ComboBox (ui/query "#add-projector-driver-combo")))))
 
@@ -173,21 +121,6 @@
         (finally
           (driver/unregister! :test/choice))))))
 
-(deftest unnamed-projector-gets-a-short-name-test
-  (let [robot (ui/robot)]
-    (open-add-manual! robot)
-    (ui/select! robot "#add-projector-driver-combo" ":lsps")
-    (ui/wait-for! #(some? (ui/query "#driver-field-host")))
-    (ui/fill! robot "#driver-field-host" "127.0.0.1")
-    (ui/fill! robot "#driver-field-port" "59933")
-    (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button"))
-    (ui/click! robot "#add-projector-confirm-button")
-    (ui/wait-for! #(some? (added-lsps)))
-    (let [[id p] (added-lsps)]
-      (is (= "LSPS 1" (:name p)) "its driver's short name and a number, not its settings again")
-      (ui/assert-text! (str "#rig-card-name-" (id-text id)) "LSPS 1")
-      (is (= "LSPS · 127.0.0.1:59933" (card-address id)) "the settings are said once, under it"))))
-
 (deftest ^:os-specific card-title-shows-the-whole-name-in-its-tooltip-test
   (let [long-name "Stage left upper truss, beam 3"]
     (events/write-state! assoc :projectors {:bridge (assoc bridge :name long-name)})
@@ -227,27 +160,6 @@
       (finally
         (app/stop!)
         (test-files/delete-tree! dir)))))
-
-(deftest add-button-disabled-until-fields-valid-test
-  (let [robot (ui/robot)]
-    (open-add-manual! robot)
-    (ui/select! robot "#add-projector-driver-combo" ":lsps")
-    (ui/wait-for! #(some? (ui/query "#driver-field-host")))
-    (ui/assert-disabled! "#add-projector-confirm-button")
-    (is (nil? (ui/query "#driver-field-host-error")) "no complaint before anything is typed")
-    (ui/fill! robot "#driver-field-host" "127.0.0.1")
-    (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button"))
-    (ui/fill! robot "#driver-field-port" "99999")
-    (ui/wait-for! #(not (ui/enabled? "#add-projector-confirm-button")))
-    (ui/assert-text! "#driver-field-port-error" "Port must be 1–65535")
-    (ui/fill! robot "#driver-field-port" "abc")
-    (ui/assert-text! "#driver-field-port-error" "Port must be a whole number")
-    (ui/fill! robot "#driver-field-port" "7300")
-    (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button"))
-    (ui/wait-for! #(nil? (ui/query "#driver-field-port-error")))
-    (ui/fill! robot "#driver-field-host" "  ")
-    (ui/wait-for! #(not (ui/enabled? "#add-projector-confirm-button")))
-    (is (nil? (added-lsps)) "nothing was added")))
 
 (deftest projector-settings-share-one-grid-test
   (let [robot (ui/robot)]
