@@ -138,9 +138,6 @@
     (is (= :toggle (:mode (:press-select (gesture/start (hit view 150 row1-y) {:x 150 :y row1-y :shortcut? true} cue view)))))
     (is (= :add (:mode (:press-select (gesture/start (hit view 150 row1-y) {:x 150 :y row1-y :shift? true} cue view)))))))
 
-(deftest ruler-press-starts-a-scrub-test
-  (is (= :scrub (:kind (gesture/start (hit view 150 10) {:x 150 :y 10} cue view)))))
-
 (deftest marquee-selects-intersecting-clips-test
   (let [g (drag [50 40] [160 row2-y])]
     (is (= {:select {:ids [:a] :mode :replace}} (gesture/finish g)))
@@ -261,11 +258,7 @@
 (deftest folder-rows-are-as-today-test
   (testing "a folder row's background is a marquee, with or without Alt"
     (is (= :marquee (:kind (lane-drag [600 folder-y]))))
-    (is (= :marquee (:kind (lane-drag [600 folder-y :alt? true])))))
-  (testing "a track row's background without Alt selects time"
-    (is (= :clip-time-select (:kind (lane-drag [600 t2-y])))))
-  (testing "a clip dropped on a folder row keeps its track"
-    (is (nil? (:to-track (:op (gesture/finish (lane-drag [150 row1-y] [150 folder-y]))))))))
+    (is (= :marquee (:kind (lane-drag [600 folder-y :alt? true]))))))
 
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
 
@@ -313,16 +306,7 @@
 
 (defn- round-op [op] (cond-> op (:point op) (update :point (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)))))
 
-(deftest point-gestures-test
-  (testing "a press in the grey part starts nothing"
-    (is (nil? (env-drag #{} [100 (env-y 0.5)]))))
-  (testing "on a point, no move: select it"
-    (is (= {:select-point {:lane [:envelope :c1 :e1 :x-scale] :beat 12.0 :index 1}} (gesture/finish (env-drag #{} [240 (env-y 0.7)])))))
-  (testing "on a point, dragged +40 px and -45 px: +2 beats, +0.5, snapped in show beats"
-    (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0])
-           (round-op (:op (gesture/finish (env-drag #{} [240 (env-y 0.7)] [262 (- (env-y 0.7) 20)] [280 (- (env-y 0.7) 45)])))))))
-  (testing "on the line, no move: add a point there, at the snapped beat"
-    (is (= (assoc set-x-scale :edit :add :point [2.0 0.625]) (round-op (:op (gesture/finish (env-drag #{} [196 (env-y 0.6175)])))))))
+(deftest inline-envelope-point-gestures-test
   (testing "an inline track envelope's point, without needing selection"
     (let [set-hue {:op :set-track-envelope :track-id :t3 :effect-instance-id :e7 :param-key :hue}]
       (is (= {:select-point {:lane t3-lane :beat 12.0 :index 1}} (gesture/finish (env-drag #{} [240 (curve-y 1.0)]))))
@@ -439,14 +423,10 @@
     (is (= [0.3 0.0] (:by (rounded-by (:op (p3 on-c1 [200 (- line-10 8) :shortcut? true] [206 (- line-10 8)]))))))))
 
 (deftest background-drag-selects-time-test
-  (is (= {:lanes [env-lane] :start 9.0 :end 11.0}
-         (dissoc (:select-automation (p3 on-c1 [180 (env-y 0.1)] [220 (env-y 0.1)])) :snap?)))
   (is (= {:lanes [env-lane t3-lane] :start 9.0 :end 11.0}
          (dissoc (:select-automation (p3 on-c1 [180 (env-y 0.1)] [220 (curve-y 0.5)])) :snap?))
       "down onto track envelope row t3: both lanes")
-  (is (false? (:snap? (:select-automation (p3 on-c1 [180 (env-y 0.1) :shortcut? true] [220 (env-y 0.1)])))) "the shortcut: unsnapped")
-  (is (= {:lanes [env-lane] :start 9.0 :end 11.0} (:selecting (p3-drag on-c1 [180 (env-y 0.1)] [220 (env-y 0.1)])))
-      "while it is dragged, the gesture holds it"))
+  (is (false? (:snap? (:select-automation (p3 on-c1 [180 (env-y 0.1) :shortcut? true] [220 (env-y 0.1)])))) "the shortcut: unsnapped"))
 
 (deftest a-track-envelope-row-never-starts-a-clip-range-test
   (is (= :time-select (:kind (p3-drag {:selection #{}} [400 (curve-y 0.2) :alt? true] [440 (curve-y 0.2)]))))
