@@ -101,6 +101,7 @@
                                                   :-fx-background-insets 0
                                                   :-fx-padding ["2.5px" "4px"]}
         ".color-picker > .color-picker-label" {:-fx-text-fill text-primary}
+        ".color-picker.swatch-only" {:-fx-color-label-visible "false"}
 
         ".combo-box-popup > .list-view"
         (merge (framed border-popup bg-popup)

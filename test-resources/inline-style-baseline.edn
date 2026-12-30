@@ -12,7 +12,7 @@
  "components/vibe_picker.clj" 1
  "components/vibe_strip.clj" 1
  "components/visual_editors/canvas_interaction.clj" 1
- "components/visual_editors/custom_param_renderers.clj" 2
+ "components/visual_editors/custom_param_renderers.clj" 1
  "components/visual_editors/timeline/header.clj" 3
  "components/visual_editors/timeline/inspector.clj" 1
  "dialogs/zone_group_editor.clj" 2

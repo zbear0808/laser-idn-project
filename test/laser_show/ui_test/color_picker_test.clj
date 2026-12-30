@@ -117,7 +117,12 @@
     (ui/on-fx-thread #(ui/pick-color! (picker) Color/LIME))
     (is (ui/wait-for! #(and (= [white {:red 0.0 :green 1.0 :blue 0.0}] (frames)) (= Color/LIME (shown (picker)))))
         "the selected keyframe's colour")
-    (is (= white (stored)) "the effect's own colour stays")))
+    (is (= white (stored)) "the effect's own colour stays")
+    (testing "and the keyframe panel's picker, beside the lane that shows the colours"
+      (is (= "● Color" (ui/combo-text "#keyframe-param")))
+      (is (nil? (ui/query "#keyframe-value")))
+      (ui/on-fx-thread #(ui/pick-color! (first (ui/query-all "#keyframe-color")) Color/BLUE))
+      (is (ui/wait-for! #(and (= [white {:red 0.0 :green 0.0 :blue 1.0}] (frames)) (= Color/BLUE (shown (picker)))))))))
 
 (deftest unapplied-pick-shows-the-colour-that-applies-test
   (open-set-color! {:id (random-uuid) :effect-id :set-color :enabled? true :params white})
