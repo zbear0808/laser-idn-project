@@ -1,27 +1,27 @@
 ---
 name: clojure-practice
-description: Clojure-on-the-JVM habits for this app. Load it when diagnosing a bug (broken, throwing, flaky or slow, and one read of the code doesn't show why), reloading changed code into a running REPL or app, writing or reviewing code on the per-frame path (effects, generators, routing, the engines, the encoder), running a style-drift review of a diff or the tree, or writing code that stops threads or executors.
+description: Clojure habits for this app. Use when diagnosing a bug, flake or slowdown that one read of the code doesn't explain, reloading code into a running app, writing or reviewing per-frame code, reviewing style drift, or stopping threads and executors.
 ---
 
 # Clojure practice in this app
 
-Adapted for the JVM and this repo from jlt-commons/jolt-skills (jolt-debug, jolt-watch, jolt-games' perf notes, jolt-style, jolt-concurrency). REPL mechanics are in [app-repl](../app-repl/SKILL.md), UI tests and contact sheets in [targeted-ui-testing](../targeted-ui-testing/SKILL.md), profilers in `docs/PROFILING.md`.
+REPL: [app-repl](../app-repl/SKILL.md). UI tests and contact sheets: [targeted-ui-testing](../targeted-ui-testing/SKILL.md). Profilers: `docs/PROFILING.md`.
 
 ## 1. Diagnose a bug
 
 1. **A loop before a theory.** Before reading code for a cause, get one command that goes red on this exact symptom in seconds, unattended: a focused test var (`clj -M:<platform>:test <name>`), a REPL call with the real inputs, `laser-show.output-watch/watch!` for what reaches the wire, or app-repl's one-shot probe. Assert the symptom, not "didn't throw".
 2. **Make it deterministic.** Pin the clock (`show-clock/tick!` takes its time as an argument, and tests call it by hand), the seed (`<AREA>_SEED=<n>`, read by `laser-show.test-support.walk/seeds`) and ids (`laser-show.test-support.walk/counting-uuids`). For a flaky one, loop the trigger until it fails at a known rate. If you can't build a loop, say so and list what you tried; a hardware-only check goes in `plans/2026-11-25-manual-checks.md`.
-3. **Minimise.** Cut inputs, steps and config one at a time, re-running after each, until every part is load-bearing. A seeded walk shrinks with `laser-show.test-support.walk/shrink`.
-4. **Hypothesise.** Write 3–5 ranked hypotheses before testing any, each with its prediction: "if X is the cause, changing Y removes it". One with no prediction is a guess: sharpen it or drop it.
-5. **Probe one variable at a time.** Inspect in the REPL first (app-repl's inline def). Log only where the REPL can't reach, at the boundaries that separate hypotheses, each line tagged `[DEBUG-<4 hex>]`; `grep -rn "DEBUG-" src test dev` finds nothing before you commit. For a slowdown, measure (section 3), don't log.
-6. **Fix.** The minimal repro becomes a failing test first: watch it fail, fix, watch it pass, then re-run the original loop. A seam too shallow to replay the real chain is a finding: report it. The commit message names the hypothesis that held.
+3. **Minimise.** Cut until every input, step and config is load-bearing. A seeded walk shrinks with `laser-show.test-support.walk/shrink`.
+4. **Hypothesise.** Rank 3–5 hypotheses before testing any, each with a prediction that would disprove it.
+5. **Probe one variable at a time,** in the REPL first (app-repl's inline def). Log only where the REPL can't reach, each line tagged `[DEBUG-<4 hex>]`; `grep -rn "DEBUG-" src test dev` finds nothing before you commit. For a slowdown, measure (section 3), don't log.
+6. **Fix.** Failing test from the minimal repro first, then re-run the original loop. A seam too shallow to replay the real chain is a finding: report it. The commit message names the hypothesis that held.
 
 ## 2. Reload into a running app
 
 - `(require 'the.ns :reload)` re-runs each `def` and keeps each `defonce`. Atoms, executors and installed hooks live in `defonce`s (the event executor and instance atoms in `events/core.clj`, each `!shutdown-hook`); a new one goes in a `defonce` too.
 - A thread keeps the fn *value* it was given; a call through a var inside a fn body resolves the var each time. The show clock's loop calls `tick!` through its var (`run-clock` in `services/show_clock.clj`), so a reload reaches the next tick. Write long-running loops the same way.
 - A `def` built from fn values captures them. `laser-show.events.core/handle-event-pipeline` is `(-> handlers/handle-event wrap-…)`, so reloading `laser-show.events.handlers` (the router) or a `wrap-…` middleware changes nothing until `laser-show.events.core` is reloaded after it. The router calls each domain handler (`grid/handle` …) through its var, so reloading a domain handler namespace alone is enough.
-- The app's `laser-show.events.core/instance-handler` calls `ordered-pipeline` through its var on every event, so a reload of events.core reaches it. `fx/create-app` got the `effects` and `co-effects` maps by value (`app/create-app` in `app.clj`): an edited effect fn reaches the app only after a remount (`start-test!`). `laser-show.dev.reload/reload-app-code!` reloads every non-state namespace in dependency order, which covers everything above but that.
+- The app's `laser-show.events.core/instance-handler` calls `ordered-pipeline` through its var on every event, so a reload of events.core reaches it. `fx/create-app` got the `effects` and `co-effects` maps by value (`app/create-app` in `app.clj`): an edited effect fn reaches the app only after a remount (`start-test!`). `laser-show.dev.reload/reload-app-code!` reloads each namespace whose file changed since it was loaded, and all that depend on it, in dependency order, which covers everything above but that. It reloads nothing and asks for a restart when a state namespace changed, or one whose reload would redefine `Frame` or `Encoder` (`live-type-namespaces` in `dev/reload.clj`).
 - Macros, `:inline` fns (`laser-show.animation.types/clamp-unit`) and `^:const` defs are expanded into their callers when those compile: reload the callers too.
 - A reloaded `deftype` or `defrecord` is a new class, and old instances fail `instance?` against it. The `at` macro in `animation/effects.clj` checks `(instance? ConstantNumber r)`: a resolver made before that file was reloaded skips the branch and takes the slower `IFn$DDLD` one. Rebuild whatever holds old instances.
 - A deleted or renamed def stays interned until the JVM ends, so a caller of it still passes in the REPL. Confirm a change with a focused test in a fresh `clj -M:<platform>:test`, not only in the REPL.

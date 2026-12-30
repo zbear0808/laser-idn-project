@@ -62,10 +62,10 @@ Shows go where you save them. Everything else is this computer's, in the app fol
 | | macOS | Windows | Linux |
 |---|---|---|---|
 | Shows (the choosers start here) | `~/Documents/LaserShow` | `%USERPROFILE%\Documents\LaserShow` | `~/Documents/LaserShow` |
-| The app folder: the rig (rig.edn), the recent shows (recent.edn), this computer's settings (settings.edn), the add-ons | `~/Library/Application Support/LaserShow` | `%LOCALAPPDATA%\LaserShow` | `~/.config/lasershow` |
+| The app folder: the rig (rig.edn), the recent shows (recent.edn), this computer's settings (settings.edn), `addons/`, `debug-output/` | `~/Library/Application Support/LaserShow` | `%LOCALAPPDATA%\LaserShow` | `~/.config/lasershow` |
 | Logs (laser-show.log) | `~/Library/Logs/LaserShow` | `%LOCALAPPDATA%\LaserShow\logs` | `~/.local/state/lasershow/logs` |
 
-With no Documents folder, shows start in `~/LaserShow`. On Linux, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move the app folder and the logs. **Help → Open Log Folder** opens the logs.
+With no Documents folder, shows start in `~/LaserShow`. On Linux, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move the app folder and the logs. The JVM property `-Dlaser-show.app-dir=<path>` puts the app folder anywhere (a portable install), with the logs in its `logs` folder. **Help → Open Log Folder** opens the logs.
 
 ## Which version you have
 

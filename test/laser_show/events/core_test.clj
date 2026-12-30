@@ -429,6 +429,16 @@
              (handlers/handle-event {:event/type :dev/reloaded :kind :styles :state {}})))
       (is (= {:state {:ui {:last-reload-timestamp 7}}}
              (handlers/handle-event {:event/type :dev/reloaded :kind :app :state {} :time 7})))
+      (testing "a code reload's notice"
+        (doseq [[result notice] {{:success? true :reloaded-count 3} {:level :info :text "Code reloaded (3 namespaces)"}
+                                 {:success? true :reloaded-count 0} {:level :info :text "No code changes to reload"}
+                                 {:success? false :error "Could not reload a.b"}
+                                 {:level :error :text "Code reload failed: Could not reload a.b"}
+                                 {:success? false :restart-for '[laser-show.animation.frame laser-show.idn.stream] :error "x"}
+                                 {:level :warning :text "Restart needed: can't hot reload animation.frame, idn.stream"}}]
+          (is (= notice (-> (handlers/handle-event {:event/type :dev/reload-finished :result result :state {}})
+                            (get-in [:state :ui :notice])
+                            (dissoc :id))))))
       (testing "through the whole pipeline: no :state, so no middleware adds anything"
         (is (= {:dev/deliver p} (events/handle-event-pipeline {:event/type :dev/flush :promise p
                                                                :state (state/get-raw-state) :time 0}))))

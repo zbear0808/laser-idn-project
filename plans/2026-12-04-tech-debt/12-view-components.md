@@ -15,7 +15,7 @@
   - V10 was measured: two parents read state for a child. The rest stay as they are, each with a reason.
   - V14: one timer outlives its table.
 - **Size:** S–M overall, in seven phases of size S. P7 waits for performance-recording T2.
-- **Next is** P1. Read first: `docs/CLJFX_STATE_MANAGEMENT.md` § "Reactive state in this app", `docs/STALE_CLOSURES.md` § Summary, and the ns docstring of `views/components/applied_value.clj` (:1-28).
+- **Next is** P1. Read first: `docs/CLJFX_STATE_MANAGEMENT.md` § "Reactive state in this app", `docs/STALE_CLOSURES.md` § What to do, and the ns docstring of `views/components/applied_value.clj` (:1-28).
 
 ## Decisions for the owner
 

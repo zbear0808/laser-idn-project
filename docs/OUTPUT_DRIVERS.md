@@ -9,9 +9,7 @@ There are two built-in drivers:
 
 Other drivers come from **add-on jars** (§4).
 
-This document is for people writing a driver or a bridge. You don't need to know the rest of the app's code. The output API has no version number: when it changes, it changes outright. An add-on built against an older one usually fails to load with what no longer fits (§4.6); a change in what a call means (what `:send-frame!` returns, the keys of its context) is not caught at load.
-
-**Status:** the contract, the point encoder, the LSPS driver, the streaming core that calls every driver this way, add-on jars (loaded at startup, listed in Settings → Add-ons, installed with Install add-on…), and the projector model and UI are in: **Add Manual…** has a Type picker listing every installed driver (the add-ons' among them), a projector's settings show its driver's fields, and its card shows what the driver says (§1.9). **Scan** runs every driver's `:discover` next to IDN's own discovery, and each output it finds becomes a card on the rig strip (§1.12).
+This document is for people writing a driver or a bridge; it needs no knowledge of the app's code. The output API has no version number: when it changes, it changes outright. An add-on built against an older one usually fails to load with what no longer fits (§4.6), but a change in what a call means (what `:send-frame!` returns, the keys of its context) is not caught at load.
 
 Contents:
 
@@ -32,7 +30,14 @@ A **point** has five numbers, `x y r g b`:
 - `r`, `g` and `b` are normalized to 0.0 … 1.0;
 - a point is **dark** (blanked) when all three colours are below 1e-6. There is no separate blanking or intensity value.
 
-A **frame** is its points, drawn in order, packed: the x y r g b of every point in one array of doubles, or `[]` when it has none. A frame is opaque: read it only with `laser-show.output.api`: `(point-count frame)`, `(x frame i)` `(y frame i)` `(r frame i)` `(g frame i)` `(b frame i)` (each a double), `(blanked-at? frame i)`, `(read-points! frame from to dst)`, which copies the x y r g b of points from to to (exclusive) into a double array, five per point, for a driver that reads every point (with `(blanked-rgb? r g b)`, `blanked-at?`'s rule for the colours it copied), `encode-points!` (§2) and `cut-frame`, which on a frame with points gives a frame of the same kind, and `[]` on anything else. It is no collection of points: `seq`, `first` and `nth` on it throw. Its Clojure type can change in any release. A frame is never written once built: every stage that changes one builds a new one, so a driver may keep a frame it was given.
+A **frame** is its points, drawn in order, packed in one array of doubles, or `[]` when it has none. It is opaque: its Clojure type can change in any release, and `seq`, `first` and `nth` on it throw. Read it only with `laser-show.output.api`:
+
+- `(point-count frame)`, `(blanked-at? frame i)`, and `(x frame i)`, `(y frame i)`, `(r frame i)`, `(g frame i)`, `(b frame i)`, each a double;
+- `(read-points! frame from to dst)`, for a driver that reads every point: it copies the x y r g b of points from to to (exclusive) into a double array, five per point. `(blanked-rgb? r g b)` is `blanked-at?`'s rule for the colours it copied;
+- `encode-points!` (§2);
+- `cut-frame`, which gives a frame of the same kind from one with points, and `[]` from anything else.
+
+A frame is never written once built, so a driver may keep one it was given.
 
 ### 1.2 The driver map
 
@@ -120,7 +125,7 @@ The app never interrupts a projector's streaming thread to stop a driver: an int
 
 A buffered DAC whose driver queues a frame more than once (to keep the device's buffer filled until the next frame) should return the time of everything it queued as `:duration-us`; the statistics otherwise count too little. For such a DAC, C-2's "as soon as it can" is once the points already queued have played.
 
-An empty frame lasts one frame interval at the projector's `:fps`, as IDN's does on the wire. While the show clock paces a projector whose `:fps` is below its 60 ticks a second, a frame goes out on each tick and each empty one still claims the longer interval, so an idle projector reads "limited by scan rate" at its `:fps`: the device does hold each empty frame that long. An empty frame that lasted until the next send would need the driver to know when that comes. The app's projectors all run at 60 fps, where the two agree.
+An empty frame lasts one frame interval at the projector's `:fps`, as IDN's does on the wire. (A projector whose `:fps` is below the show clock's 60 ticks a second would so read "limited by scan rate" while idle. The app's all run at 60.)
 
 ### 1.6 Device-paced drivers (`:ready?`)
 
@@ -199,7 +204,7 @@ An exception's `ex-data` can tell the app what kind of failure it is. Use `ex-in
 (throw (ex-info "Nova is in use by another controller" {:busy? true :holder "ShowCtl on 10.0.0.3"}))
 ```
 
-A `:reopen?` error from a projector that is stopping ends the stream: from a call the streaming loop made, with no dark tail; from the dark tail's own `:ready?` or `[]`, the tail just ends there. Either way the stop closes the session, waiting for its `:close!` as for any other, and it gets nothing more.
+From a projector that is stopping, a `:reopen?` error ends the stream, or the dark tail, there; the stop closes the session (C-8, C-13).
 
 ### 1.9 Driver status (`:status`)
 
@@ -264,7 +269,7 @@ The levels are `:trace :debug :info :warn :error`; any other throws an `IllegalA
  :broadcast-addresses ["192.168.1.255" "10.0.0.255"]} ; one per network interface
 ```
 
-`:broadcast-addresses` lists the first available IPv4 broadcast for each up, non-loopback interface in OS order, skipping duplicates and interfaces without a broadcast. This lets a network driver reach devices on both Ethernet and Wi-Fi when the OS sends a limited broadcast out of just one interface. The singular `:broadcast-address` is the user's selected broadcast and stays available independently. The built-in IDN scan does the same: it sends one scan request to `:broadcast-address` and one to each of these, and lists a unit that answers twice from the same address once. It asks each unit for its service map as soon as the unit answers, listens until 200 ms before the deadline, and keeps a unit whose map never came as one output, its default service.
+`:broadcast-addresses` lists the first available IPv4 broadcast for each up, non-loopback interface in OS order, without duplicates or interfaces that have none, so a network driver reaches devices on both Ethernet and Wi-Fi when the OS sends a limited broadcast out of just one. `:broadcast-address` is the user's selected broadcast. The built-in IDN scan sends one request to it and one to each of these, lists a unit that answers twice from the same address once, asks each unit for its service map as soon as it answers, listens until 200 ms before the deadline, and keeps a unit whose map never came as one output, its default service.
 
 | Machine | `:broadcast-addresses` |
 |---|---|
@@ -553,7 +558,7 @@ This is the point encoder's layout `{:byte-order :big :fields [[:x :s16] [:y :s1
 - **Empty frame** (go dark): one packet, flags `LAST`, total 0, index 0, count 0, the duration of one frame interval, and no points.
 - **Close** (the stream ends): one packet, flags `CLOSE`. Frame number, total, index, count and duration are all 0, and there are no points. It is the last packet of the stream. Laser Show sends it whenever it closes a stream: on Stop, and when the projector restarts because a setting its stream is built from changes (host, port, packet size, scan rate; `fingerprint` in `src/laser_show/backend/output_runtime.clj`). After a failed send the same stream goes on, with a gap in its sequence and no close. A stream ends without one only when the app is killed, or the close packet is lost or can't be sent (it is sent once). If the stream's last send is stuck when Laser Show stops it, the close packet may come from a different source port, and the stuck packet's sequence number may be skipped.
 
-Laser Show sends frames at its frame rate (60 fps by default), and sends the newest frame again when no new one comes, so a healthy stream is never quiet for much more than 200 ms (50 ms at 60 fps, §1.4). That holds while Laser Show makes each frame in time; a frame that takes longer to make holds the stream as long (§1.4). The 1 s in §3.4 is the bridge's timeout, with room to spare over those 200 ms.
+A healthy stream is never quiet for much more than 200 ms (50 ms at 60 fps), unless a frame takes longer than that to make (§1.4). The bridge's 1 s timeout (§3.4) leaves room over that.
 
 ### 3.3 Examples
 
@@ -592,7 +597,6 @@ Each one says total 600 and duration 23,960 µs (599 / 25000 s).
 - With no packet for more than 1 s, or on `CLOSE`, go dark.
 - Ignore a packet whose magic or version you don't know, and a datagram that isn't exactly `24 + 10 × count` bytes.
 - Ignore a flag bit you don't know (all but `LAST` and `CLOSE`), not the packet: a later version may add flags.
-- A sender that dies without `CLOSE` goes quiet: the 1 s rule above makes the bridge go dark.
 
 What always holds for a stream:
 
@@ -735,7 +739,7 @@ A skipped add-on isn't opened beyond its descriptor: none of its code runs. The 
 ### 4.4 Dependencies and namespaces
 
 - **Provided by the app, never bundled:** Clojure and Laser Show itself. A jar that contains `clojure/core__init.class` fails ("acme-nova.jar bundles Clojure; build it with Clojure as a provided dependency"), and so does one with any file under `laser_show/`.
-- **The only Laser Show namespace you may use is `laser-show.output.api`** (the frame accessors `point-count`, `x` `y` `r` `g` `b`, `blanked-at?`, `read-points!` and `blanked-rgb?`, the point encoder, `cut-frame`, `scan-duration-us`, `log`). Everything else in the app can change at any time.
+- **The only Laser Show namespace you may use is `laser-show.output.api`** (the frame accessors, §1.1; the point encoder, §2; `cut-frame`, `scan-duration-us` and `log`). Everything else in the app can change at any time.
 - **Your namespaces have a root of your own**: `acme.nova.driver`, `com.example.nova.driver`. They must not start with `laser-show.`: the loader refuses any jar with a file under `laser_show/` ("acme-nova.jar has files under laser_show/: add-on namespaces must not start with laser-show., and laser-show must be a provided dependency, not bundled"). A root that only begins with the same letters, such as `laser-show-acme`, is fine.
 - **Anything else your code needs goes into the jar**, under its own package or namespace names: a USB or device library, a small Java helper, native libraries. Clojure namespaces are global to the app, so two add-ons that bundle the same library at different versions would clash; prefer libraries that are already in your own namespace, or none.
 
@@ -755,15 +759,7 @@ and its `build.clj` copies `src` and `resources` into the jar with `b/copy-dir` 
 
 ### 4.5 Installing and removing
 
-**The add-ons folder:**
-
-| OS | Folder |
-|---|---|
-| macOS | `/Users/<you>/Library/Application Support/LaserShow/addons` |
-| Windows | `C:\Users\<you>\AppData\Local\LaserShow\addons` (`%LOCALAPPDATA%\LaserShow\addons`) |
-| Linux | `/home/<you>/.config/lasershow/addons` (`$XDG_CONFIG_HOME/lasershow/addons`) |
-
-It is `addons` in the app folder (README § Where your files are), made when Laser Show first starts. The JVM property `-Dlaser-show.addons-dir=<path>` puts it anywhere else. **Settings → Add-ons** shows its full path, and **Open add-ons folder** opens it in Finder, Explorer or your Linux file manager (if that can't be done, a notice shows the path).
+**The add-ons folder** is `addons` in the app folder ([where that is on each system](../INSTALL.md#where-your-files-are)), made when Laser Show first starts. The JVM property `-Dlaser-show.addons-dir=<path>` puts it anywhere else. **Settings → Add-ons** shows its full path, and **Open add-ons folder** opens it (if that can't be done, a notice shows the path).
 
 **Installing.** Either:
 

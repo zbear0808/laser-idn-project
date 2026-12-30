@@ -1,13 +1,13 @@
 ---
 name: rare-failure-audit
-description: Find tests for failures so rare that several independent things must go wrong at once (an interrupted thread during a slow close, a driver that throws in the milliseconds after Stop, a second fault while the first is handled, a state no caller can build), and the guards in src that exist only for them. A script ranks candidates; each is then judged by how many conditions must coincide, what it costs on stage if it happens, and where the test came from. Use when the user asks about over-testing, paranoid or far-fetched tests, test bloat, edge cases not worth having, or defensive code nobody needs.
+description: Find tests, and the src guards behind them, for failures that need several independent things to go wrong at once; report only. Use when asked about over-testing, far-fetched tests, test bloat or unneeded defensive code.
 ---
 
 # Rare-failure audit
 
-A test earns its place by likelihood × harm. This audit finds the ones where both are small. It is read-only: it writes a report, and the owner decides what goes. For tests that are slow or run too much machinery, use `test-pyramid` instead.
+Find tests where both likelihood and harm are small. Read-only: the owner decides what goes. For slow or machinery-heavy tests use `test-pyramid`.
 
-The cost of these tests is mostly not seconds. It is lines to read, helpers and gates built to stage the coincidence, tests that break on every refactor because they reach into private state, and the guard in src that the test keeps alive. Count all four.
+Count all their cost: lines, staging helpers and gates, breakage on refactors (private state), and the src guard kept alive; seconds matter least.
 
 ## 1. List the candidates
 
