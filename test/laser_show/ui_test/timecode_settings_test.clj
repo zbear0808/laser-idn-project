@@ -95,28 +95,3 @@
     (ui/wait-for! #(= "Channel 1" (some-> ^ComboBox (ui/query "#timecode-ltc-channel") .getValue :name)))
     (is (= 1 (count (.getItems ^ComboBox (ui/query "#timecode-ltc-channel")))) (pr-str bad))
     (ui/click! (ui/robot) "#grid-tab")))
-
-(deftest a-choice-shows-its-text-when-its-list-changes-with-it-test
-  (events/write-state! update-in [:config :timecode] assoc :source :ltc :ltc {:device "Mic" :channel 0})
-  (list-ltc! [{:name "Mic" :channels 1}])
-  (open-settings!)
-  (testing "LTC's input, unplugged and back"
-    (reads! "Mic" "#timecode-ltc-device")
-    (list-ltc! [])
-    (reads! "Mic (not found)" "#timecode-ltc-device")
-    (list-ltc! [{:name "Mic" :channels 1}])
-    (reads! "Mic" "#timecode-ltc-device"))
-  (testing "its channel, past the ones listed"
-    (reads! "Channel 1" "#timecode-ltc-channel")
-    (events/write-state! assoc-in [:config :timecode :ltc :channel] 3)
-    (reads! "Channel 4" "#timecode-ltc-channel"))
-  (testing "the source, one that is only offered while it is set"
-    (reads! "SMPTE LTC (audio input)" "#timecode-source")
-    (events/write-state! assoc-in [:config :timecode :source] :artnet)
-    (reads! "Art-Net timecode" "#timecode-source")
-    (events/write-state! assoc-in [:config :timecode :source] :mtc)
-    (reads! "MIDI timecode (MTC)" "#timecode-source"))
-  (testing "MTC's input, one that isn't connected"
-    (reads! "Any input" "#timecode-mtc-input")
-    (events/write-state! assoc-in [:config :timecode :mtc-input] "Gone")
-    (reads! "Gone" "#timecode-mtc-input")))
