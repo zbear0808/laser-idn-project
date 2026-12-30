@@ -47,7 +47,7 @@
         lp (model/loop-of cue)
         alt (layout/alt-stripe-ids rows)]
     (.setFill gc cc/tl-bg)
-    (.fillRect gc 0 ruler-h width (- height ruler-h))
+    (.fillRect gc 0 0 width height)
     (doseq [r rows
             :let [y (layout/row-y view r)]
             :when (and (< y height) (> (+ y (:h r)) ruler-h))]

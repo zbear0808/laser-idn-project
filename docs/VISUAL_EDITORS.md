@@ -33,7 +33,9 @@ shared components the editors sit in (§ Shared components).
 ## Options of interactive-canvas
 
 Required: `:width`, `:height` (px), `:value`, and `:render!`, a fn of the
-Canvas, the shown value and drag-info.
+Canvas, the shown value and drag-info. `render!` starts by filling or clearing
+the whole canvas: JavaFX then drops what is drawn there and not shown yet, so
+the several draws a drag makes in one pulse don't pile up.
 
 Every callback gets the shown value and drag-info, which also carries the
 event's `:modifiers` (`{:shift? :shortcut? :alt?}`) and a mouse event's
