@@ -250,6 +250,7 @@ On macOS and on Windows, with a controller connected in **Settings → MIDI Conf
 4. With a projector on, drag the Rotation dial: the laser follows the drag at the same rate; Esc mid-drag puts it back; Ctrl/Cmd+Z after a drag undoes the whole drag in one step.
 5. On Windows, open the timeline editor at its default size and narrower: no icon shows "…", the » menu holds what's tucked, and the compact editors in a timeline card, the cue chain editor and the projectors tab don't scroll. The hue strips have no dark vertical streaks (they show only in headless screenshots).
 6. Optional numbers: M1 and M2 of §8 (render pass time and frame gaps during a dial drag), alone on the machine.
+7. In the timeline editor, drag along the ruler with a show paused, then playing: the preview (and the projector, if one is on) shows the frame at the pointer as it goes, the drag is smooth, and letting go leaves the show there. Try it on the longest show at hand; headless, the software renderer drew 38 to 52 frames a second.
 
 **If not:** note which editor and which step. A stepped drag with dev-validate off points at the pump in `canvas_interaction.clj`; a jumpy playhead at `clock_view.clj`'s position at the pulse; a flash at release at the settle step.
 
