@@ -20,7 +20,8 @@
   [text ^SpinnerValueFactory factory]
   (if (instance? SpinnerValueFactory$IntegerSpinnerValueFactory factory)
     (let [^SpinnerValueFactory$IntegerSpinnerValueFactory factory factory]
-      (some-> (phrases/parse-number-text text (.getMin factory) (.getMax factory) true) int Integer/valueOf))
+      (when-let [n (phrases/parse-number-text text (.getMin factory) (.getMax factory) true)]
+        (Integer/valueOf (int n))))
     (let [^SpinnerValueFactory$DoubleSpinnerValueFactory factory factory]
       (phrases/parse-number-text text (.getMin factory) (.getMax factory) false))))
 
