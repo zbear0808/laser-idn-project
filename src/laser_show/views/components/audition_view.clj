@@ -1,7 +1,7 @@
 (ns laser-show.views.components.audition-view
   "What a browser shows of an item before it is used: its thumbnail, still until the pointer
-   is over its row (thumbnail), a grid cell's picture (grid-picture), its play buttons, on screen and on the lasers (play-buttons),
-   and the pane of the one playing, with its Stop (player-pane)."
+   is over its row (thumbnail), a grid cell's (grid-picture), its play buttons, on screen and on
+   the lasers (play-buttons), and the pane of the one playing, with its Stop (player-pane)."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]

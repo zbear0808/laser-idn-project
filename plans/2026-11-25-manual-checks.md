@@ -35,6 +35,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H28 · An imported logo and NewStroke text](#h28--an-imported-logo-and-newstroke-text-p2) | An IDN DAC and a projector | ☐ |
 | P2 | [H29 · Reveal drawing a shape on](#h29--reveal-drawing-a-shape-on-p2) | An IDN DAC and a projector | ☐ |
 | P2 | [H33 · First Light on lasers](#h33--first-light-on-lasers-p2) | An IDN DAC and a projector, better two or more | ☐ |
+| P3 | [H35 · Grid pictures on a real display](#h35--grid-pictures-on-a-real-display-p3) | A desktop with a GPU pipeline, a show with many rows of cues | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -423,6 +424,14 @@ Hide and show the preview on a full Grid (Ctrl+Alt+B, ⌥⌘B on a Mac), then th
 Aim at a wall, with nobody in the beam. Set the laser's Lead to 5 and load the computer until the picture breaks up: each gap must be dark, never a still bright point. Then run "Test this computer", use its result, and play a show for 30 minutes with the usual programs open: no flicker.
 
 **If a still point shows:** stop, set the Lead back to 30, and treat it as a safety fault. **If it flickers:** raise that laser's Lead, and the test's margin (`MARGIN_MS`, `output/lead_advice.clj`) needs to grow.
+
+## H35 · Grid pictures on a real display (P3)
+
+**Why:** the cells' pictures were measured on the headless renderer only: at rest they cost its render thread nothing, and a drag or 200 new cues moved the show clock's ticks by no more than the runs' own spread. What the GPU does was not measured, and the machine was not idle.
+
+With a show streaming, open the Grid tab on a show with many rows, scroll it, drag a cue's slider in its editor, and resize the window. Nothing stutters, and the preview stays smooth. On a high-DPI display the pictures are sharp enough to tell cues apart.
+
+**If not:** run with `-Djavafx.pulseLogger=true` and report the slow pulses.
 
 ## Done since the follow-ups list
 
