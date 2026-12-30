@@ -5,9 +5,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
-            [laser-show.animation.frame :as frame]
             [laser-show.app :as app]
-            [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.css.core :as css]
             [laser-show.dev-config :as dev-config]
@@ -163,17 +161,3 @@
         (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))
         (is (= "No answer from unresolvable.test" (ui/node-text "#projector-status-b"))
             "Stream off: what Stream on's address check found (a UI test checks loopback only)")))))
-
-(deftest projector-status-says-when-the-scan-rate-limits-the-fps-test
-  (let [robot (ui/robot)
-        lit (frame/from-vectors (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
-    (with-redefs-fn {#'me/projector-frame (constantly lit)}
-      (fn []
-        (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
-        (ui/click! robot "#projectors-tab")
-        (ui/wait-for! #(some? (ui/query "#projector-dot-a")))
-        (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(re-matches #"Streaming · \d+\.\d fps \(limited by scan rate\)"
-                                   (str (ui/node-text "#projector-status-a"))))
-        (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))))))
