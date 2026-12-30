@@ -1,7 +1,9 @@
 # The keyboard in the timeline editor: Space always plays, boxes let go
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #3
+
+**The owner decided (2026-12-29):** K1 is A.
 
 Tier 1. Paths are under `src/laser_show/`; *editor/* is `views/components/visual_editors/timeline/`. Read, not run. **Next is** P1; K1 blocks nothing.
 

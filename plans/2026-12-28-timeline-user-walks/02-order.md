@@ -1,20 +1,20 @@
 # The nine plans: questions, order and overlaps
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** In progress (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 01-report.md 1 to 9
 
 Everything in the plans was read in the code, not run. Each phase starts with its failing test.
 
 ## Questions, all in one place
 
-The ids are the plans' own. ★ is the recommendation.
+**Answered 2026-12-29: every ★, except E4, which keeps today's behaviour** (timecode or a CDJ may end a BLACKOUT). The ids are the plans' own. ★ is the recommendation.
 
 | Id | Plan | Question | ★ |
 |---|---|---|---|
 | E1 | escape-blackout | Escape is BLACKOUT in every window, or the timeline editor only? | Every window; Cancel stays Cancel |
 | E2 | | Another key for E-STOP? | No, the red button |
 | E3 | | With something selected in the editor, does the first Escape only deselect? | Yes |
-| E4 | | May timecode or a CDJ end a BLACKOUT? | No |
+| E4 | | May timecode or a CDJ end a BLACKOUT? | No. **Answer: yes, as today** |
 | E5 | | The editor's E-STOP and BLACKOUT buttons | In the top bar, always |
 | LF-1 | loop-that-fits | ⏮ in the Shows player | Back to the start of this show |
 | LF-2 | | A loop switched on over bars already passed | **Keep the jump back** (the plan says play on) |
@@ -46,6 +46,8 @@ The ids are the plans' own. ★ is the recommendation.
 Escape-blackout P1 goes first of all: today ▶ doesn't light a show after BLACKOUT, and P2 would send everyone there.
 
 After each wave, walk its jobs again on one commit (`.agents/skills/ui-walk/walks.py start <run> <jobs>`, about $3 a job): B1, B2, B3, L1, L2 and P2 after wave 1; E1, E2 and E4 after wave 2; E5 and P1 after wave 3.
+
+Two more plans were asked for on 2026-12-29: `2026-12-29-detail-panel-clip` (preset settings that fold away, and what's under a track or folder) and `2026-12-29-effect-cards-fold`. They change the same panel as edit-many-clips P1 and editor-preview P1, so their place in wave 2 is set when they're written.
 
 ## Where they meet
 

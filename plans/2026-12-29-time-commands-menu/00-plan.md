@@ -1,6 +1,6 @@
 # Time commands in a menu
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #7; 2026-12-03-ux-review TS-9, TS-10
 
 Tier 1: menus, two small handler fixes and the README. No saved format changes. Nothing is built. Next is phase 1; it needs no answer from the owner. Paths are under `src/laser_show/`; `canvas_input.clj` is `views/components/visual_editors/timeline/canvas_input.clj`.

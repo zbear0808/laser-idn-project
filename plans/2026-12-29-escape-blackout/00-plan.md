@@ -1,7 +1,9 @@
 # Escape is BLACKOUT, in every window
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none (changes decision D3 of `plans/2026-12-15-estop-and-blackout@a6764777`, done)   **Related findings:** 2026-12-28-timeline-user-walks #5
+
+**The owner decided (2026-12-29):** E1, E2, E3 and E5 are A. **E4 is B: keep today's behaviour,** timecode or a CDJ may end a BLACKOUT once nothing is held.
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or a file at the root. Everything here was read, not run.
 
@@ -119,7 +121,7 @@ E-STOP hid this, because it lets the entry go. The same happens today after Spac
 - `events.handlers.shows/handle-toggle-play` (`:496`): the same; held → `handle-play`.
 - `subs.timeline/timeline-transport` (`:36`): **NEW** value `:held` (an entry, transport stopped). The bar draws ▶ for it and leaves ■ enabled, so ■ still drops the show.
 - `views.components.now-playing` (`:136`): ▶ while held.
-- `animation.show-time/free-to-start?` (`:291`), if E4 is A: not while BLACKOUT is on. A chased show then joins the held ones, as it does today when something is held.
+- `animation.show-time/free-to-start?` (`:291`): unchanged (E4 is B).
 
 **P2. Escape is BLACKOUT**
 - `views.components.title-bar/transport-menu-items` (`:150`): Play/Stop, E-STOP (no key), **NEW** `#transport-blackout-item` "BLACKOUT" with `[:escape]`, Retrigger. BLACKOUT is never greyed: every press does it again.
@@ -161,7 +163,7 @@ No new effect.
 | `#estop-btn` tooltip | "E-STOP. Every laser dark now, …" (the rest as now) |
 | `#stream-btn` tooltip | "… BLACKOUT (Esc) goes dark at once and keeps the streams open." |
 | `#keyboard-reserved` | "Escape is reserved for BLACKOUT." |
-| README 58, 74, 179, 269, 270 | Esc moves from E-STOP to BLACKOUT. 179: it blacks out, and only cancels in a learn, a rename, a selection or a window with Cancel. 269: if E4 is A, "not timecode or a CDJ" joins what never brings the light back. 270: "The menu only turns it on" |
+| README 58, 74, 179, 269, 270 | Esc moves from E-STOP to BLACKOUT. 179: it blacks out, and only cancels in a learn, a rename, a selection or a window with Cancel. 269: say the exception, that a show timecode or a CDJ starts can light the room once nothing is held. 270: "The menu only turns it on" |
 | QUICKSTART 63 | "**BLACKOUT**: dark at once; the next thing you start brings the show back. Esc and the toolbar's BLACKOUT do the same from any tab." |
 
 **Invariants**
@@ -180,7 +182,7 @@ Existing tests that get a row or change:
 | P1 | `events.dark-contract-test/r03-start-after-stop-test` | the editor's Space on a held show: that show alone |
 | P1 | `subs.timeline-test/timeline-transport-reads-the-show-key-test` | `:held` |
 | P1 | `events.shows-handlers-test/toggle-play-test` | "playing" and "paused" keep the same run; its state must have the transport on |
-| P1 | `animation.show-time-test/chase-reports-respect-explicit-stop-test` | E4: BLACKOUT, the show's removal, timecode again: held, not lit. The same after Stop still lights |
+| P1 | `animation.show-time-test/chase-reports-respect-explicit-stop-test` | E4 is B: a row that pins today's rule. BLACKOUT, the show's removal, timecode again: it lights, and BLACKOUT is over |
 | P2 | `events.dark-contract-test/r04-escape-test` | Escape's item is BLACKOUT; E-STOP's item is as before, without a key; Escape during E-STOP leaves it on |
 | P2 | `…timeline.canvas-input-test/on-key-table-test` | "Escape with nothing selected" row. It covers `escape-event`, so `timeline-handlers-test/escape-or-estop-cascades-test` is deleted |
 | P2 | `ui-test.dark-controls-test/escape-turns-estop-on-test` | becomes `escape-turns-blackout-on-test`; the cue is held, not let go |

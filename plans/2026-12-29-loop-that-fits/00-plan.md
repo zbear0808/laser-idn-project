@@ -1,7 +1,9 @@
 # Loop that fits: Loop covers the show, says its bars, and leaves the playhead alone
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #6 and "Also found" (⏮, the ruler's end); 2026-12-03-ux-review TS-10, part of TS-11
+
+**The owner decided (2026-12-29):** LF-1 is A. **LF-2 is B: keep the jump back, so P3 is dropped.**
 
 ## Start here
 
@@ -69,7 +71,7 @@ One field beside Loop, `#timeline-loop-range`, reads and takes the bars an opera
 
 **Tests:** **NEW** `timeline.bars-test/range-text-round-trips-test` (the table and the invariants); the loop rows of `inspector-test` move to the new field; one row each in `canvas-input-test/preview-value-test` and `now-playing-test/clock-texts-test`.
 
-### P3. A loop behind the playhead lets the show play on (medium, needs LF-2)
+### P3. Dropped (LF-2 is B): a loop behind the playhead lets the show play on
 
 As in Ableton, a show loops when it reaches the loop's end from inside. Set bars 9 to 12 while bar 20 plays, and bar 20 plays on; click bar 9 on the ruler to go back in.
 

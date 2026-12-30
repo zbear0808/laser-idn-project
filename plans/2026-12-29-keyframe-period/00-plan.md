@@ -1,6 +1,6 @@
 # Keyframe Period: type it, and start it at the clip's length
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #8; 2026-12-03-ux-review BL-12 (its beat buttons stay there)
 
 Tier 1. Two phases, each ships alone; nothing is built. **Next is P1.** No owner questions. Saved shows keep their shape. Paths are under `src/laser_show/`; `panel` is `views/components/visual_editors/keyframe_modulator_panel.clj`. Everything here was read, not run.

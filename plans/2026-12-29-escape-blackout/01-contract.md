@@ -32,7 +32,7 @@ Part of [00-plan.md](00-plan.md). It adds to R1 to R23 of `plans/2026-12-15-esto
 | Y4 | Y1 to Y3 after Stop, not BLACKOUT | `s1` alone; `[2 0]` let go (R3) | as Y1 to Y3 today |
 | Y5 | Y1 to Y3 with E-STOP on | held, nothing lit (R8) | the same for a show not held |
 | Y6 | ■ in the editor | `s1` let go, still dark | the same |
-| Y7 (E4) | timecode or a CDJ starts a show, nothing held | it joins the held; dark until a person starts something | **it lights, and BLACKOUT is over** |
+| Y7 (E4 is B) | timecode or a CDJ starts a show, nothing held | it lights, and BLACKOUT is over | the same |
 | Y8 | the same after Stop | it lights | the same |
 
 ## 3. EDN

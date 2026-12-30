@@ -1,7 +1,9 @@
 # The Master's fade in sight, and a preview that says why it's black
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #4
+
+**The owner decided (2026-12-29):** D1 is ★ yes.
 
 Tier 1: editor rows and preview words only. No saved field, event or light changes. **Next is** P1, once D1 is answered.
 
