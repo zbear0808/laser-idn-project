@@ -6,14 +6,19 @@
 
 set -e
 
+state=/var/lib/lasershow
 disallow_real_time () {
-    rm -f /etc/security/limits.d/lasershow.conf /etc/system76-scheduler/process-scheduler/lasershow.kdl
-    if [ -d /etc/system76-scheduler ]; then
-        rmdir --ignore-fail-on-non-empty -p /etc/system76-scheduler/process-scheduler 2>/dev/null || true
+    if [ -e "$state/real-time" ] || [ -e "$state/made-group" ]; then
+        rm -f /etc/security/limits.d/lasershow.conf /etc/system76-scheduler/process-scheduler/lasershow.kdl
+        if [ -d /etc/system76-scheduler ]; then
+            rmdir --ignore-fail-on-non-empty -p /etc/system76-scheduler/process-scheduler 2>/dev/null || true
+        fi
     fi
-    if getent group lasershow >/dev/null; then
-        groupdel lasershow
+    if [ -e "$state/made-group" ] && getent group lasershow >/dev/null; then
+        groupdel lasershow || failed=yes
     fi
+    rm -rf "$state"
+    [ -z "${failed:-}" ]
 }
 
 case "$1" in

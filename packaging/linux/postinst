@@ -23,32 +23,39 @@ installing_user () {
     fi
 }
 
-# rtprio alone, up to what the app uses (14): no nice, no memlock. Someone is
-# added only when the group is made, so an upgrade adds back nobody taken out.
+# rtprio alone, up to what the app uses (14): no nice, no memlock. Set up once:
+# what an administrator then changes or removes stays so through every upgrade.
+# made-group tells postrm that the group is ours to delete.
+state=/var/lib/lasershow
 allow_real_time () {
-    made=
-    if ! getent group lasershow >/dev/null; then
-        groupadd --system lasershow || return 1
-        made=yes
-    fi
-    printf '%s\n' \
-        "# Written by the lasershow package, which removes it with the app." \
-        "# Laser Show's lasers before other programs: see INSTALL.md." \
-        "@lasershow - rtprio 14" > /etc/security/limits.d/lasershow.conf || return 1
-    if [ -d /usr/share/system76-scheduler ]; then
-        mkdir -p /etc/system76-scheduler/process-scheduler &&
+    if [ ! -e "$state/real-time" ]; then
+        mkdir -p "$state" || return 1
+        user=
+        if ! getent group lasershow >/dev/null; then
+            groupadd --system lasershow && touch "$state/made-group" || return 1
+            user=$(installing_user) || user=
+        fi
         printf '%s\n' \
-            "// Written by the lasershow package, which removes it with the app." \
-            "// Pop!_OS otherwise takes real-time priority away each minute." \
-            "exceptions {" \
-            "    \"/opt/lasershow/bin/LaserShow\"" \
-            "}" > /etc/system76-scheduler/process-scheduler/lasershow.kdl || return 1
+            "# Written by the lasershow package, which removes it with the app." \
+            "# Laser Show's lasers before other programs: see INSTALL.md." \
+            "@lasershow - rtprio 14" > /etc/security/limits.d/lasershow.conf || return 1
+        if [ -d /usr/share/system76-scheduler ]; then
+            mkdir -p /etc/system76-scheduler/process-scheduler &&
+            printf '%s\n' \
+                "// Written by the lasershow package, which removes it with the app." \
+                "// Pop!_OS otherwise takes real-time priority away each minute." \
+                "exceptions {" \
+                "    \"/opt/lasershow/bin/LaserShow\"" \
+                "}" > /etc/system76-scheduler/process-scheduler/lasershow.kdl || return 1
+        fi
+        touch "$state/real-time" || return 1
+        if [ -n "$user" ] && usermod -aG lasershow "$user"; then
+            echo "Added $user to the group lasershow, which may give Laser Show real-time priority. Restart the computer, or log out and in, for it to count."
+        fi
     fi
-    [ -n "$made" ] || return 0
-    user=$(installing_user) || user=
-    if [ -n "$user" ] && usermod -aG lasershow "$user"; then
-        echo "Added $user to the group lasershow, which may give Laser Show real-time priority. Restart the computer, or log out and in, for it to count."
-    else
+    [ -e /etc/security/limits.d/lasershow.conf ] || return 0
+    members=$(getent group lasershow) || return 0
+    if [ -z "${members##*:}" ]; then
         echo "To let Laser Show's lasers go before other programs: sudo usermod -aG lasershow <your user name>, then restart the computer."
     fi
 }
