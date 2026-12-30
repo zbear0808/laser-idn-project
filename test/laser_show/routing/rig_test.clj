@@ -134,13 +134,14 @@
 
 (deftest ref-entries-test
   (let [state (-> (rig-state 3 :disabled #{3})
-                  (assoc-in [:projectors :p1 :zone-groups] [:graphics])
+                  (assoc-in [:projectors :p1 :zone-groups] [:graphics :lost])
                   (assoc-in [:projectors :p3 :zone-groups] [:graphics])
                   (assoc :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd Scanning"}}))
         entries (rig/ref-entries (rig/rig-inputs state))]
     (is (= [(w 1) (w 2)] (:all entries)) "All: the lasers that are on, whole")
     (is (= [(w 1)] (:graphics entries)) "a group: its members that are on, whole, in rig order")
     (is (= [] (:crowd entries)) "a group nobody is in")
+    (is (= [(w 1)] (:lost entries)) "a group a laser lists and the show doesn't have")
     (is (= [(w 1)] (:auto/left entries)))))
 
 (deftest effective-order-test
