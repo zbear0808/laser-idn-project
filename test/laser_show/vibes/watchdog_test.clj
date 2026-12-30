@@ -39,6 +39,9 @@
     (testing "held 60 s or more: one report"
       (is (= [(c-report held :hit)] (watchdog/due held 61000 (c-aged :hit 60000))))
       (is (= [(c-report held :hit)] (watchdog/due held 62000 (c-aged :hit 61000))) "every tick, until app state has heard it"))
+    (testing "an ACCENT held 9 s beside it isn't reported"
+      (let [both (press held :accent 52000)]
+        (is (= [(c-report both :hit)] (watchdog/due both 61000 (merge (c-aged :hit 60000) (c-aged :accent 9000)))))))
     (testing "handled: the hold ends as a cut, and the pad says why"
       (let [s (handle held (c-report held :hit) 61000)]
         (is (nil? (rt s :held :hit)))

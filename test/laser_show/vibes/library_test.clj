@@ -238,6 +238,10 @@
       (is (false? (cell? (left-cue (reroute-fx {:auto/left :group/gone})))) "a ref the rig doesn't know sends nothing")
       (is (true? (cell? (left-cue (reroute-fx {:auto/left :auto/right}) (reroute-fx {:auto/right :crowd}))))
           "a second Reroute on it counts too"))
+    (testing "an effect id nobody registered reaches nothing, on a cue or in a cell"
+      (let [unknown (reroute-fx {:auto/left :crowd} :effect-id :not-registered)]
+        (is (false? (cell? (left-cue unknown))))
+        (is (false? (fx? [unknown])))))
     (testing "in an effects cell"
       (is (true? (fx? [(reroute-fx {:auto/left :crowd})])))
       (is (true? (fx? [{:type :group :enabled? true :items [(reroute-fx {:auto/odd :auto.laser/p5})]}])) "inside a group")
