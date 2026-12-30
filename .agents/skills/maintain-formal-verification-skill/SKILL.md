@@ -1,6 +1,6 @@
 ---
 name: maintain-formal-verification-skill
-description: Bring a verify skill's model back in line with code that changed without it, and tell model drift from a code bug. Use when clj -M:tlc lists covered code changed since sync, or after merges or refactors that touched covered code.
+description: Bring a verify skill's model back in line with code that changed without it, and tell model drift from a code bug. Use when clj -M:tlc lists covered code changed since sync, when asked whether a model still matches the code, or after merges or refactors that touched covered code.
 ---
 
 # Maintain a formal verification skill

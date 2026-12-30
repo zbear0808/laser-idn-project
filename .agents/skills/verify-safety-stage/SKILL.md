@@ -73,11 +73,25 @@ It doesn't when it changes only the geometry inside `apply-safety` or `cut-frame
 | `OkOnlyWithoutCause` | P4b | holds | Between frames, the status is OK only when the laser's settings now have neither an unreadable zone, an enabled unknown calibration effect nor a saved calibration that can't be read, and the last frame wasn't forced dark | FS2, fixed by `55bf9167`: the status read only what a drawn frame reported, so a laser that drew nothing read OK until the show began, then went dark; `status-errors` now adds `config-errors` of the settings |
 | `ErrorOnlyWithCause` | P4c | holds | Between frames, the status is an error only when the settings now have a cause or the snapshot whose stages last reported had one: the last frame's, or, after a playing tick that composed nothing for the laser, the last drawn frame's. Before FS5's fix it read the last frame's snapshot only; keeping a live cause through a tick that draws nothing broke that wording (8 steps, trace edd0192e), and reads right: the cause isn't gone, only not drawn this tick | FS4, fixed by `a632dc42`: `[:safety id]` was cleared only by a frame through `guard-safety`, so once the laser stopped drawing (Calibrate stopped after a bad brightness, or a show stopped and its unreadable zone then fixed) the status stayed "Safety error: output off" with nothing wrong; a frame drawn without `guard-safety` (`NoFrame`, `PatternDark`) now clears it, and `config-errors` still reports a zone the settings can't read. With two edits the same broke for `[:projector-effects id]` (a show with an unknown effect, the chain emptied and the show stopped: 10 steps, trace 60aad368), so `undrawn` clears that key too. FS3, the same for `[:projector-effects id]` after the chain was emptied, was fixed by `55bf9167`: a chain that works clears it, an empty one too |
 
-`replay.clj` replays the findings against the real code (snapshots built by hand, through `projector-frame`, `sanitize-frame` and `projector-status`), printing each one's lit points and status; with every finding fixed it shows them dark with their errors, or lit and OK once the cause is gone (use your platform's alias; about 4 s):
+`replay.clj` replays the findings against the real code (snapshots built by hand, through `projector-frame`, `sanitize-frame` and `projector-status`), printing each one's lit points and status (use your platform's alias; about 4 s):
 
 ```sh
 clj -M:mac-arm -i .agents/skills/verify-safety-stage/replay.clj -m replay
 ```
+
+Every finding is fixed, so it must print:
+
+| Finding | Expected |
+|---|---|
+| FS1 | 0 lit points, the unknown-effect error |
+| FS2 | while nothing plays: that error, and the safety error for a zone with a `:foo` key |
+| FS3 | 2 lit points and `{:state :streaming}` once the chain is emptied, and once it's disabled |
+| FS4 | `{:state :streaming}` once Calibrate stops after a bad brightness, once a show with an unreadable zone stops and the zone is fixed, and once a show with an unknown effect stops and its chain is emptied |
+| FS5 | "zone failed" on every tick of the chase, the ticks that compose nothing too, with one stack in the log; `{:state :streaming}` once the show stops |
+| FS6 | 0 lit points of a show and of the test pattern under "Its calibration failed, so it stays dark", for a readable chain and one that can't be read; 2 once the chain is emptied |
+| FS7 | a brightest channel of 0.500 |
+| FS8 | 0 lit points of a show and of the test pattern under "Its calibration failed at Corner Pin, so it stays dark"; 2 once the pin is off |
+| FS9 | 0 lit points for each of four misshapen calibrations, an error while nothing plays too; 2 once it is `{:items []}` |
 
 Sync: `94a6f847d` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 

@@ -30,7 +30,7 @@ Pick the platform alias for this machine: `mac-arm` (Apple Silicon Mac), `mac` (
 - Headless, with no windows (the default for agents): `clj -M:<platform>:dev:laser-show:repl:test-ui-headless`
 - Visible, when the owner wants to watch, with the same aliases as Calva's connect sequence in `.vscode/settings.json`: `clj -M:<platform>:dev:laser-show:repl`
 
-The JVM properties `laser-show.rig-file` and `laser-show.addons-dir` point the rig file and add-ons at a temp folder, so nothing reaches the owner's `~/LaserShowProjects/rig.edn` or add-ons, even by a mistaken `start!`.
+Always point the JVM properties `laser-show.rig-file` and `laser-show.addons-dir` at a temp folder, as below, so nothing reaches the owner's `~/LaserShowProjects/rig.edn` or add-ons, even by a mistaken `start!`.
 
 On macOS, from the repo root:
 
@@ -144,7 +144,7 @@ Without the show clock nothing renders, so streaming engines send empty frames. 
 
 Loading `laser-show.app` prints a `Reflection warning` from `cljfx/coerce.clj`. It is harmless.
 
-`(start)` from `dev/user.clj` calls `start!`, which scans for projectors, connects to Link (Carabiner) and starts MIDI, OSC and gamepad input. Ask first: so does anything that connects hardware, sends laser output (streaming to a real projector; `watch!` is loopback only) or writes project files.
+`(start)` from `dev/user.clj` calls `start!`, which scans for projectors, connects to Link (Carabiner) and starts MIDI, OSC and gamepad input. Ask the owner before that, and before anything else that connects hardware, sends laser output (streaming to a real projector; `watch!` is loopback only) or writes project files.
 
 Traps:
 

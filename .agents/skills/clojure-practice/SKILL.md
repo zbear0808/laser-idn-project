@@ -1,6 +1,6 @@
 ---
 name: clojure-practice
-description: Clojure habits for this app. Use when diagnosing a bug one read of the code doesn't explain, reloading code into a running app, writing or reviewing per-frame code, reviewing style drift, or stopping threads and executors.
+description: Clojure habits for this app. Use when diagnosing a bug, flake or slowdown that one read of the code doesn't explain, reloading code into a running app, writing or reviewing per-frame code, reviewing style drift, or stopping threads and executors.
 ---
 
 # Clojure practice in this app

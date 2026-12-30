@@ -1,4 +1,4 @@
-## The record `clj -M:tlc` reads
+# The record `clj -M:tlc` reads
 
 `scripts/tlc.clj` reads these from the verify skill's folder. Its test (`scripts/tlc_test.clj`) and a working example (`test-resources/tlc-fixture/SKILL.md`) pin this grammar.
 
