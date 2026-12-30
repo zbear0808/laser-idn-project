@@ -248,6 +248,8 @@ with points, effects in groups too, and one for each Master fader with
 points, last. "+", "+ Automation" and Show Master Lane show one with no points;
 "−" hides one, its points kept, until one of those shows it again
 (`:shown-lanes` and `:hidden-lanes` of the editor's view, session only).
+With Automation Mode off, a Master fader's lane with points still shows,
+as tall as a track.
 While a pass records, a fader's curve is drawn on its Master lane, or on the
 armed track while that lane isn't shown.
 
@@ -306,8 +308,11 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
   (default true for `:none`, false for a modal question).
 - `:on-key-extra`, `(fn [KeyEvent])`, runs for the dialog's own keys after undo
   and redo, and consumes what it uses.
-- `:claimed-keys`: the keys the editor uses anywhere in its window, which key
-  triggers leave to it (a non-modal window only).
+- `:window-keys`, `{key-id (fn [KeyEvent])}`: the keys the window uses wherever the
+  focus is, which key triggers leave to it (a non-modal window only).
+- Escape is BLACKOUT in a non-modal window when nothing in it takes the key.
+  `:own-escape?` leaves the key to the window: set it when the content has a
+  Cancel button.
 - `:fit-to-content?` sizes the window to its content again after each layout
   change, as big as the platform's fonts and title bar need: set no `:width`
   or `:height` with it.
