@@ -232,3 +232,5 @@ On `timeline-walk-fixes/keys`, 2026-12-29, Linux headless. No safety-stage file 
 - The three reviews before landing, and walk L1.
 - `docs/images/timeline-editor.png` shows the bar without the two buttons.
 - `marker-edit` (`events/handlers/chain/core.clj:57`) still reads "has an entry and isn't paused" as playing, so with a show held a hand edit of an effect being written sets no point. Same misreading as §2, no light involved; not in P1's list, so not changed.
+
+**After wave 1's review (lane B), `3eb321caa`.** Three tests of `ui-test.timeline-editor-test` were red on CI's Linux only (run 52686333841). Its pictures show why: at 1400 px the two new buttons and CI's wider fonts fill the bar, and zoom is in the » menu. `roomy-editor-width` is 1600 px, where the toolbar tests already hold that nothing tucks, and passed in that run. The other tests at 1400 px or the default size click nothing that tucks first. Green here; CI's Linux has yet to run it.

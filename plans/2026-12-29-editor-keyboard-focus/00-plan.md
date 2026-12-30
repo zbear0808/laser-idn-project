@@ -65,3 +65,7 @@ On `timeline-walk-fixes/keys`, 2026-12-29, Linux headless.
 - `keyframe-period`'s `number-spinner` calls `(keys/go-home! node)` after Enter (`laser-show.views.keys`; it does nothing in a window with no home).
 - Holding Space with the canvas focused still repeats start and stop (read, not run): the canvas keeps its own Space, and only the window's is held until release.
 - Walk B2, and claims 1, 2 and 5 of the replay.
+
+**After wave 1's review (lane B).**
+- `596dbc07f`: `docs/VISUAL_EDITORS.md` names `:window-keys` and `:own-escape?`, and the Master's lane that shows without Automation Mode (master-in-sight's); `number-spinner`'s docstring fits three lines again, so `comments-test/short-docstrings` is green.
+- `249e2a7f8`: the Escape test in `toolbar-test` is a line of `keyboard-trigger-test/escape-always-stops-test`, and `applied-value-test` no longer repeats two of `number-spinner-test`'s rows.
