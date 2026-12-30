@@ -28,7 +28,20 @@ Probe on 120e3daba, 1,000 points, JDK 27, escape analysis off. Bytes per call we
 | plain `^double` fns of position (A) | 40,360 | 40,248 |
 | ordinary fn returning a vector, or `map` over points | 182,432 | 163,768 |
 
-So A and B cost nothing per point in garbage, and the fully ordinary style costs about 4×. Speed is **unverified**: a first run on a busy Mac varied too much to use, though the vector style was several times slower in every pass. C to F have no probe yet.
+With escape analysis on, as the app runs, the vector kernel fell to 40,200 B: the JIT removes the vectors when it can inline the fn. `map` over points stayed at about 149,700 B.
+
+Speed, µs a call (Translate / Circle), one case per JVM, warmed:
+
+| Machine | today | `[x y]` macro | fn returning a vector | `^double` fns | `map` |
+|---|---|---|---|---|---|
+| Linux i7-7700HQ, one round | 16.7 / 41.3 | 16.7 / n/a | 15.3 / n/a | 12.4 / 47.8 (two other JVMs busy) | not run |
+| Mac arm64, busy, best of 6 | 7.4 / 11.1 | 7.7 / n/a | 6.6 / n/a | not run / 11.0 | n/a / 52.5 |
+
+So:
+- The `[x y]` macro (B) matches today's code. `^double` fns for a generator (A) are probably level, but need a quiet run.
+- `map` over points is about 5× slower and is out.
+- A vector per point can be free, but isn't dependable: in one JVM that timed the cases one after another, the same kernel took about 190 µs, twice. The macro reads the same and doesn't rely on the JIT, so it is the choice for B.
+- C to F have no probe yet. The Linux run gave up after one partial round, as other suites kept starting there.
 
 ## Changes
 - **A.** NEW private `trace` in `generators.clj`: `[n rgb x-at y-at]`, each a `^double` fn of s in 0..1; the dark lead, then n points. A circle becomes `(trace n rgb #(r·cos 2πs) #(r·sin 2πs))` in spirit. `corners-frame` and `beam-fan-frame` keep their loops.
@@ -38,7 +51,7 @@ So A and B cost nothing per point in garbage, and the fully ordinary style costs
 - **E.** Clip's entry and exit become two pure `^double` fns: the greatest entry and the least exit over the four edges. `seg` goes. Moves to NEW `effects/clip.clj`.
 - **F.** Reveal split into three named steps (measure the path, choose what shows, cut the ends), one cut at a time, in NEW `effects/reveal.clj`. E and F also need requires wherever `effects.shape` is loaded to register (`services/frame_service.clj:35`, `vibes/groups.clj:11`).
 
-**Out of scope:** the safety stage (AGENTS.md), including `make-effect-stage` and `chain-run`; `kernel_run.clj`; modulator evaluators; `frame/Builder`; vectors or seqs per point (4× the garbage); a `reduce` over `Frame`, which would invite them.
+**Out of scope:** the safety stage (AGENTS.md), including `make-effect-stage` and `chain-run`; `kernel_run.clj`; modulator evaluators; `frame/Builder`; vectors or seqs per point; a `reduce` over `Frame`, which would invite them.
 
 ## Phases, one branch each, in order
 | Phase | Does | Goes on when |
@@ -50,7 +63,7 @@ So A and B cost nothing per point in garbage, and the fully ordinary style costs
 ## Checks
 - Bits: `effects-bits-test` covers effects. Presets are pinned only to 1/65536 (`effects-pin-test/effects-as-recorded-test`), so P1 adds preset cases to `effects_bits_frames.edn` before changing code; the rows stay.
 - Also `shape-test`, `frame-ops-test`, `warp-test`, `abstraction-test`, `generators-test`, `registry-property-test`, `effects-kernel-test`, the reflection check, and a contact sheet before and after.
-- Garbage: the scorecard, with no baseline raised.
+- Garbage: the scorecard, with no baseline raised (it counts with escape analysis off, so a vector per point fails it).
 - Speed: on the Linux machine (100.97.182.94, i7-7700HQ), old and new alternating in fresh JVMs, one case per JVM and again after warming on all cases, only while no other JVM is busy. The numbers go in this plan.
 
 ## Questions for the owner
