@@ -195,36 +195,36 @@
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 8) 0xFF)))
   (.put buf (unchecked-byte (bit-and duration-us 0xFF))))
 
-(defmacro ^:private writer
-  [xy color]
-  (let [xy-put (if (= xy 16)
-                 (fn [v] `(.putShort ~'buf (unchecked-short (output-config/xy->16 ~v))))
-                 (fn [v] `(.put ~'buf (unchecked-byte (output-config/xy->8 ~v)))))
-        color-put (if (= color 16)
-                    (fn [v] `(.putShort ~'buf (unchecked-short (output-config/color->16 ~v))))
-                    (fn [v] `(.put ~'buf (unchecked-byte (output-config/color->8 ~v)))))
-        pad? (odd? (+ (* 2 (quot (long xy) 8)) (* 3 (quot (long color) 8))))]
-    `(fn [~(with-meta 'buf {:tag 'java.nio.ByteBuffer}) ~'frame]
-       (let [n# (frame/n ~'frame)]
-         (when (pos? n#)
-           (let [~(with-meta 'a {:tag 'doubles}) (.-a ~(with-meta 'frame {:tag 'laser_show.animation.frame.Frame}))]
-             (frame/do-points [~'_ ~'at 0 n#]
-               ~(xy-put `(aget ~'a ~'at))
-               ~(xy-put `(aget ~'a (+ ~'at 1)))
-               ~(color-put `(aget ~'a (+ ~'at 2)))
-               ~(color-put `(aget ~'a (+ ~'at 3)))
-               ~(color-put `(aget ~'a (+ ~'at 4)))
-               ~@(when pad? [`(.put ~'buf (byte 0))])))))
-       ~'buf)))
+(defn- put-xy!
+  [^ByteBuffer buf ^double v wide?]
+  (if wide?
+    (.putShort buf (unchecked-short (output-config/xy->16 v)))
+    (.put buf (unchecked-byte (output-config/xy->8 v)))))
+
+(defn- put-color!
+  [^ByteBuffer buf ^double v wide?]
+  (if wide?
+    (.putShort buf (unchecked-short (output-config/color->16 v)))
+    (.put buf (unchecked-byte (output-config/color->8 v)))))
 
 (defn point-writer
   "The fn [buf frame] -> buf that puts each sample of frame (a Frame or [])
    for output-config, in order, each padded to bytes-per-sample: 16 bits for
    a depth of 16, 8 for any other."
   [{:keys [color-bit-depth xy-bit-depth]}]
-  (if (= xy-bit-depth output-config/BIT_DEPTH_16)
-    (if (= color-bit-depth output-config/BIT_DEPTH_16) (writer 16 16) (writer 16 8))
-    (if (= color-bit-depth output-config/BIT_DEPTH_16) (writer 8 16) (writer 8 8))))
+  (let [xy16? (= xy-bit-depth output-config/BIT_DEPTH_16)
+        color16? (= color-bit-depth output-config/BIT_DEPTH_16)
+        pad? (not color16?)]
+    (fn [^ByteBuffer buf frame]
+      (let [a (frame/array frame)]
+        (frame/do-points [_ at 0 (frame/n frame)]
+          (put-xy! buf (aget a at) xy16?)
+          (put-xy! buf (aget a (+ at 1)) xy16?)
+          (put-color! buf (aget a (+ at 2)) color16?)
+          (put-color! buf (aget a (+ at 3)) color16?)
+          (put-color! buf (aget a (+ at 4)) color16?)
+          (when pad? (.put buf (byte 0)))))
+      buf)))
 
 (defrecord Encoder
   [write-point

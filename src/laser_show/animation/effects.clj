@@ -664,18 +664,15 @@
   [clamp?]
   (when clamp? kr/clamp-xy-kernel))
 
-(defmacro at
-  "The value resolver r gives at the point x y (doubles) of index idx as a
-   primitive double, unboxed for a number's or a compiled modulator's; x and
-   y are read only when r needs them."
-  [r x y idx]
-  (let [rs (gensym "r") is (gensym "idx")]
-    `(let [~rs ~r ~is (long ~idx)]
-       (if (instance? ConstantNumber ~rs)
-         (.-d ~(with-meta rs {:tag `ConstantNumber}))
-         (if (instance? IFn$DDLD ~rs)
-           (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (double ~x) (double ~y) ~is)
-           (double (~rs (double ~x) (double ~y) ~is)))))))
+(defn at
+  "The value resolver r gives at the point x y of index idx as a primitive
+   double, unboxed for a number's or a compiled modulator's."
+  ^double [r ^double x ^double y ^long idx]
+  (if (instance? ConstantNumber r)
+    (.-d ^ConstantNumber r)
+    (if (instance? IFn$DDLD r)
+      (.invokePrim ^IFn$DDLD r x y idx)
+      (double (r x y idx)))))
 
 (defn make-param-resolver
   "(fn [x y idx] value) for param-key of params in ctx, a frame context: a

@@ -13,17 +13,17 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defmacro ^:private drop-colour!
-  [a base]
-  `(k/set-rgb! ~a ~base Double/NaN Double/NaN Double/NaN))
+(defn- drop-colour!
+  [^doubles a ^long base]
+  (k/set-rgb! a base Double/NaN Double/NaN Double/NaN))
 
-(defmacro ^:private finite-colour?
-  [r g b]
-  `(and (Double/isFinite ~r) (Double/isFinite ~g) (Double/isFinite ~b)))
+(defn- finite-colour?
+  [^double r ^double g ^double b]
+  (and (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)))
 
-(defmacro ^:private hue-or-point?
-  [h a base]
-  `(or (Double/isFinite ~h) (frame/finite-at? ~a ~base)))
+(defn- hue-or-point?
+  [^double h ^doubles a ^long base]
+  (or (Double/isFinite h) (frame/finite-at? a base)))
 
 (defn- hue-shift-kernel [params ctx]
   (let [degrees (effects/make-param-resolver :degrees params ctx)]
