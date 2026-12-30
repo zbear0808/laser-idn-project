@@ -3,6 +3,8 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.rekordbox.timecode :as rtc]
             [laser-show.test-support.timeline-close :refer [close?]]
+            [laser-show.test-support.walk :as walk]
+            [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
 (defn- show
@@ -129,12 +131,72 @@
         (doseq [s slots]
           (is (close? 0.0 (mod (Math/round (* 1000 s)) (if (= scheme :hour-per-track) 3600000 60000)))
               (str scheme " slot " s)))
-        (is (apply < slots) "slots increase in set-list order")
-        (testing "no two assigned shows overlap"
-          (let [ranges (sort-by first (for [[k s] assignments]
-                                        [s (+ s (rtc/length-s (shows k)))]))]
-            (doseq [[[_ e1] [s2 _]] (partition 2 1 ranges)]
-              (is (<= e1 (+ s2 1e-6))))))))))
+        (is (apply < slots) "slots increase in set-list order")))))
+
+(def ^:private seeds (walk/seeds "REKORDBOX_TIMECODE_FUZZ" [1 2 20261230]))
+
+(defn- random-track [^java.util.Random rnd]
+  {:id (.nextLong rnd)
+   :minutes (+ 5 (.nextInt rnd 125))
+   :anchor-ms (double (.nextInt rnd 900))
+   :old-start (when (pos? (.nextInt rnd 3)) (* 600.0 (+ 6 (.nextInt rnd 54))))
+   :chosen? (pos? (.nextInt rnd 5))})
+
+(defn- library-of
+  [tracks]
+  (reduce (fn [library {:keys [id minutes anchor-ms old-start]}]
+            (let [s (show (m minutes 0) :show/anchor-ms anchor-ms)
+                  following (assoc library id (assoc s :timeline/chase :mtc :timeline/tc-start old-start))]
+              (if (and old-start (nil? (shows/timecode-problem following id)))
+                following
+                (assoc library id s))))
+          {}
+          tracks))
+
+(defn- slot-starts
+  [scheme tracks]
+  (:starts (reduce (fn [{:keys [next-slot] :as acc} [i {:keys [id minutes anchor-ms]}]]
+                     (let [slot (if (= :hour-per-track scheme) (* 3600.0 (inc i)) next-slot)
+                           start (+ slot (/ anchor-ms 1000.0))]
+                       (-> acc
+                           (assoc-in [:starts id] start)
+                           (assoc :next-slot (* 60.0 (Math/ceil (/ (+ start (m minutes 0)) 60.0)))))))
+                   {:next-slot 3600.0 :starts {}}
+                   (filter (comp :chosen? second) (map-indexed vector tracks)))))
+
+(defn- follow-from [library starts]
+  (reduce-kv (fn [library id start] (update library id assoc :timeline/chase :mtc :timeline/tc-start start))
+             library
+             starts))
+
+(defn- import-failure
+  [scheme tracks]
+  (let [library (library-of tracks)
+        rows (vec (map-indexed (fn [i {:keys [id chosen?]}] (if chosen? (row i id) {:index i :choice :skip})) tracks))
+        {:keys [assignments refused]} (rtc/assign rows library {:scheme scheme :gap-s 0 :fps 30})
+        slots (slot-starts scheme tracks)
+        applied (follow-from library assignments)
+        overlaps (shows/invariant-violations applied)
+        fits (filterv (fn [{:keys [index]}]
+                        (let [id (:id (nth tracks index))]
+                          (nil? (shows/timecode-problem (follow-from applied (select-keys slots [id])) id))))
+                      refused)]
+    (cond
+      (seq overlaps) {:why :assigned-over-a-taken-range :overlaps overlaps}
+      (seq fits) {:why :refused-a-free-slot :refused fits}
+      (and (seq refused) (empty? (shows/invariant-violations (follow-from library slots))))
+      {:why :refused-though-every-slot-fits :refused refused}
+      (not= (count slots) (+ (count assignments) (count refused))) {:why :a-row-with-no-answer})))
+
+(deftest assigned-starts-fit-beside-the-old-ones-that-stay-test
+  (doseq [seed seeds
+          :let [rnd (java.util.Random. seed)]
+          _ (range 100)
+          :let [tracks (vec (repeatedly (+ 2 (.nextInt rnd 9)) #(random-track rnd)))]
+          scheme [:hour-per-track :back-to-back]
+          :when (import-failure scheme tracks)]
+    (let [{:keys [steps failure]} (walk/shrink tracks #(import-failure scheme %) {:budget 2000})]
+      (is false (str "REKORDBOX_TIMECODE_FUZZ_SEED=" seed " " scheme ": " (pr-str failure) " " (pr-str steps))))))
 
 (deftest offset-list-format-test
   (let [rows [(row 0 :a "Strobe" "deadmau5")

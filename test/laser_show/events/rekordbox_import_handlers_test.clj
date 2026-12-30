@@ -1,14 +1,15 @@
 (ns laser-show.events.rekordbox-import-handlers-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [cljfx.api :as fx]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.rekordbox-import :as rekordbox-import-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.rekordbox.read :as rekordbox-read]
-            [laser-show.rekordbox.timecode :as rtc]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.subs.rekordbox :as rekordbox-subs]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
             [laser-show.test-support.pipeline :as pipeline]))
@@ -193,19 +194,24 @@
     (is (= :mtc (get-in (by-name "Strobe (Original Mix)") [1 :timeline/chase])) "the others get theirs")
     (is (= long-show (get library w)) "the show outside the import keeps its place")
     (is (= [] (shows/invariant-violations library)) "no two timecode shows overlap after the import"))
-  (testing "a timecode the pure core let through is refused by the library's rule (enforce-ts6)"
+  (testing "Long Set is track 1 of the import: the dialog and the offset list give the starts Apply writes"
     (let [w #uuid "00000000-0000-0000-0000-0000000000a9"
-          s0 (opened-on-xml (assoc-in (base) [:chains :shows] {w long-show}) "Friday")]
-      (with-redefs [rtc/assign
-                    (fn [rows _ _] {:assignments (into {} (keep #(when-let [k (get-in % [:choice :show-id])]
-                                                                   [k 7300.0]))
-                                                       (take 1 rows))
-                                    :refused []})]
-        (let [s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})
-              library (get-in s1 [:chains :shows])]
-          (is (= [] (shows/invariant-violations library)))
-          (is (= 1 (count (filter #(= :mtc (:timeline/chase %)) (vals library)))) "only Long Set follows")
-          (is (str/includes? (get-in s1 [:ui :notice :text]) "(Overlaps 'Long Set'")))))))
+          s0 (-> (opened-on-xml (assoc-in (base) [:chains :shows] {w long-show}) "Friday")
+                 (step {:event/type :rekordbox-import/set-row :index 0 :choice {:show-id w}}))
+          shown (mapv (comp :text :sync) (fx/sub-ctx (fx/create-context s0) rekordbox-subs/rekordbox-import-rows))
+          copied (:clipboard/write (handle s0 {:event/type :rekordbox-import/copy-offset-list}))
+          s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})
+          library (get-in s1 [:chains :shows])
+          written (into {} (map (juxt :name #(some-> (:timeline/tc-start %) (tc/seconds->tc 30) tc/format-tc))) (vals library))]
+      (is (= ["01:00:00:00" "Overlaps track 1 (01:00:00:00–02:05:00:00)" "03:00:01:01"] shown))
+      (is (= ["01:00:00:00" "03:00:01:01"] (mapv #(first (str/split % #" ")) (str/split-lines copied))))
+      (is (= {"Long Set" "01:00:00:00"
+              "Innerbloom (What So Not Remix)" nil
+              "Brightest Lights (feat. POLIÇA)" "03:00:01:01"}
+             written))
+      (is (str/includes? (get-in s1 [:ui :notice :text])
+                         "No timecode for track 2 'Innerbloom (What So Not Remix)' (Overlaps track 1 (01:00:00:00–02:05:00:00))."))
+      (is (= [] (shows/invariant-violations library))))))
 
 (deftest djlink-sync-requires-track-and-bpm-test
   (let [s0 (-> (opened-on-xml (base) "Warm up")

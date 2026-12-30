@@ -21,7 +21,6 @@
   "Timecode stops at 23:59:59. This show would run past it.")
 (def needs-bpm "Needs a BPM.")
 (def empty-show "The show is empty.")
-(def bad-start "Its timecode start can't be read.")
 
 (defn length-s
   "The show's length in seconds at its locked tempo (the span of
@@ -65,13 +64,13 @@
                 {:seen #{} :out []}
                 (sort-by :index rows))))
 
-(defn- external-ranges
-  [shows moved]
+(defn- following-ranges
+  [shows]
   (vec (for [[k show] (sort-by (comp str key) shows)
-             :when (and (= :mtc (:timeline/chase show)) (not (contains? moved k)))
+             :when (= :mtc (:timeline/chase show))
              :let [r (shows/tc-range show)]
              :when r]
-         (assoc r :what (str "'" (shows/title show) "'")))))
+         (assoc r :key k :what (str "'" (shows/title show) "'")))))
 
 (defn- place
   [{:keys [anchor-s length] :as c} slot past-24h]
@@ -82,16 +81,49 @@
       (> end (+ day-s eps)) (assoc c :reason runs-past-24h)
       :else (assoc c :start start :end end :what (str "track " (inc (long (:index c))))))))
 
+(defn- overlapped [c ranges]
+  (u/seek #(and (not= (:key c) (:key %)) (shows/tc-overlap? c %)) ranges))
+
+(defn- keep-first
+  [cands taken]
+  (reduce (fn [kept c] (if (overlapped c (concat taken kept)) kept (conj kept c))) [] cands))
+
+(defn- ranges-after
+  [moved cands following]
+  (concat (remove (comp moved :key) following)
+          (filter (comp moved :key) cands)))
+
+(defn- refuse-until-settled
+  [cands following]
+  (let [chosen (into #{} (map :key) cands)
+        outside (remove (comp chosen :key) following)]
+    (loop [kept (keep-first cands outside)
+           before cands]
+      (let [moved (into #{} (map :key) kept)
+            gone (into #{} (comp (map :key) (remove moved)) before)
+            back (filterv (comp gone :key) following)]
+        (if (empty? back)
+          moved
+          (recur (filterv #(not (overlapped % back)) kept) kept))))))
+
+(defn- move-into-free-slots
+  [moved cands following]
+  (loop [moved moved]
+    (let [ranges (ranges-after moved cands following)]
+      (if-let [c (u/seek #(not (or (moved (:key %)) (overlapped % ranges))) cands)]
+        (recur (conj moved (:key c)))
+        moved))))
+
 (defn- check-overlaps
-  [placed external fps]
-  (:out (reduce (fn [{:keys [kept] :as acc} c]
-                  (if (:reason c)
-                    (update acc :out conj c)
-                    (if-let [other (u/seek #(shows/tc-overlap? c %) kept)]
-                      (update acc :out conj (assoc c :reason (overlap-reason other fps)))
-                      (-> acc (update :kept conj c) (update :out conj c)))))
-                {:kept external :out []}
-                placed)))
+  [placed following fps]
+  (let [cands (vec (remove :reason placed))
+        moved (-> (refuse-until-settled cands following)
+                  (move-into-free-slots cands following))
+        ranges (ranges-after moved cands following)]
+    (map #(if (or (:reason %) (moved (:key %)))
+            %
+            (assoc % :reason (overlap-reason (overlapped % ranges) fps)))
+         placed)))
 
 (defn- hour-per-track [cands]
   (map #(place % (* 3600.0 (inc (long (:index %)))) past-24h-hour-per-track) cands))
@@ -105,9 +137,9 @@
                 cands)))
 
 (defn assign
-  "Timecode starts for the shows rows chose, by opts {:scheme :gap-s :fps}:
-   {:assignments {show-key tc-start-seconds} :refused [{:index :reason} …]},
-   refusals in row order."
+  "{:assignments {show-key tc-start-seconds} :refused [{:index :reason} …]} for
+   the shows rows chose, by opts {:scheme :gap-s :fps}, refusals in row order. A
+   refused show that follows timecode keeps its old range, which counts as taken."
   [rows shows {:keys [scheme gap-s fps]}]
   (if-not (#{:hour-per-track :back-to-back} scheme)
     {:assignments {} :refused []}
@@ -119,10 +151,8 @@
           placed (if (= :hour-per-track scheme)
                    (hour-per-track sized)
                    (back-to-back sized (double gap-s)))
-          moved (into #{} (keep :key) cands)
-          checked (if (= :hour-per-track scheme)
-                    (reverse (check-overlaps (reverse placed) (external-ranges shows moved) fps))
-                    (check-overlaps placed (external-ranges shows moved) fps))
+          following (following-ranges shows)
+          checked (check-overlaps (if (= :hour-per-track scheme) (reverse placed) placed) following fps)
           refusals (concat (remove :key cands)
                            unsized
                            (filter :reason checked))]
