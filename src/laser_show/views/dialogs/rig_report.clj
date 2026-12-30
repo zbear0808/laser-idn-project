@@ -143,6 +143,7 @@
                        " pinned to " laser-name ", which isn't on this rig."))
                 [{:fx/type :menu-button
                   :id (str "rig-report-pin-to-" l)
+                  :focus-traversable false
                   :text (str "Pin " them " to…")
                   :disable (empty? lasers)
                   :style-class ["menu-button"]
