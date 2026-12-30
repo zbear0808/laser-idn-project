@@ -40,6 +40,13 @@
   (when (some? id)
     (get-in state (show-path id))))
 
+(defn live-timing
+  "Show id's [:playback :active-cues] entry while the transport runs, paused
+   or not; nil for one that Stop, BLACKOUT or E-STOP holds, and for a nil id."
+  [state id]
+  (when (and (some? id) (ex/playing? state))
+    (get-in state [:playback :active-cues (play-key id)])))
+
 (def browser-key
   "The playback key the file browser's cue plays on the lasers under: one at a
    time, in no cell and no show."

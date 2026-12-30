@@ -243,7 +243,13 @@
   (let [tip (fn [id] (ui/on-fx-thread #(some-> ^javafx.scene.control.Control (in-editor id) .getTooltip .getText)))
         ids ["#timeline-to-start" "#timeline-play" "#timeline-stop"]]
     (ui/wait-for! #(= "Following LTC (Settings → Timecode)" (tip "#timeline-play")))
-    (is (= (repeat 3 "Following LTC (Settings → Timecode)") (map tip ids)))))
+    (is (= (repeat 3 "Following LTC (Settings → Timecode)") (map tip ids)))
+    (testing "after BLACKOUT ▶ brings the light back, and only it"
+      (is (not (ui/enabled? "#timeline-play")))
+      (events/write-state! assoc-in [:vibe-runtime :blackout?] true)
+      (ui/wait-for! #(ui/enabled? "#timeline-play"))
+      (is (= "Play what BLACKOUT holds (Space)" (tip "#timeline-play")))
+      (is (not (or (ui/enabled? "#timeline-to-start") (ui/enabled? "#timeline-stop")))))))
 
 (deftest timeline-toolbar-fits-the-default-editor-test
   (show-editor/new-show-from-cue! 0 0)

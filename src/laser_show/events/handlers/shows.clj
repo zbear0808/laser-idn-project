@@ -496,13 +496,13 @@
 (defn- handle-toggle-play
   [{:keys [state] :as event}]
   (let [manual (get-in state [:ui :shows :manual])
-        intent (when (some? manual) (manual-intent state manual))]
+        manual-key (shows/play-key manual)]
     (cond
       (and (some? manual) (not (by-hand? state manual)))
       {:state state}
 
-      (and (some? intent) (ex/playing? state))
-      {:state (update-in state [:playback :active-cues (shows/play-key manual) :paused?] not)}
+      (some? (shows/live-timing state manual))
+      {:state (update-in state [:playback :active-cues manual-key :paused?] not)}
 
       (some? manual)
       (handle-play (assoc event :show-id manual))
