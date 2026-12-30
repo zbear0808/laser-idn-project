@@ -4,6 +4,7 @@
    when nothing is selected; their effects sit next to it (device-chain)."
   (:require [laser-show.views.components.text :as text]
             [clj-font-awesome.core :as fa]
+            [clojure.string :as str]
             [cljfx.api :as fx]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -24,7 +25,9 @@
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.target-control :as target-control]
-            [laser-show.views.components.visual-editors.timeline.notes :as notes]))
+            [laser-show.views.components.visual-editors.timeline.notes :as notes]
+            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
+            [laser-show.views.components.visual-editors.timeline.viewport :as viewport]))
 
 (defn- op-event [show-id op]
   {:event/type :timeline/apply-op :show-id show-id :op op})
@@ -204,6 +207,109 @@
   [show-id settings]
   (when settings
     [{:fx/type preset-fold :show-id show-id :settings settings}]))
+
+(def ^:private rows-drawn 100)
+
+(defn- cue-row
+  [item]
+  (if (chains/group? item)
+    {:id (:id item) :name (clip-name item) :off? (false? (:enabled? item)) :opens? false
+     :holds (phrases/count-text (count (:items item)) "cue" "cues")}
+    {:id (:id item) :name (clip-name item) :off? (false? (:enabled? item)) :opens? (some? (settings-of item))}))
+
+(defn- lit-clips
+  [cue]
+  (filter #(and (nil? (:take-id %)) (takes/makes-light? %)) (:items cue)))
+
+(defn contents
+  "What a selection-target holds one level down, for its list: {:kind :cues, :clips or :tracks
+   :total :rows}: a group clip's items, a track's clips by start (no take lanes, no presses or
+   notes), a folder's tracks and folders. Nil for any other."
+  [cue {:keys [kind entity]}]
+  (cond
+    (and (= :clip kind) (chains/group? entity))
+    {:kind :cues :total (count (:items entity)) :rows (mapv cue-row (:items entity))}
+
+    (and (= :track kind) (model/track-group? entity))
+    (let [clip-counts (frequencies (map :track-id (lit-clips cue)))]
+      {:kind :tracks
+       :total (count (:items entity))
+       :rows (mapv (fn [{:keys [id items] :as track}]
+                     {:id id
+                      :name (target-name {:kind :track :entity track})
+                      :holds (if (model/track-group? track)
+                               (phrases/count-text (count items) "track" "tracks")
+                               (phrases/count-text (get clip-counts id 0) "clip" "clips"))})
+                   (:items entity))})
+
+    (= :track kind)
+    (let [clips (sort-by model/clip-start (filter #(= (:id entity) (:track-id %)) (lit-clips cue)))]
+      {:kind :clips
+       :total (count clips)
+       :rows (mapv (fn [clip]
+                     {:id (:id clip) :name (clip-name clip) :start (model/clip-start clip)
+                      :at (toolbar/bar-beat-sub (model/clip-start clip)) :off? (true? (:muted? clip))})
+                   clips)})))
+
+(defn- contents-row
+  [{:keys [id name at holds off?]} selected? on-action]
+  {:fx/type :button
+   :fx/key id
+   :id (str "timeline-content-" (text/id-text id))
+   :text name
+   :content-display :graphic-only
+   :max-width Double/MAX_VALUE
+   :focus-traversable false
+   :style-class (cond-> ["button" "compact" "tl-browser-item"] selected? (conj "tl-browser-item-selected"))
+   :graphic {:fx/type :h-box
+             :spacing 8
+             :alignment :center-left
+             :children (cond-> [{:fx/type :label :text name :max-width Double/MAX_VALUE :h-box/hgrow :always
+                                 :style-class "tl-field-value"}]
+                         off? (conj (field-label "off"))
+                         (or at holds) (conj (assoc (field-label (or at holds)) :min-width :use-pref-size)))}
+   :on-action on-action})
+
+(defn- row-action
+  [{:keys [show-id viewport swap-state]} kind {:keys [id start opens?]}]
+  (case kind
+    :clips (fn [_]
+             (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [id] :mode :replace})
+             (viewport/reveal-beat! viewport start))
+    :tracks {:event/type :timeline/select-track :show-id show-id :track-id id}
+    :cues (fn [_] (when opens? (swap-state update :open #(when (not= id %) id))))))
+
+(defn- contents-body
+  [{:keys [show-id entity held state] :as props}]
+  (let [{:keys [kind total rows]} held
+        opened (when (= :cues kind)
+                 (u/seek #(= (:open state) (:id %)) (:items entity)))
+        left (- (long total) (long rows-drawn))]
+    {:fx/type :v-box
+     :id "timeline-contents"
+     :spacing 2
+     :children (cond-> [(assoc (title (str (str/upper-case (name kind)) " · " total)) :id "timeline-contents-title")]
+                 true (into (mapcat (fn [{:keys [id] :as row}]
+                                      (let [open? (and opened (= id (:id opened)))]
+                                        (cond-> [(contents-row row open? (row-action props kind row))]
+                                          open? (conj {:fx/type :v-box
+                                                       :fx/key [:settings id]
+                                                       :padding {:left 12 :top 4 :bottom 6}
+                                                       :children [(preset-settings show-id (settings-of opened))]})))))
+                            (take rows-drawn rows))
+                 (empty? rows) (conj (field-label (str "No " (name kind))))
+                 (pos? left) (conj (assoc (field-label (str "and " left " more, on the track")) :id "timeline-contents-more")))}))
+
+(defn- contents-list
+  [{:keys [entity] :as props}]
+  {:fx/type fx/ext-state
+   :initial-state {:of (:id entity) :open nil}
+   :desc (assoc (dissoc props :fx/context) :fx/type contents-body)})
+
+(defn- contents-section
+  [{:keys [show-id cue target viewport]}]
+  (when-let [held (contents cue target)]
+    [{:fx/type contents-list :show-id show-id :entity (:entity target) :held held :viewport viewport}]))
 
 (defn- no-light-section
   [{:keys [show-id tracks]} kind item]
@@ -506,7 +612,7 @@
 (defn inspector
   "Props: :show-id :cue (the show) :tracks :explain (how the show's levels
    resolve: routing-subs/target-explain) :target (selection-target) :global-bpm
-   :browser-selected (what a note converts to)"
+   :browser-selected (what a note converts to) :viewport (timeline.viewport's)"
   [{:keys [target] :as props}]
   {:fx/type :scroll-pane
    :id "timeline-inspector"
@@ -516,10 +622,11 @@
    :content {:fx/type :v-box
              :style-class ["tl-inspector"]
              :children (case (:kind target)
-                         :clip (into (clip-section props (:entity target))
-                                     (preset-section (:show-id props) (settings-of (:entity target))))
+                         :clip (-> (clip-section props (:entity target))
+                                   (into (preset-section (:show-id props) (settings-of (:entity target))))
+                                   (into (contents-section props)))
                          (:press :blackout) (no-light-section props (:kind target) (:entity target))
                          :note (note-section props (:entity target))
                          :clips (clips-section props (:ids target))
-                         :track (track-section props (:entity target))
+                         :track (into (track-section props (:entity target)) (contents-section props))
                          (timeline-section props))}})

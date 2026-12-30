@@ -1100,6 +1100,15 @@
     (testing "a typed number, read as its field reads it"
       (is (= 12.5 (get-in (ilda-clip-of (:state (edit s {:param-key :fps :text "12.5" :min 1.0 :max 120.0 :is-int? false})))
                           [:params :fps]))))
+    (testing "a preset inside a grid cue's clip, and it alone"
+      (let [inner (fn [id] {:id id :type :preset :preset-id :circle :params {:radius 0.5}})
+            grouped (show-state (model/normalize-timeline-cue
+                                 {:editor-type :timeline :tracks [{:id :t1 :type :track}]
+                                  :items [{:id :g :type :group :track-id :t1 :timeline/start 0.0 :timeline/duration 4.0
+                                           :items [(inner :in) (inner :beside)]}]}))
+            r (run grouped {:event/type :timeline/update-clip-param :clip-ids #{:in} :param-key :radius :fx/event 0.3})]
+        (is (= [0.3 0.5] (mapv (comp :radius :params) (:items (first (:items (show-of (:state r))))))))
+        (is (= "Edit Clip" (:history/description r)))))
     (testing "nothing for text that isn't a number, the file, a key the preset hasn't, or a clip that's gone"
       (doseq [ev [{:param-key :fps :text "fast" :min 1.0 :max 120.0 :is-int? false}
                   {:param-key :file :fx/event {:sha "x"}}
