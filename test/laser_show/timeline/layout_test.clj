@@ -245,6 +245,20 @@
       (is (= 32.0 (layout/content-beats (cue lp))) (pr-str lp))
       (is (= 8.0 (layout/end-beat (cue lp))) (str (pr-str lp) ": it plays to its end, so the end is drawn")))))
 
+(deftest a-clip-past-the-end-test
+  (let [cue (fn [start more] (merge {:editor-type :timeline :tracks [{:id :t :type :track}] :timeline/length 16.0
+                                     :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true
+                                              :timeline/start start :timeline/duration 8.0}]}
+                                    more))]
+    (doseq [[past? start more why] [[false 8.0 {} "ends at the end"]
+                                    [true 9.0 {} "runs past it"]
+                                    [true 20.0 {} "starts past it"]
+                                    [false 20.0 {:timeline/length nil} "no typed length: the last clip is the end"]
+                                    [false 20.0 {:loop {:enabled? true :start 0.0 :duration 4.0}} "a looping show has no end"]]]
+      (is (= past? (layout/clip-past-end? (cue start more))) why))
+    (is (false? (layout/clip-past-end? (assoc-in (cue 20.0 {}) [:items 0 :take-id] :k)))
+        "a take lane's item: not what the show plays")))
+
 (deftest automation-points-test
   (let [row {:kind :track :y 0 :h 36}
         item {:type :automation :timeline/start 4.0 :timeline/duration 4.0 :timeline/offset 4.0

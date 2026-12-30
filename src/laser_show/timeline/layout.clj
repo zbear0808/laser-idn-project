@@ -854,6 +854,16 @@
     (when (and (nil? (model/loop-of cue)) (pos? (double end)))
       end)))
 
+(defn clip-past-end?
+  "Does an item of cue's main lanes start or run past its end-beat, where it doesn't
+   play?"
+  [cue]
+  (if-let [end (end-beat cue)]
+    (boolean (some #(when-not (:take-id %)
+                      (when-let [e (model/clip-end %)] (> (double e) (+ (double end) (double beat-eps)))))
+                   (:items cue)))
+    false))
+
 (defn segment-point
   "The index of the point of segment i of pts (own beat 0 at origin) nearest
    beat; nil for no points."
