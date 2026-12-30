@@ -12,7 +12,8 @@
 
 (defn- inner [side] (- side (* 2 edge-inset)))
 
-(defn- world-to-canvas
+(defn world-to-canvas
+  "The pixel [x y] of world point x y on a width × height canvas of bounds."
   [x y width height {:keys [x-min x-max y-min y-max]}]
   (let [canvas-x (+ edge-inset (* (/ (- x x-min) (- x-max x-min)) (inner width)))
         canvas-y (+ edge-inset (* (/ (- y-max y) (- y-max y-min)) (inner height)))]
