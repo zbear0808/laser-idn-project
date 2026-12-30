@@ -82,7 +82,7 @@ A plain `clj -M:<platform> <script>.clj` probe works for a pure namespace, but `
 ## 4. Changes per file
 
 - `.agents/skills/blast-radius/SKILL.md` (**NEW**): the skill, about 120 lines: § 7.1's frontmatter, the rules, the steps, the checklist (§ 7.2), the commands (§ 3.1), the ladder with this repo's rungs, the two-seat run for wide diffs (§ 7.5) and the report (§ 7.4). No script (Q5).
-- `AGENTS.md` § Skills and Commands (existing, `AGENTS.md:169-180`): one line after `quality-review`: "`blast-radius` (also `/blast-radius`): what a diff breaks beyond its lines, the one fact it is safe because of, proved by running code." Every skill folder has a line there today (11 of 11), so the new one gets one.
+- `AGENTS.md`: no change. § Skills and Commands lists no skills; the skill's own description says when to load it.
 - `.opencode/commands/blast-radius.md` (**NEW**, with Q1 ★): three lines, as `.opencode/commands/review-plan.md` is: load the skill and follow it, with `$ARGUMENTS` as the target.
 - `.agents/skills/integrate/SKILL.md:26` (existing, with Q2 ★): one sentence after the reviewers: "A diff that touches a tier-2 path (the blast-radius skill's list) also gets one `reviewer` running the `blast-radius` skill across it."
 

@@ -1,6 +1,6 @@
 # Profiling
 
-The profilers need the `:dev` alias (the app's jar ships without them), and `:laser-show` for the app's own GC flags:
+clj-async-profiler needs the `:dev` alias (the app's jar ships without it); the frame profiler and the JFR events are always there. Add `:laser-show` for the app's own GC flags:
 
 ```bash
 clj -M:<platform>:dev:laser-show:repl
@@ -38,7 +38,7 @@ The tooltip gives each part, and two that aren't in the total: how long the tick
 
 ## JFR: the timeline
 
-Start the app with the `:jfr` alias, which keeps the last five minutes, or start a recording with `jcmd <pid> JFR.start`. Save it with `jcmd <pid> JFR.dump name=continuous filename=<file>.jfr` and open it in [JDK Mission Control](https://jdk.java.net/jmc/).
+Start the app with the `:jfr` alias, which keeps the last five minutes, or start a recording with `jcmd <pid> JFR.start name=continuous`. Save it with `jcmd <pid> JFR.dump name=continuous filename=<file>.jfr` and open it in [JDK Mission Control](https://jdk.java.net/jmc/).
 
 Beside the JVM's events are the app's own, under Laser Show (`laser-show.profiling.jfr-profiler`). With no recording they cost a flag check.
 

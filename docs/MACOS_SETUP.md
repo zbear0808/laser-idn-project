@@ -6,7 +6,7 @@
 
 CI and the installers use JDK 27. Temurin has no Intel Mac build of it, so those use 25. Anything older than 25 can't load the app's JavaFX.
 
-With [Homebrew](https://brew.sh/), and no admin password (`openjdk@25` for 25):
+With [Homebrew](https://brew.sh/), and no admin password (for 25, write `openjdk@25` in the first line and `opt/openjdk@25` in the other two):
 
 ```bash
 brew install openjdk

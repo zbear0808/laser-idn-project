@@ -113,7 +113,7 @@ Select a card to configure it: its name, address and scan rate, the **Graphics**
 
 ![The Projectors tab: three lasers, with a safety zone and one blocked area on Stage Left](docs/images/projectors.png)
 
-The **Safety Zone** is the last stage before the wire, after calibration. Drag the green limit, and **+ Add blocked area** for red areas the light must never reach (up to 8). **Copy to…** and **Mirror to…** reuse a zone on other projectors. The app clips every frame it sends to it, whatever driver it goes out through, and sends dark when a stage fails. It can't see where the beam really goes: it doesn't replace a hardware interlock, an emergency stop, scan-fail protection or a qualified operator.
+The **Safety Zone** is the last stage before the wire, after calibration. Drag the green limit, and **+ Add blocked area** for red areas the light must never reach (up to 8). With Stream on, **Show test pattern** draws the limit and the blocked areas on the laser, so you can check them. **Copy to…** and **Mirror to…** reuse a zone on other projectors. The app clips every frame it sends to it, whatever driver it goes out through, and sends dark when a stage fails. It can't see where the beam really goes: it doesn't replace a hardware interlock, an emergency stop, scan-fail protection or a qualified operator.
 
 ### Zone Groups
 
@@ -154,7 +154,7 @@ Cues, effect cells, the vibe keys, and a show (**Learn Control…** on its Shows
   - **MIDI Clock transport**: Start and Continue play (Start also lines up the beat), Stop stops. **MIDI Machine Control**: MMC Play and Deferred Play play, Stop and Pause stop, for commands sent to all devices (127) or to the **MMC device ID** set there. MMC Locate is ignored, and a Song Position Pointer only says where the next Continue starts.
   - **Clock and MMC input** takes them from one MIDI input only (Any input by default). With two clocks at once there's no tempo, so pick one.
 - **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones.
-  - A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument, such as Companion's `/x 1`, holds until a release comes. After 60 s the watchdog lets go of the key or cue, and of a hold on E-STOP, which then clears nothing.
+  - A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument, such as Companion's `/x 1`, holds a vibe key or a While-held cue until a release comes. After 60 s the watchdog lets go of the key or cue, and of a hold on E-STOP, which then clears nothing.
   - The integers 0 and 1 are off and on, until the address has sent a value above 1: from then on its integer 1 is one step of 127.
   - An address that has sent any value above 0 other than 1 is a fader: **Learn Control…** skips it, and without a mapping it presses only when it rises from 0.
 - **Gamepad** (**Settings → Gamepad**): Xbox-style controllers (through Jamepad). Learn a button like any other control; **Enable gamepad input** turns them off.
@@ -260,7 +260,7 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 
 ### Where your files are
 
-Shows go where you save them. Everything else (the rig, this computer's settings, the recent shows, the add-ons) is in the app folder, and no show carries it. [`INSTALL.md`](INSTALL.md#where-your-files-are) has each system's folders.
+Shows go where you save them. Everything else (the rig, this computer's settings, the recent shows, the add-ons) is in the app folder; a show carries only a copy of the rig. [`INSTALL.md`](INSTALL.md#where-your-files-are) has each system's folders.
 
 ## Reporting a Problem
 

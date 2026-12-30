@@ -73,7 +73,7 @@ Merge master into the branch first (below). Then, on the merged tree, all three 
 
    Each run prints its short report and a `Log: test-results/logs/<run>.log` line; read that file rather than run again.
 
-**macOS CI doesn't block the land:** don't wait for its jobs; read them in step 1 of After.
+**macOS CI doesn't block the land:** don't wait for its jobs. After the land, read the branch run's too (`scripts/ci-failures <run id>`): it runs every UI test on macOS, the push's run only the `^:os-specific` ones. Treat a macOS-only red as step 1 of After says.
 
 ## Master moved
 

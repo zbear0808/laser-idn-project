@@ -8,9 +8,9 @@ Every colour comes from `src/laser_show/css/theme.clj`. Pick one by what it's fo
 
 | Map | Holds |
 |---|---|
-| `base-colors` | the raw hex values. Use them only to make the others |
+| `base-colors` | the shared raw hex values. Use them only to make the others (a colour with one use has its hex in `semantic-colors`) |
 | `semantic-colors` | names by purpose (`:text-primary`, `:accent-success`): what the UI uses |
-| `computed-colors` | hover, active, disabled and drop-target variants. Use these rather than lightening a colour yourself |
+| `computed-colors` | hover, active, disabled and drop-target variants, the button fills (`:primary-bg`, `:danger-bg`, `:warning-bg`) and the switched-on tint (`:on-bg`). Use these rather than lightening a colour yourself |
 | `band-colors` | the status band's colours by tone, from the `:state-*` ones |
 | `category-colors` | group depths, and the preset categories |
 

@@ -35,11 +35,16 @@ clj -M:<platform>:dev:laser-show:repl
 ## Test
 
 ```bash
-clj -M:<platform>:test                           # unit tests
-clj -M:<platform>:test history                   # those with "history" in the name
-clj -M:<platform>:test -n laser-show.events.grid-handlers-test   # one namespace
-clj -M:<platform>:test-timing                    # timing tests, which a busy machine fails
-clj -M:test-ui:<platform>:test-ui-headless       # UI tests, with no windows
+# unit tests
+clj -M:<platform>:test
+# those with "history" in the name
+clj -M:<platform>:test history
+# one namespace
+clj -M:<platform>:test -n laser-show.events.grid-handlers-test
+# timing tests, which a busy machine fails
+clj -M:<platform>:test-timing
+# UI tests, with no windows
+clj -M:test-ui:<platform>:test-ui-headless
 ```
 
 - Every test alias takes name patterns and `-n`. `--list` shows what would run, `--shard K/N` runs part K of N, and a pattern that matches nothing fails.
@@ -52,7 +57,8 @@ The code conventions, and the rules coding agents follow, are in [`AGENTS.md`](A
 ## Build a JAR
 
 ```bash
-clj -T:build uber :platform :mac-arm             # or :win, :mac, :linux
+# or :win, :mac, :linux
+clj -T:build uber :platform :mac-arm
 ```
 
 It makes `target/laser-show-<version>-standalone.jar`, with the version from the `VERSION` file. The installers carry `<yy>.<month>.<run>` instead (`package-version` in `build.clj`), so each one upgrades the last.

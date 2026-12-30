@@ -3,9 +3,9 @@
 For Debian and Ubuntu.
 
 ```bash
-# Libraries for JavaFX and MIDI, and rlwrap, which clj needs
+# Libraries for JavaFX and MIDI; SDKMAN needs zip and unzip, and clj needs rlwrap
 sudo apt update
-sudo apt install -y curl git rlwrap libgtk-3-0 libgl1 libglu1-mesa libgl1-mesa-dri libasound2-dev \
+sudo apt install -y curl git zip unzip rlwrap libgtk-3-0 libgl1 libglu1-mesa libgl1-mesa-dri libasound2-dev \
     libavcodec-extra libavformat-dev libpango-1.0-0 libpangocairo-1.0-0 libxtst6 libxxf86vm1 xdg-utils
 
 # JDK 27, as CI and the installers use (25 or newer works). sdk list java shows the newest build
