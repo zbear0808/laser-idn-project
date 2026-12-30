@@ -308,7 +308,7 @@
             s' (:state (play s v))]
         (is (= marker (intent s' ku)))
         (is (some? (intent s' kv)))))
-    (testing "after Stop the show plays alone, and the held cues are let go (dark-means-dark R3)"
+    (testing "after Stop the show plays alone, and the held cues are let go"
       (let [s (-> (play-state)
                   (assoc-in [:playback :active-cues (tg/ck 0 0)] grid-intent)
                   (assoc-in [:playback :playing?] false))

@@ -159,7 +159,7 @@
     (is (= (:projectors live) (:projectors asked)) "nothing changes yet")
     (is (= "Allow light in a larger area?" (get-in asked [:ui :dialogs :confirm :title])))
     (is (= {:event/type :rig/set-up-from-show :confirmed? true} (dissoc allow :review-id)))
-    (is (some? (:review-id allow)) "a question of its own (follow-up N8)")
+    (is (some? (:review-id allow)) "a question of its own")
     (is (= [-1.0 -1.0 1.0 1.0] (get-in (handle asked allow) [:projectors :a :safety :limit]))
         "allowed, it applies")))
 

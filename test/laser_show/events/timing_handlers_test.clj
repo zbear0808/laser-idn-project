@@ -282,7 +282,7 @@
         failed {:event/type :show-clock/run-failed :cell sk :message message}
         runs-again (assoc failed :message nil)]
     (is (= {:output/error {:key [:run sk] :message message}} (timing/handle (assoc failed :state {})))
-        "review 03 #4: the run's key, and why")
+        "the run's key, and why")
     (is (= {:output/error {:key [:run sk] :message nil}} (timing/handle (assoc runs-again :state {}))) "it runs again")
     (testing "through the pipeline, the effect reports it, then clears it"
       (state/init-state! (domains/build-initial-state))

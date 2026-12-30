@@ -16,6 +16,6 @@
   (is (= {:whole? true :min -9999 :max 9999 :step 1 :value 3}
          (#'keyframe-panel/numeric-range {:type :int} 3)))
   (is (nil? (#'keyframe-panel/numeric-range {:type :float} ##NaN)) "a stored value that isn't finite: no spinner")
-  (testing "review 04 B1: a bound that isn't finite is no bound"
+  (testing "a bound that isn't finite is no bound"
     (is (= {:whole? false :min -9999.0 :max 9999.0 :step 0.1 :value 0.5}
            (#'keyframe-panel/numeric-range {:type :float :min ##NaN :max ##Inf} 0.5)))))

@@ -71,7 +71,7 @@
     (is (= [A B :graphics] (:rows (step-grid/add-row g :graphics))) "a group can be a row")))
 
 (deftest next-row-is-left-right-then-each-laser-test
-  (testing "zone maps removal Q5 A, on a rig of lasers p1, p2, p3: + Row adds the first of Left, Right, then each laser's own group, not a row yet"
+  (testing "on a rig of lasers p1, p2, p3: + Row adds the first of Left, Right, then each laser's own group, not a row yet"
     (let [e [:p1 :p2 :p3]
           next-of #(step-grid/next-row (grid % [[]]) e)]
       (is (= :auto/left (next-of [])))

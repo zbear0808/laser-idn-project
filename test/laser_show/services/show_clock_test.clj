@@ -531,7 +531,7 @@
         (is (contains? (output-errors/snapshot) [:render (tg/ck 1 0)]))))))
 
 (deftest preview-zones-have-blanking-between-cues-test
-  (testing "a zone's preview joins its cues as an engine does, with a blanking jump (review 04 #27)"
+  (testing "a zone's preview joins its cues as an engine does, with a blanking jump"
     (init! {[0 0] (cue :circle) [1 0] (cue :square)})
     (trigger! 0 0)
     (trigger! 1 0)

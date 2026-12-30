@@ -841,7 +841,7 @@
     (is (= {:event/type :projectors/remove-blocked-area :review-id (get-in live [:state :ui :dialogs :confirm :safety-review :id])
             :confirmed? true}
            (get-in live [:state :ui :dialogs :confirm :confirm-event]))
-        "a question of its own (follow-up B3): its Allow answers it only")
+        "a question of its own: its Allow answers it only")
     (is (= {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 1}
            (get-in live [:state :ui :dialogs :confirm :safety-review :intent])))
     (testing "off, it applies at once"
@@ -873,7 +873,7 @@
         (is (= zone (get-in (projector-handlers/handle (assoc (get-in asked [:state :ui :dialogs :confirm :confirm-event])
                                                               :state (:state asked)))
                             [:state :projectors :p3 :safety]))
-            "its Allow, answering the question it asked (follow-up B3)")))))
+            "its Allow, answering the question it asked")))))
 
 (deftest safety-events-on-a-missing-projector-change-nothing-test
   (doseq [event [{:event/type :projectors/add-blocked-area :projector-id :nope}

@@ -517,7 +517,7 @@
   (let [eval-midi (get mod-eval/modulator-evaluators :midi)
         cc (fn [channel] {:type :midi :channel channel :cc 7 :min 0.0 :max 1.0})]
     (doseq [[channel input why]
-            [[1 {[:midi 0 7] 0.8} "review 03 #5: Channel 1 follows MIDI channel 1"]
+            [[1 {[:midi 0 7] 0.8} "Channel 1 follows MIDI channel 1"]
              [2 {[:midi 1 7] 0.8 [:midi 2 7] 0.3} "Channel 2 follows MIDI channel 2, not 3"]
              [16 {[:midi 15 7] 0.8} "Channel 16 follows MIDI channel 16"]
              [1 {[:midi 0 7] 0.8 [:midi 1 7] 0.3} "Channel 1 follows MIDI channel 1, not 2"]

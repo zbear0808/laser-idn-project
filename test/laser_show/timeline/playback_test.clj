@@ -43,7 +43,7 @@
       "only timeline cues lock their tempo"))
 
 (deftest cue-bpm-ignores-a-tempo-that-isnt-a-number-test
-  (testing "review 03 #4: a locked tempo that isn't a positive finite number plays at the global BPM"
+  (testing "a locked tempo that isn't a positive finite number plays at the global BPM"
     (doseq [bad ["fast" "120" :fast [120.0] {} 0 0.0 -120.0 ##NaN ##Inf ##-Inf]]
       (is (= 140.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm bad} 140.0)) (pr-str bad))))
   (testing "a number that is one is the tempo, as a double"
