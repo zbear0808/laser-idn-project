@@ -9,7 +9,7 @@ The owner asked for a tech debt analysis of each part of the codebase: jank, wor
 
 - **The app is in good shape.** All 12 reviews call their area sound or healthy, and none asks for a rewrite. The debt is in the editors and handlers around the core.
 - **One High finding stands: Cut removes clips you didn't select** (06 #1). The other seven Highs are real bugs, lowered to Med by the checks.
-- **Next is** the owner's answers in § 5, then a plan for Phase 1.
+- **The owner answered on 2026-12-30: all ★** (§ 5). **Next is** the plan for Phases 0 and 1.
 - **Land `origin/timeline-walk-fixes/integration` before the timeline work.** It already fixes the rename that sets off E-STOP (02 #1), and it moves the selection code that 01 #1 edits.
 - **`deslop-repo/*` is running** over `or` defaults, private fns, dead vars and finite checks. These reviews skipped those. Start the refactors here after it lands: they edit the same files.
 - **Limits.** No hardware, running app, Windows or Linux was used, and no speed was measured. The checkers were the same model as the reviewers (Claude Opus 5.6; a second model was throttled), so they may share blind spots. Findings without a verdict in § 1 rest on their reviewer alone.
@@ -181,7 +181,7 @@ Effort is S, M or L. "Needs" names a decision in § 5.
   - ★ A: not now; do the small form fix (1.10).
   - B: plan the full move. Large, and it touches how a found laser keeps its calibration.
 
-Reply "all ★", or name the ids you'd change.
+**Owner answers (2026-12-30): all ★.** Every D above is its A.
 
 ## 6. Since the last reviews
 
