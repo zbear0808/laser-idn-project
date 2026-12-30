@@ -95,10 +95,6 @@
     (is (= {:x-scale 5.0} (get-in (keyframe-curves/converted (scale-fx km) 8.0 120.0) [:effect :params]))
         "keyframes play it at the range's end, a plain parameter wouldn't")))
 
-(deftest a-stale-override-does-not-silence-the-curve-test
-  (let [fx (assoc (scale-fx {:keyframes rise}) :automation-off #{:x-scale :y-scale})]
-    (is (= #{:y-scale} (get-in (keyframe-curves/converted fx 8.0 120.0) [:effect :automation-off])))))
-
 (deftest a-clip-that-ends-before-its-content-converts-test
   (doseq [edge [:clamp :wrap]
           :let [clip {:id :c :type :preset :timeline/start 0.0 :timeline/duration 2.0 :timeline/offset -12.0

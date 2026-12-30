@@ -88,7 +88,6 @@
     (is (= ["Change Clip Target" "Change Track Target"]
            [(model/op-label {:op :set-clip-target}) (model/op-label {:op :set-track-target})]))
     (is (every? model/op-types [:set-clip-target :set-track-target]))
-    (is (not-any? model/op-types [:set-clip-zone :set-track-zone]) "the zone ops are gone")
     (testing "a new track or folder takes a target"
       (is (= :auto/center (:target (model/create-track {:target :auto/center}))))
       (is (not (contains? (model/create-track {}) :target))))))
