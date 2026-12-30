@@ -65,7 +65,7 @@ The header's sentence says which of these to check:
 
 The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projectors, Zone Groups** and **Settings**. The toolbar above them has Retrigger, the red **E-STOP** button and **BLACKOUT**, the trigger mode, the BPM field with a beat indicator, **TAP** tempo, the Ableton Link button, and **Stream**, which sends the show to the projectors that are on. Space stops the show and holds its cues until Space again, with the streams still open; **Stop streaming** (Stream, once on) closes every laser's stream. BLACKOUT (Esc) and E-STOP go dark at once and keep the streams open. The **Preview Grid** at the right shows what goes out: everything (Master), a zone group, or one laser per pane (pick it from the pane's header).
 
-**Side panels.** Drag a side panel's edge to resize it, double-click the edge for the default size, or drag it far in to hide the panel. The small window icons at the right of the tabs, the **View** menu and these keys hide and show them: **Ctrl+B** (⌘B on a Mac) the left panel, **Ctrl+J** (⌘J) the bottom one, **Ctrl+Alt+B** (⌥⌘B) the right one. In the timeline editor Ctrl+B is the browser and **Ctrl+Alt+3** (⌥⌘3) the detail panel, as Ctrl+J consolidates there. This computer remembers them, not the show.
+**Side panels.** Drag a side panel's edge to resize it, double-click the edge for the default size, or drag it far in to hide the panel. The small window icons at the right of the tabs, the **View** menu and these keys hide and show them: **Ctrl+B** (⌘B on a Mac) the left panel, **Ctrl+J** (⌘J) the bottom one, **Ctrl+Alt+B** (⌥⌘B) the right one. In the timeline editor Ctrl+B is the browser, **Ctrl+Alt+3** (⌥⌘3) the detail panel, as Ctrl+J consolidates there, and **Ctrl+Alt+V** (⌥⌘V) the preview. This computer remembers them, not the show.
 
 ### Grid
 
@@ -183,7 +183,7 @@ In the timeline editor, **Bars | Time** switches the ruler. Space plays from the
 
 ![The Shows tab: six shows, two following timecode, one playing](docs/images/shows-library.png)
 
-The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync.
+The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync. While the show plays, the preview at the lower right draws it alone, without the cues that play beside it, in the same panes as the main window's Preview Grid.
 
 **Select time:** drag across a track, or several, then right-click it or the ruler. The menu says which bars you've selected and has **Insert Silence** (Ctrl/Cmd+I), **Duplicate Time** (Ctrl/Cmd+Shift+D), **Delete Time** (Ctrl/Cmd+Shift+Delete), **Cut**, **Copy** and **Paste Time** (Ctrl/Cmd+Shift+X, C and V), **Loop Selection** (Ctrl/Cmd+L) and **Select Loop** (Ctrl/Cmd+Shift+L). They act on every track. A clip's right-click menu has them under **Time**.
 
@@ -222,7 +222,7 @@ The timeline editor holds tracks in folders, with clips you can drag, trim and g
 
 **Import MIDI notes:** the folder button in the timeline toolbar has **Import MIDI Notes…**, which reads a `.mid` file into a new folder, a track for each MIDI track that has notes. Notes land by beat from the start of the show; the file's tempo is ignored. A note is a placeholder: it makes no light, but moves, trims, snaps and quantizes like a clip. To make it a cue, drag a preset or grid cue from the browser onto it (every selected note converts when you drop on one of them), or select notes and use **Convert** in the inspector or the right-click menu.
 
-![The timeline editor: three tracks of clips, a clip's effects in the inspector](docs/images/timeline-editor.png)
+![The timeline editor: a show playing, a clip's settings and effects below it and the show's preview at their right](docs/images/timeline-editor.png)
 
 ### Recording a performance
 
