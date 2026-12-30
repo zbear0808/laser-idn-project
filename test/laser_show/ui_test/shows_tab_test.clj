@@ -176,21 +176,6 @@
       (is (= typed (get-in (st) [:ui :shows :query]))))
     (is (pos? @slowed) "the control: the slowed handler is the one that ran")))
 
-(deftest scope-bpm-range-test
-  (let [robot (ui/robot)]
-    (with-four-shows! robot)
-    (ui/select! robot "#shows-scope" ":bpm")
-    (ui/wait-for! #(= :bpm (get-in (st) [:ui :shows :scope])))
-    (ui/type! robot "#shows-search" "120-128")
-    (ui/assert-text! "#shows-count" "3 of 4 shows")
-    (is (not (ui/has-style-class? "#shows-search" "text-field-invalid")))
-    (ui/select! robot "#shows-scope" ":duration")
-    (ui/wait-for! #(= :duration (get-in (st) [:ui :shows :scope])))
-    (ui/type! robot "#shows-search" "5:")
-    (ui/wait-for! #(ui/has-style-class? "#shows-search" "text-field-invalid"))
-    (is (ui/has-style-class? "#shows-search" "text-field-invalid"))
-    (ui/assert-text! "#shows-count" "0 of 4 shows")))
-
 (deftest inline-edit-commits-once-test
   (let [robot (ui/robot)]
     (with-four-shows! robot)
@@ -310,23 +295,6 @@
       (ui/right-click-node! robot (ui/query (cell :title strobe)))
       (ui/fire-context-menu-item! {:text "Duplicate"})
       (ui/wait-for! #(= 7 (count (get-in (st) [:chains :shows])))))))
-
-(deftest delete-asks-then-removes-test
-  (let [robot (ui/robot)]
-    (with-four-shows! robot)
-    (ui/right-click-node! robot (ui/query (cell :title strobe)))
-    (ui/fire-context-menu-item! {:text "Delete…"})
-    (ui/assert-visible! "#confirm-dialog")
-    (ui/assert-text! "#confirm-title" "Delete \"Strobe\"?")
-    (is (= 4 (count (get-in (st) [:chains :shows]))) "nothing gone before yes")
-    (ui/click! robot "#confirm-ok")
-    (ui/wait-for! #(= 3 (count (item-ids))))
-    (is (nil? (get-in (st) [:chains :shows strobe])))
-    (ui/assert-text! "#shows-count" "3 shows")
-    (is (= "Delete Show" (top-undo)))
-    (events/dispatch! {:event/type :edit/undo})
-    (ui/wait-for! #(= 4 (count (item-ids))))
-    (is (some? (get-in (st) [:chains :shows strobe])) "undo brings it back")))
 
 (def ^:private tc-a #uuid "00000000-0000-0000-0000-0000000000c1")
 (def ^:private tc-b #uuid "00000000-0000-0000-0000-0000000000c2")

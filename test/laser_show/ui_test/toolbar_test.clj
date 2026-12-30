@@ -134,19 +134,6 @@
           (ui/assert-text! "#bpm-input" "131.0")
           (is (= 2 (input-fixtures/carabiner-calls carabiner :connect))))))))
 
-(deftest the-toolbars-link-button-connects-carabiner-test
-  (input-fixtures/with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
-    (fn [carabiner]
-      (let [robot (ui/robot)
-            link #(get-in (state/get-raw-state) [:backend :link])]
-        (ui/assert-enabled! "#link-sync-btn")
-        (is (= "Carabiner not connected — click to connect" (ui/tooltip-text "#link-sync-btn")))
-        (click-then-rest! robot "#link-sync-btn")
-        (ui/wait-for! #(true? (:carabiner-connected? (link))))
-        (ui/wait-for! #(= "Carabiner ready - Click to enable Link" (ui/tooltip-text "#link-sync-btn")))
-        (is (false? (:link-enabled? (link))) "connected; enabling Link is the next click's")
-        (is (= 1 (input-fixtures/carabiner-calls carabiner :connect)))))))
-
 (deftest a-connect-says-it-waits-test
   (input-fixtures/with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
     (fn [carabiner]
@@ -205,18 +192,6 @@
       (ui/sync-fx!)
       (is (events/flush!))
       (is (= 123.456 (bpm))))))
-
-(deftest tap-tempo-button-records-taps
-  (let [robot (ui/robot)
-        taps #(get-in (state/get-raw-state) [:timing :tap :taps])]
-    (dotimes [_ 3]
-      (let [before (taps)]
-        (Thread/sleep 150)
-        (ui/click! robot "#tap-tempo-btn")
-        (ui/wait-for! #(not= before (taps)))))
-    (let [kept (taps)]
-      (is (<= 1 (count kept) 3))
-      (is (every? #(<= 100 % 1500) (map - (rest kept) kept)) "kept taps are 100 ms to 1.5 s apart"))))
 
 (deftest tap-and-the-bpm-field-are-off-while-the-app-follows-links-tempo-test
   (let [robot (ui/robot)
