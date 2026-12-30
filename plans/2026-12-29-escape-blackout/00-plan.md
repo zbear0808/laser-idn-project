@@ -254,3 +254,39 @@ On `timeline-walk-fixes/keys`, 2026-12-29, Linux headless. No safety-stage file 
 **Known limits:** a hold is counted per window. If the first Escape closes a list, a palette or a window, its repeats reach the window below as a new press, and that is BLACKOUT.
 
 **After wave 1's review (lane B), `3eb321caa`.** Three tests of `ui-test.timeline-editor-test` were red on CI's Linux only (run 52686333841). Its pictures show why: at 1400 px the two new buttons and CI's wider fonts fill the bar, and zoom is in the » menu. `roomy-editor-width` is 1600 px, where the toolbar tests already hold that nothing tucks, and passed in that run. The other tests at 1400 px or the default size click nothing that tucks first. Green here; CI's Linux has yet to run it.
+
+### After the second review (`review-w1-fixes.md`), lane A
+
+The last round's tests focused a window's root or a canvas, so they passed with Escape dead on every combo. The panic key is now a table over real controls: `ui-test.dark-controls-test/escape-blacks-out-from-every-focus-owner-test`. For each focus owner: one real key down gives BLACKOUT and an engaged latch, a second down with no up between gives nothing more, then the key comes up.
+
+| Finding | What it does now |
+|---|---|
+| 1, a dead Escape on a closed combo or colour picker | a held press counts as a repeat only once its own dispatch is over. The scene's event dispatcher is wrapped, so that moment is exact; `Platform/runLater` could come after a repeat already queued |
+| 1, for Space | only the timeline canvas lets a window key through, and a canvas sends no copy. Ran on the canvas, a closed combo, a button and a check box: one press plays, held down it stays, the next press stops |
+| 2, the palette | the reviewer's fix: every popup but a menu or a tooltip lets the click that closes it go on, and keeps an Escape |
+| 3, 4 | the view is remembered only when Escape sent a clear. `ui-test.timeline-editor-test/timeline-escape-cancels-drag` has the undo case, and a picked point's Escape through the window |
+
+**Each rule switched off once,** in the table test unless it says otherwise:
+
+| Off | Red |
+|---|---|
+| a press's own dispatch (as last committed) | 16 rows, all "one press": `#preview-layout-selector`, `#midi-clock-input`, `#set-color-picker`, `#keyframe-param`, `#timeline-tc-fps`; the added combo, typing combo and colour picker in all three windows; the two menu bar rows |
+| the hold | 70 rows: "held down, nothing more" for every focus owner |
+| a palette keeps Escape | 6: a palette open, its picker or the window focused, in all three windows |
+| the click goes on (`consumeAutoHidingEvents` left true) | 2: a click on E-STOP with a palette open, main window and timeline editor |
+| the menu bar rule | 2: the menu shut by a click, F10 |
+| telling an open menu apart | 1: the menu bar's open menu keeps the key |
+| remembering only a clear; passing the show | `timeline-escape-cancels-drag` |
+
+**Found by running what had only been read** (probes, not kept). A sweep focused every kind of focusable control in the eight tabs and the six editor windows, a list and its rows left out, and pressed Escape:
+- **"New vibe" ate every Escape**, as + Add Effect had: a split menu button. It doesn't take the focus now.
+- **A menu opened and shut by a click left the menu bar chosen,** with nothing to show for it, and it took the next Escape. So did F10 and a tap on Alt. That Escape is BLACKOUT now (X16). For F10 and Alt this means Escape no longer just leaves the menu bar.
+- Fine as it was: the show lock on, keyboard triggers off, a recording session, a mouse button down on a cell, a context menu closed first, a combo just picked from, the focus lost and back with the key held. With the event thread blocked, from the main window, the canvas and a combo, the latch engages at the press and BLACKOUT follows.
+
+**Not in the table:** a `ListView`, which keeps Escape itself; the app has none, and its own lists are rows. Bare text boxes in the timeline editor: every box there leaves on the first Escape, and `#timeline-length` is the row.
+
+**Tests, all green:** 21 UI namespaces (304 tests), 6 unit ones (83). kondo and the reflection check are clean. Linux headless only: menu mode and a popup's keys are JavaFX's own code, but macOS and Windows haven't run it.
+
+**Seen on the way, not touched**
+- **Grid Warp in the timeline breaks the window's drawing** (*ran*, by event): with it on a track that is selected, its card throws in `param-slider` (`parameter_controls.clj:115`, a map where a number belongs) at every render, and the window stops updating. The timeline's browser offers the calibration effects.
+- Space with the main window's preview layout combo focused neither opens it nor plays (*ran*).

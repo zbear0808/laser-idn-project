@@ -23,6 +23,7 @@ Part of [00-plan.md](00-plan.md). It adds to R1 to R23 of `plans/2026-12-15-esto
 | X13 | anywhere | the key held down | one press: repeats do nothing until it is let go or the window loses focus | each repeat a press |
 | X14 | anywhere | a tooltip showing / a colour palette open | the row for the window, and the tooltip hides / closes the palette only | the tooltip took it / both |
 | X15 | timeline editor | a second Escape before the first one's clear has run | BLACKOUT | clears again |
+| X16 | main window | the menu bar chosen with no menu open: a menu opened and shut by a click, F10, Alt tapped | BLACKOUT, and the menu bar lets go | leaves the menu bar only, though after the clicks nothing shows that it is chosen |
 
 ## 2. What lights after BLACKOUT
 
