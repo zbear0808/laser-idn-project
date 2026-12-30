@@ -95,7 +95,7 @@ Every 20 ms the watchdog asks the kernel which of our threads are real-time, who
 - a thread ran on without a wait: 50 ms where the kernel's signal acts, 70 to about 100 where only the watchdog does; or
 - together they used over half of the computer's CPU time for a second, though each waited. What takes E-STOP is ordinary and needs the rest. Half is 1 core of 2, 2 of 4 and 4 of 8 (hardware threads count as cores). From 0.5 of a core at 16 lasers and 2.2 at 96, 2 cores should do for about 40 lasers and 4 for about 85; heavier cues take more.
 
-**After a strike they wait a minute; after the third, until the app starts again.** The count is for the whole run, whichever thread it was, and nothing takes a strike back. Under a kernel limit, a strike that only the watchdog made means the signal failed, so that one is the last. The class taken by the system is no strike.
+**After a strike they wait a minute; after the third, until the app starts again.** The count is for the whole run, whichever thread it was, and nothing takes a strike back. A thread that only the watchdog stopped is the last strike if there was one before it, or at once under a kernel limit, where it means that the signal failed. The class taken by the system is no strike.
 
 - **An overloaded clock isn't stuck.** Ticks a little longer than the frame used to follow each other for up to 850 ms without a wait. A late tick of a real-time clock, a show's or the buffer calibration's, now waits 0.1 ms first (`wait-if-late!`, Linux only), which ends that; a clock on time never does.
 
@@ -136,7 +136,7 @@ Every 20 ms the watchdog asks the kernel which of our threads are real-time, who
 
 A library that sets a hard limit *under* 200 ms between two checks could end it sooner.
 
-With the group and no limit nothing kills the app, but the count still runs. If a thread never waits, has cost two strikes, and then a library sets a limit (LTC input opened, say), the third raise finds it over 200 ms already and the kernel ends the app at once.
+With the group and no limit nothing kills the app. The count still runs, so a thread that the watchdog stopped twice isn't raised again: a library could set a limit by then (LTC input opened, say).
 
 **RealtimeKit wears out.** Its daemon was killed after 1554 grants, by its own 200 ms limit as far as we can tell: it is real-time only while it answers, and that time seems to add up. D-Bus starts it again at the next ask. On Pop!_OS without the `.deb`, 17 threads a minute would get there in about an hour and a half.
 

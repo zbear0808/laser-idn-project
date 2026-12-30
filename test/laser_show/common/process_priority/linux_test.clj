@@ -278,6 +278,20 @@
          (is (= [0 3] [(raised linux) @!logged]))
          (is (every? #{[0 3]} (map at (range 200 20000 100)))))))))
 
+(deftest a-second-thread-only-the-watchdog-stops-is-the-last-test
+  (counting-warnings
+   (fn [!logged]
+     (let [{:keys [!state] :as linux} (fake-linux {:kernel? true})
+           look! (watching linux)
+           at (fn [s] (pass! linux (* s second-ns)) (look! (* s second-ns)) [(raised linux) @!logged])]
+       (sign-up !state (show 2))
+       (at 0)
+       (run-on-ms! linux look! :clock 100 0)
+       (is (= [4 1] (at 61)))
+       (run-on-ms! linux look! :clock 100 (* 61 second-ns))
+       (is (every? #{[0 2]} (map at (range 130 20000 100)))
+           "raised again it could be past a limit that a library sets by then")))))
+
 (deftest with-a-limit-a-thread-only-the-watchdog-stops-is-the-last-test
   (counting-warnings
    (fn [_]

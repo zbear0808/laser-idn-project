@@ -223,7 +223,8 @@
     (cond
       (not= acted (guard-acted)) (do (strike! linux (str (or lowered "a thread") " ran on without a wait,") false now)
                                      (unseen linux now))
-      ran-on (do (strike! linux (str ran-on " ran on without a wait,") (limited?) now)
+      ran-on (do (strike! linux (str ran-on " ran on without a wait,")
+                          (or (limited?) (pos? (:strikes @!state))) now)
                  (unseen linux now))
       (and a-second? (< (* MOST_LOAD (cores) (- now since)) used))
       (do (strike! linux "together they used over half of the computer's CPU time," false now)
