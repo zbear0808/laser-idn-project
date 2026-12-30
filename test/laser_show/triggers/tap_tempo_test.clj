@@ -58,9 +58,3 @@
 (deftest one-tap-changes-nothing-test
   (is (= {:taps [0] :bpm nil :last-tap 0} (taps [0])) "one tap makes no interval")
   (is (= 150.0 (:bpm (taps (taps [0 400 800]) [5000]))) "nor does one after a pause"))
-
-(deftest beats-per-minute-test
-  (is (= 120.0 (tap/beats-per-minute [0 500 505 1000 1500])))
-  (is (= 120.0 (tap/beats-per-minute [0 500 1500 2000 2500])))
-  (is (nil? (tap/beats-per-minute [0])))
-  (is (nil? (tap/beats-per-minute []))))

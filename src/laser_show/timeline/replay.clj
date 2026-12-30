@@ -351,7 +351,7 @@
                         (reduce-kv (fn [acc cell {:keys [name items label]}]
                                      (-> acc
                                          (assoc-in [:open cell] {:start (double beat) :order (:n acc)
-                                                                 :name name :items items :label label :by (or by :set)
+                                                                 :name name :items items :label label :by by
                                                                  :vibe vibe :vibe-name vibe-name})
                                          (update :n inc)))
                                    acc
@@ -363,7 +363,7 @@
           (keep (fn [{:keys [start end cell name items label by vibe vibe-name]}]
                   (when-let [fx (look-effects items)]
                     {:id (random-uuid) :type :fx :name (fx-name vibe-name name label)
-                     :effects fx :fx/cell cell :fx/beat-offset (double (or beat-offset 0.0))
+                     :effects fx :fx/cell cell :fx/beat-offset (double beat-offset)
                      :timeline/start (double start) :timeline/duration (- (double end) (double start))
                      :recorded {:vibe vibe :by by :session session :pass pass}})))
           (sort-by (juxt :start :order) (:done acc)))))

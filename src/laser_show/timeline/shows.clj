@@ -91,8 +91,7 @@
   [state k]
   (editor-session-at state k :audition))
 
-(defn solo-at
-  "The editor's soloed track ids for playback key cue-key, or nil when none."
+(defn- solo-at
   [state cue-key]
   (editor-session-at state cue-key :soloed))
 

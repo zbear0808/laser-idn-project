@@ -70,7 +70,7 @@
 (defn- a-recording
   ([world] (a-recording world 100000))
   ([world t]
-   (:state (recording/start-plan world s1 {:beats 63.4 :running? false :now-ms t} {:input-time t}))))
+   (:state (recording/start-plan world s1 {:beats 63.4 :running? false :now-ms t} {:input-time t :t t}))))
 
 (defn- a-log [state] (get-in state [:recording :log]))
 
@@ -653,7 +653,7 @@
                   (assoc-in [:ui :timeline-editor s1 :cursor-beat] cursor)
                   (update :playback update :active-cues dissoc [:show s1]))]
     (assoc w :state (:state (recording/start-plan state s1 {:beats 0.0 :running? false :now-ms (+ (:now w) o-ms)}
-                                                  {:input-time (+ (:now w) o-ms)})))))
+                                                  {:input-time (+ (:now w) o-ms) :t (+ (:now w) o-ms)})))))
 
 (defn- c-stop [w] (update w :state recording/stop-session {} (+ (:now w) o-ms)))
 
@@ -662,7 +662,7 @@
   (assoc w :state (:state (recording/start-plan (:state w) s1
                                                 {:beats (show-time/global-beats (:rt w)) :running? running?
                                                  :now-ms (+ (:now w) o-ms) :runs (:runs (:rt w))}
-                                                {:input-time (+ (:now w) o-ms)}))))
+                                                {:input-time (+ (:now w) o-ms) :t (+ (:now w) o-ms)}))))
 
 (defn- passes [w] (mapv (juxt :pass :span :ended :loop?) (filter #(= :recording/pass-ended (:event/type %)) (:reports w))))
 
@@ -760,7 +760,7 @@
     (let [w (-> (c-world (a-world))
                 (update :state assoc-in [:recording :settings :count-in] 1)
                 (as-> w (assoc w :state (:state (recording/start-plan (:state w) s1 {:beats 63.4 :running? true :now-ms (+ (:now w) o-ms)}
-                                                                      {:input-time (+ (:now w) o-ms)}))))
+                                                                      {:input-time (+ (:now w) o-ms) :t (+ (:now w) o-ms)}))))
                 (c-for 200) c-stop (c-for 400))]
       (is (empty? (passes w)))
       (is (= [true] (map :count-in? (filter #(= :recording/session-ended (:event/type %)) (:reports w)))))
@@ -881,10 +881,10 @@
 (deftest record-with-only-automation-arm-test
   (let [bare (assoc-in (a-world) [:recording :armed s1] #{})]
     (is (= "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)."
-           (:refusal (recording/start-plan bare s1 {:beats 63.4 :running? false :now-ms 100000} {:input-time 100000})))
+           (:refusal (recording/start-plan bare s1 {:beats 63.4 :running? false :now-ms 100000} {:input-time 100000 :t 100000})))
         "nothing armed and the arm off: nothing to record")
     (let [sess (get-in (recording/start-plan (assoc-in bare [:recording :settings :automation-arm?] true) s1
-                                             {:beats 63.4 :running? false :now-ms 100000} {:input-time 100000})
+                                             {:beats 63.4 :running? false :now-ms 100000} {:input-time 100000 :t 100000})
                        [:state :recording :session])]
       (is (some? sess) "with Automation Arm on, Record records automation only, as Ableton does with no track armed")
       (is (= {} (:routes sess)) "it adds no route"))))

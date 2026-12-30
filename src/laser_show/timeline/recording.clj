@@ -195,7 +195,7 @@
   (when (and running? (number? g))
     (let [line (or (pad-timing/switch-at {:beats g :bpm bpm :bar? true :clock? true})
                    (bar-floor g))]
-      (+ (double line) (* cue-timing/beats-per-bar (double (or n 0)))))))
+      (+ (double line) (* cue-timing/beats-per-bar (double n))))))
 
 (defn- press-beats
   [clock input-time bpm]
@@ -269,7 +269,7 @@
                      :count-in (:count-in settings) :punch punch :quantize quantize
                      :routes rts
                      :master-cell master-cell
-                     :start (cond-> {:t (or t input-time) :mode mode}
+                     :start (cond-> {:t t :mode mode}
                               G (assoc :at-global-beat G)
                               (= :stopped mode) (assoc :start-beat (bar-floor cursor) :punch-in (if punch (first punch) cursor))
                               (and (#{:playing :paused} mode) punch) (assoc :punch-in (first punch)))
@@ -387,7 +387,7 @@
       (assoc-in [:passes n] {:start (double start) :start-ms (double start-ms) :at-loop-start? (boolean at-loop-start?)
                              :anchors [[(double start-ms) (double start) r]]
                              :offsets offsets :beat-offset beat-offset
-                             :samples {} :stamps (or (:nil-stamps rec) {})})
+                             :samples {} :stamps (:nil-stamps rec)})
       (assoc :current n :next (inc (long n)) :nil-stamps {})))
 
 (defn- close-pass

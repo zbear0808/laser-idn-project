@@ -104,9 +104,7 @@
 
 (def ^:private targets-a-line 2)
 
-(defn target-lines
-  "How many lines a track's or folder's header gives target under its name: none for one
-   destination, which fits beside it, else one for each two."
+(defn- target-lines
   ^long [target]
   (let [n (count (targets/target-refs target))]
     (if (< n 2) 0 (quot (+ n (dec (long targets-a-line))) (long targets-a-line)))))
@@ -353,10 +351,7 @@
                               (:items item))))]
       (vec (of-item clip (inc (long (:depth under))) (:enabled? clip true))))))
 
-(defn with-clip-effect-rows
-  "rows with the effects of each clip in view's :open-clips ({track-id clip-id}) after its
-   row: a row an effect, over what moves it while it is in :open-effects, and one a group,
-   over what it holds unless it is in :folded-groups. None for a clip with no row."
+(defn- with-clip-effect-rows
   [rows cue {:keys [open-clips] :as view}]
   (reduce (fn [rows clip-id]
             (let [clip (u/seek #(= clip-id (:id %)) (:items cue))
@@ -435,8 +430,7 @@
         (comp (remove #(contains? #{:envelope :effect :pose :wave} (:kind %))) (keep-indexed (fn [i r] (when (odd? i) (:id r)))))
         rows))
 
-(defn content-height
-  "Height of all rows (content px)."
+(defn- content-height
   [rows]
   (if-let [r (peek rows)] (+ (:y r) (:h r)) 0))
 
