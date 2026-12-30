@@ -146,3 +146,5 @@ What differed:
 **Tests, all green:** timeline-handlers, shows-handlers, now-playing, gesture, timeline-editor, inspector, subs.shows, recording, recording-walk and transport-walk (255 tests); headless UI: now-playing, shows-cdj-views, timeline-toolbar and `timeline-end-marker-drawn-in-trims-the-loop` (19 tests).
 
 **Left:** P2. The integrator's 200-seed sweeps of the transport and recording walks, which press Loop. The walk again (§5).
+
+**After wave 1's review, `fa07da2d0`.** Typing a Loop start on a loop that covers the show did nothing (review-w1-rest 1): red for 32 over `[0, 256)`, on and off. It now gives `[32, 256)`. A start with no room left before the show's end keeps the loop's length, so the loop ends at the show's end, as before: the review's fix would have made a loop of the shortest length there. Test: `inspector-test/loop-start-typed-keeps-the-loop-inside-the-show-test`.

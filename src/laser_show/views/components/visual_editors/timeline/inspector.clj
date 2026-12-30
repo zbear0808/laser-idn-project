@@ -356,6 +356,10 @@
                                                   (select-keys (:loop cue) [:start :duration])
                                                   whole)
         loop-event (fn [edit] (op-event show-id (merge {:op :set-loop} loop-range edit)))
+        loop-start-event (fn [new-start]
+                           (let [room (if whole (- (double (:duration whole)) (double new-start)) 0.0)]
+                             (loop-event (cond-> {:start new-start}
+                                           (>= room takes/min-clip-length) (assoc :duration (min (double duration) room))))))
         clips (remove :take-id (:items cue))
         take-count (reduce + 0 (map count (vals (model/takes-by-track (:tracks cue)))))
         explicit (:timeline/length cue)
@@ -428,7 +432,7 @@
       :hgap 8 :vgap 6
       :children [(cell 0 0 (field-label "Loop start"))
                  (cell 0 1 (beats-field {:id "timeline-loop-start" :value start :floor 0.0
-                                         :event-for #(loop-event {:start %})}))
+                                         :event-for loop-start-event}))
                  (cell 1 0 (field-label "Loop length"))
                  (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor takes/min-clip-length
                                          :event-for #(loop-event {:duration %})}))]}

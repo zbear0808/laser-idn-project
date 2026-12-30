@@ -148,6 +148,7 @@
         (ui/focus! robot selector)
         (ui/press! robot KeyCode/ESCAPE)
         (ui/wait-for! #(and (dark?) (not (playing?))))
+        (is (ui/on-fx-thread #(.isFocused ^javafx.scene.Node (ui/query selector))) "the focus stays")
         (is (nil? (cue [0 0])))
         (is (empty? @*key-edges*))))))
 

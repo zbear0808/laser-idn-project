@@ -67,7 +67,7 @@
 
 (def ^:private new-show-from-cue! show-editor/new-show-from-cue!)
 
-(def ^:private roomy-editor-width 1400.0)
+(def ^:private roomy-editor-width 1600.0)
 
 (def ^:private roomy-zoom 50.0)
 

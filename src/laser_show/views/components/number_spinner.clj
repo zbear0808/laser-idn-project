@@ -75,10 +75,9 @@
     (.addEventFilter KeyEvent/KEY_PRESSED (commit-field/undo-filter (fn [_] (unedited? spinner))))))
 
 (defn number-spinner
-  "A spinner showing :value (at :address, as applied-control's), stepped by its arrows or
-   typed into, held to :min to :max and whole when :whole?: (:on-change n) is the event.
-   ⌘Z / ⇧⌘Z are the app's Undo and Redo while nothing is half typed. In a window with a home
-   (keys/home) Enter and Escape go there, Escape with the number put back."
+  "A spinner showing :value (at :address, as applied-control's), stepped or typed, held to
+   :min to :max and whole when :whole?: (:on-change n) is the event. Undo and Redo are the
+   app's unless half typed; Enter and Escape (number put back) go to the window's keys/home."
   [{:keys [id address value min max step whole? pref-width disable on-change]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created make-typable!
