@@ -175,7 +175,7 @@
   (let [{:keys [width] :as lay} (cached-layout (fonts/font-id (:font params)) text (number-param params :size) (number-param params :letter-spacing))
         window (number-param params :window)
         half (/ window 2.0)
-        beats (double (or (cue-timing/finite (:effective-beats timing-ctx)) 0.0))
+        beats (cue-timing/finite-or (:effective-beats timing-ctx) 0.0)
         travelled (* (number-param params :scroll-speed) 2.0 beats)
         period (+ (double width) window)
         dx (- half (u/mod-double travelled period))]
