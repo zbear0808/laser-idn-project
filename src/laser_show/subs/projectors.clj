@@ -10,6 +10,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.rig-check :as rig-check]
             [laser-show.state.extractors :as ex]
+            [laser-show.status.lead-test :as lead-test-words]
             [laser-show.status.words :as words]
             [laser-show.subs :as subs]))
 
@@ -209,6 +210,31 @@
   "driver-info-text of projector-id's :driver-info, or nil."
   [context projector-id]
   (driver-info-text (:driver-info (fx/sub-ctx context projector-output-status projector-id))))
+
+(defn computer-lead-ms
+  "This computer's lead, for the lasers without one of their own."
+  [context]
+  (fx/sub-val context ex/computer-lead-ms))
+
+(defn- lead-test-facts
+  [context]
+  {:projectors (fx/sub-val context :projectors)
+   :config {:output (fx/sub-val context get-in [:config :output])}
+   :backend {:output {:drivers (fx/sub-val context get-in [:backend :output :drivers])}
+             :streaming {:running? (fx/sub-val context get-in [:backend :streaming :running?])}}})
+
+(defn lead-test
+  "Settings → Buffer (status.lead-test's texts): {:now :why-not :running :result :what-it-does
+   :caveat}, :running while the test runs, :result once it has ended."
+  [context]
+  (let [facts (fx/sub-ctx context lead-test-facts)
+        {:keys [phase result] :as run} (fx/sub-val context get-in [:backend :lead-test])]
+    {:now (lead-test-words/now-texts facts (fx/sub-ctx context computer-lead-ms))
+     :why-not (lead-test-words/why-not facts)
+     :running (when (= :running phase) (lead-test-words/progress run))
+     :result (when (= :done phase) (lead-test-words/result-texts result))
+     :what-it-does lead-test-words/what-it-does
+     :caveat lead-test-words/caveat}))
 
 (defn addons-dir
   "The add-ons folder's path as the OS writes it (written by :addons/loaded).

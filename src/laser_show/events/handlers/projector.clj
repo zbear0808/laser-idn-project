@@ -58,8 +58,7 @@
      :exclude-from-all? false
      :tags #{}
      :enabled? false
-     :scan-rate scan-rate
-     :lead-ms (:default fields/lead-ms)}
+     :scan-rate scan-rate}
     {:name name
      :host host
      :port (or port stream/IDN_PORT)
@@ -72,7 +71,6 @@
      :tags #{}
      :enabled? false
      :scan-rate stream/DEFAULT_SCAN_RATE
-     :lead-ms (:default fields/lead-ms)
      :output-config {:color-bit-depth 8
                      :xy-bit-depth 16}}))
 
@@ -401,15 +399,18 @@
                   (contains? updates :scan-rate)
                   (clamp-scan-rate-update descriptor)
 
-                  (contains? updates :lead-ms)
+                  (some? (:lead-ms updates))
                   clamp-lead-update)
+        with-updates (fn [p]
+                       (let [p (merge p updates)]
+                         (if (nil? (:lead-ms p)) (dissoc p :lead-ms) p)))
         follow-host (fn [p]
                       (let [[kind _ s] (:stable-id p)]
                         (if (and (contains? updates :host) (= :host kind))
                           (assoc p :stable-id [:host (:host p) s])
                           p)))]
     (if-let [p (get-in state [:projectors projector-id])]
-      (let [p' (follow-host (merge p updates))
+      (let [p' (follow-host (with-updates p))
             result {:state (assoc-in state [:projectors projector-id] p')}]
         (if (= (select-keys p [:host :port]) (select-keys p' [:host :port]))
           result

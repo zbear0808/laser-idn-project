@@ -710,6 +710,7 @@
             :brightness 0.1
             :identify {:p1 1763686500000}
             :estop? false
+            :lead-ms 30
             :wall-ms 1763686498000}
            inputs))
     (testing "the state's own maps, not copies"
@@ -905,4 +906,8 @@
     (doseq [[saved expected] [[80 80] [1 5] [900 250] [##NaN 30] ["40" 30] [nil 30]]]
       (publish! saved)
       (is (= expected (lead)) (pr-str saved)))
+    (doseq [[own computer expected] [[nil 15 15] [30 15 30] [##NaN 15 15] [nil 1 5] [nil ##NaN 30] [nil "15" 30] [nil nil 30]]]
+      (show-time/publish! {:engine-inputs (me/engine-inputs {:projectors {:p1 {:lead-ms own}}
+                                                             :config {:output {:lead-ms computer}}} 5)})
+      (is (= expected (lead)) (pr-str "its own, else this computer's, else the default" own computer)))
     (show-time/reset-runtime!)))
