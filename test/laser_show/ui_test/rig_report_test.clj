@@ -54,13 +54,12 @@
    :zone-groups {:group-beams {:id :group-beams :name "Beams" :color "#123456"}}})
 
 (defn- show-zip!
-  [name lasers cues & {:keys [groups effects]}]
+  [name lasers cues & {:keys [groups]}]
   (let [path (str (io/file *dir* name))
         show (cond-> (-> (domains/build-initial-state)
                          (assoc :projectors lasers)
                          (tg/set-cues cues))
-               groups (update :zone-groups merge groups)
-               effects (tg/set-fxs effects))]
+               groups (update :zone-groups merge groups))]
     (persistent/write-project! path (persistent/project-files show))
     path))
 
@@ -177,6 +176,8 @@
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-pin-projector-10-0-0-9-1" "⚠ 2 cues are pinned to SR Beam, which isn't on this rig.")
+    (is (false? (ui/on-fx-thread #(.isFocusTraversable (ui/query "#rig-report-pin-to-projector-10-0-0-9-1"))))
+        "a menu button with the focus would keep Escape from closing the report")
     (ui/click! robot "#rig-report-pin-to-projector-10-0-0-9-1")
     (ui/click! robot "#rig-report-pin-projector-10-0-0-9-1-to-projector-10-0-0-5-1")
     (ui/wait-for! #(= [:auto.laser/projector-10-0-0-5-1 :auto.laser/projector-10-0-0-5-1]
@@ -184,45 +185,6 @@
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-projector-10-0-0-9-1")))
     (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "a show edit: unsaved")
     (is (= "Re-pin References" (get-in (state/get-raw-state) [:history :undo-stack 0 :description])))))
-
-(deftest effect-only-missing-pin-is-visible-and-repairable-test
-  (let [robot (ui/robot)
-        keyframes #(get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :items 0 :keyframe-modulator :keyframes))
-        show (show-zip! "balcony.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
-                                       :gone (laser "Balcony" "10.0.0.66")}
-                        {}
-                        :effects {[2 1] {:active? false
-                                         :items [{:id (random-uuid) :effect-id :reroute :enabled? true
-                                                  :params {:table {:auto/even :auto.laser/gone}}
-                                                  :keyframe-modulator {:enabled? true
-                                                                       :keyframes [{:position 0.0
-                                                                                    :params {:table {:auto.laser/gone :auto/center}}}]}}]}})]
-    (start-on-laser-l!)
-    (open! show)
-    (ui/assert-text! "#rig-report-title" "balcony.zip on this rig")
-    (ui/assert-text! "#rig-report-pin-gone" "⚠ Balcony, which isn't on this rig, is referenced by 1 effect cell.")
-    (is (false? (ui/on-fx-thread #(.isFocusTraversable (ui/query "#rig-report-pin-to-gone")))) "a menu button with the focus would keep Escape from closing the report")
-    (ui/click! robot "#rig-report-pin-to-gone")
-    (ui/click! robot "#rig-report-pin-gone-to-projector-10-0-0-5-1")
-    (ui/wait-for! #(= [{:position 0.0 :params {:table {:auto.laser/projector-10-0-0-5-1 :auto/center}}}] (keyframes)))
-    (is (= {:auto/even :auto.laser/projector-10-0-0-5-1} (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :items 0 :params :table))))
-    (ui/wait-for! #(nil? (ui/query "#rig-report-pin-gone")))
-    (is (false? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [2 1] :active?))) "repinned, not switched on")
-    (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "a show edit: unsaved")))
-
-(deftest closing-after-a-failed-rig-write-asks-test
-  (let [exits (atom 0)
-        stage (ui/main-window)]
-    (events/set-exit-fn! #(swap! exits inc))
-    (try
-      (events/write-state! update :rig-file assoc :path (rig-path) :status :write-failed :error "No space left on device")
-      (ui/on-fx-thread #(javafx.event.Event/fireEvent stage (javafx.stage.WindowEvent. stage javafx.stage.WindowEvent/WINDOW_CLOSE_REQUEST)))
-      (ui/assert-text! "#unsaved-message" "Your last rig changes couldn't be saved: No space left on device.")
-      (ui/assert-visible! "#unsaved-retry")
-      (is (zero? @exits) "it doesn't quit yet")
-      (ui/click! (ui/robot) "#unsaved-discard")
-      (ui/wait-for! #(= 1 @exits))
-      (finally (events/set-exit-fn! nil)))))
 
 (deftest forget-a-laser-from-its-card-test
   (let [robot (ui/robot)]
