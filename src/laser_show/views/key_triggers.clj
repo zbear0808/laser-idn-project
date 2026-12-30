@@ -1,9 +1,8 @@
 (ns laser-show.views.key-triggers
-  "Keyboard input for the main window and non-modal editors. The capture
-   filter runs before controls and menu accelerators; keyboard/decide says
-   whether a press belongs to the router or to the focused editor. A closed
-   drop-down sends its press on again: until the first is over, that is the
-   same press. An Escape the menu bar takes with no menu open is BLACKOUT."
+  "Keyboard input for the main window and non-modal editors. A capture filter, before
+   controls and menu accelerators, asks keyboard/decide whether a press is the router's or
+   the focused editor's. A closed drop-down sends its press on again: the same press until
+   the first is over. An Escape the menu bar takes with no menu open goes on to the focus."
   (:require [cljfx.api :as fx]
             [laser-show.events.core :as events]
             [laser-show.input.events :as input-events]
@@ -14,7 +13,7 @@
             [laser-show.views.keys :as keys]
             [laser-show.views.popups :as popups])
   (:import [javafx.beans.value ChangeListener]
-           [javafx.event EventDispatcher EventHandler]
+           [javafx.event Event EventDispatcher EventHandler]
            [javafx.scene Scene]
            [javafx.scene.input KeyCode KeyEvent]
            [javafx.stage Window]))
@@ -82,25 +81,33 @@
         (vreset! menu? (popups/menu-open?)))
       (.dispatchEvent dispatcher e chain))))
 
+(defn- send-escape-on!
+  [^Scene scene]
+  (Event/fireEvent (or (.getFocusOwner scene) scene)
+                   (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/ESCAPE false false false false)))
+
 (defn- press-dispatcher
-  [held menu? ^EventDispatcher dispatcher]
+  [scene held menu? ^EventDispatcher dispatcher]
   (let [depth (volatile! 0)
         reached? (volatile! false)
         reach (reify EventDispatcher
                 (dispatchEvent [_ e chain]
                   (vreset! reached? true)
-                  (.dispatchEvent chain e)))]
+                  (.dispatchEvent chain e)))
+        menu-bar-took? (fn [e]
+                         (and (= 1 (long @depth)) (plain-escape? e) (not @reached?) (not @menu?)
+                              (= :passing (:escape @held))))]
     (reify EventDispatcher
       (dispatchEvent [_ e chain]
         (if (instance? KeyEvent e)
           (try
             (when (zero? (long @depth)) (vreset! reached? false))
             (vswap! depth inc)
-            (.dispatchEvent dispatcher e (.prepend chain reach))
+            (let [result (.dispatchEvent dispatcher e (.prepend chain reach))]
+              (when (menu-bar-took? e) (send-escape-on! scene))
+              result)
             (finally
               (when (zero? (long (vswap! depth dec)))
-                (when (and (plain-escape? e) (not @reached?) (not @menu?) (= :passing (:escape @held)))
-                  (events/dispatch! {:event/type :vibe/press :role :blackout}))
                 (vswap! held passed))))
           (.dispatchEvent dispatcher e chain))))))
 
@@ -128,7 +135,7 @@
                           (release-all! held)
                           (attach new)))
         dispatcher (.getEventDispatcher scene)]
-    (.setEventDispatcher scene (press-dispatcher held menu? dispatcher))
+    (.setEventDispatcher scene (press-dispatcher scene held menu? dispatcher))
     (.addEventFilter scene KeyEvent/KEY_PRESSED filter)
     (.addEventFilter scene KeyEvent/KEY_RELEASED filter)
     (.addListener (.windowProperty scene) ^ChangeListener window-change)

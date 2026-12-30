@@ -282,8 +282,12 @@
     :own ["#timeline-canvas" "#timeline-tc-fps" "#timeline-tempo-lock-button"] :menus ["#timeline-quantize-menu"]
     :boxes ["#timeline-length"] :not-added [:text :area :typing-spinner]}])
 
+(def ^:private dark-controls-effect #uuid "00000000-0000-0000-0000-0000000000e1")
+
 (def ^:private dark-controls-lit-show
   #(-> %
+       (assoc-in [:chains :projector-effects :a :items]
+                 [{:id dark-controls-effect :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}])
        (assoc :projectors (into {} (for [id [:a :b]]
                                      [id {:name (name id) :host "127.0.0.1" :port 7255 :service-id 1 :enabled? true
                                           :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}])))
@@ -362,6 +366,17 @@
               (goes-dark! "that menu opened and shut by a click")
               (ui/press! robot KeyCode/F10)
               (goes-dark! "the menu bar chosen with F10")))
+          (when (= :projectors tab)
+            (let [chosen [:list-ui [:projector-effects :a] :selected-ids]]
+              (events/write-state! assoc-in chosen #{dark-controls-effect})
+              (focus! stage (in-window stage "#list-editor-projector-effects-a"))
+              (ui/press! robot KeyCode/F10)
+              (lit!)
+              (down!)
+              (up!)
+              (is (= [false false] (dark)) "the menu bar chosen and an effect selected: deselects only")
+              (is (empty? (get-in (state/get-raw-state) chosen)))
+              (goes-dark! "and the next one")))
           (when-not tab
             (let [controls (ui/on-fx-thread added-controls)
                   ^Pane root (ui/on-fx-thread #(.getRoot (.getScene stage)))

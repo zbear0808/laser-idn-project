@@ -280,7 +280,7 @@ The last round's tests focused a window's root or a canvas, so they passed with 
 
 **Found by running what had only been read** (probes, not kept). A sweep focused every kind of focusable control in the eight tabs and the six editor windows, a list and its rows left out, and pressed Escape:
 - **"New vibe" ate every Escape**, as + Add Effect had: a split menu button. It doesn't take the focus now.
-- **A menu opened and shut by a click left the menu bar chosen,** with nothing to show for it, and it took the next Escape. So did F10 and a tap on Alt. That Escape is BLACKOUT now (X16). For F10 and Alt this means Escape no longer just leaves the menu bar.
+- **A menu opened and shut by a click left the menu bar chosen,** with nothing to show for it, and it took the next Escape. So did F10 and a tap on Alt. That Escape now goes on to the focused control, so it cancels what there is to cancel, else it is BLACKOUT (X16; the integrator, after the third review). For F10 and Alt this means Escape no longer just leaves the menu bar.
 - Fine as it was: the show lock on, keyboard triggers off, a recording session, a mouse button down on a cell, a context menu closed first, a combo just picked from, the focus lost and back with the key held. With the event thread blocked, from the main window, the canvas and a combo, the latch engages at the press and BLACKOUT follows.
 
 **Not in the table:** a `ListView`, which keeps Escape itself; the app has none, and its own lists are rows. Bare text boxes in the timeline editor: every box there leaves on the first Escape, and `#timeline-length` is the row.

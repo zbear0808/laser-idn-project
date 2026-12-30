@@ -63,3 +63,43 @@ Read: `git diff b7220be6b timeline-walk-fixes/keys -- src test`, at `1482a22f4` 
 **Tests that fail without their fix:** by reading, all of them do except the palette's (2) and the wiring in 4.
 
 LAND AFTER FIXES: 1 (Escape dead on a focused combo or colour picker), 2 (the palette's fix and its test). 3 and 4 with them if convenient.
+
+## Third round
+
+Read: `git diff f132e163a timeline-walk-fixes/keys -- src test` at `c913c7ae8`, merged as `9d2839935`, with the plan's As built and row X16. *Ran* means headless probes on Linux (`/tmp/review-w1-fixes/probe5b.clj`, `probe.clj`, `probe6.clj`, `probe7.clj`, `probe8.clj`; output in `r3-out*.txt`). No test namespace was run. macOS and Windows were not run.
+
+**The four findings above are fixed.** Every row of the first table, and the palette and undo cases, now does what the contract says (*ran*). One new fault, in what X16 added.
+
+### 5. should-fix, before landing: with the menu bar chosen, an Escape that should only cancel goes dark
+- **Where:** `views/key_triggers.clj:102-103`, where the scene's dispatcher sends BLACKOUT itself; row X16.
+- **What:** when the menu bar takes the Escape, the window's own rules are never asked. *Ran*, main window:
+
+| Given | Menu bar | Escape does |
+|---|---|---|
+| an effect selected in a projector's list | not chosen | clears the selection |
+| the same | Transport clicked open and shut, F10, or Alt tapped | **BLACKOUT, the selection stays** |
+| text in the Shows search | not chosen | clears the text |
+| the same | F10 | **BLACKOUT, the text stays** |
+
+- **Why it matters:** it breaks X9, X12 and the plan's invariant 3. Opening and shutting a menu leaves no sign that the bar is chosen, so an Escape meant to deselect darkens a running show. Before this round that Escape only left the menu bar. By reading, a rename under F10 does the same (X10).
+- **Fix:** hand the Escape on, don't decide here. In the same place, when the bar took the key, fire one new Escape press at the scene's focus owner (the scene if there is none), before `held` turns `:passing` into `:passed`, with a flag so it is done once. The bar has let go by then, so the focused control, then the window, answer as usual. *Ran* as a patch: the selection and the text are cleared with no BLACKOUT; with nothing to cancel it is BLACKOUT on the first press, a closed combo focused too, and a repeat does nothing more. X16 then reads "the row for the window, and the menu bar lets go".
+- **Test:** in `escape-blacks-out-from-every-focus-owner-test`, on the projectors row: select an item in `#list-editor-projector-effects-a`, press F10, then Escape; expect no selection and no BLACKOUT. The two menu bar rows there stay as they are.
+
+### Tried, and it holds
+
+| Tried | Result | |
+|---|---|---|
+| 15 kinds of control × 17 keys (Space, Enter, Tab, arrows, Delete, F9, letters, Ctrl and Alt combinations, a learned key), each with a repeat and a release, with the new dispatchers on and off, with and without Space as a window key | the same text, value, focus, router presses and releases, but for Shift+Escape, whose repeat is meant to be taken. In the first of the two passes 12 rows varied without the dispatchers too (the six I printed were all in the text area), so they prove nothing there; in the second pass none varied | Ran |
+| Ctrl+B, Ctrl+J, R, Space, F11 through the real menu bar, from the layout, a combo and the BPM box | the same with the dispatchers on and off | Ran |
+| A handler that throws on Escape | nothing sticks: the next Escape works once | Ran |
+| Two windows open; scenes swapped between windows; a scene put straight into another window | one Escape each; the original dispatchers are back after removal | Ran |
+| Escape and a learned key held together; a learned key held over a focus change | one press, one release | Ran |
+| An open menu of the menu bar, opened by keyboard; a context menu with the bar chosen | the menu keeps the key | Ran |
+| A learn waiting with the bar chosen | the learn is cancelled, no BLACKOUT | Ran |
+| A modal question, with the bar chosen or not | Escape cancels it only | Ran |
+| The bar chosen in the main window, Escape in the cue editor, then back | BLACKOUT, once each | Ran |
+| A nested event loop inside a key's dispatch, which would leave the depth above zero | the app has none in a window's key path | Read |
+| An Escape held past a closing list, menu or palette | the repeat is BLACKOUT, the known limit | Ran |
+| What the timeline editor remembers | only a clear; a selection made anew is a new object | Ran for undo, else Read |
+
+LAND AFTER FIXES: 5 (with the menu bar chosen, hand the Escape to the window instead of sending BLACKOUT).
