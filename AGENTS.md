@@ -180,7 +180,7 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `deslop`: clean slop out of a branch's own diff before review (comments, `or` defaults, dead code, copies), keeping what the repo's rules require.
 - `quality-review`: read-only structural review of a branch's diff: files past 1,000 lines, copied checks and readers, decide-and-act tangles, feature logic in shared paths.
 - `test-pyramid`: which machinery tests (TestFX, the pipeline, threads, clocks, sockets, files) check what a pure fn computes, and which src fns could be pure: `clj -M:test-pyramid tests|leads|impure` ranks them by CI seconds; judge each as convert, shrink to wiring, delete or keep.
-- `ui-walk`: agents do real jobs in the app with only a screen, mouse and keyboard, on a virtual display (Linux), to find tasks that take more work than they should.
+- `ui-walk`: a usability test of any part of the app: blind agents do real jobs with only a screen, mouse and keyboard, on a virtual display (Linux), and what they claim is checked, replayed and reported. `.agents/skills/ui-walk/walks.py start` runs it in the background; about $3 a walk.
 - `rare-failure-audit`: tests for failures that need several independent things to go wrong at once, and the src guards that exist only for them: a script ranks them, each is judged by conditions × harm × where it came from; a report, never code.
 - `architecture-review`: review-plan's architecture lens: deep and shallow modules, the deletion test, churn-first scoping; findings and owner questions, never code.
 - `integrate`: merge the lanes, run the gate (every suite locally, CI's Linux and Windows jobs on the branch), land on master, then check CI and clean up.
