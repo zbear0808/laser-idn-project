@@ -142,7 +142,7 @@
 
 (defn create-osc-handler
   "A server's handler of raw OSC messages: calls dispatch-fn with each event while (get-state-fn) is
-   enabled. An address that ever sent a value between 0 and 1 is a :fader?, pressing (unmapped) only
+   enabled. An address that ever sent a value above 0 other than 1 is a :fader?, pressing (unmapped) only
    on a rise from 0, a button on every 1; after a value above 1, its integer 1 is 1/127."
   [dispatch-fn get-state-fn]
   (let [!heard (atom nothing-heard)]
