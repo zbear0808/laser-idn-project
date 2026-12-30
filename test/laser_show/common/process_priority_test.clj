@@ -5,6 +5,8 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.process-priority :as process-priority]
+            [laser-show.common.process-priority.ffi :as ffi]
+            [laser-show.common.process-priority.macos :as macos]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.services.buffer-calibration :as calibration]
@@ -14,9 +16,9 @@
             [laser-show.state.domains :as domains]
             [laser-show.test-support.wait :as wait]))
 
-(def ^:private !mac @#'process-priority/!mac)
+(def ^:private !system @#'process-priority/!system)
 
-(use-fixtures :each (fn [f] (try (f) (finally (reset! !mac nil)))))
+(use-fixtures :each (fn [f] (try (f) (finally (reset! !system nil)))))
 
 (def ^:private os (:os (app-dirs/platform)))
 
@@ -68,7 +70,7 @@
                   thread (Thread/currentThread)
                   thread-name (.getName thread)]]
       (with-redefs [app-dirs/platform (constantly {:os :macos :arch :aarch64})
-                    process-priority/mac-api (constantly (fake-mac answers))
+                    macos/mac-api (constantly (fake-mac answers))
                     log/log* (fn [_ level _ message] (swap! logged conj [level message]))]
         (try
           (.setName thread "main-test")
@@ -77,7 +79,7 @@
           (dotimes [_ 3] (process-priority/real-time!))
           (finally
             (.setName thread thread-name)
-            (reset! !mac nil))))
+            (reset! !system nil))))
       (is (= expected (distinct @logged)) answers)
       (is (every? #{1} (vals (frequencies (filter (comp #{:warn} first) @logged)))) answers))))
 
@@ -140,14 +142,13 @@
 
 (defn- set-qos!
   [qos-class]
-  (let [int32 @#'process-priority/int32]
-    ((@#'process-priority/native-call (.defaultLookup (java.lang.foreign.Linker/nativeLinker))
-                                      "pthread_set_qos_class_self_np" int32 [int32 int32])
-     (int qos-class) (int 0))))
+  ((ffi/native-call (.defaultLookup (java.lang.foreign.Linker/nativeLinker))
+                    "pthread_set_qos_class_self_np" ffi/int32 [ffi/int32 ffi/int32])
+   (int qos-class) (int 0)))
 
 (deftest ^:os-specific threads-on-a-mac-get-their-priority-as-they-start-test
   (when (= :macos os)
-    (let [api (@#'process-priority/mac-api)
+    (let [api (@#'macos/mac-api)
           on-one (partial on-a-thread api)
           priorities #(update-vals % (fn [{:keys [priority]}] (priority)))
           of-the-system {:ui (on-one #(set-qos! QOS_CLASS_USER_INTERACTIVE))
