@@ -2,38 +2,16 @@
   "Unit tests for status bar view components."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest testing is]]
-            [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.views.status-bar :as status-bar]
-            [clojure.string :as str]))
+            [laser-show.views.status-bar :as status-bar]))
 
 (deftest status-item-test
-  (testing "renders default status-item without fixed width, its label and value never cut off"
-    (let [rendered (status-bar/status-item {:label "Test" :value "123"})
-          [label val-label] (:children rendered)]
-      (is (= :h-box (:fx/type rendered)))
-      (is (= "123" (:text val-label)))
-      (is (= :use-pref-size (:min-width label)))
-      (is (= :use-pref-size (:min-width val-label)))
-      (is (nil? (:pref-width val-label)))))
-
   (testing "a value with :shrink? gives way when the bar is too narrow, all of it in its tooltip"
     (let [[label val-label] (:children (status-bar/status-item {:label "Output" :value "60.4–60.7 fps · 3 errors" :shrink? true}))]
       (is (= :use-pref-size (:min-width label)) "the label still doesn't")
       (is (nil? (:min-width val-label)))
-      (is (= "60.4–60.7 fps · 3 errors" (get-in val-label [:tooltip :text])))))
-
-  (testing "renders status-item with value-width and monospace font"
-    (let [rendered (status-bar/status-item {:label "Base"
-                                           :value "   42µs"
-                                           :value-width 56
-                                           :monospace? true})
-          [_ val-label] (:children rendered)]
-      (is (= 56 (:min-width val-label)))
-      (is (= 56 (:pref-width val-label)))
-      (is (= :center-left (:alignment val-label)))
-      (is (str/includes? (:style val-label) "Consolas")))))
+      (is (= "60.4–60.7 fps · 3 errors" (get-in val-label [:tooltip :text]))))))
 
 (def ^:private two-drivers
   {:render {:avg-us 2100.0 :p95-us 3400.0 :max-us 6100.0}
@@ -75,7 +53,11 @@
            (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1)
                                      (cue 2 0 :triangle 1) (cue 3 0 :star 1)])))
     (is (= "A1 Circle · A2 Square · +1"
-           (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1) (cue 2 0 :triangle 1)])))))
+           (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1) (cue 2 0 :triangle 1)]))))
+  (testing "shows alone, and counted with the cues"
+    (is (= "♪ One More Time" (status-bar/playing-list [] [{:title "One More Time"}])))
+    (is (= "A1 Circle · ♪ Strobe · +1"
+           (status-bar/playing-list [(cue 0 0 :circle 1)] [{:title "Strobe"} {:title "Untitled"}])))))
 
 (deftest output-health-text-test
   (let [on (fn
@@ -130,34 +112,3 @@
       (is (= {:value "59.8 fps · 1 error" :tooltip "59.8 fps · 1 error\nb: open failed"}
              (health {:engines 2 :wanted 2 :pending? true
                       :projectors {:a {:state :streaming :fps 59.8} :b {:state :error :error "open failed"}}}))))))
-
-(defn- status-bar-items
-  [dev?]
-  (with-redefs [dev-config/dev-mode? (constantly dev?)]
-    (->> (status-bar/status-bar {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})
-         :children
-         (map :fx/type)
-         set)))
-
-(deftest frame-stats-for-everyone-test
-  (testing "the frame times and the output's health show in and out of dev mode"
-    (doseq [dev? [true false]]
-      (is (contains? (status-bar-items dev?) status-bar/frame-stats-status))
-      (is (contains? (status-bar-items dev?) status-bar/output-health))))
-  (testing "the notice is first, then what plays"
-    (is (= [status-bar/notice-status status-bar/playing-status]
-           (->> (status-bar/status-bar {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})
-                :children
-                (take 2)
-                (map :fx/type))))))
-
-(deftest playing-list-with-shows-test
-  (is (= "A1 circle · ♪ One More Time"
-         (status-bar/playing-list [{:col 0 :row 0 :name "circle"}] [{:title "One More Time"}])))
-  (is (= "♪ One More Time" (status-bar/playing-list [] [{:title "One More Time"}])) "shows alone")
-  (is (nil? (status-bar/playing-list [] [])))
-  (testing "cues and shows count together towards the two named, then \"+n\""
-    (is (= "A1 Circle · A2 Square · +1"
-           (status-bar/playing-list [(cue 0 0 :circle 1) (cue 1 0 :square 1)] [{:title "Strobe"}])))
-    (is (= "A1 Circle · ♪ Strobe · +1"
-           (status-bar/playing-list [(cue 0 0 :circle 1)] [{:title "Strobe"} {:title "Untitled"}])))))

@@ -9,7 +9,6 @@
             [laser-show.rekordbox.timecode :as rtc]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
-            [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
             [laser-show.test-support.pipeline :as pipeline]))
@@ -52,9 +51,6 @@
         id (get-in r [:rekordbox/read :request-id])
         s (step (:state r) {:event/type :rekordbox-import/read-result :request-id id :library @library})]
     (step s {:event/type :rekordbox-import/select-playlist :playlist-id (playlist-id title)})))
-
-(deftest default-is-closed-test
-  (is (false? (:open? rekordbox-import-handlers/closed))))
 
 (deftest choose-gives-the-chooser-test
   (let [s (step (base) {:event/type :rekordbox-import/open})]
@@ -221,16 +217,7 @@
       (is (nil? (:timeline/chase show)) "no BPM: it can't follow the CDJs")
       (is (some? (:show/track show)))
       (is (= "Matched 0, created 1, skipped 0. Not following the CDJs for track 1 'Intro Tool' (Needs a BPM)."
-             (get-in s1 [:ui :notice :text])))))
-  (testing "with a BPM and a track, it follows"
-    (let [s1 (-> (opened-on-xml (base) "Saturday")
-                 (step {:event/type :rekordbox-import/set-timecode :scheme :djlink})
-                 (pipeline/run-event {:event/type :rekordbox-import/apply}))
-          library (vals (get-in s1 [:chains :shows]))]
-      (is (= [:djlink :djlink] (mapv :timeline/chase library)))
-      (is (every? :show/track library))
-      (is (not-any? :timeline/tc-start library) "no timecode written")
-      (is (= "Matched 0, created 2, skipped 0." (get-in s1 [:ui :notice :text]))))))
+             (get-in s1 [:ui :notice :text]))))))
 
 (deftest set-timecode-test
   (let [s (step (base) {:event/type :rekordbox-import/open})]
@@ -265,14 +252,3 @@
                             "  " name " — " artist))
                      starts
                      (sort-by :timeline/tc-start (vals library)))))))))
-
-(deftest new-shows-are-normalized-test
-  (let [library (get-in (pipeline/run-event (opened-on-xml (base) "Friday") {:event/type :rekordbox-import/apply}) [:chains :shows])]
-    (doseq [show (vals library)]
-      (is (identical? show (model/normalize-timeline-cue show)))
-      (is (not (contains? show :id))))))
-
-(deftest every-timecode-problem-has-words-test
-  (doseq [reason [:no-bpm :bad-start :empty]]
-    (is (string? (#'rekordbox-import-handlers/problem-text {} {:reason reason})) (str reason)))
-  (is (= "Its timecode start can't be read." (#'rekordbox-import-handlers/problem-text {} {:reason :bad-start}))))

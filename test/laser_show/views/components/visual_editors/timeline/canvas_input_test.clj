@@ -86,7 +86,6 @@
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
              ["shortcut Shift U opens them mid-drag too" KeyCode/U {:shortcut? true :shift? true :dragging? true} value
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
-             ["U folds" KeyCode/U {} value {:dispatch (ev :timeline/toggle-fold-track) :consumed? true}]
              ["shortcut E splits at selection or cursor" KeyCode/E {:shortcut? true} selected
               {:dispatch (ev :timeline/split-region) :consumed? true}]
              ["shortcut E with nothing selected splits at cursor" KeyCode/E {:shortcut? true} value

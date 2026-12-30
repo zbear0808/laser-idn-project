@@ -66,6 +66,11 @@
         (is (not= (:id orig) (:id copy)))
         (is (= (:effect-id orig) (:effect-id copy))))))
 
+  (testing "everything but the id is the original's, an effect's keyframes too"
+    (let [keyframed (assoc sample-item-1 :keyframe-modulator {:enabled? true :keyframes [{:position 0.5 :params {:x 3.0} :interpolation :step}]})
+          [copy] (chains/deep-copy-items [keyframed])]
+      (is (= (dissoc keyframed :id) (dissoc copy :id)))))
+
   (testing "handles empty vector"
     (is (= [] (chains/deep-copy-items [])))))
 

@@ -183,7 +183,7 @@
                    (ui/wait-for! #(nil? (learning-target)))
                    (fire-key! "#main-layout" KeyEvent/KEY_PRESSED KeyCode/ESCAPE)))
     (is (events/flush!))
-    (is (playing?) "Escape cancels only the learn, however long it is held (dark-means-dark R5)")
+    (is (playing?) "Escape cancels only the learn, however long it is held")
     (is (not (true? (at :vibe-runtime :blackout?))) "and turns no BLACKOUT on")
     (is (nil? (binding-for :escape)))
     (is (empty? @*key-edges*) "without becoming a trigger")

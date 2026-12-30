@@ -49,7 +49,7 @@
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE))
     (is (= ["✓ Inherit (All)" "   All" "GROUPS" "   Left" "   Right"]
            (take 5 (ui/menu-texts (ui/query "#target-chip-item"))))
-        "Inherit, All, then the groups (zone maps removal Q7)")
+        "Inherit, All, then the groups")
     (is (not-any? #(and % (str/starts-with? % "Pin")) (ui/menu-texts (ui/query "#target-chip-item"))) "no Pin")
     (ui/pick-menu-item! (ui/query "#target-chip-item") "Left")
     (ui/wait-for! #(= :auto/left (item-target)))

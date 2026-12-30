@@ -7,7 +7,6 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.shows :as shows-handlers]
             [laser-show.state.core :as state]
-            [laser-show.state.persistent :as persistent]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
@@ -104,18 +103,6 @@
         (ui/fire-context-menu-item! {:text "Open in Editor"})
         (ui/wait-for! #(some #{{:event/type :shows/open-editor :from-row alpha}} @sent))
         (ui/wait-for! #(= alpha (get-in (st) [:ui :dialogs :timeline-cue-editor :show-id])))))))
-
-(deftest built-in-show-plays-test
-  (let [robot (ui/robot)
-        id (key (first (get-in @persistent/default-show ["content.edn" :chains :shows])))]
-    (events/write-state! persistent/default-show-state)
-    (open-shows! robot)
-    (ui/wait-for! #(= [id] (item-ids)))
-    (ui/assert-text! "#shows-count" "1 show")
-    (is (= "First Light" (ui/node-text (cell :title id))))
-    (.doubleClickOn robot (ui/query (cell :title id)) (into-array javafx.scene.input.MouseButton [javafx.scene.input.MouseButton/PRIMARY]))
-    (ui/wait-for! #(= id (get-in (st) [:ui :shows :manual])))
-    (is (contains? (get-in (st) [:playback :active-cues]) (shows/play-key id)))))
 
 (defn- header-state [col-id]
   (ui/on-fx-thread

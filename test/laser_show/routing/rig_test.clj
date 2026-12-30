@@ -323,7 +323,10 @@
           "both get their identity written; the other stays where it is")
       (is (= {:projector-10-0-0-5-1 [:unit unit-l 1] :projector-10-0-0-6-1 [:host "10.0.0.6" 1]}
              (rig/settled-ids (assoc-in projectors [:projector-10-0-0-6-1 :enabled?] false)))
-          "neither on: the smaller id keeps it"))))
+          "neither on: the smaller id keeps it")))
+  (testing "two of another driver, added by hand, that share one (a copied file): each its own"
+    (is (= {:a [:manual :lsps :a] :b [:manual :lsps :b]}
+           (rig/settled-ids {:a {:driver :lsps :stable-id [:manual :lsps :b]} :b {:driver :lsps :stable-id [:manual :lsps :b]}})))))
 
 (deftest match-discovered-ipv6-test
   (testing "a new laser at an IPv6 address gets an id that reads back"

@@ -1,7 +1,6 @@
 (ns laser-show.animation.spread-test
   "A wave's Spread and Across (its phase shifted along the shape, compiled as
-   interpreted) and knobs and time waves on a modulator's settings
-   (space-time-modulation S2 and S3, beyond-import C5)."
+   interpreted) and knobs and time waves on a modulator's settings."
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]

@@ -62,7 +62,7 @@
 (deftest a-loop-that-isnt-numbers-is-off-test
   (let [step (fn [lp] (:accumulated-beats (tick (timeline-at 3.0) 1.0 {:length 16.0} lp)))]
     (is (== 0.0 (step {:enabled? true :start 0.0 :duration 4.0})) "a loop over beats 0-4 takes 3 + 1 back to 0")
-    (testing "review 03 #4: one whose start or duration isn't a finite number counts as switched off: 3 + 1 is 4"
+    (testing "one whose start or duration isn't a finite number counts as switched off: 3 + 1 is 4"
       (doseq [lp [{:enabled? true :start nil :duration 4.0}
                   {:enabled? true :start "0" :duration 4.0}
                   {:enabled? true :start 0.0}
@@ -196,7 +196,7 @@
 
 (deftest start-after-stop-lets-the-held-cues-go-test
   (let [a [0 0] b [1 0] k [2 0]]
-    (testing "a stopped transport holding cues: only the start plays (dark-means-dark R3)"
+    (testing "a stopped transport holding cues: only the start plays"
       (is (= {:playing? true :active-cell k :active-cues {k {:run :rk}}}
              (cue-timing/activate-cue {:playing? false :active-cues {a {:run :ra} b {:run :rb}}} k :rk {}))))
     (testing "a held show timecode drives is stopped for its episode, as a Toggle stops it"

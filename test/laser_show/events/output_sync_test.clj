@@ -48,6 +48,7 @@
                                                                      :xy-bit-depth 16}}}]
                          ["enable" {:event/type :projectors/set-enabled :projector-id :b :enabled? true}]
                          ["disable" {:event/type :projectors/set-enabled :projector-id :a :enabled? false}]
+                         ["remove" {:event/type :projectors/remove :projector-id :a}]
                          ["enable all by IP" {:event/type :projectors/enable-all-by-ip
                                               :address "10.0.0.2"}]]]
     (testing label

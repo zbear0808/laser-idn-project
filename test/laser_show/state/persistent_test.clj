@@ -274,7 +274,7 @@
                  (assoc-in [:vibe-runtime :blackout?] true)
                  (assoc-in [:vibe-runtime :held :hit] {:at 1000 :src :input}))
         initial (assoc (:vibe-runtime (domains/build-initial-state)) :blackout? true)]
-    (is (= initial (:vibe-runtime (persistent/default-show-state busy))) "File > New: BLACKOUT stays on (dark-means-dark R16)")
+    (is (= initial (:vibe-runtime (persistent/default-show-state busy))) "File > New: BLACKOUT stays on")
     (is (= initial (:vibe-runtime (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")))
         "File > Open")
     (is (false? (:blackout? (:vibe-runtime (persistent/default-show-state (assoc-in busy [:vibe-runtime :blackout?] false))))))))

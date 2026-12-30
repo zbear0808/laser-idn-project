@@ -713,7 +713,7 @@
                      (handle! {:event/type :timeline/play :show-id tl})
                      (handle! {:event/type :timeline/play :show-id odd}))
         text-length! #(state/swap-state! assoc-in [:chains :shows odd :timeline/length] "16")]
-    (testing "review 03 #4: a string tempo plays at the global BPM, a loop with no start as no loop: both move, nothing is reported"
+    (testing "a string tempo plays at the global BPM, a loop with no start as no loop: both move, nothing is reported"
       (doseq [odd-show [(timeline {:timeline/tempo-bpm "fast"})
                         (timeline {:loop {:enabled? true :start nil :duration 4.0}})]]
         (play-both! odd-show)
@@ -1334,7 +1334,7 @@
         (is (close? (/ (* 60120.0 128.0) 60000.0) (chase-at rt DA)))
         (is (nil? (:failed rt)))
         (is (empty? (failures reports)))))
-    (testing "review 03 #4, the CDJ chase: a follower whose beat throws goes dark and is reported by its key"
+    (testing "the CDJ chase: a follower whose beat throws goes dark and is reported by its key"
       (init! {} {da (assoc (cdj-show strobe) :show/anchor-ms "0:00.120")})
       (decks! {1 (deck 1 strobe da)})
       (let [{rt :runtime reports :reports} (with-bad-anchor-throwing #(step-cdj (:runtime start) 70.0 (cdj-at 60120)))]

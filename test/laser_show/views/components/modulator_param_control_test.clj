@@ -22,7 +22,7 @@
 (deftest slider-reads-a-bad-saved-value-as-the-default-test
   (is (= [2.5 "2.50"] (hr-views-slider-shows {:type :float :default 1.0} 2.5)))
   (is (= [3.0 "3"] (hr-views-slider-shows {:type :int :default 1} 3)))
-  (testing "review 04 B1: NaN or an infinity shows the param's default, no throw"
+  (testing "NaN or an infinity shows the param's default, no throw"
     (is (= [1.0 "1.00"] (hr-views-slider-shows {:type :float :default 1.0} ##NaN)))
     (is (= [1.0 "1.00"] (hr-views-slider-shows {:type :float :default 1.0} ##Inf)))
     (is (= [4.0 "4"] (hr-views-slider-shows {:type :int :default 4} ##NaN)))

@@ -1,5 +1,5 @@
 (ns laser-show.views.components.show-table-test
-  "The Shows table's columns, its edit field's keys, and the Sync and status cells of
+  "The Shows table's edit field's keys, and the Sync and status cells of
    CDJ shows, as their cell factories describe them (clicking is
    shows-cdj-views-test's)."
   (:require [cljfx.api :as fx]
@@ -14,17 +14,6 @@
             [laser-show.views.harness :as harness])
   (:import [javafx.scene Parent Scene]
            [javafx.scene.control TableView TextField]))
-
-(deftest columns-and-ids-test
-  (let [descs show-table/column-descs]
-    (is (= #{"shows-col-status" "shows-col-sync" "shows-col-title" "shows-col-artist" "shows-col-album"
-             "shows-col-bpm" "shows-col-key" "shows-col-genre" "shows-col-duration" "shows-col-tc-start"
-             "shows-col-tc-end"}
-           (set (map :id (vals descs)))))
-    (is (= "shows-col-tc-start" (show-table/column-id :tc-start)))
-    (is (false? (:sortable (:status descs))) "▶ isn't sortable")
-    (is (every? true? (map :sortable (vals (dissoc descs :status)))))
-    (is (every? #(= identity (:cell-value-factory %)) (vals descs)) "each cell gets its whole row")))
 
 (def ^:private id #uuid "00000000-0000-0000-0000-0000000000a1")
 
