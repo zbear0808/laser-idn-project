@@ -183,7 +183,7 @@ In the timeline editor, **Bars | Time** switches the ruler. Space plays from the
 
 ![The Shows tab: six shows, two following timecode, one playing](docs/images/shows-library.png)
 
-The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync. While the show plays, the preview at the lower right draws it alone, without the cues that play beside it, in the same panes as the main window's Preview Grid.
+The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync. Select a clip and its preset's own settings (colour, size, a text clip's words) are folded under its name, start, length and target: click **Circle settings** to open them, for every clip until you fold them again. While the show plays, the preview at the lower right draws it alone, without the cues that play beside it, in the same panes as the main window's Preview Grid.
 
 **Select and trim clips:** click a clip anywhere to select it, Ctrl/Cmd-click to add it to the selection or take it out, Shift-click to add it. Drag an edge of a selected clip and every selected clip's edge moves by the same amount, each as far as it can. With a stretch of time selected, a Shift-click below a clip's title makes that longer instead.
 

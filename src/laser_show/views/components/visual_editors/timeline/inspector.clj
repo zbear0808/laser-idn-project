@@ -3,6 +3,7 @@
    panel. Shows the selected clip, clips, track or folder, or the timeline
    when nothing is selected; their effects sit next to it (device-chain)."
   (:require [laser-show.views.components.text :as text]
+            [clj-font-awesome.core :as fa]
             [cljfx.api :as fx]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -10,6 +11,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.common.text :as phrases]
+            [laser-show.subs :as subs]
             [laser-show.subs.shows :as show-subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.model :as model]
@@ -156,25 +158,43 @@
 
 (def ^:private figure-side 160)
 
-(defn- clip-params-section
-  [show-id clip]
-  (when-let [preset-def (when (= :preset (:type clip)) (presets/presets-by-id (:preset-id clip)))]
-    (let [target {:show-id show-id :clip-id (:id clip)}
-          look (when (:looks preset-def)
-                 [{:fx/type figure-view/looks-strip :preset-id (:id preset-def)
-                   :event (assoc target :event/type :timeline/apply-clip-look)}
-                  {:fx/type figure-view/figure :preset-id (:id preset-def) :params (:params clip) :side figure-side}])]
-      [(title "PARAMS")
-       {:fx/type :v-box
-        :spacing 6
-        :children (into (vec look)
-                        (param-controls/preset-param-sections
-                         preset-def
-                         (:params clip)
-                         {:on-change-event (assoc target :event/type :timeline/update-clip-param)
-                          :on-text-event (assoc target :event/type :timeline/update-clip-param)
-                          :on-color-event (assoc target :event/type :timeline/update-clip-color)
-                          :label-width (if (:sections preset-def) 100 param-controls/default-label-width)}))}])))
+(defn- preset-settings
+  [show-id item]
+  (let [preset-def (presets/presets-by-id (:preset-id item))
+        target {:show-id show-id :clip-id (:id item)}
+        look (when (:looks preset-def)
+               [{:fx/type figure-view/looks-strip :preset-id (:id preset-def)
+                 :event (assoc target :event/type :timeline/apply-clip-look)}
+                {:fx/type figure-view/figure :preset-id (:id preset-def) :params (:params item) :side figure-side}])]
+    {:fx/type :v-box
+     :spacing 6
+     :children (into (vec look)
+                     (param-controls/preset-param-sections
+                      preset-def
+                      (:params item)
+                      {:on-change-event (assoc target :event/type :timeline/update-clip-param)
+                       :on-text-event (assoc target :event/type :timeline/update-clip-param)
+                       :on-color-event (assoc target :event/type :timeline/update-clip-color)
+                       :label-width (if (:sections preset-def) 100 param-controls/default-label-width)}))}))
+
+(defn- preset-fold
+  [{:keys [fx/context show-id item]}]
+  (let [open? (fx/sub-ctx context subs/panel-shown? :timeline/preset)]
+    {:fx/type :v-box
+     :spacing 6
+     :children (cond-> [{:fx/type :button
+                         :id "timeline-preset-fold"
+                         :style-class ["button" "tl-fold"]
+                         :focus-traversable false
+                         :graphic {:fx/type fa/icon :name (if open? :chevron-down :chevron-right) :size 10}
+                         :text (str (:name (presets/presets-by-id (:preset-id item))) " settings")
+                         :on-action {:event/type (if open? :ui/hide-panel :ui/show-panel) :panel :timeline/preset}}]
+                 open? (conj (preset-settings show-id item)))}))
+
+(defn- preset-section
+  [show-id item]
+  (when (and (= :preset (:type item)) (presets/presets-by-id (:preset-id item)))
+    [{:fx/type preset-fold :show-id show-id :item item}]))
 
 (defn- no-light-section
   [{:keys [show-id tracks]} kind item]
@@ -456,7 +476,7 @@
              :style-class ["tl-inspector"]
              :children (case (:kind target)
                          :clip (into (clip-section props (:entity target))
-                                     (clip-params-section (:show-id props) (:entity target)))
+                                     (preset-section (:show-id props) (:entity target)))
                          (:press :blackout) (no-light-section props (:kind target) (:entity target))
                          :note (note-section props (:entity target))
                          :clips (clips-section props (:ids target))

@@ -1443,6 +1443,7 @@
       (app/start-test!))
     (ui/sync-fx!)
     (open-timeline!)
+    (events/dispatch! {:event/type :ui/show-panel :panel :timeline/preset})
     (open-browser! robot)
     (ui/click! robot "#timeline-browser-cat-ilda")
     (ui/click! robot "#ilda-import")
@@ -1472,9 +1473,16 @@
     (open-browser! robot)
     (ui/click! robot "#timeline-browser-cat-text")
     (click-bank-button! robot "Text")
-    (testing "the Text tab adds a Text clip, and the inspector shows its text"
+    (testing "the Text tab adds a Text clip, its settings folded under its Start"
       (is (ui/wait-for! #(some? (text-clip))))
-      (ui/assert-text! "#param-text-text" "LASER"))
+      (ui/assert-visible! "#timeline-clip-start")
+      (ui/assert-text! "#timeline-preset-fold" "Text settings")
+      (is (nil? (ui/query "#param-text-text"))))
+    (testing "the fold opens them and leaves the keyboard on the lanes"
+      (ui/focus! robot "#timeline-canvas")
+      (ui/click! robot "#timeline-preset-fold")
+      (ui/assert-text! "#param-text-text" "LASER")
+      (is (canvas-has-keyboard?)))
     (testing "typed text and Enter set it, as one undo step, and the clip is named by it"
       (ui/type! robot "#param-text-text" "DROP")
       (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode [javafx.scene.input.KeyCode/ENTER]))
@@ -1483,7 +1491,11 @@
       (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^javafx.scene.control.Labeled l)) (ui/query-all ".tl-inspector-name"))))
           "the inspector names the clip by it")
       (events/dispatch! {:event/type :edit/undo})
-      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))
+      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))
+    (testing "and shuts them"
+      (ui/click! robot "#timeline-preset-fold")
+      (is (ui/wait-for! #(nil? (ui/query "#param-text-text"))))
+      (ui/assert-visible! "#timeline-clip-start"))))
 
 (deftest split-at-the-clicked-point-test
   (let [robot (ui/robot)]

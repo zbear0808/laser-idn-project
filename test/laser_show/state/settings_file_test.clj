@@ -156,7 +156,8 @@
                                   [{:projectors/calibration {:hidden? true}} nil]
                                   [[1 2] nil]
                                   [{:zones/groups {:size 9000}} {:zones/groups {:size 420.0}}]
-                                  [{:timeline/browser {:hidden? false}} {:timeline/browser {:hidden? false}}]]]
+                                  [{:timeline/browser {:hidden? false}} {:timeline/browser {:hidden? false}}]
+                                  [{:timeline/preset {:hidden? false :size 300.0}} {:timeline/preset {:hidden? false}}]]]
               (let [st (persistent/apply-settings (domains/build-initial-state)
                                                   (assoc sf-doc :window {:width 1440.0 :height 900.0 :panels saved}))]
                 (is (= read (get-in st [:config :window :panels])) (pr-str saved))))
