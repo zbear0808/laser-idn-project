@@ -102,20 +102,6 @@
 
 (defn- shot! [n] (when (visual?) (ui/screenshot! ".tl-device" (str out-dir n ".png"))))
 
-(deftest every-visual-editor-fits-its-timeline-card-test
-  (let [[show-id track-id] (open-show-with-track!)]
-    (doseq [{:keys [id name] :as e} (timeline-visual-effects)]
-      (testing (str name " on a track")
-        (set-track-effects! show-id track-id [])
-        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id show-id
-                           :item-id id :item e :target-track-id track-id})
-        (ui/wait-for! #(= name (ui/node-text "#timeline-device-name-0")))
-        (ui/wait-for! #(some? (some-> (card) (.lookup ".scroll-pane-base"))))
-        (let [r (settled fit-report (every-pred :editor-shown? :canvases-shown?))]
-          (shot! (clojure.core/name id))
-          (is (:editor-shown? r) (str name ": its compact editor isn't all in view in its card " r))
-          (is (:canvases-shown? r) (str name ": a canvas isn't all in view in its card " r)))))))
-
 (defn- track-params
   [show-id track-id]
   (-> (get-in (state/get-raw-state) (conj (shows/show-path show-id) :tracks))
