@@ -20,10 +20,11 @@
 
 (def ^:private os (:os (app-dirs/platform)))
 
-(deftest raise-asks-windows-and-macos-and-leaves-other-systems-alone-test
-  (is (= ({:windows {:raised? true :unthrottled? true}
-           :macos {:raised? true}} os)
-         (process-priority/raise!))))
+(deftest raise-asks-windows-and-leaves-other-systems-alone-test
+  (when-not (= :macos os)
+    (is (= (when (= :windows os)
+             {:raised? true :unthrottled? true})
+           (process-priority/raise!)))))
 
 (deftest raise-that-cannot-reach-the-system-starts-the-app-anyway-test
   (doseq [other (disj #{:windows :macos} os)]
@@ -51,9 +52,12 @@
         lasers "; other programs can hold up the lasers"
         slow "; the first seconds of output may be slow"
         app "; other programs can hold them up"
-        not-raised [:warn "macOS priority: this thread wasn't raised; other programs can hold up the app"]]
+        not-raised [:warn "macOS priority: the app's threads stay at 31, not above other programs, which can hold up all but the real-time ones"]]
     (doseq [[answers expected]
             {{} [raised real-time]
+             {:base-priority (constantly 20) :make-real-time! (constantly true)}
+             [[:warn "macOS priority: the app's threads stay at 20, not above other programs, which can hold up all but the real-time ones"]
+              [:warn (str "macOS priority: a thread was refused the real-time class" lasers)]]
              {:make-real-time! refuses} [raised [:warn (str "macOS priority: a thread was refused the real-time class" lasers)]]
              {:make-real-time! throws} [raised [:warn (str "macOS priority: a thread couldn't be made real-time" lasers)]]
              {:lower! refuses} [raised [:warn (str "macOS priority: a thread was refused a lower priority" slow)] real-time]
@@ -127,6 +131,7 @@
                                          (deref done 60000 nil))))
               (.setDaemon true)))
     {:answer #(second (deref port 20000 nil))
+     :port #(first (deref port 20000 nil))
      :priority #(base-priority (first (deref port 20000 nil)))
      :end! #(deliver done true)}))
 
@@ -147,18 +152,23 @@
           priorities #(update-vals % (fn [{:keys [priority]}] (priority)))
           of-the-system {:ui (on-one #(set-qos! QOS_CLASS_USER_INTERACTIVE))
                          :low (on-one #(set-qos! QOS_CLASS_UTILITY))}
+          untouched (on-one (fn []))
           before (priorities of-the-system)
-          _ (is (= {:ui 0 :low 0} (update-vals of-the-system (fn [{:keys [answer]}] (answer)))))
-          _ (process-priority/raise!)
+          ordinary ((:priority untouched))
+          clamped? (< ordinary 31)
+          [lifted lowered] (if clamped? [ordinary ordinary] [(+ ordinary 15) (dec ordinary)])
+          raised (process-priority/raise!)
           ours {:sender (on-one process-priority/real-time!)
                 :other (on-one (fn []))
                 :warm-up (on-one process-priority/give-way!)}
-          threads (merge of-the-system ours)]
+          threads (merge of-the-system ours {:untouched untouched})
+          passed? #(= 0 ((:qos-tier api) ((:port (:other ours)))))]
       (try
-        (is (= 97 (:sender (priorities ours))))
-        (wait/until #(= 46 (:other (priorities ours))) {:timeout-ms 10000})
-        (testing "a pass that raised one left the others where they were"
-          (is (= (merge before {:sender 97 :other 46 :warm-up 30}) (priorities threads)))
-          (is (> 31 (:low before))))
+        (is (= {:ui 0 :low 0} (update-vals of-the-system (fn [{:keys [answer]}] (answer)))))
+        (is (= {:raised? (not clamped?)} raised) "a process macOS holds low, as a CI runner's is, can't be raised")
+        (is (= 97 (:sender (priorities ours))) "but its senders can be real-time")
+        (is (wait/until passed? {:timeout-ms 10000}))
+        (testing "a pass that took one left the others where they were"
+          (is (= (merge before {:sender 97 :other lifted :untouched lifted :warm-up lowered}) (priorities threads))))
         (finally
           (run! (fn [{:keys [end!]}] (end!)) (vals threads)))))))

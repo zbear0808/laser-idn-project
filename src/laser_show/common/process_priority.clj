@@ -150,13 +150,11 @@
       (log/log :warn t (str "macOS priority: " message)))))
 
 (defn- lift-ordinary-threads!
-  [{:keys [each-thread! base-priority qos-tier lift!] :as mac}]
+  [{:keys [each-thread! qos-tier lift!] :as mac}]
   (let [lifted (volatile! 0)]
     (try
       (when-not (each-thread! (fn [port]
-                                (when (and (= THREAD_QOS_LEGACY (qos-tier port))
-                                           (= BASEPRI_DEFAULT (base-priority port))
-                                           (lift! port))
+                                (when (and (= THREAD_QOS_LEGACY (qos-tier port)) (lift! port))
                                   (vswap! lifted inc))))
         (warn-once! mac nil "the app's threads couldn't be listed; other programs can hold them up"))
       (catch Throwable t
@@ -177,10 +175,12 @@
     (reset! !mac mac)
     (.start (worker/daemon-thread "process-priority" #(keep-lifting! mac)))
     (let [lifted (lift-ordinary-threads! mac)
-          raised? (< BASEPRI_DEFAULT (long (or (base-priority (this-thread)) 0)))]
+          priority (base-priority (this-thread))
+          raised? (< BASEPRI_DEFAULT (long (or priority 0)))]
       (if raised?
         (log/info "macOS priority:" lifted "threads above ordinary programs, later ones as they start")
-        (warn-once! mac nil "this thread wasn't raised; other programs can hold up the app"))
+        (warn-once! mac nil (str "the app's threads stay at " (or priority "an unknown priority")
+                                 ", not above other programs, which can hold up all but the real-time ones")))
       {:raised? raised?})))
 
 (defn raise!
