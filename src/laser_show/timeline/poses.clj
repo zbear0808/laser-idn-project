@@ -216,6 +216,18 @@
       (range (long (Math/floor (/ lo p))) (max (inc (long (Math/floor (/ lo p)))) (long (Math/ceil (/ hi p)))))
       [0])))
 
+(defn loop-spans
+  "Where in own beats [lo hi] fx's poses play, a loop at a time: [[start length] …]. Loops
+   shorter than least beats come as one for several, least long or more."
+  [fx [lo hi] least]
+  (let [p (period fx)
+        lo (double lo)
+        length (* p (Math/ceil (max 1.0 (/ (double least) p))))]
+    (if (loops? fx)
+      (into [] (take-while (fn [[start]] (< (double start) (double hi))))
+            (map #(vector (* length (+ (Math/floor (/ lo length)) (double %))) length) (range)))
+      [[0.0 p]])))
+
 (defn marks
   "Where fx's poses are in window, own beats [lo hi], in every loop, in order:
    [{:pose index :beat own :again? is it a repeat of one before}]."

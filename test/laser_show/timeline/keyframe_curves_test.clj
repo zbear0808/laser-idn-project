@@ -215,6 +215,29 @@
                    :when (< 0.02 (Math/abs (- a b)))]
                {:beat beat :key k :keyframes a :curve b})))))
 
+(defn- colour-fx
+  [effect-id km]
+  {:id :e :effect-id effect-id :enabled? true :params {}
+   :keyframe-modulator (merge kf/default-config {:enabled? true} km)})
+
+(def ^:private red-to-blue
+  [{:position 0.0 :params {:red 1.0 :green 0.0 :blue 0.0}} {:position 1.0 :params {:red 0.0 :green 0.0 :blue 1.0}}])
+
+(deftest a-colour-converts-whole-or-not-at-all-test
+  (testing "channels the effect doesn't have"
+    (doseq [id [:no-such-effect :set-hue]
+            :let [fx (colour-fx id {:keyframes red-to-blue})]]
+      (is (= {:effect fx :notes #{:values}} (keyframe-curves/converted fx 4.0 120.0)) (str id))))
+  (testing "one channel that can't be a curve keeps the others, whose mix it is part of"
+    (let [fx (assoc (colour-fx :set-color {:keyframes red-to-blue}) :automation {:blue [[0.0 0.2]]} :automation-off #{:blue})]
+      (is (= {:effect fx :notes #{:values}} (keyframe-curves/converted fx 4.0 120.0)))))
+  (testing "poses brought in play once and need no curve, however many"
+    (let [many (mapv (fn [i] {:position (/ i 79.0) :params {:red (double (mod i 2)) :green 0.0 :blue (double (mod (inc i) 2))}}) (range 80))
+          {:keys [notes]} (keyframe-curves/item-converted
+                           {:id :c :type :preset :timeline/start 0.0 :timeline/duration 8.0
+                            :effects [(colour-fx :set-color {:keyframes many :time-unit :seconds})]} 120.0)]
+      (is (= #{:seconds} notes)))))
+
 (deftest a-colours-curves-play-its-mix-test
   (doseq [seed (walk/seeds "KEYFRAME_COLOUR_FUZZ" (range 1 61))]
     (is (nil? (colour-mismatch seed)) (str "KEYFRAME_COLOUR_FUZZ_SEED=" seed)))

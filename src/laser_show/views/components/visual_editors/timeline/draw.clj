@@ -487,13 +487,16 @@
                                        x (+ (double (layout/row-y view row)) colour-inset)
                                        w (- (double (:h row)) (* 2.0 colour-inset))))
 
+(def ^:private ^:const least-loop-px 4.0)
+
 (defn- draw-pose-colours!
   [^GraphicsContext gc view row fx x0 x1]
   (let [{:keys [keyframe-modulator effect-id]} fx
         specs (:parameters (effects/get-effect effect-id))
-        period (poses/period fx)
-        w (* period (double (:zoom view)))
-        x-of (fn ^double [n] (double (layout/beat->x view (+ (double (:origin row)) (* period (double n))))))
+        zoom (double (:zoom view))
+        origin (double (:origin row))
+        x-of (fn ^double [own] (double (layout/beat->x view (+ origin (double own)))))
+        own-at (fn [x] (- (double (layout/x->beat view x)) origin))
         hold (fn [from to position]
                (when (< (double from) (double to))
                  (let [[r g b] (kf/colour-at keyframe-modulator specs position)]
@@ -502,11 +505,10 @@
                               (- (double to) (double from)) (- (double (:h row)) (* 2.0 colour-inset))))))]
     (when-not (poses/loops? fx)
       (hold x0 (x-of 0) 0.0)
-      (hold (x-of 1) x1 1.0))
-    (doseq [n (poses/loops-in fx (:window row))
-            :let [x (x-of n)]
-            :when (and (< x (double x1)) (> (+ x w) (double x0)))]
-      (draw-colours! gc view row keyframe-modulator specs x w))))
+      (hold (x-of (poses/period fx)) x1 1.0))
+    (when (< (double x0) (double x1))
+      (doseq [[start length] (poses/loop-spans fx [(own-at x0) (own-at x1)] (/ least-loop-px zoom))]
+        (draw-colours! gc view row keyframe-modulator specs (x-of start) (* zoom (double length)))))))
 
 (defn draw-pose-row!
   "A clip effect's pose lane across width: a stem and a diamond a pose, joined in a line or on

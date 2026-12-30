@@ -302,42 +302,42 @@
           (recur (inc i)))))))
 
 (defn- number-mixer
-  [sorted-keyframes param-key]
-  (let [values (double-array (map #(double (get-in % [:params param-key] 0.0)) sorted-keyframes))]
-    (fn ^double [^long before ^long after ^double t]
-      (interp/interpolate-value (aget values before) (aget values after) t))))
+  [^doubles values]
+  (fn ^double [^long before ^long after ^double t]
+    (interp/interpolate-value (aget values before) (aget values after) t)))
 
 (defn- colour-mixer
-  [colours ^long channel]
+  [^doubles values colours ^long channel]
   (let [n (count colours)
-        values (double-array (map #(double (nth % channel)) colours))
         lightness (double-array n)
         as (double-array n)
         bs (double-array n)
-        same? (boolean-array (for [c1 colours c2 colours] (= c1 c2)))]
+        nexts (map vector colours (concat (rest colours) (take 1 colours)))
+        held? (boolean-array (map (fn [[c1 c2]] (and (some? c1) (= c1 c2))) nexts))
+        mixed? (boolean-array (map (fn [[c1 c2]] (and (some? c1) (some? c2) (not= c1 c2))) nexts))]
     (dotimes [i n]
-      (let [[red green blue] (nth colours i)]
+      (when-let [[red green blue] (nth colours i)]
         (colors/let-oklab [[L a b] [(double red) (double green) (double blue)]]
           (aset lightness i L)
           (aset as i a)
           (aset bs i b))))
     (fn ^double [^long before ^long after ^double t]
-      (if (or (<= t 0.0) (aget same? (+ (* before n) after)))
-        (aget values before)
-        (if (>= t 1.0)
-          (aget values after)
-          (colors/oklab-channel (interp/interpolate-value (aget lightness before) (aget lightness after) t)
-                                (interp/interpolate-value (aget as before) (aget as after) t)
-                                (interp/interpolate-value (aget bs before) (aget bs after) t)
-                                channel))))))
+      (cond
+        (aget held? before) (aget values before)
+        (not (aget mixed? before)) (interp/interpolate-value (aget values before) (aget values after) t)
+        (<= t 0.0) (aget values before)
+        (>= t 1.0) (aget values after)
+        :else (colors/oklab-channel (interp/interpolate-value (aget lightness before) (aget lightness after) t)
+                                    (interp/interpolate-value (aget as before) (aget as after) t)
+                                    (interp/interpolate-value (aget bs before) (aget bs after) t)
+                                    channel)))))
 
 (defn- mixer
   [sorted-keyframes param-key]
-  (let [channel (interp/channel param-key)
-        colours (when channel (mapv #(interp/colour-of (:params %)) sorted-keyframes))]
-    (if (and channel (every? some? colours))
-      (colour-mixer colours (long channel))
-      (number-mixer sorted-keyframes param-key))))
+  (let [values (double-array (map #(double (get-in % [:params param-key] 0.0)) sorted-keyframes))]
+    (if-let [channel (interp/channel param-key)]
+      (colour-mixer values (mapv #(interp/colour-of (:params %)) sorted-keyframes) (long channel))
+      (number-mixer values))))
 
 (defn- wrapped-value
   ^double [^doubles positions mix interp-modes ^double position]

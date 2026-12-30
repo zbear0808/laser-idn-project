@@ -6,7 +6,8 @@
    (half a cosine: two keyframes make a sine wave) and step interpolation modes.
    A colour (colour-keys) mixes whole, in Oklab."
   (:require
-   [laser-show.animation.colors :as colors])
+   [laser-show.animation.colors :as colors]
+   [laser-show.animation.cue-timing :as cue-timing])
   (:import
    [clojure.lang IFn$DD]))
 
@@ -65,9 +66,9 @@
   (case k :red 0 :green 1 :blue 2 nil))
 
 (defn colour-of
-  "params' colour, [r g b]; nil unless each of colour-keys is a number."
+  "params' colour, [r g b]; nil unless each of colour-keys is a finite number."
   [{:keys [red green blue]}]
-  (when (and (number? red) (number? green) (number? blue))
+  (when (and (cue-timing/finite red) (cue-timing/finite green) (cue-timing/finite blue))
     [red green blue]))
 
 (defn mixed-channel

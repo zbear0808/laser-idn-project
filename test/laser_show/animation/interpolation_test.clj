@@ -113,6 +113,8 @@
     (is (= red (interp/interpolate-params red red 0.3)) "and a colour held")
     (is (= {:red 0.5 :green 0.0} (interp/interpolate-params {:red 1.0 :green 0.0} {:red 0.0 :green 0.0 :blue 1.0} 0.5))
         "not a whole colour: a number each")
+    (is (= [##Inf 0.5] ((juxt :red :blue) (interp/interpolate-params (assoc red :red ##Inf) blue 0.5)))
+        "one bad channel leaves the others theirs")
     (doseq [t (range 0.0 1.0 0.05)
             c (interp/colour-of (interp/interpolate-params (colour [0.0 1.0 0.0]) blue t))]
       (is (<= 0.0 c 1.0) "held to what a laser can show"))))

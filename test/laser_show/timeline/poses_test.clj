@@ -77,6 +77,12 @@
     (is (= looping (:effect (poses/edited looping {:edit :loop :every 3.0} window))) "never shorter than its last pose")
     (is (= (shown three) (:effect (edit looping {:edit :loop :every nil}))))))
 
+(deftest loop-spans-test
+  (let [quarter (fx {:loop-mode :loop :period 0.25} [0.0 0.0])]
+    (is (= [[60.0 0.25] [60.25 0.25]] (poses/loop-spans quarter [60.1 60.5] 0.01)) "those in view, however many came before")
+    (is (= [[59.0 1.0] [60.0 1.0]] (poses/loop-spans quarter [59.5 61.0] 0.8)) "too short to see: some as one")
+    (is (= [[0.0 4.0]] (poses/loop-spans three [2.0 90.0] 0.01)) "played once")))
+
 (deftest copies-of-poses-test
   (let [copied (poses/copied three #{1 2})]
     (is (= [[0.0 1.0] [2.0 0.0]] (mapv (juxt :beat (comp :x :params)) copied)))
