@@ -2,7 +2,8 @@
   "Pure reads of the raw state map, each taking state first: for backends
    with (state/get-raw-state), and for subs through fx/sub-val, e.g.
    (fx/sub-val context ex/bpm)."
-  (:require [laser-show.animation.cue-timing :as cue-timing]))
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.output.fields :as fields]))
 
 (defn- config [state]
   (:config state))
@@ -18,6 +19,13 @@
    cue-timing/default-bpm (AGENTS.md, Bad values); the one read of it."
   ^double [state]
   (or (cue-timing/tempo (:bpm (timing state))) cue-timing/default-bpm))
+
+(defn computer-lead-ms
+  "This computer's lead, for each laser without a :lead-ms of its own:
+   [:config :output :lead-ms] kept in fields/lead-ms's range, else its :default."
+  [state]
+  (or (fields/clamp-lead-ms (get-in (config state) [:output :lead-ms]))
+      (:default fields/lead-ms)))
 
 (defn known-interfaces
   "The network interfaces (output.networks/interfaces' data) as the newest scan

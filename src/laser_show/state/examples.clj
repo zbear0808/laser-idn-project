@@ -1,6 +1,6 @@
 (ns laser-show.state.examples
-  "The example shows and effects the app ships, converted from BEYOND's 5.8
-   workspace (resources/examples/SOURCES.md, resources/examples/effects/SOURCES.md):
+  "The example shows and effects the app ships, converted from BEYOND
+   workspaces (resources/examples/SOURCES.md, resources/examples/effects/SOURCES.md):
    File > Open Example opens a show as File > New opens the default show, with
    no file; the file browser's Examples list each show's cues and each bank's effects."
   (:require [clojure.edn :as edn]
@@ -13,13 +13,24 @@
   "The shipped examples in menu order: :id names its folder under
    resource-folder, :name is the menu item."
   [{:id :sheets-1 :name "Sheets 1"}
+   {:id :sheets-2 :name "Sheets 2"}
    {:id :waves-1 :name "Waves 1"}
+   {:id :waves-2 :name "Waves 2"}
    {:id :cones-1 :name "Cones 1"}
    {:id :boxes-1 :name "Boxes 1"}
+   {:id :boxes-2 :name "Boxes 2"}
    {:id :fans-of-beams-1 :name "Fans of Beams 1"}
+   {:id :fans-of-beams-2 :name "Fans of Beams 2"}
+   {:id :hot-beams-1 :name "Hot Beams 1"}
+   {:id :hot-beams-2 :name "Hot Beams 2"}
    {:id :mixed-2 :name "Mixed 2"}
    {:id :classic-statics :name "Classic Statics"}
-   {:id :abstracts-2 :name "Abstracts 2"}])
+   {:id :abstracts-2 :name "Abstracts 2"}
+   {:id :nice-lasers :name "Nice Lasers"}
+   {:id :vox :name "Vox"}
+   {:id :keyboard :name "Keyboard"}
+   {:id :live-control :name "Live Control"}
+   {:id :auto-cues :name "Auto Cues"}])
 
 (def resource-folder
   "The classpath folder of the examples: resources/examples/ in a checkout,

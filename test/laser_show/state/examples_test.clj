@@ -3,12 +3,15 @@
    effects the file browser lists (resources/examples/effects/), and the default
    show's cues and effects picked from them."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.examples :as examples]
+            [laser-show.state.ilda-files :as ilda-files]
             [laser-show.state.persistent :as persistent]))
 
 (def ^:private at-zero
@@ -22,6 +25,14 @@
   (doseq [{:keys [id]} examples/examples]
     (is (= "file" (.getProtocol ^java.net.URL (io/resource (str (examples/folder id) "content.edn")))) (name id))
     (is (seq (get-in (examples/read-example id) ["content.edn" :chains :cue-chains])) (str id " has cues"))))
+
+(deftest every-example-ships-the-ilda-files-it-plays-test
+  (doseq [{:keys [id]} examples/examples
+          :let [played (set (keys (persistent/referenced-ilda (examples/read-example id))))]]
+    (is (= (set (map ilda-files/zip-member played))
+           (set (map #(str "ilda/" %) (.list (io/file "resources" (examples/folder id) "ilda")))))
+        (str id))
+    (is (= played (set (keys (ilda-store/bytes-of played)))) (str id ": reading it puts them in the store"))))
 
 (deftest every-example-folder-is-listed-test
   (is (= (conj (set (map (comp name :id) examples/examples)) "effects")
@@ -43,7 +54,8 @@
 
 (deftest read-example-refuses-what-isnt-listed-test
   (is (nil? (examples/read-example :nope)))
-  (is (nil? (examples/read-example :sheets-1 (constantly nil))) "no members: nothing to open"))
+  (is (nil? (examples/read-example :sheets-1 (constantly nil))) "no members: nothing to open")
+  (is (nil? (examples/read-example :vox #(when-not (str/ends-with? % ".ild") (io/resource %)))) "an ILDA file it plays is missing"))
 
 (deftest shipped-cues-draw-on-all-test
   (testing "no cue keeps a BEYOND zone: each follows its column and the show, then All"

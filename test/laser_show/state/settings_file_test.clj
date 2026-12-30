@@ -29,6 +29,7 @@
    :places ["/shows/Club" "/shows/Arena"]
    :link {:auto-connect? false :sync-enabled? true :beat-sync? false :latency-ms -35}
    :gamepad {:enabled? false}
+   :output {:lead-ms 15 :lead-test {:at-ms 1798545720000 :worst-ms 9.4 :lasers 16}}
    :keyboard {:enabled? false}})
 
 (defn- sf-names [^File dir] (set (map #(.getName ^File %) (.listFiles dir))))
