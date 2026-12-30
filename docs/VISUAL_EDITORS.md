@@ -317,8 +317,8 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 - `:modality` is `:none` (the default) or `:application-modal`; `:resizable`,
   `:width`, `:height`, `:min-width` and `:min-height` are the stage's.
 - `:on-close-request` is the window's close, `:ui/close-dialog` by default.
-- `:focus-default-button?`: the content's default button takes the focus
-  when the window opens. A question sets it: off macOS, Enter fires the focused
+- An `:application-modal` window is a question, and opens with the focus on its
+  content's default button, if it has one: off macOS, Enter fires the focused
   button, so a focused Cancel would make Enter cancel.
 - `:undo-keys?`: Shortcut+Z, Shift+Shortcut+Z and Shortcut+Y undo and redo
   (default true for `:none`, false for a modal question).

@@ -34,6 +34,7 @@
             [laser-show.events.effects.timers :as timers]
             [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
+            [laser-show.events.cell-editors :as cell-editors]
             [laser-show.events.latching :as latching]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.backend.dark-latch :as dark-latch]
@@ -735,10 +736,11 @@
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline
-  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase marker; inside
-   history, which never sees [:recording]), history, dirty, safety versions, output sync, rig autosave, recovery
-   copy, settings autosave, learn lifetime, learn id, :fx/event, BLACKOUT's latch gen."
+  "inner-pipeline, then outward: a gone cell's editor, wrap-capture (after normalizing, which can drop a chase
+   marker; inside history, which never sees [:recording]), history, dirty, safety versions, output sync, rig
+   autosave, recovery copy, settings autosave, learn lifetime, learn id, :fx/event, BLACKOUT's latch gen."
   (-> inner-pipeline
+      cell-editors/wrap-close-gone
       recording-handlers/wrap-capture
       history-handlers/wrap-history
       history-handlers/wrap-dirty
