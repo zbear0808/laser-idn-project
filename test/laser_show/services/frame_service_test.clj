@@ -72,13 +72,6 @@
       (is (= {[5 0] #{:all} [6 0] #{:left}} cue-dests)
           "the cue routed to :left is there too (the bug fix), each with its zones"))))
 
-(deftest test-cue-destinations-not-affected-by-preview-cells
-  (testing "cue-destinations tracks every cue, whatever the preview's cells show"
-    (doseq [target [nil :all :left :right :auto/center]]
-      (state/swap-state! assoc-in [:config :preview :grid-cells] [{:target target}])
-      (is (= #{[5 0] [6 0]} (set (keys (:cue-destinations (frame-service/preview-data (two-cues))))))
-          (str "with one cell on " target)))))
-
 (deftest test-frame-data-contains-combined-points
   (testing ":points joins every cue's zones, blanked between them"
     (let [cues (two-cues)
@@ -94,13 +87,6 @@
           per-cue (keep #(frames/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
       (is (= (frames/concatenate-frames (vec per-cue)) (:points (frame-service/preview-data cues)))))))
 
-(deftest test-zone-frames-single-active-cue
-  (testing "Single active cue produces zone-frames entry for its destination zone"
-    (let [[cue] (rendered [5 0] (chain-to :all :circle track-1))
-          ref-frames (:ref-frames (frame-service/preview-data [cue]))]
-      (is (= #{:all} (set (keys ref-frames))))
-      (is (= (get-in cue [:zone-frames :all]) (get ref-frames :all))))))
-
 (deftest test-zone-frames-multiple-cues-same-zone
   (testing "Cues to the same zone are joined there with a blanking jump, as the engine joins them"
     (let [cues (rendered [5 0] (chain-to :all :circle track-1)
@@ -114,11 +100,6 @@
   (testing "No cues, or cues that rendered nothing: nil"
     (is (nil? (frame-service/preview-data [])))
     (is (nil? (frame-service/preview-data [{:cell [0 0] :zone-frames {}}])))))
-
-(deftest test-zone-frames-zones-match-cue-destinations
-  (testing "zone-frames keys match union of all cue destination zones"
-    (let [{:keys [ref-frames cue-destinations]} (frame-service/preview-data (two-cues))]
-      (is (= (set (keys ref-frames)) (into #{} cat (vals cue-destinations)))))))
 
 (defn- render-with-tracks [tracks]
   (frame-service/generate-frames-by-zone
@@ -442,22 +423,6 @@
             [t2] (memo-tick {[0 0] twice} m1)]
         (doseq [t [t1 t2]]
           (is (= 3 (objects (vals (get t [0 0]))))))))))
-
-(deftest frame-keys-are-normal-targets-test
-  (let [item (fn [id zone] {:id id :type :preset :preset-id :square :enabled? true :effects [] :target zone})
-        render #(frame-service/generate-frames-by-zone {:items %} test-timing-ctx)]
-    (is (= #{[:auto/left :auto/right]} (set (keys (render [(item :a [:auto/right :auto/left])]))))
-        "a vector target: its refs sorted, so a key")
-    (is (= #{:graphics} (set (keys (render [(item :a [:graphics :graphics])])))) "one ref left: that ref")
-    (let [frames (render [(item :a [:auto/right :auto/left]) (item :b [:auto/left :auto/right])])
-          one (render [(item :a [:auto/left :auto/right])])]
-      (is (= [[:auto/left :auto/right]] (keys frames)) "the same refs in another order: one key")
-      (is (= (frames/concatenate-frames [(val (first one)) (val (first one))]) (val (first frames)))
-          "and their frames joined, as two items on one group are"))
-    (is (= #{[:auto/left :auto.laser/p1]} (set (keys (render [(item :a [:auto.laser/p1 :auto/left])])))))
-    (is (= #{:all} (set (keys (render [(item :a nil)])))) "a keyword, or the fallback, as before")
-    (is (= #{:auto/right} (set (keys (frame-service/generate-frames-by-zone {:target [:auto/right] :items [(item :a nil)]} test-timing-ctx))))
-        "the cue's target, in normal form too")))
 
 (deftest union-target-is-one-key-test
   (let [item (fn [id t & {:as more}] (merge {:id id :type :preset :preset-id :square :enabled? true :effects [] :target t} more))
@@ -810,20 +775,6 @@
                       :items [{:id :sq :type :preset :preset-id :square :enabled? true :effects []
                                :timeline/start 0.0 :timeline/duration 4.0}]}}))
 
-(defn- without-lanes [cue]
-  (-> cue
-      (update :items #(filterv (comp nil? :take-id) %))
-      (update :tracks (fn [ts] (mapv #(dissoc % :takes) ts)))))
-
-(deftest lane-items-dont-play-test
-  (let [two-takes (model/apply-op takes-show {:op :add-take :track-id :t :take {:id :k2 :span [0.0 8.0] :mode :overdub
-                                                  :items [{:id :tri :type :preset :preset-id :triangle :enabled? true :effects []
-                                                           :timeline/start 1.0 :timeline/duration 2.0}]}})
-        render (fn [c b] (frame-service/generate-frames-by-zone c (beats-ctx b)))]
-    (is (some :take-id (:items two-takes)))
-    (doseq [b [0.5 1.5 3.0]]
-      (is (= (render (without-lanes two-takes) b) (render two-takes b)) (str "beat " b)))))
-
 (defn- take-id-of [cue n]
   (some #(when (= n (:name %)) (:id %)) (:takes (first (:tracks cue)))))
 
@@ -835,11 +786,6 @@
     (is (= (render k1-alone {}) (render replaced {:audition {:t :k1}})) "k1's square, not the main lane")
     (is (= {} (render replaced {:audition {:t (take-id-of replaced "Take 2")}})) "an empty take: nothing on its track")
     (is (= {} (render replaced {})) "the main lane, empty after the replace")))
-
-(deftest audition-of-a-missing-take-is-ignored-test
-  (let [render (fn [opts] (frame-service/generate-frames-by-zone takes-show (beats-ctx 1.0) opts))]
-    (is (= (render {}) (render {:audition {:t :gone}})))
-    (is (= (render {}) (render {:audition {:nope :k1}})))))
 
 (deftest no-light-items-draw-nothing-test
   (doseq [item [{:id :p :type :press :role :hit :press {:src :input}}

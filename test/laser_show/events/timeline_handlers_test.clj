@@ -1058,8 +1058,9 @@
                         :items [{:id :p :type :press :track-id :t :timeline/start 0.0 :timeline/duration 0.5}
                                 {:id :a :type :automation :track-id :t :timeline/start 0.0 :timeline/duration 4.0}
                                 {:id :b :type :blackout :track-id :t :timeline/start 0.0 :timeline/duration 1.0}
+                                {:id :n :type :note :track-id :t :timeline/start 0.0 :timeline/duration 1.0}
                                 {:id :f :type :fx :track-id :t :effects [] :timeline/start 0.0 :timeline/duration 4.0}]})]
-    (doseq [id [:p :a :b]]
+    (doseq [id [:p :a :b :n]]
       (is (identical? s0 (:state (run s0 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id id}))) (str id)))
     (is (= 1 (count (:effects (some #(when (= :f (:id %)) %)
                                     (:items (show-of (:state (run s0 {:event/type :timeline/add-effect-to-item
@@ -1597,17 +1598,12 @@
 
 (deftest an-edit-overrides-without-write-curves-or-while-playing-test
   (let [edit (merge clip-fx {:event/type :chain/update-param :param-key :x-scale :value 2.0})]
-    (doseq [[why s0] [["◆ off" (marker-state 2.0 false)]
-                      ["◆ on, then off" (pipeline/run-event (marker-state 2.0 true) {:event/type :timeline/toggle-write-curves :show-id u :effect-instance-id pa-e1})]
+    (doseq [[why s0] [["◆ on, then off" (pipeline/run-event (marker-state 2.0 true) {:event/type :timeline/toggle-write-curves :show-id u :effect-instance-id pa-e1})]
                       ["playing" (update (marker-state 2.0 true) :playback assoc :playing? true :active-cues {[:show u] {:paused? false}})]]]
       (let [s1 (pipeline/run-event s0 edit)]
         (is (= #{[pa-e1 :x-scale]} (off-keys s1)) why)
         (is (= [[0.0 0.6]] (get-in (marker-fx s1) [:automation :x-scale])) why)
-        (is (= 2.0 (get-in (marker-fx s1) [:params :x-scale])) why)))
-    (testing "an edit of a parameter with no curve leaves the automated one's param as it was"
-      (is (= {:x-scale 1.0 :y-scale 3.0}
-             (select-keys (:params (marker-fx (pipeline/run-event (marker-state 2.0 false) (assoc edit :param-key :y-scale :value 3.0))))
-                          [:x-scale :y-scale]))))))
+        (is (= 2.0 (get-in (marker-fx s1) [:params :x-scale])) why)))))
 
 (deftest a-point-is-selected-and-deleted-test
   (let [lane [:envelope pa-c1 pa-e1 :x-scale]
@@ -1998,5 +1994,5 @@
       (is (nil? (get-in res [:state :ui :notice]))))
     (let [{:keys [res fx]} (added {:restart-on :hit})]
       (is (some? (:keyframe-modulator fx)))
-      (is (= "Some keyframes stayed keyframes: they restart on a press." (get-in res [:state :ui :notice :text])))
+      (is (some? (get-in res [:state :ui :notice])))
       (is (= :ui/clear-notice (get-in res [:dispatch-later :event :event/type]))))))

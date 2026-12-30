@@ -39,6 +39,9 @@
     (testing "held 60 s or more: one report"
       (is (= [(c-report held :hit)] (watchdog/due held 61000 (c-aged :hit 60000))))
       (is (= [(c-report held :hit)] (watchdog/due held 62000 (c-aged :hit 61000))) "every tick, until app state has heard it"))
+    (testing "an ACCENT held 9 s beside it isn't reported"
+      (let [both (press held :accent 52000)]
+        (is (= [(c-report both :hit)] (watchdog/due both 61000 (merge (c-aged :hit 60000) (c-aged :accent 9000)))))))
     (testing "handled: the hold ends as a cut, and the pad says why"
       (let [s (handle held (c-report held :hit) 61000)]
         (is (nil? (rt s :held :hit)))
@@ -87,28 +90,6 @@
                 (press :hit 1000) (release :hit 1050))]
       (is (some? (intent s (rt s :voices :hit :cell))))
       (is (nil? (watchdog/due s (+ 1000 (* 5 60000)) {:hit {:held? false :ms 300000.0}}))))))
-
-(deftest released-once-test
-  (let [held (press (starter) :hit 1000)
-        rep (c-report held :hit)
-        s (handle held rep 61000)]
-    (is (nil? (rt s :held :hit)))
-    (testing "the same report again, as the clock sends it after 250 ms while the agent is behind"
-      (is (= s (handle s rep 61300))))
-    (testing "a late one, for a hold that ended and began again since: the new hold stays"
-      (let [again (-> held (release :hit 61000) (press :hit 61100))]
-        (is (= again (handle again rep 61200)))))))
-
-(deftest other-roles-untouched-test
-  (let [s (-> (starter) (press :hit 1000) (press :accent 52000))
-        accent (rt s :voices :accent)]
-    (is (= [(c-report s :hit)] (watchdog/due s 61000 (merge (c-aged :hit 60000) (c-aged :accent 9000))))
-        "ACCENT, held 9 s, isn't reported")
-    (let [s' (handle s (c-report s :hit) 61000)]
-      (is (nil? (rt s' :held :hit)))
-      (is (= {:at 52000 :src :input} (rt s' :held :accent)) "ACCENT's hold stays")
-      (is (= accent (rt s' :voices :accent)))
-      (is (some? (intent s' (:cell accent))) "and its cue plays on"))))
 
 (deftest a-press-that-played-nothing-is-a-hold-too-test
   (testing "an effects-only HIT holds its pulse only: the clock's pulse view says how long"

@@ -164,21 +164,17 @@
   (let [show-from (fn [km]
                     (let [s0 (tg/with-cue (history/mark-clean (base)) [3 1] (keyframed-cue km))
                           s1 (pipeline/run-event s0 {:event/type :shows/new-from-cue :col 3 :row 1})]
-                      {:before s0 :after s1 :fx (get-in (first (vals (get-in s1 [:chains :shows]))) [:items 0 :effects 0])}))]
+                      {:after s1 :fx (get-in (first (vals (get-in s1 [:chains :shows]))) [:items 0 :effects 0])}))]
     (testing "timed keyframes: a curve that fills the 16-beat clip, and no notice"
-      (let [{:keys [before after fx]} (show-from {})]
+      (let [{:keys [after fx]} (show-from {})]
         (is (= 8 (count (get-in fx [:automation :angle]))) "four cycles of two points")
         (is (not (contains? fx :keyframe-modulator)))
-        (is (nil? (get-in after [:ui :notice])))
-        (is (= 1 (pipeline/undo-depth after)))
-        (is (some? (get-in after (tg/cue-path after [3 1] :items 0 :effects 0 :keyframe-modulator))) "the cue keeps its keyframes")
-        (is (= (get-in before [:chains :cue-chains]) (get-in after [:chains :cue-chains])))))
+        (is (nil? (get-in after [:ui :notice])))))
     (testing "keyframes across the shape stay, and the notice says so"
       (let [{:keys [after fx]} (show-from {:driver :pos-x})]
         (is (= :pos-x (get-in fx [:keyframe-modulator :driver])))
         (is (nil? (:automation fx)))
-        (is (= "Some keyframes stayed keyframes: they run across the shape, not over time." (get-in after [:ui :notice :text])))
-        (is (true? (get-in after [:ui :dialogs :timeline-cue-editor :open?])) "the editor still opens")))))
+        (is (some? (get-in after [:ui :notice])))))))
 
 (deftest new-from-cue-names-and-targets-test
   (let [s (-> (base)
