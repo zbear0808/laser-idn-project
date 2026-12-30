@@ -1,4 +1,4 @@
-(ns laser-show.common.process-priority-test
+(ns ^:os-specific laser-show.common.process-priority-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
