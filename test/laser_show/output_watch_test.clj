@@ -28,15 +28,15 @@
   (with-watcher
     (fn []
       (testing "test mode off with an app mounted, as start! leaves it: watch! says why it won't"
-        (with-redefs-fn {#'app/*app (atom ::an-app) #'app/test-mode? (constantly false)}
+        (with-redefs-fn {#'app/running? (constantly true) #'app/test-mode? (constantly false)}
           #(is (= (str "This app wasn't mounted by start-test! (laser-show.app/test-mode? is false):"
                        " watch! runs only on a test-mode app, in a REPL you started (the app-repl skill).")
                   (refused)))))
       (testing "no app at all"
-        (with-redefs-fn {#'app/*app (atom nil) #'app/test-mode? (constantly false)}
+        (with-redefs-fn {#'app/running? (constantly false) #'app/test-mode? (constantly false)}
           #(is (= "No app is mounted. Call (laser-show.app/start-test!) first." (refused)))))
       (testing "test mode, nothing streaming: nothing refuses"
-        (with-redefs-fn {#'app/*app (atom ::an-app) #'app/test-mode? (constantly true)}
+        (with-redefs-fn {#'app/running? (constantly true) #'app/test-mode? (constantly true)}
           #(is (nil? ((requiring-resolve 'laser-show.output-watch/refusal) nil))))))))
 
 (defn- line
