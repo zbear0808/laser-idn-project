@@ -83,8 +83,9 @@
 (defn engines
   "An unstarted engine for each of ids, sending through the dry session of its
    kind in kinds (laser-kinds) what (provider-of id), a fn of a buffered
-   driver's request or nil, gives, at lead-ms. In no frame stats."
-  [ids kinds provider-of lead-ms]
+   driver's request or nil, gives, at lead-ms; gives-way? as create-driver-engine's.
+   In no frame stats."
+  [ids kinds provider-of {:keys [lead-ms gives-way?]}]
   (let [dry (into {} (map (fn [kind] [kind (update kind :driver dry-driver (atom false))])) (distinct kinds))
         made (mapv (fn [id kind]
                      (let [{:keys [driver config scan-rate]} (dry kind)
@@ -96,7 +97,8 @@
                                                 :id id
                                                 :scan-rate scan-rate
                                                 :frame-signal show-time/frame-signal
-                                                :lead-ms-of (constantly lead-ms))))
+                                                :lead-ms-of (constantly lead-ms)
+                                                :gives-way? gives-way?)))
                    ids kinds)]
     (profiler/unlist-sends! ids)
     made))

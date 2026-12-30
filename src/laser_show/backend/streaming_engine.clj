@@ -118,8 +118,9 @@
 (defn create-driver-engine
   "An unstarted engine sending frame-provider's frames through driver. opts:
    :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
-   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms)."
-  [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
+   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms),
+   :gives-way? (its thread can wait: process-priority/give-way! in place of real-time!)."
+  [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of gives-way?]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max (long fps) MIN_FPS)
         engine-id (or id (:id driver))]
@@ -130,6 +131,7 @@
      :session (atom nil)
      :session-info (atom nil)
      :lead-ms-of lead-ms-of
+     :gives-way? gives-way?
      :frame-provider frame-provider
      :frame-signal frame-signal
      :fps fps
@@ -755,9 +757,9 @@
         (retire-run! engine run)))))
 
 (defn start!
-  "Start a new run of the engine's thread, a real-time! one, which opens the session open-after-ms later
-   (at once in the 1-arity; a stop before then opens nothing) and streams; within without-reports it reports
-   nothing and gives way. Calls no driver, so never blocks (C-7); returns engine."
+  "Start a new run of the engine's thread, which opens the session open-after-ms later (at once in
+   the 1-arity; a stop before then opens nothing) and streams; within output-errors/without-reports
+   the run reports nothing either. Calls no driver, so never blocks (C-7); returns engine."
   ([engine] (start! engine 0))
   ([engine open-after-ms]
     (when @(:running? engine)
@@ -769,14 +771,14 @@
     (reset! (:driver-status engine) nil)
     (reset! (:stats engine) initial-stats)
     (let [run (claim-run! engine)
-          {:keys [running? stop-deadline]} engine
-          stream #(run-engine engine run open-after-ms)
+          {:keys [running? stop-deadline gives-way?]} engine
+          stream (fn []
+                   (if gives-way? (process-priority/give-way!) (process-priority/real-time!))
+                   (run-engine engine run open-after-ms))
           thread (worker/daemon-thread (thread-name engine)
                                        (if output-errors/*reporting?*
-                                         #(do (process-priority/real-time!)
-                                              (stream))
-                                         #(do (process-priority/give-way!)
-                                              (output-errors/without-reports (stream)))))]
+                                         stream
+                                         #(output-errors/without-reports (stream))))]
       (locking stop-deadline
         (reset! running? true))
       (reset! (:thread engine) thread)
