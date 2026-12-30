@@ -234,11 +234,16 @@
       {:from s :to e :lanes lanes})))
 
 (defn clips->regions
-  "A region for each of clips (top-level items) over its own span, reaching it alone."
+  "A region for each of clips (top-level items) over its own span, reaching it alone.
+   A press that starts with another of them on its lane takes that clip's span, so it
+   adds no time where it outlasts it."
   [clips]
-  (mapv (fn [clip]
-          (assoc (lane-key clip) :from (takes/start-of clip) :to (takes/end-of clip) :clip-id (:id clip)))
-        clips))
+  (let [place (juxt lane-key takes/start-of)
+        played (into {} (comp (remove takes/mark?) (map (juxt place identity))) clips)]
+    (mapv (fn [clip]
+            (let [timed (if (takes/mark? clip) (get played (place clip) clip) clip)]
+              (assoc (lane-key clip) :from (takes/start-of timed) :to (takes/end-of timed) :clip-id (:id clip))))
+          clips)))
 
 (defn- shift-nested
   [items ^double delta]
