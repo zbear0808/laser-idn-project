@@ -172,13 +172,19 @@
       (do (.remove props ::dark-since)
           0))))
 
-(defn- redraw-cell!
-  [^Canvas canvas snapshot {:keys [target target-name width height]}]
-  (let [stale? (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis))))
-        preview (when-not stale? (some-> snapshot :preview deref))
-        points (cell-points preview {:target target})
+(defn stale?
+  "Whether snapshot, the show clock's newest tick, is too old to draw; nil isn't."
+  [snapshot]
+  (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis)))))
+
+(defn draw-pane!
+  "Draws on canvas what a pane, :target called :target-name, shows of a picture: a tick's
+   :preview (frame-service/preview-data) and the :cues it is of, or with :stale? that there is
+   none. Draws nothing when that is what canvas shows."
+  [^Canvas canvas {:keys [stale? preview cues]} {:keys [target target-name width height]}]
+  (let [points (cell-points preview {:target target})
         points? (frame/any-points? points)
-        dark-ms (dark-ms! canvas (and points? (master-dark? (:cues snapshot) points)))
+        dark-ms (dark-ms! canvas (and points? (master-dark? cues points)))
         message (empty-message {:stale? stale? :playing? (frame/any-points? (:points preview)) :target-name target-name
                                 :points? points? :dark-ms dark-ms})
         drawn [(when-not message points) message width height]
@@ -187,6 +193,13 @@
       (.put props ::drawn drawn)
       (draw-preview canvas points message)
       (clock-view/set-accessible-text! canvas (or message "Laser preview")))))
+
+(defn- redraw-cell!
+  [canvas snapshot pane]
+  (let [stale? (stale? snapshot)]
+    (draw-pane! canvas
+                {:stale? stale? :preview (when-not stale? (some-> snapshot :preview deref)) :cues (:cues snapshot)}
+                pane)))
 
 (def ^:private limit-color
   (Color/rgb 70 70 70))
@@ -368,25 +381,30 @@
                                nil)))
                      rows)}))
 
-(defn- zone-selector-label
-  [{:keys [fx/context cell-index zone-name zone-color]}]
-  {:fx/type :h-box
-   :id (str "preview-zone-label-" cell-index)
-   :alignment :center-left
-   :spacing 4
-   :padding {:left 4 :right 4 :top 2 :bottom 2}
-   :style (str "-fx-background-color: " zone-color "40; -fx-cursor: hand;")
-   :on-mouse-clicked {:event/type :preview/open-zone-selector
-                      :cell-index cell-index}
-   :children [{:fx/type :circle
-               :radius 4
-               :fill zone-color}
-              {:fx/type :label
-               :text zone-name
-               :style-class ["label" "label-small"]}
-              {:fx/type :label
-               :text "▼"
-               :style-class ["label" "hint"]}]})
+(defn pane-label
+  "The name :text of what a pane shows, on :color. One with :on-mouse-clicked is marked as a menu."
+  [{:keys [id text color on-mouse-clicked]}]
+  (let [name-of [{:fx/type :circle
+                  :radius 4
+                  :fill color}
+                 {:fx/type :label
+                  :text text
+                  :style-class ["label" "label-small"]}]
+        label {:fx/type :h-box
+               :alignment :center-left
+               :spacing 4
+               :padding {:left 4 :right 4 :top 2 :bottom 2}
+               :style (str "-fx-background-color: " color "40;")
+               :children name-of}]
+    (if on-mouse-clicked
+      (assoc label
+             :id id
+             :style (str (:style label) " -fx-cursor: hand;")
+             :on-mouse-clicked on-mouse-clicked
+             :children (conj name-of {:fx/type :label
+                                      :text "▼"
+                                      :style-class ["label" "hint"]}))
+      label)))
 
 (def ^:private zone-label-height 20)
 
@@ -409,69 +427,77 @@
     (max 0 (long (Math/floor (min (- cell-w (* 2 (long cell-border)))
                                   (- cell-h (long label-height) (* 2 (long cell-border)))))))))
 
-(defn- preview-cell
-  [{:keys [fx/context cell-index width height]}]
-  (let [cell-config (fx/sub-ctx context subs/preview-cell-config cell-index)
-        zone-id (:target cell-config)
-        zone-groups (fx/sub-ctx context routing-subs/target-groups)
-        zone-group (u/seek #(= (:id %) zone-id) zone-groups)
-        zone-name (cond
+(defn pane-layout
+  "How the preview's panes lie in width x height px: its :cols and :rows, the :side of each
+   square canvas and the :label-height over it, 0 for no names."
+  [context width height]
+  (let [[cols rows] (fx/sub-ctx context subs/preview-grid-layout)
+        label-height (if (fx/sub-ctx context subs/preview-show-labels?) zone-label-height 0)]
+    {:cols cols :rows rows :label-height label-height
+     :side (canvas-side cols rows width height label-height)}))
+
+(defn pane
+  "What pane i of the preview shows: its :target, nil for everything, the :target-name and :color."
+  [context i]
+  (let [{:keys [target]} (fx/sub-ctx context subs/preview-cell-config i)
+        zone-group (u/seek #(= (:id %) target) (fx/sub-ctx context routing-subs/target-groups))]
+    {:target target
+     :target-name (cond
                     (:name zone-group) (:name zone-group)
-                    zone-id (name zone-id)
+                    target (name target)
                     :else "Master")
-        zone-color (or (:color zone-group) (css/text-muted))
-        show-labels? (fx/sub-ctx context subs/preview-show-labels?)
-        popup-open-cell (fx/sub-ctx context subs/preview-zone-selector-open)
-        popup-open? (= popup-open-cell cell-index)
-        label-height (if show-labels? zone-label-height 0)
-        canvas-width (- (long width) (* 2 (long cell-border)))
-        canvas-height (- (long height) (long label-height) (* 2 (long cell-border)))]
-    {:fx/type :v-box
-     :style (str "-fx-border-color: " zone-color "; -fx-border-width: 2; -fx-background-color: #121212;")
-     :children (filterv some?
-                        [(when show-labels?
-                           {:fx/type :stack-pane
-                            :alignment :top-left
-                            :children (filterv some?
-                                               [{:fx/type zone-selector-label
-                                                 :cell-index cell-index
-                                                 :zone-name zone-name
-                                                 :zone-color zone-color}
-                                                (when popup-open?
-                                                  {:fx/type zone-selector-popup
-                                                   :cell-index cell-index})])})
-                         {:fx/type clock-view/ext-clock-redraw
-                          :redraw! #'redraw-cell!
-                          :desc {:fx/type :canvas
-                                 :id (str "preview-canvas-" cell-index)
-                                 :width canvas-width
-                                 :height canvas-height
-                                 :user-data {:target zone-id :target-name zone-name :width canvas-width :height canvas-height}}}])}))
+     :color (or (:color zone-group) (css/text-muted))}))
+
+(defn framed-pane
+  "canvas in a pane's border of color, under label when the layout has names."
+  [{:keys [label-height]} color label canvas]
+  {:fx/type :v-box
+   :style (str "-fx-border-color: " color "; -fx-border-width: 2; -fx-background-color: #121212;")
+   :children (if (pos? (long label-height)) [label canvas] [canvas])})
+
+(defn pane-grid
+  "The panes of a pane-layout in rows, (describe i) each."
+  [{:keys [cols rows]} describe]
+  {:fx/type :v-box
+   :min-width 0
+   :min-height 0
+   :padding grid-padding
+   :spacing cell-spacing
+   :alignment :top-center
+   :children (vec
+              (for [row (range rows)]
+                {:fx/type :h-box
+                 :spacing cell-spacing
+                 :alignment :center
+                 :children (mapv #(describe (+ (long %) (* (long row) (long cols)))) (range cols))}))})
+
+(defn- preview-cell
+  [{:keys [fx/context cell-index layout]}]
+  (let [{:keys [side]} layout
+        {:keys [target-name color] :as shown} (pane context cell-index)
+        popup-open? (= cell-index (fx/sub-ctx context subs/preview-zone-selector-open))]
+    (framed-pane layout color
+                 {:fx/type :stack-pane
+                  :alignment :top-left
+                  :children (cond-> [{:fx/type pane-label
+                                      :id (str "preview-zone-label-" cell-index)
+                                      :text target-name
+                                      :color color
+                                      :on-mouse-clicked {:event/type :preview/open-zone-selector
+                                                         :cell-index cell-index}}]
+                              popup-open? (conj {:fx/type zone-selector-popup :cell-index cell-index}))}
+                 {:fx/type clock-view/ext-clock-redraw
+                  :redraw! #'redraw-cell!
+                  :desc {:fx/type :canvas
+                         :id (str "preview-canvas-" cell-index)
+                         :width side
+                         :height side
+                         :user-data (assoc (select-keys shown [:target :target-name]) :width side :height side)}})))
 
 (defn- preview-grid
   [{:keys [fx/context width height]}]
-  (let [[cols rows] (fx/sub-ctx context subs/preview-grid-layout)
-        label-height (if (fx/sub-ctx context subs/preview-show-labels?) zone-label-height 0)
-        side (canvas-side cols rows width height label-height)]
-    {:fx/type :v-box
-     :min-width 0
-     :min-height 0
-     :padding grid-padding
-     :spacing cell-spacing
-     :alignment :top-center
-     :children (vec
-                (for [row (range rows)]
-                  {:fx/type :h-box
-                   :spacing cell-spacing
-                   :alignment :center
-                   :children (vec
-                              (for [col (range cols)]
-                                (let [idx (+ (long col) (* (long row) (long cols)))]
-                                  {:fx/type preview-cell
-                                   :fx/key idx
-                                   :cell-index idx
-                                   :width (+ (long side) (* 2 (long cell-border)))
-                                   :height (+ (long side) (long label-height) (* 2 (long cell-border)))})))}))}))
+  (let [layout (pane-layout context width height)]
+    (pane-grid layout (fn [i] {:fx/type preview-cell :fx/key i :cell-index i :layout layout}))))
 
 (defn frame-stats-label
   "Header text for the preview's frame time: the slowest output driver's
