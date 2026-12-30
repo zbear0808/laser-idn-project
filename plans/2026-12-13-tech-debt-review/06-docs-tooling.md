@@ -43,7 +43,7 @@ The scripted doc checks are green: `laser-show.docs-test` passed 5/5, and `plans
 
 **Medium (M)**
 - **M1. Retire plans (#8).** For each done plan, run `clj -M .agents/skills/next-plan/plan_links.clj <folder>`, then delete it. Fold the 12-03, 12-04 and 12-07 reviews into this 12-13 review's reconciliation, then delete them. Narrow frame-copying and performance-recording to their open phases. Check by running `docs-test` and `plans_check`.
-- **M2. Cut `CLJFX_STATE_MANAGEMENT.md` to its app rules (#7),** about −650 lines, keeping the anchor. Check with `docs-test`.
+- **M2. Cut `CLJFX_STATE_MANAGEMENT.md` to its app rules (#7),** about −650 lines, keeping the anchor. Check with `docs-test`. **Done** (2026-12-29, branch `docs-diet`).
 - **M3. Triage the branches (#11)** with `scripts/lanes`. The owner decides on each unmerged one; then `--prune`.
 
 **Larger (M–L)**

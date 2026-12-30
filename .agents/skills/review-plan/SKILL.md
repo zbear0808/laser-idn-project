@@ -1,11 +1,11 @@
 ---
 name: review-plan
-description: Run a parallel, read-only review or audit of the codebase (by area, or through a lens the user names such as tech debt, UX perspectives, redundant tests, a library's patterns, or a performance concern), check its High findings, and merge the reports into one improvement plan. Use when the user asks to audit, review or analyse the code with subagents, or next-plan finds nothing left to do.
+description: Parallel, read-only review of the codebase, by area or through a lens (tech debt, UX, redundant tests, speed, …), with High findings checked and merged into one improvement plan. Use when asked to audit, review or analyse the code, or when next-plan finds nothing left.
 ---
 
 # Review the codebase in parallel
 
-Run a parallel, read-only improvement review of this codebase (Clojure + cljfx/JavaFX laser show app that outputs over ILDA IDN).
+Read-only improvement review of this codebase.
 
 Optional focus from the user (or from next-plan): areas, an extra focus, or a lens.
 - Empty: review all six areas below.
@@ -31,12 +31,12 @@ Launch one `reviewer` agent (`.opencode/agent/reviewer.md`) per area **in a sing
 | 05 | Input / triggers | `05-input-triggers.md` | `src/laser_show/input/**`, `src/laser_show/triggers/**`, `src/laser_show/vibes/**`, `src/laser_show/djlink/**`, `src/laser_show/rekordbox/**` and their tests. MIDI/OSC/keyboard/gamepad handling, CDJ sync and the rekordbox import, trigger and vibe semantics, threading, latency, integration with events/state. |
 | 06 | Testing / build / tooling | `06-testing-build-tooling.md` | `test/**`, `deps.edn`, `build.clj`, `.github/**`, `dev/**`, `src/laser_show/dev/**`, `dev_config.clj`, `.clj-kondo`, install scripts, docs for running things. Coverage gaps, test quality, CI, packaging, lint, dead code, DX. |
 
-The reviewer agent already carries the read-only rules and the report shape: it writes only its own file in `OUT` and never commits. Each brief holds its area (or perspective), its scope, its output path (`OUT/<file>`), any prior overview path, any extra focus from the user, and these shared instructions:
+Each brief holds its area or perspective, scope, output path (`OUT/<file>`), any prior overview path, the user's extra focus, and these shared instructions (the `reviewer` agent already has the read-only rules and report shape):
 
 > Produce an IMPROVEMENT PLAN for your assigned area only; your plan file is your report. Read docs/ for your area. For cljfx, use [Reactive state in this app](../../../docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app): trace the view's subscription, the intent it sends, and the state or runtime resource that owns the result. Check plans/ for existing plans and audits in your area; reference them rather than duplicating them, and flag stale ones.
-> Read the code in your area thoroughly. Look for bugs and correctness risks, performance issues (real-time output, so watch allocation and latency in hot paths), duplication and missing abstractions, unclear naming and structure, error-handling gaps, behaviour that a plausible change could break with no test going red (name the change), and violations of the project's own conventions.
+> Read the code in your area thoroughly. Look for bugs, performance issues (allocation and latency in hot paths), duplication, unclear structure, error-handling gaps, behaviour that a plausible change could break with no test going red (name the change), and violations of the project's conventions.
 > Write Markdown with these sections: 1. Summary (3–5 sentences). 2. Findings: a numbered list, each with file:line refs, the problem, why it matters, and a severity (High/Med/Low). 3. Proposed improvements: Quick wins / Medium refactors / Larger efforts, each with concrete steps, files touched, effort (S/M/L) and risk. 4. Suggested order of work and dependencies on the other areas (views/UI, events/state, animation/effects, output pipeline, input/triggers, testing/build/tooling).
-> Be specific and evidence-based; no generic advice. Say clearly which findings you verified by running something and which come from reading the code. Finish by replying with your top 5 recommendations and the plan path.
+> Say which findings you verified by running something and which come from reading. Finish by replying with your top 5 recommendations and the plan path.
 
 ## Check the High findings
 

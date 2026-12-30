@@ -362,3 +362,16 @@
       "Back a quarter, a quarter more by Scroll, repeated twice: 2 × 0.25 + 0.5")
   (is (kf/scrolls? (assoc stm-moving :moves :still :scroll 0.5)))
   (is (not (kf/scrolls? (assoc stm-moving :moves :still)))))
+
+(deftest two-wrapped-sine-keyframes-play-the-sine-wave-test
+  (doseq [phase [0.0 0.13 0.25 0.5 0.75]
+          :let [at (fn [turn v] {:position (mod (- turn phase) 1.0) :params {:x v} :interpolation :sine})
+                config (assoc kf/default-config :period 3.0 :edge-behavior :wrap
+                              :keyframes (vec (sort-by :position [(at 0.0 0.9) (at 0.5 -0.4)])))
+                wave {:type :sine :min -0.4 :max 0.9 :period 3.0 :phase phase :loop-mode :loop :time-unit :beats :active? true}]
+          beat (range 0.01 7.0 0.171)
+          :let [context (mod/make-context (stm-at beat 0 1))]]
+    (is (< (Math/abs (- (double (mod/evaluate-modulator wave context))
+                        (double (:x (kf/eval-keyframe config context)))))
+           1e-12)
+        (pr-str phase beat))))

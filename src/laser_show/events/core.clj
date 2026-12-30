@@ -469,9 +469,11 @@
    :app 'laser-show.dev.reload/reload-app-code!})
 
 (defn- effect-dev-reload
-  [kind _dispatch]
+  [kind dispatch]
   (try
     (let [result ((requiring-resolve (dev-reload-fns kind)))]
+      (when (= :app kind)
+        (dispatch {:event/type :dev/reload-finished :result result}))
       (if (:success? result)
         (log/info "Dev reload" kind "complete:" result)
         (log/error "Dev reload" kind "failed:" (:error result))))

@@ -1,21 +1,30 @@
 (ns laser-show.dev.reload
-  "App code reload for development: (reload-app-code!) reloads every code
-   namespace and re-renders; (discover-namespaces) lists them."
+  "App code reload for development: (reload-app-code!) reloads the namespaces whose files changed
+   and those that depend on them, and re-renders, or reloads nothing when only a restart will do."
   (:require [clojure.tools.logging :as log]
             [clojure.tools.namespace.dependency :as ns-dep]
             [clojure.tools.namespace.file :as ns-file]
             [clojure.tools.namespace.find :as ns-find]
             [clojure.tools.namespace.parse :as ns-parse]
             [clojure.java.io :as io]
-            [clojure.string :as str]))
+            [clojure.string :as str])
+  (:import [java.io File]
+           [java.lang.management ManagementFactory]))
 
-(def ^:private excluded-prefixes
-  #{"laser-show.state"})
+(def ^:private live-type-namespaces
+  '#{laser-show.animation.frame laser-show.idn.stream})
 
-(defn- excluded-namespace?
+(defonce ^:private !loaded-at (atom {}))
+
+(defn- state-namespace?
   [ns-sym]
-  (let [ns-str (str ns-sym)]
-    (some #(str/starts-with? ns-str %) excluded-prefixes)))
+  (str/starts-with? (str ns-sym) "laser-show.state"))
+
+(defn- source-files
+  [src-dir]
+  (into {}
+        (map (fn [file] [(ns-parse/name-from-ns-decl (ns-file/read-file-ns-decl file)) file]))
+        (ns-find/find-sources-in-dir src-dir)))
 
 (defn- dependency-graph
   [src-dir]
@@ -29,46 +38,72 @@
           (ns-find/find-sources-in-dir src-dir)))
 
 (defn- in-dependency-order
-  [src-dir namespaces]
-  (let [sorted (ns-dep/topo-sort (dependency-graph src-dir))]
+  [graph namespaces]
+  (let [sorted (ns-dep/topo-sort graph)]
     (into (vec (remove (set sorted) namespaces))
           (filter (set namespaces))
           sorted)))
 
-(defn discover-namespaces
-  "The laser-show namespaces under src, scanned now, in dependency order,
-   without the state namespaces (so app state survives a reload)."
+(defn changed-since-load
+  "The namespaces of files ({ns File}) written since they were loaded: at loaded-at's ms, or
+   started-ms for one not in it."
+  [files loaded-at started-ms]
+  (into #{}
+        (keep (fn [[ns-sym ^File file]]
+                (when (> (.lastModified file) (long (get loaded-at ns-sym started-ms)))
+                  ns-sym)))
+        files))
+
+(defn reload-plan
+  "{:namespaces :restart-for} of the changed namespaces of graph: them and their dependents, in
+   dependency order, without the state namespaces; and those of changed that need a restart: a
+   state namespace, or one that would redefine a class (Frame, Encoder) the running output holds."
+  [graph changed]
+  (let [with-dependents #(conj (ns-dep/transitive-dependents graph %) %)]
+    {:namespaces (in-dependency-order graph (into #{} (comp (mapcat with-dependents) (remove state-namespace?)) changed))
+     :restart-for (vec (sort (filter #(or (state-namespace? %) (some live-type-namespaces (with-dependents %)))
+                                     changed)))}))
+
+(defn current-plan
+  "reload-plan for the files under src now."
   []
   (let [src-dir (io/file "src")]
-    (->> (ns-find/find-namespaces-in-dir src-dir)
-         (filter #(str/starts-with? (str %) "laser-show."))
-         (remove excluded-namespace?)
-         (in-dependency-order src-dir))))
+    (reload-plan (dependency-graph src-dir)
+                 (changed-since-load (source-files src-dir) @!loaded-at
+                                     (.getStartTime (ManagementFactory/getRuntimeMXBean))))))
 
 (defn- load-failure
   [ns-sym]
   (try
-    (require ns-sym :reload)
+    (let [started-ms (System/currentTimeMillis)]
+      (require ns-sym :reload)
+      (swap! !loaded-at assoc ns-sym started-ms))
     nil
     (catch Throwable t
       (log/error t "Failed to reload" ns-sym)
       ns-sym)))
 
+(defn- reload!
+  [namespaces]
+  (log/info "Reloading" (count namespaces) "namespaces")
+  (let [failed (into [] (keep load-failure) namespaces)
+        dispatch! (requiring-resolve 'laser-show.events.core/dispatch!)]
+    (dispatch! ((requiring-resolve 'laser-show.animation.registries/published-event)))
+    (dispatch! {:event/type :dev/reloaded :kind :app})
+    (if (seq failed)
+      {:success? false :failed failed :error (str "Could not reload " (str/join ", " failed))}
+      {:success? true :reloaded-count (count namespaces)})))
+
 (defn reload-app-code!
-  "Reloads every code namespace, republishes the registries and re-renders
-   (:dev/reloaded :app); state, devices, the window and the show clock keep
-   running. An edited effect map needs a remount. {:success? :reloaded-count} or {:success? false :error}."
+  "Reloads current-plan's namespaces and re-renders; the show keeps running. An edited effect map
+   needs a remount. {:success? true :reloaded-count} or {:success? false :error}, with :restart-for
+   when it reloaded nothing because the app has to restart."
   []
   (try
-    (let [namespaces (discover-namespaces)
-          _ (log/info "Reloading" (count namespaces) "namespaces")
-          failed (into [] (keep load-failure) namespaces)
-          dispatch! (requiring-resolve 'laser-show.events.core/dispatch!)]
-      (dispatch! ((requiring-resolve 'laser-show.animation.registries/published-event)))
-      (dispatch! {:event/type :dev/reloaded :kind :app})
-      (if (seq failed)
-        {:success? false :failed failed :error (str "Could not reload " (str/join ", " failed))}
-        {:success? true :reloaded-count (count namespaces)}))
+    (let [{:keys [namespaces restart-for]} (current-plan)]
+      (if (seq restart-for)
+        {:success? false :restart-for restart-for :error (str "Restart the app to load " (str/join ", " restart-for))}
+        (reload! namespaces)))
     (catch Exception e
       (log/error e "App reload failed")
       {:success? false :error (ex-message e)})))

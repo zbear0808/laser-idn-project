@@ -47,7 +47,7 @@
     (state/init-state! (domains/build-initial-state))
     (try
       (effects/register-effect! (assoc scale :name "Size"))
-      (with-redefs [reload/discover-namespaces (constantly [])]
+      (with-redefs [reload/current-plan (constantly {:namespaces []})]
         (is (:success? (reload/reload-app-code!))))
       (is (= "Size" (get-in (state/get-raw-state) [:backend :registries :effects :scale :name]))
           "what the registries hold after the reload")

@@ -85,8 +85,6 @@
      :highlight          interactive
      :slider-track       border
      :slider-thumb       ring
-     :bg-check           "#2A2A2A"
-     :bg-check-hover     "#4A4A4A"
 
      :canvas-bg            "#000000"
      :canvas-grid          "#303030"

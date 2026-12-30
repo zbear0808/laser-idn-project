@@ -1,11 +1,11 @@
 ---
 name: deslop
-description: Clean agent slop out of a branch's own diff before it is reviewed or landed - comments, private docstrings, `or` defaults, literals for named values, unused bindings, needless nesting, copied checks - without changing behaviour, and without touching what this repo's rules require (type hints, finite reads, per-tick catches, the safety stage). Use when a lane finishes, before integrating, or when the user says deslop or clean up the diff.
+description: Clean agent slop (comments, `or` defaults, dead code, copies) out of a branch's own diff without changing behaviour. Use when a lane finishes, before integrating, or when asked to deslop or clean up the diff.
 ---
 
 # Deslop a branch's diff
 
-Adapted from cursor/plugins `deslop`. The diff should read as if someone who knows this code wrote it. Several things that look like slop elsewhere are required here: read **Keep** before you remove anything.
+Several things that look like slop elsewhere are required here: read **Keep** before you remove anything.
 
 ## Scope
 
@@ -15,7 +15,7 @@ Adapted from cursor/plugins `deslop`. The diff should read as if someone who kno
 
 ## Remove
 
-1. **Comments and private docstrings:** every `;` comment but a spec citation on a value, every docstring on a private var, and every `(comment …)` block outside `dev/user.clj` (AGENTS.md Comments). `clj -M:strip-comments <files>` does it, and leaves alone a file whose code would read differently after.
+1. **Comments and private docstrings** that AGENTS.md Comments forbids: `clj -M:strip-comments <files>`.
 2. **Public docstrings** that restate the name and arguments, or that speak of a workaround, a TODO or a fix for now. Keep units, ranges, the thread, the per-tick cost and invariants.
 3. **`or` defaults** (AGENTS.md Conventions): `(or x 0.0)` in a `let`, or `:or {}` in an argument map, where every caller passes the value or the default belongs where the data is made. Make the argument required, or give the default once: in the reader where the value enters from a file, device or the UI, in `state/domains.clj` or in a constructor. A value from outside that can be bad is read once as `(or (cue-timing/finite x) default)` in that reader.
 4. **Literals for named values:** `120.0` where `domains/default-bpm` exists, a repeated magic number that deserves a `def`.

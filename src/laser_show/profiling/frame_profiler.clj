@@ -19,28 +19,30 @@
 
 (defrecord SendSample [tick ^long taken-ns ^long frame-ns ^long send-ns ^long sent-ns queued-us])
 
-(defrecord Ring [^AtomicReferenceArray slots ^AtomicLong recorded driver-id projector-id label])
-
 (defn- new-ring
   [driver-id projector-id label]
-  (->Ring (AtomicReferenceArray. (int capacity)) (AtomicLong.) driver-id projector-id label))
+  {:slots (AtomicReferenceArray. (int capacity))
+   :recorded (AtomicLong.)
+   :driver-id driver-id
+   :projector-id projector-id
+   :label label})
 
 (defn- put!
-  [^Ring ring sample]
-  (let [i (.getAndIncrement ^AtomicLong (.-recorded ring))]
-    (.set ^AtomicReferenceArray (.-slots ring) (int (rem i capacity)) sample)))
+  [ring sample]
+  (let [i (.getAndIncrement ^AtomicLong (:recorded ring))]
+    (.set ^AtomicReferenceArray (:slots ring) (int (rem i capacity)) sample)))
 
 (defn- samples
-  [^Ring ring]
-  (let [^AtomicReferenceArray slots (.-slots ring)
-        recorded (.get ^AtomicLong (.-recorded ring))]
+  [ring]
+  (let [^AtomicReferenceArray slots (:slots ring)
+        recorded (.get ^AtomicLong (:recorded ring))]
     (into [] (keep #(.get slots (int (rem (long %) capacity))))
           (range (- recorded (min recorded capacity)) recorded))))
 
 (defn- samples-since
-  [^Ring ring time-of ^long from-ns ^long most]
-  (let [^AtomicReferenceArray slots (.-slots ring)
-        recorded (.get ^AtomicLong (.-recorded ring))
+  [ring time-of ^long from-ns ^long most]
+  (let [^AtomicReferenceArray slots (:slots ring)
+        recorded (.get ^AtomicLong (:recorded ring))
         oldest (- recorded (min recorded capacity most))]
     (loop [i (dec recorded)
            acc ()]
@@ -93,7 +95,7 @@
   [ring tick taken-ns frame-ns send-ns sent-ns queued-us]
   (put! ring (SendSample. tick (long taken-ns) (long frame-ns) (long send-ns) (long sent-ns) queued-us))
   (when (jfr/on? jfr/send-event)
-    (jfr/emit! jfr/send-event [(id-text (.-projector-id ^Ring ring)) (id-text (.-driver-id ^Ring ring))
+    (jfr/emit! jfr/send-event [(id-text (:projector-id ring)) (id-text (:driver-id ring))
                                (if tick (long tick) -1) (long taken-ns) (long frame-ns) (long send-ns) (long sent-ns)
                                (if queued-us (long queued-us) -1)])))
 
@@ -110,10 +112,10 @@
 
 (defn- rings-with
   [samples-of]
-  (mapv (fn [^Ring ring]
-          {:driver-id (.-driver-id ring)
-           :projector-id (.-projector-id ring)
-           :label (.-label ring)
+  (mapv (fn [ring]
+          {:driver-id (:driver-id ring)
+           :projector-id (:projector-id ring)
+           :label (:label ring)
            :samples (samples-of ring)})
         (vals @!send-rings)))
 
