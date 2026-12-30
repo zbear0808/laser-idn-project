@@ -39,10 +39,9 @@
   (not (re-matches #"f[0-9]+" (name key-id))))
 
 (defn decide
-  "Should this window consume the event, emit a router edge (:pressed, :released),
-   run its own key (:window), or cancel learn? A learn has the press first, then a
-   text box, a focused editor that uses the key (:claimed?), the window
-   (:window-key?) and a binding. :held? means the window took the matching press."
+  "Should this window consume the event, emit a router edge, run its own key (:window) or cancel
+   learn? A press goes to a learn, a text box, a focused editor that uses it (:claimed?), the window
+   (:window-key?), then a binding. :held?: the window took the matching press, a learn's included."
   [{:keys [key-id phase held? enabled? text-target? claimed? window-key? modifiers
            reserved? learning bound?]}]
   (let [press {:consume? true :emit :pressed :cancel-learn? false}

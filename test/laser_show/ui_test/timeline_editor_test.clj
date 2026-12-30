@@ -31,6 +31,11 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
+(defn- canvas-has-keyboard?
+  []
+  (let [canvas (ui/first-node "#timeline-canvas")]
+    (ui/on-fx-thread #(identical? canvas (.getFocusOwner (.getScene canvas))))))
+
 (defn- tick-clock!
   []
   (show-clock/tick! (System/nanoTime)))
@@ -629,7 +634,7 @@
       (testing "the drop adds one clip at the snapped beat, as one undo step"
         (ui/focus! robot "#timeline-length")
         (is (:completed? (ui/fire-drop! canvas square 413 first-track-y)))
-        (is (true? (ui/on-fx-thread #(identical? canvas (.getFocusOwner (.getScene canvas))))) "Delete and Ctrl+D reach the new clip")
+        (is (canvas-has-keyboard?) "Delete and Ctrl+D reach the new clip")
         (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= track (:track-id c)) (= 8.25 (:timeline/start c)))) (items)))
         (let [clip (last (items))]
           (is (= [:square track 8.25] [(:preset-id clip) (:track-id clip) (:timeline/start clip)]))
@@ -913,6 +918,7 @@
       (ui/wait-for! #(nil? (ui/query "#timeline-track-rename")))
       (is (events/flush!))
       (is (= before (track-name)) "the blur after Esc commits nothing")
+      (ui/wait-for! canvas-has-keyboard?)
       (is (some? (ui/query "#timeline-track-header-0")) "no track deleted"))))
 
 (defn- rename-field-ready?
@@ -1088,6 +1094,23 @@
         (enter! "#timeline-length" "24")
         (ui/wait-for! #(= 24.0 (show :timeline/length)))
         (ui/assert-text! "#timeline-length" "24.00")))
+    (testing "Enter, Escape and a click off the box give the timeline the keyboard back"
+      (doseq [[how typed leave! length text]
+              [["Enter applies it, once" "28" #(ui/press! robot KeyCode/ENTER) 28.0 "28.00"]
+               ["Enter puts a refusal back" "NaN" #(ui/press! robot KeyCode/ENTER) 28.0 "28.00"]
+               ["Escape puts the old number back" "32" #(ui/press! robot KeyCode/ESCAPE) 28.0 "28.00"]
+               ["a click on the toolbar applies it" "36" #(ui/click! robot "#timeline-follow-toggle") 36.0 "36.00"]]
+              :let [steps (fixtures/undo-depth)
+                    before (show :timeline/length)]]
+        (testing how
+          (ui/focus! robot "#timeline-length")
+          (ui/fill! robot "#timeline-length" typed)
+          (leave!)
+          (ui/wait-for! canvas-has-keyboard?)
+          (ui/wait-for! #(= length (show :timeline/length)))
+          (ui/assert-text! "#timeline-length" text)
+          (is (events/flush!))
+          (is (= (cond-> steps (not= before length) inc) (fixtures/undo-depth))))))
     (testing "the frame rate combo: a pick applies as one undo step"
       (let [steps (fixtures/undo-depth)]
         (ui/select! robot "#timeline-tc-fps" "25")
@@ -1436,7 +1459,12 @@
                                         :gesture-source circle)))
         (ui/wait-for! #(= 8.25 (:timeline/start (added))))
         (is (= :circle (:preset-id (added))) "dropped where the pointer was")
-        (ui/fire-drag-done! circle javafx.scene.input.TransferMode/COPY)))))
+        (ui/fire-drag-done! circle javafx.scene.input.TransferMode/COPY))
+      (doseq [code [KeyCode/ENTER KeyCode/ESCAPE]]
+        (ui/fill! robot "#timeline-browser-search" "circ")
+        (ui/press! robot code)
+        (ui/wait-for! canvas-has-keyboard?)
+        (is (= "circ" (ui/node-text "#timeline-browser-search")) (str code " leaves the search box and its text"))))))
 
 (deftest browser-plays-without-adding-test
   (let [robot (ui/robot)

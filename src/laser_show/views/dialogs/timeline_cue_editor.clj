@@ -3,6 +3,9 @@
    Reroute and name; a placeholder while the show isn't in the library (an undo
    took it)."
   (:require [cljfx.api :as fx]
+            [cljfx.lifecycle :as lifecycle]
+            [cljfx.mutator :as mutator]
+            [cljfx.prop :as prop]
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.timeline :as timeline-subs]
@@ -17,7 +20,8 @@
             [laser-show.views.dialogs.common :as common]
             [laser-show.views.keys :as keys]
             [laser-show.routing.targets :as targets])
-  (:import [javafx.scene.input KeyCode KeyEvent]))
+  (:import [javafx.application Platform]
+           [javafx.scene.input KeyCode KeyEvent]))
 
 (defn- show-gone
   [_]
@@ -56,6 +60,7 @@
             play-key (shows/play-key show-id)
             editing-name? (:editing-name? dialog-data false)]
         {:fx/type :v-box
+         :event-filter keys/leave-text-field-on-click
          :spacing 0
          :style-class "dialog-content"
          :pref-width 1280
@@ -130,13 +135,26 @@
   [show]
   (str "Timeline Editor - " (if (nil? show) "(deleted)" (shows/title show))))
 
+(def ^:private ext-home-on-record
+  (fx/make-ext-with-props
+   {:session-id (prop/make (mutator/setter (fn [node session-id]
+                                             (when session-id
+                                               (Platform/runLater #(keys/go-home! node)))))
+                           lifecycle/scalar)}))
+
 (defn timeline-cue-editor-dialog
   [{:keys [fx/context]}]
   (let [{:keys [show-id]} (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)
-        show (fx/sub-ctx context subs/show-cue show-id)]
+        show (fx/sub-ctx context subs/show-cue show-id)
+        recording (fx/sub-ctx context timeline-subs/recording-status)]
     {:fx/type common/dialog-stage
      :dialog-id :timeline-cue-editor
      :title (window-title show)
      :window-keys window-keys
      :on-key-extra handle-transport-key
-     :content {:fx/type timeline-cue-editor-content}}))
+     :content {:fx/type fx/ext-on-instance-lifecycle
+               :on-created (fn [node]
+                             (Platform/runLater #(keys/take-focus-from-removed-owners! node)))
+               :desc {:fx/type ext-home-on-record
+                      :props {:session-id (when (= show-id (:show-id recording)) (:session-id recording))}
+                      :desc {:fx/type timeline-cue-editor-content}}}}))
