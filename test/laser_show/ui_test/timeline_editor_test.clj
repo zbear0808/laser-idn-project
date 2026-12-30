@@ -615,7 +615,15 @@
           (is (= (inc steps) (fixtures/undo-depth)))))
       (testing "and its x removes it"
         (ui/click! robot "#timeline-device-remove-0")
-        (ui/wait-for! #(empty? (clip-fx clip-id)))))
+        (ui/wait-for! #(empty? (clip-fx clip-id))))
+      (testing "with several clips selected, each gets it"
+        (let [other-id (some #(when (not= clip-id (:id %)) (:id %)) (get-in (state/get-raw-state) (conj (cue-path) :items)))]
+          (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [clip-id other-id] :mode :replace})
+          (ui/wait-for! #(= "Adds to 2 clips · or drag onto a clip or track" (ui/node-text "#timeline-browser-effect-hint")))
+          (ui/focus! robot "#timeline-browser-item-effect-scale")
+          (ui/press! robot KeyCode/ENTER)
+          (ui/wait-for! #(= [:scale :scale] (map (comp :effect-id last clip-fx) [clip-id other-id])))
+          (is (= "Add Effect to 2 Clips" (history/undo-label (:history (state/get-raw-state))))))))
     (testing "with a track selected, effects go to the track"
       (let [track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (conj (cue-path) :tracks))))]
         (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
@@ -640,7 +648,7 @@
     (let [clip-id (add-clip-at-zero!)
           other-id (some #(when (not= clip-id (:id %)) (:id %)) (get-in (state/get-raw-state) (show-path :items)))]
       (doseq [e [:scale :rotation]]
-        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id (sid) :item-id e :target-item-id clip-id}))
+        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id (sid) :item-id e :target-item-ids #{clip-id}}))
       (ui/wait-for! #(= 2 (count (ui/query-all ".tl-device"))))
       (let [steps (fixtures/undo-depth)]
         (testing "a double-click on the header folds the card, and stays so through another selection"

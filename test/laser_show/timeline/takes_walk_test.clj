@@ -93,7 +93,7 @@
       9 {:op :move-clips :clip-ids #{(pick rnd ids)} :delta (pick rnd [-0.05 0.05])}
       10 (let [id (pick rnd ids)] {:op :trim-start :clip-ids (hash-set id (pick rnd ids)) :anchor-id id :to (beat rnd 0.0 32.0)})
       11 (let [id (pick rnd ids)] {:op :trim-end :clip-ids (hash-set id (pick rnd ids)) :anchor-id id :to (beat rnd 0.0 32.0)})
-      12 {:op :add-effect :clip-id (:id (pick rnd copies)) :effect-id :rotation :params {} :effect-instance-id (fresh-id rnd)}
+      12 (let [id (:id (pick rnd copies))] {:op :add-effect :clip-ids #{id} :effect-id :rotation :params {} :new-ids {id (fresh-id rnd)}})
       13 {:op :delete-clips :clip-ids #{(pick rnd ids)}}
       14 {:op :duplicate-clips :clip-ids #{(pick rnd (if (.nextBoolean rnd) lane-items items))}}
       15 {:op :set-clip-track :clip-id (pick rnd ids) :track-id (pick rnd (leaves cue))}

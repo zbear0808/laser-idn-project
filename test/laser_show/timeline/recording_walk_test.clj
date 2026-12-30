@@ -591,7 +591,7 @@
                                 (-> w
                                     (back {:op :add-track :track-id t-hit})
                                     (back {:op :set-track-input :track-id t-hit :roles #{:hit :accent :flash}})
-                                    (back {:op :add-effect :track-id t-hit :effect-instance-id e-walk :effect-id :set-hue
+                                    (back {:op :add-effect :track-id t-hit :new-ids {t-hit e-walk} :effect-id :set-hue
                                            :params {:hue 0.0}})))
                         sid' (update :tainted (fnil conj #{}) sid')))
       :open (if (recording/session (:state w))

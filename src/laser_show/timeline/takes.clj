@@ -29,6 +29,11 @@
   [item]
   (not (contains? no-light-types (:type item))))
 
+(defn takes-effects?
+  "Can item hold an effect: is it none of no-own-light-types?"
+  [item]
+  (not (contains? no-own-light-types (:type item))))
+
 (defn note?
   "Is item a MIDI note's placeholder?"
   [item]

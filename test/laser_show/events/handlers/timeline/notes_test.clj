@@ -202,7 +202,7 @@
 (deftest a-note-takes-no-effect-test
   (let [state (note-state #{:n1})]
     (is (identical? state (:state (send-event state {:event/type :timeline/add-effect-to-item
-                                                     :item-id :scale :target-item-id :n1}))))))
+                                                     :item-id :scale :target-item-ids #{:n1}}))))))
 
 (defn- read-result [^File file]
   (let [answered (promise)]

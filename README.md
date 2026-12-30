@@ -189,6 +189,8 @@ The timeline editor holds tracks in folders, with clips you can drag, trim and g
 
 **Fold effect cards:** double-click a card's header, or click its arrow, to fold it to a narrow strip that keeps its on/off switch, its name and marks for what moves it: **●** curves, **○** a curve overridden by hand, **◆** keyframes, **∿** a modulator. Double-click the strip or click its arrow to open it again; a click on the effect's name in the timeline opens it too. **Fold all**, right of the EFFECTS title, does every card.
 
+**One effect on several clips:** select them and double-click an effect in the browser, or drag it onto one of them: each gets its own copy, in one step. The clips that will get it are outlined as you drag.
+
 **Replace what a clip draws:** right-click the clip and choose **Replace with** the look picked in the browser, or one from its list. It keeps its place, length, colour, target and effects, and nothing beside it is cut. With several clips selected, or a stretch of time, all of them change in one step. A look dragged from the browser onto a clip replaces it the same way, and the clips that will change are outlined; on an empty part of a track it adds a clip. To lay a look over part of a clip, put the cursor there and double-click the look.
 
 **Select time:** drag across a track, or several, then right-click it or the ruler. The menu says which bars you've selected and has **Insert Silence** (Ctrl/Cmd+I), **Duplicate Time** (Ctrl/Cmd+Shift+D), **Delete Time** (Ctrl/Cmd+Shift+Delete), **Cut**, **Copy** and **Paste Time** (Ctrl/Cmd+Shift+X, C and V), **Loop Selection** (Ctrl/Cmd+L) and **Select Loop** (Ctrl/Cmd+Shift+L). They act on every track. A clip's right-click menu has them under **Time**.

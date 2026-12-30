@@ -18,7 +18,9 @@
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.poses :as poses]
+            [laser-show.timeline.region :as region]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.timeline.waves :as waves]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
@@ -35,7 +37,7 @@
 (defn- op-event [show-id target op]
   {:event/type :timeline/apply-op :show-id show-id
    :op (merge op (if (= :clip (:kind target))
-                   {:clip-id (:id (:entity target))}
+                   {:clip-ids #{(:id (:entity target))}}
                    {:track-id (:id (:entity target))}))})
 
 (defn- card-button [{:keys [id icon tooltip disable on-action]}]
@@ -304,7 +306,7 @@
   (count (:effects (:entity target))))
 
 (defn- chain-drop
-  [^DragEvent e target show-id]
+  [^DragEvent e target show-id cue]
   (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
     (let [chain ^Parent (.getSource e)
           box (.lookup chain "#timeline-device-cards")
@@ -315,7 +317,7 @@
                      (mapv (fn [^Node c] (let [b (.getBoundsInParent c)] [(.getMinX b) (.getWidth b)])) cards)
                      (.getX p)))
                   0)]
-      (when-let [t (drop/drop-target payload {:type :chain :target target :index index} {:show-id show-id})]
+      (when-let [t (drop/drop-target payload {:type :chain :target target :index index} {:show-id show-id :cue cue})]
         (assoc t :index index :cards cards)))))
 
 (defn- show-insertion!
@@ -353,6 +355,7 @@
   [{:keys [fx/context show-id target]}]
   (let [kind (:kind target)
         {:keys [folded-cards revealed]} (fx/sub-ctx context timeline-subs/timeline-ui show-id)
+        cue (fx/sub-ctx context subs/show-cue show-id)
         cards (when (#{:clip :track} kind) (device-cards target))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"
@@ -364,14 +367,14 @@
      :style-class "tl-device-chain"
      :on-drag-over (fn [^DragEvent e]
                      (when (dd/has-payload? (.getDragboard e) :bank-item)
-                       (let [at (chain-drop e target show-id)]
+                       (let [at (chain-drop e target show-id cue)]
                          (when at (.acceptTransferModes e (into-array TransferMode [TransferMode/COPY])))
                          (show-insertion! (.getSource e) at)
                          (.consume e))))
      :on-drag-exited (fn [^DragEvent e] (show-insertion! (.getSource e) nil))
      :on-drag-dropped (fn [^DragEvent e]
                         (when (dd/has-payload? (.getDragboard e) :bank-item)
-                          (let [at (chain-drop e target show-id)]
+                          (let [at (chain-drop e target show-id cue)]
                             (show-insertion! (.getSource e) nil)
                             (when at (events/dispatch! (:event at)))
                             (.setDropCompleted e (some? at))
@@ -389,8 +392,8 @@
                    (next cards) (conj (fold-all-button show-id (mapv :effect cards) folded-cards)))}
       (cond
         (not (#{:clip :track} kind))
-        (hint (if (= :clips kind)
-                "Select one clip, a track or a folder to see its effects."
+        (hint (if (and (= :clips kind) (seq (region/clips-to-edit cue nil (:ids target) nil takes/takes-effects?)))
+                "Double-click or drag an effect from the browser on the left to add it to every clip selected. Select one clip to see its effects."
                 "Select a clip, a track or a folder to see its effects."))
 
         (empty? cards)

@@ -115,7 +115,7 @@
       (is (= [:k1 :v1] (source-of copy)) "a duplicate keeps the source (P-10)")
       (is (not (takes/backed? (:items dup) copy)) "but isn't backed where it lands"))
     (is (not (backed? (op row-1 {:op :trim-end :clip-ids #{id} :anchor-id id :to 3.0}))) "extended past its source")
-    (is (not (backed? (op row-1 {:op :add-effect :clip-id id :effect-id :scale :params {} :effect-instance-id :e}))) "an effect added")
+    (is (not (backed? (op row-1 {:op :add-effect :clip-ids #{id} :effect-id :scale :params {} :new-ids {id :e}}))) "an effect added")
     (is (not (backed? (op row-1 {:op :move-clips :clip-ids #{:v1} :delta 0.5}))) "its source moved")
     (is (not (backed? (op row-1 {:op :delete-clips :clip-ids #{:v1}}))) "its source went")
     (is (not (backed? (update-v1c row-1 #(assoc % :timeline/offset 1e-6)))) "an origin 1e-6 off")
@@ -232,7 +232,7 @@
       (let [r (after-row-1 #(model/apply-op % {:op :trim-end :clip-ids #{v1c-id} :anchor-id v1c-id :to 3.0} q))]
         (is (= [[1.0 3.0 nil]] (mapv win (kept-of r))) "dragged long, v1c alone, whole")))
     (testing "row 17"
-      (let [r (after-row-1 #(model/apply-op % {:op :add-effect :clip-id v1c-id :effect-id :scale :params {} :effect-instance-id :e} q))]
+      (let [r (after-row-1 #(model/apply-op % {:op :add-effect :clip-ids #{v1c-id} :effect-id :scale :params {} :new-ids {v1c-id :e}} q))]
         (is (= [[:scale]] (mapv #(mapv :effect-id (:effects %)) (kept-of r))) "its effect included"))
       (let [trimmed (model/apply-op row-1 {:op :trim-end :clip-ids #{v1c-id} :anchor-id v1c-id :to 1.5} q)
             r (record trimmed :k2 [0.0 8.0] [])]
@@ -312,7 +312,7 @@
         (is (= "Kept 1" (:name kept)))
         (is (= [[1.25 2.25 nil]] (mapv win (on-lane r (:id kept)))) "a1c as it is")
         (is (= #{[[:k2 :b1] [3.0 4.0 nil]] [[:k1 :a2] [5.0 7.0 nil]]} (main r))))
-      (let [fx (model/apply-op comp-cue {:op :add-effect :clip-id :a2c :effect-id :scale :params {} :effect-instance-id :e} q)
+      (let [fx (model/apply-op comp-cue {:op :add-effect :clip-ids #{:a2c} :effect-id :scale :params {} :new-ids {:a2c :e}} q)
             r (comp-of fx :k2 2.0 6.0)
             kept (second (t-takes r))]
         (is (= [[2.0 6.0]] (:spans kept)))
