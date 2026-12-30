@@ -25,11 +25,12 @@
   (let [decide #(keyboard/decide (merge {:key-id :space :phase :pressed :enabled? true
                                          :modifiers #{} :bound? true} %))
         pass {:consume? false :emit nil :cancel-learn? false}
-        cancel {:consume? true :emit nil :cancel-learn? true}
+        cancel {:consume? true :emit :hold :cancel-learn? true}
         press {:consume? true :emit :pressed :cancel-learn? false}
         release {:consume? true :emit :released :cancel-learn? false}
         repeat-down {:consume? true :emit nil :cancel-learn? false}
-        window {:consume? true :emit :window :cancel-learn? false}]
+        window {:consume? true :emit :window :cancel-learn? false}
+        hold {:consume? false :emit :hold :cancel-learn? false}]
     (testing "a bound key overrides a built-in, unless the focused editor needs it"
       (are [ctx expected] (= expected (decide ctx))
         {} press
@@ -61,7 +62,8 @@
         {:key-id :f9 :learning :press :text-target? true} pass
         {:text-target? true} pass
         {:key-id :f9 :text-target? true} window
-        {:claimed? true} pass
+        {:claimed? true} hold
+        {:claimed? true :held? true} repeat-down
         {:modifiers #{:ctrl}} pass
         {:modifiers #{:meta}} pass
         {:modifiers #{:alt}} pass
@@ -69,11 +71,14 @@
         {:held? true :phase :released} release))
     (testing "Escape cancels either kind of learn, only on a plain press, and then goes no further (dark-means-dark R5)"
       (are [ctx expected] (= expected (decide (assoc ctx :key-id :escape)))
-        {} pass
+        {} hold
+        {:text-target? true} hold
+        {:held? true} repeat-down
+        {:learning :press :held? true} repeat-down
         {:learning :press :reserved? true} cancel
         {:learning :continuous} cancel
-        {:learning :press :modifiers #{:shift}} pass
-        {:learning :press :modifiers #{:meta}} pass
+        {:learning :press :modifiers #{:shift}} hold
+        {:learning :press :modifiers #{:meta}} hold
         {:learning :press :phase :released} pass))
     (testing "ownership lasts until key-up even if eligibility changes mid-press"
       (are [ctx expected] (= expected (decide ctx))

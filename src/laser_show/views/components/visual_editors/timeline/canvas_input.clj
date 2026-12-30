@@ -487,19 +487,30 @@
   [value]
   (= :poses (first (:lane (:auto-point value)))))
 
+(def ^:private selections
+  [:auto-selection :selection :time-selection :range :auto-point])
+
 (defn escape-event
-  "What Escape sends in show-id's editor, showing value (its view and :rows):
-   the event that clears what is selected, or, with nothing selected, BLACKOUT's
-   press."
-  [show-id {:keys [selection time-selection range] :as value}]
+  "What Escape sends in show-id's editor, showing value (its view, :cue and :rows): the event that
+   clears what is selected, else BLACKOUT's press. asked is the view at the window's last Escape, or
+   nil: while its selection is still there that clear hasn't run, and this Escape is BLACKOUT."
+  [show-id {:keys [cue selection time-selection range auto-point] :as value} asked]
   (cond
-    (shown-selection value) {:event/type :timeline/clear-automation-selection :show-id show-id}
-    (or (seq selection) time-selection range) {:event/type :timeline/clear-selection :show-id show-id}
+    (and asked (every? #(identical? (get asked %) (get value %)) selections))
+    {:event/type :vibe/press :role :blackout}
+
+    (shown-selection value)
+    {:event/type :timeline/clear-automation-selection :show-id show-id}
+
+    (or (seq selection) time-selection range (:picked? auto-point) (automation/point-index cue auto-point))
+    {:event/type :timeline/clear-selection :show-id show-id}
+
     :else {:event/type :vibe/press :role :blackout}))
 
 (defn on-key
   "A key on the focused canvas: its dispatched event and whether consumed
-   (transport, Escape, edit, grid, loop, track, and automation shortcuts)."
+   (transport, edit, grid, loop, track, and automation shortcuts). Escape is
+   the canvas's only in a drag; else it is the window's (escape-event)."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows] sel-range :range} value
         shortcut? (:shortcut? modifiers)
@@ -514,9 +525,8 @@
       {:dispatch {:event/type :timeline/set-cursor-beat :show-id show-id :beat 0.0} :consumed? true}
 
       (= key-code KeyCode/ESCAPE)
-      (if dragging?
-        {:cancel-drag? true :consumed? true}
-        {:dispatch (escape-event show-id value) :consumed? true})
+      (when dragging?
+        {:cancel-drag? true :consumed? true})
 
       (and (= key-code KeyCode/B) (not (or shortcut? shift? alt?)))
       {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}
