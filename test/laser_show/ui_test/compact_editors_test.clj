@@ -228,19 +228,6 @@
       (is (no-sideways?) "the card scrolls sideways")
       (is (lane-in-view? r) (str "the keyframe lane isn't all in view without scrolling " r)))))
 
-(deftest the-keyframe-lane-shows-in-its-card-without-scrolling-test
-  (let [[show-id track-id] (open-show-with-track!)]
-    (set-track-effects! show-id track-id
-                        [{:id (random-uuid) :effect-id :rotation :enabled? true :params {:angle 0.0}
-                          :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop :edge-behavior :clamp
-                                               :keyframes [{:position 0.0 :params {:angle 0.0}} {:position 1.0 :params {:angle 90.0}}]}}])
-    (ui/wait-for! #(some? (some-> (card) (.lookup "#keyframe-lane"))))
-    (is (ui/wait-for! #(ui/on-fx-thread
-                        (fn [] (let [lane (.lookup (card) "#keyframe-lane")
-                                     pane (.lookup (card) ".scroll-pane-base")
-                                     in-scene (fn [^Node n] (.localToScene n (.getLayoutBounds n)))]
-                                 (<= (.getMaxY (in-scene lane)) (.getMaxY (in-scene pane))))))))))
-
 (defn- enclosing-scroll-pane
   ^ScrollPane [^Node n]
   (loop [^Node p (.getParent n)]
