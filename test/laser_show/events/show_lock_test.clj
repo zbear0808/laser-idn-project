@@ -734,6 +734,30 @@
         (let [s (run (lock s0) event)]
           (is (= (lock s0) (without-notices s)) "locked, only the notice")
           (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
+    (testing "a cell's items: refused when a Reroute, stored or running, is another"
+      (let [in-group {:id :in-group :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/even}}}
+            scale {:id :scale :effect-id :scale :enabled? true :params {}}
+            group {:id :g :type :group :enabled? true :collapsed? false :items [in-group]}
+            items [rr scale group]
+            s1 (-> (starter) (tg/with-fx [4 2] {:active? true :items items}) (history/mark-clean))
+            set-items (fn [items] {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 4 2) :items items})
+            add (fn [col id] {:event/type :effect-chain/add-effect-from-bank :col col :row 2 :item-id id})]
+        (doseq [[what event refused?] [["delete a Reroute" (set-items [scale group]) true]
+                                       ["delete its group" (set-items [rr scale]) true]
+                                       ["paste one" (set-items (conj items (assoc rr :id :pasted))) true]
+                                       ["switch one off" (set-items [(assoc rr :enabled? false) scale group]) true]
+                                       ["switch its group off" (set-items [rr scale (assoc group :enabled? false)]) true]
+                                       ["add one from the bank" (add 4 :reroute) true]
+                                       ["add one from the bank to an empty cell" (add 5 :reroute) true]
+                                       ["collapse the group" (set-items [rr scale (assoc group :collapsed? true)]) false]
+                                       ["delete another effect" (set-items [rr group]) false]
+                                       ["switch another effect off" (set-items [rr (assoc scale :enabled? false) group]) false]
+                                       ["add another from the bank" (add 4 :scale) false]
+                                       ["add another from the bank to an empty cell" (add 5 :scale) false]]]
+          (testing what
+            (let [s (run (lock s1) event)]
+              (is (= (when refused? "Reroute edit refused") (get-in s [:ui :show-lock-notice :text])))
+              (is (= refused? (= (:chains s1) (:chains s)))))))))
     (testing "a point effect's edit in a cell goes through, as before"
       (let [s (run (lock s0) {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 3) :effect-path [0]
                               :param-key :amount :value 0.5})]

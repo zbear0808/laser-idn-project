@@ -5,8 +5,8 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.rekordbox-import :as rekordbox-import-handlers]
             [laser-show.events.show-lock :as show-lock]
+            [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.rekordbox.read :as rekordbox-read]
-            [laser-show.rekordbox.timecode :as rtc]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.timeline.model :as model]
@@ -197,19 +197,22 @@
     (is (= :mtc (get-in (by-name "Strobe (Original Mix)") [1 :timeline/chase])) "the others get theirs")
     (is (= long-show (get library w)) "the show outside the import keeps its place")
     (is (= [] (shows/invariant-violations library)) "no two timecode shows overlap after the import"))
-  (testing "a timecode the pure core let through is refused by the library's rule (enforce-ts6)"
-    (let [w #uuid "00000000-0000-0000-0000-0000000000a9"
-          s0 (opened-on-xml (assoc-in (base) [:chains :shows] {w long-show}) "Friday")]
-      (with-redefs [rtc/assign
-                    (fn [rows _ _] {:assignments (into {} (keep #(when-let [k (get-in % [:choice :show-id])]
-                                                                   [k 7300.0]))
-                                                       (take 1 rows))
-                                    :refused []})]
-        (let [s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})
-              library (get-in s1 [:chains :shows])]
-          (is (= [] (shows/invariant-violations library)))
-          (is (= 1 (count (filter #(= :mtc (:timeline/chase %)) (vals library)))) "only Long Set follows")
-          (is (str/includes? (get-in s1 [:ui :notice :text]) "(Overlaps 'Long Set'")))))))
+  (testing "a show the import can't move keeps its timecode: the preview, the offset list and Apply agree"
+    (let [s0 (-> (opened-on-xml (assoc-in (base) [:chains :shows]
+                                          {u (assoc strobe-show :timeline/tempo-bpm 128.0 :timeline/chase :mtc :timeline/tc-start 7200.0)})
+                                "Friday")
+                 (update-in (conj rekordbox-import-handlers/dialog-path :rows 0) assoc :index 23))
+          {:keys [rows timecode]} (dialog s0)
+          previewed (rk-apply/preview (get-in s0 [:chains :shows]) rows timecode)
+          s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})
+          library (get-in s1 [:chains :shows])]
+      (is (= [1 23] (mapv :index (get-in previewed [:timecode :refused]))))
+      (is (= (set (vals (get-in previewed [:timecode :assignments])))
+             (set (keep :timeline/tc-start (vals (dissoc library u))))))
+      (is (= 7200.0 (get-in library [u :timeline/tc-start])))
+      (is (= [] (shows/invariant-violations library)))
+      (is (str/includes? (get-in s1 [:ui :notice :text]) "No timecode for track 2 'Innerbloom (What So Not Remix)' (Overlaps 'Strobe'"))
+      (is (= 1 (count (str/split-lines (:clipboard/write (handle s0 {:event/type :rekordbox-import/copy-offset-list})))))))))
 
 (deftest djlink-sync-requires-track-and-bpm-test
   (let [s0 (-> (opened-on-xml (base) "Warm up")
@@ -271,8 +274,3 @@
     (doseq [show (vals library)]
       (is (identical? show (model/normalize-timeline-cue show)))
       (is (not (contains? show :id))))))
-
-(deftest every-timecode-problem-has-words-test
-  (doseq [reason [:no-bpm :bad-start :empty]]
-    (is (string? (#'rekordbox-import-handlers/problem-text {} {:reason reason})) (str reason)))
-  (is (= "Its timecode start can't be read." (#'rekordbox-import-handlers/problem-text {} {:reason :bad-start}))))

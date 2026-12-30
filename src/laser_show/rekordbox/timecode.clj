@@ -1,9 +1,8 @@
 (ns laser-show.rekordbox.timecode
-  "Timecode slots for an imported set list. Pure. A chosen show gets
-   tc-start = slot + anchor-ms/1000, the slots :hour-per-track (n:00:00:00),
-   :back-to-back (from 01:00:00:00, gap and whole minutes) or :none. A row
-   is refused, with a sentence, as timeline.shows refuses it: no locked BPM
-   or length, past 24:00:00:00, or an overlap."
+  "Timecode slots for an imported set list. Pure. A chosen show gets tc-start = slot + anchor-ms/1000, the slots
+   :hour-per-track (n:00:00:00), :back-to-back (from 01:00:00:00, gap and whole minutes) or :none. A row is refused,
+   with a sentence, as timeline.shows refuses it: no locked BPM or length, past 24:00:00:00, or an overlap, a refused
+   show that follows timecode counted where it stays."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.timeline.model :as model]
@@ -21,7 +20,6 @@
   "Timecode stops at 23:59:59. This show would run past it.")
 (def needs-bpm "Needs a BPM.")
 (def empty-show "The show is empty.")
-(def bad-start "Its timecode start can't be read.")
 
 (defn length-s
   "The show's length in seconds at its locked tempo (the span of
@@ -93,6 +91,16 @@
                 {:kept external :out []}
                 placed)))
 
+(defn- check-all
+  [placed shows fps]
+  (loop [placed placed]
+    (let [moving (into #{} (comp (remove :reason) (map :key)) placed)
+          checked (check-overlaps placed (external-ranges shows moving) fps)
+          stays (u/seek #(and (:reason %) (moving (:key %)) (= :mtc (:timeline/chase (:show %)))) checked)]
+      (if stays
+        (recur (map #(if (= (:key stays) (:key %)) stays %) placed))
+        checked))))
+
 (defn- hour-per-track [cands]
   (map #(place % (* 3600.0 (inc (long (:index %)))) past-24h-hour-per-track) cands))
 
@@ -105,9 +113,9 @@
                 cands)))
 
 (defn assign
-  "Timecode starts for the shows rows chose, by opts {:scheme :gap-s :fps}:
-   {:assignments {show-key tc-start-seconds} :refused [{:index :reason} …]},
-   refusals in row order."
+  "Timecode starts for the shows rows chose, by opts {:scheme :gap-s :fps}: {:assignments {show-key tc-start-seconds}
+   :refused [{:index :reason} …]}, refusals in row order. No start given overlaps another, a show outside rows or a
+   refused one that follows timecode already."
   [rows shows {:keys [scheme gap-s fps]}]
   (if-not (#{:hour-per-track :back-to-back} scheme)
     {:assignments {} :refused []}
@@ -119,10 +127,7 @@
           placed (if (= :hour-per-track scheme)
                    (hour-per-track sized)
                    (back-to-back sized (double gap-s)))
-          moved (into #{} (keep :key) cands)
-          checked (if (= :hour-per-track scheme)
-                    (reverse (check-overlaps (reverse placed) (external-ranges shows moved) fps))
-                    (check-overlaps placed (external-ranges shows moved) fps))
+          checked (check-all (cond-> placed (= :hour-per-track scheme) reverse) shows fps)
           refusals (concat (remove :key cands)
                            unsized
                            (filter :reason checked))]
