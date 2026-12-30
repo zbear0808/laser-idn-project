@@ -196,6 +196,39 @@ The timeline editor holds tracks in folders, with clips you can drag, trim and g
 
 **Select time:** drag across a track, or several, then right-click it or the ruler. The menu says which bars you've selected and has **Insert Silence** (Ctrl/Cmd+I), **Duplicate Time** (Ctrl/Cmd+Shift+D), **Delete Time** (Ctrl/Cmd+Shift+Delete), **Cut**, **Copy** and **Paste Time** (Ctrl/Cmd+Shift+X, C and V), **Loop Selection** (Ctrl/Cmd+L) and **Select Loop** (Ctrl/Cmd+Shift+L). They act on every track. A clip's right-click menu has them under **Time**.
 
+**Keys in the timeline editor** (Ctrl is ⌘ on a Mac, Alt is ⌥):
+
+| Key | |
+|---|---|
+| Space, Shift+Space | play from the cursor, pause or carry on |
+| Home | the cursor to the start |
+| Ctrl+Shift+Space | the cursor to the playhead |
+| Escape | cancel a drag, or clear the selection; with nothing selected, E-STOP |
+| ← →, Shift+← → | move what's selected one grid step, make the time selected longer or shorter |
+| Ctrl+A | select every clip |
+| Ctrl+X, C, V, D | cut, copy, paste, duplicate |
+| Delete | delete what's selected |
+| Ctrl+E, Ctrl+J | split at the cursor or the time selected, consolidate |
+| Ctrl+U, Ctrl+Shift+U | quantize, its settings |
+| 0 | deactivate or activate the clips, or the track |
+| Ctrl+I | insert silence |
+| Ctrl+Shift+X, C, V, D | cut, copy, paste, duplicate time |
+| Ctrl+Shift+Delete | delete time |
+| Ctrl+L, Ctrl+Shift+L | loop the selection, select the loop |
+| Ctrl+T, Ctrl+R | add a track, rename the one selected |
+| Ctrl+G, Ctrl+Shift+G | group the track in a folder, ungroup the folder |
+| S, C, U | solo the track, arm it, fold the folder |
+| Alt+Plus, Alt+Minus | a taller or lower track |
+| Enter, Ctrl+↓, Ctrl+↑ | comp the range selected on a take, the next take, the one before |
+| A, B | Automation Mode, draw automation |
+| Ctrl+1, Ctrl+2 | a finer or coarser grid |
+| Ctrl+3, Ctrl+4, Ctrl+5 | triplets, snap, grid lines that follow the zoom |
+| Plus, Minus | zoom in, out |
+| Z, X | zoom to what's selected, and back |
+| W, H | fit the whole show, scroll to the top track |
+| Alt+Shift+F | follow the playhead |
+| Ctrl+F | search the browser |
+
 **Import MIDI notes:** the folder button in the timeline toolbar has **Import MIDI Notes…**, which reads a `.mid` file into a new folder, a track for each MIDI track that has notes. Notes land by beat from the start of the show; the file's tempo is ignored. A note is a placeholder: it makes no light, but moves, trims, snaps and quantizes like a clip. To make it a cue, drag a preset or grid cue from the browser onto it (every selected note converts when you drop on one of them), or select notes and use **Convert** in the inspector or the right-click menu.
 
 ![The timeline editor: three tracks of clips, a clip's effects in the inspector](docs/images/timeline-editor.png)

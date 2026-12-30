@@ -1799,6 +1799,9 @@
         s1 (:state (run s0 {:event/type :timeline/toggle-solo :track-id pa-t1}))
         playing (model/playing-items (show-of s1) {:soloed (get-in s1 [:ui :timeline-editor u :soloed])})]
     (is (every? #(= pa-t1 (:track-id %)) playing) "solo leaves only pa-t1 audible")
+    (is (= [[pa-t1]] (->> (:state (run s0 {:event/type :timeline/group-selected-tracks :track-id pa-t1}))
+                          show-of :tracks (filter model/track-group?) (mapv #(mapv :id (:items %)))))
+        "Group names its track, with none selected")
     (let [s2 (assoc-in s0 [:list-ui [:timeline-tracks u] :selected-ids] #{pa-t1})
           s3 (:state (run s2 {:event/type :timeline/group-selected-tracks}))
           folder (first (filter model/track-group? (:tracks (show-of s3))))]

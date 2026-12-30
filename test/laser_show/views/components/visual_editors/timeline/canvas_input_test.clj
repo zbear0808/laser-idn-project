@@ -228,27 +228,30 @@
   (is (= {:hover-id nil :cursor "hand"} (input/on-hover (x-of 1.5) 10.0 value nil)))
   (is (= {:hover-id nil :cursor "default"} (input/on-hover (x-of 6.0) main-y value nil))))
 
+(defn- item-of [items id] (some #(when (= id (:id %)) %) items))
+
 (defn- item-ids [items] (mapv #(if (map? %) (:id %) %) items))
 
 (deftest clip-menu-items-test
   (testing "a main-lane clip: no Copy to Main Lane"
     (let [items (input/clip-menu-items value (input/hit value (x-of 1.5) main-y) #{:m1})]
       (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
-              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
+              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split :timeline-clip-consolidate
               :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-time :separator :timeline-clip-delete]
              (item-ids items)))
       (is (= (str "Cut (" (shortcuts/shortcut-text :x) ")") (:text (first items))))
       (is (= (ev :timeline/split-region) (:event (nth items 8))))
+      (is (= (ev :timeline/consolidate) (:event (nth items 9))))
       (is (= (ev :timeline/delete-selection) (:event (peek items))))))
   (testing "a take lane's clip: Copy to Main Lane comps its extent"
     (let [items (input/clip-menu-items value (input/hit value (x-of 3.5) lane-y) [:c2])]
       (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
-              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
+              :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split :timeline-clip-consolidate
               :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-copy-to-main :timeline-clip-time :separator
               :timeline-clip-delete]
              (item-ids items)))
       (is (= (ev :timeline/apply-op :op {:op :comp :track-id :t1 :take-id :k1 :start 3.0 :end 4.0})
-             (:event (nth items 11)))))))
+             (:event (item-of items :timeline-clip-copy-to-main)))))))
 
 (deftest note-menu-converts-to-the-browsers-item-or-a-preset-test
   (let [note-value (update-in value [:cue :items] (partial mapv #(cond-> % (= :m1 (:id %)) (assoc :type :note))))
@@ -263,8 +266,6 @@
            ((juxt :text :disable? :event) (first (menu {:kind :preset :id :square :name "Square"})))))
     (is (= (convert {:kind :preset :id :circle})
            (:event (some #(when (= "timeline-note-convert-circle" (:id %)) %) (:items (second (menu nil)))))))))
-
-(defn- item-of [items id] (some #(when (= id (:id %)) %) items))
 
 (defn- time-items [menu] (:items (item-of menu :timeline-clip-time)))
 

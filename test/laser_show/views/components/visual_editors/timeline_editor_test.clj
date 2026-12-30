@@ -106,6 +106,15 @@
     (is (= {:toolbar 1 :header 0 :rows 0 :chips 0} (bodies zoomed))
         "a zoom: the toolbar's slider")))
 
+(deftest track-menus-group-and-ungroup-test
+  (let [tree (editor (desc/starter-state)
+                     (model/normalize-timeline-cue {:editor-type :timeline :items []
+                                                    :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]}))
+        action #(:on-action (desc/by-id tree %))]
+    (is (= {:event/type :timeline/group-selected-tracks :show-id show-id :track-id :t} (action "timeline-track-group")))
+    (is (= {:event/type :timeline/apply-op :show-id show-id :op {:op :ungroup-track :track-id :f}}
+           (action "timeline-track-ungroup")))))
+
 (deftest toolbar-buttons-send-their-events-test
   (let [cue (model/normalize-timeline-cue {:editor-type :timeline :items []})
         tree (editor (desc/starter-state) cue)

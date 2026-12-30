@@ -291,7 +291,7 @@
 (defn clip-menu-items
   "The clip menu's items for the clip in hit, acting on ids: Convert when a
    MIDI note is among them, Cut, Copy, Paste, Duplicate, Quantize, Split,
-   Deactivate, Copy to Main Lane on a take lane's clip, the Time commands, and Delete."
+   Consolidate, Deactivate, Copy to Main Lane on a take lane's clip, the Time commands, and Delete."
   [{:keys [show-id cue] :as value} hit ids]
   (let [{:keys [clip row]} hit]
     (cond-> (if (seq (notes/selected-notes cue ids)) (note-menu-items value) [])
@@ -319,6 +319,9 @@
              {:id :timeline-clip-split
               :text (str "Split at Cursor (" (shortcuts/shortcut-text :e) ")")
               :event {:event/type :timeline/split-region :show-id show-id}}
+             {:id :timeline-clip-consolidate
+              :text (str "Consolidate (" (shortcuts/shortcut-text :j) ")")
+              :event {:event/type :timeline/consolidate :show-id show-id}}
              {:id :timeline-clip-effects
               :text (if (= (:id clip) (get-in value [:open-clips (:track-id clip)])) "Hide Effects" "Show Effects")
               :disable? (not (layout/clip-effects? clip))
@@ -437,10 +440,9 @@
            (some #(= [(:track-id clip) (:take-id clip)] [(:track %) (:take %)]) (:lanes time-selection)))))
 
 (defn on-context-menu
-  "A menu asked for at mx, my: on a clip, the clip menu (selecting the clip alone first,
-   unless it is selected or in the time selected); on an editable automation lane, the
-   lane menu (copy, paste, shape, insert shape, clear); on the ruler, an empty lane or
-   below the tracks, the time menu; on a wave or a pose, its own; otherwise nothing."
+  "A menu asked for at mx, my: a clip's (the clip selected alone first, unless it is
+   selected or in the time selected), an editable automation lane's, a wave's or a pose's;
+   on the ruler, an empty lane or below the tracks, the time menu; else nothing."
   [mx my value _]
   (let [{:keys [show-id cue selection time-selection]} value
         h (hit value mx my)]
