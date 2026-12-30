@@ -78,9 +78,7 @@
 (defn- load-failure
   [ns-sym]
   (try
-    (let [started-ms (System/currentTimeMillis)]
-      (require ns-sym :reload)
-      (swap! !loaded-at assoc ns-sym started-ms))
+    (require ns-sym :reload)
     nil
     (catch Throwable t
       (log/error t "Failed to reload" ns-sym)
@@ -88,7 +86,8 @@
 
 (defn load-all!
   "Loads each of namespaces again, in this order, going on past one that doesn't load
-   (logged): {:success? true :reloaded-count}, or {:success? false :failed :error}."
+   (logged): {:success? true :reloaded-count}, or {:success? false :failed :error}.
+   current-plan still counts them as changed."
   [namespaces]
   (log/info "Reloading" (count namespaces) "namespaces")
   (let [failed (into [] (keep load-failure) namespaces)]
@@ -98,8 +97,11 @@
 
 (defn- reload!
   [namespaces]
-  (let [result (load-all! namespaces)
+  (let [started-ms (System/currentTimeMillis)
+        result (load-all! namespaces)
+        loaded (remove (set (:failed result)) namespaces)
         dispatch! (requiring-resolve 'laser-show.events.core/dispatch!)]
+    (swap! !loaded-at into (map (fn [ns-sym] [ns-sym started-ms])) loaded)
     (dispatch! ((requiring-resolve 'laser-show.animation.registries/published-event)))
     (dispatch! {:event/type :dev/reloaded :kind :app})
     result))

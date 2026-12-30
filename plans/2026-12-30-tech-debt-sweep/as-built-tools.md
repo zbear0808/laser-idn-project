@@ -49,3 +49,18 @@ One-shot JVMs behind slot 1, on a busy machine.
 
 - `ui_test/rig_strip_test.clj`, `toolbar_test.clj` and `streaming_status_test.clj` start fake DACs that the address check reaches: move them to `fake-dac/start!` once the UI deletions land.
 - `ui_test/cue_chain_list_test.clj` builds its own mouse events with the coordinates `press-node!` had wrong.
+
+## Fix round (2026-12-30, from `47950b0ad`)
+
+| Commit | Finding | Red first |
+|---|---|---|
+| 1360c558a | structure 1: only Reload App Code stamps `!loaded-at`, with the time before its first load, so an edit made while it runs is seen next time | `status-bar` left the plan after Reload Styles |
+| 27c16cada | safety nits 1 and 2: the replay gets copies of the chain; one that throws is reported under the first problem | the throw ended the test; then "didn't fail again" where "shrunk" was wanted |
+| ee6132e62 | structure 5 and the `deftest` table: the port test is gone, the pattern check is a `testing` block. Its stale-pattern assertion went with it: nothing else tests `stale-config` | |
+| adf2b5dbf | structure 9: `app_dirs.clj` and `ui_test/fixtures.clj` | |
+
+All four findings held when I checked them. I disagreed with none.
+
+Still true: a check that throws on the walk's **first** call, before any case is found, ends the test without its seed. It is red, and I left it.
+
+Tests, one-shot behind slot 1: reload, ceiling walk, fake DAC, app dirs, comments, docs and menu handlers (53 tests, green), `test-pyramid-test` (7, green), kondo on `src test scripts`, and the reflection check. No UI run: `fixtures.clj` changed in its docstring only.

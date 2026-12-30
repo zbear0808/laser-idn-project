@@ -65,6 +65,20 @@
     (doseq [core '[laser-show.animation.frame laser-show.idn.stream laser-show.animation.types laser-show.state.core]]
       (is (= [core] (:restart-for (plan #{core 'laser-show.views.status-bar}))) (str core)))))
 
+(deftest a-style-reload-leaves-the-views-that-use-it-to-reload-app-test
+  (test-files/with-temp-dir "reload-styles"
+    (fn [dir]
+      (let [edited (doto (io/file dir "theme.clj") (spit ""))
+            planned? #(boolean (some #{'laser-show.views.status-bar} (:namespaces (reload/current-plan))))]
+        (with-redefs [reload/source-files (constantly {'laser-show.css.theme edited})
+                      events/dispatch! (constantly nil)]
+          (is (planned?) "it copies a colour as it loads")
+          (is (= {:success? true :reloaded-count 1} (css-reload/reload-all-styles!)))
+          (is (planned?) "still, after Reload Styles")
+          (with-redefs [reload/current-plan (constantly {:namespaces '[laser-show.css.theme]})]
+            (reload/reload-app-code!))
+          (is (not (planned?)) "until Reload App Code loads it"))))))
+
 (deftest a-restart-reloads-nothing-test
   (let [sent (atom [])]
     (with-redefs [reload/current-plan (constantly {:namespaces '[laser-show.no-such-ns]
