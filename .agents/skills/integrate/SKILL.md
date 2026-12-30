@@ -1,6 +1,6 @@
 ---
 name: integrate
-description: Merge a plan's lanes or a finished branch into master. The checklist for the merges, the gate (the trailer check, every suite locally, plus CI's Linux and Windows jobs on the integration branch; macOS CI doesn't block), master moving during the gate, the exact land and push, and the cleanup after. Use whenever you integrate, land or merge work into master.
+description: "Merge a plan's lanes or a finished branch into master: lane merges, review, the gate, landing, CI and cleanup. Use whenever you integrate, land or merge work into master."
 ---
 
 # Integrate and land
@@ -58,7 +58,7 @@ Merge master into the branch first (below). Then, on the merged tree, all three 
    scripts/ci-failures "$(git rev-parse HEAD)" --watch --no-macos
    ```
 
-   `--no-macos` waits for every job but the macOS ones, summarises them, and prints the macOS jobs' state on one line. Exit 0 is green, 1 red. A red run gets looked at, not re-run (the `targeted-ui-testing` skill's Red CI). By hand: `gh run view <id> --json jobs -q '.jobs[] | [.name, .status, .conclusion] | @tsv'`.
+   Exit 0 is green, 1 red; the macOS jobs' state is printed on one line. A red run gets looked at, not re-run (the `targeted-ui-testing` skill's Red CI).
 3. **Locally, the complete set,** one suite at a time on this machine, while CI runs:
    - kondo as CI runs it: `clj -M:kondo --lint src test scripts --parallel --fail-level warning`, then the same for `dev` and for `.agents/skills`, each in a run of its own;
    - the reflection check: `clj -M:<platform>:reflection`;
@@ -73,7 +73,7 @@ Merge master into the branch first (below). Then, on the merged tree, all three 
 
    Each run prints its short report and a `Log: test-results/logs/<run>.log` line; read that file rather than run again.
 
-**macOS CI doesn't block the land:** don't wait for its jobs. Read the branch run's result after the land (`scripts/ci-failures <run>`); a macOS-only failure gets looked at like any red run, and fixed or tracked (a plan, or a `:flaky-mac` tag with its reason), without holding master.
+**macOS CI doesn't block the land:** don't wait for its jobs; read them in step 1 of After.
 
 ## Master moved
 
@@ -103,6 +103,6 @@ In zsh write `${var}:`, never `$var:`: `:r`, `:h` and `:t` are modifiers, even i
 
 ## After
 
-1. `scripts/ci-failures ${land} --watch --no-macos`. It reads both of the push's runs, Build and Test and Commit trailers (the trailer check and the docs test), and exits 1 if either is red. A docs-only land (every file under `paths-ignore`) starts only the second, so don't skip this step for one. A red Linux or Windows job on master gets fixed there before anything else lands. Read the macOS jobs later with `scripts/ci-failures ${land}`: a macOS-only red gets looked at, then fixed or tracked (a plan, or a `:flaky-mac` tag with its reason), and other lands go on.
+1. `scripts/ci-failures ${land} --watch --no-macos`. It reads both of the push's runs, Build and Test and Commit trailers (the trailer check and the docs test); a docs-only land (every file under `paths-ignore`) starts only the second, so don't skip it. A red Linux or Windows job on master gets fixed before anything else lands. Read macOS later with `scripts/ci-failures ${land}`: a macOS-only red gets looked at, then fixed or tracked (a plan, or a `:flaky-mac` tag with its reason), and other lands go on.
 2. `scripts/lanes --prune <slug>`, read the dry run, then `scripts/lanes --prune --yes <slug>`. It removes merged, clean worktrees and branches (and remote branches merged into `origin/master`) and keeps the rest with a reason. Archive the paseo workspaces it names.
 3. End with AGENTS.md's Where it is line.

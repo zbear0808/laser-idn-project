@@ -1,6 +1,6 @@
 ---
 name: verify-output-lifecycle
-description: Model-check the output lifecycle (a projector's streaming thread, Stop's stop-all! and close, the output-status poll, the lifecycle thread's start and drain! on quit) with TLC against three promises - dark before close (C-13), no driver call after :close! or a reopen throw (C-3, C-4, C-8), and no engine left running after drain!. Use before changing or reviewing src/laser_show/backend/streaming_engine.clj, src/laser_show/backend/output_runtime.clj or §1.4/§1.7 of docs/OUTPUT_DRIVERS.md, when output-runtime-walk-test fails a seed with C-13, C-3 or "drain! left", or when asked whether a stop, close or drain ordering is safe.
+description: TLC model of the output lifecycle (dark before close C-13; no driver call after close or reopen throw C-3/C-4/C-8; no engine left after drain!). Use before changing or reviewing streaming_engine.clj, output_runtime.clj or OUTPUT_DRIVERS.md §1.4/§1.7, when output-runtime-walk-test fails with C-13, C-3 or "drain! left", or when asked whether a stop, close or drain ordering is safe.
 ---
 
 # Verify the output lifecycle

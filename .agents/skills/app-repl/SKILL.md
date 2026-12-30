@@ -1,15 +1,15 @@
 ---
 name: app-repl
-description: Evaluate Clojure in the running laser show app through its nREPL. Use to start your own REPL (or use one the owner names), start or stop the app in test mode, reload changed code, read app state, watch what a projector is sent, or run live-app work before driving the UI with plorer, and read a library's source from its jar. Without a REPL of your own, as when agents share a worktree, run a one-shot headless probe of the app instead.
+description: Evaluate Clojure in the laser show app's nREPL - start your own REPL, run the app in test mode, reload code, read state, watch what a projector is sent, read a library's source from its jar - or run a one-shot headless probe when agents share a worktree.
 ---
 
 # Evaluating in the app's REPL
 
-The app runs inside a Clojure REPL started with the `:dev` alias. That REPL is an nREPL server that writes its port to `.nrepl-port` in the repo root (gitignored). Agents evaluate forms through `nrepl_eval.clj` in this folder, which reads that port.
+A `:dev` REPL writes its port to `.nrepl-port` in the repo root; `nrepl_eval.clj` in this folder reads it.
 
 ## Use your own REPL
 
-Start your own REPL by default, in your worktree, and run the app there in test mode (`start-test!`). Use a running one, such as the owner's Calva REPL, only when the owner says so: it may hold their unsaved work, and Calva's connect sequence runs `(start)`, the app with hardware.
+Start your own, in your worktree, with the app in test mode. Use a running one (such as the owner's Calva REPL) only when the owner says so: it may hold unsaved work, and Calva's connect sequence runs `(start)`, the app with hardware. Then don't stop, restart or reload their app without asking.
 
 The start command below writes the REPL's process id to `debug-output/repl.pid`. Before using the REPL that `.nrepl-port` names, check that it is that one:
 
@@ -30,11 +30,11 @@ Pick the platform alias for this machine: `mac-arm` (Apple Silicon Mac), `mac` (
 - Headless, with no windows (the default for agents): `clj -M:<platform>:dev:laser-show:repl:test-ui-headless`
 - Visible, when the owner wants to watch, with the same aliases as Calva's connect sequence in `.vscode/settings.json`: `clj -M:<platform>:dev:laser-show:repl`
 
-Point the rig file and the add-ons folder at a temporary folder, with the JVM properties `laser-show.rig-file` (read by `state.persistent/default-rig-file`) and `laser-show.addons-dir` (read by `output.addons/addons-dir`). Then nothing done in the REPL reaches the owner's `~/LaserShowProjects/rig.edn` or add-ons, even a `start!` by mistake or an add-on installed from Settings.
+Always point the JVM properties `laser-show.rig-file` and `laser-show.addons-dir` at a temp folder, as below, so nothing reaches the owner's `~/LaserShowProjects/rig.edn` or add-ons, even by a mistaken `start!`.
 
 On macOS, from the repo root:
 
-1. Start the REPL as a background command (the shell tool's `background` option), so it keeps running:
+1. Start the REPL as a background command (the shell tool's `background` option):
 
    ```sh
    mkdir -p debug-output
@@ -54,13 +54,12 @@ On macOS, from the repo root:
 
 - Java 25 or newer must be the `java` on `PATH` (`java -version`). CI and the installers use 27, and the allocation scorecard skips itself on any other version. On this Mac agent shells already have it; if not, `export PATH="/opt/homebrew/opt/openjdk@25/bin:$PATH"`.
 - Starting the REPL doesn't start the app. `(laser-show.app/start-test!)` does.
-- Stop only the REPL you started: `kill "$(cat debug-output/repl.pid)"`. Never `pkill` by name, which can also kill the owner's REPL. Then delete `.nrepl-port` if it remains, so a stale port file isn't mistaken for a live REPL, and the temporary folder: `rm -rf "$(cat debug-output/repl.tmp)"`.
-- The first run downloads dependencies and may print `Downloading:` lines.
+- Stop only your REPL: `kill "$(cat debug-output/repl.pid)"`, never `pkill` by name. Then delete a remaining `.nrepl-port`, and `rm -rf "$(cat debug-output/repl.tmp)"`.
 - On Windows this skill has no recipe yet for a REPL that keeps running in the background. Until it has one, use a one-shot probe (below), or ask the owner.
 
 ## A one-shot probe, no REPL
 
-When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all you need, run a probe: a JVM of its own that mounts the app in test mode, loads your script, and exits. Agents that share a worktree can each run their own.
+When another agent's REPL owns this worktree's `.nrepl-port`, or one look is enough, run a probe: its own JVM mounts the app in test mode, runs your script and exits.
 
 1. Write the script in a file named for your task, such as `debug-output/probe-zone-labels.clj`: agents in one worktree share `debug-output/`, so don't reuse another's name. It runs in the `user` namespace once the main window is up, with plorer's helpers loaded (the plorer skill), so it needs no `ns` form:
 
@@ -87,7 +86,7 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
    ```
 
 - `laser-show.probe` (`dev/laser_show/probe.clj`) points the rig file and the add-ons folder at temp folders itself (`laser-show.test-support.isolation`), unless `-J-Dlaser-show.rig-file=…` or `-J-Dlaser-show.addons-dir=…` says otherwise. It starts the app with `start-test!` (see "Run the app"): no scan, devices, inputs or show clock.
-- It prints what the script prints, and the app's log. It stops the app and exits 0, or 1 with the stack trace when the start or the script throws. Leave `stop!` and `System/exit` to it.
+- It prints the script's output and the app's log, stops the app and exits 0, or 1 with the stack trace. Don't call `stop!` or `System/exit`.
 - `(laser-show.probe/shot! "name")` saves the main window, and `(laser-show.probe/shot! target "name")` a window, node or selector, as a PNG in the probe's temp folder. Each prints its path for the `read` tool.
 - Each probe starts a JVM and loads the app, so put everything you want to see in one script.
 - The main window is the app's own default, 1200 × 800, as a user sees it, so it reaches past the 1000 × 1000 headless screen. Going fullscreen there can throw in the headless window's blit (CI run 47019268154); the UI tests' fixture fits its window inside the screen.
@@ -111,14 +110,11 @@ clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj - [namespace] < path/to
 clj -M:nrepl-eval .agents/skills/app-repl/nrepl_eval.clj --timeout 300 @path/to/slow.clj
 ```
 
-- The form is the argument, the file after `@`, or stdin for `-`.
-- `:nrepl-eval` puts only nREPL on the classpath, so a call starts faster than with `-M:dev`, which also works. A call takes a second or two, so put several forms in one call.
-- What comes back prints as it arrives: printed output and each value on stdout, err on stderr.
-- A form that throws prints its stack trace on stderr (`clojure.repl/pst`: class, message, ex-data, frames and causes). The later forms in the same call still run; wrap steps that depend on each other in `(do ...)`.
-- Exit status: 0 when every form evaluated; 1 when one threw, the namespace isn't loaded or no REPL answers; 2 on a timeout. `--timeout SECONDS` (default 120) bounds the whole call. When it runs out, the client asks the REPL to interrupt the eval and exits 2; an eval blocked in a call such as `Thread/sleep` prints the trace of where it was. A loop that ignores interrupts runs on until nREPL stops its thread about 5 s later; that writes a `WARNING` about a dynamically loaded JVM TI agent to the log, which is expected.
+- The form is the argument, the file after `@`, or stdin for `-`. A call takes a second or two, so put several forms in one call.
+- A form that throws prints its trace on stderr and the later forms still run; wrap dependent steps in `(do ...)`.
+- Exit status: 0 all evaluated; 1 one threw, the namespace isn't loaded or no REPL answers; 2 timeout. `--timeout SECONDS` (default 120) bounds the call and interrupts the eval; a loop that ignores interrupts is stopped about 5 s later, with an expected JVM TI `WARNING` in the log.
 - Output is capped: printed output and err at 20 000 characters each, and each value at 20 000 bytes (nREPL's print quota). The client says on stderr what it cut. To see more, `spit` it to a file under `debug-output/` and read the file.
-- Each call evaluates in a session of its own, cloned and closed after, in the `user` namespace. Pass a namespace such as `laser-show.app` as the second argument, or fully qualify symbols. Namespaces, vars and app state persist across calls; `*1` and `*e` don't. A namespace must be loaded before you call into it.
-- Code that reads `*in*` gets end of input, instead of waiting for the timeout.
+- Each call gets a fresh session in the `user` namespace (or the second argument, which must be loaded). Vars and app state persist across calls; `*1` and `*e` don't.
 - The examples in this skill are REPL forms. Inside a shell argument's single quotes, write `(quote x)` for `'x`, or put the form in a file and pass `@path`, or pipe it to `-`. Use a file for multi-line code and for code with double quotes, because PowerShell can mangle double quotes in arguments.
 
 ## Check the log after each action
@@ -129,7 +125,7 @@ The app logs to the console, which is `debug-output/repl.log` in a REPL you star
 grep -nE "WARN|ERROR" debug-output/repl.log | tail -20
 ```
 
-The line numbers tell new lines from ones you have seen. The log colours its levels, so a pattern with spaces around the level, or `grep -w`, matches nothing.
+The log colours its levels, so a pattern with spaces around the level, or `grep -w`, matches nothing.
 
 ## Run the app
 
@@ -142,15 +138,13 @@ Run it in test mode:
 (laser-show.app/stop!)         ; unmounts the UI and stops what the app started; safe to call any time
 ```
 
-`start-test!` mounts the real UI and event pipeline, and starts none of the hardware or background services: no IDN scan, no MIDI, OSC or gamepad input, no Link (Carabiner) or CDJ connection, no rig file or add-ons unless you pass them (see its docstring), and no show clock. `test-mode?` stays true until `start!` or `stop!`.
+`start-test!` mounts the real UI and event pipeline with no IDN scan, MIDI, OSC, gamepad, Link or CDJ, no rig file or add-ons unless passed (see its docstring), and no show clock. It replaces the app state with the starter state. `test-mode?` stays true until `start!` or `stop!`.
 
 Without the show clock nothing renders, so streaming engines send empty frames. Start it with `(laser-show.services.show-clock/start!)`; `(laser-show.services.show-clock/running?)` says whether it runs. `stop!` stops it, and so does `start-test!`, which calls `stop!` first. `(laser-show.services.show-clock/stop!)` stops the clock alone.
 
-`start-test!` replaces the app state with the starter state, so unsaved work in the running app is lost.
-
 Loading `laser-show.app` prints a `Reflection warning` from `cljfx/coerce.clj`. It is harmless.
 
-`(start)` from `dev/user.clj` calls `laser-show.app/start!`. That scans the network for IDN laser projectors, connects to the Link (Carabiner) service, and starts MIDI, OSC and gamepad input. Use it only when the task needs real hardware or network behavior, and ask the owner first.
+`(start)` from `dev/user.clj` calls `start!`, which scans for projectors, connects to Link (Carabiner) and starts MIDI, OSC and gamepad input. Ask the owner before that, and before anything else that connects hardware, sends laser output (streaming to a real projector; `watch!` is loopback only) or writes project files.
 
 Traps:
 
@@ -160,7 +154,7 @@ Traps:
 
 ## Watch what a projector is sent
 
-`laser-show.output-watch/watch!` (`dev/laser_show/output_watch.clj`) streams one projector to a loopback fake DAC for a set time, then says what arrived: loopback, bounded. It runs only while `(laser-show.app/test-mode?)` is true, on an app `start-test!` mounted; it refuses an app `start!` started, no app, and an app that is already streaming.
+`laser-show.output-watch/watch!` (`dev/laser_show/output_watch.clj`) streams one projector to a loopback fake DAC and reports what arrived. It runs only on an app `start-test!` mounted that isn't already streaming.
 
 ```clojure
 (require '[laser-show.output-watch :as watch]
@@ -195,7 +189,7 @@ To see a function's locals without editing its file, evaluate a copy of it with 
 (let [snapshot (state/get-raw-state)] (ex/bpm snapshot)) ; one diagnostic read
 ```
 
-For related values, use pure extractors on the same snapshot. This tells you what the database holds, not what a view subscribes to. In a component or selector, read through its **supplied `:fx/context`**. For a subscription probe, create a small private `fx/create-context`, call the selector with `fx/sub-ctx`, then call it again on a successor from `fx/swap-context`. This exercises dependency tracking without touching the running app. See [Reactive state in this app](../../../docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app).
+Use pure extractors on one snapshot for related values. This is what the database holds, not what a view subscribes to: to probe a subscription without touching the app, make a private `fx/create-context`, call the selector with `fx/sub-ctx`, then again on an `fx/swap-context` successor. See [Reactive state in this app](../../../docs/CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app).
 
 ## Change app state
 
@@ -213,13 +207,8 @@ Call `flush!` from the REPL thread: it returns false on timeout or immediately o
 
 A library's source is in its jar under `~/.m2`: `unzip -p ~/.m2/repository/cljfx/cljfx/<v>/cljfx-<v>.jar cljfx/api.clj` prints a file, and `unzip -l` lists the jar (`<v>` from `deps.edn`). The `-jdk11` jar holds only `cljfx.jdk.platform`, and `cljfx.dev` is in `~/.m2/repository/io/github/cljfx/dev/`.
 
-For a Java class's members, `javap -cp <jar> <class>` (the JDK's own classes need no `-cp`), or `(clojure.reflect/reflect obj-or-class)` in the REPL after `(require 'clojure.reflect)`. For what a macro generates, `(macroexpand-1 '(the-macro ...))`.
+For a Java class's members, `javap -cp <jar> <class>` or `clojure.reflect/reflect`.
 
 ## UI work
 
 To inspect or drive the UI, use the `plorer` skill (`.agents/skills/plorer/`) in the same REPL.
-
-## Ask first
-
-- Use a REPL you didn't start only when the owner says so, and then don't stop, restart or reload their app without asking.
-- Don't start the full app (`start!`) or run code that connects hardware, sends laser output or writes project files unless the task needs it. Ask first. Streaming to a real projector is laser output; `watch!` sends only to loopback.
