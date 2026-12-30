@@ -91,8 +91,7 @@
     (is (not-any? model/op-types [:set-clip-zone :set-track-zone]) "the zone ops are gone")
     (testing "a new track or folder takes a target"
       (is (= :auto/center (:target (model/create-track {:target :auto/center}))))
-      (is (not (contains? (model/create-track {}) :target)))
-      (is (= "Track" (:name (model/create-track {:target :auto/center}))) "named Track, not after a zone"))))
+      (is (not (contains? (model/create-track {}) :target))))))
 
 (deftest set-cue-target-removes-steps-test
   (let [show {:editor-type :timeline :tracks [] :items []
@@ -414,8 +413,8 @@
     (testing "a NaN or an infinity under a key timing-keys doesn't name: refused too"
       (doseq [op [{:op :set-tempo :bpm 128.0 :at ##NaN}
                   {:op :set-length :beats 8.0 :snap? false :grid ##Inf}
-                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##NaN}
-                  {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##-Inf}
+                  {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :n :index ##NaN}
+                  {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :n :index ##-Inf}
                   {:op :set-tc-fps :fps ##Inf}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "an op with no number where it needs one, or text: refused"
@@ -588,7 +587,7 @@
 
 (deftest effect-ops-target-clips-tracks-and-folders-test
   (let [c (op-cue (clip :a 0.0 4.0 :t1))
-        add (fn [cue target id] (model/apply-op cue (merge target {:op :add-effect :effect-id :scale
+        add (fn [cue target id] (model/apply-op cue (merge target {:op :add-effect :effect-id :scale :params {}
                                                                   :effect-instance-id id}) q))
         fx-ids (fn [effects] (mapv :id effects))]
     (testing "add to a clip, a track and a folder"
@@ -610,14 +609,14 @@
         (is (= [true false true] (mapv :enabled? (t2 (op {:op :set-effect-enabled :effect-instance-id :y :enabled? false})))))
         (is (= [:x :z] (fx-ids (t2 (op {:op :remove-effect :effect-instance-id :y}))))))
       (testing "an unknown target changes nothing"
-        (is (= r (model/apply-op r {:op :add-effect :track-id :nope :effect-id :scale} q)))))))
+        (is (= r (model/apply-op r {:op :add-effect :track-id :nope :effect-id :scale :params {}} q)))))))
 
 (deftest add-effect-at-index-test
   (let [c (-> (op-cue (clip :a 0.0 4.0 :t1))
-              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :x} q)
-              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :y} q))
+              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :x} q)
+              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :y} q))
         add (fn [target index]
-              (model/apply-op c (cond-> (merge target {:op :add-effect :effect-id :rotation :effect-instance-id :n})
+              (model/apply-op c (cond-> (merge target {:op :add-effect :effect-id :rotation :params {} :effect-instance-id :n})
                                   (some? index) (assoc :index index))
                               q))
         clip-fx #(mapv :id (get-in (by-id %) [:a :effects]))]
@@ -628,8 +627,8 @@
     (is (= [:x :y :n] (clip-fx (add {:clip-id :a} nil))) "no index appends")
     (testing "on a folder"
       (let [f (-> c
-                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :effect-instance-id :fx1} q)
-                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :effect-instance-id :fx0 :index 0} q))]
+                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :params {} :effect-instance-id :fx1} q)
+                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :params {} :effect-instance-id :fx0 :index 0} q))]
         (is (= [:fx0 :fx1] (mapv :id (:effects (model/find-track (:tracks f) :f)))))
         (is (model/track-group? (model/find-track (:tracks f) :f)))))
     (is (= "Add Effect" (model/op-label {:op :add-effect :index 1})))))
@@ -1172,7 +1171,7 @@
 
 (deftest add-clip-with-params-test
   (let [file {:sha "g" :name "GHOST.ild" :frames 916}
-        c (first (:items (model/apply-op (op-cue) {:op :add-clip :clip-id :n :preset-id :ilda :params {:file file} :length 61.0} q)))]
+        c (first (:items (model/apply-op (op-cue) {:op :add-clip :clip-id :n :preset-id :ilda :params {:file file} :start 0.0 :length 61.0} q)))]
     (is (= file (get-in c [:params :file])))
     (is (= :fps (get-in c [:params :timing])))
     (is (= 61.0 (:timeline/duration c)))))

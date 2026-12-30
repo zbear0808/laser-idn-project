@@ -323,7 +323,7 @@
 
 (defn- handle-timing-set-global-trigger-mode
   [{:keys [fx/event state]}]
-  (let [mode (or (:mode event) (:id event) :default)]
+  (let [mode (or (:id event) :default)]
     (log/info "Setting global trigger mode:" {:mode mode :fx-event event})
     {:state (assoc-in state [:config :cue :trigger-mode] mode)}))
 

@@ -361,10 +361,7 @@
         (assoc :all (mapv whole (e-order inputs)))
         (into (map (fn [g] [g (get by-group g [])])) custom))))
 
-(defn groups-of
-  "{pid [ref …]} for every enabled projector in inputs (rig-inputs), in join
-   order: :all unless excluded, its custom groups in its own order, its
-   automatic groups in auto-refs order, and its own :auto.laser/<id>."
+(defn- groups-of
   [inputs]
   (let [{:keys [order enabled excluded member-of]} inputs
         groups (auto-groups inputs)
@@ -669,8 +666,7 @@
    devices to the saved projectors by stable id, a host-only one upgrading to the
    unit's. A move that (keeps-host? id projector) is no notice: the caller leaves it."
   [projectors devices keeps-host?]
-  (let [projectors (or projectors {})
-        driver-devices (remove idn? devices)
+  (let [driver-devices (remove idn? devices)
         devices (into [] (comp (filter idn?)
                                (filter #(and (string? (:address %)) (not (str/blank? (:address %)))))
                                (distinct))

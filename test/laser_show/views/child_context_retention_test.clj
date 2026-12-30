@@ -72,7 +72,8 @@
 (defn- cue-editor-state
   [g p e]
   (-> (initial-state)
-      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false})
+      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
+                                                   :active-preset-tab :geometric :active-effect-tab :shape})
       (tg/with-cue [0 0] {:items [{:id g :type :group :name "Group" :collapsed? false :enabled? true
                           :items [{:id p :type :preset :preset-id :circle :enabled? true
                                    :effects [(intensity e)]}]}]})

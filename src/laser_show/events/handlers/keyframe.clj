@@ -223,9 +223,7 @@
                                    (into [] (keep-indexed (fn [i kf] (when (contains? kept i) kf))) keyframes))
         (select-keyframe config effect-path (max 0 (dec (count (filter #(<= % (first gone)) kept))))))))
 
-(defn handle-update-keyframe-param
-  "Update a specific parameter in the selected keyframe.
-   Unchanged when keyframe-idx is no keyframe's."
+(defn- handle-update-keyframe-param
   [state config effect-path keyframe-idx param-key value]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state
@@ -295,9 +293,7 @@
                                update-in [:keyframes keyframe-idx :params] merge defaults-map)
     state))
 
-(defn handle-set-interpolation
-  "Sets a keyframe's interpolation to the next one (:linear :exp-decay
-   :exp-grow :ease-in-out :sine :step); unchanged for an invalid index."
+(defn- handle-set-interpolation
   [state config effect-path keyframe-idx interpolation]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state

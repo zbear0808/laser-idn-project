@@ -274,7 +274,7 @@
     {:text nil
    :graphic (if (:approx? row)
               {:fx/type approx-duration :id (:id row) :beats (:length-beats row)}
-              (cell-label (:id row) :duration (duration-text (or (:duration-s row) 0.0)) nil))}))
+              (cell-label (:id row) :duration (duration-text (:duration-s row)) nil))}))
 
 (defn- learn-target
   [show-id]

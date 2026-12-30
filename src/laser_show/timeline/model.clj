@@ -36,13 +36,13 @@
 
 (defn create-track
   "A new track, with a fresh UUID. Without a :target (routing.targets: where
-   its clips go) it inherits its folder's, or the cue's; :name defaults to
-   \"Track\"; :color is a hex string."
+   its clips go) it inherits its folder's, or the cue's; :color is a
+   hex string."
   [{:keys [target name color]}]
   (u/assoc-some
    {:id (random-uuid)
     :type :track
-    :name (or name "Track")
+    :name name
     :collapsed? false}
    :target (targets/normalize-target target)
    :color color))
@@ -504,7 +504,7 @@
   (if (cue-chains/timeline-cue? cue-chain)
     cue-chain
     (let [cc (or cue-chain {:items []})
-          cc (if (seq (:tracks cc)) cc (auto-initialize-tracks cc (or names {})))
+          cc (if (seq (:tracks cc)) cc (auto-initialize-tracks cc names))
           items (mapv (fn [item]
                         (cond-> item
                           (nil? (clip-start item)) (assoc :timeline/start 0.0)
@@ -1210,7 +1210,7 @@
                              (assoc :id (or (:clip-id o) (random-uuid))
                                     :track-id track-id)
                              (u/assoc-some :take-id (:take-id o))
-                             (assoc :timeline/start (max 0.0 (snap (or (:start o) 0.0) snap-opts))
+                             (assoc :timeline/start (max 0.0 (snap (:start o) snap-opts))
                                     :timeline/duration (or (:length o) default-clip-length)))]
                 (update cue :items #(conj (region/overwrite-for-items (or % []) [clip]) clip)))
     :import-notes (import-notes cue o)
@@ -1219,7 +1219,7 @@
     :add-effect (update-effects cue o #(insert-effect % (:index o)
                                                       {:id (or (:effect-instance-id o) (random-uuid))
                                                        :effect-id (:effect-id o)
-                                                       :params (or (:params o) {})
+                                                       :params (:params o)
                                                        :enabled? true}))
     :remove-effect (update-effects cue o #(remove-ids % #{(:effect-instance-id o)}))
     :set-effect-enabled (set-effect-enabled cue o)
@@ -1389,7 +1389,7 @@
     :move-clips (str "Move " (n-clips (count clip-ids))
                      (cond
                        new-track? " to New Track"
-                       (not (and to-track (nil? start) (zero? (double (or delta 0.0))))) nil
+                       (not (and to-track (nil? start) (zero? (double delta)))) nil
                        (some? to-take) " to Take Lane"
                        :else " to Track"))
     :add-take (str "Record " (or (get-in o [:take :name]) takes/take-prefix))

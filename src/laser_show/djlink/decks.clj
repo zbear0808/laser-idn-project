@@ -172,7 +172,7 @@
   [{:keys [ms at-ns pitch playing? reverse?]} now-ns]
   (when ms
     (if (and playing? at-ns)
-      (let [moved (* (/ (- (double now-ns) (double at-ns)) 1e6) (double (or pitch 1.0)))]
+      (let [moved (* (/ (- (double now-ns) (double at-ns)) 1e6) (double pitch))]
         (max 0.0 (if reverse? (- (double ms) moved) (+ (double ms) moved))))
       (double ms))))
 

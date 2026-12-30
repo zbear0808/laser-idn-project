@@ -75,7 +75,7 @@
   (gesture/wrap-owner {:fx/type :slider
                        :id "now-playing-seek"
                        :min 0.0
-                       :max (double (or length 0.0))
+                       :max (double length)
                        :disable (boolean disable)
                        :focus-traversable false
                        :max-width Double/MAX_VALUE

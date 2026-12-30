@@ -6,8 +6,7 @@
             [laser-show.animation.presets :as presets]
             [laser-show.common.text :as phrases]))
 
-(defn note?
-  "Is item a MIDI note placeholder?"
+(defn- note?
   [item]
   (= :note (:type item)))
 

@@ -175,7 +175,7 @@
     {:state state}))
 
 (defn- handle-paint-start
-  [{:keys [editor-id cue-key row step state time] id :history/gesture-id}]
+  [{:keys [editor-id cue-key row step state] id :history/gesture-id :as event}]
   (let [params (when (and (uuid? id)
                           (not= id (history/gesture-id (:history state)))
                           (editing? state editor-id cue-key))
@@ -189,7 +189,7 @@
                                               :source-id (paint-source editor-id cue-key)
                                               :ui-context {:active-tab (get-in state [:ui :active-tab])
                                                            :selected-cell (get-in state [:grid :selected-cell])}
-                                              :now time})]
+                                              :now (timing/current-time-ms event)})]
         {:state (-> state
                     (assoc :history (assoc-in begun [:transaction :paint] {:on? on? :at [row step]}))
                     (edit cue-key #(step-grid/paint % ref step on?))
