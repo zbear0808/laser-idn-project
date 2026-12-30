@@ -1,13 +1,14 @@
-(require '[clojure.java.io :as io]
-         '[clojure.string :as str]
-         '[laser-show.app :as app]
-         '[laser-show.common.timing :as timing]
-         '[laser-show.events.core :as events]
-         '[laser-show.input.mapper :as input-mapper]
-         '[laser-show.probe :as probe]
-         '[laser-show.services.show-clock :as show-clock]
-         '[laser-show.state.domains :as domains]
-         '[laser-show.state.persistent :as persistent])
+(ns app
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
+            [laser-show.app :as app]
+            [laser-show.common.timing :as timing]
+            [laser-show.events.core :as events]
+            [laser-show.input.mapper :as input-mapper]
+            [laser-show.probe :as probe]
+            [laser-show.services.show-clock :as show-clock]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.persistent :as persistent]))
 
 (def wait-until (probe/helper 'wait-for))
 (def app-window (probe/helper 'main-window))
