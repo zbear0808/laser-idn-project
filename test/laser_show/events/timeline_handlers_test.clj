@@ -1361,11 +1361,12 @@
 
 (deftest one-current-selection-test
   (let [live (fn [s] (into #{} (keep (fn [[k v]] (when (seq v) k)))
-                           (select-keys (get-in s [:ui :timeline-editor u]) [:selection :auto-selection :time-selection :range])))
+                           (select-keys (get-in s [:ui :timeline-editor u]) [:selection :auto-selection :auto-point :time-selection :range])))
         do! (fn [s event] (:state (run s event)))
         time {:event/type :timeline/select-time :from 1.0 :to 3.0 :lanes [{:track pa-t1}]}
         range {:event/type :timeline/select-range :track-id pa-t1 :start 1.0 :end 3.0}
         clip {:event/type :timeline/select-items :ids [pa-c2] :mode :replace}
+        point {:event/type :timeline/select-point :lane track-lane :beat 0.0 :index 0}
         s0 (-> (auto-sel-state)
                (assoc-in [:ui :timeline-editor u :selection] #{pa-c1})
                (update-in [:chains :shows u] model/apply-op {:op :set-loop :enabled? true :start 0.0 :duration 4.0}))]
@@ -1382,8 +1383,12 @@
             [before s] {"automation" (select-auto s0 :lanes [track-lane]) "time" (do! s0 time)}]
       (is (= expected (live (do! s event))) (str label ", after " before)))
     (is (= #{:time-selection} (live (-> s0 (do! range) (do! time)))) "time, after a range")
+    (is (= #{:time-selection} (live (-> s0 (do! (assoc time :to 1.0)) (do! {:event/type :timeline/nudge-selection :direction :right :extend? true}))))
+        "Shift+arrow gives the time a length: it replaces the clips")
     (doseq [event [time range]]
-      (is (= #{:auto-selection} (live (select-auto (do! s0 event) :lanes [track-lane]))) "automation, after time or a range"))
+      (is (= #{:auto-selection} (live (select-auto (do! s0 event) :lanes [track-lane]))) "automation, after time or a range")
+      (is (= #{:auto-point} (live (-> s0 (do! event) (do! point)))) "a point, after time or a range"))
+    (is (= #{:auto-point :selection} (live (do! s0 point))) "a point keeps the clips too")
     (is (= #{:auto-selection :selection} (live (select-auto s0)))
         "automation keeps the clips, whose effects' card stays open")))
 

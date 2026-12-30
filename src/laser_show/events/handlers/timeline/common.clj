@@ -110,6 +110,13 @@
   (-> (view-assoc state show-id :auto-selection auto-selection)
       (drop-selections show-id :time-selection :range :auto-point)))
 
+(defn select-point
+  "auto-point ({:lane :beat :index}) selected, in place of the time or range selected. The clips
+   and the automation selected stay: a drag of a point in it moves them all."
+  [state show-id auto-point]
+  (-> (view-assoc state show-id :auto-point auto-point)
+      (drop-selections show-id :time-selection :range)))
+
 (defn- prune-time-selection
   [state show-id cue]
   (if-let [sel (view-get state show-id :time-selection)]
