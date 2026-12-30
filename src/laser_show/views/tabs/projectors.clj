@@ -12,6 +12,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
+            [laser-show.animation.item-tree :as item-tree]
             [laser-show.animation.warp :as warp]
             [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
@@ -605,11 +606,11 @@
         list-component-id (when projector-id [:projector-effects projector-id])
         list-ui-state (when list-component-id
                         (fx/sub-ctx context subs/list-ui-state list-component-id))
-        selected-ids (:selected-ids list-ui-state #{})
         effect-ui-state (when projector-id
                           (fx/sub-ctx context projector-subs/projector-effect-ui-state projector-id))
         effects (when projector-id
                   (fx/sub-ctx context projector-subs/projector-effect-chain projector-id))
+        {:keys [selected-ids]} (item-tree/live-selection list-ui-state effects)
         [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
       {:fx/type :v-box
