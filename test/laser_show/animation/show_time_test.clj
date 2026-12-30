@@ -1001,7 +1001,17 @@
           (let [{rt3 :runtime ons' :reports} (step rt2 1000.0 (running 3610.0))]
             (is (= {:restart (restart-id) :allowed? true} (:start (first ons'))))
             (deliver! rt3 ons')
-            (is (= [true {CS nil} CS] (transport)))))))))
+            (is (= [true {CS nil} CS] (transport)))
+            (testing "; after BLACKOUT too, once nothing is held, and it ends BLACKOUT"
+              (handle! {:event/type :vibe/press :role :blackout :src :pad})
+              (is (= [false {CS nil} CS] (transport)))
+              (let [{rt4 :runtime offs :reports} (step rt3 1100.0 stopped)]
+                (deliver! rt4 offs)
+                (is (= [[false {} nil] true] [(transport) (get-in (state/get-raw-state) [:vibe-runtime :blackout?])]))
+                (let [{rt5 :runtime ons :reports} (step rt4 1200.0 (running 3610.0))]
+                  (deliver! rt5 ons)
+                  (is (= [[true {CS nil} CS] false]
+                         [(transport) (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))])))))))))))
 
 (def ^:private u1 #uuid "00000000-0000-0000-0000-000000000001")
 (def ^:private u2 #uuid "00000000-0000-0000-0000-000000000002")

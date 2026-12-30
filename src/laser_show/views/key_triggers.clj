@@ -39,21 +39,22 @@
         enabled? (get-in s [:backend :input :keyboard :enabled?] true)
         typing? (keys/typing-target? e)
         mods (modifiers e)
-        window-claimed? (contains? window-keys id)
-        editor-claimed? (and (not window-claimed?) (keys/claims? (.getFocusOwner scene) id))
+        window-key (get window-keys id)
         recording? (some? (get-in s [:recording :session]))
-        claimed? (or window-claimed? (and editor-claimed? (not recording?)))
+        claimed? (and (or (some? window-key) (not recording?)) (keys/claims? (.getFocusOwner scene) id))
         attempt (get-in s [:ui :input-learn :active])
         learning (when (and attempt (not= :settings (:owner attempt))) (:capture attempt))
         {:keys [consume? emit cancel-learn?]}
         (keyboard/decide {:key-id id :phase phase :enabled? enabled? :modifiers mods
-                          :text-target? typing? :claimed? claimed? :held? (some? owner) :learning learning
+                          :text-target? typing? :claimed? claimed? :window-key? (some? window-key) :held? (some? owner) :learning learning
                           :bound? (and enabled? (= :pressed phase) (nil? owner) (nil? learning)
-                                       (not typing?) (not claimed?) (bindings/bound? s event))})]
+                                       (not typing?) (not claimed?) (nil? window-key) (bindings/bound? s event))})]
     (when consume? (.consume e))
     (when cancel-learn?
       (events/dispatch! (merge {:event/type :input/cancel-learn} (select-keys attempt [:learn-id :document-id]))))
     (case emit
+      :window (do (vswap! held assoc id :window)
+                  (window-key e))
       :pressed (do (vswap! held assoc id (if (= :press learning) :learn :binding))
                    (router/dispatch! (cond-> event (= :press learning) (assoc :learn-only? true))))
       :released (do (vswap! held dissoc id)
@@ -88,8 +89,9 @@
             (release-all! held)))))
 
 (defn wrap-scene
-  "Install once on this scene, remove on disposal. window-keys are keys
-   that the whole window edits with (e.g. Space in the timeline editor)."
+  "Install once on this scene, remove on disposal. window-keys are the keys
+   the whole window has a use for (Space in the timeline editor), key id →
+   a fn of the press, run once per press before the focused control sees it."
   [scene window-keys]
   {:fx/type fx/ext-on-instance-lifecycle
    :desc scene

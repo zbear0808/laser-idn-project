@@ -1,11 +1,11 @@
 # Escape is BLACKOUT, in every window
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Built on `timeline-walk-fixes/keys`, not merged (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none (changes decision D3 of `plans/2026-12-15-estop-and-blackout@a6764777`, done)   **Related findings:** 2026-12-28-timeline-user-walks #5
 
 **The owner decided (2026-12-29):** E1, E2, E3 and E5 are A. **E4 is B: keep today's behaviour,** timecode or a CDJ may end a BLACKOUT once nothing is held.
 
-Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or a file at the root. Everything here was read, not run.
+Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or a file at the root. Written from reading; [§10](#10-as-built) says what running it showed.
 
 ## Start here
 
@@ -16,7 +16,7 @@ Three phases, each lands alone:
 - **P2. Escape is BLACKOUT**, in the main window and every editor window.
 - **P3. E-STOP and BLACKOUT buttons in the timeline editor.**
 
-**Next is** your answers to E1 to E5, then P1. The rows each phase must meet are in [01-contract.md](01-contract.md).
+**Next is** the integrator: three `reviewer` agents on the diff (§8), the merge and the gate, then walk L1. All three phases are built (§10). The rows each phase must meet are in [01-contract.md](01-contract.md).
 
 ### Questions for the owner
 
@@ -208,3 +208,27 @@ Existing tests that get a row or change:
 - **In a take, Space in the editor after a BLACKOUT ends the take**, as Space in the editor does today. Space in the main window carries it on.
 
 Refactor in place; P3 moves two functions.
+
+## 10. As built
+
+On `timeline-walk-fixes/keys`, 2026-12-29, Linux headless. No safety-stage file changed.
+
+| Phase | Commit | Red first |
+|---|---|---|
+| P1 | `9f48687c6` | `r03`, `r20`, `timeline-transport-reads-the-show-key-test`, `held-chip-while-stopped-test`: 52 failures. The fault was as §1.3 says |
+| P2 | "Escape is BLACKOUT, in every window" | `r04`, `on-key-table-test`, `stream-button-says-what-it-stops-test` (37 unit failures); 9 UI tests |
+| P3 | "E-STOP and BLACKOUT in the timeline editor's top bar" | `toolbar-buttons-send-their-events-test` |
+
+**Tests, all green at the end:** the unit namespaces in §8 with the transport, recording and show-clock ones (427 tests, after P1); 19 UI namespaces after P2 (300 tests), 7 after P3 (146). kondo and the reflection check are clean. Not run: the full suites, sweeps, macOS and Windows.
+
+**What differed**
+- `escape-event` takes the view with its `:rows`, not only the selections, so both of the editor's Escapes ask the same question. An automation selection in a lane that isn't shown no longer eats an Escape off the canvas: it goes dark.
+- P1's rows also cover a show that was paused before the BLACKOUT, and Play on a show already held under E-STOP. A learned pad on a held show (`:timeline/play :from 0.0`) starts it too, through the same `handle-play`.
+- The bar at 1280 px: zoom and Bars/Time tuck, and the tempo as well while E-STOP is on. Nothing tucks from 1400 px (1480 with E-STOP on), so the "nothing tucks" tests measure at 1600.
+- A rename's Escape and an open list's Escape didn't leak in the tests once consumed.
+- `README.md` also says the two buttons are in the editor's bar.
+
+**Left**
+- The three reviews before landing, and walk L1.
+- `docs/images/timeline-editor.png` shows the bar without the two buttons.
+- `marker-edit` (`events/handlers/chain/core.clj:57`) still reads "has an entry and isn't paused" as playing, so with a show held a hand edit of an effect being written sets no point. Same misreading as §2, no light involved; not in P1's list, so not changed.

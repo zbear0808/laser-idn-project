@@ -137,7 +137,8 @@
         tc-tip "Timecode drives this show"
         cdj-tip "Follows the CDJs"
         chase-tip (if cdj? cdj-tip tc-tip)
-        estop? (fx/sub-ctx context subs/estop-on?)]
+        estop? (fx/sub-ctx context subs/estop-on?)
+        playing? (and (= :playing state) (not held?))]
     {:fx/type :h-box
      :id "now-playing"
      :style-class "tl-toolbar"
@@ -148,8 +149,8 @@
                           :tooltip (if chased? chase-tip "Back to start")
                           :disable (or chased? (nil? np) (= :stopped state))
                           :on-action {:event/type :shows/seek :show-id show-id :beat 0.0}})
-            (icon-button {:id "now-playing-toggle" :icon (if (= :playing state) :pause :play)
-                          :tooltip (if (= :playing state) "Pause" "Play")
+            (icon-button {:id "now-playing-toggle" :icon (if playing? :pause :play)
+                          :tooltip (if playing? "Pause" "Play")
                           :visible (not chased?)
                           :on-action {:event/type :shows/toggle-play}})
             {:fx/type :label

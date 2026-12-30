@@ -16,6 +16,7 @@
   (:import [com.sun.javafx.stage WindowHelper]
            [com.sun.javafx.tk FocusCause]
            [javafx.event Event]
+           [javafx.scene.control ComboBox]
            [javafx.scene.input KeyCode KeyEvent]
            [javafx.stage WindowEvent]
            [org.testfx.api FxRobot]))
@@ -138,10 +139,10 @@
 (deftest escape-always-stops-test
   (bind! :escape {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)
-        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))]
+        dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
     (doseq [selector ["#main-layout" "#bpm-input"]]
       (testing selector
-        (events/write-state! assoc-in [:vibe-runtime :estop?] false)
+        (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
         (events/dispatch! {:event/type :transport/play})
         (ui/wait-for! playing?)
         (ui/focus! robot selector)
@@ -225,7 +226,7 @@
     (ui/wait-for! #(nil? (learning-target)))
     (is (events/flush!))
     (is (playing?) "Escape cancels only the learn (dark-means-dark R5)")
-    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))) "and turns no E-STOP on")
+    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "and turns no BLACKOUT on")
     (is (nil? (binding-for :escape)))
     (is (empty? @*key-edges*) "without becoming a trigger")))
 
@@ -277,6 +278,28 @@
     (ui/wait-for! #(some? (cue (shows/play-key id))))
     (is (nil? (cue [1 0])))
     (is (nil? (cue [0 0])) "nor the cell it was copied from")
+    (testing "a focused button doesn't take it, and a key repeat isn't a second press"
+      (let [tempo #(at :chains :shows id :timeline/tempo-bpm)
+            locked (tempo)]
+        (ui/focus! robot "#timeline-tempo-lock-button")
+        (while-held! robot KeyCode/SPACE
+                     (fn []
+                       (ui/wait-for! #(nil? (cue (shows/play-key id))))
+                       (fire-key! "#timeline-tempo-lock-button" KeyEvent/KEY_PRESSED KeyCode/SPACE)
+                       (is (events/flush!))
+                       (is (nil? (cue (shows/play-key id))))))
+        (is (events/flush!))
+        (is (= locked (tempo)) "the tempo lock stays")))
+    (testing "an open list keeps it"
+      (ui/focus! robot "#timeline-tc-fps")
+      (let [^ComboBox combo (ui/query "#timeline-tc-fps")
+            open? #(ui/on-fx-thread (fn [] (.isShowing combo)))]
+        (ui/on-fx-thread #(.show combo))
+        (ui/wait-for! open?)
+        (ui/press! robot KeyCode/SPACE)
+        (is (events/flush!))
+        (is (nil? (cue (shows/play-key id))))
+        (ui/on-fx-thread #(.hide combo))))
     (is (empty? @*key-edges*))))
 
 (deftest focused-step-grid-keeps-its-space-test

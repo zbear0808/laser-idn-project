@@ -291,6 +291,7 @@
   [_]
   {:fx/type common/dialog-stage
    :dialog-id :rekordbox-import
+   :own-escape? true
    :title "Import from rekordbox"
    :width 1200
    :height 700

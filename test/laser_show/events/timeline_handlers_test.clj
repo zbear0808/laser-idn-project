@@ -1832,14 +1832,6 @@
         s1 (:state (run s0 {:event/type :timeline/set-cursor-beat :beat 1.13 :snap? false}))]
     (is (= 1.13 (get-in s1 [:ui :timeline-editor u :cursor-beat])))))
 
-(deftest escape-or-estop-cascades-test
-  (let [s0 (-> (show-state (pa-show))
-               (assoc-in [:ui :timeline-editor u :selection] #{pa-c1}))
-        r1 (run s0 {:event/type :timeline/escape-or-estop})
-        r2 (run (:state r1) {:event/type :timeline/escape-or-estop})]
-    (is (empty? (get-in r1 [:state :ui :timeline-editor u :selection])))
-    (is (= {:event/type :vibe/estop-on} (:dispatch r2)))))
-
 (deftest add-grid-cue-copies-items-to-timeline-test
   (let [gid (java.util.UUID/fromString "00000000-0000-4000-8000-000000000999")
         s0 (assoc-in (show-state (pa-show)) [:chains :cue-chains gid]

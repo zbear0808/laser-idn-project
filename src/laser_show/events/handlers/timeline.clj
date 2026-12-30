@@ -129,21 +129,6 @@
                   (update-in (tc/view-path show-id) dissoc :auto-point))})
     {:state state}))
 
-(defn- handle-escape-or-estop
-  [{:keys [show-id state]}]
-  (cond
-    (tc/view-get state show-id :auto-selection)
-    {:state (update-in state (tc/view-path show-id) dissoc :auto-selection)}
-
-    (or (seq (tc/view-get state show-id :selection))
-        (tc/view-get state show-id :time-selection)
-        (tc/view-get state show-id :range))
-    {:state (-> (tc/set-selection state show-id #{})
-                (update-in (tc/view-path show-id) dissoc :range :time-selection))}
-
-    :else
-    {:dispatch {:event/type :vibe/estop-on}}))
-
 (defn- leaf-at [cue track-id]
   (let [t (model/find-track (:tracks cue []) track-id)]
     (when (model/leaf-track? t) t)))
@@ -486,6 +471,9 @@
 (defn- active-timing [state show-id]
   (get-in state [:playback :active-cues (shows/play-key show-id)]))
 
+(defn- live-timing [state show-id]
+  (when (ex/playing? state) (active-timing state show-id)))
+
 (defn- start-beat
   [state show-id from]
   (let [cue (shows/show-at state show-id)
@@ -499,7 +487,7 @@
   [{:keys [show-id from state]}]
   (let [k (shows/play-key show-id)]
     {:state
-     (if (nil? (active-timing state show-id))
+     (if (nil? (live-timing state show-id))
        (update state :playback cue-timing/activate-cue k (random-uuid)
                (assoc (ex/start-opts state) :timeline? true :start-beat (start-beat state show-id from)))
        (update-in state [:playback :active-cues k]
@@ -520,17 +508,15 @@
 
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
-  (let [timing (active-timing state show-id)]
-    (if (playback/running? timing)
-      (handle-stop event)
-      (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat))))))
+  (if (playback/running? (live-timing state show-id))
+    (handle-stop event)
+    (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat)))))
 
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]
-  (let [timing (active-timing state show-id)]
-    (if (playback/running? timing)
-      (handle-pause event)
-      (handle-play (dissoc event :from)))))
+  (if (playback/running? (live-timing state show-id))
+    (handle-pause event)
+    (handle-play (dissoc event :from))))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
@@ -737,7 +723,6 @@
    :timeline/play-from-cursor (partial unless-chasing handle-play-from-cursor)
    :timeline/continue-play (partial unless-chasing handle-toggle-play)
    :timeline/toggle-play (partial unless-chasing handle-toggle-play)
-   :timeline/escape-or-estop handle-escape-or-estop
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
 

@@ -3,13 +3,20 @@
    Reroute and name; a placeholder while the show isn't in the library (an undo
    took it)."
   (:require [cljfx.api :as fx]
+            [cljfx.lifecycle :as lifecycle]
+            [cljfx.mutator :as mutator]
+            [cljfx.prop :as prop]
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.events.core :as events]
+            [laser-show.state.core :as state]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.inline-edit :as inline-edit]
             [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]
+            [laser-show.views.components.visual-editors.timeline.canvas-input :as canvas-input]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.panel-buttons :as panel-buttons]
             [laser-show.views.components.target-control :as target-control]
@@ -17,7 +24,8 @@
             [laser-show.views.dialogs.common :as common]
             [laser-show.views.keys :as keys]
             [laser-show.routing.targets :as targets])
-  (:import [javafx.scene.input KeyCode KeyEvent]))
+  (:import [javafx.application Platform]
+           [javafx.scene.input KeyCode KeyEvent]))
 
 (defn- show-gone
   [_]
@@ -56,6 +64,7 @@
             play-key (shows/play-key show-id)
             editing-name? (:editing-name? dialog-data false)]
         {:fx/type :v-box
+         :event-filter keys/leave-text-field-on-click
          :spacing 0
          :style-class "dialog-content"
          :pref-width 1280
@@ -105,6 +114,18 @@
                        :h-box/hgrow :always}
                       (common/close-button :timeline-cue-editor)]}]}))))
 
+(def ^:private window-keys
+  {:space (fn [^KeyEvent e]
+            (events/dispatch! {:event/type (if (.isShiftDown e) :timeline/continue-play :timeline/play-from-cursor)}))
+   :f9 (fn [_] (events/dispatch! {:event/type :recording/toggle}))})
+
+(defn- escape-event
+  [state]
+  (let [show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])
+        view (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))]
+    (canvas-input/escape-event show-id (when-let [show (shows/show-at state show-id)]
+                                         (assoc view :rows (layout/shown-rows show view))))))
+
 (defn- handle-transport-key
   [^KeyEvent e]
   (let [shortcut? (or (.isShortcutDown e) (.isControlDown e))]
@@ -117,26 +138,35 @@
           (events/dispatch! {:event/type (if (.isShiftDown e) :file/save-as :file/save)}))
 
       (and (not shortcut?) (not (keys/typing-target? e)))
-      (condp = (.getCode e)
-        KeyCode/SPACE (do (.consume e)
-                          (events/dispatch! {:event/type (if (.isShiftDown e)
-                                                           :timeline/continue-play
-                                                           :timeline/play-from-cursor)}))
-        KeyCode/F9 (do (.consume e) (events/dispatch! {:event/type :recording/toggle}))
-        KeyCode/ESCAPE (do (.consume e) (events/dispatch! {:event/type :timeline/escape-or-estop}))
-        nil))))
+      (when (= KeyCode/ESCAPE (.getCode e))
+        (.consume e)
+        (events/dispatch! (escape-event (state/get-raw-state)))))))
 
 (defn- window-title
   [show]
   (str "Timeline Editor - " (if (nil? show) "(deleted)" (shows/title show))))
 
+(def ^:private ext-home-on-record
+  (fx/make-ext-with-props
+   {:session-id (prop/make (mutator/setter (fn [node session-id]
+                                             (when session-id
+                                               (Platform/runLater #(keys/go-home! node)))))
+                           lifecycle/scalar)}))
+
 (defn timeline-cue-editor-dialog
   [{:keys [fx/context]}]
   (let [{:keys [show-id]} (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)
-        show (fx/sub-ctx context subs/show-cue show-id)]
+        show (fx/sub-ctx context subs/show-cue show-id)
+        recording (fx/sub-ctx context timeline-subs/recording-status)]
     {:fx/type common/dialog-stage
      :dialog-id :timeline-cue-editor
      :title (window-title show)
-     :claimed-keys #{:space :f9}
+     :window-keys window-keys
      :on-key-extra handle-transport-key
-     :content {:fx/type timeline-cue-editor-content}}))
+     :own-escape? true
+     :content {:fx/type fx/ext-on-instance-lifecycle
+               :on-created (fn [node]
+                             (Platform/runLater #(keys/take-focus-from-removed-owners! node)))
+               :desc {:fx/type ext-home-on-record
+                      :props {:session-id (when (= show-id (:show-id recording)) (:session-id recording))}
+                      :desc {:fx/type timeline-cue-editor-content}}}}))

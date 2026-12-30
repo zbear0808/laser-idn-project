@@ -4,6 +4,7 @@
    after BLACKOUT, that nothing lights during E-STOP, the toolbar's E-STOP and
    BLACKOUT on every tab, E-STOP's hold, and Escape."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.events.core :as events]
             [laser-show.events.helpers :as h]
             [laser-show.common.notice :as notice]
@@ -13,7 +14,8 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.root :as root])
-  (:import [javafx.scene.input KeyCode]))
+  (:import [javafx.scene.control ComboBox]
+           [javafx.scene.input KeyCode]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -153,24 +155,65 @@
     (is (events/flush!))
     (is (dark-controls-estop?) "the hold went with the focus: its release clears nothing")))
 
-(deftest ^:os-specific escape-turns-estop-on-test
+(deftest ^:os-specific escape-turns-blackout-on-test
   (let [robot (ui/robot)]
-    (testing "with nothing playing"
+    (testing "with nothing playing, and again"
       (ui/focus! robot "#main-layout")
       (ui/press! robot KeyCode/ESCAPE)
-      (ui/wait-for! dark-controls-estop?))
-    (testing "and never off"
+      (ui/wait-for! dark-controls-blackout?)
       (ui/press! robot KeyCode/ESCAPE)
       (is (events/flush!))
-      (is (ui/holds-for! 200 dark-controls-estop?)))
+      (is (ui/holds-for! 200 dark-controls-blackout?)))
     (testing "while playing"
-      (events/write-state! assoc-in [:vibe-runtime :estop?] false)
       (ui/click! robot "#grid-cell-0-0")
-      (ui/wait-for! dark-controls-playing?)
+      (ui/wait-for! #(and (dark-controls-playing?) (not (dark-controls-blackout?))))
       (ui/focus! robot "#main-layout")
       (ui/press! robot KeyCode/ESCAPE)
-      (ui/wait-for! #(and (dark-controls-estop?) (not (dark-controls-playing?))))
-      (is (= #{} (dark-controls-cues)) "the cue is let go"))))
+      (ui/wait-for! #(and (dark-controls-blackout?) (not (dark-controls-playing?))))
+      (is (not (dark-controls-estop?)))
+      (is (= #{[0 0]} (dark-controls-cues)) "the cue is held"))))
+
+(def ^:private dark-controls-windows
+  [["Cue Chain Editor" :cue-chain-editor {:event/type :cue-chain/open-editor :col 0 :row 0}]
+   ["Effects Chain" :effect-chain-editor {:event/type :effect-chain/open-editor :col 0 :row 0}]
+   ["Steps" :step-grid-editor {:event/type :target-steps/add :cue-key (tg/ck 0 0)}]
+   ["Reroute" :reroute-editor {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key (tg/ck 0 0)}}]
+   ["Controls" :trigger-editor {:event/type :ui/open-dialog :dialog-id :trigger-editor :data {:col 0 :row 0 :cell-mode :cue}}]
+   ["Timeline Editor" :timeline-cue-editor {:event/type :shows/new-from-cue :col 0 :row 0}]])
+
+(deftest ^:os-specific escape-blacks-out-in-every-window-test
+  (let [robot (ui/robot)
+        lit! #(do (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
+                  (dark-latch/release! (dark-latch/generation)))]
+    (doseq [[title dialog-id open] dark-controls-windows]
+      (testing title
+        (events/dispatch! open)
+        (ui/wait-for! #(some? (ui/stage-titled title)))
+        (let [stage (ui/stage-titled title)
+              root (ui/on-fx-thread #(.getRoot (.getScene stage)))]
+          (ui/on-fx-thread #(do (.toFront stage) (.requestFocus stage)))
+          (when (= :cue-chain-editor dialog-id)
+            (testing "an open list's Escape closes it and does no more"
+              (let [^ComboBox combo (ui/first-node "#cue-trigger-mode")
+                    open? #(ui/on-fx-thread (fn [] (.isShowing combo)))]
+                (ui/focus! robot "#cue-trigger-mode")
+                (lit!)
+                (ui/on-fx-thread #(.show combo))
+                (ui/wait-for! open?)
+                (ui/press! robot KeyCode/ESCAPE)
+                (ui/wait-for! #(not (open?)))
+                (is (events/flush!))
+                (is (not (or (dark-controls-blackout?) (dark-latch/engaged?)))))))
+          (ui/on-fx-thread #(.requestFocus root))
+          (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused stage) (identical? root (.getFocusOwner (.getScene root)))))))
+          (lit!)
+          (ui/press! robot KeyCode/ESCAPE)
+          (is (dark-latch/engaged?) "latched at the key press")
+          (ui/wait-for! dark-controls-blackout?)
+          (is (ui/on-fx-thread #(.isShowing stage)) "and the window stays open")
+          (events/dispatch! {:event/type :ui/close-dialog :dialog-id dialog-id})
+          (ui/wait-for! #(nil? (ui/stage-titled title))))))
+    (dark-latch/release! (dark-latch/generation))))
 
 (deftest ^:os-specific escape-during-a-learn-only-cancels-it-test
   (fixtures/with-input-mapper
@@ -187,7 +230,7 @@
        (ui/wait-for! #(nil? (learning)))
        (is (events/flush!))
        (is (dark-controls-playing?) "the learn is cancelled and nothing else")
-       (is (not (dark-controls-estop?)))
-       (testing "the next Escape is E-STOP"
+       (is (not (dark-controls-blackout?)))
+       (testing "the next Escape is BLACKOUT"
          (ui/press! robot KeyCode/ESCAPE)
-         (ui/wait-for! #(and (dark-controls-estop?) (not (dark-controls-playing?)))))))))
+         (ui/wait-for! #(and (dark-controls-blackout?) (not (dark-controls-playing?)))))))))

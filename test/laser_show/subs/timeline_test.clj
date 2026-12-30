@@ -56,14 +56,19 @@
   (let [ctx (context (-> base-state
                          (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []})
                          (tg/with-cue [0 0] {:editor-type :timeline :items []})
-                         (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run :r0 :timeline? true})))]
+                         (assoc-in [:playback :playing?] true)
+                         (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run :r0 :timeline? true})))
+        transport (fn [playing? intent]
+                    (fx/sub-ctx (fx/swap-context ctx update :playback
+                                                 #(-> (assoc % :playing? playing?)
+                                                      (assoc-in [:active-cues (shows/play-key dialog-u1)] intent)))
+                                timeline-subs/timeline-transport dialog-u1))]
     (is (= :stopped (fx/sub-ctx ctx timeline-subs/timeline-transport dialog-u1)) "a grid cell's run isn't the show's")
-    (is (= :playing (fx/sub-ctx (fx/swap-context ctx assoc-in [:playback :active-cues (shows/play-key dialog-u1)]
-                                                 {:run :r1 :timeline? true})
-                                timeline-subs/timeline-transport dialog-u1)))
-    (is (= :paused (fx/sub-ctx (fx/swap-context ctx assoc-in [:playback :active-cues (shows/play-key dialog-u1)]
-                                                {:run :r1 :timeline? true :paused? true})
-                               timeline-subs/timeline-transport dialog-u1)))))
+    (is (= :playing (transport true {:run :r1 :timeline? true})))
+    (is (= :paused (transport true {:run :r1 :timeline? true :paused? true})))
+    (is (= [:held :held] [(transport false {:run :r1 :timeline? true})
+                          (transport false {:run :r1 :timeline? true :paused? true})])
+        "the transport stopped")))
 
 (deftest timecode-chip-names-the-source-test
   (let [chip #(fx/sub-ctx (context (assoc-in (domains/build-initial-state) [:backend :timecode] %)) timeline-subs/timecode-chip)]

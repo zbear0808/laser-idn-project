@@ -128,4 +128,11 @@
            (map (fn [id] [(:disable (desc/by-id tree id)) (desc/tooltip tree id)]) ["timeline-loop-toggle" "timeline-loop"]))
         "an empty show")
     (is (= ["0.00" "16.00"] (map #(:text (desc/by-id loopable %)) ["timeline-loop-start" "timeline-loop-length"]))
-        "with no range yet, the one Loop would turn on")))
+        "with no range yet, the one Loop would turn on")
+    (testing "E-STOP and BLACKOUT are the main window's, under ids of their own"
+      (let [events (juxt :on-mouse-pressed :on-mouse-released :on-touch-pressed :on-touch-released)
+            estop {:event/type :vibe/pointer :role :estop}
+            blackout {:event/type :vibe/pointer :role :blackout}]
+        (is (= [estop estop estop estop] (events (desc/by-id tree "timeline-estop-btn"))))
+        (is (= [blackout nil blackout nil] (events (desc/by-id tree "timeline-blackout-btn"))))
+        (is (nil? (desc/by-id tree "estop-btn")))))))

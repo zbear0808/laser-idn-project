@@ -9,10 +9,10 @@
             [laser-show.views.components.visual-editors.hue-canvas :as hue-canvas]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
             [laser-show.views.keys :as keys])
-  (:import [javafx.event Event]
+  (:import [javafx.event Event EventHandler]
            [javafx.scene Node Scene]
-           [javafx.scene.control Button CheckBox ComboBox Spinner TextArea TextField]
-           [javafx.scene.input KeyCode KeyEvent]
+           [javafx.scene.control Button CheckBox ComboBox Label Spinner TextArea TextField]
+           [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.scene.layout HBox VBox]
            [javafx.stage Stage]))
 
@@ -78,6 +78,24 @@
       (is (not (within?)) "a node outside")
       (is (not (list-target? :other)))
       (is (not (ui/on-fx-thread #(keys/focus-within? nil))) "no node")
+      (finally
+        (ui/on-fx-thread #(.hide ^Stage stage))))))
+
+(deftest a-click-leaves-an-editable-spinner-test
+  (let [[label spinner layout stage]
+        (ui/on-fx-thread
+         (fn []
+           (let [label (Label. "nothing")
+                 spinner (doto (Spinner. 0 10 1) (.setEditable true))
+                 layout (doto (VBox. (into-array Node [spinner label]))
+                          (.addEventFilter MouseEvent/ANY (reify EventHandler (handle [_ e] (keys/leave-text-field-on-click e)))))]
+             [label spinner layout (doto (Stage.) (.setScene (Scene. layout 200 200)) (.show) (.requestFocus))])))
+        owner #(ui/on-fx-thread (fn [] (.getFocusOwner (.getScene ^Node layout))))]
+    (try
+      (ui/on-fx-thread #(.requestFocus ^Node spinner))
+      (ui/wait-for! #(identical? spinner (owner)))
+      (ui/fire-mouse-at! label MouseEvent/MOUSE_PRESSED 1.0 1.0)
+      (is (identical? layout (owner)) "to the layout, in a window with no home")
       (finally
         (ui/on-fx-thread #(.hide ^Stage stage))))))
 

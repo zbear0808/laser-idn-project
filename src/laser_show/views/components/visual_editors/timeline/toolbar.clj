@@ -16,6 +16,7 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
+            [laser-show.views.components.dark-controls :as dark-controls]
             [laser-show.views.components.panel-buttons :as panel-buttons]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.text :as text]
@@ -313,6 +314,8 @@
                                         :disable (or chasing? (= :stopped transport))
                                         :on-action {:event/type :timeline/stop :show-id show-id}})
                           {:fx/type rec-view/record-controls :show-id show-id}]}
+              {:unit :dark
+               :children [{:fx/type dark-controls/dark-controls :id-prefix "timeline-"}]}
               {:unit :position :tuck 10
                :children [{:fx/type readout :show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
                           (when (playback/chases-mtc? cue) {:fx/type mtc-chip})]}

@@ -141,5 +141,6 @@
   (let [{:keys [editing?]} (fx/sub-ctx context subs/dialog-data :zone-group-editor)]
     {:fx/type common/dialog-stage
      :dialog-id :zone-group-editor
+     :own-escape? true
      :title (if editing? "Edit Zone Group" "New Zone Group")
      :content {:fx/type zone-group-editor-content}}))

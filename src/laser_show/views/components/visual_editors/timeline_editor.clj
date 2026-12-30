@@ -31,8 +31,10 @@
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view]
             [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
-            [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
-  (:import [javafx.scene.canvas Canvas GraphicsContext]
+            [laser-show.views.components.visual-editors.timeline.viewport :as viewport]
+            [laser-show.views.keys :as keys])
+  (:import [javafx.application Platform]
+           [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input DragEvent KeyCode]
            [javafx.scene.layout Region]
            [javafx.scene.text TextAlignment]))
@@ -518,7 +520,8 @@
             :children
             [{:fx/type fx/ext-on-instance-lifecycle
               :on-created (fn [^javafx.scene.Node c]
-                            (javafx.application.Platform/runLater #(.requestFocus c)))
+                            (Platform/runLater #(do (keys/set-home! c)
+                                                    (.requestFocus c))))
               :desc
               {:fx/type ci/interactive-canvas
                :id "timeline-canvas"

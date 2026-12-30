@@ -159,9 +159,14 @@
      {:fx/type :menu-item
       :id "transport-estop-item"
       :text (if estop? "E-STOP is on" "E-STOP")
-      :accelerator [:escape]
       :disable estop?
       :on-action {:event/type :vibe/estop-on}}
+
+     {:fx/type :menu-item
+      :id "transport-blackout-item"
+      :text "BLACKOUT"
+      :accelerator [:escape]
+      :on-action {:event/type :vibe/press :role :blackout}}
      
      {:fx/type :menu-item
       :text "Retrigger"

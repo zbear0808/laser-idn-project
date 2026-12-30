@@ -81,6 +81,7 @@
     (is (= "One More Time" (:text (desc/by-id (bar playing) "now-playing-title"))))
     (is (not (desc/visible? (bar playing) "now-playing-held")))
     (is (desc/visible? (bar stopped) "now-playing-held"))
+    (is (= ["Pause" "Play"] (map #(desc/tooltip (bar %) "now-playing-toggle") [playing stopped])) "▶ while held")
     (is (= "Stopped: Space resumes it." (desc/tooltip (bar stopped) "now-playing-held")))
     (is (= "E-STOP holds it, and lets it go when E-STOP clears."
            (desc/tooltip (bar (assoc-in stopped [:vibe-runtime :estop?] true)) "now-playing-held")))
