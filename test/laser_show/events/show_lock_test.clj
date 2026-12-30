@@ -264,7 +264,7 @@
                                             :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]
                                             :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                (assoc-in [:backend :output :drivers] (driver/descriptors))
-               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :name "Late" :host "10.0.0.9"})
+               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :name "Late" :driver-config {:host "10.0.0.9"}})
                (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :p2 :zone-groups []})
                (tg/with-cue [7 3] {:items [] :target :auto.laser/p9})
                (tg/assoc-cue-in [0 0] [:items 0 :id] a1-item)

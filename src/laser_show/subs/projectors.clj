@@ -157,7 +157,7 @@
         idn? (= :idn id)
         descriptor (fx/sub-ctx context driver-descriptor id)
         fields (:fields descriptor [])
-        inputs (if idn? (select-keys data (map :key fields)) (or driver-config {}))
+        inputs (or driver-config {})
         {:keys [config errors]} (driver/coerce-config fields inputs)
         shared (when idn? (idn-host/typed-shared (:host config) (fx/sub-val context ex/known-interfaces)))]
     (cond-> {:driver id

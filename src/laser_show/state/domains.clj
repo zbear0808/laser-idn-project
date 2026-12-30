@@ -160,8 +160,6 @@
                        :step-grid-editor {:open? false}
                        :add-projector-manual {:open? false
                                               :name nil
-                                              :host nil
-                                              :port nil
                                               :driver-config nil}
                        :zone-group-editor (assoc new-zone-group
                                                  :open? false

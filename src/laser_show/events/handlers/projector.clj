@@ -349,7 +349,7 @@
   (let [name (when-not (str/blank? (str name)) name)]
     (if (rig/idn? form)
       (let [{specs :fields :as descriptor} (descriptor-of state :idn)
-            {:keys [config errors]} (driver/coerce-config specs (select-keys form (map :key specs)))]
+            {:keys [config errors]} (driver/coerce-config specs driver-config)]
         (when (and descriptor (empty? errors))
           (assoc config :name name)))
       {:driver driver

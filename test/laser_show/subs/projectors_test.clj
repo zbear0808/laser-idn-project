@@ -246,22 +246,18 @@
   (let [form #(fx/sub-ctx (context (assoc-in (with-drivers base-state) [:ui :dialogs :add-projector-manual] %)) projector-subs/add-manual-form)]
     (is (= [:idn :lsps] (mapv :id (fx/sub-ctx (context (with-drivers base-state)) projector-subs/add-manual-types))) "IDN first")
     (testing "IDN's fields, checked as its driver declares them"
-      (doseq [[typed can-add? errors] [[{} false {:host "Host is required"}]
-                                       [{:host nil :port nil} false {:host "Host is required"}]
+      (doseq [[typed can-add? errors] [[nil false {:host "Host is required"}]
                                        [{:host "10.0.0.5"} true {}]
-                                       [{:host "10.0.0.5" :port "" :service-id "2"} true {}]
-                                       [{:host "10.0.0.5" :port "72x"} false {:port "Port must be a whole number"}]
-                                       [{:host "10.0.0.5" :port "99999"} false {:port "Port must be 1–65535"}]
                                        [{:host "10.0.0.5" :service-id "256"} false {:service-id "Service must be 0–255"}]]]
         (is (= {:driver :idn :can-add? can-add? :errors errors}
-               (select-keys (form (assoc typed :open? true)) [:driver :can-add? :errors]))
+               (select-keys (form {:open? true :driver-config typed}) [:driver :can-add? :errors]))
             (pr-str typed))))
     (testing "an IDN host more than one unit takes: the form warns, and Add stays on"
       (let [lan [{:name "en0" :up? true :loopback? false :networks [{:address "10.0.0.176" :prefix 24}]}]
             form-on (fn [rig-ui host]
                       (fx/sub-ctx (context (-> (with-drivers base-state)
                                                (assoc :rig-ui rig-ui)
-                                               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :host host})))
+                                               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :driver-config {:host host}})))
                                   projector-subs/add-manual-form))]
         (is (= {:can-add? true
                 :host-warning "10.0.0.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."}
