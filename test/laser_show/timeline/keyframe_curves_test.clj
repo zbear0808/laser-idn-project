@@ -194,6 +194,38 @@
     (let [c (random-case seed)]
       (is (nil? (mismatch c)) (str "KEYFRAME_CURVES_FUZZ_SEED=" seed " " (pr-str c))))))
 
+(defn- colour-mismatch
+  [seed]
+  (let [rng (SplittableRandom. (long seed))
+        {:keys [km end]} (random-case seed)
+        channel #(nth [0.0 1.0 (.nextDouble rng)] (.nextInt rng 3))
+        colours (mapv #(assoc % :params {:red (channel) :green (channel) :blue (channel)}) (:keyframes km))
+        km (assoc km :edge-behavior :clamp :keyframes colours)
+        fx {:id :e :effect-id :set-color :enabled? true :params {:red 1.0 :green 1.0 :blue 1.0}
+            :keyframe-modulator (merge kf/default-config {:enabled? true} km)}
+        {:keys [effect notes]} (keyframe-curves/converted fx end 120.0)
+        near-jump? (fn [beat]
+                     (let [p (/ (mod beat (:period km)) (:period km))]
+                       (some #(< (Math/abs (- p (double %))) 1e-6) (into [0.0 1.0] (map :position) colours))))]
+    (if (seq notes)
+      (when (not= #{:fast} notes) {:notes notes})
+      (first (for [beat (remove near-jump? (map #(* end (/ (+ % 0.5) 97.0)) (range 97)))
+                   k [:red :green :blue]
+                   :let [a (double (k (plays fx beat))) b (double (k (plays effect beat)))]
+                   :when (< 0.02 (Math/abs (- a b)))]
+               {:beat beat :key k :keyframes a :curve b})))))
+
+(deftest a-colours-curves-play-its-mix-test
+  (doseq [seed (walk/seeds "KEYFRAME_COLOUR_FUZZ" (range 1 61))]
+    (is (nil? (colour-mismatch seed)) (str "KEYFRAME_COLOUR_FUZZ_SEED=" seed)))
+  (testing "a channel equal at both ends still moves between them"
+    (let [fx {:id :e :effect-id :set-color :params {}
+              :keyframe-modulator (merge kf/default-config {:enabled? true :loop-mode :once
+                                                            :keyframes [{:position 0.0 :params {:red 1.0 :green 0.0 :blue 0.0}}
+                                                                        {:position 1.0 :params {:red 0.0 :green 0.0 :blue 1.0}}]})}
+          green (get-in (keyframe-curves/converted fx 4.0 120.0) [:effect :automation :green])]
+      (is (< (abs (- (/ 83.0 255.0) (curves/value-at green 2.0))) 0.01)))))
+
 (defn- lane-mismatch
   [{:keys [km]}]
   (let [km (assoc km :driver :time :period 1.0 :loop-mode :loop)

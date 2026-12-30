@@ -124,6 +124,11 @@ same functions (`timeline/draw`), snapped and Shift-dragged by the same ones
 - A keyframe holds every parameter; the lane draws one (`#keyframe-param`),
   the others that move faint behind it. The curve is what plays
   (`laser-show.timeline.keyframe-curves/shown-curve`), both edges included.
+- An effect with `:red`, `:green` and `:blue` (Set Color) shows them as one,
+  "Color": the lane is the gradient that plays, bent by each keyframe's shape, a
+  keyframe a swatch of its colour, and `#keyframe-color` sets the selected one's.
+  Up and down does nothing there. A colour mixes in Oklab
+  (`laser-show.animation.interpolation/mixed-channel`), over time and across a shape.
 - Beats run 0 to the period, seconds for `:seconds`, 0 to 1 for a spatial
   driver, whose ruler reads percent.
 - Click a point or its stem: select. Drag a point: its time and its shown
@@ -222,6 +227,8 @@ none: their beats don't wrap with the show's loop.
   back with it.
 - Delete, the arrows, copy and paste act on those picked; the right-click menu
   shapes them, loops the lane, or splits it into curves (one way).
+- An effect of a colour draws the colours it plays, a swatch a pose, and no value's
+  curve. Split into Curves gives each channel a curve that follows the Oklab mix.
 - A loop repeats as dots; a click on one picks the pose it repeats.
 - A pose's beat is its `:position` times the `:period`. An edit in the lane grows
   the period when it must and moves no other pose; the card's Period, below the

@@ -3,14 +3,18 @@
    overlaps, outlines, folder bars and the automation lanes. The lane canvas and the
    record overlay both draw with these, so a recorded item looks the same before its
    pass is written and after."
-  (:require [laser-show.animation.presets :as presets]
+  (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.keyframes :as kf]
+            [laser-show.animation.presets :as presets]
             [laser-show.common.text :as phrases]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.waves :as waves])
+            [laser-show.timeline.waves :as waves]
+            [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache])
   (:import [javafx.scene.canvas GraphicsContext]
            [javafx.scene.paint Color]
            [javafx.scene.text TextAlignment]))
@@ -424,10 +428,55 @@
     (.fillPolygon gc xs ys 4)
     (.strokePolygon gc xs ys 4)))
 
+(defn draw-swatch!
+  "A keyframe's colour rgb, [r g b], at canvas x, y: a dot of it, ringed to show on any
+   colour, the ring the curve's colour when selected?; larger when large?."
+  [^GraphicsContext gc x y rgb {:keys [selected? large?]}]
+  (let [[r g b] rgb
+        size (if large? 7.0 5.0)
+        dot (fn [ink radius]
+              (let [radius (double radius)]
+                (.setFill gc ink)
+                (.fillOval gc (- (double x) radius) (- (double y) radius) (* 2.0 radius) (* 2.0 radius))))]
+    (dot cc/tl-text-dark (+ size 3.0))
+    (dot (if selected? cc/tl-curve cc/tl-auto-point) (+ size 2.0))
+    (dot (Color/color r g b) size)))
+
+(def ^:private ^:const colour-inset 5.0)
+
+(defn draw-colours!
+  "The colour keyframe animation config of an effect with parameters specs plays over
+   one period, a band across row, the period from canvas x to x + w."
+  [^GraphicsContext gc view row config specs x w]
+  (gradient-cache/draw-gradient-strip! gc (gradient-cache/keyframe-gradient config specs w)
+                                       x (+ (double (layout/row-y view row)) colour-inset)
+                                       w (- (double (:h row)) (* 2.0 colour-inset))))
+
+(defn- draw-pose-colours!
+  [^GraphicsContext gc view row fx x0 x1]
+  (let [{:keys [keyframe-modulator effect-id]} fx
+        specs (:parameters (effects/get-effect effect-id))
+        period (poses/period fx)
+        w (* period (double (:zoom view)))
+        x-of (fn ^double [n] (double (layout/beat->x view (+ (double (:origin row)) (* period (double n))))))
+        hold (fn [from to position]
+               (when (< (double from) (double to))
+                 (let [[r g b] (kf/colour-at keyframe-modulator specs position)]
+                   (.setFill gc (Color/color r g b))
+                   (.fillRect gc from (+ (double (layout/row-y view row)) colour-inset)
+                              (- (double to) (double from)) (- (double (:h row)) (* 2.0 colour-inset))))))]
+    (when-not (poses/loops? fx)
+      (hold x0 (x-of 0) 0.0)
+      (hold (x-of 1) x1 1.0))
+    (doseq [n (poses/loops-in fx (:window row))
+            :let [x (x-of n)]
+            :when (and (< x (double x1)) (> (+ x w) (double x0)))]
+      (draw-colours! gc view row keyframe-modulator specs x w))))
+
 (defn draw-pose-row!
-  "A clip effect's pose lane across width: lit over the clip, a stem and a diamond a pose,
-   joined in a line or on the curve of the parameter drawn, a dot where a loop repeats one,
-   those picked larger; swept [from to] (show beats, or nil) under them."
+  "A clip effect's pose lane across width: a stem and a diamond a pose, joined in a line or on
+   the parameter's curve, or a swatch on the colours they play (:colour-of row), a dot where a
+   loop repeats one, those picked larger; swept [from to] (show beats, or nil) under them."
   [^GraphicsContext gc view row picked swept width]
   (let [y (double (layout/row-y view row))
         h (double (:h row))
@@ -436,15 +485,23 @@
         {again true once false} (group-by :again? (:marks row))
         x-of (fn ^double [mark] (double (first (layout/pose-xy view row mark))))
         near? (fn [mark] (<= -8.0 (x-of mark) (+ (double width) 8.0)))
+        fx (:colour-of row)
+        colour (when fx
+                 (let [specs (:parameters (effects/get-effect (:effect-id fx)))
+                       keyframes (:keyframes (:keyframe-modulator fx))]
+                   (fn [pose] (kf/shown-colour (:params (nth keyframes pose)) specs))))
         x0 (max 0.0 (double (layout/beat->x view ls)))
         x1 (min (double width) (double (layout/beat->x view le)))]
     (draw-lane-back! gc view row width)
+    (when fx
+      (clipped! gc x0 y (- x1 x0) h #(draw-pose-colours! gc view row fx x0 x1)))
     (when-let [[a b] swept]
       (draw-selection-band! gc view row [(layout/beat->x view a) (layout/beat->x view b)]))
     (draw-lane-edges! gc view row width)
     (clipped! gc x0 y (- x1 x0) h
               (fn []
                 (cond
+                  fx nil
                   (:spec row) (draw-lane-curve! gc view row (:points row) width)
                   (next (:marks row)) (do (.setStroke gc cc/tl-curve-dim)
                                           (.setLineWidth gc 1.5)
@@ -454,9 +511,12 @@
                 (.setFill gc cc/tl-ghost-text)
                 (when (empty? (:marks row))
                   (.fillText gc "Double-click to add a pose" (+ x0 8.0) (+ middle 4.0)))))
-    (.setFill gc cc/tl-curve)
     (doseq [mark again :when (near? mark)
             :let [[x py] (layout/pose-xy view row mark)]]
+      (when fx
+        (.setFill gc cc/tl-text-dark)
+        (.fillOval gc (- (double x) 4.0) (- (double py) 4.0) 8.0 8.0))
+      (.setFill gc (if fx cc/tl-auto-point cc/tl-curve))
       (.fillOval gc (- (double x) 2.5) (- (double py) 2.5) 5.0 5.0))
     (doseq [{:keys [pose] :as mark} once :when (near? mark)
             :let [[x py] (layout/pose-xy view row mark)
@@ -464,7 +524,9 @@
       (.setStroke gc (if picked? cc/tl-auto-point cc/tl-grid-bar))
       (.setLineWidth gc 1.0)
       (.strokeLine gc (crisp x) y (crisp x) (+ y h))
-      (draw-diamond! gc x py 4.5 picked?))))
+      (if colour
+        (draw-swatch! gc x py (colour pose) {:selected? picked? :large? picked?})
+        (draw-diamond! gc x py 4.5 picked?)))))
 
 (def ^:private ^:const most-waves-kept 128)
 

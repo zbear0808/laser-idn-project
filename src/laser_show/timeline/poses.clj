@@ -240,6 +240,11 @@
   (when (posed? fx)
     (kf/segment-index (:keyframe-modulator fx) (Math/clamp (/ (in-loop fx b) (period fx)) 0.0 1.0))))
 
+(defn colours?
+  "Do fx's poses set a colour (keyframes/colour?), so its lane draws that?"
+  [fx]
+  (kf/colour? (effects/automatable-specs (:effect-id fx))))
+
 (defn addable
   "What could move fx and doesn't yet: {:poses? :curves [spec …] :waves [spec …]}. Waves only
    for numbers no curve plays over, and none beside keyframes, which switch them off."

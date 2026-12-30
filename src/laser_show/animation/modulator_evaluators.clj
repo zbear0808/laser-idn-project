@@ -4,6 +4,7 @@
    each (fn [config point-count context] (fn [x y idx] value)); modulators
    registers them, modulation evaluates them."
   (:require
+   [laser-show.animation.colors :as colors]
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
@@ -13,7 +14,7 @@
    [laser-show.common.util :as u]
    [laser-show.input.store :as store])
   (:import
-   [clojure.lang IFn$DD IFn$DDLD]))
+   [clojure.lang IFn$DD IFn$DDLD IFn$LLDD]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -234,10 +235,14 @@
             t (kf/calculate-interp-factor before after position)
             curved-t (interp/apply-interpolation t (:interpolation before))
             v1 (get-in before [:params param-key] 0.0)
-            v2 (get-in after [:params param-key] 0.0)]
-        (if (and (number? v1) (number? v2))
-          (interp/interpolate-value (double v1) (double v2) curved-t)
-          v1))
+            v2 (get-in after [:params param-key] 0.0)
+            channel (interp/channel param-key)
+            c1 (when channel (interp/colour-of (:params before)))
+            c2 (when c1 (interp/colour-of (:params after)))]
+        (cond
+          c2 (interp/mixed-channel c1 c2 curved-t (long channel))
+          (and (number? v1) (number? v2)) (interp/interpolate-value (double v1) (double v2) curved-t)
+          :else v1))
       0.0)))
 
 (defn- constant-fn
@@ -296,8 +301,46 @@
           i
           (recur (inc i)))))))
 
+(defn- number-mixer
+  [sorted-keyframes param-key]
+  (let [values (double-array (map #(double (get-in % [:params param-key] 0.0)) sorted-keyframes))]
+    (fn ^double [^long before ^long after ^double t]
+      (interp/interpolate-value (aget values before) (aget values after) t))))
+
+(defn- colour-mixer
+  [colours ^long channel]
+  (let [n (count colours)
+        values (double-array (map #(double (nth % channel)) colours))
+        lightness (double-array n)
+        as (double-array n)
+        bs (double-array n)
+        same? (boolean-array (for [c1 colours c2 colours] (= c1 c2)))]
+    (dotimes [i n]
+      (let [[red green blue] (nth colours i)]
+        (colors/let-oklab [[L a b] [(double red) (double green) (double blue)]]
+          (aset lightness i L)
+          (aset as i a)
+          (aset bs i b))))
+    (fn ^double [^long before ^long after ^double t]
+      (if (or (<= t 0.0) (aget same? (+ (* before n) after)))
+        (aget values before)
+        (if (>= t 1.0)
+          (aget values after)
+          (colors/oklab-channel (interp/interpolate-value (aget lightness before) (aget lightness after) t)
+                                (interp/interpolate-value (aget as before) (aget as after) t)
+                                (interp/interpolate-value (aget bs before) (aget bs after) t)
+                                channel))))))
+
+(defn- mixer
+  [sorted-keyframes param-key]
+  (let [channel (interp/channel param-key)
+        colours (when channel (mapv #(interp/colour-of (:params %)) sorted-keyframes))]
+    (if (and channel (every? some? colours))
+      (colour-mixer colours (long channel))
+      (number-mixer sorted-keyframes param-key))))
+
 (defn- wrapped-value
-  ^double [^doubles positions ^doubles values interp-modes ^double position]
+  ^double [^doubles positions mix interp-modes ^double position]
   (let [after-idx (max 0 (index-from positions position))
         before-idx (if (zero? after-idx) (dec (alength positions)) (dec after-idx))
         p1 (aget positions before-idx)
@@ -305,12 +348,12 @@
         range-val (if (< p2 p1) (+ (- 1.0 p1) p2) (- p2 p1))
         offset (if (< position p1) (+ (- 1.0 p1) position) (- position p1))
         t (if (zero? range-val) (if (< p2 p1) 1.0 0.0) (/ offset range-val))]
-    (interp/interpolate-value (aget values before-idx) (aget values after-idx)
-                              (interp/apply-interpolation t (nth interp-modes before-idx)))))
+    (.invokePrim ^IFn$LLDD mix before-idx after-idx
+                 (interp/apply-interpolation t (nth interp-modes before-idx)))))
 
 (defn compile-unified-keyframe-param
   "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
-   animation's :param-key over point-count points, on either :edge-behavior;
+   animation's :param-key, a colour's channel mixed in Oklab, over point-count points;
    its keyframes are sorted once, its scroll's phase read from the frame's context."
   [config point-count context]
   (let [{:keys [keyframe-mod param-key]} config
@@ -330,16 +373,14 @@
 
             positions (double-array (map :position sorted-keyframes))
 
-            param-values (double-array
-                          (map #(double (get-in % [:params param-key] 0.0))
-                               sorted-keyframes))
+            ^IFn$LLDD mix (mixer sorted-keyframes param-key)
 
             interp-modes (mapv :interpolation sorted-keyframes)]
 
         (if (wraps? keyframe-mod)
           (fn ^double [^double x ^double y ^long idx]
             (let [s (.invokePrim ^IFn$DDLD pos-fn x y idx)]
-              (wrapped-value positions param-values interp-modes
+              (wrapped-value positions mix interp-modes
                              (if repeated? (kf/wrap-position repeats phase s) s))))
           (fn ^double [^double x ^double y ^long idx]
             (let [s (.invokePrim ^IFn$DDLD pos-fn x y idx)
@@ -348,9 +389,9 @@
                   last-pos (aget positions (dec n))]
 
               (if (<= position first-pos)
-                (aget param-values 0)
+                (.invokePrim mix 0 0 0.0)
                 (if (>= position last-pos)
-                  (aget param-values (dec n))
+                  (.invokePrim mix (dec n) (dec n) 0.0)
 
                   (let [found (index-after positions position)
                         before-idx (if (neg? found) (dec n) (dec found))
@@ -361,12 +402,9 @@
                         range-val (- p2 p1)
                         t (if (zero? range-val) 0.0 (/ (- position p1) range-val))
 
-                        curved-t (interp/apply-interpolation t (nth interp-modes before-idx))
+                        curved-t (interp/apply-interpolation t (nth interp-modes before-idx))]
 
-                        v1 (aget param-values before-idx)
-                        v2 (aget param-values after-idx)]
-
-                    (interp/interpolate-value v1 v2 curved-t))))))))
+                    (.invokePrim mix before-idx after-idx curved-t))))))))
 
       (constant-fn 0.0))))
 

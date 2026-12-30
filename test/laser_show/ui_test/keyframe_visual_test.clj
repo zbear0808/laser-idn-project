@@ -56,6 +56,13 @@
               [0.6 {:hue 300.0} :ease-in-out]
               [0.9 {:hue 120.0} :linear]]))
 
+(defn- colours
+  [settings]
+  (keyframed :set-color settings [[0.0 {:red 1.0 :green 0.0 :blue 0.0} :linear]
+                                  [0.35 {:red 0.0 :green 0.0 :blue 1.0} :ease-in-out]
+                                  [0.7 {:red 1.0 :green 0.9 :blue 0.0} :step]
+                                  [1.0 {:red 0.0 :green 1.0 :blue 0.4} :linear]]))
+
 (defn- wait-for-panel! []
   (ui/wait-for! #(some? (ui/query ".keyframe-panel-actions"))))
 
@@ -105,6 +112,25 @@
     (events/dispatch! {:event/type :timeline/show-lane :show-id id :owner-id :t :effect-id (:id effect) :param-key :x-scale})
     (wait-for-panel!)))
 
+(defn- open-pose-lane!
+  [effect]
+  (let [clip {:id :c :type :preset :preset-id :circle :track-id :t :enabled? true :params {}
+              :timeline/start 1.0 :timeline/duration 10.0 :effects [effect]}
+        id (show-editor/open-show! (random-uuid)
+                                   (model/normalize-timeline-cue
+                                    {:name "Colours" :editor-type :timeline :timeline/length 16.0
+                                     :tracks [{:id :t :type :track :name "Track" :effects []}]
+                                     :items [clip]}))]
+    (ui/set-size! (ui/stage-titled "Timeline") 1400 900)
+    (when-not (ui/panel-shown? :timeline/detail)
+      (events/dispatch! {:event/type :ui/toggle-panel :place :timeline-cue-editor :slot :bottom}))
+    (events/dispatch! {:event/type :timeline/select-items :show-id id :ids [:c] :mode :replace})
+    (events/dispatch! {:event/type :timeline/toggle-clip-effects :show-id id :clip-id :c})
+    (ui/wait-for! #(some? (ui/query (str "#timeline-effect-row-open-" (:id effect)))))
+    (when-not (ui/query (str "#timeline-pose-lane-" (:id effect)))
+      (events/dispatch! {:event/type :timeline/toggle-effect-row :show-id id :node-id (:id effect)}))
+    (ui/wait-for! #(some? (ui/query (str "#timeline-pose-lane-" (:id effect)))))))
+
 (deftest ^:visual keyframe-screenshot-tour
   (if-not (enabled?)
     (is true "skipped: set LASER_SHOW_VISUAL=1 to take the screenshots")
@@ -122,5 +148,9 @@
                                       (lane/hold! 0.5 0.55 0.65)
                                       (shot! "07-drag")
                                       (lane/release! 0.65)))
+      (in-effect-editor! (colours {}) #(shot! "09-colours"))
+      (in-effect-editor! (colours {:driver :pos-x :edge-behavior :wrap}) #(shot! "10-colours-across-the-shape"))
       (open-timeline-card! (scale {}))
-      (shot! "04-timeline-card"))))
+      (shot! "04-timeline-card")
+      (open-pose-lane! (colours {}))
+      (shot! "11-colour-pose-lane"))))

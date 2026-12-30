@@ -36,15 +36,37 @@
     (when-let [x (cue-timing/finite v)]
       (<= (double (:min spec)) (double x) (double (:max spec))))))
 
+(defn- colour-between
+  [kf0 kf1]
+  (let [c0 (interpolation/colour-of (:params kf0))
+        c1 (when c0 (interpolation/colour-of (:params kf1)))]
+    (when (and c1 (not= c0 c1) (every? cue-timing/finite (concat c0 c1)))
+      [c0 c1])))
+
+(def ^:private ^:const colour-samples 256)
+
+(defn- colour-bend
+  [kf0 kf1 k spec]
+  (when-let [channel (interpolation/channel k)]
+    (when-let [[c0 c1] (when (not= :step (:interpolation kf0)) (colour-between kf0 kf1))]
+      (let [at (fn [i]
+                 (let [t (/ (double i) (double colour-samples))
+                       mixed (interpolation/mixed-channel c0 c1 (interpolation/apply-interpolation t (:interpolation kf0)) (long channel))]
+                   [t (curves/unscaled mixed spec)]))
+            pts (curves/thin (mapv at (range (inc colour-samples))) curves/thin-epsilon)]
+        (subvec pts 1 (dec (count pts)))))))
+
 (defn- segment
   [[n0 kf0] [n1 kf1] k spec]
   (let [v0 (value-of kf0 k spec)
         v1 (if (or (nil? (get-in kf0 [:params k])) (nil? (get-in kf1 [:params k]))) v0 (value-of kf1 k spec))
-        mode (:interpolation kf0)]
+        mode (:interpolation kf0)
+        bend (colour-bend kf0 kf1 k spec)]
     {:from [n0 (:position kf0)] :v0 (curves/unscaled v0 spec)
      :to [n1 (:position kf1)] :v1 (curves/unscaled v1 spec)
+     :bend bend
      :shape (cond
-              (same-value? v0 v1) nil
+              (or bend (same-value? v0 v1)) nil
               (:step? spec) :step
               (= :linear mode) nil
               (contains? interpolation/interpolation-fns mode) mode)}))
@@ -67,14 +89,16 @@
                 (conj (held [0 (:position z)] [1 0.0] z k spec))))))
 
 (defn- with-segment
-  [pts {:keys [from to v0 v1 shape]} beat-of]
+  [pts {:keys [from to v0 v1 shape bend]} beat-of]
   (let [b0 (double (beat-of from))
         b1 (double (beat-of to))
         start [b0 v0]
         pts (if (= start (peek pts)) (pop pts) pts)]
     (if (== b0 b1)
       (cond-> (conj pts start) (not= v0 v1) (conj [b1 v1]))
-      (conj pts (if shape (conj start shape) start) [b1 v1]))))
+      (-> (conj pts (if shape (conj start shape) start))
+          (into (map (fn [[t v]] [(+ b0 (* (double t) (- b1 b0))) v])) bend)
+          (conj [b1 v1])))))
 
 (defn- curve-points
   [kfs k spec {:keys [period cycles loops? wraps?] :as timing}]
@@ -136,8 +160,13 @@
       (and wraps? (at-one-place? kfs)) [[0.0 (curves/unscaled (value-of (peek kfs) k spec) spec)]]
       :else (curve-points kfs k spec {:period 1.0 :cycles 1 :loops? true :wraps? wraps?}))))
 
+(defn- bend-points
+  [kfs specs]
+  (transduce (map (fn [[a b]] (transduce (map #(count (colour-bend a b % (get specs %)))) max 0 interpolation/colour-keys)))
+             + 0 (partition 2 1 (take 1 kfs) kfs)))
+
 (defn- timing-of
-  [km kfs end bpm]
+  [km kfs specs end bpm]
   (let [seconds? (= :seconds (kf/setting km :time-unit))
         tempo (cue-timing/tempo bpm)
         length (double (kf/setting km :period))
@@ -150,8 +179,13 @@
       (not (contains? #{nil :own} (:restart-on km))) {:kept :press}
       (nil? period) {:kept :tempo}
       (and wraps? (or (not loops?) (at-one-place? kfs))) {:kept :wrap}
-      (> (* (double cycles) (+ 2.0 (* 2.0 (double (count kfs))))) (double max-points)) {:kept :fast}
+      (> (* (double cycles) (+ 2.0 (* 2.0 (double (count kfs))) (double (bend-points kfs specs)))) (double max-points)) {:kept :fast}
       :else {:period period :cycles (long (double cycles)) :loops? loops? :wraps? wraps? :seconds? seconds?})))
+
+(defn- still?
+  [kfs vs k]
+  (and (every? #(same-value? (first vs) %) vs)
+       (or (nil? (interpolation/channel k)) (not-any? (fn [[a b]] (colour-between a b)) (partition 2 1 kfs)))))
 
 (defn- kind-of
   [fx kfs k spec]
@@ -159,7 +193,7 @@
         points? (seq (get-in fx [:automation k]))
         off? (contains? (:automation-off fx) k)]
     (cond
-      (every? #(same-value? (first vs) %) vs) :still
+      (still? kfs vs k) :still
       (and points? (not off?)) :still
       (and spec (not points?) (every? #(drivable? % spec) vs)) :curve
       :else :kept)))
@@ -183,7 +217,7 @@
 
 (defn converted
   "{:effect :notes}: fx with its timed keyframes as :automation over own beats
-   [0 end], seconds read at bpm, a still parameter plain; notes say what stayed
+   [0 end] at bpm, a still parameter plain, a colour's Oklab mix closely; notes: what stayed
    keyframes (:spatial :press :tempo :wrap :fast :values), or :seconds."
   [fx end bpm]
   (let [km (:keyframe-modulator fx)
@@ -191,8 +225,8 @@
         ks (into #{} (mapcat (comp keys :params)) kfs)]
     (if (empty? ks)
       {:effect fx :notes #{}}
-      (let [{:keys [kept seconds?] :as timing} (timing-of km kfs end bpm)
-            specs (effects/automatable-specs (:effect-id fx))
+      (let [specs (effects/automatable-specs (:effect-id fx))
+            {:keys [kept seconds?] :as timing} (timing-of km kfs specs end bpm)
             kinds (group-by #(kind-of fx kfs % (get specs %)) ks)
             curved (:curve kinds)
             staying (:kept kinds)
@@ -217,7 +251,8 @@
         kfs (when (and (:enabled? km) (effects/posable? (effects/get-effect (:effect-id fx)))) (sorted-keyframes km))]
     (if (or (empty? kfs) (apply = (map :params kfs)))
       (converted fx end bpm)
-      (let [{:keys [kept period seconds?]} (timing-of (assoc km :loop-mode :once :edge-behavior :clamp) kfs end bpm)]
+      (let [{:keys [kept period seconds?]} (timing-of (assoc km :loop-mode :once :edge-behavior :clamp) kfs
+                                                      (effects/automatable-specs (:effect-id fx)) end bpm)]
         (if kept
           {:effect fx :notes #{kept}}
           {:effect (update fx :keyframe-modulator assoc :period period :time-unit :beats :keyframes kfs)
