@@ -49,7 +49,7 @@
         lp (model/loop-of cue)
         alt (layout/alt-stripe-ids rows)]
     (.setFill gc cc/tl-bg)
-    (.fillRect gc 0 ruler-h width (- height ruler-h))
+    (.fillRect gc 0 0 width height)
     (doseq [r rows
             :let [y (layout/row-y view r)]
             :when (and (< y height) (> (+ y (:h r)) ruler-h))]
@@ -308,6 +308,13 @@
   {:dispatch (:event (drop-at e value x y))
    :drag-updates {:drop-preview nil :hover-id nil}})
 
+(defn- on-drag
+  [x y value info]
+  (let [result (input/on-drag x y value info)]
+    (when-let [beat (:scrub-beat (:preview-value result))]
+      (show-time/scrub! (shows/play-key (:show-id value)) beat))
+    result))
+
 (defn- draw-overlay! [^Canvas canvas {:keys [view cursor-beat playhead]}]
   (let [gc (.getGraphicsContext2D canvas)
         width (.getWidth canvas)
@@ -556,7 +563,7 @@
                         :audience-ids (fx/sub-ctx context timeline-subs/recorded-audience-clips show-id)})
                :render! render-lanes!
                :on-press input/on-press
-               :on-drag input/on-drag
+               :on-drag on-drag
                :on-release input/on-release
                :on-hover input/on-hover
                :on-context-menu input/on-context-menu

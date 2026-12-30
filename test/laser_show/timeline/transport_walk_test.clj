@@ -216,7 +216,9 @@
            t (long now)
            mtc (cond-> mtc (#{:running :freewheel} (:state mtc)) (update :seconds + (/ tick-ms 1000.0)))
            w (assoc w :now now :mtc mtc)
-           {:keys [runtime reports]} (show-time/step rt state (inputs w now) now)
+           scrub (when (zero? (.nextInt rng 8))
+                   {:key (shows/play-key (nth all-shows (.nextInt rng (count all-shows)))) :beat (* 0.5 (.nextInt rng 80))})
+           {:keys [runtime reports]} (show-time/step rt state (assoc (inputs w now) :scrub scrub) now)
            w (-> w
                  (assoc :rt runtime)
                  (assoc-in [:free-at (:tick runtime)] (or (playing? state) (empty? (intents state)))))

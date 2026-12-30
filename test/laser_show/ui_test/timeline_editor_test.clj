@@ -439,6 +439,24 @@
       (ui/wait-for! #(nil? (get-in (state/get-raw-state) (timing-path))))
       (is (= 6.0 (get-in (state/get-raw-state) (ui-path :cursor-beat)))))))
 
+(deftest timeline-ruler-drag-moves-the-show-as-it-goes
+  (let [robot (ui/robot)
+        paused? #(get-in (state/get-raw-state) (play-path :paused?))
+        cursor #(get-in (state/get-raw-state) (ui-path :cursor-beat))]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timeline/play :show-id (sid)})
+    (events/dispatch! {:event/type :timeline/toggle-play :show-id (sid)})
+    (ui/wait-for! paused?)
+    (tick-clock!)
+    (ui/drag-by! robot "#timeline-canvas" 50 10 100 0 {:hold? true})
+    (tick-clock!)
+    (is (= 3.0 (position (play-key))) "the show is where the pointer is")
+    (is (= 1.0 (cursor)) "the press moved the cursor; the drag writes no state")
+    (ui/release! robot)
+    (ui/wait-for! #(= 3.0 (cursor)))
+    (tick-clock!)
+    (is (= 3.0 (position (play-key))))))
+
 (deftest timeline-readout-follows-the-clock-test
   (let [robot (ui/robot)
         t0 (System/nanoTime)

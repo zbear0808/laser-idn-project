@@ -11,6 +11,7 @@
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.automation :as automation]
+            [laser-show.animation.interpolation :as interpolation]
             [laser-show.timeline.keyframe-curves :as keyframe-curves]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.poses :as poses]
@@ -270,13 +271,16 @@
 (defn- pose-row
   [under clip fx param-key]
   (let [window (automation/envelope-window clip)
-        spec (get (effects/automatable-specs (:effect-id fx)) param-key)
+        colours? (poses/colours? fx)
+        drawn? (fn [k] (not (and colours? (interpolation/channel k))))
+        spec (when (drawn? param-key) (get (effects/automatable-specs (:effect-id fx)) param-key))
         value (fn [kf] (curves/unscaled (keyframe-curves/shown-value kf param-key spec) spec))]
     (merge (effect-row under clip fx {:depth (:depth under)})
            {:kind :pose
             :id (pose-lane (:id clip) (:id fx))
             :effect-id (:id fx)
-            :automatable (effects/automatable-params (effects/get-effect (:effect-id fx)))
+            :automatable (filterv (comp drawn? :key) (effects/automatable-params (effects/get-effect (:effect-id fx))))
+            :colour-of (when (and colours? (nil? spec)) fx)
             :h (if spec (:automation-h metrics) (:pose-h metrics))
             :window window
             :marks (poses/marks fx window)
@@ -321,7 +325,7 @@
                                       :waves (vals waves)
                                       :name (or (:name (effects/get-effect (:effect-id fx))) (some-> (:effect-id fx) name))
                                       :curves (into [] (comp (filter (fn [[k pts]] (and (seq pts) (contains? specs k) (not (contains? (:automation-off fx) k)))))
-                                                             (map val))
+                                                             (map (fn [[k pts]] [(get specs k) pts])))
                                                     (:automation fx))
                                       :pose-marks (when posed? (poses/marks fx (automation/envelope-window clip)))})]
                  (cons row (when open?

@@ -95,12 +95,10 @@
            ~b (+ (* 0.0259040371 ~l_) (* 0.7827717662 ~m_) (* -0.8086757660 ~s_))]
        ~@body)))
 
-(defmacro let-rgb-of-oklab
-  "(let-rgb-of-oklab [[r g b] [L a b]] body): body with r, g and b bound to
-   Oklab L a b's normalized sRGB, as doubles; nothing boxed. oklab->rgb is
-   built on it."
+(defmacro let-linear-of-oklab
+  "let-rgb-of-oklab in linear light: r, g and b before linear->srgb."
   [[[r g b] [lightness ok-a ok-b]] & body]
-  (let [[L' a' b' l_ m_ s_ l m s r' g' b''] (repeatedly gensym)]
+  (let [[L' a' b' l_ m_ s_ l m s] (repeatedly gensym)]
     `(let [~L' (double ~lightness)
            ~a' (double ~ok-a)
            ~b' (double ~ok-b)
@@ -110,13 +108,29 @@
            ~l (* ~l_ ~l_ ~l_)
            ~m (* ~m_ ~m_ ~m_)
            ~s (* ~s_ ~s_ ~s_)
-           ~r' (+ (* 4.0767416621 ~l) (* -3.3077115913 ~m) (* 0.2309699292 ~s))
-           ~g' (+ (* -1.2684380046 ~l) (* 2.6097574011 ~m) (* -0.3413193965 ~s))
-           ~b'' (+ (* -0.0041960863 ~l) (* -0.7034186147 ~m) (* 1.7076147010 ~s))
-           ~r (linear->srgb ~r')
-           ~g (linear->srgb ~g')
-           ~b (linear->srgb ~b'')]
+           ~r (+ (* 4.0767416621 ~l) (* -3.3077115913 ~m) (* 0.2309699292 ~s))
+           ~g (+ (* -1.2684380046 ~l) (* 2.6097574011 ~m) (* -0.3413193965 ~s))
+           ~b (+ (* -0.0041960863 ~l) (* -0.7034186147 ~m) (* 1.7076147010 ~s))]
        ~@body)))
+
+(defmacro let-rgb-of-oklab
+  "(let-rgb-of-oklab [[r g b] [L a b]] body): body with r, g and b bound to
+   Oklab L a b's normalized sRGB, as doubles; nothing boxed. oklab->rgb is
+   built on it."
+  [[[r g b] lab] & body]
+  (let [[r' g' b'] (repeatedly gensym)]
+    `(let-linear-of-oklab [[~r' ~g' ~b'] ~lab]
+       (let [~r (linear->srgb ~r')
+             ~g (linear->srgb ~g')
+             ~b (linear->srgb ~b')]
+         ~@body))))
+
+(defn oklab-channel
+  "Channel k (0 red, 1 green, 2 blue) of Oklab L a b in normalized sRGB, held
+   to 0..1, with nothing boxed."
+  ^double [^double L ^double a ^double b ^long k]
+  (let-linear-of-oklab [[r g b'] [L a b]]
+    (Math/clamp (linear->srgb (pick k r g b')) 0.0 1.0)))
 
 (defmacro let-oklch
   "(let-oklch [[C h] [a b]] body): body with C and h bound to Oklab a b's

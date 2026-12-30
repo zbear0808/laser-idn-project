@@ -3,16 +3,21 @@
    overlaps, outlines, folder bars and the automation lanes. The lane canvas and the
    record overlay both draw with these, so a recorded item looks the same before its
    pass is written and after."
-  (:require [laser-show.animation.presets :as presets]
+  (:require [laser-show.animation.effects :as effects]
+            [laser-show.animation.keyframes :as kf]
+            [laser-show.animation.param-curves :as curves]
+            [laser-show.animation.presets :as presets]
             [laser-show.common.text :as phrases]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.waves :as waves])
+            [laser-show.timeline.waves :as waves]
+            [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache])
   (:import [javafx.scene.canvas GraphicsContext]
-           [javafx.scene.paint Color]
+           [javafx.scene.paint Color CycleMethod LinearGradient Paint Stop]
            [javafx.scene.text TextAlignment]))
 
 (defn crisp
@@ -294,15 +299,49 @@
   (when (seq xys)
     (.strokePolyline gc (double-array (map first xys)) (double-array (map second xys)) (count xys))))
 
+(def ^:private ^:const tint-stops 24)
+
+(def ^:private ^:const dim-alpha 0.35)
+
+(defn- tint-color
+  ^Color [spec v alpha]
+  (when-let [[r g b] (curves/tint spec v)]
+    (Color/color r g b alpha)))
+
+(defn curve-paint
+  "What a curve of the parameter spec describes is stroked with, its value 0 at canvas
+   y-lo and 1 at y-hi: its tint at each height, or the curve's colour; see-through with
+   dim?."
+  ^Paint [spec y-lo y-hi dim?]
+  (if (:tint spec)
+    (let [alpha (if dim? dim-alpha 1.0)]
+      (LinearGradient. 0.0 (double y-lo) 0.0 (double y-hi) false CycleMethod/NO_CYCLE
+                       ^java.util.List (mapv (fn [i]
+                                               (let [v (/ (double i) (double tint-stops))]
+                                                 (Stop. v (tint-color spec v alpha))))
+                                             (range (inc tint-stops)))))
+    (if dim? cc/tl-curve-dim cc/tl-curve)))
+
+(defn- row-paint
+  ^Paint [view row dim?]
+  (curve-paint (:spec row) (layout/value-y view row 0.0) (layout/value-y view row 1.0) dim?))
+
+(defn- tint-width
+  ^double [spec ^double width]
+  (if (:tint spec) (+ width 0.5) width))
+
 (defn draw-point-handles!
-  "A curve's points at canvas xys: white squares ringed in the curve's colour."
-  [^GraphicsContext gc xys]
-  (.setFill gc cc/tl-auto-point)
-  (.setStroke gc cc/tl-curve)
-  (.setLineWidth gc 1.0)
-  (doseq [[x y] xys]
-    (.fillRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)
-    (.strokeRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)))
+  "A curve's points at canvas xys: white squares ringed in the curve's colour, or, where
+   spec has a tint, squares of it at each of values, ringed white."
+  [^GraphicsContext gc xys spec values]
+  (let [tinted? (some? (:tint spec))]
+    (.setFill gc cc/tl-auto-point)
+    (.setStroke gc (if tinted? cc/tl-auto-point cc/tl-curve))
+    (.setLineWidth gc 1.0)
+    (doseq [[[x y] v] (map vector xys values)]
+      (when tinted? (.setFill gc (tint-color spec v 1.0)))
+      (.fillRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)
+      (.strokeRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0))))
 
 (defn- held-line
   [view row origin pts x0 x1]
@@ -364,8 +403,8 @@
 
 (defn draw-lane-curve!
   "The curve of points (at least one) on automation row row, held past its
-   ends: bright inside the :lit span, dim outside, all dim with :faint? in row,
-   dashed and grey while it is :off?."
+   ends, in curve-paint of its :spec: bright inside the :lit span, dim outside, all dim
+   with :faint? in row, dashed and grey while it is :off?."
   [^GraphicsContext gc view row points width]
   (let [y (layout/row-y view row)
         h (double (:h row))
@@ -374,13 +413,13 @@
         x1 (min (double width) (layout/beat->x view le))
         {:keys [off? faint? origin]} row
         line (held-line view row origin points 0.0 width)]
-    (.setLineWidth gc (if faint? 1.0 1.5))
-    (.setStroke gc cc/tl-curve-dim)
+    (.setLineWidth gc (if faint? 1.0 (tint-width (:spec row) 1.5)))
+    (.setStroke gc (if off? cc/tl-curve-dim (row-paint view row true)))
     (when off? (.setLineDashes gc (double-array [4.0 3.0])))
     (if faint?
       (clipped! gc x0 y (- x1 x0) h #(polyline! gc line))
       (do (polyline! gc line)
-          (clipped! gc x0 y (- x1 x0) h #(do (.setStroke gc (if off? cc/tl-auto-off-curve cc/tl-curve)) (polyline! gc line)))))
+          (clipped! gc x0 y (- x1 x0) h #(do (.setStroke gc (if off? cc/tl-auto-off-curve (row-paint view row false))) (polyline! gc line)))))
     (.setLineDashes gc (double-array 0))))
 
 (defn draw-envelope-row!
@@ -397,8 +436,8 @@
     (draw-lane-edges! gc view row width)
     (if (empty? points)
       (let [vy (layout/value-y view row (:static row))]
-        (.setLineWidth gc 1.5)
-        (.setStroke gc cc/tl-curve)
+        (.setLineWidth gc (tint-width (:spec row) 1.5))
+        (.setStroke gc (row-paint view row false))
         (.setLineDashes gc (double-array [4.0 3.0]))
         (.strokeLine gc x0 vy x1 vy)
         (.setLineDashes gc (double-array 0)))
@@ -411,7 +450,7 @@
           (.setFill gc cc/tl-curve-dim)
           (doseq [[x py] (layout/envelope-points view row origin hidden)]
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
-          (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
+          (draw-point-handles! gc (layout/envelope-points view row origin shown) (when-not (:off? row) (:spec row)) (map second shown)))))))
 
 (defn- draw-diamond!
   [^GraphicsContext gc x y r picked?]
@@ -424,10 +463,57 @@
     (.fillPolygon gc xs ys 4)
     (.strokePolygon gc xs ys 4)))
 
+(defn draw-swatch!
+  "A keyframe's colour rgb, [r g b], at canvas x, y: a dot of it, ringed to show on any
+   colour, the ring the curve's colour when selected?; larger when large?."
+  [^GraphicsContext gc x y rgb {:keys [selected? large?]}]
+  (let [[r g b] rgb
+        size (if large? 7.0 5.0)
+        dot (fn [ink radius]
+              (let [radius (double radius)]
+                (.setFill gc ink)
+                (.fillOval gc (- (double x) radius) (- (double y) radius) (* 2.0 radius) (* 2.0 radius))))]
+    (dot cc/tl-text-dark (+ size 3.0))
+    (dot (if selected? cc/tl-curve cc/tl-auto-point) (+ size 2.0))
+    (dot (Color/color r g b) size)))
+
+(def ^:private ^:const colour-inset 5.0)
+
+(defn draw-colours!
+  "The colour keyframe animation config of an effect with parameters specs plays over
+   one period, a band across row, the period from canvas x to x + w."
+  [^GraphicsContext gc view row config specs x w]
+  (gradient-cache/draw-gradient-strip! gc (gradient-cache/keyframe-gradient config specs w)
+                                       x (+ (double (layout/row-y view row)) colour-inset)
+                                       w (- (double (:h row)) (* 2.0 colour-inset))))
+
+(def ^:private ^:const least-loop-px 4.0)
+
+(defn- draw-pose-colours!
+  [^GraphicsContext gc view row fx x0 x1]
+  (let [{:keys [keyframe-modulator effect-id]} fx
+        specs (:parameters (effects/get-effect effect-id))
+        zoom (double (:zoom view))
+        origin (double (:origin row))
+        x-of (fn ^double [own] (double (layout/beat->x view (+ origin (double own)))))
+        own-at (fn [x] (- (double (layout/x->beat view x)) origin))
+        hold (fn [from to position]
+               (when (< (double from) (double to))
+                 (let [[r g b] (kf/colour-at keyframe-modulator specs position)]
+                   (.setFill gc (Color/color r g b))
+                   (.fillRect gc from (+ (double (layout/row-y view row)) colour-inset)
+                              (- (double to) (double from)) (- (double (:h row)) (* 2.0 colour-inset))))))]
+    (when-not (poses/loops? fx)
+      (hold x0 (x-of 0) 0.0)
+      (hold (x-of (poses/period fx)) x1 1.0))
+    (when (< (double x0) (double x1))
+      (doseq [[start length] (poses/loop-spans fx [(own-at x0) (own-at x1)] (/ least-loop-px zoom))]
+        (draw-colours! gc view row keyframe-modulator specs (x-of start) (* zoom (double length)))))))
+
 (defn draw-pose-row!
-  "A clip effect's pose lane across width: lit over the clip, a stem and a diamond a pose,
-   joined in a line or on the curve of the parameter drawn, a dot where a loop repeats one,
-   those picked larger; swept [from to] (show beats, or nil) under them."
+  "A clip effect's pose lane across width: a stem and a diamond a pose, joined in a line or on
+   the parameter's curve, or a swatch on the colours they play (:colour-of row), a dot where a
+   loop repeats one, those picked larger; swept [from to] (show beats, or nil) under them."
   [^GraphicsContext gc view row picked swept width]
   (let [y (double (layout/row-y view row))
         h (double (:h row))
@@ -436,15 +522,23 @@
         {again true once false} (group-by :again? (:marks row))
         x-of (fn ^double [mark] (double (first (layout/pose-xy view row mark))))
         near? (fn [mark] (<= -8.0 (x-of mark) (+ (double width) 8.0)))
+        fx (:colour-of row)
+        colour (when fx
+                 (let [specs (:parameters (effects/get-effect (:effect-id fx)))
+                       keyframes (:keyframes (:keyframe-modulator fx))]
+                   (fn [pose] (kf/shown-colour (:params (nth keyframes pose)) specs))))
         x0 (max 0.0 (double (layout/beat->x view ls)))
         x1 (min (double width) (double (layout/beat->x view le)))]
     (draw-lane-back! gc view row width)
+    (when fx
+      (clipped! gc x0 y (- x1 x0) h #(draw-pose-colours! gc view row fx x0 x1)))
     (when-let [[a b] swept]
       (draw-selection-band! gc view row [(layout/beat->x view a) (layout/beat->x view b)]))
     (draw-lane-edges! gc view row width)
     (clipped! gc x0 y (- x1 x0) h
               (fn []
                 (cond
+                  fx nil
                   (:spec row) (draw-lane-curve! gc view row (:points row) width)
                   (next (:marks row)) (do (.setStroke gc cc/tl-curve-dim)
                                           (.setLineWidth gc 1.5)
@@ -454,9 +548,12 @@
                 (.setFill gc cc/tl-ghost-text)
                 (when (empty? (:marks row))
                   (.fillText gc "Double-click to add a pose" (+ x0 8.0) (+ middle 4.0)))))
-    (.setFill gc cc/tl-curve)
     (doseq [mark again :when (near? mark)
             :let [[x py] (layout/pose-xy view row mark)]]
+      (when fx
+        (.setFill gc cc/tl-text-dark)
+        (.fillOval gc (- (double x) 4.0) (- (double py) 4.0) 8.0 8.0))
+      (.setFill gc (if fx cc/tl-auto-point cc/tl-curve))
       (.fillOval gc (- (double x) 2.5) (- (double py) 2.5) 5.0 5.0))
     (doseq [{:keys [pose] :as mark} once :when (near? mark)
             :let [[x py] (layout/pose-xy view row mark)
@@ -464,7 +561,9 @@
       (.setStroke gc (if picked? cc/tl-auto-point cc/tl-grid-bar))
       (.setLineWidth gc 1.0)
       (.strokeLine gc (crisp x) y (crisp x) (+ y h))
-      (draw-diamond! gc x py 4.5 picked?))))
+      (if colour
+        (draw-swatch! gc x py (colour pose) {:selected? picked? :large? picked?})
+        (draw-diamond! gc x py 4.5 picked?)))))
 
 (def ^:private ^:const most-waves-kept 128)
 
@@ -486,7 +585,7 @@
           pts))))
 
 (defn- draw-wave!
-  [^GraphicsContext gc view {:keys [lo hi band? spread?] :as wave} origin bpm y-of x0 x1]
+  [^GraphicsContext gc view {:keys [lo hi band? spread? spec] :as wave} origin bpm y-of x0 x1]
   (let [top (double (y-of hi))
         bottom (double (y-of lo))
         cycle (waves/cycle-beats wave bpm)
@@ -495,8 +594,8 @@
       (.setFill gc cc/tl-auto-selection)
       (.fillRect gc x0 top (- (double x1) (double x0)) (max 1.0 (- bottom top))))
     (when-not (or band? dense?)
-      (.setStroke gc cc/tl-curve)
-      (.setLineWidth gc 1.0)
+      (.setStroke gc (curve-paint spec (y-of 0.0) (y-of 1.0) false))
+      (.setLineWidth gc (tint-width spec 1.0))
       (polyline! gc (mapv (fn [[x v]] [x (y-of v)]) (wave-points wave view origin bpm x0 x1))))))
 
 (defn draw-wave-row!
@@ -546,10 +645,11 @@
           (clipped! gc from y (- to from) h
                     #(doseq [wave (:waves row)]
                        (draw-wave! gc view wave (:origin row) bpm (fn [v] (layout/value-y view row v)) from to))))
-        (.setStroke gc cc/tl-curve)
         (clipped! gc (max 0.0 x0) y (- (min reach x1) (max 0.0 x0)) h
-                  #(doseq [pts (:curves row)
+                  #(doseq [[spec pts] (:curves row)
                            :let [[from to] (layout/points-across view (:origin row) pts 0.0 reach)]]
+                     (.setStroke gc (row-paint view (assoc row :spec spec) false))
+                     (.setLineWidth gc (tint-width spec 1.0))
                      (polyline! gc (held-line view row (:origin row) (subvec pts from to) 0.0 reach))))
         (doseq [{own :beat} (:pose-marks row)
                 :let [x (double (layout/beat->x view (+ (double (:origin row)) (double own))))]

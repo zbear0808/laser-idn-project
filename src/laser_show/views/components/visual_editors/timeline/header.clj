@@ -636,22 +636,23 @@
      :min-height h :pref-height h :max-height h
      :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
      :max-width (:header-w layout/metrics)
-     :children [{:fx/type :region :min-width indent :pref-width indent}
-                {:fx/type :label :id (str "timeline-pose-lane-" effect-id) :text "Poses"
-                 :style-class ["tl-lane-kind" "tl-lane-kind-clip"] :min-width :use-pref-size}
-                {:fx/type :region :h-box/hgrow :always}
-                {:fx/type :menu-button
-                 :id (str "timeline-pose-param-" effect-id)
-                 :style-class ["menu-button" "tl-pose-param"]
-                 :focus-traversable false
-                 :text (str "Draw: " (if spec (:label spec) "all values"))
-                 :tooltip {:fx/type :tooltip :text "Draw one value's curve through the poses"}
-                 :items (mapv (fn [[k label]]
-                                {:fx/type :menu-item
-                                 :id (str "timeline-pose-param-" effect-id "-" (if k (name k) "all"))
-                                 :text label
-                                 :on-action {:event/type :timeline/show-pose-param :show-id show-id :effect-id effect-id :param-key k}})
-                              choices)}]}))
+     :children (cond-> [{:fx/type :region :min-width indent :pref-width indent}
+                        {:fx/type :label :id (str "timeline-pose-lane-" effect-id) :text "Poses"
+                         :style-class ["tl-lane-kind" "tl-lane-kind-clip"] :min-width :use-pref-size}
+                        {:fx/type :region :h-box/hgrow :always}]
+                 (next choices)
+                 (conj {:fx/type :menu-button
+                        :id (str "timeline-pose-param-" effect-id)
+                        :style-class ["menu-button" "tl-pose-param"]
+                        :focus-traversable false
+                        :text (str "Draw: " (if spec (:label spec) "all values"))
+                        :tooltip {:fx/type :tooltip :text "Draw one value's curve through the poses"}
+                        :items (mapv (fn [[k label]]
+                                       {:fx/type :menu-item
+                                        :id (str "timeline-pose-param-" effect-id "-" (if k (name k) "all"))
+                                        :text label
+                                        :on-action {:event/type :timeline/show-pose-param :show-id show-id :effect-id effect-id :param-key k}})
+                                     choices)}))}))
 
 (defn- effect-header-row
   [{:keys [show-id unshown]} {:keys [node-id clip-id owner-id name depth group? open? on? curves pose-marks waves lanes? effect h] :as r}]

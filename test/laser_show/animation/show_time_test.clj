@@ -184,6 +184,38 @@
       (is (close? (+ 9.0 (/ 1.0 30)) (beats rt1 TL)) "seeked, then advanced")
       (is (close? (+ 9.0 (/ 2.0 30)) (beats rt2 TL)) "the same intent again: a seek applies once"))))
 
+(deftest scrub-moves-its-show-test
+  (let [stepped (fn [rt state scrub now-ms]
+                  (:runtime (show-time/step rt state {:scrub scrub} now-ms)))
+        play! (fn [& events]
+                (init! {} {tl (timeline {})})
+                (doseq [e (into [{:event/type :timeline/play :show-id tl :from 3.0}] events)] (handle! e))
+                (run-at (:runtime start) 0.0))
+        scrubbed-to (fn [rt state beat] (beats (stepped rt state {:key TL :beat beat} tick-ms) TL))]
+    (testing "playing: there, and on by the tick"
+      (is (close? (+ 9.0 (/ 1.0 30)) (scrubbed-to (play!) (state/get-raw-state) 9.0))))
+    (testing "at its end, where it would stop, or past it: it plays on from where it was"
+      (doseq [beat [16.0 20.0]]
+        (is (close? (+ 3.0 (/ 1.0 30)) (scrubbed-to (play!) (state/get-raw-state) beat)) (str beat))))
+    (testing "recording: it isn't moved"
+      (is (close? (+ 3.0 (/ 1.0 30))
+                  (scrubbed-to (play!) (assoc-in (state/get-raw-state) [:recording :session] {:id 1 :key TL :show-id tl}) 9.0))))
+    (testing "paused: exactly there, still paused"
+      (let [rt (stepped (play! {:event/type :timeline/toggle-play :show-id tl}) (state/get-raw-state) {:key TL :beat 9.0} tick-ms)]
+        (is (= [9.0 true] ((juxt :accumulated-beats :paused?) (run-of rt TL))))))
+    (testing "stopped: nothing starts"
+      (let [rt (play! {:event/type :timeline/stop :show-id tl})]
+        (is (empty? (:runs (stepped rt (state/get-raw-state) {:key TL :beat 9.0} tick-ms))))))))
+
+(deftest a-tick-takes-the-newest-scrub-once-test
+  (show-time/scrub! TL 4.0)
+  (show-time/scrub! TL 5.0)
+  (is (= {:key TL :beat 5.0} (show-time/take-scrub!)))
+  (is (nil? (show-time/take-scrub!)))
+  (show-time/scrub! TL 6.0)
+  (show-time/reset-runtime!)
+  (is (nil? (show-time/take-scrub!)) "a restarted clock moves nothing"))
+
 (defn- anim-global-clock
   [clock]
   (let [c (merge (:global show-time/initial-runtime) clock)]

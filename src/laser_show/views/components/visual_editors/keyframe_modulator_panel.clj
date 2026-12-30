@@ -1,7 +1,7 @@
 (ns laser-show.views.components.visual-editors.keyframe-modulator-panel
   "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
    radial), the keyframe lane and the parameter it shows, the selected keyframe's value
-   and shape, and the driver's settings (period, unit, loop and restart, or repeats,
+   or colour and shape, and the driver's settings (period, unit, loop and restart, or repeats,
    scroll, normalize and moves, whose period and loop show while it moves, with edge for both)."
   (:require
    [cljfx.api :as fx]
@@ -15,6 +15,7 @@
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
    [laser-show.views.components.number-spinner :as number-spinner]
+   [laser-show.views.components.parameter-controls :as param-controls]
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
    [laser-show.views.components.visual-editors.sizing :as sizing]))
@@ -269,12 +270,13 @@
 
 (defn- actions-row
   [{:keys [keyframes selected-idx marked enabled? param-spec param-key
-           on-update-param on-set-interpolation dims]}]
+           on-update-param on-update-color on-set-interpolation dims]}]
   (let [selected-kf (when (and selected-idx
                                (>= selected-idx 0)
                                (< selected-idx (count keyframes)))
                       (nth keyframes selected-idx))
         many? (some? (next marked))
+        colour? (= :color param-key)
         value-range (when (and selected-kf param-key)
                       (numeric-range param-spec (get-in selected-kf [:params param-key])))]
     (assoc
@@ -290,6 +292,17 @@
                           :else "Click a keyframe to select it")
                   :style-class "label-secondary"}
                  
+                 (when (and selected-kf colour?)
+                   {:fx/type :h-box
+                    :alignment :center-left
+                    :spacing 5
+                    :children [{:fx/type :label :text "Color:"}
+                               {:fx/type param-controls/color-picker
+                                :id "keyframe-color"
+                                :current-params (:params selected-kf)
+                                :event on-update-color
+                                :style-class ["combo-box-base" "color-picker" "swatch-only"]}]})
+
                  (when value-range
                    {:fx/type :h-box
                     :alignment :center-left
@@ -313,6 +326,18 @@
       (assoc :cue (fx/sub-val context get-in (shows/cue-path entity-key))
              :clip (fx/sub-val context get-in (conj (shows/cue-path entity-key) :items (first effect-path)))))))
 
+(defn lane-params
+  "The parameters of effect-def the lane can show, in order: those a curve can draw, but a
+   colour's channels as one, {:key :color :label :type :channels [spec …]}."
+  [effect-def]
+  (let [drawable (curves/automatable-specs effect-def)
+        params (into [] (keep #(get drawable (:key %))) (:parameters effect-def))]
+    (if-not (kf/colour? drawable)
+      params
+      (into [{:key :color :label "Color" :type :color :channels (mapv drawable interpolation/colour-keys)}]
+            (remove (comp interpolation/channel :key))
+            params))))
+
 (defn lane-param
   "The parameter the lane shows of params, those a curve can draw: picked while it is
    one of them, else the first; nil for none."
@@ -329,8 +354,7 @@
         enabled? (:enabled? keyframe-modulator false)
         keyframes (:keyframes keyframe-modulator [])
         marked (kf/marked-indices keyframes marks selected-idx)
-        drawable (curves/automatable-specs effect-def)
-        params (into [] (keep #(get drawable (:key %))) (:parameters effect-def))
+        params (lane-params effect-def)
         param-key (lane-param params shown-param)
         value-key (or param-key (-> effect-def :parameters first :key))
         event (fn [type] (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
@@ -383,6 +407,8 @@
                             :on-update-param (assoc (event :keyframe/update-param)
                                                     :keyframe-idx selected-idx
                                                     :param-key value-key)
+                            :on-update-color (assoc (event :keyframe/update-color-param)
+                                                    :keyframe-idx selected-idx)
                             :on-set-interpolation (assoc (event :keyframe/set-interpolation)
                                                          :keyframe-idx selected-idx)})
                          (if (kf/spatial-driver? driver)

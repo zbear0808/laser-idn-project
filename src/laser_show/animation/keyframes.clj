@@ -338,6 +338,26 @@
           (params-at (cond-> config (spatial-driver? (:driver config)) (with-defaults specs)) position)
           specs))
 
+(defn colour?
+  "Do parameters ks, a set or a map by key, hold a colour (interpolation/colour-keys)?"
+  [ks]
+  (every? #(contains? ks %) interp/colour-keys))
+
+(defn shown-colour
+  "params' colour as the editors show it, [r g b]: each channel held to 0..1,
+   its default in specs where params hold no finite number."
+  [params specs]
+  (mapv (fn [k]
+          (let [default (:default (u/seek #(= k (:key %)) specs))]
+            (cue-timing/finite-in (get params k) 0.0 1.0 default)))
+        interp/colour-keys))
+
+(defn colour-at
+  "The colour, [r g b], config's keyframes of an effect with parameters specs
+   play at position (0 to 1)."
+  [config specs ^double position]
+  (shown-colour (playing-params config specs position) specs))
+
 (defn segment-index
   "The index in keyframes, in order, of the one whose :interpolation shapes
    what plays at position (0 to 1); nil where config holds an end."

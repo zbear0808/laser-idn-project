@@ -1,7 +1,14 @@
 (ns laser-show.views.components.visual-editors.keyframe-modulator-panel-test
-  "The keyframe panel's Value spinner."
+  "The keyframe panel's Value spinner, and what its lane can show."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
             [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]))
+
+(deftest a-colours-channels-are-one-lane-test
+  (let [shown (fn [id] (mapv (juxt :key :label) (keyframe-panel/lane-params (effects/get-effect id))))]
+    (is (= [[:color "Color"]] (shown :set-color)))
+    (is (= [:r-mult :g-mult :b-mult] (mapv first (shown :color-filter))) "multipliers, not a colour")))
 
 (deftest numeric-range-test
   (is (= {:whole? false :min 0.0 :max 2.0 :step 0.1 :value 1.5}
