@@ -1,8 +1,8 @@
 (ns laser-show.common.process-priority
   "This process's standing with the system's scheduler, so another program's
    burst of work, or a hidden window, doesn't hold up the lasers' frames:
-   raise! for the whole app, once, and real-time! for each thread that ticks or
-   sends. Windows and macOS, with no admin rights. Other systems are left alone."
+   raise! for the whole app, once, real-time! for each thread that ticks or sends,
+   and give-way! for one that can wait. With no admin rights; Linux is left alone."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.worker :as worker])
@@ -17,18 +17,16 @@
 (def ^:private ^:const THROTTLE_EXECUTION_SPEED 1)
 (def ^:private ^:const THROTTLE_IGNORE_TIMER_RESOLUTION 4)
 
-; mach/thread_policy.h
 (def ^:private ^:const THREAD_TIME_CONSTRAINT_POLICY 2)
 (def ^:private ^:const THREAD_PRECEDENCE_POLICY 3)
-; mach/thread_info.h: THREAD_EXTENDED_INFO, its 28 ints, and pth_priority among them
 (def ^:private ^:const THREAD_EXTENDED_INFO 5)
 (def ^:private ^:const THREAD_EXTENDED_INFO_COUNT 28)
 (def ^:private ^:const PTH_PRIORITY 10)
-; XNU osfmk/kern/sched.h
 (def ^:private ^:const BASEPRI_DEFAULT 31)
 (def ^:private ^:const BASEPRI_RTQUEUES 97)
 
 (def ^:private ^:const ABOVE_ORDINARY 15)
+(def ^:private ^:const BELOW_ORDINARY -1)
 (def ^:private ^:const PERIOD_US 16667)
 (def ^:private ^:const COMPUTATION_US 10000)
 (def ^:private ^:const CONSTRAINT_US 15000)
@@ -114,6 +112,7 @@
      :make-real-time! #(set-policy! % THREAD_TIME_CONSTRAINT_POLICY
                                     [(ticks PERIOD_US) (ticks COMPUTATION_US) (ticks CONSTRAINT_US) 1])
      :lift! #(set-policy! % THREAD_PRECEDENCE_POLICY [ABOVE_ORDINARY])
+     :lower! #(set-policy! % THREAD_PRECEDENCE_POLICY [BELOW_ORDINARY])
      :each-thread! (fn [f]
                      (with-open [arena (Arena/ofConfined)]
                        (let [address (.allocate arena 8 8)
@@ -165,10 +164,9 @@
     {:raised? (pos? lifted)}))
 
 (defn raise!
-  "Puts the whole process (so E-STOP and the compiler too, not only the senders) above other
-   programs: on Windows its class, timers exact with the window hidden, {:raised? :unthrottled?};
-   on macOS each thread, now and as it starts, {:raised?}, and real-time! works from then on. nil
-   on another system or when this one can't be asked. Logs which."
+  "Puts the whole app (E-STOP and the compiler too) above other programs: on Windows the process, its
+   timers exact with the window hidden, {:raised? :unthrottled?}; on macOS each thread, later ones as they
+   start, {:raised?}, and real-time! works from then on. nil elsewhere or when it can't. Logs which."
   []
   (let [os (:os (app-dirs/platform))]
     (try
@@ -182,9 +180,9 @@
         nil))))
 
 (defn real-time!
-  "Puts the calling thread before every other program's, on macOS once raise! has run; else
-   nothing. For a thread that works a few ms each frame and then waits: one that never waits
-   would keep a core. Never throws; a refusal is logged once."
+  "Puts the calling thread before every other program's, on macOS once raise! has run; else does
+   nothing. For a thread that works a few ms each frame and then waits: one that never waits would
+   keep a core. Never throws; a refusal is logged once."
   []
   (when-let [{:keys [this-thread make-real-time! base-priority] :as mac} @!mac]
     (try
@@ -194,4 +192,15 @@
           (warn-once! mac nil "a thread was refused the real-time class.")))
       (catch Throwable t
         (warn-once! mac t "a thread couldn't be made real-time."))))
+  nil)
+
+(defn give-way!
+  "Leaves the calling thread behind the app's other ones, on macOS once raise! has run; else does
+   nothing. For work that can wait, such as the warm-up's senders. Never throws."
+  []
+  (when-let [{:keys [this-thread lower!] :as mac} @!mac]
+    (try
+      (lower! (this-thread))
+      (catch Throwable t
+        (warn-once! mac t "a thread couldn't be lowered."))))
   nil)

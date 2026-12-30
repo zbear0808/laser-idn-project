@@ -55,11 +55,13 @@
           (se/stop-all! [lit dry])
           (show-clock/stop!))))))
 
-(deftest the-clock-and-the-senders-ask-for-real-time-but-not-the-warm-ups-test
-  (let [asked (atom #{})]
-    (with-redefs [process-priority/real-time! #(swap! asked conj (.getName (Thread/currentThread)))]
-      (with-senders #(wait/until (fn [] (= 2 (count @asked))) {:timeout-ms 5000})))
-    (is (= #{"show-clock" "output-streaming-lit"} @asked))))
+(deftest the-clock-and-the-senders-ask-for-real-time-and-the-warm-ups-give-way-test
+  (let [asked (atom #{})
+        asks (fn [what] #(swap! asked conj [what (.getName (Thread/currentThread))]))]
+    (with-redefs [process-priority/real-time! (asks :real-time)
+                  process-priority/give-way! (asks :give-way)]
+      (with-senders #(wait/until (fn [] (= 3 (count @asked))) {:timeout-ms 5000})))
+    (is (= #{[:real-time "show-clock"] [:real-time "output-streaming-lit"] [:give-way "output-streaming-dry"]} @asked))))
 
 (defn- on-a-thread
   [setup!]
@@ -85,12 +87,13 @@
     (process-priority/raise!)
     (let [threads {:sender (on-a-thread process-priority/real-time!)
                    :other (on-a-thread (fn []))
+                   :warm-up (on-a-thread process-priority/give-way!)
                    :background (on-a-thread to-background!)}
           priorities #(update-vals threads (fn [{:keys [priority]}] (priority)))]
       (try
         (is (= 97 (:sender (priorities))))
         (wait/until #(= 46 (:other (priorities))) {:timeout-ms 5000})
         (testing "a pass that raised one left the others where they were"
-          (is (= {:sender 97 :other 46 :background 4} (priorities))))
+          (is (= {:sender 97 :other 46 :warm-up 30 :background 4} (priorities))))
         (finally
           (run! (fn [{:keys [end!]}] (end!)) (vals threads)))))))

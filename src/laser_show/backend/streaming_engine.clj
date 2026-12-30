@@ -755,10 +755,9 @@
         (retire-run! engine run)))))
 
 (defn start!
-  "Start a new run of the engine's thread, which opens the session open-after-ms later (at once in
-   the 1-arity; a stop before then opens nothing) and streams, as a real-time! thread; within
-   output-errors/without-reports the run reports nothing and isn't one. Calls no driver, so never
-   blocks (C-7); returns engine."
+  "Start a new run of the engine's thread, a real-time! one, which opens the session open-after-ms later
+   (at once in the 1-arity; a stop before then opens nothing) and streams; within without-reports it reports
+   nothing and gives way. Calls no driver, so never blocks (C-7); returns engine."
   ([engine] (start! engine 0))
   ([engine open-after-ms]
     (when @(:running? engine)
@@ -776,7 +775,8 @@
                                        (if output-errors/*reporting?*
                                          #(do (process-priority/real-time!)
                                               (stream))
-                                         #(output-errors/without-reports (stream))))]
+                                         #(do (process-priority/give-way!)
+                                              (output-errors/without-reports (stream)))))]
       (locking stop-deadline
         (reset! running? true))
       (reset! (:thread engine) thread)
