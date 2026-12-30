@@ -25,6 +25,7 @@
             [laser-show.views.keys :as keys]
             [laser-show.routing.targets :as targets])
   (:import [javafx.application Platform]
+           [javafx.scene Scene]
            [javafx.scene.input KeyCode KeyEvent]))
 
 (defn- show-gone
@@ -119,12 +120,15 @@
             (events/dispatch! {:event/type (if (.isShiftDown e) :timeline/continue-play :timeline/play-from-cursor)}))
    :f9 (fn [_] (events/dispatch! {:event/type :recording/toggle}))})
 
-(defn- escape-event
-  [state]
-  (let [show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])
-        view (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))]
-    (canvas-input/escape-event show-id (when-let [show (shows/show-at state show-id)]
-                                         (assoc view :rows (layout/shown-rows show view))))))
+(defn- escape!
+  [^Scene scene]
+  (let [state (state/get-raw-state)
+        show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])
+        view (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))
+        value (when-let [show (shows/show-at state show-id)]
+                (assoc view :cue show :rows (layout/shown-rows show view)))
+        asked (.put (.getProperties scene) ::asked view)]
+    (events/dispatch! (canvas-input/escape-event show-id value asked))))
 
 (defn- handle-transport-key
   [^KeyEvent e]
@@ -140,7 +144,7 @@
       (and (not shortcut?) (not (keys/typing-target? e)))
       (when (= KeyCode/ESCAPE (.getCode e))
         (.consume e)
-        (events/dispatch! (escape-event (state/get-raw-state)))))))
+        (escape! (.getSource e))))))
 
 (defn- window-title
   [show]
@@ -164,6 +168,7 @@
      :window-keys window-keys
      :on-key-extra handle-transport-key
      :own-escape? true
+     :on-focused-changed {:event/type :trigger/window-focus}
      :content {:fx/type fx/ext-on-instance-lifecycle
                :on-created (fn [node]
                              (Platform/runLater #(keys/take-focus-from-removed-owners! node)))

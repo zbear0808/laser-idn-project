@@ -164,7 +164,7 @@
    its close sends :ui/close-dialog unless :on-close-request. An Escape nothing else in a
    non-modal one takes is BLACKOUT; one that uses the key (a Cancel button) says :own-escape?."
   [{:keys [fx/context dialog-id title content modality resizable fit-to-content? focus-default-button?
-           width height min-width min-height on-close-request undo-keys? on-key-extra window-keys own-escape?]}]
+           width height min-width min-height on-close-request undo-keys? on-key-extra window-keys own-escape? on-focused-changed]}]
   (let [modality (or modality :none)
         undo? (if (some? undo-keys?) undo-keys? (= :none modality))
         on-key (scene-key-handler (filterv some? [(when undo? handle-undo-redo-key)
@@ -182,6 +182,7 @@
                    :modality modality
                    :on-close-request (or on-close-request {:event/type :ui/close-dialog :dialog-id dialog-id})
                    :scene (if (= :none modality) (key-triggers/wrap-scene scene window-keys) scene)}
+                  :on-focused-changed on-focused-changed
                   :resizable resizable
                   :width width
                   :height height

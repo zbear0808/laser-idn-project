@@ -477,6 +477,7 @@
                                                   :params default-params}}})))]
     {:fx/type :menu-button
      :id "projector-add-effect-menu"
+     :focus-traversable false
      :text "+ Add Effect"
      :min-width :use-pref-size
      :style-class ["menu-button" "compact"]

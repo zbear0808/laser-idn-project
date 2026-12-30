@@ -53,6 +53,7 @@
     (when cancel-learn?
       (events/dispatch! (merge {:event/type :input/cancel-learn} (select-keys attempt [:learn-id :document-id]))))
     (case emit
+      :hold (vswap! held assoc id :passed)
       :window (do (vswap! held assoc id :window)
                   (window-key e))
       :pressed (do (vswap! held assoc id (if (= :press learning) :learn :binding))

@@ -468,11 +468,15 @@
     {:state state}
     (handler event)))
 
+(defn- plays-unless-chasing
+  [handler {:keys [show-id state] :as event}]
+  (cond
+    (not (playback/chases? (shows/show-at state show-id))) (handler event)
+    (ex/blackout? state) {:dispatch {:event/type :transport/play}}
+    :else {:state state}))
+
 (defn- active-timing [state show-id]
   (get-in state [:playback :active-cues (shows/play-key show-id)]))
-
-(defn- live-timing [state show-id]
-  (when (ex/playing? state) (active-timing state show-id)))
 
 (defn- start-beat
   [state show-id from]
@@ -487,7 +491,7 @@
   [{:keys [show-id from state]}]
   (let [k (shows/play-key show-id)]
     {:state
-     (if (nil? (live-timing state show-id))
+     (if (nil? (shows/live-timing state show-id))
        (update state :playback cue-timing/activate-cue k (random-uuid)
                (assoc (ex/start-opts state) :timeline? true :start-beat (start-beat state show-id from)))
        (update-in state [:playback :active-cues k]
@@ -508,13 +512,13 @@
 
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
-  (if (playback/running? (live-timing state show-id))
+  (if (playback/running? (shows/live-timing state show-id))
     (handle-stop event)
     (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat)))))
 
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]
-  (if (playback/running? (live-timing state show-id))
+  (if (playback/running? (shows/live-timing state show-id))
     (handle-pause event)
     (handle-play (dissoc event :from))))
 
@@ -720,9 +724,9 @@
    :timeline/apply-quantize-settings handle-apply-quantize-settings
 
    :timeline/play (partial unless-chasing handle-play)
-   :timeline/play-from-cursor (partial unless-chasing handle-play-from-cursor)
-   :timeline/continue-play (partial unless-chasing handle-toggle-play)
-   :timeline/toggle-play (partial unless-chasing handle-toggle-play)
+   :timeline/play-from-cursor (partial plays-unless-chasing handle-play-from-cursor)
+   :timeline/continue-play (partial plays-unless-chasing handle-toggle-play)
+   :timeline/toggle-play (partial plays-unless-chasing handle-toggle-play)
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
 

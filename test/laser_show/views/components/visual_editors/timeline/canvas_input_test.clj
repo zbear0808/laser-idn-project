@@ -74,12 +74,7 @@
              ["shortcut T inserts track" KeyCode/T {:shortcut? true} value {:dispatch (ev :timeline/add-track) :consumed? true}]
              ["shortcut G groups" KeyCode/G {:shortcut? true} value {:dispatch (ev :timeline/group-selected-tracks) :consumed? true}]
              ["shortcut Shift G ungroups" KeyCode/G {:shortcut? true :shift? true} value {:dispatch (ev :timeline/ungroup-selected-track) :consumed? true}]
-             ["Escape with nothing selected is BLACKOUT" KeyCode/ESCAPE {} value
-              {:dispatch {:event/type :vibe/press :role :blackout} :consumed? true}]
-             ["Escape with a selection in a lane that is folded away too" KeyCode/ESCAPE {}
-              (value-with true {:auto-selection {:from 0.0 :to 4.0 :lanes [[:gone]]}})
-              {:dispatch {:event/type :vibe/press :role :blackout} :consumed? true}]
-             ["Escape clears the selection" KeyCode/ESCAPE {} selected {:dispatch (ev :timeline/clear-selection) :consumed? true}]
+             ["Escape is the window's" KeyCode/ESCAPE {} selected nil]
              ["Escape mid-drag cancels it" KeyCode/ESCAPE {:dragging? true} value {:cancel-drag? true :consumed? true}]
              ["shortcut D duplicates the selection" KeyCode/D {:shortcut? true} selected
               {:dispatch (ev :timeline/duplicate-region) :consumed? true}]
@@ -443,13 +438,6 @@
     (is (= :timeline/delete-selection (deletes :auto-point point :time-selection {:from 0.0 :to 2.0 :lanes [{:track :t1}]})))
     (is (= :timeline/delete-automation-selection (deletes :auto-point point :auto-selection {:lanes [env-lane] :start 9.0 :end 11.0})))))
 
-(deftest escape-leaves-a-clips-effects-open-test
-  (is (= {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true}
-         (key-result KeyCode/ESCAPE {} (env-value)))
-      "it clears the selection")
-  (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value)))
-      "a drag first"))
-
 (deftest preview-value-keeps-the-envelope-row-test
   (let [v (env-value)
         g (gesture/update (:gesture (:drag-updates (env-press v 240 (env-y 0.7)))) {:x 280 :y (- (env-y 0.7) 20)}
@@ -565,11 +553,32 @@
         "with a time selection on a lane: what the lane's menu names the key for")
     (is (= {:dispatch (ev region) :consumed? true} (key-result code {:shortcut? true} (env-value))) "without one: the clips")))
 
-(deftest escape-clears-the-time-selection-first-test
-  (is (= {:dispatch (ev :timeline/clear-automation-selection) :consumed? true}
-         (key-result KeyCode/ESCAPE {} (env-value :auto-selection time-selection))))
-  (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value :auto-selection time-selection)))
-      "a drag before either"))
+(deftest escape-event-test
+  (let [clear (ev :timeline/clear-selection)
+        blackout {:event/type :vibe/press :role :blackout}
+        none (env-value :selection #{})
+        with (fn [& extra] (apply env-value :selection #{} extra))
+        point {:lane env-lane :beat 0.0 :index 0}]
+    (doseq [[label v expected]
+            [["nothing selected" none blackout]
+             ["no show" nil blackout]
+             ["clips" (env-value) clear]
+             ["time" (with :time-selection {:from 0.0 :to 2.0 :lanes [{:track :t1}]}) clear]
+             ["a take's range" (with :range main-range) clear]
+             ["automation, before the clip" (env-value :auto-selection time-selection) (ev :timeline/clear-automation-selection)]
+             ["automation in a lane that is folded away" (with :auto-selection {:from 0.0 :to 4.0 :lanes [[:gone]]}) blackout]
+             ["a picked point" (with :auto-point point) clear]
+             ["a point that has gone" (with :auto-point (assoc point :beat 5.0)) blackout]
+             ["a pose lane, a pose picked" (with :auto-point {:lane [:poses :c1 :e1] :picked? true}) clear]
+             ["a pose lane, only focused" (with :auto-point {:lane [:poses :c1 :e1] :picked? false}) blackout]]]
+      (is (= expected (input/escape-event show-id v nil)) label))
+    (testing "a second Escape before the first one's clear has run is BLACKOUT"
+      (let [v (env-value)]
+        (is (= blackout (input/escape-event show-id v v)))
+        (is (= blackout (input/escape-event show-id (assoc v :cursor-beat 9.0) v)) "whatever else changed")
+        (is (= clear (input/escape-event show-id (assoc v :selection (into #{} [:c1])) v)) "the same clip selected anew")
+        (is (= clear (input/escape-event show-id (dissoc v :auto-selection) (env-value :auto-selection time-selection)))
+            "the automation cleared, the clip next")))))
 
 (defn- drag-twice
   [v [x0 y0] [x1 y1] [x2 y2]]

@@ -291,6 +291,16 @@
                        (is (nil? (cue (shows/play-key id))))))
         (is (events/flush!))
         (is (= locked (tempo)) "the tempo lock stays")))
+    (testing "the canvas has its own, and a repeat isn't a second press there either"
+      (ui/focus! robot "#timeline-canvas")
+      (while-held! robot KeyCode/SPACE
+                   (fn []
+                     (ui/wait-for! #(some? (cue (shows/play-key id))))
+                     (fire-key! "#timeline-canvas" KeyEvent/KEY_PRESSED KeyCode/SPACE)
+                     (is (events/flush!))
+                     (is (some? (cue (shows/play-key id))) "still playing")))
+      (ui/press! robot KeyCode/SPACE)
+      (ui/wait-for! #(nil? (cue (shows/play-key id)))))
     (testing "an open list keeps it"
       (ui/focus! robot "#timeline-tc-fps")
       (let [^ComboBox combo (ui/query "#timeline-tc-fps")

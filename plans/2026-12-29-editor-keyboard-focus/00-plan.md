@@ -63,7 +63,7 @@ On `timeline-walk-fixes/keys`, 2026-12-29, Linux headless.
 
 **Left**
 - `keyframe-period`'s `number-spinner` calls `(keys/go-home! node)` after Enter (`laser-show.views.keys`; it does nothing in a window with no home).
-- Holding Space with the canvas focused still repeats start and stop (read, not run): the canvas keeps its own Space, and only the window's is held until release.
+- Fixed after the reviews: holding Space on the canvas no longer repeats start and stop (`2026-12-29-escape-blackout`, §10).
 - Walk B2, and claims 1, 2 and 5 of the replay.
 
 **After wave 1's review (lane B).**

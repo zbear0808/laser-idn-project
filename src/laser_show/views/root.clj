@@ -15,6 +15,7 @@
    [laser-show.views.components.tabs :as tabs]
    [laser-show.views.key-triggers :as key-triggers]
    [laser-show.views.keys :as keys]
+   [laser-show.views.popups :as popups]
    [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
    [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
    [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
@@ -117,6 +118,7 @@
   [{:keys [fx/context]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^javafx.scene.Node node]
+                 (popups/watch!)
                  (javafx.application.Platform/runLater
                   #(do (.requestFocus node)
                        (keys/take-focus-from-removed-owners! node)

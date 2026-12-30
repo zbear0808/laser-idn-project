@@ -6,6 +6,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -273,6 +274,7 @@
         bpm-text (format "%.1f BPM" (double (playback/cue-bpm cue global-bpm)))
         playing? (= :playing transport)
         chasing? (playback/chases? cue)
+        blackout? (fx/sub-ctx context subs/blackout-on?)
         chase-tip (when chasing? (chase-tooltip context cue))
         time-ruler? (= :time (:mode ruler-opts))
         tempo-lock (fn [desc]
@@ -305,10 +307,11 @@
                                         :disable chasing?
                                         :on-action {:event/type :timeline/seek :show-id show-id :beat 0.0}})
                           (icon-button {:id "timeline-play" :icon (if playing? :pause :play)
-                                        :tooltip (cond chasing? chase-tip
+                                        :tooltip (cond (and chasing? blackout?) "Play what BLACKOUT holds (Space)"
+                                                       chasing? chase-tip
                                                        playing? "Pause (Space)"
                                                        :else "Play from the cursor (Space)")
-                                        :disable chasing?
+                                        :disable (and chasing? (not blackout?))
                                         :on-action {:event/type :timeline/toggle-play :show-id show-id}})
                           (icon-button {:id "timeline-stop" :icon :stop :tooltip (if chasing? chase-tip "Stop")
                                         :disable (or chasing? (= :stopped transport))

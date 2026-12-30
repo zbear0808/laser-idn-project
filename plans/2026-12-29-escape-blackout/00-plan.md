@@ -229,8 +229,28 @@ On `timeline-walk-fixes/keys`, 2026-12-29, Linux headless. No safety-stage file 
 - `README.md` also says the two buttons are in the editor's bar.
 
 **Left**
-- The three reviews before landing, and walk L1.
+- Walk L1.
 - `docs/images/timeline-editor.png` shows the bar without the two buttons.
-- `marker-edit` (`events/handlers/chain/core.clj:57`) still reads "has an entry and isn't paused" as playing, so with a show held a hand edit of an effect being written sets no point. Same misreading as §2, no light involved; not in P1's list, so not changed.
+
+### Fixes from the wave 1 reviews
+
+`brief-fixes1.md`, lane A, on top of the merged branch. Contract rows X12 to X15 and Y9 are new.
+
+| Finding | What it does now |
+|---|---|
+| dark-escape 1, 2; dark-races 1 | `views.popups` watches the open windows: a tooltip hides and lets Escape through, a palette keeps it. The palette gets a key handler, not `consumeAutoHidingEvents`, which would also have swallowed the click that closes it, on E-STOP say |
+| dark-escape 3 | the three menu buttons don't take the focus |
+| dark-escape 4 | a picked point counts as a selection; one that has gone, or a pose lane with none picked, doesn't |
+| dark-races 2, dark-escape 7, dark-light 1 | `keyboard/decide` has `:hold`: Escape, and a window key the focused editor claims, pass once and are taken until the release |
+| dark-races 3, dark-light 3 | outside a drag the canvas leaves Escape to the window, so one place decides, from the state; it remembers the view of the last Escape |
+| dark-races 4 | the editor's window sends `:trigger/window-focus` too |
+| dark-light 2 | Space, Shift+Space and ▶ send `:transport/play` for a chased show while BLACKOUT is on; ▶ is enabled then |
+| structure 1 | `shows/live-timing`, used by the editor, the player and `marker-edit`. `timeline-transport` still reads through its context |
+| dark-escape 5 | kept, and written down (README, X12) |
+| structure 7, dark-races 5 | the docstring; the home is looked up from the scene |
+
+**Tests, all green:** 19 UI namespaces (305 tests), 11 unit ones (245) but for `short-docstrings`, which is lane B's `number-spinner`. Each fix was red first, except the rig report's button (an assertion added with the fix), the two-Escapes wiring row and the replaced layout's.
+
+**Known limits:** a hold is counted per window. If the first Escape closes a list, a palette or a window, its repeats reach the window below as a new press, and that is BLACKOUT.
 
 **After wave 1's review (lane B), `3eb321caa`.** Three tests of `ui-test.timeline-editor-test` were red on CI's Linux only (run 52686333841). Its pictures show why: at 1400 px the two new buttons and CI's wider fonts fill the bar, and zoom is in the » menu. `roomy-editor-width` is 1600 px, where the toolbar tests already hold that nothing tucks, and passed in that run. The other tests at 1400 px or the default size click nothing that tucks first. Green here; CI's Linux has yet to run it.

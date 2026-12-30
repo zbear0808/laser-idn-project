@@ -307,7 +307,16 @@
       (ui/release! robot)
       (ui/sync-fx!)
       (is (= 0.0 (clip-start id)) "the clip didn't move")
-      (is (= before (fixtures/undo-depth)) "nothing was committed"))))
+      (is (= before (fixtures/undo-depth)) "nothing was committed")
+      (testing "two Escapes before the first one's clear has run: the second is BLACKOUT"
+        (let [sent (atom [])]
+          (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace})
+          (ui/wait-for! #(= #{id} (get-in (state/get-raw-state) (ui-path :selection))))
+          (ui/focus! robot "#timeline-canvas")
+          (with-redefs [events/dispatch! #(swap! sent conj %)]
+            (ui/press! robot KeyCode/ESCAPE)
+            (ui/press! robot KeyCode/ESCAPE))
+          (is (= [{:event/type :timeline/clear-selection :show-id (sid)} {:event/type :vibe/press :role :blackout}] @sent)))))))
 
 (defn- previewed-cue
   []

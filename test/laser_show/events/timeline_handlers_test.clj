@@ -1559,7 +1559,11 @@
         (is (= 1 (steps s1)))))
     (testing "paused is not playing"
       (is (= [[0.0 0.6] [2.0 0.7]]
-             (get-in (marker-fx (pipeline/run-event (assoc-in s0 [:playback :active-cues [:show u]] {:paused? true}) (drag 2.0)))
+             (get-in (marker-fx (pipeline/run-event (update s0 :playback assoc :playing? true :active-cues {[:show u] {:paused? true}}) (drag 2.0)))
+                     [:automation :x-scale]))))
+    (testing "nor is held, by BLACKOUT or Stop"
+      (is (= [[0.0 0.6] [2.0 0.7]]
+             (get-in (marker-fx (pipeline/run-event (update s0 :playback assoc :playing? false :active-cues {[:show u] {:run :r}}) (drag 2.0)))
                      [:automation :x-scale]))))
     (testing "a colour: a curve each"
       (let [colour (-> s0
@@ -1591,7 +1595,7 @@
   (let [edit (merge clip-fx {:event/type :chain/update-param :param-key :x-scale :value 2.0})]
     (doseq [[why s0] [["◆ off" (marker-state 2.0 false)]
                       ["◆ on, then off" (pipeline/run-event (marker-state 2.0 true) {:event/type :timeline/toggle-write-curves :show-id u :effect-instance-id pa-e1})]
-                      ["playing" (assoc-in (marker-state 2.0 true) [:playback :active-cues [:show u]] {:paused? false})]]]
+                      ["playing" (update (marker-state 2.0 true) :playback assoc :playing? true :active-cues {[:show u] {:paused? false}})]]]
       (let [s1 (pipeline/run-event s0 edit)]
         (is (= #{[pa-e1 :x-scale]} (off-keys s1)) why)
         (is (= [[0.0 0.6]] (get-in (marker-fx s1) [:automation :x-scale])) why)

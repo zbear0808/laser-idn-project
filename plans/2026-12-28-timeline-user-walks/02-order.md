@@ -59,6 +59,14 @@ Two more plans were asked for on 2026-12-29, `2026-12-29-detail-panel-clip` and 
 - **`timeline/drop.clj`:** edit-many-clips P3 and replace-clip-content P2 both make `:highlight-clip` a set. Replace lands first and names it `:highlight-clips`.
 - **`preview.clj`'s `empty-message`:** the editor's preview picks up "Master is at 0 %" by itself. A still has no 500 ms to wait, so it says so at once.
 
+## Found by wave 1's reviews, not fixed
+
+- **Record after Stop lights the other held cues at once** (`timeline/recording.clj:287`), against contract row R3. Older than this work.
+- **A key held through a window that closes** counts as a new press in the window under it: hold Escape on a Cancel and the room goes dark.
+- **A new window with a Cancel button must remember `:own-escape?`**, or its Escape is BLACKOUT (`views/dialogs/common.clj`).
+- After an undone Paste, a list's first Escape clears ids that are gone (`views/components/list.clj:576`).
+- MIDI and OSC **Identify** isn't a learn, so Escape there is BLACKOUT.
+
 ## Still not planned
 
 From the report's "Also found": HIT changing the BPM, the Intensity bar that can't be dragged, "While held" missing from the toolbar's Trigger list, "Nothing aimed at Left" for a cue that does reach the lasers, double-click playing a show instead of opening it, one-bar clips, and the 360° limit on a spin. And 10, search words, by the owner's choice.

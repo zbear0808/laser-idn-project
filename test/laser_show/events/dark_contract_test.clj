@@ -217,10 +217,10 @@
         (is (= (:playback dark) (:playback s)))))))
 
 (deftest r05-escape-during-a-learn-test
-  (is (= {:consume? true :emit nil :cancel-learn? true}
+  (is (= {:consume? true :emit :hold :cancel-learn? true}
          (keyboard/decide {:key-id :escape :phase :pressed :learning :press}))
-      "the learn cancelled, and the key consumed: nothing else")
-  (is (= {:consume? false :emit nil :cancel-learn? false}
+      "the learn cancelled, and the key consumed, its repeats too: nothing else")
+  (is (= {:consume? false :emit :hold :cancel-learn? false}
          (keyboard/decide {:key-id :escape :phase :pressed}))
       "no learn"))
 
@@ -511,6 +511,16 @@
                                   (get-in s [:playback :active-cues dc-s1-key :paused?])])
             label)
         (is (not= (run-of dark) (run-of s)) (str label ": a new run")))
+      (testing "one that follows timecode comes back with the rest, as from Space in the main window"
+        (let [chased (dc-vibe-world)
+              dark (dark-contract-run chased [(dc-chase-on chased) (dc-press :blackout)] 2000)]
+          (is (contains? (dc-held dark) dc-tc-key))
+          (doseq [type [:timeline/play-from-cursor :timeline/continue-play :timeline/toggle-play]
+                  :let [event {:event/type type :show-id dc-tc}
+                        s (dark-contract-run dark [event] 3000)]]
+            (is (= (dc-held dark) (dc-lit s)) (str type))
+            (is (not (dc-blackout? s)) (str type))
+            (is (= (:playback s) (:playback (dark-contract-run s [event] 4000))) (str type " while it plays: timecode's")))))
       (testing "and the editor's ■ lets it go in the dark"
         (let [s (dark-contract-run playing [(dc-press :blackout) {:event/type :timeline/stop :show-id dc-s1}] 2000)]
           (is (= #{} (dc-lit s)))
