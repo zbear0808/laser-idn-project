@@ -10,8 +10,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defrecord ^:private Kind [^EventFactory factory ^EventType type])
-
 (defn- kind
   [^String event-name fields]
   (try
@@ -21,7 +19,7 @@
                                        (into [(ValueDescriptor. Long/TYPE "emittedNs")]
                                              (map (fn [[^String field ^Class type]] (ValueDescriptor. type field)))
                                              fields))]
-      (->Kind factory (.getEventType factory)))
+      {:factory factory :type (.getEventType factory)})
     (catch Throwable t
       (log/warn t "Flight Recorder has no" event-name "events: they can't be made")
       nil)))
@@ -47,8 +45,8 @@
    event not made yet, or that can't be made, is off."
   [event]
   (and (realized? event)
-       (if-some [^Kind k @event]
-         (.isEnabled ^EventType (.-type k))
+       (if-some [k @event]
+         (.isEnabled ^EventType (:type k))
          false)))
 
 (FlightRecorder/addListener
@@ -63,7 +61,7 @@
    logged. Ask on? before making the values."
   [event values]
   (try
-    (let [^Event e (.newEvent ^EventFactory (.-factory ^Kind @event))]
+    (let [^Event e (.newEvent ^EventFactory (:factory @event))]
       (.set e 0 (System/nanoTime))
       (reduce (fn [^long i value] (.set e (int i) value) (inc i)) 1 values)
       (.commit e))

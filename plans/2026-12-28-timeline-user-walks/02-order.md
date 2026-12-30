@@ -1,0 +1,62 @@
+# The nine plans: questions, order and overlaps
+
+**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Depends on:** none   **Supersedes:** none   **Related findings:** 01-report.md 1 to 9
+
+Everything in the plans was read in the code, not run. Each phase starts with its failing test.
+
+## Questions, all in one place
+
+The ids are the plans' own. ★ is the recommendation.
+
+| Id | Plan | Question | ★ |
+|---|---|---|---|
+| E1 | escape-blackout | Escape is BLACKOUT in every window, or the timeline editor only? | Every window; Cancel stays Cancel |
+| E2 | | Another key for E-STOP? | No, the red button |
+| E3 | | With something selected in the editor, does the first Escape only deselect? | Yes |
+| E4 | | May timecode or a CDJ end a BLACKOUT? | No |
+| E5 | | The editor's E-STOP and BLACKOUT buttons | In the top bar, always |
+| LF-1 | loop-that-fits | ⏮ in the Shows player | Back to the start of this show |
+| LF-2 | | A loop switched on over bars already passed | **Keep the jump back** (the plan says play on) |
+| K1 | editor-keyboard-focus | A learned key that is also an editor key, when not recording | The editor's |
+| M1 | master-in-sight D1 | Edit the Master's fade without Automation Mode? | Yes |
+| C1 | edit-many-clips D1 | One effect on six clips: how tied? | Edited together while selected together |
+| P1 | editor-preview D1 | Where the picture goes | Bottom right |
+| P2 | editor-preview D2 | One picture or the Preview's panes | The panes |
+| P3 | editor-preview D3 | May a stopped show draw its moment on screen only? | Yes |
+| R1 | replace-clip-content D1 | A look dropped on a clip | Replaces it |
+| R2 | replace-clip-content D2 | Does the clip keep its colour? | Yes |
+
+**Why LF-2 differs.** Walk L2 was a DJ stretching a breakdown. Someone who presses Loop a beat late wants to be pulled back in, and playing on fails them. After loop-that-fits P1 the jump happens only with a range the user chose, so the surprise the walkers met is gone. Playing on is also the plan's riskiest phase: the show clock, frame drawing and recording. It did find that a looping show that follows timecode draws one bar while its playhead shows another (*read, not run*); that stays open as a bug of its own.
+
+## Order
+
+| Wave | Lane | Phases, in order |
+|---|---|---|
+| **1. What bites on stage** | A, keys and dark | escape-blackout P1 · editor-keyboard-focus P1, P2 · escape-blackout P2, P3 |
+| | B, loop and time | loop-that-fits P1 · time-commands-menu P1, P2 |
+| | C, keyframes | keyframe-period P1, P2 |
+| | D, why it's black | master-in-sight P1, P2, P3 |
+| **2. Fewer clicks** | A, clips | edit-many-clips P1, P2 · replace-clip-content P1, P2 |
+| | B, picture | editor-preview P1 |
+| **3. The rest** | A, clips | edit-many-clips P3, P4, P5 |
+| | B, picture | editor-preview P2, after a timing check alone on the machine |
+| | C, loop | loop-that-fits P2 |
+
+Escape-blackout P1 goes first of all: today ▶ doesn't light a show after BLACKOUT, and P2 would send everyone there.
+
+After each wave, walk its jobs again on one commit (`.agents/skills/ui-walk/walks.py start <run> <jobs>`, about $3 a job): B1, B2, B3, L1, L2 and P2 after wave 1; E1, E2 and E4 after wave 2; E5 and P1 after wave 3.
+
+## Where they meet
+
+- **The editor's toolbar is full at 1280 px.** Escape-blackout's two buttons get the room and the zoom slider tucks. The loop range field goes in the inspector and the » menu instead of the bar. The preview's panel button is an icon beside the other two; whoever lands it measures.
+- **`views/dialogs/common.clj` and `timeline_cue_editor.clj`:** keyboard-focus and escape-blackout, so one lane has both.
+- **`timeline/canvas_input.clj`:** escape-blackout P2 (`on-key`), time-commands (menus), editor-preview (Paste ignores Alt), replace-clip-content (clip menu). Different functions; the later merge fixes the menu tests' lists.
+- **`events/handlers/shows.clj`:** escape-blackout P1 and loop-that-fits P1, different functions.
+- **`commit_field.clj`:** keyboard-focus P2 and keyframe-period P1. `number-spinner` needs the "Enter goes home" hook: whichever lands second adds it.
+- **`timeline/drop.clj`:** edit-many-clips P3 and replace-clip-content P2 both make `:highlight-clip` a set. Replace lands first and names it `:highlight-clips`.
+- **`preview.clj`'s `empty-message`:** the editor's preview picks up "Master is at 0 %" by itself. A still has no 500 ms to wait, so it says so at once.
+
+## Still not planned
+
+From the report's "Also found": HIT changing the BPM, the Intensity bar that can't be dragged, "While held" missing from the toolbar's Trigger list, "Nothing aimed at Left" for a cue that does reach the lasers, double-click playing a show instead of opening it, one-bar clips, and the 360° limit on a spin. And 10, search words, by the owner's choice.
