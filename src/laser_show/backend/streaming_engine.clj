@@ -772,7 +772,7 @@
     (let [run (claim-run! engine)
           {:keys [running? stop-deadline gives-way?]} engine
           stream (fn []
-                   (if gives-way? (process-priority/give-way!) (process-priority/real-time!))
+                   (if gives-way? (process-priority/give-way!) (process-priority/real-time! :sender))
                    (run-engine engine run open-after-ms))
           thread (worker/daemon-thread (thread-name engine)
                                        (if output-errors/*reporting?*
