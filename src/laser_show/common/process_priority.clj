@@ -19,6 +19,9 @@
 
 (def ^:private ^:const THREAD_TIME_CONSTRAINT_POLICY 2)
 (def ^:private ^:const THREAD_PRECEDENCE_POLICY 3)
+(def ^:private ^:const THREAD_QOS_POLICY 9)
+(def ^:private ^:const THREAD_QOS_POLICY_COUNT 2)
+(def ^:private ^:const THREAD_QOS_LEGACY 4)
 (def ^:private ^:const THREAD_EXTENDED_INFO 5)
 (def ^:private ^:const THREAD_EXTENDED_INFO_COUNT 28)
 (def ^:private ^:const PTH_PRIORITY 10)
@@ -90,6 +93,7 @@
         port-of (native-call library "pthread_mach_thread_np" int32 [pointer])
         thread-info (native-call library "thread_info" int32 [int32 int32 pointer pointer])
         policy-set (native-call library "thread_policy_set" int32 [int32 int32 pointer int32])
+        policy-get (native-call library "thread_policy_get" int32 [int32 int32 pointer pointer pointer])
         task-threads (native-call library "task_threads" int32 [int32 pointer pointer])
         release-port (native-call library "mach_port_deallocate" int32 [int32 int32])
         release-memory (native-call library "vm_deallocate" int32 [int32 int64 int64])
@@ -109,6 +113,13 @@
                               size (.allocateFrom arena int32 (int THREAD_EXTENDED_INFO_COUNT))]
                           (when (ok? (thread-info port (int THREAD_EXTENDED_INFO) info size))
                             (int-at info PTH_PRIORITY)))))
+     :qos-tier (fn [port]
+                 (with-open [arena (Arena/ofConfined)]
+                   (let [qos (.allocate arena (* 4 THREAD_QOS_POLICY_COUNT) 4)
+                         size (.allocateFrom arena int32 (int THREAD_QOS_POLICY_COUNT))
+                         get-default (.allocateFrom arena int32 (int 0))]
+                     (when (ok? (policy-get port (int THREAD_QOS_POLICY) qos size get-default))
+                       (int-at qos 0)))))
      :make-real-time! #(set-policy! % THREAD_TIME_CONSTRAINT_POLICY
                                     [(ticks PERIOD_US) (ticks COMPUTATION_US) (ticks CONSTRAINT_US) 1])
      :lift! #(set-policy! % THREAD_PRECEDENCE_POLICY [ABOVE_ORDINARY])
@@ -136,10 +147,12 @@
     (log/warn t "macOS priority:" message "Other programs can hold up the lasers")))
 
 (defn- lift-ordinary-threads!
-  [{:keys [each-thread! base-priority lift!]}]
+  [{:keys [each-thread! base-priority qos-tier lift!]}]
   (let [lifted (volatile! 0)]
     (each-thread! (fn [port]
-                    (when (and (= BASEPRI_DEFAULT (base-priority port)) (lift! port))
+                    (when (and (= THREAD_QOS_LEGACY (qos-tier port))
+                               (= BASEPRI_DEFAULT (base-priority port))
+                               (lift! port))
                       (vswap! lifted inc))))
     @lifted))
 

@@ -38,6 +38,7 @@
     (with-redefs [app-dirs/platform (constantly {:os :macos :arch :aarch64})
                   process-priority/mac-api (constantly {:this-thread (constantly 1)
                                                         :base-priority (constantly 31)
+                                                        :qos-tier (constantly 4)
                                                         :lift! (constantly true)
                                                         :make-real-time! answer
                                                         :each-thread! (fn [f] (f 1))})
@@ -87,36 +88,47 @@
     (is (= expected @asked) run)))
 
 (defn- on-a-thread
-  [setup!]
+  [{:keys [this-thread base-priority]} setup!]
   (let [port (promise)
         done (promise)]
-    (.start (Thread. ^Runnable (fn []
-                                 (setup!)
-                                 (deliver port ((:this-thread @!mac)))
-                                 (deref done 20000 nil))))
-    {:priority #((:base-priority @!mac) (deref port 5000 nil))
+    (.start (doto (Thread. ^Runnable (fn []
+                                       (let [answer (setup!)]
+                                         (deliver port [(this-thread) answer])
+                                         (deref done 60000 nil))))
+              (.setDaemon true)))
+    {:answer #(second (deref port 20000 nil))
+     :priority #(base-priority (first (deref port 20000 nil)))
      :end! #(deliver done true)}))
 
-(defn- to-background!
-  []
-  (let [int32 @#'process-priority/int32
-        QOS_CLASS_BACKGROUND 0x09]
+(def ^:private QOS_CLASS_USER_INTERACTIVE 0x21)
+(def ^:private QOS_CLASS_UTILITY 0x11)
+
+(defn- set-qos!
+  [qos-class]
+  (let [int32 @#'process-priority/int32]
     ((@#'process-priority/native-call (.defaultLookup (java.lang.foreign.Linker/nativeLinker))
                                       "pthread_set_qos_class_self_np" int32 [int32 int32])
-     (int QOS_CLASS_BACKGROUND) (int 0))))
+     (int qos-class) (int 0))))
 
 (deftest ^:os-specific threads-on-a-mac-get-their-priority-as-they-start-test
   (when (= :macos os)
-    (process-priority/raise!)
-    (let [threads {:sender (on-a-thread process-priority/real-time!)
-                   :other (on-a-thread (fn []))
-                   :warm-up (on-a-thread process-priority/give-way!)
-                   :background (on-a-thread to-background!)}
-          priorities #(update-vals threads (fn [{:keys [priority]}] (priority)))]
+    (let [api (@#'process-priority/mac-api)
+          on-one (partial on-a-thread api)
+          priorities #(update-vals % (fn [{:keys [priority]}] (priority)))
+          of-the-system {:ui (on-one #(set-qos! QOS_CLASS_USER_INTERACTIVE))
+                         :low (on-one #(set-qos! QOS_CLASS_UTILITY))}
+          before (priorities of-the-system)
+          _ (is (= {:ui 0 :low 0} (update-vals of-the-system (fn [{:keys [answer]}] (answer)))))
+          _ (process-priority/raise!)
+          ours {:sender (on-one process-priority/real-time!)
+                :other (on-one (fn []))
+                :warm-up (on-one process-priority/give-way!)}
+          threads (merge of-the-system ours)]
       (try
-        (is (= 97 (:sender (priorities))))
-        (wait/until #(= 46 (:other (priorities))) {:timeout-ms 5000})
+        (is (= 97 (:sender (priorities ours))))
+        (wait/until #(= 46 (:other (priorities ours))) {:timeout-ms 10000})
         (testing "a pass that raised one left the others where they were"
-          (is (= {:sender 97 :other 46 :warm-up 30 :background 4} (priorities))))
+          (is (= (merge before {:sender 97 :other 46 :warm-up 30}) (priorities threads)))
+          (is (> 31 (:low before))))
         (finally
           (run! (fn [{:keys [end!]}] (end!)) (vals threads)))))))
