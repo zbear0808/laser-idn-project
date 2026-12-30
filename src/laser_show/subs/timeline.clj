@@ -35,12 +35,13 @@
 
 (defn timeline-transport
   "Transport status of show show-id, playing under (shows/play-key
-   show-id): :stopped, :playing or :paused. Changes only when that does,
-   not on every timing tick."
+   show-id): :stopped, :playing, :paused or :held (Stop, BLACKOUT or E-STOP
+   holds it). Changes only when that does, not on every timing tick."
   [context show-id]
   (let [t (get (fx/sub-val context ex/active-cues) (shows/play-key show-id))]
     (cond
       (nil? t) :stopped
+      (not (fx/sub-val context ex/playing?)) :held
       (:paused? t) :paused
       :else :playing)))
 

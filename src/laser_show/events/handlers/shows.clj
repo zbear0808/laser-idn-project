@@ -501,7 +501,7 @@
       (and (some? manual) (not (by-hand? state manual)))
       {:state state}
 
-      (some? intent)
+      (and (some? intent) (ex/playing? state))
       {:state (update-in state [:playback :active-cues (shows/play-key manual) :paused?] not)}
 
       (some? manual)

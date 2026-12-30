@@ -177,6 +177,8 @@
       (is (= #{[1 0]} (dc-intents s)) "the held cues are let go"))
     (is (= #{dc-s1-key} (dc-lit (dark-contract-run stopped [{:event/type :shows/play :show-id dc-s1}])))
         "a show's start too")
+    (is (= #{dc-s1-key} (dc-lit (dark-contract-run stopped [{:event/type :timeline/play-from-cursor :show-id dc-s1}])))
+        "and Space in the editor on the held show")
     (is (= #{[0 0]} (dc-lit (dark-contract-run stopped [{:event/type :grid/activate-key :key (tg/ck 0 0)}])))
         "a momentary press on a held cell restarts it alone")
     (testing "a Toggle click on a held cell stops it and lights nothing"
@@ -297,7 +299,14 @@
     (is (= #{} (dc-lit s)) "nothing")
     (is (= #{[1 0]} (dc-held s)) "the start joins the held cues")
     (is (= (get-in dark [:playback :pulses :cue]) (get-in s [:playback :pulses :cue])) "and writes no :cue pulse")
-    (is (= {} (get-in s [:vibe-runtime :voices])) "the vibe keys stay off")))
+    (is (= {} (get-in s [:vibe-runtime :voices])) "the vibe keys stay off")
+    (testing "Play on a show already held: held still"
+      (let [waiting (dark-contract-run dark [{:event/type :shows/play :show-id dc-s1}] 3000)]
+        (doseq [event [{:event/type :timeline/play-from-cursor :show-id dc-s1}
+                       {:event/type :timeline/toggle-play :show-id dc-s1}
+                       {:event/type :shows/toggle-play}]
+                :let [s (dark-contract-run waiting [event] 4000)]]
+          (is (= [#{} #{dc-s1-key}] [(dc-lit s) (dc-held s)]) (str (:event/type event))))))))
 
 (deftest r09-play-during-estop-test
   (let [dark (dc-estop-world)]
@@ -473,7 +482,32 @@
         (is (= lit (dc-lit s)) (str label " lights, and brings the held cues and the bed back with it"))
         (is (not (dc-blackout? s)) (str label " ends BLACKOUT"))
         (is (true? (get-in s (tg/fx-path s [0 3] :active?))) (str label ": the FX set with them"))
-        (is (nil? (get-in s [:projector-ui :calibrating-projector-id])) (str label ": no test pattern"))))))
+        (is (nil? (get-in s [:projector-ui :calibrating-projector-id])) (str label ": no test pattern")))))
+  (testing "a show it holds lights with one press of Play, wherever Play is"
+    (let [playing (-> (dc-vibe-world)
+                      (dark-contract-run [{:event/type :shows/play :show-id dc-s1}])
+                      (assoc-in [:ui :timeline-editor dc-s1 :cursor-beat] 6.0))
+          run-of #(get-in % [:playback :active-cues dc-s1-key :run])]
+      (doseq [[held before] [["playing" playing]
+                             ["paused" (dark-contract-run playing [{:event/type :shows/toggle-play}])]]
+              [label event start] [["the editor's Space" {:event/type :timeline/play-from-cursor :show-id dc-s1} 6.0]
+                                   ["the editor's Shift+Space" {:event/type :timeline/continue-play :show-id dc-s1} 6.0]
+                                   ["the editor's ▶" {:event/type :timeline/toggle-play :show-id dc-s1} 6.0]
+                                   ["the player's ▶" {:event/type :shows/toggle-play} 0.0]]
+              :let [dark (dark-contract-run before [(dc-press :blackout)] 2000)
+                    s (dark-contract-run dark [event] 3000)
+                    label (str label ", " held " before")]]
+        (is (contains? (dc-held dark) dc-s1-key) label)
+        (is (= #{dc-s1-key [2 0] [0 1]} (dc-lit s)) label)
+        (is (= [false start nil] [(dc-blackout? s)
+                                  (get-in s [:playback :active-cues dc-s1-key :start-beat])
+                                  (get-in s [:playback :active-cues dc-s1-key :paused?])])
+            label)
+        (is (not= (run-of dark) (run-of s)) (str label ": a new run")))
+      (testing "and the editor's ■ lets it go in the dark"
+        (let [s (dark-contract-run playing [(dc-press :blackout) {:event/type :timeline/stop :show-id dc-s1}] 2000)]
+          (is (= #{} (dc-lit s)))
+          (is (= #{[2 0] [0 1]} (dc-held s))))))))
 
 (def ^:private dc-vibe-2
   (assoc dc-vibe :id :vibe-2 :name "Lines" :bed (tg/ck 1 0)))
