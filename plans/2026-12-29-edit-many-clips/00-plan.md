@@ -167,7 +167,7 @@ No new side effects.
 
 Every phase updates the README's timeline section in the same commit. No phase changes rendering, so none needs a contact sheet.
 
-**Walks to run again** (`.agents/skills/ui-walk/jobs/`). Inputs are from the second try; targets are estimates from what each walker said was wasted.
+**Walks to run again** (`.agents/skills/ui-walk/jobs/timeline/`). Inputs are from the second try; targets are estimates from what each walker said was wasted.
 
 | After phase | Walk | Inputs now | Should drop to |
 |---|---|---|---|

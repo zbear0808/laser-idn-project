@@ -31,7 +31,7 @@ Where your plan needs a neighbour's part, name that plan's folder under Depends 
 - Match the plan to the change. A one-line fix is a Tier 0 or Tier 1 brief of 40 lines or fewer, not a full template.
 - Prefer the smallest change that fixes what the walker met. Split anything bigger into phases that each ship alone, the most useful first.
 - Follow Ableton where it has a clear answer: the editor already does, and the walkers expected it.
-- For each plan, name the walk to run again afterwards (`.agents/skills/ui-walk/jobs/`) and what its inputs should drop to.
+- For each plan, name the walk to run again afterwards (`.agents/skills/ui-walk/jobs/timeline/`) and what its inputs should drop to.
 - Questions for the owner: only real choices, with a ★, in words a laser operator uses.
 
 ## Reply

@@ -45,7 +45,7 @@ The ids are the plans' own. ★ is the recommendation.
 
 Escape-blackout P1 goes first of all: today ▶ doesn't light a show after BLACKOUT, and P2 would send everyone there.
 
-After each wave, walk its jobs again on one commit: B1, B2, B3, L1, L2 and P2 after wave 1; E1, E2 and E4 after wave 2; E5 and P1 after wave 3.
+After each wave, walk its jobs again on one commit (`.agents/skills/ui-walk/walks.py start <run> <jobs>`, about $3 a job): B1, B2, B3, L1, L2 and P2 after wave 1; E1, E2 and E4 after wave 2; E5 and P1 after wave 3.
 
 ## Where they meet
 

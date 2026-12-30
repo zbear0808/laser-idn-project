@@ -195,7 +195,7 @@ Existing tests that get a row or change:
 
 **Before P1 and P2 land:** no safety-stage file changes, so no model check is due. This is still the panic key, so three `reviewer` agents read the diff: light that returns unasked, Escapes that don't go dark, and races around the latch.
 
-**Walk again:** L1 (`.agents/skills/ui-walk/jobs/L1.md`) after P3, with the replay's Escape check. L1's first try pressed Escape at inputs 10 and 20 and only found out at input 33 of 38. Inputs spent finding and clearing E-STOP should drop to 0, and Play should light the show with one press. The rest of L1 belongs to `2026-12-29-time-commands-menu` and `2026-12-29-master-in-sight`.
+**Walk again:** L1 (`.agents/skills/ui-walk/jobs/timeline/L1.md`) after P3, with the replay's Escape check. L1's first try pressed Escape at inputs 10 and 20 and only found out at input 33 of 38. Inputs spent finding and clearing E-STOP should drop to 0, and Play should light the show with one press. The rest of L1 belongs to `2026-12-29-time-commands-menu` and `2026-12-29-master-in-sight`.
 
 ## 9. Out of scope / alternatives considered
 

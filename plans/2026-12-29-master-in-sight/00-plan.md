@@ -31,7 +31,7 @@ Tier 1: editor rows and preview words only. No saved field, event or light chang
 **Tests**
 - P1: `layout-test/inline-track-and-master-automation-rows-test` gets mode-off rows (points: last, 44 px; hidden or no points: none). `shown-lanes-are-the-rows-lanes-test` expects the Master lane with the mode off. `open-master-show!` (`ui_test/timeline_automation_test.clj:528`) must wait for the 96 px row: its lane now exists before the mode turns on.
 - P2: `preview-test/empty-message-test` gets the table's rows. **NEW** `ui-test.preview-test/a-master-at-zero-says-so-test`: a show with its Master at 0 plays, and pane 0 says so. It fails if the redraw stops reading the curve.
-- After both, walk E2 and L1 again (`.agents/skills/ui-walk/jobs/`). Inputs wasted on the Master: E2 from 14 to 3 or fewer, L1 from 6 to 2 or fewer, by the agents' own count.
+- After both, walk E2 and L1 again (`.agents/skills/ui-walk/jobs/timeline/`). Inputs wasted on the Master: E2 from 14 to 3 or fewer, L1 from 6 to 2 or fewer, by the agents' own count.
 
 **Out of scope:** a preview inside the editor (`2026-12-29-editor-preview`, which can reuse `redraw-cell!`); E-STOP and BLACKOUT in the editor (`2026-12-29-escape-blackout`); moving the fade along with everything else (Ctrl+I does it: `2026-12-29-time-commands-menu`); the live Intensity fader at 0; a Master row pinned while the tracks scroll.
 

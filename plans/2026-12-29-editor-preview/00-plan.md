@@ -40,7 +40,7 @@ Tier 1: a view, a side panel and a render that is never sent. No saved show, wir
 - Run too: `compact-editors-test` (cards in a narrower row) and `child-context-retention-test`.
 - README `:76` and `:195`, and `docs/images/timeline-editor.png`.
 
-**Walk again:** E1 and E4 (`.agents/skills/ui-walk/jobs/`). Inputs spent moving, shrinking or closing the editor to see: 0. Totals drop only a little (E1 took 68, E4 37); the gain is that E1 sees each part as it builds it, which its notes should say.
+**Walk again:** E1 and E4 (`.agents/skills/ui-walk/jobs/timeline/`). Inputs spent moving, shrinking or closing the editor to see: 0. Totals drop only a little (E1 took 68, E4 37); the gain is that E1 sees each part as it builds it, which its notes should say.
 
 **Out of scope:** why the picture is black with the Master at zero (`2026-12-29-master-in-sight`); showing E-STOP and BLACKOUT here (`2026-12-29-escape-blackout`); playing a stopped show on screen only; pictures in the cue and effect editors; a pane picker in the editor.
 
