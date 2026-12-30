@@ -3,7 +3,8 @@
    max-brightness and else as the chain drew it, a show as its chain drew it, either dark when one
    of the chain's effects fails. CEILING_FUZZ_SEED=<seed> for one seed, CEILING_FUZZ_SEEDS=<n> for
    1 to n. A safety test: when it fails, fix the code or stop and report."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.string :as str]
+            [clojure.test :as test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
@@ -170,17 +171,29 @@
   (let [rng (SplittableRandom. (long seed))]
     (some (fn [trial]
             (let [{:keys [zone brightness items] :as tried} (random-case rng)]
-              (when (problem zone brightness items) (assoc tried :trial trial))))
+              (when-let [failure (problem zone brightness items)]
+                (assoc tried :trial trial :problem (:problem failure)))))
           (range ceiling-trials))))
 
 (defn- check-cases
   [problem]
   (doseq [seed ceiling-seeds]
-    (when-let [{:keys [zone brightness items trial]} (first-failing-case problem seed)]
+    (when-let [{:keys [zone brightness items trial] found :problem} (first-failing-case problem seed)]
       (let [{:keys [steps failure]} (walk/shrink items #(problem zone brightness %))]
-        (is (nil? failure)
-            (str "CEILING_FUZZ_SEED=" seed ", trial " trial ", brightness " brightness ", zone " (pr-str zone)
-                 ", chain " (pr-str steps)))))))
+        (is false
+            (str "CEILING_FUZZ_SEED=" seed ", trial " trial ": " found
+                 "\nbrightness " brightness ", zone " (pr-str zone) ", chain " (pr-str items)
+                 (if failure
+                   (str "\nshrunk: " (:problem failure) ", chain " (pr-str steps))
+                   "\nit didn't fail again when replayed")))))))
+
+(deftest a-failure-that-does-not-come-back-still-fails-the-walk-test
+  (let [calls (atom 0)
+        reports (atom [])]
+    (binding [test/report #(swap! reports conj %)]
+      (check-cases (fn [_ _ _] (when (= 1 (swap! calls inc)) {:problem "only the first time"}))))
+    (is (= [:fail] (map :type @reports)))
+    (is (str/includes? (str (:message (first @reports))) "only the first time"))))
 
 (deftest the-failing-effect-of-the-chains-fails-at-a-point-test
   (let [{:keys [id] :as fails} (item 2 :test-point-throws {})]
