@@ -21,7 +21,6 @@
   "Timecode stops at 23:59:59. This show would run past it.")
 (def needs-bpm "Needs a BPM.")
 (def empty-show "The show is empty.")
-(def bad-start "Its timecode start can't be read.")
 
 (defn length-s
   "The show's length in seconds at its locked tempo (the span of
