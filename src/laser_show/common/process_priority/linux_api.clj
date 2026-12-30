@@ -128,13 +128,16 @@
                       (< (long hard) LEAST_HARD_LIMIT_US) false
                       :else (when-let [code @handler]
                               (and (installed? arena code) (limited? code hard))))))))
+     :limited? (fn []
+                 (with-open [arena (Arena/ofConfined)]
+                   (not= RLIM_INFINITY (second (limit-now arena)))))
      :guard-acted (fn []
                     (if-let [^MemorySegment code (when (realized? handler) @handler)]
                       (.get code ValueLayout/JAVA_INT ACTED_AT)
                       0))}))
 
 (defn- with-rtkit
-  [real-time? f]
+  [f]
   (with-open [arena (Arena/ofConfined)]
     (let [library (SymbolLookup/libraryLookup "libsystemd.so.0" arena)
           open (ffi/native-call library "sd_bus_open_system" ffi/int32 [ffi/pointer])
@@ -158,8 +161,7 @@
                      (= ETIMEDOUT answer) :no-answer
                      (contains? #{EPERM ENOMEM EACCES EBUSY} answer) :denied
                      (neg? answer) :unreachable
-                     (real-time? tid) :granted
-                     :else :denied))))
+                     :else :granted))))
             (finally
               (close bus))))))))
 
@@ -175,7 +177,7 @@
 (defn api
   "The calls, by tid (:cpu-ns and :alive? by Thread). :direct! and what :with-rtkit gives its fn ask for a tid and a priority:
    :granted, :refused by the kernel, or :denied, :no-answer or :unreachable. :waits is nil once the thread has ended. :guard!,
-   by :kernel or :rtkit: is the app safe from a limit's kill? :guard-acted counts its handler's runs. Throws off Linux."
+   by :kernel or :rtkit: is the app safe from a limit's kill? :limited? whether there is one; :guard-acted counts its handler's runs. Throws off Linux."
   []
   (let [gettid (ffi/native-call (libc) "gettid" ffi/int32 [])
         set-scheduler (ffi/native-call (libc) "sched_setscheduler" ffi/int32 [ffi/int32 ffi/int32 ffi/pointer])
@@ -191,8 +193,8 @@
             :alive? (fn [^Thread thread] (.isAlive thread))
             :real-time? real-time?
             :direct! (fn [tid priority]
-                       (if (and (schedule! tid SCHED_RR priority) (real-time? tid)) :granted :refused))
-            :with-rtkit (partial with-rtkit real-time?)
+                       (if (schedule! tid SCHED_RR priority) :granted :refused))
+            :with-rtkit with-rtkit
             :lower! #(schedule! % SCHED_OTHER 0)
             :cpu-ns (fn [^Thread thread] (.getThreadCpuTime threads (.threadId thread)))
             :waits waits-of

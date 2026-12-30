@@ -45,7 +45,7 @@
 (deftest ^:os-specific a-stuck-real-time-thread-is-lowered-before-the-kernel-kills-the-app-test
   (when linux?
     (doseq [[role guard] [["clock" "both"] ["sender" "handler"] ["sender" "watchdog"]]]
-      (told-or-refused (in-a-jvm "stuck" role guard) {:outcome :lowered :left 0 :again? true}))))
+      (told-or-refused (in-a-jvm "stuck" role guard) {:outcome :lowered :left 0}))))
 
 (deftest ^:os-specific real-time-threads-that-fill-the-computer-are-lowered-test
   (when linux?

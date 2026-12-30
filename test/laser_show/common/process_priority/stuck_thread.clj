@@ -209,9 +209,8 @@
         (do
           (swap! !stuck assoc stuck #(deliver ended (run-on-until-lowered api)))
           (let [ran (deref ended 20000 :no-answer)
-                left (filterv real-time? tids)
-                again? (raised-within? real-time? tids 25000)]
-            {:outcome (if (map? ran) :lowered ran) :ran ran :left (count left) :again? again?}))))))
+                left (filterv real-time? tids)]
+            {:outcome (if (map? ran) :lowered ran) :ran ran :left (count left)}))))))
 
 (defn -main
   [& [what role guard]]

@@ -1,7 +1,7 @@
 (ns laser-show.common.process-priority.linux-walk-test
   "The kernel ends the app when one thread has run 200 ms in the real-time class since it last woke in it, and counts
-   on while the class comes and goes. Whatever the threads, the limit and the system do, the manager's passes and the
-   watchdog's looks keep every count under that."
+   on while the class comes and goes. Whatever the threads and the system do, with the handler lost at times, the
+   manager's passes and the watchdog's looks keep every count well under that."
   (:require [clojure.test :refer [deftest is]]
             [clojure.tools.logging :as log]
             [laser-show.common.process-priority.linux :as linux]
@@ -14,6 +14,7 @@
 (def ^:private ^:const LOOK_MS 20)
 (def ^:private ^:const HANDLER_MS 50)
 (def ^:private ^:const KILL_MS 200)
+(def ^:private ^:const MOST_MS 165)
 
 (def ^:private pass! @#'linux/pass!)
 (def ^:private watch! @#'linux/watch!)
@@ -21,15 +22,16 @@
 (def ^:private roles {:watchdog :watchdog :clock :clock :one :sender :two :sender})
 
 (defn- run-a-ms
-  [{:keys [limited? handler? nap-clears?] :as kernel} thread]
+  [{:keys [handler? nap-clears?] :as kernel} thread]
   (let [{:keys [rt? asleep?]} (get-in kernel [:threads thread])
         kernel (cond-> (update-in kernel [:threads thread :cpu] inc)
                  asleep? (assoc-in [:threads thread :asleep?] false)
                  (and rt? asleep?) (assoc-in [:threads thread :count] 0)
                  rt? (update-in [:threads thread :count] inc))
-        ran (get-in kernel [:threads thread :count])]
+        ran (get-in kernel [:threads thread :count])
+        kernel (update kernel :most max ran)]
     (cond
-      (not (and rt? limited?)) kernel
+      (not rt?) kernel
       (<= KILL_MS ran) (assoc kernel :killed thread)
       (and handler? (<= HANDLER_MS ran)) (-> kernel
                                              (update :acted inc)
@@ -60,8 +62,8 @@
   {:mode :light :rt? false :asleep? false :count 0 :cpu 0 :waits 0})
 
 (defn- new-kernel
-  [limited?]
-  {:limited? limited? :handler? false :nap-clears? true :acted 0
+  []
+  {:most 0 :handler? false :nap-clears? true :acted 0
    :threads (zipmap (keys roles) (repeat new-thread))})
 
 (defn- system-over
@@ -73,13 +75,13 @@
                           :after (doto (promise) (deliver :done))
                           :threads (into {} (for [[thread role] roles] [thread (@#'linux/newcomer thread role (name thread))]))))
      :warn-once! (constantly nil)
-     :wake-watchdog! (constantly nil)
+     :limited? (constantly true)
      :alive? (constantly true)
      :real-time? #(get-in @!kernel [:threads % :rt?])
      :direct! grant!
      :with-rtkit #(% grant!)
      :lower! (fn [tid] (swap! !kernel assoc-in [:threads tid :rt?] false))
-     :guard! (fn [_] (swap! !kernel #(assoc % :handler? (:limited? %))) true)
+     :guard! (fn [_] (swap! !kernel assoc :handler? true) true)
      :guard-acted #(:acted @!kernel)
      :cores (constantly 64)
      :waits #(get-in @!kernel [:threads % :waits])
@@ -92,7 +94,6 @@
       (0 1 2) [:mode thread ([:stuck :heavy :light :idle] (.nextInt rng 4))]
       3 [:take-away]
       4 [:lose-the-handler]
-      5 [:limit]
       6 [:nap-clears? (.nextBoolean rng)]
       (7 8) [:pass]
       9 [:another thread]
@@ -104,18 +105,17 @@
     :mode (assoc-in kernel [:threads a :mode] b)
     :take-away (update kernel :threads update-vals #(assoc % :rt? false))
     :lose-the-handler (assoc kernel :handler? false)
-    :limit (cond-> kernel (not (:limited? kernel)) (assoc :limited? true :handler? false))
     :another (assoc-in kernel [:threads a] new-thread)
     :nap-clears? (assoc kernel :nap-clears? a)
     kernel))
 
 (defn- replay
-  [limited? ask-ms steps]
-  (let [!kernel (atom (new-kernel limited?))
+  [ask-ms steps]
+  (let [!kernel (atom (new-kernel))
         {:keys [!state] :as system} (system-over !kernel ask-ms)]
-    (loop [i 0 now 0 passed 0 load nil]
+    (loop [i 0 now 0 passed 0 seen (@#'linux/unseen system 0)]
       (cond
-        (:killed @!kernel) {:step (dec i) :killed (:killed @!kernel)}
+        (< MOST_MS (:most @!kernel)) {:step (dec i) :most (:most @!kernel)}
         (= i (count steps)) nil
         :else
         (let [step (nth steps i)
@@ -129,18 +129,17 @@
           (doseq [thread [:clock :one :two]]
             (swap! !kernel live thread LOOK_MS))
           (when pass? (pass! system now))
-          (recur (inc i) now (if pass? now passed) (watch! system load now)))))))
+          (recur (inc i) now (if pass? now passed) (watch! system seen now)))))))
 
 (deftest no-thread-runs-into-the-kernels-kill-test
   (with-redefs [log/log* (constantly nil)]
     (doseq [seed seeds
-            limited? [true false]
             :let [rng (Random. seed)
                   ask-ms (inc (.nextInt rng 5))
                   one-in ([12 40 400 4000] (.nextInt rng 4))
                   steps (into [[:mode :clock :stuck] [:mode :one :heavy] [:nap-clears? (.nextBoolean rng)]]
                               (repeatedly STEPS #(random-step rng one-in)))]]
-      (when (replay limited? ask-ms steps)
-        (let [{:keys [steps failure]} (walk/shrink steps #(replay limited? ask-ms %))]
-          (is (nil? failure) (str "LINUX_PRIORITY_FUZZ_SEED=" seed " limited? " limited? " ask-ms " ask-ms "\n" (pr-str steps))))))
+      (when (replay ask-ms steps)
+        (let [{:keys [steps failure]} (walk/shrink steps #(replay ask-ms %))]
+          (is (nil? failure) (str "LINUX_PRIORITY_FUZZ_SEED=" seed" ask-ms " ask-ms "\n" (pr-str steps))))))
     (is (seq seeds))))
