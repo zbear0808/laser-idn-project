@@ -122,3 +122,10 @@
     (is (= ["A" "B" "C"] (fx/sub-ctx ctx input-subs/midi-input-names)))
     (is (= {:state :running :bpm 128.0 :command :start}
            (:clock (fx/sub-ctx ctx input-subs/midi-clock-settings))))))
+
+(deftest tempo-followed-while-a-device-sets-the-tempo-test
+  (doseq [[why path value followed?] [["Link, syncing" [:backend :link] {:link-enabled? true :sync-enabled? true} true]
+                                      ["Link, not syncing" [:backend :link] {:link-enabled? true :sync-enabled? false} false]
+                                      ["MIDI Clock" [:config :midi :clock-follow?] true true]
+                                      ["neither" [:config :midi :clock-follow?] false false]]]
+    (is (= followed? (boolean (fx/sub-ctx (context (assoc-in base-state path value)) input-subs/tempo-followed?))) why)))
