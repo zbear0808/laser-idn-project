@@ -143,6 +143,9 @@
 (doseq [{:keys [id] :as m} modulator-table
         :let [compiler (get mod-eval/modulator-compilers id)
               spread-compiler (get mod-eval/spread-compilers id)]]
-  (reg/register-modulator! (assoc m :evaluator (get mod-eval/modulator-evaluators id) :per-point? (some? compiler)))
+  (reg/register-modulator! (assoc m
+                                 :evaluator (get mod-eval/modulator-evaluators id)
+                                 :per-point? (some? compiler)
+                                 :retrigger? (true? (:retrigger? m))))
   (when-let [c (or compiler spread-compiler)]
     (reg/register-compiler! id c)))
