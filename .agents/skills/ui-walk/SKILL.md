@@ -50,7 +50,7 @@ Runs go in `~/bench/ui-walks/<run>`, or `UI_WALK_HOME`. Read both trial reports 
 
 `walks.py start <run> timeline` takes a folder of `jobs/`, ids, card files or `all`. It walks two at a time (`--at`; two suit 8 cores and 6 GB free) and ends with a finished file and summary.md in the run's folder.
 
-- It waits while a benchmark or timed tests run, and `walks.py quiet` does the same for your own JVMs. It knows them by script name: set `UI_WALK_TIMED` for others. Don't start a benchmark while it walks.
+- It waits while a benchmark or timed tests run, for hours if need be (`status` says what for), and `walks.py quiet` does the same for your own JVMs. It knows them by script name: set `UI_WALK_TIMED` for others. Don't start a benchmark while it walks.
 - Commit first. It refuses to mix versions of the app: stay off that worktree's `src/` until it ends.
 - A walk that fails doesn't stop the others. `start` with the same run name walks again whatever has no report. To redo one that has, rename its folder to `<job>-void`.
 - **Never look for a run with `pgrep`:** the pattern matches the waiting command itself. Use `status`, `wait` and `stop`.

@@ -20,8 +20,8 @@ def lines(path):
 
 
 def usage(folder):
-    """Dollars at list price, and pi's last error."""
-    cost, error, path = 0.0, None, folder / "agent.jsonl"
+    """Dollars at list price, pi's last error, and the model."""
+    cost, error, model, path = 0.0, None, None, folder / "agent.jsonl"
     if path.exists():
         with open(path, errors="replace") as f:
             for line in f:
@@ -31,27 +31,27 @@ def usage(folder):
                     except ValueError:
                         continue
                     cost += m.get("usage", {}).get("cost", {}).get("total", 0)
-                    error = m.get("errorMessage")
-    return cost, error
+                    error, model = m.get("errorMessage"), m.get("model")
+    return cost, error, model
 
 
 def walk(folder):
     """What the log says happened. Counts come from here, never from the agent."""
-    tries, notes, errors, last, first_t, last_t = [], [], [], {"pass": 1, "inputs": 0}, None, None
+    tries, notes, last, first_t, last_t = [], [], {"pass": 1, "inputs": 0}, None, None
     for e in lines(folder / "log.jsonl"):
         first_t, last_t = first_t or e["t"], e["t"]
         if e.get("error"):
-            errors.append(e["error"])
+            pass
         elif e.get("tool") == "finish":
             tries.append({"outcome": e["p"]["outcome"], "inputs": last["inputs"], "saw": e["p"]["what_you_see"]})
         elif e.get("tool") == "note":
             notes.append({"try": e["pass"], "inputs": e["inputs"], **e["p"]})
         last = e
     report = folder / "report.json"
-    cost, error = usage(folder)
-    return {"name": folder.name, "folder": folder, "tries": tries, "notes": notes, "errors": errors,
+    cost, error, model = usage(folder)
+    return {"name": folder.name, "folder": folder, "tries": tries, "notes": notes,
             "try": last["pass"], "inputs": last["inputs"], "minutes": ((last_t or 0) - (first_t or 0)) / 6e4,
-            "cost": cost, "error": error, "report": json.loads(report.read_text()) if report.exists() else None}
+            "cost": cost, "error": error, "model": model, "report": json.loads(report.read_text()) if report.exists() else None}
 
 
 def walks(run):
@@ -132,7 +132,8 @@ def summary(run):
     jobs = [w for w in reported if w not in replays]
     commits = {c.read_text().strip()[:9] for c in run.glob("*/commit")}
     out = [f"# UI walks: {run.name}", "",
-           f"Commit {', '.join(sorted(commits)) or 'unknown'}{' (NOT ALL THE SAME)' if len(commits) > 1 else ''}. "
+           f"Commit {', '.join(sorted(commits)) or 'unknown'}{' (NOT ALL THE SAME)' if len(commits) > 1 else ''}, "
+           f"{', '.join(sorted({w['model'] for w in everything if w['model']})) or 'model unknown'}. "
            f"{len(everything)} walks, ${sum(w['cost'] for w in everything):.0f} at list price, "
            f"{sum(w['minutes'] for w in everything):.0f} minutes of walking. Nothing here has been checked yet.", "",
            "| Walk | Try 1 | Try 2 | Should take | Minutes | Cost | Findings | Notes |", "|---|---|---|---|---|---|---|---|"]
@@ -243,7 +244,7 @@ def dump(path):
     """A saved state. A laser's id has the time in it, new on every reset, so lasers go by address."""
     text = path.read_text()
     for key, laser in (edn(text).get(":projectors") or {}).items():
-        text = text.replace(key, f":laser-{laser.get(':host')}-{laser.get(':port'):g}-{laser.get(':unit-id')}")
+        text = text.replace(key[1:], f"laser-{laser.get(':host')}-{laser.get(':port'):g}-{laser.get(':unit-id')}")
     return edn(text)
 
 
@@ -346,7 +347,9 @@ def show_lines(show, before, started):
 
 
 def differences(a, b, path=""):
-    """Every leaf that differs, as path: before -> after."""
+    """Every leaf that differs, as path: before -> after. A thing's own id is new on every reset."""
+    if path.endswith(" :id"):
+        return
     if isinstance(a, dict) and isinstance(b, dict):
         for k in sorted(a.keys() | b.keys(), key=str):
             yield from differences(a.get(k), b.get(k), f"{path} {k if isinstance(k, str) else list(k) if isinstance(k, tuple) else k}")

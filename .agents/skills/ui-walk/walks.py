@@ -190,7 +190,7 @@ def start(args):
     if left:
         sys.exit(f"Its launcher died but {', '.join(left)} still walks: walks.py stop {args.run} first, or let it end.")
     state = old or {"commit": commit, "jobs": {}}
-    state.update(at=args.at, model=os.environ.get("UI_WALK_MODEL", "the default of walk.sh"), waiting=None, ended_because=None)
+    state.update(at=args.at, waiting=None, ended_because=None)
     for name in todo:
         folder = run / name
         if folder.exists() and (folder / "log.jsonl").exists():

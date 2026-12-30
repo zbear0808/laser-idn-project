@@ -49,4 +49,4 @@ for try in $(seq 8); do
   agent --continue "You were interrupted for a moment. The program is as you left it. Look, and go on."
 done
 [ -e "$out/result.txt" ] || { echo "no report" >&2; exit 1; }
-cat "$out/result.txt"
+echo "$(cat "$out/result.txt")"
