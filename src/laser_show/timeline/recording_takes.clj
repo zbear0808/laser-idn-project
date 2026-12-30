@@ -155,7 +155,7 @@
                (update acc :items conj [(:role entry) item])
                (update acc :skipped inc)))
     :press (update acc :items conj [role (press-item role start end
-                                                     (assoc (if continued? {:continued? true} {:vibe vibe}) :src (or src :input))
+                                                     (assoc (if continued? {:continued? true} {:vibe vibe}) :src src)
                                                      rec)])
     :vibe-change (update acc :items conj
                          [:vibe (press-item :vibe start (+ (double start) vibe-change-length)
@@ -645,10 +645,10 @@
       (let [tick-beats (double tick-beats)
             log (get-in state [:recording :log])
             stamps (if (number? stamped-to)
-                     (into (or stamps {})
+                     (into stamps
                            (comp (filter #(> (long (:seq %)) (long stamped-to))) (map (fn [e] [(:seq e) tick-beats])))
                            log)
-                     (or stamps {}))
+                     stamps)
             cut (- (double t) (double capture/capture-window-ms))
             es (filterv #(contains? stamps (:seq %)) log)
             in-window? #(or (not (number? (:t %))) (>= (double (:t %)) cut))
@@ -694,7 +694,7 @@
                                                                 (not (:on? first-dark))
                                                                 (true? (get-in state [:vibe-runtime :blackout?])))}
                                                       es
-                                                      {:session cap-id :pass 1 :span [s e] :stamps show-beats :offsets offsets})
+                                                      {:session cap-id :pass 1 :span [s e] :stamps show-beats :offsets offsets :beat-offset 0.0})
                 settings (merge recording/default-settings (get-in state [:recording :settings]))
                 mode (if (:overdub? settings) :overdub :replace)
                 {show' :show :keys [order per-track]}

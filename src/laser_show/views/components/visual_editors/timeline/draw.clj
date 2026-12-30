@@ -308,10 +308,7 @@
   (when-let [[r g b] (curves/tint spec v)]
     (Color/color r g b alpha)))
 
-(defn curve-paint
-  "What a curve of the parameter spec describes is stroked with, its value 0 at canvas
-   y-lo and 1 at y-hi: its tint at each height, or the curve's colour; see-through with
-   dim?."
+(defn- curve-paint
   ^Paint [spec y-lo y-hi dim?]
   (if (:tint spec)
     (let [alpha (if dim? dim-alpha 1.0)]

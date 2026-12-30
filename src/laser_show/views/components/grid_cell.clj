@@ -135,7 +135,7 @@
   [{:keys [col row cell-type display-data on-click on-edit on-right-click on-pointer on-drag-end
            drag-config label-fn tooltip-fn context-menu-items size font-size badge picture]}]
   (let [{:keys [has-content?]} display-data
-        [width height] (or size [80 60])
+        [width height] size
         label (cond-> {:fx/type :label
                        :text (label-fn display-data)
                        :style-class (cond-> ["grid-cell-label"] picture (conj "grid-cell-picture-label"))}

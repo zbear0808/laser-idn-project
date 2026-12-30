@@ -64,10 +64,9 @@
 (defn get-active-global-effects
   "The effects grid's active point effects (no Reroutes) as one flat chain, or
    nil: in reading order (row, then column), but the Masters last
-   (faders/masters-last); without the cell keys in the set except."
-  ([state] (get-active-global-effects state nil))
-  ([state except]
-   (global-effects (lit-cells state) except)))
+   (faders/masters-last)."
+  [state]
+  (global-effects (lit-cells state) nil))
 
 (defn- zone-effects
   [lit]

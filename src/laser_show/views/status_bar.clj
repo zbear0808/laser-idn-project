@@ -23,8 +23,8 @@
   "A status item, label and value (:id and :tooltip on the value). When the bar is
    narrow only a :shrink? value gives way, ending in \"…\", the whole of it in its
    tooltip; the rest keep their width."
-  [{:keys [id label value value-width monospace? alignment value-color tooltip size shrink?]
-    :or {alignment :center-left size text-size}}]
+  [{:keys [id label value value-width monospace? value-color tooltip size shrink?]
+    :or {size text-size}}]
   {:fx/type :h-box
    :spacing 4
    :alignment :center-left
@@ -43,7 +43,7 @@
                 (or tooltip shrink?) (assoc :tooltip {:fx/type :tooltip :text (or tooltip (str value))})
                 value-width (assoc :min-width value-width
                                    :pref-width value-width
-                                   :alignment alignment))]})
+                                   :alignment :center-left))]})
 
 (def ^:private notice-looks
   {:error {:icon :circle-exclamation :color css/red}

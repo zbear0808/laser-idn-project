@@ -504,7 +504,7 @@
     {:fx/type :v-box
      :style-class ["inspector-chain"]
      :children [{:fx/type list-view/list-editor
-                 :items (or effects [])
+                 :items effects
                  :component-id [:projector-effects projector-id]
                  :items-path [:chains :projector-effects projector-id :items]
                  :get-item-label [calibration-effect-label (u/map-into :id :name (fx/sub-ctx context subs/calibration-effects))]

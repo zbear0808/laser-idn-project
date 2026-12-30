@@ -14,10 +14,10 @@
 
 (defn styled-tab-bar
   "A flush tab bar; :on-tab-change gets :tab-id."
-  [{:keys [tabs active-tab on-tab-change spacing]}]
+  [{:keys [tabs active-tab on-tab-change]}]
   {:fx/type :h-box
    :style-class "tab-header"
-   :spacing (or spacing 0)
+   :spacing 0
    :children (vec
                (for [{:keys [id label]} tabs]
                  {:fx/type styled-tab-button

@@ -182,8 +182,7 @@
              :busy? (boolean (or playing-key live-key))}))
         rows))
 
-(defn file-browser
-  "The browser's panel: its header, This Project's tree, Places' trees and Examples'."
+(defn- file-browser
   [{:keys [fx/context]}]
   (let [{:keys [expanded listings playing live]} (fx/sub-ctx context subs/browser)
         live-key (fx/sub-ctx context subs/browser-live-key)

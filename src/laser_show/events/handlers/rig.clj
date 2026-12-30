@@ -74,7 +74,7 @@
 
 (defn- answered
   [state seq]
-  (update-in state [:rig-file :written] max (or seq 0)))
+  (update-in state [:rig-file :written] max seq))
 
 (defn- handle-written
   [{:keys [path seq at then state]}]

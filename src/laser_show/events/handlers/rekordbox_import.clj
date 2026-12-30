@@ -20,10 +20,6 @@
    default."
   (get-in domains/ui-initial [:dialogs :rekordbox-import]))
 
-(def default-timecode
-  "The sync choice a dialog starts with: one hour per track."
-  (:timecode closed))
-
 (def schemes
   "The sync choices, in the dialog's order."
   [:hour-per-track :back-to-back :djlink :none])
@@ -34,9 +30,9 @@
   [state open?]
   (assoc-in state dialog-path (assoc closed
                                      :open? open?
-                                     :timecode (or (:timecode (dialog state)) default-timecode))))
+                                     :timecode (:timecode (dialog state)))))
 
-(defn- library-shows [state] (or (get-in state [:chains :shows]) {}))
+(defn- library-shows [state] (get-in state [:chains :shows]))
 
 (defn- start-read
   [state source {:keys [library playlist-id]}]
