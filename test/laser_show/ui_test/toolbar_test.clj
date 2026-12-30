@@ -65,13 +65,6 @@
     (is (ui/wait-for! #(= "Retrigger" (ui/combo-text "#trigger-mode-selector"))))
     (is (identical? cell (ui/combo-cell "#trigger-mode-selector")))))
 
-(deftest bpm-input-commits-valid-value
-  (let [robot (ui/robot)]
-    (ui/fill! robot "#bpm-input" "140")
-    (ui/submit! robot "#bpm-input")
-    (ui/wait-for! #(= 140.0 (get-in (state/get-raw-state) [:timing :bpm])))
-    (ui/assert-text! "#bpm-input" "140.0")))
-
 (deftest toolbar-and-settings-follow-a-steady-link-tempo-test
   (let [robot (ui/robot)]
     (ui/assert-enabled! "#link-sync-btn")

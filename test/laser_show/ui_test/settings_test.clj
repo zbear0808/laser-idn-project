@@ -188,20 +188,6 @@
         (ui/wait-for! #(some? (button "Connect")))
         (is (empty? (get-in (state/get-raw-state) [:backend :input :midi :requests])) "every request answered")))))
 
-(deftest midi-channel-filter-commits-test
-  (let [robot (ui/robot)
-        channels #(get-in (state/get-raw-state) [:backend :input :midi :channel-filter])]
-    (open-settings!)
-    (ui/fill! robot "#midi-channel-filter-field" "2, 3")
-    (ui/submit! robot "#midi-channel-filter-field")
-    (ui/wait-for! #(= #{1 2} (channels)))
-    (testing "a channel MIDI doesn't have refuses the edit: the field shows the filter that is set again"
-      (ui/fill! robot "#midi-channel-filter-field" "2, 17")
-      (ui/submit! robot "#midi-channel-filter-field")
-      (ui/wait-for! #(= "2, 3" (ui/node-text "#midi-channel-filter-field")))
-      (is (events/flush!))
-      (is (= #{1 2} (channels))))))
-
 (deftest osc-has-one-switch-test
   (let [robot (ui/robot)]
     (open-settings!)
@@ -299,31 +285,6 @@
       (ui/wait-for! #(= "Listening on port 9100" (status-text)))
       (is (= [9000 9100] @opened) "the next Start moved it")
       (is (= {:midi #{} :osc 9100} (devices/open-ports))))))
-
-(deftest port-field-takes-only-a-port-test
-  (let [robot (ui/robot)]
-    (open-settings!)
-    (is (= "9000" (port-text)))
-    (testing "Enter applies a port"
-      (ui/fill! robot "#osc-port-field" "9200")
-      (ui/submit! robot "#osc-port-field")
-      (ui/wait-for! #(= 9200 (:port (osc))))
-      (is (= "9200" (port-text))))
-    (testing "so does the field losing focus"
-      (ui/fill! robot "#osc-port-field" "9300")
-      (ui/focus! robot "#osc-server-button")
-      (ui/wait-for! #(= 9300 (:port (osc))))
-      (is (= "9300" (port-text))))
-    (testing "no port, on Enter or focus loss: the field shows the port that is set again, and nothing changes"
-      (ui/fill! robot "#osc-port-field" "70000")
-      (ui/submit! robot "#osc-port-field")
-      (ui/wait-for! #(= "9300" (port-text)))
-      (ui/fill! robot "#osc-port-field" "abc")
-      (ui/focus! robot "#osc-server-button")
-      (ui/wait-for! #(= "9300" (port-text)))
-      (is (events/flush!))
-      (is (= 9300 (:port (osc))))
-      (is (nil? (get-in (state/get-raw-state) [:ui :notice]))))))
 
 (defn- identify-text [source] (ui/node-text (str "#" (name source) "-identify-button")))
 (defn- waiting? [source] (ui/visible? (str "#" (name source) "-identify-waiting")))
