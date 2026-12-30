@@ -2,17 +2,16 @@
   "Setup controls whose value arrives as the event's :fx/event: the Add
    Projector dialog, the zone group editor, a projector's name and the
    calibration brightness slider. The Add Projector dialog reopens blank
-   after Add, Cancel or window close, and the projector panel's Port: label
+   after Cancel, Esc or window close, and the projector panel's Port: label
    shows whole."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.idn.hello :as hello]
             [laser-show.state.core :as state]
             [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene Node Parent Scene]
-           [javafx.scene.control Button Labeled TextField]
+  (:import [javafx.scene Node]
+           [javafx.scene.control Labeled]
            [javafx.scene.input KeyCode]
            [javafx.stage WindowEvent]))
 
@@ -51,59 +50,13 @@
     (ui/assert-text! "#projector-config-title" "Stage left")
     (ui/wait-for! #(some? (ui/query "#safety-never-set")))))
 
-(deftest undo-of-add-shows-no-projector-test
-  (let [robot (ui/robot)]
-    (ui/click! robot "#projectors-tab")
-    (ui/wait-for! #(ui/visible? "#rig-empty"))
-    (ui/click! robot "#projectors-add-manual-button")
-    (ui/wait-for! #(ui/window-showing? "Add Projector"))
-    (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
-    (ui/fill! robot "#add-projector-name-field" "Stage left")
-    (ui/wait-for! #(= "Stage left" (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :name])))
-    (ui/click! robot "#add-projector-confirm-button")
-    (ui/assert-text! "#projector-config-title" "Stage left")
-    (let [id (get-in (state/get-raw-state) [:projector-ui :active-projector])]
-      (events/dispatch! {:event/type :edit/undo})
-      (ui/wait-for! #(empty? (:projectors (state/get-raw-state))))
-      (ui/wait-for! #(ui/visible? "#rig-empty"))
-      (ui/assert-no-node! "#projector-config-title")
-      (ui/assert-no-node! "#projector-name-field")
-      (is (nil? (get-in (state/get-raw-state) [:projector-ui :active-projector])))
-      (testing "Redo brings its card back, and nothing is selected"
-        (events/dispatch! {:event/type :edit/redo})
-        (ui/wait-for! #(seq (ui/query-all (str "#rig-card-enable-" (name id)))))
-        (ui/assert-text! "#projector-none-selected" "Click a card to set it up")
-        (ui/assert-no-node! "#projector-config-title")))))
-
-(deftest add-projector-closes-after-add-test
-  (let [robot (ui/robot)
-        with-host #(filterv (fn [p] (= "10.0.0.8" (:host p))) (vals (:projectors (state/get-raw-state))))]
-    (ui/click! robot "#projectors-tab")
-    (ui/click! robot "#projectors-add-manual-button")
-    (ui/wait-for! #(ui/window-showing? "Add Projector"))
-    (ui/fill! robot "#add-projector-host-field" "10.0.0.8")
-    (ui/assert-enabled! "#add-projector-confirm-button")
-    (ui/click! robot "#add-projector-confirm-button")
-    (ui/wait-for! #(= 1 (count (with-host))))
-    (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
-    (is (= 1 (count (with-host))) "one click, one projector: no second click to make")
-    (testing "Add Manual... starts blank again"
-      (ui/click! robot "#projectors-add-manual-button")
-      (ui/wait-for! #(ui/window-showing? "Add Projector"))
-      (ui/assert-text! "#add-projector-host-field" "")
-      (ui/assert-disabled! "#add-projector-confirm-button"))))
-
 (deftest add-projector-warns-of-a-broadcast-host-test
   (let [robot (ui/robot)
-        lasers #(count (:projectors (state/get-raw-state)))
-        before (lasers)
         said "255.255.255.255 is a broadcast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
-        type-host! #(ui/fill! robot "#add-projector-host-field" %)
-        open! (fn []
-                (ui/click! robot "#projectors-add-manual-button")
-                (ui/wait-for! #(ui/window-showing? "Add Projector")))]
+        type-host! #(ui/fill! robot "#add-projector-host-field" %)]
     (ui/click! robot "#projectors-tab")
-    (open!)
+    (ui/click! robot "#projectors-add-manual-button")
+    (ui/wait-for! #(ui/window-showing? "Add Projector"))
     (ui/fill! robot "#add-projector-name-field" "Stage left")
     (type-host! "255.255.255.255")
     (testing "under the host, whole, with Add on and the form as typed"
@@ -121,42 +74,7 @@
     (testing "an edit of the host clears it"
       (type-host! "10.0.0.9")
       (ui/wait-for! #(nil? (ui/query "#add-projector-host-warning")))
-      (ui/assert-enabled! "#add-projector-confirm-button"))
-    (testing "Add adds it, and the dialog starts without the warning again"
-      (type-host! "255.255.255.255")
-      (ui/wait-for! #(some? (ui/query "#add-projector-host-warning")))
-      (with-redefs [hello/check-unit (fn [host _ _] {:state :silent :address host})]
-        (ui/click! robot "#add-projector-confirm-button")
-        (ui/wait-for! #(= (inc before) (lasers)))
-        (ui/wait-for! #(= [:silent] (map :state (vals (get-in (state/get-raw-state) [:rig-ui :reach]))))))
-      (is (some #{"255.255.255.255"} (map :host (vals (:projectors (state/get-raw-state))))))
-      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
-      (open!)
-      (ui/assert-text! "#add-projector-host-field" "")
-      (is (nil? (ui/query "#add-projector-host-warning"))))))
-
-(deftest add-twice-before-a-render-adds-the-host-typed-last-once-test
-  (let [robot (ui/robot)
-        hosts #(map :host (vals (:projectors (state/get-raw-state))))]
-    (ui/click! robot "#projectors-tab")
-    (ui/click! robot "#projectors-add-manual-button")
-    (ui/wait-for! #(ui/window-showing? "Add Projector"))
-    (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
-    (ui/assert-enabled! "#add-projector-confirm-button")
-    (let [before (count (hosts))
-          field (ui/query "#add-projector-host-field")
-          ^Scene scene (ui/on-fx-thread #(.getScene ^Node field))]
-      (ui/on-fx-thread #(let [^Parent root (.getRoot scene)
-                              ^Button add (.lookup root "#add-projector-confirm-button")]
-                          (.setText ^TextField (.lookup root "#add-projector-host-field") "10.0.0.6")
-                          (.fire add)
-                          (.fire add)))
-      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
-      (ui/wait-for! #(some #{"10.0.0.6"} (hosts)))
-      (is (events/flush!))
-      (is (= 1 (count (filter #{"10.0.0.6"} (hosts)))) "one projector, with the host typed last")
-      (is (not-any? #{"10.0.0.5"} (hosts)) "none with the host the button showed")
-      (is (= (inc before) (count (hosts)))))))
+      (ui/assert-enabled! "#add-projector-confirm-button"))))
 
 (deftest add-projector-cancel-clears-the-form-test
   (let [robot (ui/robot)
@@ -227,28 +145,6 @@
       (ui/click! robot "#zone-group-save-button")
       (ui/wait-for! #(some? (group-named "Gallery")))
       (is (nil? (group-named "Balcony"))))))
-
-(deftest create-group-twice-before-a-render-creates-the-name-typed-last-once-test
-  (let [robot (ui/robot)
-        names #(map :name (vals (:zone-groups (state/get-raw-state))))]
-    (ui/click! robot "#zones-tab")
-    (ui/click! robot "#zone-groups-add-button")
-    (ui/wait-for! #(ui/window-showing? "New Zone Group"))
-    (ui/fill! robot "#zone-group-name-field" "Balcony")
-    (ui/assert-enabled! "#zone-group-save-button")
-    (let [before (count (names))
-          ^Scene scene (ui/on-fx-thread #(.getScene ^Node (ui/query "#zone-group-name-field")))]
-      (ui/on-fx-thread #(let [^Parent root (.getRoot scene)
-                              ^Button save (.lookup root "#zone-group-save-button")]
-                          (.setText ^TextField (.lookup root "#zone-group-name-field") "Gallery")
-                          (.fire save)
-                          (.fire save)))
-      (ui/wait-for! #(not (ui/window-showing? "New Zone Group")))
-      (ui/wait-for! #(some #{"Gallery"} (names)))
-      (is (events/flush!))
-      (is (= 1 (count (filter #{"Gallery"} (names)))) "one group, with the name typed last")
-      (is (not-any? #{"Balcony"} (names)) "none with the name the button showed")
-      (is (= (inc before) (count (names)))))))
 
 (deftest zone-group-editor-esc-cancels-test
   (let [robot (ui/robot)

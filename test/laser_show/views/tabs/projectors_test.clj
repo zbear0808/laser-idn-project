@@ -112,6 +112,20 @@
                            ["" nil] ["abc" nil] ["-5" nil] ["2.5" nil] ["25kk" nil] ["k" nil]]]
     (is (= expected (parse-scan-rate text)) (pr-str text))))
 
+(deftest a-rate-over-the-drivers-maximum-says-what-runs-test
+  (let [runs-at (fn [scan-rate]
+                  (-> (desc/starter-state)
+                      (assoc-in [:backend :output :drivers :test/slow]
+                                {:id :test/slow :name "Slow" :transport :other :fields []
+                                 :capabilities {:scan-rate {:min 5000 :max 30000 :default 30000}}})
+                      (assoc :projectors {:a {:name "Slow" :driver :test/slow :driver-config {} :scan-rate scan-rate}})
+                      (assoc-in [:projector-ui :active-projector] :a)
+                      (desc/main-window :projectors)
+                      (desc/by-id "projector-scan-rate-runs-at")
+                      :text))]
+    (is (= ["runs at 30000" nil nil] (map runs-at [60000 20000 2000]))
+        "one in its range, or under its minimum, runs as stored")))
+
 (deftest a-blank-name-titles-the-inspector-with-the-id-test
   (let [title (fn [projector-name]
                 (-> (domains/build-initial-state)

@@ -149,15 +149,19 @@
                (assoc-in [:projectors :a :tags] #{:crowd-scanning})
                (assoc-in [:projector-ui :active-projector] :a))
     :tab :projectors
-    :rows (row-maps
-           [["rig-card-enable-a" [:projector :a :enabled?] true false :projectors/set-enabled]
-            ["rig-card-enable-b" [:projector :b :enabled?] true false :projectors/set-enabled]
-            ["projector-tag-graphics" [:projector :a :tags :graphics] false true :projectors/set-tag]
-            ["projector-tag-crowd-scanning" [:projector :a :tags :crowd-scanning] true false :projectors/set-tag]
-            ["projector-exclude-from-all" [:projector :a :exclude-from-all?] false true :projectors/set-exclude-from-all]
-            ["projector-name-field" [:projector :a :name] "Laser A" "Laser A!" :projectors/update-settings]
-            ["rig-middle-choice" [:rig :middle] :split :both :rig/set-middle]
-            ["rig-split-width-slider" [:rig :split-width] 0.75 0.6 :rig/set-split-width]])}))
+    :rows (into
+           [{:commit true :id "projector-host-field" :value "10.0.0.1" :edit "10.0.0.50" :event :projectors/update-settings}
+            {:commit true :id "projector-port-field" :value "7255" :edit "7300" :event :projectors/update-settings}
+            {:commit true :id "projector-scan-rate-field" :value "25000" :edit "30000" :event :projectors/update-settings}]
+           (row-maps
+            [["rig-card-enable-a" [:projector :a :enabled?] true false :projectors/set-enabled]
+             ["rig-card-enable-b" [:projector :b :enabled?] true false :projectors/set-enabled]
+             ["projector-tag-graphics" [:projector :a :tags :graphics] false true :projectors/set-tag]
+             ["projector-tag-crowd-scanning" [:projector :a :tags :crowd-scanning] true false :projectors/set-tag]
+             ["projector-exclude-from-all" [:projector :a :exclude-from-all?] false true :projectors/set-exclude-from-all]
+             ["projector-name-field" [:projector :a :name] "Laser A" "Laser A!" :projectors/update-settings]
+             ["rig-middle-choice" [:rig :middle] :split :both :rig/set-middle]
+             ["rig-split-width-slider" [:rig :split-width] 0.75 0.6 :rig/set-split-width]]))}))
 
 (def ^:private choice-descriptor
   {:id :test/ui-b-choice :name "Choice test" :transport :other
@@ -177,7 +181,8 @@
                                         :bridge {:name "Bridge" :driver :lsps
                                                  :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
                                                  :stable-id [:manual :lsps :bridge] :zone-groups [] :exclude-from-all? false
-                                                 :tags #{} :enabled? true :scan-rate 25000}}))]
+                                                 :tags #{} :enabled? true :scan-rate 25000 :lead-ms 30}
+                                        :laser {:name "Laser" :host "10.0.0.5" :port 7255 :zone-groups [] :enabled? false}}))]
       (check-view!
        {:view "an add-on driver's choice and check box"
         :state (assoc-in state [:projector-ui :active-projector] :choice)
@@ -185,10 +190,14 @@
         :rows (row-maps [["driver-field-order" nil :be :le :projectors/update-driver-config]
                         ["driver-field-fast" nil false true :projectors/update-driver-config]])})
       (check-view!
-       {:view "LSPS's port"
+       {:view "LSPS's port, and its lead, as it reads its bridge's queue"
         :state (assoc-in state [:projector-ui :active-projector] :bridge)
         :tab :projectors
-        :rows [{:commit true :id "driver-field-port" :value "7266" :edit "7300" :event :projectors/update-driver-config}]}))
+        :rows [{:commit true :id "driver-field-port" :value "7266" :edit "7300" :event :projectors/update-driver-config}
+               {:commit true :id "projector-lead-field" :value "30" :edit "40" :event :projectors/update-settings}]})
+      (is (nil? (desc/by-id (desc/main-window (assoc-in state [:projector-ui :active-projector] :laser) :projectors)
+                            "projector-lead-note"))
+          "IDN has no queue, so no lead"))
     (finally
       (driver/unregister! :test/ui-b-choice))))
 

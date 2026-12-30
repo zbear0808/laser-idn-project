@@ -1629,7 +1629,9 @@
     (is (= (get-in s [:chains :projector-effects]) (get-in after [:chains :projector-effects])) "calibration kept")
     (is (= (get-in s [:rig :order]) (get-in after [:rig :order])) "and the places")
     (is (nil? (:history/backfill result)) "nothing to write")
-    (is (nil? (get-in after [:ui :notice])))))
+    (is (nil? (get-in after [:ui :notice])))
+    (is (= [] (get-in (scan-d after []) [:state :projector-ui :discovered-devices]))
+        "one that finds nothing leaves none of the last one's, so their cards say so")))
 
 (deftest moved-driver-device-is-matched-test
   (let [s (assoc-in (set-up-nova) [:projectors :projector-zeta-beam-0x1A2B-0 :driver-config :port] 7400)
