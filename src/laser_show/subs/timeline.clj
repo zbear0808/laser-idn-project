@@ -35,12 +35,13 @@
 
 (defn timeline-transport
   "Transport status of show show-id, playing under (shows/play-key
-   show-id): :stopped, :playing or :paused. Changes only when that does,
-   not on every timing tick."
+   show-id): :stopped, :playing, :paused or :held (Stop, BLACKOUT or E-STOP
+   holds it). Changes only when that does, not on every timing tick."
   [context show-id]
   (let [t (get (fx/sub-val context ex/active-cues) (shows/play-key show-id))]
     (cond
       (nil? t) :stopped
+      (not (fx/sub-val context ex/playing?)) :held
       (:paused? t) :paused
       :else :playing)))
 
@@ -75,7 +76,7 @@
 
 (defn- unguarded-recorded-clips
   [items]
-  (filterv #(and (= :group (:type %)) (false? (get-in % [:recorded :allow-audience?]))) items))
+  (filterv #(false? (get-in % [:recorded :allow-audience?])) items))
 
 (def ^:private audience-keys
   [:projectors :virtual-projectors :zone-groups :rig :grid :config])
@@ -96,9 +97,7 @@
               (keep #(when (library/audience-cue? state (get-in % [:recorded :cell]) {:items [%]} groups) (:id %)))
               clips)))))
 
-(defn automated-params
-  "#{[effect-id key]} show show-id automates (timeline.automation/
-   automated-keys)."
+(defn- automated-params
   [context show-id]
   (automation/automated-keys (fx/sub-val context get-in [:chains :shows show-id :items])
                              (fx/sub-val context get-in [:chains :shows show-id :tracks])))
@@ -124,8 +123,7 @@
   (when (contains? (fx/sub-ctx context automated-params show-id) [effect-id k])
     (if (contains? (fx/sub-ctx context overridden-params show-id) [effect-id k]) :off :on)))
 
-(defn records-params?
-  "Does a hand edit of effect effect-id in show-id record now (param-recording/records?)?"
+(defn- records-params?
   [context show-id effect-id]
   (let [recording {:recording (fx/sub-val context :recording)}]
     (boolean (and (param-recording/arm-on? recording)
@@ -235,6 +233,11 @@
                           (every? #(str/includes? hay %) terms)))))
              items)))
 
+(defn- clips-can-take?
+  [effect-def]
+  (let [c (:category effect-def)]
+    (boolean (seq (disj (if (set? c) c #{c}) :calibration :zone)))))
+
 (defn browser-items
   "All browsable items in the timeline browser: presets, effects, ILDA files,
    Text presets, and non-empty Grid cues, filtered by category and query."
@@ -268,7 +271,7 @@
                                                     (keyword? c) (name c)
                                                     (set? c) (str/join " " (map name c))
                                                     :else "")}))
-                             (remove effects/zone-effect? (effects/list-effects)))
+                             (filter clips-can-take? (effects/list-effects)))
         grid (fx/sub-val context get-in [:chains :cue-chains])
         grid-entries (into []
                            (keep (fn [[id cue]]

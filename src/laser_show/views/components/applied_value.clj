@@ -127,7 +127,9 @@
   (when-let [{:keys [^PauseTransition timer attempt]} (instance-of owner)]
     (.stop timer)
     (vreset! attempt nil)
-    (show-applied! owner)))
+    (show-applied! owner)
+    (when (instance? Spinner owner)
+      (.cancelEdit ^Spinner owner))))
 
 (defn- attach!
   [owner property]

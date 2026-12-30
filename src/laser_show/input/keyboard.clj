@@ -34,23 +34,31 @@
 
 (def ^:private pass {:consume? false :emit nil :cancel-learn? false})
 
+(defn- types-text?
+  [key-id]
+  (not (re-matches #"f[0-9]+" (name key-id))))
+
 (defn decide
-  "Should this window consume the event, emit a router edge, or cancel learn?
-   :held? means the window emitted the matching press, including a learn press.
-   Only a new press checks the focus, current binding and enable switch."
-  [{:keys [key-id phase held? enabled? text-target? claimed? modifiers
+  "Should this window consume the event, emit a router edge, run its own key (:window) or cancel a
+   learn? A press goes to a learn, a text box, a focused editor that uses it (:claimed?), the window
+   (:window-key?), then a binding. :held?: this press was taken already (:hold: let through once)."
+  [{:keys [key-id phase held? enabled? text-target? claimed? window-key? modifiers
            reserved? learning bound?]}]
-  (cond
-    (= :released phase) (if held? {:consume? true :emit :released :cancel-learn? false} pass)
-    (not= :pressed phase) pass
-    held? {:consume? true :emit nil :cancel-learn? false}
+  (let [press {:consume? true :emit :pressed :cancel-learn? false}
+        hold {:consume? false :emit :hold :cancel-learn? false}
+        router? (and enabled? (not text-target?) (not reserved?) (not= :continuous learning))]
+    (cond
+      (= :released phase) (if held? {:consume? true :emit :released :cancel-learn? false} pass)
+      (not= :pressed phase) pass
+      held? {:consume? true :emit nil :cancel-learn? false}
 
-    (= :escape key-id) (if (and learning (empty? modifiers)) {:consume? true :emit nil :cancel-learn? true} pass)
+      (= :escape key-id) (if (and learning (empty? modifiers)) {:consume? true :emit :hold :cancel-learn? true} hold)
 
-    (or (not enabled?) text-target? reserved? (nil? key-id) (non-trigger-keys key-id)
-        (some #{:ctrl :alt :meta} modifiers) (= :continuous learning)) pass
+      (or (nil? key-id) (non-trigger-keys key-id) (some #{:ctrl :alt :meta} modifiers)) pass
+      (= :press learning) (if router? press pass)
+      (and claimed? window-key?) hold
+      claimed? pass
 
-    (or (= :press learning) (and bound? (not claimed?)))
-    {:consume? true :emit :pressed :cancel-learn? false}
-
-    :else pass))
+      window-key? (if (and text-target? (types-text? key-id)) pass {:consume? true :emit :window :cancel-learn? false})
+      (and router? bound?) press
+      :else pass)))

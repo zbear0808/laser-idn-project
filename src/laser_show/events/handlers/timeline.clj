@@ -108,8 +108,9 @@
                                             (disj sel id)
                                             (conj sel id)))
                                         current id-set))]
-    {:state (cond-> (tc/set-selection state show-id new-selection)
-              (= :replace mode) (update-in (tc/view-path show-id) dissoc :range :time-selection))}))
+    {:state (cond-> (-> (tc/set-selection state show-id new-selection)
+                        (update-in (tc/view-path show-id) dissoc :time-selection))
+              (= :replace mode) (update-in (tc/view-path show-id) dissoc :range))}))
 
 (defn- handle-clear-selection
   [{:keys [show-id state]}]
@@ -128,21 +129,6 @@
       {:state (-> (tc/view-assoc state show-id :cursor-beat val)
                   (update-in (tc/view-path show-id) dissoc :auto-point))})
     {:state state}))
-
-(defn- handle-escape-or-estop
-  [{:keys [show-id state]}]
-  (cond
-    (tc/view-get state show-id :auto-selection)
-    {:state (update-in state (tc/view-path show-id) dissoc :auto-selection)}
-
-    (or (seq (tc/view-get state show-id :selection))
-        (tc/view-get state show-id :time-selection)
-        (tc/view-get state show-id :range))
-    {:state (-> (tc/set-selection state show-id #{})
-                (update-in (tc/view-path show-id) dissoc :range :time-selection))}
-
-    :else
-    {:dispatch {:event/type :vibe/estop-on}}))
 
 (defn- leaf-at [cue track-id]
   (let [t (model/find-track (:tracks cue []) track-id)]
@@ -226,7 +212,7 @@
 (defn- handle-set-grid
   [{:keys [action state]}]
   (let [{:keys [enabled? value triplet? adaptive?] :as current} (tc/snap-opts state)
-        cur-val (double (or value 0.25))
+        cur-val (double value)
         next-snap (case action
                     :narrow (assoc current :value (max (if triplet? (/ 0.0625 1.5) 0.0625) (/ cur-val 2.0)))
                     :widen (assoc current :value (min (if triplet? (/ 4.0 1.5) 4.0) (* cur-val 2.0)))
@@ -258,8 +244,8 @@
       {:state state})))
 
 (defn- handle-group-selected-tracks
-  [{:keys [show-id state]}]
-  (let [ids (get-in state [:list-ui (tc/tracks-list-id show-id) :selected-ids])]
+  [{:keys [show-id track-id state]}]
+  (let [ids (if track-id #{track-id} (get-in state [:list-ui (tc/tracks-list-id show-id) :selected-ids]))]
     (if (seq ids)
       (let [fid (random-uuid)
             res (tc/op-effects state show-id {:op :group-tracks :track-ids ids :folder-id fid})]
@@ -344,7 +330,7 @@
 
 (defn- handle-set-browser-category
   [{:keys [category state]}]
-  {:state (tc/prefs-assoc state [:add-panel :category] (or category :all))})
+  {:state (tc/prefs-assoc state [:add-panel :category] category)})
 
 (defn- handle-set-browser-search
   [{:keys [fx/event query state]}]
@@ -483,6 +469,13 @@
     {:state state}
     (handler event)))
 
+(defn- plays-unless-chasing
+  [handler {:keys [show-id state] :as event}]
+  (cond
+    (not (playback/chases? (shows/show-at state show-id))) (handler event)
+    (ex/blackout? state) {:dispatch {:event/type :transport/play}}
+    :else {:state state}))
+
 (defn- active-timing [state show-id]
   (get-in state [:playback :active-cues (shows/play-key show-id)]))
 
@@ -499,7 +492,7 @@
   [{:keys [show-id from state]}]
   (let [k (shows/play-key show-id)]
     {:state
-     (if (nil? (active-timing state show-id))
+     (if (nil? (shows/live-timing state show-id))
        (update state :playback cue-timing/activate-cue k (random-uuid)
                (assoc (ex/start-opts state) :timeline? true :start-beat (start-beat state show-id from)))
        (update-in state [:playback :active-cues k]
@@ -520,17 +513,15 @@
 
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
-  (let [timing (active-timing state show-id)]
-    (if (playback/running? timing)
-      (handle-stop event)
-      (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat))))))
+  (if (playback/running? (shows/live-timing state show-id))
+    (handle-stop event)
+    (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat)))))
 
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]
-  (let [timing (active-timing state show-id)]
-    (if (playback/running? timing)
-      (handle-pause event)
-      (handle-play (dissoc event :from)))))
+  (if (playback/running? (shows/live-timing state show-id))
+    (handle-pause event)
+    (handle-play (dissoc event :from))))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
@@ -734,10 +725,9 @@
    :timeline/apply-quantize-settings handle-apply-quantize-settings
 
    :timeline/play (partial unless-chasing handle-play)
-   :timeline/play-from-cursor (partial unless-chasing handle-play-from-cursor)
-   :timeline/continue-play (partial unless-chasing handle-toggle-play)
-   :timeline/toggle-play (partial unless-chasing handle-toggle-play)
-   :timeline/escape-or-estop handle-escape-or-estop
+   :timeline/play-from-cursor (partial plays-unless-chasing handle-play-from-cursor)
+   :timeline/continue-play (partial plays-unless-chasing handle-toggle-play)
+   :timeline/toggle-play (partial plays-unless-chasing handle-toggle-play)
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
 
@@ -753,6 +743,7 @@
    :timeline/midi-chosen tn/handle-midi-chosen
    :timeline/midi-loaded tn/handle-midi-loaded
    :timeline/convert-notes tn/handle-convert-notes
+   :timeline/replace-content tn/handle-replace-content
    :timeline/update-clip-param handle-update-clip-param
    :timeline/update-clip-color handle-update-clip-color
    :timeline/apply-clip-look handle-apply-clip-look

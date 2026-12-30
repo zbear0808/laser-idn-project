@@ -56,7 +56,7 @@
   (h/with-clipboard event
     (fn [s clip]
       (when-let [region-data (clipboard/payload clip :timeline-region)]
-        (let [at (double (tc/view-get s show-id :cursor-beat))]
+        (let [at (max 0.0 (model/snap (tc/view-get s show-id :cursor-beat) (tc/snap-opts s)))]
           (tc/op-effects s show-id {:op :paste-time :clip region-data :at at}))))))
 
 (defn handle-duplicate-time
@@ -213,12 +213,8 @@
 (defn handle-toggle-deactivate
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
-        sel (tc/view-get state show-id :selection)
-        rs (tc/effective-regions state show-id cue)
-        clip-ids (cond
-                   (seq sel) sel
-                   (seq rs) (region/clip-ids-in-regions cue rs)
-                   :else #{})]
+        clip-ids (region/clips-to-edit cue (tc/view-get state show-id :time-selection)
+                                       (tc/view-get state show-id :selection) nil)]
     (if (seq clip-ids)
       (let [clips (filterv #(contains? clip-ids (:id %)) (:items cue []))
             all-muted? (and (seq clips) (every? #(true? (:muted? %)) clips))]
@@ -264,8 +260,19 @@
 
 (defn handle-toggle-loop
   [{:keys [show-id state]}]
-  (let [enabled? (boolean (get-in state (conj (shows/show-path show-id) :loop :enabled?)))]
-    (tc/op-effects state show-id {:op :set-loop :enabled? (not enabled?)})))
+  (let [cue (shows/show-at state show-id)
+        whole (model/whole-loop cue)
+        selected (shows/time-selection-at state (shows/play-key show-id))]
+    (cond
+      (get-in cue [:loop :enabled?]) (tc/op-effects state show-id {:op :set-loop :enabled? false})
+      (nil? whole) {:state state}
+      (model/loop-brace cue) (tc/op-effects state show-id {:op :set-loop :enabled? true})
+      :else
+      (tc/op-effects state show-id
+                     (merge {:op :set-loop :enabled? true}
+                            (if-let [[s e] (region/span-of cue selected nil)]
+                              {:start s :duration (- (double e) (double s))}
+                              whole))))))
 
 (defn handle-loop-selection
   [{:keys [show-id state]}]

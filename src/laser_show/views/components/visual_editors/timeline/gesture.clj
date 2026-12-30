@@ -9,6 +9,7 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]))
 
 (def drag-threshold-px
@@ -219,6 +220,14 @@
          :extend? (boolean shift?)
          :snap? (not shortcut?)))
 
+(defn- click-mode
+  [{:keys [shift? shortcut?]}]
+  (cond shortcut? :toggle shift? :add :else :replace))
+
+(defn- trimmed-ids
+  [cue ids]
+  (into #{} (comp (filter #(and (contains? ids (:id %)) (not= :press (:type %)))) (map :id)) (:items cue)))
+
 (defn start
   "The gesture a press on hit starts, or nil. A clip's title bar moves it (Alt copies;
    under the last row, to a new track); its edges trim it; its body or a lane sets the
@@ -257,26 +266,22 @@
           (if body?
             (merge base
                    (clip-time-select-start base hit row pointer view)
-                   {:body-clip-id id})
+                   {:body-clip-id id
+                    :stretches-time? (boolean (and shift? (region/active-time-selection? (:time-selection view))))})
             (merge base
                    {:new-track-id (random-uuid)}
                    (when (= :take row-kind)
                      {:lane {:track-id (:track-id row) :take-id (:take-id row)}})
                    {:clip-id id
                     :origin-row row-idx
-                    :press-select (cond
-                                    shortcut? {:ids [id] :mode :toggle}
-                                    shift? {:ids [id] :mode :add}
-                                    selected? nil
-                                    :else {:ids [id] :mode :replace})
+                    :press-select (when (or shift? shortcut? (not selected?))
+                                    {:ids [id] :mode (click-mode pointer)})
                     :collapse-on-click? (and selected? (not shift?) (not shortcut?))}
-                   (case edge
-                     :left {:kind :trim-start :original (model/clip-start item)}
-                     :right {:kind :trim-end :original (model/clip-end item)}
-                     {:kind (if alt? :copy-move :move)
-                      :clip-ids (if (or selected? shift? shortcut?)
-                                  (conj selection id)
-                                  #{id})}))))
+                   (let [ids (if (or selected? shift? shortcut?) (conj selection id) #{id})]
+                     (case edge
+                       :left {:kind :trim-start :original (model/clip-start item) :clip-ids (trimmed-ids cue ids)}
+                       :right {:kind :trim-end :original (model/clip-end item) :clip-ids (trimmed-ids cue ids)}
+                       {:kind (if alt? :copy-move :move) :clip-ids ids})))))
 
         :loop
         (let [[ls le] (model/loop-brace cue)]
@@ -471,8 +476,8 @@
               (assoc g :op (merge {:op :move-clips :clip-ids (:clip-ids g) :anchor-id (:clip-id g)
                                    :delta delta :snap? snap?}
                                   land))))
-          :trim-start (assoc g :op {:op :trim-start :clip-id (:clip-id g) :to (+ (:original g) delta) :snap? snap?})
-          :trim-end (assoc g :op {:op :trim-end :clip-id (:clip-id g) :to (+ (:original g) delta) :snap? snap?})
+          :trim-start (assoc g :op {:op :trim-start :clip-ids (:clip-ids g) :anchor-id (:clip-id g) :to (+ (:original g) delta) :snap? snap?})
+          :trim-end (assoc g :op {:op :trim-end :clip-ids (:clip-ids g) :anchor-id (:clip-id g) :to (+ (:original g) delta) :snap? snap?})
           :loop-move (assoc g :op {:op :move-loop :delta delta :snap? snap?})
           :loop-trim-start (assoc g :op {:op :trim-loop-start :to (+ (:original g) delta) :snap? snap?})
           :loop-trim-end (assoc g :op {:op :trim-loop-end :to (+ (:original g) delta) :snap? snap?})
@@ -521,6 +526,9 @@
       (= :scrub (:kind gesture))
       {:seek (:beat gesture)}
 
+      (and (= :end (:kind gesture)) (not (:moved? gesture)))
+      {:seek (:original gesture)}
+
       (= :range (:kind gesture))
       (cond
         (and (:moved? gesture) (:range gesture))
@@ -566,6 +574,10 @@
           (when-let [ts (:selecting-time gesture)]
             (when (seq (:lanes ts))
               {:select-time (assoc ts :extend? (boolean shift?))}))
+
+          (and (:body-clip-id gesture) (or shortcut? shift?) (not (:stretches-time? gesture)))
+          (cond-> {:select {:ids [(:body-clip-id gesture)] :mode (click-mode (:pointer gesture))}}
+            (:take lane) (assoc :clip-lane-click {:track-id (:track lane) :take-id (:take lane)}))
 
           (and lane (not shift?))
           (cond-> {:set-cursor {:beat a :snap? (not shortcut?) :track-id (:track-id gesture)}}

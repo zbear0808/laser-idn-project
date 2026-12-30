@@ -94,9 +94,7 @@
 (defn- handle-perform-drop
   [{:keys [component-id dragging-ids target-id drop-position
            on-change-event on-change-params items-path state]}]
-  (let [{:keys [domain entity-key]} on-change-params
-        items-path (or items-path [:chains domain entity-key :items])
-        items (get-in state items-path [])
+  (let [items (get-in state items-path [])
         clear-drag-state {:dragging-ids nil
                           :drop-target-id nil
                           :drop-position nil}]

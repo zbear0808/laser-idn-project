@@ -1,11 +1,12 @@
 (ns laser-show.services.buffer-calibration
   "Measures how much of its lead the sends of a rig use up on this computer: a
    dry run (services.dry-run) of as many lasers as are on, through their own
-   drivers, whose worst send after a warm-up gives a lead (output.lead-advice).
-   Changes no laser and saves nothing."
+   drivers and at a show's priority, whose worst send after a warm-up gives a
+   lead (output.lead-advice). Changes no laser and saves nothing."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.frame :as frame]
             [laser-show.backend.multi-engine :as me]
+            [laser-show.common.process-priority :as process-priority]
             [laser-show.common.timing :as timing]
             [laser-show.output.lead-advice :as lead-advice]
             [laser-show.profiling.frame-profiler :as profiler]
@@ -108,11 +109,14 @@
       {:outcome :no-queue}
       (let [ids (dry-run/laser-ids "buffer-calibration" (count kinds))
             !tick (atom nil)
-            engines (dry-run/engines ids kinds #(lit-provider !tick %) (:most-ms lead-advice/limits))
+            engines (dry-run/engines ids kinds #(lit-provider !tick %)
+                                     {:lead-ms (:most-ms lead-advice/limits) :gives-way? false})
             result (dry-run/stream! engines going?
-                                    #(test-streaming! engines (cycle (dry-run/cues state ids))
-                                                      (assoc times :current-ms (ex/computer-lead-ms state))
-                                                      !tick going? (progress-reporter times on-progress)))
+                                    #(let [cues (cycle (dry-run/cues state ids))]
+                                       (process-priority/real-time!)
+                                       (test-streaming! engines cues
+                                                        (assoc times :current-ms (ex/computer-lead-ms state))
+                                                        !tick going? (progress-reporter times on-progress))))
             result (if (going?)
                      (assoc result
                             :lasers (count kinds)

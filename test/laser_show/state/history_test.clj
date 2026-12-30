@@ -217,7 +217,7 @@
 (deftest transaction-lifecycle-test
   (testing "transaction captures baseline on begin, and commits on mouse-up only if changed"
     (let [h0 {:undo-stack [] :redo-stack [] :transaction nil}
-          h1 (history/begin-transaction h0 sample-state {:label "Drag Slider" :gesture-id press-a :source-id [:slider :size]})]
+          h1 (history/begin-transaction h0 sample-state {:label "Drag Slider" :gesture-id press-a :source-id [:slider :size] :now 0})]
       (is (some? (:transaction h1)))
       (is (= "Drag Slider" (get-in h1 [:transaction :label])))
       (is (= press-a (history/gesture-id h1)))
@@ -232,12 +232,12 @@
         (is (= "Drag Slider" (history/undo-label h-committed))))))
 
   (testing "abort-transaction returns baseline and clears transaction"
-    (let [h1 (history/begin-transaction {} sample-state {:label "Drag Slider" :gesture-id press-a :source-id [:slider :size]})
+    (let [h1 (history/begin-transaction {} sample-state {:label "Drag Slider" :gesture-id press-a :source-id [:slider :size] :now 0})
           {:keys [history baseline]} (history/abort-transaction h1 press-a)]
       (is (nil? (:transaction history)))
       (is (some? baseline))))
   (testing "without a press id nothing begins"
-    (is (nil? (:transaction (history/begin-transaction {} sample-state {:label "x" :source-id [:slider :size]}))))))
+    (is (nil? (:transaction (history/begin-transaction {} sample-state {:label "x" :source-id [:slider :size] :now 0}))))))
 
 (deftest transaction-source-scoping-test
   (let [h1 (history/begin-transaction {} sample-state {:label "A" :gesture-id press-a :source-id [:slider :a] :now 0})
@@ -446,7 +446,7 @@
 
 (defn- hr-size [state v] (tg/assoc-cue-in state [0 0] [:items 0 :params :size] v))
 
-(defn- hr-snap [state label] (history/make-snapshot {:state state :description label :timestamp 1}))
+(defn- hr-snap [state label] (history/make-snapshot {:state state :description label}))
 
 (deftest recording-step-folds-only-the-sessions-press-test
   (let [s0 (hr-size sample-state 1.0)
@@ -455,15 +455,14 @@
         open (fn [tag] (cond-> (history/begin-transaction (:history s0) s0 {:label "Move Clip" :gesture-id hr-g :now 5})
                          tag (assoc-in [:transaction :recording] {:session hr-sid :moves #{[:e :k]}})))]
     (testing "another control's press: sealed as its own step, the Record step from just before the write, the press open from after it"
-      (let [h (history/recording-step (open false) (hr-snap s1 "x") s1 s2 "Record Take 1" hr-sid 77)]
+      (let [h (history/recording-step (open false) (hr-snap s1 "x") s1 s2 "Record Take 1" hr-sid)]
         (is (= ["Move Clip" "Record Take 1"] (mapv :description (:undo-stack h))))
         (is (= (doc s0) (:document-state (first (:undo-stack h)))) "the press's half, from its own start")
         (is (= (doc s1) (:document-state (second (:undo-stack h)))) "Undo Record takes back the write alone")
         (is (= hr-g (history/gesture-id h)))
-        (is (= (doc s2) (get-in h [:transaction :baseline-snapshot :document-state])) "Escape returns to just after the write")
-        (is (= 77 (get-in h [:transaction :baseline-snapshot :timestamp])) "now passed in, no clock read")))
+        (is (= (doc s2) (get-in h [:transaction :baseline-snapshot :document-state])) "Escape returns to just after the write")))
     (testing "the session's press: its moves so far are in the Record step"
-      (let [h (history/recording-step (open true) (hr-snap s1 "x") s1 s2 "Record Automation" hr-sid 77)]
+      (let [h (history/recording-step (open true) (hr-snap s1 "x") s1 s2 "Record Automation" hr-sid)]
         (is (= ["Record Automation"] (mapv :description (:undo-stack h))))
         (is (= (doc s0) (:document-state (first (:undo-stack h)))))))))
 

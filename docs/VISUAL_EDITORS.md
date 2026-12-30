@@ -77,8 +77,9 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   state. With it the canvas draws only when the shown value, the
   interaction state or the draw key changed; without it, on every render
   too.
-- `:initial-drag-state`, `:cursor` (default crosshair),
-  `:focus-traversable?`, `:managed` (default true).
+- `:cursor` (required): the CSS cursor over the canvas; an `:on-hover` result's
+  `:cursor` replaces it.
+- `:initial-drag-state`, `:focus-traversable?`, `:managed` (default true).
 - `:history-transaction?` (default true): each drag is one press, one undo
   step. Pass false for a canvas that commits one edit on release itself.
 
@@ -199,7 +200,7 @@ Presses (`start`, and the canvas's `on-press`):
   going back over itself overwriting what it crosses, thinned
   (`laser-show.animation.param-curves/thin`) into one `:draw` edit.
 
-A clip's effects (`laser-show.timeline.layout/with-clip-effect-rows`): the ▸ on
+A clip's effects (`laser-show.timeline.layout/shown-rows`): the ▸ on
 its title, or adding automation on a card, opens them under its row, one clip a
 track (`:open-clips`). An effect has a row with what moves it drawn small, over
 its lanes while it is in `:open-effects`. A lane is there only because something
@@ -215,8 +216,10 @@ A pose lane (`laser-show.timeline.poses`) is a clip effect's keyframes on the
 timeline, a diamond each, holding every value. It shows for an effect with
 keyframes over time in beats (`posed?`). "Add automation" offers one to an effect
 whose visual editor sets several values at once
-(`laser-show.animation.effects/posable?`). Tracks' and folders' effects have
-none: their beats don't wrap with the show's loop.
+(`laser-show.animation.effects/posable?`). A card's Keyframes tick makes one on any
+clip effect: a pose at each end of the clip, both holding the effect's values, played
+once (`started`). Tracks' and folders' effects have none: their beats don't wrap
+with the show's loop, so there the tick makes keyframes that loop every 4 beats.
 
 - Click: pick the pose and its clip, so the card's editor edits it. Shift-click
   adds or takes out one; a drag over empty lane picks those it crosses. Those
@@ -261,6 +264,8 @@ with points, effects in groups too, and one for each Master fader with
 points, last. "+", "+ Automation" and Show Master Lane show one with no points;
 "−" hides one, its points kept, until one of those shows it again
 (`:shown-lanes` and `:hidden-lanes` of the editor's view, session only).
+With Automation Mode off, a Master fader's lane with points still shows,
+as tall as a track.
 While a pass records, a fader's curve is drawn on its Master lane, or on the
 armed track while that lane isn't shown.
 
@@ -270,7 +275,7 @@ with no range; a click on an automation lane's background clears its time
 selection and moves the cursor.
 
 Keys (the canvas's `on-key`): Space plays; Escape cancels a drag, else
-clears the time selection, else clears the selection; after a press in a pose lane
+clears the time selection, else clears the selection, else is BLACKOUT; after a press in a pose lane
 the arrows, Delete, C and V are for its poses; else the arrows nudge; Delete deletes the time selection's
 automation, else the selected point, else the selected clips; Enter comps a take's range; B alone
 switches draw mode. With the shortcut key, C and V copy and paste the time
@@ -319,8 +324,11 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
   (default true for `:none`, false for a modal question).
 - `:on-key-extra`, `(fn [KeyEvent])`, runs for the dialog's own keys after undo
   and redo, and consumes what it uses.
-- `:claimed-keys`: the keys the editor uses anywhere in its window, which key
-  triggers leave to it (a non-modal window only).
+- `:window-keys`, `{key-id (fn [KeyEvent])}`: the keys the window uses wherever the
+  focus is, which key triggers leave to it (a non-modal window only).
+- Escape is BLACKOUT in a non-modal window when nothing in it takes the key.
+  `:own-escape?` leaves the key to the window: set it when the content has a
+  Cancel button.
 - `:fit-to-content?` sizes the window to its content again after each layout
   change, as big as the platform's fonts and title bar need: set no `:width`
   or `:height` with it.
@@ -330,20 +338,18 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 - `:items` and `:component-id` are required; the selection lives in
   `[:list-ui component-id]` (`subs/list-ui-state`).
 - The label: `:get-item-label` (item → string), or `:item-id-key` with
-  `:item-registry-fn` (the registry entry's `:name`); `:fallback-label`
-  ("Unknown") for an item it doesn't know.
-- `:get-item-label`, `:get-group-label`, `:item-registry-fn`,
-  `:get-context-menu` and `:get-group-context-menu` (default
-  `:get-context-menu`) are each a top-level fn, or `[f & args]`, called
+  `:item-registry-fn` (the registry entry's `:name`) and `:fallback-label`,
+  required with them, for an item it doesn't know.
+- `:get-item-label`, `:get-group-label`, `:item-registry-fn` and
+  `:get-context-menu` (items' and groups') are each a top-level fn, or `[f & args]`, called
   `(f args… item)`: never a closure made in the caller's render, so the
   list's desc stays equal while its inputs do and its rows don't render again.
 - Changes go out as `:on-change-event` with `:on-change-params`. `:items-path`
   is the items' path in state or, for an item's effects, its owner
   `{:domain :entity-key :owner-id}`, found where it is when an input is
   handled (`handlers.list/with-items-path`).
-- `:header-label` ("LIST"), `:empty-text` ("No items"), `:allow-groups?`
-  (true), `:compact?` (false: no toolbar or header), `:scrollable?` (true: in
-  a ScrollPane), `:show-enable-toggle?` (true: a checkbox per row).
+- `:header-label` and `:empty-text` are required; `:header-action` is a node
+  at the header's end.
 
 **`laser-show.views.components.gesture/slider`** takes a `:slider`'s props but
 `:on-value-changed`, `:on-mouse-pressed` and `:on-mouse-released`, and

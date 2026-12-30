@@ -187,8 +187,7 @@
   (-> (clear-items cue regions)
       (envelope-ranges/clear (envelope-spans (filterv non-empty-region? regions)))))
 
-(defn items-in-regions
-  "Top-level items of cue overlapping any region (point match when from == to)."
+(defn- items-in-regions
   [cue regions]
   (let [rs (filterv valid-region? regions)]
     (if (empty? rs)
@@ -203,10 +202,21 @@
                        rs))
                (:items cue [])))))
 
-(defn clip-ids-in-regions
-  "Set of top-level item ids overlapping any region."
+(defn- clip-ids-in-regions
   [cue regions]
   (into #{} (map :id) (items-in-regions cue regions)))
+
+(defn clips-to-edit
+  "The ids of the clips an edit asked for on clip-id changes: selection's, else those
+   time-selection touches; clip-id alone when it is outside them. A nil clip-id is an
+   edit of what's selected."
+  [cue time-selection selection clip-id]
+  (let [ids (cond
+              (seq selection) (set selection)
+              (active-time-selection? time-selection)
+              (clip-ids-in-regions cue (selection->regions cue time-selection))
+              :else #{})]
+    (if (or (nil? clip-id) (contains? ids clip-id)) ids #{clip-id})))
 
 (defn selection-for-clips
   "A time selection {:from :to :lanes} spanning clips (top-level items), or nil."
@@ -308,7 +318,7 @@
    track-id down (the first track when it's none), overwriting covered light
    clips; a main lane landing on its own track lays its envelopes too."
   [cue {:keys [length rows envelopes]} at track-id]
-  (let [at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
+  (let [at (max 0.0 (double at))
         len (max 0.0 (double (or (cue-timing/finite length) 0.0)))
         order (lane-order (:tracks cue []))
         valid-tracks (set order)
@@ -392,15 +402,12 @@
       (assoc lp :start (max 0.0 s') :duration (max takes/min-clip-length (- e' s'))))
     lp))
 
-(defn move-result
-  "{:cue :moved-ids :selection} moving regions' contents by delta beats (and
-   optionally onto to-track / to-take), overwriting covered light clips; a
-   main lane that stays on its own track takes its envelopes along."
+(defn- move-result
   [cue regions delta to-track to-take]
   (let [rs (filterv non-empty-region? regions)]
     (if-let [[s _e] (region-span rs)]
       (let [s (double s)
-            d (max (- s) (double (or (cue-timing/finite delta) 0.0)))
+            d (max (- s) (double delta))
             clip (copy cue rs)]
         (if-not clip
           {:cue cue :moved-ids #{} :selection nil}
@@ -437,8 +444,8 @@
    track, folder and track envelopes, Master automation, :loop and
    :timeline/length."
   [cue at duration]
-  (let [at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
-        dur (max 0.0 (double (or (cue-timing/finite duration) 0.0)))]
+  (let [at (max 0.0 (double at))
+        dur (max 0.0 (double duration))]
     (if (zero? dur)
       cue
       (let [rs (all-regions cue at at)
@@ -458,8 +465,8 @@
    envelopes, Master automation, :loop and :timeline/length, pulling
    everything after to left."
   [cue from to]
-  (let [s (max 0.0 (double (or (cue-timing/finite from) 0.0)))
-        e (max s (double (or (cue-timing/finite to) s)))
+  (let [s (max 0.0 (double from))
+        e (max s (double to))
         dur (- e s)]
     (if (zero? dur)
       cue
@@ -496,8 +503,8 @@
    inserting its length of silence, folder envelopes and Master automation
    included."
   [cue {:keys [length rows envelopes master] :as clip} at]
-  (let [len (max 0.0 (double (or (cue-timing/finite length) 0.0)))
-        at (max 0.0 (double (or (cue-timing/finite at) 0.0)))
+  (let [len (double length)
+        at (max 0.0 (double at))
         order (lane-order (:tracks cue []))
         anchor (get (set order) (:track (first rows)) (first order))
         index-of (into {} (map-indexed (fn [i id] [id i])) order)
@@ -519,8 +526,8 @@
   "cue with [from to) duplicated across every clip track, inserting space
    (inserts silence when the span holds nothing)."
   [cue from to]
-  (let [s (max 0.0 (double (or (cue-timing/finite from) 0.0)))
-        e (max s (double (or (cue-timing/finite to) s)))]
+  (let [s (max 0.0 (double from))
+        e (max s (double to))]
     (if (== s e)
       cue
       (if-let [clip (copy-time cue s e)]

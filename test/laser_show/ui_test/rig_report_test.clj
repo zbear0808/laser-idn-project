@@ -201,6 +201,7 @@
     (open! show)
     (ui/assert-text! "#rig-report-title" "balcony.zip on this rig")
     (ui/assert-text! "#rig-report-pin-gone" "⚠ Balcony, which isn't on this rig, is referenced by 1 effect cell.")
+    (is (false? (ui/on-fx-thread #(.isFocusTraversable (ui/query "#rig-report-pin-to-gone")))) "a menu button with the focus would keep Escape from closing the report")
     (ui/click! robot "#rig-report-pin-to-gone")
     (ui/click! robot "#rig-report-pin-gone-to-projector-10-0-0-5-1")
     (ui/wait-for! #(= [{:position 0.0 :params {:table {:auto.laser/projector-10-0-0-5-1 :auto/center}}}] (keyframes)))

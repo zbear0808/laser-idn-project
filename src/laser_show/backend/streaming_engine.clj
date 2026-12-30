@@ -8,6 +8,7 @@
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.common.process-priority :as process-priority]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.idn.frame-rules :as frame-rules]
@@ -115,10 +116,10 @@
        (timing/ms->nanos MAX_GAP_MS)))
 
 (defn create-driver-engine
-  "An unstarted engine sending frame-provider's frames through driver. opts:
-   :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
-   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms)."
-  [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of]
+  "An unstarted engine sending frame-provider's frames through driver. opts: :id, :fps (≥ MIN_FPS), :scan-rate
+   (clamped, default stream/DEFAULT_SCAN_RATE), :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a
+   buffered driver's lead in ms), :gives-way? (its thread can wait: process-priority/give-way!, not real-time!)."
+  [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of gives-way?]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max (long fps) MIN_FPS)
         engine-id (or id (:id driver))]
@@ -129,6 +130,7 @@
      :session (atom nil)
      :session-info (atom nil)
      :lead-ms-of lead-ms-of
+     :gives-way? gives-way?
      :frame-provider frame-provider
      :frame-signal frame-signal
      :fps fps
@@ -768,8 +770,10 @@
     (reset! (:driver-status engine) nil)
     (reset! (:stats engine) initial-stats)
     (let [run (claim-run! engine)
-          {:keys [running? stop-deadline]} engine
-          stream #(run-engine engine run open-after-ms)
+          {:keys [running? stop-deadline gives-way?]} engine
+          stream (fn []
+                   (if gives-way? (process-priority/give-way!) (process-priority/real-time!))
+                   (run-engine engine run open-after-ms))
           thread (worker/daemon-thread (thread-name engine)
                                        (if output-errors/*reporting?*
                                          stream

@@ -110,8 +110,7 @@
   ([_type refused]
    (str "Show lock is on: " refused ". Unlock it on the Perform tab")))
 
-(defn locked?
-  "Is the show lock on?"
+(defn- locked?
   [state]
   (true? (get-in state [:ui :show-lock?])))
 

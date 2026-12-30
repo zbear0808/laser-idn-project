@@ -297,10 +297,10 @@
         hue {:name "Hue" :items [{:id :e3 :effect-id :hue-shift :enabled? true :params {:degrees 30.0}}]}
         master {:name "Master" :items (:items (faders/master-cell))}
         items (replay/fx-items
-               [{:beat 0.0 :on {[0 1] punch [0 3] master} :vibe :v1 :vibe-name "Groove"}
+               [{:beat 0.0 :on {[0 1] punch [0 3] master} :by :set :vibe :v1 :vibe-name "Groove"}
                 {:beat 4.2 :on {[2 1] strobe} :by :flash :vibe :v1 :vibe-name "Groove"}
                 {:beat 5.1 :off #{[2 1]} :vibe :v1 :vibe-name "Groove"}
-                {:beat 8.0 :off #{[0 1]} :on {[1 1] hue} :vibe :v2 :vibe-name "Storm"}]
+                {:beat 8.0 :off #{[0 1]} :on {[1 1] hue} :by :set :vibe :v2 :vibe-name "Storm"}]
                {:span [0.0 16.0] :beat-offset 3.0 :session :rec-1 :pass 2})]
     (is (= [["Groove · Punch size" [0 1] 0.0 {:vibe :v1 :by :set :session :rec-1 :pass 2}]
             ["Groove · Strobe" [2 1] 4.2 {:vibe :v1 :by :flash :session :rec-1 :pass 2}]
@@ -314,7 +314,7 @@
 (deftest an-unnamed-cell-s-fx-item-is-named-as-the-grid-names-it-test
   (let [hue {:items [{:id :e3 :effect-id :hue-shift :enabled? true :params {:degrees 30.0}}] :label "B3"}
         names (fn [vibe-name]
-                (mapv :name (replay/fx-items [{:beat 0.0 :on {(tg/fk 2 1) hue} :vibe :v1 :vibe-name vibe-name}]
+                (mapv :name (replay/fx-items [{:beat 0.0 :on {(tg/fk 2 1) hue} :by :set :vibe :v1 :vibe-name vibe-name}]
                                              {:span [0.0 4.0] :beat-offset 0.0 :session :rec-1 :pass 1})))]
     (is (= ["Groove · B3"] (names "Groove")))
     (is (= ["B3"] (names nil)))))

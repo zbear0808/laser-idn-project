@@ -173,7 +173,8 @@
        :approx? (nil? locked)
        :tc-start (tc/tc-start show)
        :fps (tc/cue-fps show)
-       :loop? (some? (model/loop-of show))})))
+       :loop? (some? (model/loop-of show))
+       :loopable? (some? (model/whole-loop show))})))
 
 (defn now-playing
   "The now-playing bar's show: the hand-played one with an intent, else the

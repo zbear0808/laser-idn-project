@@ -5,7 +5,9 @@
   (:require [laser-show.animation.effects :as effects]
             [laser-show.common.util :as u]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.takes :as takes]))
+            [laser-show.timeline.region :as region]
+            [laser-show.timeline.takes :as takes]
+            [laser-show.views.components.visual-editors.timeline.notes :as notes]))
 
 (defn valid-payload?
   "A bank-item drag payload: {:kind :preset|:effect :id kw ...} or
@@ -20,7 +22,7 @@
           (or (nil? c) (keyword? c) (and (set? c) (every? keyword? c))))
         (or (not (contains? m :params)) (map? (:params m))))))
 
-(defn- preset-target [base hit {:keys [tracks snap]}]
+(defn- preset-target [base hit {:keys [cue snap]}]
   (let [{:keys [type row beat track-id]} hit]
     (case type
       (:lane :clip)
@@ -29,7 +31,7 @@
           (if (= :take (:kind row))
             {:event (assoc base :track-id (:track-id row) :take-id (:take-id row) :start start)
              :preview {:ghost {:row-id (:id row) :start start :length model/default-clip-length}}}
-            (when-let [leaf (if (= :folder (:kind row)) (model/insert-track tracks (:id row)) (:id row))]
+            (when-let [leaf (if (= :folder (:kind row)) (model/insert-track (:tracks cue []) (:id row)) (:id row))]
               {:event (assoc base :track-id (:id row) :start start)
                :preview {:ghost {:row-id leaf :start start :length model/default-clip-length}}}))))
 
@@ -45,12 +47,17 @@
 
       nil)))
 
-(defn- note-target
-  [{:keys [kind] :as payload} {:keys [type row clip]} show-id]
-  (when (and (contains? #{:preset :grid} kind) (= :clip type) (not= :folder (:kind row)) (= :note (:type clip)))
-    {:event {:event/type :timeline/convert-notes :show-id show-id :clip-id (:id clip)
-             :item (select-keys payload [:kind :id :params])}
-     :preview {:highlight-clip (:id clip)}}))
+(defn- content-target
+  [payload {:keys [type row clip]} {:keys [show-id cue time-selection selection]}]
+  (when (and (notes/becomes-clip? payload) (= :clip type) (:id clip) (not= :folder (:kind row)))
+    (when-let [changes? (cond (notes/note? clip) notes/note? (takes/makes-light? clip) takes/makes-light?)]
+      (let [edited (region/clips-to-edit cue time-selection selection (:id clip))]
+        {:event (if (notes/note? clip)
+                  (assoc (notes/convert-event show-id payload) :clip-id (:id clip))
+                  (notes/replace-event show-id (:id clip) payload))
+         :preview {:highlight-clips (into #{}
+                                          (comp (filter #(and (contains? edited (:id %)) (changes? %))) (map :id))
+                                          (:items cue))}}))))
 
 (defn- effect-target [base payload hit]
   (let [{:keys [type row clip track-id index target]} hit
@@ -63,7 +70,7 @@
               (on-track (:id row))
               (when-let [id (when-not (contains? takes/no-own-light-types (:type clip)) (:id clip))]
                 {:event (assoc base :target-item-id id :select-target? true)
-                 :preview {:highlight-clip id}}))
+                 :preview {:highlight-clips #{id}}}))
       :lane (when-not (= :take (:kind row)) (on-track (:id row)))
       :header (on-track track-id)
       :chain (let [{:keys [kind entity]} target
@@ -75,13 +82,13 @@
 
 (defn drop-target
   "{:event :preview} of dropping payload on hit (hits/hit-test's with :beat, a header or
-   a chain position), or nil where it can't land; a preset or grid cue on a MIDI note
-   makes the note a clip, and under the last row starts a new track. Never throws."
+   a chain position), or nil where it can't land; a preset or grid cue on a clip or a MIDI
+   note replaces what it draws, and under the last row starts a new track. Never throws."
   [payload hit {:keys [show-id] :as opts}]
   (try
     (when (and (valid-payload? payload) (map? hit))
       (let [base {:show-id show-id :item-id (:id payload)}]
-        (or (note-target payload hit show-id)
+        (or (content-target payload hit opts)
             (case (:kind payload)
               :preset (preset-target (cond-> (assoc base :event/type :timeline/add-preset-to-track)
                                        (contains? payload :params) (assoc :params (:params payload)))
