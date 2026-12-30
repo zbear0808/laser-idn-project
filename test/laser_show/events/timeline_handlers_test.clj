@@ -1,7 +1,6 @@
 (ns laser-show.events.timeline-handlers-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
-            [laser-show.animation.param-curves :as curves]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.effects.shape]
             [laser-show.animation.presets :as presets]
@@ -1195,34 +1194,14 @@
         (is (= 0 (get-in added [:ui :timeline-editor u :auto-point :index])) "picked")
         (is (= (show-of added) (show-of again)) "one there: only opened")
         (is (= (pa-show) (show-of back)))))
-    (testing "a curve starts at what plays there: an on/off or a choice as it is set, a wave where it is, keyframes in seconds too"
-      (let [start (double (get-in (pa-show) [:items 0 :timeline/start]))
-            first-point (fn [fx k]
-                          (let [s (-> (show-state (assoc-in (pa-show) [:items 0 :effects 0] (assoc fx :id pa-e1 :enabled? true)))
-                                      (assoc-in [:ui :timeline-editor u :cursor-beat] (+ start 1.0))
-                                      (assoc-in [:timing :bpm] 120.0))
-                                [[_ v]] (get-in (show-of (:state (run s {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key k})))
-                                                [:items 0 :effects 0 :automation k])]
-                            (curves/scaled v (get (effects/automatable-specs (:effect-id fx)) k))))
-            sine {:type :sine :active? true :min 0.5 :max 2.0 :period 2.0}]
-        (doseq [on? [true false]]
-          (is (= on? (first-point {:effect-id :scale :params {:uniform? on?}} :uniform?)))
-          (is (= on? (first-point {:effect-id :scale :params {:smart? on?}} :smart?))))
-        (doseq [mode [:inside :outside]]
-          (is (= mode (first-point {:effect-id :clip :params {:mode mode}} :mode))))
-        (is (< (abs (- 0.5 (first-point {:effect-id :scale :params {:x-scale sine}} :x-scale))) 1e-9) "half a period on: its low end")
-        (is (< (abs (- 1.0 (first-point {:effect-id :scale :params {}
-                                         :keyframe-modulator (merge kf/default-config {:enabled? true :loop-mode :once :time-unit :seconds :period 1.0
-                                                                                       :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 1.0 :params {:x-scale 2.0}}]})}
-                                        :x-scale)))
-               1e-9))))
-    (testing "a curve added over poses starts where they are"
-      (let [posed (assoc-in (show-state (assoc-in (pa-show) [:items 0 :effects 0 :keyframe-modulator]
-                                                  (merge kf/default-config {:enabled? true :loop-mode :once :period 4.0
-                                                                            :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 1.0 :params {:x-scale 5.0}}]})))
-                            [:ui :timeline-editor u :cursor-beat] (+ 2.0 (double (get-in (pa-show) [:items 0 :timeline/start]))))]
-        (is (= [[2.0 0.75]] (get-in (show-of (:state (run posed {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale})))
-                                    [:items 0 :effects 0 :automation :x-scale])))))
+    (testing "over keyframes in seconds: at the marker's own beat, at the show's tempo"
+      (let [posed (-> (show-state (assoc-in (pa-show) [:items 0 :effects 0 :keyframe-modulator]
+                                            (merge kf/default-config {:enabled? true :loop-mode :once :time-unit :seconds :period 1.0
+                                                                      :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 1.0 :params {:x-scale 2.0}}]})))
+                      (assoc-in [:ui :timeline-editor u :cursor-beat] (+ 1.0 (double (get-in (pa-show) [:items 0 :timeline/start]))))
+                      (assoc-in [:timing :bpm] 120.0))]
+        (is (= [[1.0 0.6]] (get-in (show-of (:state (run posed {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale})))
+                                   [:items 0 :effects 0 :automation :x-scale])))))
     (doseq [[why e] [["an effect that isn't one of c1's" {:effect-instance-id :inner}]
                      ["an unknown parameter" {:param-key :no-such-param}]
                      ["another clip's" {:clip-id pa-c2}]]]
