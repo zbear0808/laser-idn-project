@@ -97,6 +97,13 @@
     (let [shows {:a (show 60 :timeline/chase :mtc :timeline/tc-start 3600.0)
                  :y (show 60 :timeline/tc-start 3600.0)}]
       (is (= {:a 3600.0} (:assignments (rtc/assign [(row 0 :a)] shows {:scheme :hour-per-track :gap-s 0 :fps 30}))))))
+  (testing "a refused show that follows timecode counts where it stays, and what that puts back counts too"
+    (let [follows (fn [secs start] (show secs :timeline/chase :mtc :timeline/tc-start start))
+          shows {:a (show 60) :b (follows 60 3600.0) :c (follows 60 7200.0) :d (show 60)}
+          {:keys [assignments refused]} (rtc/assign [(row 0 :a) (row 1 :b) (row 23 :c) (row 3 :d)] shows
+                                                    {:scheme :hour-per-track :gap-s 0 :fps 30})]
+      (is (= {:d 14400.0} assignments) "c is past 24 h, so b can't have hour 2 and stays on hour 1, so a can't have that")
+      (is (= [0 1 23] (mapv :index refused)))))
   (testing "back to back refuses an overlap with an enabled show, and goes on after it"
     (let [shows {:a (show 60) :b (show 60)
                  :x (show 30 :timeline/chase :mtc :timeline/tc-start 3610.0)}
