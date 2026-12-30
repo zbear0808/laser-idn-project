@@ -1,14 +1,14 @@
 # How late our sends get, the buffer that calls for, and the delay from cue to light
 
-**Status:** Review (2026-12-29, 19:15; `09-other-programs.md` is still being measured)   **Last verified against:** `daa9b9f58`
+**Status:** Review (2026-12-29)   **Last verified against:** `daa9b9f58`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `2026-12-28-stall-hunt`, `2026-12-29-buffer-calibration`, `2026-12-17-low-latency`
 
-Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN receivers, 06 the chain, 07 tails, 08 garbage collection. "Used" is how much of the queue a send ate; FB runs use simulated devices, and no real DAC was involved.
+Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN receivers, 06 the chain, 07 tails, 08 garbage collection, 09 other programs on the Mac. "Used" is how much of the queue a send ate; FB runs use simulated devices, and no real DAC was involved.
 
 ## Answer
 1. **Other programs taking the CPU cause the worst delays on both systems.** Our threads are ready and wait their turn. The network, the JIT and GC pauses are not the cause.
 2. **Buffer now:** FB3 and FB4 stay at 30 ms. IDN needs none beyond the DAC's own. 15 ms isn't safe today.
-3. **The likely way down is thread priority.** In a first 5-minute Mac run, real-time priority cut the worst from 995 ms to 8.9 under the same made-up load. Repeats are running.
+3. **The way down is thread priority.** On the Mac, in the same kind of made-up bursts, real-time clock and sender threads with the rest of the app raised too cut the worst at 16 FB4s from 995 ms to 15.5 (about 60 bursts each, 10 min an arm). The app can do it with no admin rights. Linux is untested.
 4. **Cue to light today, FB4 or FB3 at 30 ms: 47 ms mean, 62 p99.** A tick on each press, priority and a 15 ms lead would make it about 24 / 34.
 
 ## 1. The worst lateness (Measured)
@@ -35,7 +35,7 @@ Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN
 ## 3. The buffer
 | Device | Now | Goal | Why |
 |---|---|---|---|
-| **FB3, FB4, up to 16 lasers** | **30 ms** | 20, then 15 | The worst on a fairly quiet computer was 19.3 in about 2 h, so 30 leaves 10.7. A judgement: 2 h can't prove a 2-hour show |
+| **FB3, FB4, up to 16 lasers** | **30 ms**; on a Mac with step 1, 30 even with other programs busy | 20, then 15 | The worst on a fairly quiet computer was 19.3 in about 2 h, so 30 leaves 10.7. A judgement: 2 h can't prove a 2-hour show |
 | **FB3, FB4, 96 lasers** | 40 ms or more, no promise | - | Older data passed 60 about once an hour |
 | **IDN, frame mode (ours)** | **0 extra**; leave the DAC's default | same | The receiver repeats the last picture, so late is a stutter. It goes dark after about 1 s |
 | IDN, wave mode (we don't send it) | 40 ms | - | It does run dry |
@@ -67,7 +67,7 @@ Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN
 | # | Step | Gain | Safety review? |
 |---|---|---|---|
 | 0 | **Fix going dark on Helios IDN.** By its code it drops our empty frame and repeats the lit one, so BLACKOUT and E-STOP may not darken it (05 §7) | safety | **Yes** |
-| 1 | **Raise the show clock's and senders' priority** on Mac and Linux, after warm-up | The tail, and so 10-15 ms of lead | Review E-STOP under load |
+| 1 | **Real-time show clock and senders, every other thread raised,** after the warm-up: Mac first, then Linux through RealtimeKit | The tail: what makes a lower lead possible | No stage moves; check E-STOP to dark under load |
 | 2 | **Tick at once on a press** | 8 ms mean, 13 p99, same buffer | Yes: a tick can release the dark latch sooner |
 | 3 | **Hold back fewer points after a late send** | A second delay no longer adds up | No stage moves; a few more points play after E-STOP |
 | 4 | **Correct the clock drift** from the FB4's replies and FB3's write times | Makes any lead real | No stage moves; needs hardware |
@@ -76,15 +76,21 @@ Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN
 
 **Not worth it:** IDN wave mode, 120 Hz at 96 lasers.
 
-**The priority runs so far** (Mac, FB4, 16 lasers, 5 min and 36 bursts each, one run an arm; the Contacts-like load is 2-9 times harsher than the real one):
+**The priority runs** (09 §3; Mac, two 5 min runs an arm at 16 FB4s and 4 IDN lasers, one at 96; worst ms over all bursts):
 
-| | Worst in the Contacts-like bursts | Worst in the Spotlight-like | Dry at 20 ms |
-|---|---|---|---|
-| As today | 995 ms | 74 ms | 32 of 36 bursts |
-| QoS user-interactive | 21 ms | 11 ms | 1 |
-| Real-time, compiler and GC raised too | 3.3 ms | 8.9 ms | 0 |
+| | FB4 16 | FB4 96 | IDN 4 | FB4 16 bursts of 15 ms or more |
+|---|---|---|---|---|
+| As today | 995 | 992 | 391 | 58 of 59 |
+| QoS user-interactive | 61 | - | 50 | 7 of 68 |
+| Real-time senders only | 59 | - | - | 4 of 69 |
+| **Real-time senders, the rest of the app raised** | **15.5** | **21.6** | **12.2** | **1 of 67** |
 
-In the same load with nothing raised, the app took up to 549 ms to handle a press. That run was IDN at 4 lasers. An E-STOP press would wait too, so priority matters for safety as well.
+- **How real the bursts are:** the Spotlight-like ones match (74 ms against 64 for the real one). The Contacts-like ones are harsher (median 256, against 105 for the worst real one).
+- **Fair comparison:** other sessions kept the Mac busy in the second FB4 run of both arms alike (about 7.5 cores), and the result held.
+- **Outside the bursts** FB4 episodes of 8 ms or more fell from 432 to 6 in 10 min, so it hides most of the garbage collection's cost too. One IDN moment outside a burst was still 41.7 ms late, during a collection with all cores busy.
+- **Side effects:** the compiler wasn't starved after a warm-up; from a cold start is untested. A real-time thread stuck in a loop would hog a core, so only the clock and the senders get that class.
+- **E-STOP:** with a stand-in press, the UI thread got it within 87 ms at worst, against 958 today (99 %: 15 against 664). Not measured from a real press to dark.
+- **OS settings don't replace it:** a sync's threads rise to our priority or above when an app waits on them. Low Power Mode slows us, and Focus only hides notifications. A show account with no Apple Account does stop Contacts and iCloud syncing.
 
 ## 6. Only hardware can settle
 - Whether a Helios goes dark on BLACKOUT and E-STOP. First.
@@ -92,4 +98,4 @@ In the same load with nothing raised, the app took up to 549 ms to handle a pres
 - The delay from the queue to light, with a photodiode.
 
 ## 7. Not measured
-A clean Linux IDN run at 4 lasers, Linux with real-time priority, any 2-hour run, Wi-Fi, and FB3's USB.
+A clean Linux IDN run at 4 lasers, Linux with real-time priority, the Mac's priorities from a cold start or with `-ZProactive`, any 2-hour run, Wi-Fi, and FB3's USB.
