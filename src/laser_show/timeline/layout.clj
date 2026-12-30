@@ -401,10 +401,9 @@
    :automation-mode? :shown-lanes :hidden-lanes :folded-lanes])
 
 (defn with-track-automation-rows
-  "rows with each track's and folder's automation lanes under it and the Master's
-   last, in view's :automation-mode?: those with points or in :shown-lanes, less
-   :hidden-lanes and the owners in :folded-lanes (view has row-view-keys). With the
-   mode off, only the Master's with points, a track high."
+  "rows with the lanes of each track and folder under it and the Master's last: with points
+   or in :shown-lanes, less :hidden-lanes and owners in :folded-lanes (view: row-view-keys).
+   Without its :automation-mode?, only the Master's with points, a track high."
   [rows cue {:keys [automation-mode? folded-lanes] :as view}]
   (if-not automation-mode?
     (stacked (concat rows (for [lane (master-lane-rows cue view) :when (seq (:points lane))]
@@ -860,7 +859,7 @@
   [cue]
   (if-let [end (end-beat cue)]
     (boolean (some #(when-not (:take-id %)
-                      (when-let [e (model/clip-end %)] (> (double e) (+ (double end) (double beat-eps)))))
+                      (when-let [e (model/clip-end %)] (> (double e) (+ (double end) beat-eps))))
                    (:items cue)))
     false))
 
