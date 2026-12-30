@@ -416,6 +416,14 @@ Hide and show the preview on a full Grid (Ctrl+Alt+B, ⌥⌘B on a Mac), then th
 
 **If not:** give the panel `:rest-jumps?` in `state/panels.clj`, so what it sits beside is laid out once instead of at every step.
 
+## H34 · A short buffer on a real FB3 or FB4
+
+**Why:** Settings → Buffer may offer a buffer as short as 15 ms, from simulated sessions on this computer. The network or USB, and what the device does when its queue runs dry, were never measured. A queue that runs dry might hold the last lit point instead of going dark.
+
+Aim at a wall, with nobody in the beam. Set the laser's Lead to 5 and load the computer until the picture breaks up: each gap must be dark, never a still bright point. Then run "Test this computer", use its result, and play a show for 30 minutes with the usual programs open: no flicker.
+
+**If a still point shows:** stop, set the Lead back to 30, and treat it as a safety fault. **If it flickers:** raise that laser's Lead, and the test's margin (`MARGIN_MS`, `output/lead_advice.clj`) needs to grow.
+
 ## Done since the follow-ups list
 
 - **H7 · CI cache keys:** confirmed on CI run 45714179659 (2026-11-25). Each job restored its own key, for example `Linux-clojure-test-ui-dev-…` and `Linux-clojure-test-build-…`.

@@ -99,6 +99,12 @@
                                (if tick (long tick) -1) (long taken-ns) (long frame-ns) (long send-ns) (long sent-ns)
                                (if queued-us (long queued-us) -1)])))
 
+(defn sends-since
+  "ring's sends that returned at from-ns or later, oldest first: at most its
+   last 1000. Reads those alone."
+  [ring from-ns]
+  (samples-since ring :sent-ns from-ns capacity))
+
 (defn tick-samples
   "The tick ring's samples, oldest first."
   []
@@ -126,5 +132,5 @@
   [now-ns]
   (let [from (- (long now-ns) window-ns)]
     (latency/summarize (samples-since tick-ring :at-ns (- from window-ns) lookup-ticks)
-                       (rings-with #(samples-since % :sent-ns from capacity))
+                       (rings-with #(sends-since % from))
                        now-ns window-ns)))

@@ -120,6 +120,7 @@
               (assoc-in [:config :timecode] {:source :ltc})
               (assoc-in [:config :osc :enabled?] true)
               (assoc-in [:config :djlink :enabled?] true)
+              (assoc-in [:config :output :lead-ms] 15)
               (assoc-in [:ui :window-size] {:width 1300.0 :height 850.0}))]
     (doseq [[what files] [["a show" (persistent/project-files s)] ["the default show" (persistent/default-show-files s)]]
             [member data] files]

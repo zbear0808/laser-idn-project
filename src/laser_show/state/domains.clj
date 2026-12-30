@@ -253,6 +253,8 @@
               :doc "The keyboard triggers' switch, written with the live copy ([:backend :input :keyboard]) and applied at start (persistent/apply-settings). This machine's settings.edn, never a show's"}
    :timecode {:default {:source :mtc :offset-ms 0 :freewheel-ms 500 :ltc {:device nil :channel 0} :mtc-input nil}
               :doc "Where a show following timecode (:timeline/chase :mtc) takes it from: :source :mtc (MIDI timecode), :ltc (SMPTE LTC audio) or :artnet (Art-Net ArtTimeCode); :offset-ms, added to the timecode (-500 to 500, + runs the show earlier); :freewheel-ms, how long a lost signal is extrapolated before the show goes dark (500 to 5000); :ltc {:device :channel}, the audio input LTC is read from and its channel (0-based); :mtc-input, the MIDI input MTC is taken from, nil for any. input.timecode-hub/resolve-position reads it each tick. This machine's settings.edn, never a show's: Open and New keep it"}
+   :output {:default {:lead-ms nil :lead-test nil}
+            :doc "How this computer feeds lasers with a queue: :lead-ms, the lead of every laser without one of its own, nil for the default (extractors/computer-lead-ms reads it, kept to 5-250); :lead-test {:at-ms :worst-ms :lasers}, the buffer test it came from. Written by :lead-test/use and :lead-test/use-default. This machine's settings.edn, never a show's or a rig's"}
    :input {:default {:trigger-map {} :macro-map {}}
            :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}; a MIDI key names its input ({:source :midi :device :channel :note}, [:midi device ch cc]): the control learned for each fader, from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
    :cue {:default {:trigger-mode :default}
@@ -271,8 +273,8 @@
 
 (defstate projectors
   "{projector-id config}: :name :driver :driver-config :host :port :unit-id :enabled?
-   :output-config :scan-rate :lead-ms :fit :zone-groups :exclude-from-all? :stable-id :tags :status.
-   Calibration is in [:chains :projector-effects]."
+   :output-config :scan-rate :lead-ms (its own, absent while it follows [:config :output]) :fit :zone-groups
+   :exclude-from-all? :stable-id :tags :status. Calibration is in [:chains :projector-effects]."
   {})
 
 (defstate virtual-projectors
@@ -377,6 +379,8 @@
                       :dir nil
                       :pending-installs []}
             :doc "The output drivers (laser-show.output.driver), as pure data: :drivers {id {:id :name :transport :fields :capabilities :discover? :addon}}, a copy of every registered driver's descriptor; :exporters {id {:id :name :extension :kinds :fields :addon}}, the same of every exporter (laser-show.output.exporter); :addons, a status per add-on the loader tried; :dir, the add-ons folder's path as the OS writes it. Written by :addons/loaded at startup. :pending-installs [{:id :name :version :file :replaced?}], the jars Install add-on… copied in since (each a <name>.jar.new that loads at the next start), written by :addons/installed. Never saved, never undone (the drivers themselves live in the registry)"}
+   :lead-test {:default {:phase :idle}
+               :doc "The buffer test (services/buffer_calibration.clj, events/handlers/lead_test.clj), for the session: :phase :idle, :running or :done; :run-id, the run whose reports count; :done-secs and :total-secs while it runs; :result, what it gave (its :outcome, and a measured one's advice). Never saved, never undone"}
    :registries {:default {:effects {}
                           :modulators {}}
                 :doc "The effect and modulator registries (laser-show.animation.registries), as pure data: :effects {id descriptor}, :modulators {type descriptor}, each a registration without its functions. Written by :registries/published at startup and after a code reload; the effect banks and the tap reactions' selectors read them. Never saved, never undone (the registries themselves live in their namespaces)"}
@@ -478,7 +482,7 @@
 
 (def machine-config-keys
   "The [:config] keys this machine's settings.edn carries, never a show."
-  [:window :midi :osc :djlink :timecode :places :link :gamepad :keyboard])
+  [:window :midi :osc :djlink :timecode :places :link :gamepad :keyboard :output])
 
 (def document-paths
   "Each saved path, in write order, the one place one is named: {:path :file (a

@@ -1,8 +1,9 @@
 (ns laser-show.views.tabs.settings
   "The Settings tab: Link, MIDI Clock and MMC, the CDJ network, Timecode, MIDI, OSC,
-   keyboard triggers, gamepad and add-ons."
+   keyboard triggers, gamepad, the buffer and add-ons."
   (:require
    [laser-show.views.components.addon-settings :as addon-settings]
+   [laser-show.views.components.buffer-settings :as buffer-settings]
    [laser-show.views.components.djlink-settings :as djlink-settings]
    [laser-show.views.components.gamepad-settings :as gamepad-settings]
    [laser-show.views.components.keyboard-settings :as keyboard-settings]
@@ -58,6 +59,8 @@
                         {:fx/type gamepad-settings/gamepad-settings-section}
 
                         (group-title "OUTPUT")
+
+                        {:fx/type buffer-settings/buffer-settings-section}
 
                         {:fx/type addon-settings/addon-settings-section}
                         
