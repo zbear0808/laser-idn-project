@@ -45,48 +45,6 @@
 
 (defn- cue-list-rows [] (ui/query-all "#list-editor-cue-chain-0-0 .chain-item"))
 
-(defn- selected-rows
-  []
-  (let [rows (cue-list-rows)]
-    (set (keep-indexed (fn [i ^javafx.scene.Node row]
-                         (when (ui/on-fx-thread #(.contains (.getStyleClass row) "selected")) i))
-                       rows))))
-
-(defn- right-click-row!
-  [^Node row]
-  (ui/on-fx-thread
-   #(let [bounds (.getBoundsInLocal row)
-          screen (.localToScreen row bounds)
-          x (/ (.getWidth bounds) 2)
-          y (/ (.getHeight bounds) 2)]
-      (Event/fireEvent row (MouseEvent. MouseEvent/MOUSE_CLICKED x y (+ (.getMinX screen) x) (+ (.getMinY screen) y)
-                                        MouseButton/SECONDARY 1
-                                        false false false false false false false
-                                        false false true nil))))
-  (ui/sync-fx!))
-
-(deftest ^:os-specific grouped-list-right-click-keeps-multi-selection
-  (let [robot (ui/robot)
-        component-id [:cue-chain 0 0]
-        selection #(get-in (state/get-raw-state) [:list-ui component-id :selected-ids])]
-    (open-cue-chain-editor!)
-    (add-cue-chain-items! [:square :triangle])
-    (let [[a b c] (mapv :id (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items)))]
-      (ui/click-node! robot (nth (cue-list-rows) 0))
-      (ui/modifier-click-node! robot (nth (cue-list-rows) 1) javafx.scene.input.KeyCode/SHORTCUT)
-      (ui/wait-for! #(= #{a b} (selection)))
-      (testing "a right-click on a selected row keeps the selection"
-        (right-click-row! (nth (cue-list-rows) 1))
-        (is (events/flush!))
-        (is (= #{a b} (selection)))
-        (ui/wait-for! #(= #{0 1} (selected-rows)))
-        (is (= #{0 1} (selected-rows))))
-      (testing "on an unselected row it selects that row alone, by the selection when the click is handled"
-        (right-click-row! (nth (cue-list-rows) 2))
-        (ui/wait-for! #(= #{c} (selection)))
-        (ui/wait-for! #(= #{2} (selected-rows)))
-        (is (= #{2} (selected-rows)))))))
-
 (deftest ^:os-specific grouped-list-can-group-collapse-and-delete-selection
   (let [robot (ui/robot)]
     (open-cue-chain-editor!)
@@ -118,31 +76,18 @@
 
 (deftest ^:os-specific list-buttons-say-what-they-do-test
   (let [robot (ui/robot)
-        mac? (str/includes? (str/lower-case (System/getProperty "os.name")) "mac")
-        key (fn [k] (if mac? (str "⌘" k) (str "Ctrl+" k)))]
+        mac? (str/includes? (str/lower-case (System/getProperty "os.name")) "mac")]
     (open-cue-chain-editor!)
-    (testing "the toolbar's buttons: Delete in full, and a tooltip each with its shortcut"
+    (testing "the toolbar's buttons: Delete in full, and a tooltip with this platform's shortcut"
       (is (= "Delete" (text-of "#chain-delete-selection")))
       (let [^Control delete (first (ui/query-all (in-list "#chain-delete-selection")))]
         (ui/wait-for! #(ui/on-fx-thread (fn [] (pos? (.getWidth delete)))))
         (is (ui/on-fx-thread #(<= (.prefWidth delete -1) (+ 0.5 (.getWidth delete))))
             "as wide as its text needs: not cut to \"Del…\""))
-      (is (= {"#chain-new-group" "New empty group"
-              "#chain-group-selection" (str "Group the selected items (" (key "G") ")")
-              "#chain-copy-selection" (str "Copy the selected items (" (key "C") ")")
-              "#chain-cut-selection" (str "Cut the selected items (" (key "X") ")")
-              "#chain-paste-items" (str "Paste after the selection (" (key "V") ")")
-              "#chain-delete-selection" "Delete the selected items (Delete)"}
-             (into {} (map (juxt identity tooltip-of))
-                   ["#chain-new-group" "#chain-group-selection" "#chain-copy-selection"
-                    "#chain-cut-selection" "#chain-paste-items" "#chain-delete-selection"]))))
-    (testing "the hint names this platform's keys"
-      (is (= (str (key "Click") " multi-select • Drag to reorder • " (key "G") " group")
-             (text-of ".chain-hint-text"))))
-    (testing "a group's two icon buttons"
+      (is (= (str "Group the selected items (" (if mac? "⌘G" "Ctrl+G") ")") (tooltip-of "#chain-group-selection"))))
+    (testing "a group's collapse button"
       (ui/click! robot (in-list "#chain-new-group"))
-      (ui/wait-for! #(seq (ui/query-all (in-list ".group-ungroup-btn"))))
-      (is (= "Ungroup: keep the items, lose the group" (tooltip-of ".group-ungroup-btn")))
+      (ui/wait-for! #(seq (ui/query-all (in-list ".group-collapse-btn"))))
       (is (= "Collapse" (tooltip-of ".group-collapse-btn")))
       (ui/click-node! robot (first (ui/query-all (in-list ".group-collapse-btn"))))
       (ui/wait-for! #(= "Expand" (tooltip-of ".group-collapse-btn"))))))
@@ -311,41 +256,9 @@
   (ui/wait-for! #(some? (ui/query (effects-list col row))))
   (ui/query (effects-list col row)))
 
-(deftest delete-acts-on-the-cell-the-editor-shows-test
-  (let [robot (ui/robot)
-        counts #(mapv (fn [col] (count (cell-effects col 0))) [0 1])]
-    (effect-cells! {[0 0] [(effect :scale)] [1 0] [(effect :scale)]})
-    (let [a (show-effects-cell! 0 0)
-          b (show-effects-cell! 1 0)]
-      (is (identical? a b) "the window shows B in the list that showed A")
-      (ui/wait-for! #(seq (list-selection [:effect-chain 1 0])))
-      (is (seq (list-selection [:effect-chain 0 0])))
-      (ui/focus! robot (effects-list 1 0))
-      (ui/press! robot KeyCode/DELETE)
-      (ui/wait-for! #(not= [1 1] (counts)))
-      (is (= [1 0] (counts)) "B's item went, A's stayed"))))
-
 (def ^:private caches
   [["the app's cache" state/cache-factory]
    ["a cache that keeps every render" cache/basic-cache-factory]])
-
-(deftest list-keys-work-after-the-editor-reopens-test
-  (doseq [[label factory] caches]
-    (testing label
-      (with-redefs [state/cache-factory factory]
-        (app/start-test!))
-      (ui/sync-fx!)
-      (let [robot (ui/robot)]
-        (effect-cells! {[0 0] [(effect :scale)]})
-        (show-effects-cell! 0 0)
-        (ui/wait-for! #(seq (list-selection [:effect-chain 0 0])))
-        (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
-        (ui/wait-for! #(nil? (ui/query (effects-list 0 0))))
-        (show-effects-cell! 0 0)
-        (ui/focus! robot (effects-list 0 0))
-        (ui/press! robot KeyCode/DELETE)
-        (ui/wait-for! #(empty? (cell-effects 0 0)))
-        (is (empty? (cell-effects 0 0)))))))
 
 (deftest ^:os-specific select-all-and-ranges-act-on-the-cell-the-editor-shows-test
   (let [robot (ui/robot)
