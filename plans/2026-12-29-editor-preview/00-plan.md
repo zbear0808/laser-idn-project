@@ -1,11 +1,11 @@
 # A picture inside the timeline editor
 
-**Status:** In progress (P1 built 2026-12-30; P2 waits for its timing check)   **Last verified against:** 474be065c
+**Status:** Built, not merged (P1 and P2 2026-12-30); P2 waits for its timing check   **Last verified against:** 474be065c
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #2; 2026-12-03-ux-review TS-6
 
 **The owner decided (2026-12-29):** D1 to D3 are ★.
 
-Tier 1: a view, a side panel and a render that is never sent. No saved show, wire format or safety code changes. P1 is built (§ As built). **Next is** P2: read what P1 left it there, and time it alone on the machine before it lands. Paths are under `src/laser_show/`; `timeline_editor.clj` is in `views/components/visual_editors/`.
+Tier 1: a view, a side panel and a render that is never sent. No saved show, wire format or safety code changes. P1 and P2 are built (§ As built). **Next is** the integrator's: time P2's still, alone on the machine, before it lands. Paths are under `src/laser_show/`; `timeline_editor.clj` is in `views/components/visual_editors/`.
 
 **Now.** The editor is a 1280 × 760 window (`views/dialogs/timeline_cue_editor.clj:61`) over the main window, whose Preview sits at the right (`views/root.clj:93`). Its body has a toolbar, browser, lanes and detail panel, and no picture (`timeline_editor.clj:358-365`, `:448-485`). Walkers shrank it, dragged it off the screen or closed it to see anything. A stopped show draws nothing anywhere: the clock renders only while playing (`services/show_clock.clj:281`), so even a clear view of the Preview shows a moment only by playing it, to the lasers if Stream is on.
 
@@ -79,4 +79,28 @@ Reply "all ★", or name the ones you'd change.
 **Left**
 - **Cost unverified:** the FX thread joins the show's frames again up to 30 times a second while it plays, beside the main Preview's own. Time it with P2's check.
 - **A laser's pane whose composition throws** stops the panes after it from drawing (one painter draws them all; the main Preview has one each). Nothing is known to throw there.
+- Walk E1 and E4 again.
+
+**P2, 2026-12-30, `e286b80d0` on `timeline-panel/picture-loop`.**
+
+| Where | What |
+|---|---|
+| `services/offline_render.clj` | **NEW** `still`: one paused step at the beat, no recording session, nothing reported, its lasers' frames neither when a pane reads them later |
+| `services/editor_picture.clj` | `picture [state snapshot show-id was]`: the tick's show, else the still; **NEW** `moment`, the beat it stands at |
+| `views/components/editor_preview.clj` | the caption, `#editor-preview-caption`, under the panes; a catch for each pane |
+| `views/components/preview.clj` | `draw-pane!` takes a picture's `:message`; `stale?` is `fresh-tick`'s rule (finding 3 of `review-w2-picture.md`) |
+
+**Differs from the plan**
+- **The loop doesn't move a still.** Play at bar 20 with Loop on bars 9 to 12 jumps into the loop, so the tick Play would give there is bar 9's picture. The still shows bar 20's, the cursor's.
+- **`picture` has a fourth argument,** the last picture, which it gives back while app state is the same object and no fader has moved. The view keeps it on the panes' node.
+- **A paused show's caption is "Paused",** and a stalled clock's is empty: neither plays. A show that BLACKOUT or Stop holds has no entry in the tick, so it shows its cursor, "not sent".
+- **"Can't draw this moment"** comes from numbers that throw as the live render does (a shape's point count or colour that is text). `open-sweep-test` holds that `picture` itself never throws.
+- **The panes are about 9 px smaller,** for the caption.
+- **Not changed:** the `.ild` export and the contact sheet of a show take the editor's auditioned take, as before, but not its soloed tracks in what is drawn, though the replay index does. `still` takes both.
+
+**Tests.** Red over P1's `src/`: `preview-pane-draws-the-show-test`, no caption or picture while stopped. Green, each in a fresh JVM: `editor-picture-test` (**NEW** `moment-test` with the table, one for redrawing, one for a still that throws), `offline-render-test` (**NEW** `still-is-the-played-moment-test`: First Light at seven beats, its loop, its end, a soloed track, the error status), `open-sweep-test`, `child-context-retention-test`, `comments-test`; headless UI: `timeline-editor-test`, `preview-test`, `compact-editors-test`, `resizable-panels-test` (76). Looked at too: First Light stopped at beat 80, and with a clip selected away from the cursor. The full suites haven't run.
+
+**Left**
+- **The still's cost is unmeasured** (the brief): First Light and a 200-clip show, dragging a slider. It runs on the FX thread at most 30 times a second, once for each change of app state, whatever changed. Over 8 ms at p95, it moves to a worker.
+- `docs/images/timeline-editor.png` is P1's, without the caption.
 - Walk E1 and E4 again.
