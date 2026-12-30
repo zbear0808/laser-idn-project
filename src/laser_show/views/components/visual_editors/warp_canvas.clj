@@ -162,6 +162,7 @@
       :value handles
       :pump? true
       :draw-key side
+      :cursor "crosshair"
       :initial-drag-state {:selected-id (first handle-ids)}
 
       :render!
