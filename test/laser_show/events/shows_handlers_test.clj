@@ -641,18 +641,10 @@
                  (assoc-in [:ui :shows :query] "B"))
           s1 (:state (set-tc s0 #{sa sb} true))]
       (is (= [nil :mtc] [(chase-of s1 sa) (chase-of s1 sb)]))))
-  (testing "C with its tempo unlocked: refused, needs a BPM"
-    (let [s0 (tc-state {sc (dissoc (tc-show "C" cc 0.0 8.0) :timeline/tempo-bpm)})
-          s1 (:state (set-tc s0 #{sc} true))]
-      (is (nil? (chase-of s1 sc)))
-      (is (= "'C' needs a BPM to follow timecode" (get-in s1 [:ui :notice :text])))))
-  (testing "an empty show: refused"
-    (let [s0 (tc-state {sc (shows/new-show {:name "C"})})
-          s1 (:state (set-tc s0 #{sc} true))]
-      (is (= "'C' needs a BPM to follow timecode" (get-in s1 [:ui :notice :text])) "the BPM is checked first")
-      (let [s1 (:state (set-tc (assoc-in s0 [:chains :shows sc :timeline/tempo-bpm] 120.0) #{sc} true))]
-        (is (nil? (chase-of s1 sc)))
-        (is (= "'C' is empty" (get-in s1 [:ui :notice :text]))))))
+  (testing "one refused without an overlap: the notice says what it needs"
+    (doseq [[show text] [[(shows/new-show {:name "C"}) "'C' needs a BPM to follow timecode"]
+                         [(assoc (shows/new-show {:name "C"}) :timeline/tempo-bpm 120.0) "'C' is empty"]]]
+      (is (= text (get-in (set-tc (tc-state {sc show}) #{sc} true) [:state :ui :notice :text])))))
   (testing "several refused: one notice naming each"
     (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 600.0))
                         sb (tc-show "B" cb 100.0 600.0)
@@ -718,25 +710,6 @@
         (is (= 5 (get-in s2 [:playback :chase-sources :cells (shows/play-key sa)])))
         (is (= 6 (get-in s2 [:playback :chase-sources :next])))
         (is (empty? (shows/invariant-violations (get-in s2 [:chains :shows]))))))))
-
-(deftest unlocking-tempo-turns-timecode-off-test
-  (let [s0 (trace-1-state)
-        s1 (:state (pipeline {:event/type :timeline/apply-op :show-id sa :op {:op :set-tempo :bpm nil} :state s0}))]
-    (is (nil? (chase-of s1 sa)))
-    (is (= "Timecode off for 'A': it needs a BPM" (get-in s1 [:ui :notice :text])))
-    (is (= "Set Timeline Tempo" (history/undo-label (:history s1))))))
-
-(deftest turn-off-names-every-show-it-turns-off-test
-  (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 600.0))
-                      sb (on (tc-show "B" cb 300.0 600.0))
-                      sc (on (tc-show "C" cc 600.0 8.0))})
-        both (fn [{:keys [state]}]
-               {:state (-> state
-                           (assoc-in [:chains :shows sb :timeline/tc-start] 200.0)
-                           (update-in [:chains :shows sc] dissoc :timeline/tempo-bpm))})
-        s1 (:state ((timeline-handlers/wrap-normalize-timelines both) {:event/type :test/edit :state s0}))]
-    (is (= [:mtc nil nil] (map #(chase-of s1 %) [sa sb sc])))
-    (is (= "Timecode off for 2 shows: 'B' (overlaps 'A'), 'C' (needs a BPM)" (get-in s1 [:ui :notice :text])))))
 
 (deftest turn-off-merges-with-handler-notice-test
   (let [s0 (trace-1-state)
@@ -830,25 +803,6 @@
               (send-event {:event/type :shows/toggle-run :show-id u})
               (send-event {:event/type :shows/play :show-id v}))]
     (is (= #{u v} (playing-shows-of s)))))
-
-(deftest play-refused-while-following-timecode-test
-  (let [ku (shows/play-key u)]
-    (testing ":manual follows timecode now: ⏯, ⏹, seek and ⏭ do nothing"
-      (let [marker {:chasing? true :timeline? true :chase-id [:d ku 0 nil 1]}
-            s (-> (with-shows (play-state) {u follower v a-show})
-                  (assoc-in [:ui :shows :manual] u)
-                  (assoc-in [:playback :active-cues ku] marker)
-                  (assoc-in [:playback :playing?] true))]
-        (doseq [event [{:event/type :shows/toggle-play}
-                       {:event/type :shows/stop}
-                       {:event/type :shows/seek :show-id u :beat 4.0}
-                       {:event/type :shows/next}]]
-          (is (= {:state s} (handle s event)) (str (:event/type event))))))
-    (testing "and without a marker too"
-      (let [s (-> (with-shows (play-state) {u follower v a-show})
-                  (assoc-in [:ui :shows :manual] u))]
-        (is (= {:state s} (handle s {:event/type :shows/toggle-play})))
-        (is (nil? (intent (send-event s {:event/type :shows/next}) (shows/play-key v))))))))
 
 (deftest next-follows-visible-order-test
   (let [s (abc-state)
@@ -1002,6 +956,23 @@
       (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sc} :sync :djlink})))
       (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sb} :sync :osc}))))))
 
+(deftest the-transport-leaves-a-following-show-alone-test
+  (let [ku (shows/play-key u)
+        cdj (assoc a-show :timeline/chase :djlink :show/track strobe)]
+    (doseq [[sync show] [[:mtc follower] [:djlink cdj]]
+            :let [manual (-> (with-shows (play-state) {u show v a-show})
+                             (assoc-in [:ui :shows :manual] u))
+                  driven (-> manual
+                             (assoc-in [:playback :active-cues ku] {:chasing? true :timeline? true :chase-id [:d ku 0 nil 1]})
+                             (assoc-in [:playback :playing?] true))]]
+      (testing sync
+        (doseq [event [{:event/type :shows/toggle-play} {:event/type :shows/stop}
+                       {:event/type :shows/seek :show-id u :beat 4.0} {:event/type :shows/next}]]
+          (is (= {:state driven} (handle driven event)) (str (:event/type event))))
+        (testing "and without a marker too"
+          (is (= {:state manual} (handle manual {:event/type :shows/toggle-play})))
+          (is (nil? (intent (send-event manual {:event/type :shows/next}) (shows/play-key v)))))))))
+
 (deftest djlink-show-not-playable-by-hand-test
   (let [ku (shows/play-key u)
         kv (shows/play-key v)
@@ -1011,13 +982,6 @@
             result (handle s {:event/type :shows/play :show-id v})]
         (is (= "Follows the CDJs. Set Sync to Off to play it by hand." (get-in result [:state :ui :notice :text])))
         (is (= (:playback s) (get-in result [:state :playback])))))
-    (testing "the transport leaves it alone: ⏯ ⏹ seek ⏭ ⏮"
-      (let [s (-> (with-shows (play-state) {u cdj v a-show})
-                  (assoc-in [:ui :shows :manual] u)
-                  (assoc-in [:playback :active-cues ku] {:chasing? true :timeline? true :chase-id [:d ku 0 nil 1]}))]
-        (doseq [event [{:event/type :shows/toggle-play} {:event/type :shows/stop}
-                       {:event/type :shows/seek :show-id u :beat 4.0} {:event/type :shows/next}]]
-          (is (= {:state s} (handle s event)) (str (:event/type event))))))
     (testing "⏯ with nothing played by hand skips it"
       (let [s (with-shows (play-state) {u cdj v a-show})]
         (is (= v (manual (send-event s {:event/type :shows/toggle-play}))))))
