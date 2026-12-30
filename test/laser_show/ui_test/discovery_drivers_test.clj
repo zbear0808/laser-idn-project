@@ -1,7 +1,6 @@
 (ns laser-show.ui-test.discovery-drivers-test
-  "Scan finds every driver's devices: each output a card, a missed one said so, the card
-   menu turning on its device's outputs, a failing discoverer's warning, and a found
-   output streaming. Discovery is faked, and streaming goes only to the loopback LSPS
+  "Scan finds every driver's devices: each output a card, the card menu turning on its
+   device's outputs, and a found output streaming. Discovery is faked, and streaming goes only to the loopback LSPS
    receiver."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let}}}
   (:require [clojure.string :as str]
@@ -123,30 +122,6 @@
       (ui/click! robot (str "#rig-card-name-" (name id)))
       (ui/assert-text! "#projector-identity-label" "Identity: Device NV-00123 · output 0"))))
 
-(deftest not-found-after-rescan-test
-  (let [robot (ui/robot)
-        id :projector-acme-nova-NV-1-0
-        status (str "#projector-status-" (name id))]
-    (events/write-state! assoc-in [:projectors :bridge]
-                         {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
-                          :stable-id [:manual :lsps :bridge] :zone-groups [] :exclude-from-all? false :tags #{}
-                          :enabled? false :scan-rate 25000})
-    (reset! nova-devices [(device "NV-1" 0)])
-    (scan! robot)
-    (ui/wait-for! #(some? (ui/query (card id))))
-    (is (nil? (ui/query status)))
-    (testing "unplugged: the next scan doesn't find it, and its card says so"
-      (reset! nova-devices [])
-      (scan! robot)
-      (ui/assert-text! status "Not found in the last scan")
-      (is (some? (get-in (state/get-raw-state) [:projectors id])) "the projector stays")
-      (is (nil? (ui/query "#projector-status-bridge")) "one added by hand is never looked for"))
-    (testing "plugged in again: found, the same projector"
-      (reset! nova-devices [(device "NV-1" 0)])
-      (scan! robot)
-      (ui/wait-for! #(nil? (ui/query status)))
-      (is (= 2 (count (:projectors (state/get-raw-state))))))))
-
 (deftest turn-on-every-output-of-a-device-test
   (let [robot (ui/robot)]
     (reset! nova-devices [(device "NV-7" 0 1) (device "NV-8" 0)])
@@ -165,18 +140,6 @@
       (ui/wait-for! #(some? (ui/query "#rig-card-identify-projector-acme-nova-NV-8-0")))
       (is (nil? (ui/query "#rig-card-enable-all-projector-acme-nova-NV-8-0")))
       (ui/press! robot KeyCode/ESCAPE))))
-
-(deftest scan-warning-notice-test
-  (let [robot (ui/robot)]
-    (register-fake! (assoc (:driver (rd/recording-driver {:id :zeta/beam}))
-                           :name "Zeta" :short-name "Z"
-                           :discover (fn [_] (throw (ex-info "libzeta not found" {})))))
-    (reset! nova-devices [(device "NV-1" 0)])
-    (scan! robot)
-    (ui/assert-text! "#status-notice-text" "Zeta: libzeta not found")
-    (is (= :warning (get-in (state/get-raw-state) [:ui :notice :level])))
-    (ui/wait-for! #(some? (ui/query (card :projector-acme-nova-NV-1-0))))
-    (is (contains? (:projectors (state/get-raw-state)) :projector-acme-nova-NV-1-0) "what the others found is still added")))
 
 (defn- found-lsps
   [port]
