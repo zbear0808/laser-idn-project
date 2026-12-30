@@ -17,9 +17,15 @@
             [laser-show.views.root :as root])
   (:import [com.sun.javafx.stage WindowHelper]
            [com.sun.javafx.tk FocusCause]
+           [javafx.collections FXCollections]
            [javafx.event Event]
-           [javafx.scene.control ColorPicker ComboBox MenuButton Tooltip]
-           [javafx.scene.input KeyCode KeyEvent]
+           [javafx.scene Node Scene]
+           [javafx.scene.control Button CheckBox ColorPicker ComboBox MenuButton ScrollPane Slider Spinner Tab TabPane TableColumn
+            TableView TextArea TextField TitledPane ToggleButton Tooltip]
+           [javafx.scene.input KeyCode KeyEvent MouseEvent]
+           [javafx.scene.layout Pane VBox]
+           [javafx.scene.robot Robot]
+           [javafx.stage Stage]
            [org.testfx.api FxRobot]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -191,27 +197,7 @@
       (ui/press! robot KeyCode/ESCAPE)
       (ui/wait-for! #(and (dark-controls-blackout?) (not (dark-controls-playing?))))
       (is (not (dark-controls-estop?)))
-      (is (= #{[0 0]} (dark-controls-cues)) "the cue is held"))
-    (testing "after a menu button's menu"
-      (events/write-state! #(-> %
-                                (assoc :projectors (into {} (for [id [:a :b]]
-                                                              [id {:name (name id) :host "127.0.0.1" :port 7255 :service-id 1 :enabled? true
-                                                                   :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}])))
-                                (assoc-in [:projector-ui :active-projector] :a)))
-      (ui/click! robot "#projectors-tab")
-      (doseq [selector ["#projector-add-effect-menu" "#safety-copy-menu"]]
-        (testing selector
-          (ui/wait-for! #(ui/enabled? selector))
-          (ui/scroll-into-view! selector)
-          (let [^MenuButton button (ui/query selector)
-                open? #(ui/on-fx-thread (fn [] (.isShowing button)))]
-            (ui/click! robot selector)
-            (ui/wait-for! open?)
-            (ui/press! robot KeyCode/ESCAPE)
-            (ui/wait-for! #(not (open?)))
-            (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
-            (ui/press! robot KeyCode/ESCAPE)
-            (is (ui/wait-for! dark-controls-blackout?))))))))
+      (is (= #{[0 0]} (dark-controls-cues)) "the cue is held"))))
 
 (def ^:private dark-controls-windows
   [["Cue Chain Editor" :cue-chain-editor {:event/type :cue-chain/open-editor :col 0 :row 0}]
@@ -225,8 +211,6 @@
   (let [robot (ui/robot)
         lit! #(do (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
                   (dark-latch/release! (dark-latch/generation)))]
-    (events/write-state! tg/with-fx [0 0] {:active? false :items [{:id (random-uuid) :effect-id :set-color :enabled? true
-                                                                   :params {:red 1.0 :green 1.0 :blue 1.0}}]})
     (doseq [[title dialog-id open] dark-controls-windows]
       (testing title
         (events/dispatch! open)
@@ -247,19 +231,6 @@
                 (ui/wait-for! #(not (open?)))
                 (is (events/flush!))
                 (is (not (or (dark-controls-blackout?) (dark-latch/engaged?)))))))
-          (when (= :effect-chain-editor dialog-id)
-            (testing "an open colour palette's too"
-              (let [^ColorPicker picker (ui/first-node "#set-color-picker")
-                    open? #(ui/on-fx-thread (fn [] (.isShowing picker)))]
-                (ui/focus! robot "#set-color-picker")
-                (lit!)
-                (dotimes [_ 2]
-                  (ui/on-fx-thread #(.show picker))
-                  (ui/wait-for! open?)
-                  (ui/press! robot KeyCode/ESCAPE)
-                  (ui/wait-for! #(not (open?)))
-                  (is (events/flush!))
-                  (is (not (or (dark-controls-blackout?) (dark-latch/engaged?))))))))
           (ui/on-fx-thread #(.requestFocus root))
           (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused stage) (identical? root (.getFocusOwner (.getScene root)))))))
           (lit!)
@@ -273,6 +244,157 @@
           (events/dispatch! {:event/type :ui/close-dialog :dialog-id dialog-id})
           (ui/wait-for! #(nil? (ui/stage-titled title))))))
     (dark-latch/release! (dark-latch/generation))))
+
+(defn- unfocus!
+  [^Scene scene]
+  (let [set-owner (doto (.getDeclaredMethod Scene "setFocusOwner" (into-array Class [Node Boolean/TYPE])) (.setAccessible true))]
+    (.invoke set-owner scene (object-array [nil false]))))
+
+(defn- added-controls
+  []
+  (let [items (fn [] (FXCollections/observableArrayList ^java.util.Collection ["a" "b"]))]
+    {:combo (doto (ComboBox. (items)) (-> .getSelectionModel .selectFirst))
+     :typing-combo (doto (ComboBox. (items)) (.setEditable true))
+     :picker (ColorPicker.)
+     :spinner (Spinner. 0 10 1)
+     :typing-spinner (doto (Spinner. 0 10 1) (.setEditable true))
+     :text (TextField. "text")
+     :area (TextArea. "text")
+     :button (Button. "b")
+     :toggle (ToggleButton. "t")
+     :check (CheckBox. "c")
+     :slider (Slider.)
+     :table (doto (TableView. (items)) (-> .getColumns (.add (TableColumn. "col"))))
+     :tabs (TabPane. (into-array Tab [(Tab. "one") (Tab. "two")]))
+     :titled (TitledPane. "more" (Button. "in"))
+     :scroll (ScrollPane. (Button. "in"))}))
+
+(def ^:private dark-controls-focus-rows
+  [{:window "Laser Show" :own ["#main-layout" "#bpm-input" "#preview-layout-selector"] :menu-bar "#transport-menu"}
+   {:window "Laser Show" :tab :vibes :menus ["#vibe-add"]}
+   {:window "Laser Show" :tab :shows :own ["#shows-table"]}
+   {:window "Laser Show" :tab :projectors :own ["#safety-canvas" "#list-editor-projector-effects-a"]
+    :menus ["#projector-add-effect-menu" "#safety-copy-menu"]}
+   {:window "Laser Show" :tab :settings :own ["#keyboard-enabled" "#midi-clock-input"]}
+   {:window "Effects Chain" :open {:event/type :effect-chain/open-editor :col 0 :row 0}
+    :own ["#set-color-picker" "#keyframe-param" "#keyframe-enabled" "#list-editor-effect-chain-0-0"]}
+   {:window "Timeline Editor" :open {:event/type :shows/new-from-cue :col 0 :row 0}
+    :own ["#timeline-canvas" "#timeline-tc-fps" "#timeline-tempo-lock-button"] :menus ["#timeline-quantize-menu"]
+    :boxes ["#timeline-length"] :not-added [:text :area :typing-spinner]}])
+
+(def ^:private dark-controls-lit-show
+  #(-> %
+       (assoc :projectors (into {} (for [id [:a :b]]
+                                     [id {:name (name id) :host "127.0.0.1" :port 7255 :service-id 1 :enabled? true
+                                          :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}}])))
+       (assoc-in [:projector-ui :active-projector] :a)
+       (tg/with-fx [0 0] {:active? false
+                          :items [{:id (random-uuid) :effect-id :set-color :enabled? true :params {:red 1.0 :green 1.0 :blue 1.0}
+                                   :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
+                                                        :keyframes [{:position 0.0 :params {:red 1.0 :green 1.0 :blue 1.0}}]}}]})))
+
+(deftest ^:os-specific escape-blacks-out-from-every-focus-owner-test
+  (let [robot (ui/robot)
+        ^Robot keyboard (ui/on-fx-thread #(Robot.))
+        down! #(do (ui/on-fx-thread (fn [] (.keyPress keyboard KeyCode/ESCAPE))) (ui/sync-fx!) (is (events/flush!)))
+        up! #(do (ui/on-fx-thread (fn [] (.keyRelease keyboard KeyCode/ESCAPE))) (ui/sync-fx!))
+        lit! #(do (events/write-state! update :vibe-runtime assoc :blackout? false :estop? false)
+                  (dark-latch/release! (dark-latch/generation)))
+        dark (fn [] [(dark-latch/engaged?) (dark-controls-blackout?)])
+        in-window (fn [^Stage stage selector] (ui/on-fx-thread #(.lookup (.getRoot (.getScene stage)) selector)))
+        goes-dark! (fn [label]
+                     (lit!)
+                     (down!)
+                     (is (= [true true] (dark)) (str label ": one press"))
+                     (lit!)
+                     (down!)
+                     (is (= [false false] (dark)) (str label ": held down, nothing more"))
+                     (up!))
+        focus! (fn [^Stage stage ^Node node]
+                 (ui/on-fx-thread #(do (.toFront stage) (.requestFocus stage) (.requestFocus node)))
+                 (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused stage) (identical? node (.getFocusOwner (.getScene stage))))))))]
+    (events/write-state! dark-controls-lit-show)
+    (doseq [{:keys [window tab open own menus menu-bar boxes not-added]} dark-controls-focus-rows]
+      (when tab (events/dispatch! {:event/type :ui/set-active-tab :tab-id tab}))
+      (when open (events/dispatch! open))
+      (ui/wait-for! #(and (some? (ui/stage-titled window)) (every? (partial in-window (ui/stage-titled window)) (concat own menus))))
+      (let [stage (ui/stage-titled window)]
+        (testing (str window (some->> tab name (str ", ")))
+          (doseq [selector own]
+            (when (= selector "#list-editor-effect-chain-0-0")
+              (events/write-state! assoc-in [:list-ui [:effect-chain 0 0]] {}))
+            (focus! stage (in-window stage selector))
+            (goes-dark! selector))
+          (doseq [selector menus
+                  :let [^MenuButton button (in-window stage selector)]]
+            (ui/on-fx-thread #(do (.toFront stage) (.requestFocus stage)))
+            (ui/wait-for! #(ui/on-fx-thread (fn [] (not (.isDisabled button)))))
+            (ui/scroll-into-view! selector)
+            (ui/on-fx-thread #(do (when (.isFocusTraversable button) (.requestFocus button)) (.show button)))
+            (ui/wait-for! #(ui/on-fx-thread (fn [] (.isShowing button))))
+            (lit!)
+            (down!)
+            (up!)
+            (is (= [false false] (dark)) (str selector ": its open menu keeps the key"))
+            (is (not (ui/on-fx-thread #(.isShowing button))) selector)
+            (goes-dark! (str selector ", used and closed")))
+          (doseq [selector boxes]
+            (focus! stage (in-window stage selector))
+            (lit!)
+            (down!)
+            (up!)
+            (is (= [false false] (dark)) (str selector ": the first press leaves the box"))
+            (goes-dark! (str selector ", left")))
+          (when menu-bar
+            (let [^MenuButton button (in-window stage menu-bar)
+                  open? #(ui/on-fx-thread (fn [] (.isShowing button)))]
+              (focus! stage (in-window stage (first own)))
+              (ui/click-node! robot button)
+              (ui/wait-for! open?)
+              (lit!)
+              (down!)
+              (up!)
+              (is (= [false false] (dark)) "the menu bar's open menu keeps the key")
+              (is (not (open?)))
+              (goes-dark! "that menu closed by Escape")
+              (dotimes [_ 2] (ui/click-node! robot button))
+              (is (not (open?)))
+              (goes-dark! "that menu opened and shut by a click")
+              (ui/press! robot KeyCode/F10)
+              (goes-dark! "the menu bar chosen with F10")))
+          (when-not tab
+            (let [controls (ui/on-fx-thread added-controls)
+                  ^Pane root (ui/on-fx-thread #(.getRoot (.getScene stage)))
+                  box (ui/on-fx-thread #(doto (VBox. ^"[Ljavafx.scene.Node;" (into-array Node (vals controls))) (.setMaxHeight 80.0)))]
+              (ui/on-fx-thread #(.add (.getChildren root) box))
+              (doseq [[kind control] (apply dissoc controls not-added)]
+                (focus! stage control)
+                (goes-dark! kind))
+              (ui/on-fx-thread #(unfocus! (.getScene stage)))
+              (goes-dark! "nothing focused")
+              (let [^ColorPicker picker (:picker controls)
+                    open? #(ui/on-fx-thread (fn [] (.isShowing picker)))
+                    show! #(do (lit!) (ui/on-fx-thread (fn [] (.show picker))) (ui/wait-for! open?))]
+                (doseq [owner [picker root]]
+                  (focus! stage owner)
+                  (show!)
+                  (down!)
+                  (up!)
+                  (is (= [false false] (dark)) (str "a palette open, " (if (= owner picker) "its picker" "the window") " focused: closes it only"))
+                  (is (not (open?))))
+                (when-let [button (or (in-window stage "#estop-btn") (in-window stage "#timeline-estop-btn"))]
+                  (show!)
+                  (ui/on-fx-thread #(let [b (.getBoundsInLocal ^Node button)]
+                                      (ui/fire-mouse-at! button MouseEvent/MOUSE_PRESSED (/ (.getWidth b) 2) (/ (.getHeight b) 2))))
+                  (is (ui/wait-for! dark-controls-estop?) "a click that closes a palette reaches E-STOP under it")
+                  (is (not (open?)))
+                  (lit!)))
+              (ui/on-fx-thread #(.remove (.getChildren root) box))))))
+      (when open
+        (events/dispatch! {:event/type :ui/close-dialog
+                           :dialog-id (if (= "Effects Chain" window) :effect-chain-editor :timeline-cue-editor)})
+        (ui/wait-for! #(nil? (ui/stage-titled window)))))
+    (lit!)))
 
 (deftest ^:os-specific escape-during-a-learn-only-cancels-it-test
   (fixtures/with-input-mapper

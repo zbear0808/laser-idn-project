@@ -316,7 +316,38 @@
           (with-redefs [events/dispatch! #(swap! sent conj %)]
             (ui/press! robot KeyCode/ESCAPE)
             (ui/press! robot KeyCode/ESCAPE))
-          (is (= [{:event/type :timeline/clear-selection :show-id (sid)} {:event/type :vibe/press :role :blackout}] @sent)))))))
+          (is (= [{:event/type :timeline/clear-selection :show-id (sid)} {:event/type :vibe/press :role :blackout}] @sent))))
+      (testing "a picked point's Escape only drops it, also one that an undo after a BLACKOUT brings back"
+        (let [state! (fn [] (get-in (state/get-raw-state) (ui-path :auto-point)))
+              dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))
+              escape! (fn []
+                        (events/write-state! assoc-in [:vibe-runtime :blackout?] false)
+                        (ui/press! robot KeyCode/ESCAPE)
+                        (is (events/flush!))
+                        [(some? (state!)) (dark?)])
+              fx-id (random-uuid)
+              lane [:envelope id fx-id :x-scale]
+              pick! #(do (events/dispatch! {:event/type :timeline/select-point :show-id (sid) :lane lane :beat 0.0 :index 0})
+                         (is (events/flush!))
+                         (is (some? (state!)) "picked"))]
+          (events/write-state! update-in (show-path :items)
+                               (partial mapv #(cond-> % (= id (:id %)) (assoc :effects [{:id fx-id :effect-id :scale :enabled? true
+                                                                                         :params {:x-scale 1.0 :y-scale 1.0}
+                                                                                         :automation {:x-scale [[0.0 0.6] [2.0 0.5]]}}]))))
+          (events/dispatch! {:event/type :timeline/edit-envelope :show-id (sid) :clip-id id :effect-instance-id fx-id :param-key :x-scale})
+          (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+          (is (events/flush!))
+          (ui/focus! robot "#timeline-canvas")
+          (pick!)
+          (is (= [false false] (escape!)))
+          (pick!)
+          (events/dispatch! {:event/type :timeline/delete-point :show-id (sid)})
+          (is (events/flush!))
+          (is (true? (second (escape!))) "the point gone: BLACKOUT")
+          (events/dispatch! {:event/type :edit/undo})
+          (is (events/flush!))
+          (is (some? (state!)) "back, and picked")
+          (is (= [false false] (escape!))))))))
 
 (defn- previewed-cue
   []
