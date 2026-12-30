@@ -547,6 +547,14 @@
   [cue]
   (or (:timeline/length cue) (content-end cue)))
 
+(defn whole-loop
+  "The loop range that covers all of show, {:start 0.0 :duration beats}; nil when show is
+   too short to loop."
+  [show]
+  (when-let [end (cue-timing/finite (effective-length show))]
+    (when (>= (double end) takes/min-clip-length)
+      {:start 0.0 :duration (double end)})))
+
 (defn- update-items-by-id
   [items ids f]
   (mapv (fn [item]

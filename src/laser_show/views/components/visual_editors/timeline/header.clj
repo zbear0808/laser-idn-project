@@ -17,6 +17,7 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
+            [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.visual-editors.timeline.add-automation :as add-automation]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
@@ -107,6 +108,17 @@
    :text (if (= :folder (:kind r)) "Delete Folder" "Delete Track")
    :on-action (op-event show-id {:op :delete-tracks :track-ids #{(:id r)}})})
 
+(defn- group-item [show-id r]
+  (if (= :folder (:kind r))
+    {:fx/type :menu-item
+     :id "timeline-track-ungroup"
+     :text (str "Ungroup Folder (" (shortcuts/shortcut-text-with :g {:shift? true}) ")")
+     :on-action (op-event show-id {:op :ungroup-track :track-id (:id r)})}
+    {:fx/type :menu-item
+     :id "timeline-track-group"
+     :text (str "Group Track (" (shortcuts/shortcut-text :g) ")")
+     :on-action {:event/type :timeline/group-selected-tracks :show-id show-id :track-id (:id r)}}))
+
 (defn- master-lane-items
   [show-id]
   (into [{:fx/type :separator-menu-item}]
@@ -140,7 +152,8 @@
                      :text "Add Track Inside"
                      :on-action (op-event show-id {:op :add-track :parent-id (:id r)})})
               true
-              (conj {:fx/type :separator-menu-item}
+              (conj (group-item show-id r)
+                    {:fx/type :separator-menu-item}
                     (delete-item show-id r)))}))
 
 (defn- rename-done!

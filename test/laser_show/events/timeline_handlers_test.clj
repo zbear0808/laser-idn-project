@@ -86,7 +86,15 @@
                (assoc-in [:ui :timeline-editor u :time-selection] {:from 1.0 :to 4.0 :lanes [{:track :t}]}))
         start-after #(get-in (show-of (:state (run s0 {:event/type %}))) [:items 0 :timeline/start])]
     (is (= 11.0 (start-after :timeline/insert-silence)))
-    (is (= 5.0 (start-after :timeline/delete-time)))))
+    (is (= 5.0 (start-after :timeline/delete-time)))
+    (testing "Paste Time lands on the grid, as Paste does, wherever a ruler click left the cursor"
+      (let [pasted (-> (assoc-in s0 [:ui :timeline-editor u :time-selection] {:from 8.0 :to 12.0 :lanes [{:track :t}]})
+                       (run {:event/type :timeline/copy-time})
+                       :state
+                       (assoc-in [:ui :timeline-editor u :cursor-beat] 8.1)
+                       (assoc-in [:ui :timeline-prefs :snap] {:enabled? true :value 1.0})
+                       (run {:event/type :timeline/paste-time}))]
+        (is (= [8.0 12.0] (sort (map :timeline/start (:items (show-of (:state pasted)))))) "the clip at 8 moved whole, not cut")))))
 
 (deftest add-track-does-not-stamp-target-test
   (let [s0 (show-state {:target :front :tracks [] :items []})
@@ -315,7 +323,28 @@
         pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :show-id u :state s))))
         op (fn [s o] (pipe s {:event/type :timeline/apply-op :op o}))
         loop-of #(:loop (show-of %))]
-    (testing "Loop on with no loop yet fits the default 4 beats into a 2-beat show"
+    (testing "the first Loop covers the show, or the time selected in its open editor"
+      (let [bars-1-4 {:editor-type :timeline :tracks [{:id :t :type :track}]
+                      :items [(clip :a 0.0) (assoc (clip :b 8.0) :timeline/duration 4.0) (assoc (clip :c 12.0) :timeline/duration 4.0)]}
+            bars-64 (assoc bars-1-4 :timeline/length 256.0)
+            time-selected (fn [s] (assoc-in s [:ui :timeline-editor u :time-selection] {:from 32.0 :to 48.0 :lanes [{:track :t}]}))
+            editor (fn [s] (assoc-in s [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u}))
+            toggled (fn [s] (loop-of (pipe s {:event/type :timeline/toggle-loop})))]
+        (is (= {:enabled? true :start 0.0 :duration 256.0} (toggled (at bars-64))))
+        (is (= {:enabled? true :start 0.0 :duration 16.0}
+               (toggled (editor (assoc-in (at bars-1-4) [:ui :timeline-editor u :selection] #{:c}))))
+            "a selected clip doesn't count")
+        (is (= {:enabled? true :start 32.0 :duration 16.0} (toggled (editor (time-selected (at bars-64))))))
+        (is (= {:enabled? true :start 0.0 :duration 256.0} (toggled (time-selected (at bars-64))))
+            "a time selection left in a closed editor doesn't count")
+        (is (= {:enabled? true :start 8.0 :duration 4.0}
+               (toggled (editor (time-selected (at (assoc bars-64 :loop {:enabled? false :start 8.0 :duration 4.0}))))))
+            "a show with a range keeps it")
+        (let [bad (at (assoc bars-64 :loop {:enabled? true :start ##NaN :duration 4.0}))
+              off (pipe bad {:event/type :timeline/toggle-loop})]
+          (is (false? (:enabled? (loop-of off))) "an unreadable range that is on goes off")
+          (is (= {:enabled? true :start 0.0 :duration 256.0} (toggled off)) "and then covers the show"))))
+    (testing "the first Loop on a 2-beat show"
       (let [s (pipe (at {:editor-type :timeline :tracks [{:id :t :type :track}] :items [] :timeline/length 2.0})
                     {:event/type :timeline/toggle-loop})]
         (is (= {:enabled? true :start 0.0 :duration 2.0} (loop-of s)))))
@@ -339,9 +368,9 @@
     (testing "a loop's end trimmed past the show's end stops there"
       (is (= {:enabled? true :start 8.0 :duration 8.0}
              (loop-of (op (at (show {:enabled? true :start 8.0 :duration 6.0})) {:op :trim-loop-end :to 20.0})))))
-    (testing "a show too short for any loop: Loop on leaves it off"
-      (is (false? (:enabled? (loop-of (pipe (at {:editor-type :timeline :tracks [{:id :t :type :track}] :items []})
-                                            {:event/type :timeline/toggle-loop}))))))
+    (testing "a show too short for any loop: Loop writes none"
+      (is (nil? (loop-of (pipe (at {:editor-type :timeline :tracks [{:id :t :type :track}] :items []})
+                               {:event/type :timeline/toggle-loop})))))
     (testing "a hand-made file's switched-on loop past its end fits in at its first edit"
       (is (= {:enabled? true :start 10.0 :duration 6.0}
              (loop-of (op (at (show {:enabled? true :start 20.0 :duration 6.0})) {:op :rename-track :track-id :t :name "Lasers"})))))))
@@ -1770,6 +1799,9 @@
         s1 (:state (run s0 {:event/type :timeline/toggle-solo :track-id pa-t1}))
         playing (model/playing-items (show-of s1) {:soloed (get-in s1 [:ui :timeline-editor u :soloed])})]
     (is (every? #(= pa-t1 (:track-id %)) playing) "solo leaves only pa-t1 audible")
+    (is (= [[pa-t1]] (->> (:state (run s0 {:event/type :timeline/group-selected-tracks :track-id pa-t1}))
+                          show-of :tracks (filter model/track-group?) (mapv #(mapv :id (:items %)))))
+        "Group names its track, with none selected")
     (let [s2 (assoc-in s0 [:list-ui [:timeline-tracks u] :selected-ids] #{pa-t1})
           s3 (:state (run s2 {:event/type :timeline/group-selected-tracks}))
           folder (first (filter model/track-group? (:tracks (show-of s3))))]

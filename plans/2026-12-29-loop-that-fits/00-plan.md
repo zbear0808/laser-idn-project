@@ -1,13 +1,13 @@
 # Loop that fits: Loop covers the show, says its bars, and leaves the playhead alone
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
+**Status:** In progress (P1 built 2026-12-29; P2 is wave 3)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #6 and "Also found" (⏮, the ruler's end); 2026-12-03-ux-review TS-10, part of TS-11
 
 **The owner decided (2026-12-29):** LF-1 is A. **LF-2 is B: keep the jump back, so P3 is dropped.**
 
 ## Start here
 
-Three Tier 1 phases, a brief each; each ships alone. P1 fixes most of what the walkers met. Nothing is built. Next is P1; LF-1 blocks only its ⏮ step, LF-2 blocks P3. **The integrator recommends LF-2 B, not A** (`plans/2026-12-28-timeline-user-walks/02-order.md`), and has settled P2's room: the range field goes in the inspector and the » menu, because E-STOP and BLACKOUT take the toolbar's last space. The saved `:loop {:enabled? :start :duration}` keeps its shape, so there's no contract file. Paths are under `src/laser_show/`; `editor/` is `views/components/visual_editors/timeline/`.
+P1 is built on `timeline-walk-fixes/loop` (As built, at the end). P3 is dropped. Next is P2, in wave 3 (`plans/2026-12-28-timeline-user-walks/02-order.md`), whose room is settled: the range field goes in the inspector and the » menu, because E-STOP and BLACKOUT take the toolbar's last space. The saved `:loop {:enabled? :start :duration}` keeps its shape, so there's no contract file. Paths are under `src/laser_show/`; `editor/` is `views/components/visual_editors/timeline/`.
 
 ## 1. Current behaviour (read, not run)
 
@@ -131,3 +131,18 @@ L2 set its loop before Play both times. For P3, replay by hand: play past bar 13
 - B. Keep the jump. It rescues a late press, and P3 is dropped. After P1 it happens only with a range you chose.
 
 Reply "all ★", or name the ids you'd change.
+
+## As built
+
+**P1, 2026-12-29, `15fdf5d1c` on `timeline-walk-fixes/loop`.** Every row of P1's table holds. The cause was as read: 20 assertions were red first, a 256-beat show's loop coming out as `{:start 0.0 :duration 4.0}`.
+
+What differed:
+- **A time selection counts only while the show's editor is open** (`shows/time-selection-at`, the rule solo and audition follow). The selection stays in app state after the editor closes, so the Shows player's Loop would have looped bars nobody can see selected.
+- `subs.shows/now-playing` has a new `:loopable?`, so the player needn't work out the show's length.
+- The inspector's Loop start and Loop length each send the whole range. Typing one on a show without a range would otherwise have merged onto the old four beats, not the range shown.
+- The inspector's Loop checkbox is disabled for an empty show too, and has an id, `#timeline-loop`. The player's ⏮ is `#now-playing-to-start` (was `-prev`).
+- `next-previous-follow-visible-order-test` is `next-follows-visible-order-test`.
+
+**Tests, all green:** timeline-handlers, shows-handlers, now-playing, gesture, timeline-editor, inspector, subs.shows, recording, recording-walk and transport-walk (255 tests); headless UI: now-playing, shows-cdj-views, timeline-toolbar and `timeline-end-marker-drawn-in-trims-the-loop` (19 tests).
+
+**Left:** P2. The integrator's 200-seed sweeps of the transport and recording walks, which press Loop. The walk again (§5).

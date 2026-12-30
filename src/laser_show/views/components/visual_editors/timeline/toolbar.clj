@@ -8,6 +8,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.recording :as recording]
@@ -110,14 +111,15 @@
     id (assoc :id id)
     disable (assoc :disable true)))
 
-(defn- toggle [{:keys [id icon tooltip selected on-action]}]
+(defn- toggle [{:keys [id icon tooltip selected on-action disable]}]
   {:fx/type :toggle-button
    :id id
    :style-class ["toggle-button" "quiet"]
    :focus-traversable false
    :selected (boolean selected)
    :graphic (toolbar-icon icon)
-   :tooltip {:fx/type :tooltip :text (str tooltip (if selected " (on)" " (off)"))}
+   :tooltip {:fx/type :tooltip :text (if disable tooltip (str tooltip (if selected " (on)" " (off)")))}
+   :disable (boolean disable)
    :on-action on-action})
 
 (defn- separator [] {:fx/type :region :style-class "tl-toolbar-sep"})
@@ -286,6 +288,7 @@
         import-midi {:event/type :timeline/import-midi :show-id show-id}
         snap-toggle {:event/type :timeline/set-snap :toggle? true}
         loop-toggle {:event/type :timeline/toggle-loop :show-id show-id}
+        loopable? (some? (model/whole-loop cue))
         follow-toggle (fn [_] (swap-state update :follow? not))
         draw-toggle {:event/type :timeline/toggle-draw-mode :show-id show-id}
         auto-mode-toggle {:event/type :timeline/toggle-automation-mode :show-id show-id}
@@ -408,10 +411,12 @@
                         :text "Quantize"
                         :items (quantize-items "timeline-overflow-" show-id selection-count record-quantize)}]}
               {:unit :loop :tuck 8
-               :children [(toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip "Loop"
+               :children [(toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip (if loopable? "Loop" "Nothing to loop yet")
+                                   :disable (not loopable?)
                                    :selected loop-enabled?
                                    :on-action loop-toggle})]
-               :items [(check-item "timeline-overflow-loop" "Loop" loop-enabled? loop-toggle)]}
+               :items [(assoc (check-item "timeline-overflow-loop" "Loop" loop-enabled? loop-toggle)
+                              :disable (not loopable?))]}
               {:unit :follow :tuck 7
                :children [(toggle {:id "timeline-follow-toggle" :icon :angles-right :tooltip "Follow playhead"
                                    :selected follow?

@@ -174,14 +174,49 @@ The **Shows** tab is the project's library of timelines. Choose **+ New Show** f
 A new project comes with one show, **First Light**: 64 bars, about two minutes at 120 BPM, at whatever BPM the app is at. Double-click it to play it, or right-click it and choose **Open in Editor** to see how it's made: a track for each place it draws, clips with effects, automation and an Intensity fade. Its big pictures are on **Graphics**, and its **Reroute** sends Graphics to Center so they show on any rig: with a laser of your own in Graphics, turn the Reroute off. A show with a Reroute can't be recorded into; remove it first.
 
 - **Find and edit:** type in the search field or click a column header to sort. To change metadata, select the cell, click it again, type, and press Enter. To edit tracks and clips, right-click the row and choose **Open in Editor**.
-- **Play by hand:** double-click a row, or select it and press Enter. Use the bar below the table to pause, seek, stop or move to the next show. Space in the table pauses or resumes the show.
+- **Play by hand:** double-click a row, or select it and press Enter. Use the bar below the table to pause, seek, stop or move to the next show; **⏮** goes back to the start of this one, and **Loop** loops it, the same loop as in the timeline editor. Space in the table pauses or resumes the show.
 - **Follow timecode:** give the show a locked BPM, a duration and a **TC start** (where beat zero falls), then set **Sync** to **TC**; Off plays it by hand again. Overlapping shows can't both be enabled from the table. **Settings → Timecode** picks where timecode comes from: MIDI timecode (MTC), or SMPTE LTC on an audio input (pick the input and its channel; the signal meter says whether LTC arrives). It also sets an **offset** (−500 to 500 ms; positive runs the show earlier) and a **freewheel** (how long a lost signal carries on before the show goes dark, 500 to 5000 ms). Art-Net timecode joins the list once the app listens for Art-Net.
 
-In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor; playback stops at the end unless looping is enabled.
+In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor; playback stops at the end unless **Loop** is on. The first time, Loop covers the time you've selected, or else the whole show; after that it keeps its range.
 
 ![The Shows tab: six shows, two following timecode, one playing](docs/images/shows-library.png)
 
 The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync.
+
+**Select time:** drag across a track, or several, then right-click it or the ruler. The menu says which bars you've selected and has **Insert Silence** (Ctrl/Cmd+I), **Duplicate Time** (Ctrl/Cmd+Shift+D), **Delete Time** (Ctrl/Cmd+Shift+Delete), **Cut**, **Copy** and **Paste Time** (Ctrl/Cmd+Shift+X, C and V), **Loop Selection** (Ctrl/Cmd+L) and **Select Loop** (Ctrl/Cmd+Shift+L). They act on every track. A clip's right-click menu has them under **Time**.
+
+**Keys in the timeline editor** (Ctrl is ⌘ on a Mac, Alt is ⌥):
+
+| Key | |
+|---|---|
+| Space, Shift+Space | play from the cursor, pause or carry on |
+| Home | the cursor to the start |
+| Ctrl+Shift+Space | the cursor to the playhead |
+| Escape | cancel a drag, or clear the selection; with nothing selected, E-STOP |
+| ← →, Shift+← → | move what's selected one grid step, make the time selected longer or shorter |
+| Ctrl+A | select every clip |
+| Ctrl+X, C, V, D | cut, copy, paste, duplicate |
+| Delete | delete what's selected |
+| Ctrl+E, Ctrl+J | split at the cursor or the time selected, consolidate |
+| Ctrl+U, Ctrl+Shift+U | quantize, its settings |
+| 0 | deactivate or activate the clips, or the track |
+| Ctrl+I | insert silence |
+| Ctrl+Shift+X, C, V, D | cut, copy, paste, duplicate time |
+| Ctrl+Shift+Delete | delete time |
+| Ctrl+L, Ctrl+Shift+L | loop the selection, select the loop |
+| Ctrl+T, Ctrl+R | add a track, rename the one selected |
+| Ctrl+G, Ctrl+Shift+G | group the track in a folder, ungroup the folder |
+| S, C, U | solo the track, arm it, fold the folder |
+| Alt+Plus, Alt+Minus | a taller or lower track |
+| Enter, Ctrl+↓, Ctrl+↑ | comp the range selected on a take, the next take, the one before |
+| A, B | Automation Mode, draw automation |
+| Ctrl+1, Ctrl+2 | a finer or coarser grid |
+| Ctrl+3, Ctrl+4, Ctrl+5 | triplets, snap, grid lines that follow the zoom |
+| Plus, Minus | zoom in, out |
+| Z, X | zoom to what's selected, and back |
+| W, H | fit the whole show, scroll to the top track |
+| Alt+Shift+F | follow the playhead |
+| Ctrl+F | search the browser |
 
 **Import MIDI notes:** the folder button in the timeline toolbar has **Import MIDI Notes…**, which reads a `.mid` file into a new folder, a track for each MIDI track that has notes. Notes land by beat from the start of the show; the file's tempo is ignored. A note is a placeholder: it makes no light, but moves, trims, snaps and quantizes like a clip. To make it a cue, drag a preset or grid cue from the browser onto it (every selected note converts when you drop on one of them), or select notes and use **Convert** in the inspector or the right-click menu.
 

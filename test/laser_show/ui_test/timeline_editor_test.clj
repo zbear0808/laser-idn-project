@@ -1282,6 +1282,20 @@
     (ui/wait-for! #(nil? (open-transaction)))
     (is (nil? (open-transaction)))))
 
+(deftest ruler-menu-inserts-silence-test
+  (open-timeline!)
+  (let [id (add-clip-at-1-1!)
+        was (clip-start id)
+        track (some #(when (= id (:id %)) (:track-id %)) (get-in (state/get-raw-state) (show-path :items)))]
+    (events/dispatch! {:event/type :timeline/select-time :show-id (sid) :from 0.0 :to 4.0 :lanes [{:track track}]})
+    (ui/wait-for! #(= 4.0 (get-in (state/get-raw-state) (ui-path :time-selection :to))))
+    (ui/sync-fx!)
+    (fire-at-canvas! 150 10 (first right-click) false [:press :menu :release])
+    (ui/wait-for! #(some? (ui/showing-context-menu "timeline-time-menu")))
+    (is (some? (ui/fire-menu-item! (ui/showing-context-menu "timeline-time-menu") {:id "timeline-time-insert"})))
+    (ui/wait-for! #(= (+ 4.0 was) (clip-start id)))
+    (is (= (+ 4.0 was) (clip-start id)) "the clip moved by the four beats selected")))
+
 (defn- record-quantization-items
   []
   (let [^javafx.scene.control.Menu menu (quantize-item "timeline-record-quantization")]

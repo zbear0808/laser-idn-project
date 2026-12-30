@@ -258,8 +258,8 @@
       {:state state})))
 
 (defn- handle-group-selected-tracks
-  [{:keys [show-id state]}]
-  (let [ids (get-in state [:list-ui (tc/tracks-list-id show-id) :selected-ids])]
+  [{:keys [show-id track-id state]}]
+  (let [ids (if track-id #{track-id} (get-in state [:list-ui (tc/tracks-list-id show-id) :selected-ids]))]
     (if (seq ids)
       (let [fid (random-uuid)
             res (tc/op-effects state show-id {:op :group-tracks :track-ids ids :folder-id fid})]
