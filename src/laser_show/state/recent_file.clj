@@ -7,7 +7,6 @@
    {:projects [\"/abs/path.zip\" …]}"
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.util :as u]
@@ -22,14 +21,9 @@
   ";; Written by Laser Show: the shows opened or saved last, newest first\n")
 
 (defn default-path
-  "Where recent.edn lives: the JVM property laser-show.recent-file when it is
-   set (the test runner points it at a temp folder), else in the app folder
-   (app-dirs/app-dir), beside the rig file."
+  "Where recent.edn lives: in the app folder (app-dirs/app-dir), beside the rig file."
   []
-  (let [property (System/getProperty "laser-show.recent-file")]
-    (if (str/blank? property)
-      (app-dirs/app-file "recent.edn")
-      property)))
+  (app-dirs/app-file "recent.edn"))
 
 (defn- absolute
   [file-path]

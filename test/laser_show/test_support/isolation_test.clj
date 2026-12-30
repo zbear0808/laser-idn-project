@@ -1,61 +1,50 @@
 (ns laser-show.test-support.isolation-test
   "isolated, which ui-test.fixtures/with-app wraps each test in: in a JVM
-   nobody isolated (a REPL), it points the rig file and the add-ons folder at
-   temp folders for the test and clears them after, and it leaves a property
-   that was set alone. The test runner sets both properties before any test,
-   so each test here clears them first and puts them back after."
+   nobody isolated (a REPL), it points the app folder, and every file the app
+   keeps there, at a temp folder for the test and clears it after, and it
+   leaves one that was set alone. The test runner sets the property before any
+   test, so each test here clears it first and puts it back after."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.common.app-dirs :as app-dirs]
+            [laser-show.output.addons :as addons]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.state.recent-file :as recent-file]
+            [laser-show.state.settings-file :as settings-file]
             [laser-show.test-support.isolation :as isolation]))
 
-(def ^:private f-iso-props ["laser-show.rig-file" "laser-show.addons-dir"])
-
-(defn- f-iso-values []
-  (mapv #(System/getProperty %) f-iso-props))
-
-(defn- f-iso-put!
-  [values]
-  (doseq [[prop v] (map vector f-iso-props values)]
-    (if v (System/setProperty prop v) (System/clearProperty prop))))
+(defn- f-iso-app-dir []
+  (System/getProperty "laser-show.app-dir"))
 
 (defn- f-iso-with
-  [values f]
-  (let [old (f-iso-values)]
-    (f-iso-put! values)
-    (try
-      (f)
-      (finally
-        (f-iso-put! old)))))
+  [app-dir f]
+  (isolation/with-system-properties {"laser-show.app-dir" app-dir "laser-show.addons-dir" nil} f))
 
-(defn- f-iso-temp? [path]
-  (boolean (and path (.startsWith (.toPath (io/file path))
-                                  (.toPath (io/file (System/getProperty "java.io.tmpdir")))))))
+(defn- f-iso-paths []
+  {:rig (persistent/default-rig-file)
+   :recent (recent-file/default-path)
+   :settings (settings-file/default-path)
+   :addons (str (addons/addons-dir))
+   :logs (app-dirs/logs-dir)})
 
-(deftest isolated-sets-temp-folders-then-clears-them-test
-  (f-iso-with [nil nil]
+(defn- f-iso-in? [dir path]
+  (.startsWith (.toPath (io/file path)) (.toPath (io/file dir))))
+
+(deftest isolated-puts-every-file-in-a-temp-folder-then-clears-it-test
+  (f-iso-with nil
     (fn []
-      (let [[rig addons] (isolation/isolated f-iso-values)]
-        (is (and (f-iso-temp? rig) (= "rig.edn" (.getName (io/file rig)))) (str "the rig file in a temp folder: " rig))
-        (is (and (f-iso-temp? addons) (= "addons" (.getName (io/file addons)))) (str "the add-ons folder in a temp folder: " addons))
-        (is (= [nil nil] (f-iso-values)) "both unset after"))
+      (let [[app paths] (isolation/isolated (fn [] [(f-iso-app-dir) (f-iso-paths)]))]
+        (is (f-iso-in? (System/getProperty "java.io.tmpdir") app))
+        (doseq [[file path] paths]
+          (is (f-iso-in? app path) (str file " in the temp app folder: " path))))
+      (is (nil? (f-iso-app-dir)) "unset after")
       (testing "after a test that throws too"
         (is (thrown? clojure.lang.ExceptionInfo
                      (isolation/isolated #(throw (ex-info "f-iso-thrown" {})))))
-        (is (= [nil nil] (f-iso-values)))))))
+        (is (nil? (f-iso-app-dir)))))))
 
-(deftest isolated-leaves-a-set-property-alone-test
-  (f-iso-with ["/f-iso/own/rig.edn" nil]
+(deftest isolated-leaves-a-set-app-folder-alone-test
+  (f-iso-with "/f-iso/own"
     (fn []
-      (let [[rig addons] (isolation/isolated f-iso-values)]
-        (is (= "/f-iso/own/rig.edn" rig) "the one already set, as it was")
-        (is (f-iso-temp? addons) "the other one isolated")
-        (is (= ["/f-iso/own/rig.edn" nil] (f-iso-values)) "after: the set one untouched, only the other cleared")))))
-
-(deftest isolated-puts-the-app-folder-and-settings-in-temp-folders-test
-  (isolation/with-system-properties {"laser-show.app-dir" nil "laser-show.settings-file" nil}
-    (fn []
-      (let [[app settings] (isolation/isolated #(mapv System/getProperty ["laser-show.app-dir" "laser-show.settings-file"]))]
-        (is (and (f-iso-temp? app) (= "app" (.getName (io/file app)))) (str "the app folder in a temp folder: " app))
-        (is (and (f-iso-temp? settings) (= "settings.edn" (.getName (io/file settings)))) (str "settings.edn in a temp folder: " settings))
-        (is (nil? (System/getProperty "laser-show.app-dir")) "unset after")
-        (is (nil? (System/getProperty "laser-show.settings-file")))))))
+      (is (= "/f-iso/own" (isolation/isolated f-iso-app-dir)))
+      (is (= "/f-iso/own" (f-iso-app-dir)) "after too"))))

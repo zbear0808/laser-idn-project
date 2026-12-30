@@ -34,14 +34,9 @@
   (app-dirs/shows-dir))
 
 (defn default-rig-file
-  "This machine's rig file: the JVM property laser-show.rig-file when set
-   (the test runner points it at a temp folder), else rig.edn in the app
-   folder (app-dirs/app-dir)."
+  "This machine's rig file: rig.edn in the app folder (app-dirs/app-dir)."
   []
-  (let [property (System/getProperty "laser-show.rig-file")]
-    (if (str/blank? property)
-      (app-dirs/app-file "rig.edn")
-      property)))
+  (app-dirs/app-file "rig.edn"))
 
 (def zip-filenames
   "Filenames used inside the project zip file."
