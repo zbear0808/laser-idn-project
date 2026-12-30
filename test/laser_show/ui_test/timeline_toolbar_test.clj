@@ -256,11 +256,11 @@
   (ui/wait-for! show-editor/editor-shown?)
   (ui/wait-for! #(= 1280.0 (ui/on-fx-thread (fn [] (.getWidth (toolbar-editor-stage))))))
   (doseq [[estop? text] [[false "E-STOP"] [true "E-STOP ON · hold 1 s"]]]
-    (testing (str "at the editor's default width, the button reading " text ", only zoom, Bars | Time and the tempo may tuck")
+    (testing (str "at the editor's default width, the button reading " text ", only zoom, Bars | Time, the tempo and Automation Mode may tuck")
       (events/write-state! assoc-in [:vibe-runtime :estop?] estop?)
       (ui/wait-for! #(= text (.getText ^Labeled (in-editor "#timeline-estop-btn"))))
       (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-zoom"))
-      (is (set/subset? (tucked-units) #{"timeline-toolbar-zoom" "timeline-toolbar-ruler" "timeline-toolbar-tempo"}))
+      (is (set/subset? (tucked-units) #{"timeline-toolbar-zoom" "timeline-toolbar-ruler" "timeline-toolbar-tempo" "timeline-toolbar-automation"}))
       (assert-bar-fits! 1280)
       (assert-overflow-holds-the-tucked!))))
 

@@ -165,12 +165,13 @@
 
 (defn empty-message
   "What a pane says instead of a picture: \"Show clock stalled\", \"Nothing playing\"
-   while no cue plays, \"Nothing aimed at <target-name>\" without :points?, \"Master is
-   at 0 %\" once it has been master-dark? for :dark-ms. Nil: it draws its points."
-  [{:keys [stale? playing? target-name points? dark-ms]}]
+   while no cue plays, \"Nothing here\" while what plays isn't :drawn?, \"Nothing aimed at …\"
+   without :points?, \"Master is at 0 %\" once master-dark? for :dark-ms; nil: draw its points."
+  [{:keys [stale? playing? drawn? target-name points? dark-ms]}]
   (cond
     stale? "Show clock stalled"
     (not playing?) "Nothing playing"
+    (not drawn?) "Nothing here"
     (not points?) (str "Nothing aimed at " target-name)
     (>= (long dark-ms) MASTER_DARK_MS) "Master is at 0 %"
     :else nil))
@@ -198,7 +199,7 @@
   (let [points (cell-points preview {:target target})
         points? (frame/any-points? points)
         dark-ms (dark-ms! canvas (and points? (master-dark? cues points)))
-        message (empty-message {:stale? stale? :playing? (frame/any-points? (:points preview)) :target-name target-name
+        message (empty-message {:stale? stale? :playing? (seq cues) :drawn? (frame/any-points? (:points preview)) :target-name target-name
                                 :points? points? :dark-ms dark-ms})
         drawn [(when-not message points) message width height]
         props (.getProperties canvas)]
