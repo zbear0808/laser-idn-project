@@ -36,7 +36,6 @@ Default to TLA+ with TLC for bad thread orderings (`clj -M:tlc <skill dir>`, one
 
 Write `.agents/skills/verify-<area>/SKILL.md`, with frontmatter (`name` and `description` only; the description names the area, the promises, and when to use it: before changing or reviewing which files, when which test fails a seed, when asked whether which ordering is safe). Without frontmatter the skill never registers. Beside it go the specs: each `Name.tla` with its `Name.cfg`. From the skill alone, the next agent must be able to tell whether a change touches the verified code, run the check, tell a real bug from a modelling error, and update the model when a change is intended. Use this repo's real commands, paths and nouns, and leave no placeholders. Then:
 - add the skill's section to `docs/FORMAL_VERIFICATION.md` under "Models in this repo": what it models, each invariant in a plain sentence, and a worked example of each of the seven triggers from its own code;
-- add one line for it to AGENTS.md § Skills and Commands;
 - tell the next agent to move the sync commit forward only after it confirms that the model describes the code at the new commit, and to do it in a commit of its own.
 
 Read [references/tlc-record.md](references/tlc-record.md) before writing the specs or the tables, and when a run exits 2 or 3: it is the grammar `clj -M:tlc` reads and what its report and exit codes mean.
