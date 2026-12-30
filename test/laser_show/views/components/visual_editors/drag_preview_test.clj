@@ -83,6 +83,7 @@
                                                  :on-handle-change (assoc address :event/type :chain/update-spatial-params
                                                                           :param-map warp-canvas/param-map)})
           s (state-with {:effect-id :warp :params warp/handle-identity})
+          _ (is (string? (:cursor opts)) "a cursor before the first hover")
           px (fn [[wx wy]] [(+ 140.0 (* wx (/ 124.0 1.1))) (- 134.0 (* wy (/ 124.0 1.1)))])]
       (doseq [[from to] [[[1.0 1.0] [0.5 0.9]] [[-1.0 1.0] [-3.0 5.0]] [[(/ 1.0 3.0) (/ -1.0 3.0)] [0.0 0.0]]]]
         (let [{:keys [preview-value dispatch]} (drag opts (px from) (px to))]

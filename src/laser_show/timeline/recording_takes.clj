@@ -694,7 +694,7 @@
                                                                 (not (:on? first-dark))
                                                                 (true? (get-in state [:vibe-runtime :blackout?])))}
                                                       es
-                                                      {:session cap-id :pass 1 :span [s e] :stamps show-beats :offsets offsets})
+                                                      {:session cap-id :pass 1 :span [s e] :stamps show-beats :offsets offsets :beat-offset 0.0})
                 settings (merge recording/default-settings (get-in state [:recording :settings]))
                 mode (if (:overdub? settings) :overdub :replace)
                 {show' :show :keys [order per-track]}

@@ -49,8 +49,8 @@
 
 (defn register-modulator!
   "Register modulator {:id :name :icon|:icon-name :category :evaluator :params},
-   optional :per-point? :retrigger? :description, its
-   param defaults cached in its metadata, which = doesn't see; returns it."
+   optional :icon-style (an :icon-name needs it) :per-point? :retrigger?
+   :description, its param defaults cached in its metadata, which = doesn't see; returns it."
   [{:keys [id name icon icon-name category evaluator params] :as modulator}]
   (assert (keyword? id)
           (str "Modulator :id must be a keyword, got: " (type id)))

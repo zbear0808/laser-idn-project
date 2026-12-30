@@ -77,8 +77,9 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   state. With it the canvas draws only when the shown value, the
   interaction state or the draw key changed; without it, on every render
   too.
-- `:initial-drag-state`, `:cursor` (default crosshair),
-  `:focus-traversable?`, `:managed` (default true).
+- `:cursor` (required): the CSS cursor over the canvas; an `:on-hover` result's
+  `:cursor` replaces it.
+- `:initial-drag-state`, `:focus-traversable?`, `:managed` (default true).
 - `:history-transaction?` (default true): each drag is one press, one undo
   step. Pass false for a canvas that commits one edit on release itself.
 
@@ -199,7 +200,7 @@ Presses (`start`, and the canvas's `on-press`):
   going back over itself overwriting what it crosses, thinned
   (`laser-show.animation.param-curves/thin`) into one `:draw` edit.
 
-A clip's effects (`laser-show.timeline.layout/with-clip-effect-rows`): the ▸ on
+A clip's effects (`laser-show.timeline.layout/shown-rows`): the ▸ on
 its title, or adding automation on a card, opens them under its row, one clip a
 track (`:open-clips`). An effect has a row with what moves it drawn small, over
 its lanes while it is in `:open-effects`. A lane is there only because something
@@ -330,20 +331,18 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 - `:items` and `:component-id` are required; the selection lives in
   `[:list-ui component-id]` (`subs/list-ui-state`).
 - The label: `:get-item-label` (item → string), or `:item-id-key` with
-  `:item-registry-fn` (the registry entry's `:name`); `:fallback-label`
-  ("Unknown") for an item it doesn't know.
-- `:get-item-label`, `:get-group-label`, `:item-registry-fn`,
-  `:get-context-menu` and `:get-group-context-menu` (default
-  `:get-context-menu`) are each a top-level fn, or `[f & args]`, called
+  `:item-registry-fn` (the registry entry's `:name`) and `:fallback-label`,
+  required with them, for an item it doesn't know.
+- `:get-item-label`, `:get-group-label`, `:item-registry-fn` and
+  `:get-context-menu` (items' and groups') are each a top-level fn, or `[f & args]`, called
   `(f args… item)`: never a closure made in the caller's render, so the
   list's desc stays equal while its inputs do and its rows don't render again.
 - Changes go out as `:on-change-event` with `:on-change-params`. `:items-path`
   is the items' path in state or, for an item's effects, its owner
   `{:domain :entity-key :owner-id}`, found where it is when an input is
   handled (`handlers.list/with-items-path`).
-- `:header-label` ("LIST"), `:empty-text` ("No items"), `:allow-groups?`
-  (true), `:compact?` (false: no toolbar or header), `:scrollable?` (true: in
-  a ScrollPane), `:show-enable-toggle?` (true: a checkbox per row).
+- `:header-label` and `:empty-text` are required; `:header-action` is a node
+  at the header's end.
 
 **`laser-show.views.components.gesture/slider`** takes a `:slider`'s props but
 `:on-value-changed`, `:on-mouse-pressed` and `:on-mouse-released`, and

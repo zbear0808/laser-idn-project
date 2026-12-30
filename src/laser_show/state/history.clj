@@ -461,8 +461,8 @@
     history-state))
 
 (defn begin-transaction
-  "A transaction owned by gesture-id (a fresh UUID, the press's): a baseline
-   snapshot at now. The same press again is inert; another press seals the
+  "A transaction owned by gesture-id (a fresh UUID, the press's), from a
+   baseline snapshot of current-state. The same press again is inert; another press seals the
    open one first. No UUID, nothing begins."
   [history-state current-state {:keys [label gesture-id source-id ui-context now]}]
   (let [open-tx (:transaction history-state)]
