@@ -20,13 +20,15 @@
   [ns-sym]
   (str/starts-with? (str ns-sym) "laser-show.state"))
 
-(defn- source-files
+(defn source-files
+  "{ns File} of the Clojure files under src-dir."
   [src-dir]
   (into {}
         (map (fn [file] [(ns-parse/name-from-ns-decl (ns-file/read-file-ns-decl file)) file]))
         (ns-find/find-sources-in-dir src-dir)))
 
-(defn- dependency-graph
+(defn dependency-graph
+  "A tools.namespace graph of which app namespace under src-dir requires which."
   [src-dir]
   (reduce (fn [graph file]
             (let [decl (ns-file/read-file-ns-decl file)
@@ -37,7 +39,8 @@
           (ns-dep/graph)
           (ns-find/find-sources-in-dir src-dir)))
 
-(defn- in-dependency-order
+(defn in-dependency-order
+  "namespaces as a vector, each after those of graph it requires."
   [graph namespaces]
   (let [sorted (ns-dep/topo-sort graph)]
     (into (vec (remove (set sorted) namespaces))
@@ -83,16 +86,23 @@
       (log/error t "Failed to reload" ns-sym)
       ns-sym)))
 
-(defn- reload!
+(defn load-all!
+  "Loads each of namespaces again, in this order, going on past one that doesn't load
+   (logged): {:success? true :reloaded-count}, or {:success? false :failed :error}."
   [namespaces]
   (log/info "Reloading" (count namespaces) "namespaces")
-  (let [failed (into [] (keep load-failure) namespaces)
-        dispatch! (requiring-resolve 'laser-show.events.core/dispatch!)]
-    (dispatch! ((requiring-resolve 'laser-show.animation.registries/published-event)))
-    (dispatch! {:event/type :dev/reloaded :kind :app})
+  (let [failed (into [] (keep load-failure) namespaces)]
     (if (seq failed)
       {:success? false :failed failed :error (str "Could not reload " (str/join ", " failed))}
       {:success? true :reloaded-count (count namespaces)})))
+
+(defn- reload!
+  [namespaces]
+  (let [result (load-all! namespaces)
+        dispatch! (requiring-resolve 'laser-show.events.core/dispatch!)]
+    (dispatch! ((requiring-resolve 'laser-show.animation.registries/published-event)))
+    (dispatch! {:event/type :dev/reloaded :kind :app})
+    result))
 
 (defn reload-app-code!
   "Reloads current-plan's namespaces and re-renders; the show keeps running. An edited effect map
