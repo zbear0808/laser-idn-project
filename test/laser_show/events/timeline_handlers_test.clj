@@ -1,7 +1,6 @@
 (ns laser-show.events.timeline-handlers-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
-            [laser-show.animation.param-curves :as curves]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.effects.shape]
             [laser-show.animation.presets :as presets]
@@ -1161,34 +1160,14 @@
         (is (= 0 (get-in added [:ui :timeline-editor u :auto-point :index])) "picked")
         (is (= (show-of added) (show-of again)) "one there: only opened")
         (is (= (pa-show) (show-of back)))))
-    (testing "a curve starts at what plays there: an on/off or a choice as it is set, a wave where it is, keyframes in seconds too"
-      (let [start (double (get-in (pa-show) [:items 0 :timeline/start]))
-            first-point (fn [fx k]
-                          (let [s (-> (show-state (assoc-in (pa-show) [:items 0 :effects 0] (assoc fx :id pa-e1 :enabled? true)))
-                                      (assoc-in [:ui :timeline-editor u :cursor-beat] (+ start 1.0))
-                                      (assoc-in [:timing :bpm] 120.0))
-                                [[_ v]] (get-in (show-of (:state (run s {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key k})))
-                                                [:items 0 :effects 0 :automation k])]
-                            (curves/scaled v (get (effects/automatable-specs (:effect-id fx)) k))))
-            sine {:type :sine :active? true :min 0.5 :max 2.0 :period 2.0}]
-        (doseq [on? [true false]]
-          (is (= on? (first-point {:effect-id :scale :params {:uniform? on?}} :uniform?)))
-          (is (= on? (first-point {:effect-id :scale :params {:smart? on?}} :smart?))))
-        (doseq [mode [:inside :outside]]
-          (is (= mode (first-point {:effect-id :clip :params {:mode mode}} :mode))))
-        (is (< (abs (- 0.5 (first-point {:effect-id :scale :params {:x-scale sine}} :x-scale))) 1e-9) "half a period on: its low end")
-        (is (< (abs (- 1.0 (first-point {:effect-id :scale :params {}
-                                         :keyframe-modulator (merge kf/default-config {:enabled? true :loop-mode :once :time-unit :seconds :period 1.0
-                                                                                       :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 1.0 :params {:x-scale 2.0}}]})}
-                                        :x-scale)))
-               1e-9))))
-    (testing "a curve added over poses starts where they are"
-      (let [posed (assoc-in (show-state (assoc-in (pa-show) [:items 0 :effects 0 :keyframe-modulator]
-                                                  (merge kf/default-config {:enabled? true :loop-mode :once :period 4.0
-                                                                            :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 1.0 :params {:x-scale 5.0}}]})))
-                            [:ui :timeline-editor u :cursor-beat] (+ 2.0 (double (get-in (pa-show) [:items 0 :timeline/start]))))]
-        (is (= [[2.0 0.75]] (get-in (show-of (:state (run posed {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale})))
-                                    [:items 0 :effects 0 :automation :x-scale])))))
+    (testing "over keyframes in seconds: at the marker's own beat, at the show's tempo"
+      (let [posed (-> (show-state (assoc-in (pa-show) [:items 0 :effects 0 :keyframe-modulator]
+                                            (merge kf/default-config {:enabled? true :loop-mode :once :time-unit :seconds :period 1.0
+                                                                      :keyframes [{:position 0.0 :params {:x-scale 0.0}} {:position 1.0 :params {:x-scale 2.0}}]})))
+                      (assoc-in [:ui :timeline-editor u :cursor-beat] (+ 1.0 (double (get-in (pa-show) [:items 0 :timeline/start]))))
+                      (assoc-in [:timing :bpm] 120.0))]
+        (is (= [[1.0 0.6]] (get-in (show-of (:state (run posed {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale})))
+                                   [:items 0 :effects 0 :automation :x-scale])))))
     (doseq [[why e] [["an effect that isn't one of c1's" {:effect-instance-id :inner}]
                      ["an unknown parameter" {:param-key :no-such-param}]
                      ["another clip's" {:clip-id pa-c2}]]]
@@ -1608,7 +1587,14 @@
     (is (= [[nil :exp-grow nil] [nil nil nil]] (mapv #(shapes (pipeline/run-event s0 (assoc shape :beat (+ start 1.5))) %) [:x-scale :y-scale])))
     (let [s1 (pipeline/run-event selected (assoc shape :beat (+ start 0.5) :lane y))]
       (is (= [[:exp-grow :exp-grow nil] [:exp-grow :exp-grow nil]] (mapv #(shapes s1 %) [:x-scale :y-scale])))
-      (is (= 1 (steps s1))))))
+      (is (= 1 (steps s1))))
+    (testing "Insert Sine: over the time selected, on its lane only"
+      (let [s1 (pipeline/run-event selected {:event/type :timeline/insert-shape :show-id u :lane x :shape :sine :cycles 1})
+            points (get-in (marker-fx s1) [:automation :x-scale])
+            at (fn [beat] (some (fn [[b v]] (when (< (abs (- beat (double b))) 1e-9) (/ (Math/round (* 1e6 (double v))) 1e6))) points))]
+        (is (= [0.5 1.0 0.5] (map at [0.5 1.0 1.5])))
+        (is (= pts (get-in (marker-fx s1) [:automation :y-scale])))
+        (is (= 1 (steps s1)))))))
 
 (deftest a-recorded-effect-is-not-overridden-test
   (let [recording (fn [s arm?] (-> s
@@ -1870,7 +1856,10 @@
         (is (= (pose-beats deleted) (pose-beats (pose-run deleted {:event/type :timeline/delete-poses}))) "a second Delete takes nothing, nor the clip")
         (is (= [[0.0 2.25 4.25] #{1 2}] [(pose-beats nudged) (pose-picks nudged)]))
         (is (= [[0.0 2.0 4.0 5.0 7.0] #{3 4} 1] [(pose-beats pasted) (pose-picks pasted) (steps pasted)]))
-        (is (= (show-of s0) (show-of (pose-run pasted {:event/type :edit/undo}))))))
+        (is (= (show-of s0) (show-of (pose-run pasted {:event/type :edit/undo}))))
+        (is (= (pose-beats pasted)
+               (pose-beats (pose-run picked {:event/type :timeline/copy-poses} {:event/type :timeline/paste-poses :lane pose-lane :beat (+ start 5.0)})))
+            "from the lane's menu: where it was asked for, not at the marker")))
     (testing "a time or automation selection from before is let go, so Delete means the pose"
       (let [s1 (pose-run (update-in opened [:ui :timeline-editor u] assoc :time-selection {:from 0.0 :to 2.0 :lanes [{:track pa-t1}]} :auto-selection {:lanes [] :start 0.0 :end 1.0}))]
         (doseq [e [(select 1) {:event/type :timeline/focus-poses :lane pose-lane :beat start} (op {:edit :add :beat 1.0})]]

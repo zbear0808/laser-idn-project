@@ -150,3 +150,10 @@
     (let [[one two] (rows (djlink-fixtures/deck 2 :model "XDJ-RX2") (djlink-fixtures/deck 1))]
       (is (= [[1 true false] [2 false true]] (map (juxt :player :driving? (comp some? :warning)) [one two]))
           "by player, the one that drives, and a model that can't say what it plays"))))
+
+(deftest tempo-followed-while-a-device-sets-the-tempo-test
+  (doseq [[why path value followed?] [["Link, syncing" [:backend :link] {:link-enabled? true :sync-enabled? true} true]
+                                      ["Link, not syncing" [:backend :link] {:link-enabled? true :sync-enabled? false} false]
+                                      ["MIDI Clock" [:config :midi :clock-follow?] true true]
+                                      ["neither" [:config :midi :clock-follow?] false false]]]
+    (is (= followed? (boolean (fx/sub-ctx (context (assoc-in base-state path value)) input-subs/tempo-followed?))) why)))

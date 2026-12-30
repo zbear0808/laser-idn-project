@@ -387,6 +387,21 @@
 
 (defn- env-press [v x y] (input/on-press x y MouseButton/PRIMARY v {:modifiers {}}))
 
+(deftest an-envelope-lanes-menu-test
+  (let [lane [:envelope :c1 :e1 :x-scale]
+        menu (:menu (input/on-context-menu 200 (env-y 0.3) (env-value) nil))
+        event (fn [items id] (:event (item-of items id)))]
+    (is (= [:timeline-auto-copy :timeline-auto-paste :separator :timeline-auto-segment-shape :separator
+            :timeline-auto-shape-sine :timeline-auto-shape-triangle :timeline-auto-shape-saw :timeline-auto-shape-square
+            :timeline-auto-shape-ramp-up :timeline-auto-shape-ramp-down :timeline-auto-shape-adsr :separator
+            :timeline-auto-simplify :timeline-auto-clear]
+           (item-ids menu)))
+    (is (= [(ev :timeline/insert-shape :lane lane :shape :sine :cycles 1) (ev :timeline/simplify-automation :lane lane)
+            (ev :timeline/clear-automation :lane lane)]
+           (map #(event menu %) [:timeline-auto-shape-sine :timeline-auto-simplify :timeline-auto-clear])))
+    (is (= (ev :timeline/shape-automation :lane lane :beat 10.0 :shape :ease-in-out)
+           (event (:items (item-of menu :timeline-auto-segment-shape)) :timeline-auto-segment-ease-in-out)))))
+
 (deftest a-clips-disclosure-and-effect-row-test
   (let [v (env-value)
         toggle [(ev :timeline/toggle-clip-effects :clip-id :c1)]]

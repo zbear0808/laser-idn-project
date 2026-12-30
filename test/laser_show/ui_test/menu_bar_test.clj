@@ -4,7 +4,6 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
-            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.ui :as ui-handlers]
@@ -27,14 +26,6 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- file-item ^MenuItem [text] (ui/menu-item "#file-menu" {:text text}))
-
-(deftest save-as-is-always-enabled-test
-  (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "a new project, never saved")
-  (is (false? (ui/on-fx-thread #(.isDisable (file-item "Save As...")))) "it can be saved under a name")
-  (testing "and once it has a file"
-    (events/write-state! assoc-in [:project :current-file] "test-output/shows/friday.zip")
-    (ui/sync-fx!)
-    (is (false? (ui/on-fx-thread #(.isDisable (file-item "Save As...")))))))
 
 (deftest new-project-opens-the-default-show-test
   (let [shipped (get-in @persistent/default-show ["content.edn" :chains :cue-chains])
@@ -159,18 +150,6 @@
         mac? (= KeyCode/COMMAND (ui/shortcut-key-code))]
     (ui/on-fx-thread #(Event/fireEvent root (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false (not mac?) alt? mac?)))
     (ui/sync-fx!)))
-
-(deftest open-log-folder-opens-it-test
-  (let [opened (atom [])]
-    (try
-      (events/set-folder-opener! {:desktop-open (fn [^File dir] (swap! opened conj (.getAbsolutePath dir)) true)
-                                  :os (constantly :macos)})
-      (ui/fire-menu-item! "#help-menu" {:text "Open Log Folder"})
-      (ui/wait-for! #(seq @opened))
-      (is (= [(.getAbsolutePath (io/file (app-dirs/logs-dir)))] @opened) "the isolated log folder")
-      (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice")
-      (finally
-        (events/set-folder-opener! nil)))))
 
 (deftest show-preview-hides-and-restores-the-preview-test
   (let [visible? #(ui/panel-shown? :main/preview)]

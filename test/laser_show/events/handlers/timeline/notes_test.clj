@@ -98,7 +98,13 @@
     (is (= "Convert Notes to Clips" (:history/description result)))
     (is (= [[3.0 1.0] [5.0 2.0]]
            (sort (map (juxt :timeline/start :timeline/duration) (filter #(= :circle (:preset-id %)) (:items (notes-show result))))))
-        "the clip under it is cut, as under an added clip")))
+        "the clip under it is cut, as under an added clip")
+    (testing "a muted note in a take: its clip is muted, in that take"
+      (let [state (-> (note-state #{:n1})
+                      (assoc-in [:chains :shows show-id :tracks 0 :takes] [{:id :k1 :name "Take 1"}])
+                      (update-in [:chains :shows show-id :items 1] assoc :muted? true :take-id :k1))]
+        (is (= [:preset true :k1]
+               ((juxt :type :muted? :take-id) (by-id (send-event state {:event/type :timeline/convert-notes :item square}) :n1))))))))
 
 (deftest which-notes-convert-test
   (let [far {:id :far :type :preset :preset-id :circle :track-id :t1 :timeline/start 20.0 :timeline/duration 4.0}

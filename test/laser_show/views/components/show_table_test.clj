@@ -17,6 +17,12 @@
 
 (def ^:private id #uuid "00000000-0000-0000-0000-0000000000a1")
 
+(deftest row-menu-acts-from-its-row-test
+  (let [menu (desc/render (desc/context (desc/starter-state)) {:fx/type @#'show-table/row-menu :show-id id})
+        event (into {} (map (juxt :text :on-action)) (:items menu))]
+    (is (= {:event/type :shows/request-delete :from-row id} (event "Delete…")))
+    (is (= {:event/type :shows/set-sync :from-row id :sync :djlink} (event "Sync: CDJ")))))
+
 (defn- table-state []
   (-> (domains/build-initial-state)
       (assoc-in [:chains :shows] {id {:name "Strobe" :editor-type :timeline :show/info {:artist "deadmau5"}

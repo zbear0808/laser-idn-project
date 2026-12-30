@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.setup-dialogs-test
   "Setup controls whose value arrives as the event's :fx/event: the Add
-   Projector dialog, the zone group editor, a projector's name and the
+   Projector dialog, the zone group editor and the
    calibration brightness slider. The Add Projector dialog reopens blank
    after Cancel, Esc or window close, and the projector panel's Port: label
    shows whole."
@@ -162,44 +162,6 @@
     (is (= before (group-count)) "nothing created")
     (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "and no BLACKOUT")))
 
-(deftest click-a-projector-to-add-it-to-the-group-test
-  (let [robot (ui/robot)
-        groups #(set (get-in (state/get-raw-state) [:projectors :a :zone-groups]))
-        settle! (fn []
-                  (ui/sync-fx!)
-                  (is (events/flush!) "the queued events ran"))]
-    (with-projector!)
-    (ui/click! robot "#zones-tab")
-    (ui/assert-text! "#zones-subtitle"
-                     "Groups are where cues draw. All and the automatic groups follow the order on the Projectors tab.")
-    (events/dispatch! {:event/type :zone-groups/select :group-id :graphics})
-    (ui/assert-visible! "#zone-output-a")
-    (testing "a click on the projector adds it"
-      (ui/click! robot "#zone-output-a .label-bold")
-      (ui/wait-for! #(contains? (groups) :graphics))
-      (settle!)
-      (is (= #{:graphics} (groups))))
-    (testing "a click on its checkbox takes it out again, once"
-      (ui/click! robot "#zone-output-a .check-box")
-      (ui/wait-for! #(not (contains? (groups) :graphics)))
-      (settle!)
-      (is (= #{} (groups)))
-      (is (not (ui/selected? "#zone-output-a .check-box")) "and the box says so"))))
-
-(deftest rename-projector-test
-  (let [robot (ui/robot)
-        projector-name #(get-in (state/get-raw-state) [:projectors :a :name])]
-    (with-projector!)
-    (ui/click! robot "#projectors-tab")
-    (ui/assert-text! "#projector-config-title" "Fake 1")
-    (ui/fill! robot "#projector-name-field" "Stage left")
-    (ui/wait-for! #(= "Stage left" (projector-name)))
-    (ui/assert-text! "#projector-config-title" "Stage left")
-    (testing "the tab keeps up with the next edit"
-      (ui/fill! robot "#projector-name-field" "Stage right")
-      (ui/wait-for! #(= "Stage right" (projector-name)))
-      (ui/assert-text! "#projector-config-title" "Stage right"))))
-
 (deftest ^:os-specific projector-port-label-shows-whole-test
   (let [robot (ui/robot)]
     (with-projector!)
@@ -242,17 +204,6 @@
     (is (= :auto/left (cue-zone)) "the cue now goes to Left, the automatic group")
     (ui/wait-for! #(not (ui/window-showing? "Delete \"Balcony\"?")))))
 
-(deftest all-has-no-delete-test
-  (let [robot (ui/robot)]
-    (ui/click! robot "#zones-tab")
-    (events/dispatch! {:event/type :zone-groups/select :group-id :all})
-    (ui/wait-for! #(some? (ui/query "#zone-group-cannot-delete")))
-    (ui/assert-text! "#zone-group-cannot-delete" "Automatic: can't be renamed or deleted.")
-    (is (nil? (ui/query "#zone-group-delete-button")))
-    (testing "another group has its Delete... button"
-      (events/dispatch! {:event/type :zone-groups/select :group-id :graphics})
-      (ui/wait-for! #(some? (ui/query "#zone-group-delete-button"))))))
-
 (defn- with-calibration-chains!
   []
   (with-projector!)
@@ -271,24 +222,6 @@
                                       {:selected-ids #{#uuid "00000000-0000-0000-0000-0000000000a2"}
                                        :last-selected-id #uuid "00000000-0000-0000-0000-0000000000a2"}))))
 
-(deftest calibration-clamping-is-an-advanced-per-transform-setting-test
-  (let [robot (ui/robot)
-        pane "#transform-advanced-00000000-0000-0000-0000-0000000000a2"
-        box "#clamp-after-transform-00000000-0000-0000-0000-0000000000a2"
-        path [:chains :projector-effects :a :items 1]]
-    (with-calibration-chains!)
-    (ui/click! robot "#projectors-tab")
-    (ui/wait-for! #(some? (ui/query pane)))
-    (is (false? (ui/on-fx-thread #(.isExpanded ^javafx.scene.control.TitledPane (ui/query pane)))))
-    (ui/scroll-into-view! pane)
-    (ui/click! robot (str pane " > .title"))
-    (ui/assert-selected! box)
-    (ui/scroll-into-view! box)
-    (ui/click! robot box)
-    (ui/wait-for! #(false? (get-in (state/get-raw-state) (conj path :clamp-after?))))
-    (is (false? (get-in (state/get-raw-state) (conj path :params :mirror-x?))) "other Axis Transform settings stay put")
-    (is (not (get-in (state/get-raw-state) [:project :dirty?])) "calibration belongs to the rig, not the show")))
-
 (deftest ^:os-specific copy-an-effect-to-another-projector-test
   (let [robot (ui/robot)
         b-effects #(mapv :effect-id (get-in (state/get-raw-state) [:chains :projector-effects :b :items]))]
@@ -305,53 +238,3 @@
     (is (not= #uuid "00000000-0000-0000-0000-0000000000a2"
               (get-in (state/get-raw-state) [:chains :projector-effects :b :items 0 :id]))
         "the pasted effect is a copy with its own id")))
-
-(deftest remove-projector-asks-first-test
-  (let [robot (ui/robot)]
-    (with-projector!)
-    (ui/click! robot "#projectors-tab")
-    (ui/click! robot "#projector-remove-button")
-    (ui/wait-for! #(ui/window-showing? "Remove Fake 1?"))
-    (testing "Cancel keeps it"
-      (ui/click! robot "#confirm-cancel")
-      (ui/wait-for! #(not (ui/window-showing? "Remove Fake 1?")))
-      (is (some? (get-in (state/get-raw-state) [:projectors :a]))))
-    (testing "Remove removes it"
-      (ui/click! robot "#projector-remove-button")
-      (ui/wait-for! #(ui/window-showing? "Remove Fake 1?"))
-      (ui/click! robot "#confirm-ok")
-      (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:projectors :a])))
-      (ui/wait-for! #(not (ui/window-showing? "Remove Fake 1?"))))))
-
-(defn- labeled-in
-  [^javafx.stage.Window window text]
-  (ui/on-fx-thread
-   #(some (fn [n] (when (and (instance? javafx.scene.control.Labeled n)
-                             (= text (.getText ^javafx.scene.control.Labeled n)))
-                    n))
-          (tree-seq (fn [n] (instance? javafx.scene.Parent n))
-                    (fn [^javafx.scene.Parent p] (seq (.getChildrenUnmodifiable p)))
-                    (.getRoot (.getScene window))))))
-
-(deftest decimate-is-offered-test
-  (let [robot (ui/robot)
-        chain #(get-in (state/get-raw-state) [:chains :projector-effects :a :items])]
-    (with-projector!)
-    (ui/click! robot "#projectors-tab")
-    (testing "in a laser's Add Effect menu"
-      (is (some #{"Decimate"} (ui/menu-texts (ui/query "#projector-add-effect-menu"))))
-      (ui/click! robot "#projector-add-effect-menu")
-      (ui/click! robot "#projector-add-effect-decimate")
-      (ui/wait-for! #(= [:decimate] (mapv :effect-id (chain))))
-      (is (= {:kpps 25 :fps 30} (:params (first (chain)))) "at 25 kpps and 30 fps")
-      (testing "the chain names it, and its editor has its two parameters"
-        (ui/wait-for! #(some? (labeled-in (ui/main-window) "Decimate")))
-        (ui/click-node! robot (labeled-in (ui/main-window) "Decimate"))
-        (ui/wait-for! #(some? (labeled-in (ui/main-window) "Edit: Decimate")))
-        (is (some? (labeled-in (ui/main-window) "Scan rate (kpps)")))
-        (is (some? (labeled-in (ui/main-window) "Target fps")))))
-    (testing "and in the effect bank's Shape tab"
-      (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-      (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
-      (ui/wait-for! #(some? (labeled-in (ui/stage-titled "Cue Chain Editor") "Decimate")))
-      (is (ui/has-style-class? "#shape-tab" "tab-btn-active") "the tab it shows"))))

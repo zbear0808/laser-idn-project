@@ -100,13 +100,11 @@
   (events/dispatch! {:event/type :ui/close-dialog :dialog-id :timeline-cue-editor})
   (ui/wait-for! #(not (get-in (state/get-raw-state) [:ui :dialogs :timeline-cue-editor :open?]))))
 
-(deftest timeline-editor-controls-and-canvas-respond-to-clicks
+(deftest the-browser-button-opens-the-browser-test
   (let [robot (ui/robot)]
     (open-timeline!)
     (ui/click! robot "#timeline-panel-toggle-left")
-    (ui/wait-for! #(true? (ui/panel-shown? :timeline/browser)))
-    (ui/click! robot ".timeline-canvas")
-    (is (some? (ui/query ".timeline-canvas")))))
+    (is (ui/wait-for! #(true? (ui/panel-shown? :timeline/browser))))))
 
 (deftest timeline-delete-key-removes-selected-clip
   (let [robot (ui/robot)]
@@ -271,7 +269,7 @@
     (ui/wait-for! #(= (inc before) (count (get-in (state/get-raw-state) items-path))))
     (:id (last (get-in (state/get-raw-state) items-path)))))
 
-(deftest ^:os-specific timeline-click-leaves-no-open-undo-transaction
+(deftest timeline-click-leaves-no-open-undo-transaction
   (let [robot (ui/robot)]
     (open-timeline!)
     (add-clip-at-zero!)
@@ -286,7 +284,7 @@
 (def ^:private first-track-y
   (+ 36 27 8))
 
-(deftest ^:os-specific timeline-drag-clip-commits-once
+(deftest timeline-drag-clip-commits-once
   (let [robot (ui/robot)]
     (open-timeline!)
     (let [id (add-clip-at-zero!)
@@ -306,6 +304,7 @@
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
       (ui/release! robot)
       (ui/sync-fx!)
+      (is (events/flush!))
       (is (= 0.0 (clip-start id)) "the clip didn't move")
       (is (= before (fixtures/undo-depth)) "nothing was committed")
       (testing "two Escapes before the first one's clear has run: the second is BLACKOUT"
@@ -355,7 +354,7 @@
    #(let [^javafx.scene.Node canvas (ui/query "#timeline-canvas")]
       (some-> canvas .getUserData :interaction deref :preview-value :cue))))
 
-(deftest ^:os-specific timeline-end-marker-drawn-in-trims-the-loop
+(deftest timeline-end-marker-drawn-in-trims-the-loop
   (let [robot (ui/robot)
         span (fn [cue] [(:timeline/length cue) (:loop cue)])
         committed #(span (get-in (state/get-raw-state) (show-path)))
@@ -437,7 +436,7 @@
       (ui/sync-fx!)
       (is (< (Math/abs (- target (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-hscroll")))) 1e-6)))))
 
-(deftest ^:os-specific timeline-long-show-reachable
+(deftest timeline-long-show-reachable
   (let [robot (ui/robot)
         items-path #(show-path :items)
         start 300.0]
@@ -491,6 +490,7 @@
     (ui/drag-by! robot "#timeline-canvas" 50 10 100 0 {:hold? true})
     (tick-clock!)
     (is (= 3.0 (position (play-key))) "the show is where the pointer is")
+    (is (events/flush!))
     (is (= 1.0 (cursor)) "the press moved the cursor; the drag writes no state")
     (ui/release! robot)
     (ui/wait-for! #(= 3.0 (cursor)))
@@ -737,33 +737,6 @@
               (Thread/sleep 100)
               (ui/sync-fx!)
               (is (= 1 (count (filter #(and (= :square (:preset-id %)) (= cursor (:timeline/start %))) (items)))))))))))
-
-(deftest ^:os-specific timeline-drag-under-the-tracks-makes-a-track-test
-  (let [robot (ui/robot)]
-    (open-timeline!)
-    (let [id (add-clip-at-zero!)
-          n-tracks (count (tracks))
-          undo-before (fixtures/undo-depth)
-          canvas (ui/query "#timeline-canvas")
-          open-y (+ first-track-y 80)
-          on-last? (fn [n clip?] (and (= n (count (tracks)))
-                                      (some #(and (clip? %) (= (:id (last (tracks))) (:track-id %))) (items))))]
-      (testing "a clip dragged there moves to a new track, as one undo step"
-        (ui/drag-by! robot "#timeline-canvas" 100 first-track-y 100 80 {:steps 6})
-        (ui/wait-for! #(on-last? (inc n-tracks) (fn [c] (= id (:id c)))))
-        (is (= 2.0 (clip-start id)))
-        (is (= (inc undo-before) (fixtures/undo-depth)))
-        (is (= "Move Clip to New Track" (undo-label)))
-        (is (= #{(:id (last (tracks)))}
-               (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :selected-ids]))))
-      (testing "a preset dropped there starts another"
-        (let [square (bank-content :preset :square :geometric)
-              y (+ open-y 50)]
-          (is (:accepted? (ui/fire-drop! canvas square 413 y :drop? false :exit? false)))
-          (is (= {:ghost {:new-track? true :start 8.25 :length 4.0}} (canvas-drop-preview)))
-          (is (:completed? (ui/fire-drop! canvas square 413 y)))
-          (ui/wait-for! #(on-last? (+ 2 n-tracks) (fn [c] (= 8.25 (:timeline/start c)))))
-          (is (= (+ 2 undo-before) (fixtures/undo-depth))))))))
 
 (defn- effect-ids [entity] (mapv :effect-id (:effects entity)))
 

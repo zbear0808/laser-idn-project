@@ -199,6 +199,7 @@
       (ui/type! robot "#driver-field-port" "12")
       (chord! (ui/shortcut-key-code) javafx.scene.input.KeyCode/Z)
       (ui/sync-fx!)
+      (is (events/flush!))
       (is (= 7300 (:port (config))) "nothing applied or undone in the show")
       (is (not= "12" (ui/node-text "#driver-field-port")) "the typing is undone in the field"))))
 
