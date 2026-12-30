@@ -42,7 +42,9 @@
     (is (= show (model/normalize-timeline-cue show)))
     (is (nil? (:timeline/tempo-bpm show)) "it plays at the app's BPM, so TAP fits it to the music")
     (is (nil? (:timeline/chase show)) "Sync is Off: it plays by hand")
-    (is (every? (comp seq :name) (:items show)) "each clip is named")))
+    (is (every? (comp seq :name) (:items show)) "each clip is named")
+    (is (= (set (map :id (:tracks show))) (set (map :track-id (:items show)))) "no track is empty")
+    (is (not-any? #{:crowd} (tree-seq coll? seq show)) "no track, clip or Reroute sends it to the audience")))
 
 (def ^:private middle-of-ring 80.0)
 
