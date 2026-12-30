@@ -41,7 +41,7 @@ Returned data differs in two ways nothing reads: a registered modulator has no `
 
 ## Tests
 
-- Warm JVM, 34 namespaces (the touched ones, the effect pins, sent-frames golden, open sweep, show clock replay, recording): 706 tests, 1 failure, `macro-is-registered-and-listed-test` (`:retrigger?` nil, not false). Fixed in the last code commit; that namespace and five others then passed (225 tests). The other 28 were not run again after that fix.
+- Warm JVM, 34 namespaces (the touched ones, the effect pins, sent-frames golden, open sweep, show clock replay, recording): 706 tests, 1 failure, `macro-is-registered-and-listed-test` (`:retrigger?` nil, not false). Fixed in the last code commit; that namespace and five others then passed (225 tests). Of the first 34, 29 were not run again after that fix (`docs-test` was, and passed).
 - Headless `modulator-editor-test`: 40 tests, green.
-- kondo on `src test`: 0 warnings; after the last fix, on `animation` and `routing` only. Reflection check: passed before the last fix, and again after it (see the reply).
+- kondo on `src test`: 0 warnings; after the last fix, on `animation` and `routing` only. Reflection check: passed before the last fix, and again after it.
 - No contact sheet was made; the goldens and effect pins stand in for it.
