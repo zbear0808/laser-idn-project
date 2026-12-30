@@ -59,6 +59,14 @@
     (real-time-after! ended))
   nil)
 
+(defn wait-if-late!
+  "For a :clock whose next tick is due at deadline (System/nanoTime): on Linux, real-time and with that tick due already,
+   waits 0.1 ms, since ticks that follow each other without a wait lose the class. Else returns at once."
+  [deadline]
+  (when-let [wait-if-late! (:wait-if-late! @!system)]
+    (wait-if-late! deadline))
+  nil)
+
 (defn give-way!
   "Leaves the calling thread behind the app's other ones, on macOS once raise! has run; else does
    nothing. For work that can wait, such as the warm-up's senders. Never throws; a refusal is logged once."

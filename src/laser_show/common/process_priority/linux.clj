@@ -29,6 +29,7 @@
 (def ^:private ^:const MOST_HANDLER_RUNS 3)
 (def ^:private ^:const MOST_OWED_NS 120000000)
 (def ^:private ^:const NEAR_THE_KILL_NS 150000000)
+(def ^:private ^:const LATE_WAIT_NS 100000)
 (def ^:private ^:const LOAD_OVER_NS 1000000000)
 (def ^:private ^:const MOST_LOAD 1/2)
 (def ^:private ^:const UNTOLD_NS 60000000000)
@@ -389,6 +390,12 @@
     (catch Throwable t
       (warn-once! t "a thread couldn't ask to be real-time; other programs can hold up the lasers"))))
 
+(defn- wait-if-late!
+  [{:keys [!state]} deadline]
+  (let [soonest (+ (System/nanoTime) LATE_WAIT_NS)]
+    (when (and (:up? @!state) (< deadline soonest))
+      (timing/park-until soonest (constantly true)))))
+
 (defn system
   "What process-priority runs on Linux, given its :warn-once! and :current?."
   [context]
@@ -406,6 +413,7 @@
                (run! (fn [^Thread thread] (.start thread)) [@watchdog @manager])
                nil)
      :real-time! #(sign-up! linux %)
+     :wait-if-late! #(wait-if-late! linux %)
      :real-time-after! (fn [ended]
                          (swap! (:!state linux) assoc :after ended)
                          nil)}))

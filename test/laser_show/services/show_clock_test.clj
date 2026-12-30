@@ -16,6 +16,7 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.common.process-priority :as process-priority]
             [laser-show.dev.reload :as reload]
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
@@ -134,18 +135,14 @@
       (event-handler/wrap-async {:error-handler (fn [_ e] (throw e))
                                  :fx/executor events/event-executor})))
 
-(deftest a-clock-that-falls-behind-still-waits-after-every-tick-test
-  (let [threads (java.lang.management.ManagementFactory/getThreadMXBean)
-        waited #(.getWaitedCount (.getThreadInfo threads (.threadId (Thread/currentThread))))
-        !waited (atom [])]
-    (with-redefs [show-clock/tick! (fn [_ _]
-                                     (swap! !waited conj (waited))
-                                     (let [done (+ (System/nanoTime) 17000000)]
-                                       (while (< (System/nanoTime) done))))]
+(deftest every-tick-gives-a-late-clock-the-chance-to-wait-test
+  (let [!deadlines (atom [])]
+    (with-redefs [show-clock/tick! (fn [_ _])
+                  process-priority/wait-if-late! (fn [deadline] (swap! !deadlines conj deadline))]
       (show-clock/start!)
-      (is (wait/until #(< 12 (count @!waited)) {:timeout-ms 5000}))
+      (is (wait/until #(< 5 (count @!deadlines)) {:timeout-ms 5000}))
       (show-clock/stop!))
-    (is (apply < (take 12 @!waited)) "a thread that never waits loses its real-time priority")))
+    (is (apply < @!deadlines))))
 
 (deftest slow-event-cannot-move-a-cue-back-test
   (testing "an event handled while the clock ticks writes back its old snapshot, but

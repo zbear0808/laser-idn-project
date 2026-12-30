@@ -357,6 +357,18 @@
       (assoc :this-thread #(.threadId (Thread/currentThread))
              :alive? (fn [^Thread thread] (.isAlive thread)))))
 
+(deftest a-late-clock-waits-only-while-it-is-real-time-test
+  (let [{:keys [!state] :as linux} (fake-linux {:kernel? true})
+        waited-ns (fn [deadline] (let [began (System/nanoTime)]
+                                   (@#'linux/wait-if-late! linux deadline)
+                                   (- (System/nanoTime) began)))]
+    (sign-up !state (show 1))
+    (waited-ns 0)
+    (is (> 100000 (apply min (repeatedly 20 #(waited-ns (System/nanoTime))))) "ordinary")
+    (pass! linux 0)
+    (is (<= 100000 (waited-ns (System/nanoTime))) "late")
+    (is (> 100000 (apply min (repeatedly 20 #(waited-ns (+ (System/nanoTime) 5000000))))) "in time")))
+
 (defn- on-a-fake-linux
   [f]
   (let [done (promise)
