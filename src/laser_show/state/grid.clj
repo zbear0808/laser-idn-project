@@ -28,14 +28,11 @@
   [grid]
   (:chains (get grids grid)))
 
-(defn trigger-type
-  "The trigger-map action type that plays grid's cells: :trigger-cue or
-   :trigger-effect."
+(defn- trigger-type
   [grid]
   (:trigger (get grids grid)))
 
-(defn grid-key
-  "The key that names id on grid: [:cue id] or [:fx id]."
+(defn- grid-key
   [grid id]
   [(:tag (get grids grid)) id])
 
