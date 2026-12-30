@@ -1,10 +1,10 @@
 # Readable effects and preset generators
 
-**Status:** Proposed (2026-12-30)   **Last verified against:** 120e3daba
-**Depends on:** 2026-12-30-deslop-repo/core   **Supersedes:** none   **Related findings:** perf-research/20-idiomatic #2 (`do-points`, landed), #4, #8
+**Status:** In progress (2026-12-30: P1 5516bafc9)   **Last verified against:** a80a38161
+**Depends on:** none   **Supersedes:** none   **Related findings:** perf-research/20-idiomatic #2 (`do-points`, landed), #4, #8
 
 ## Start here
-Next is: the owner's answers (last section), then P1, a small trial whose diff the owner reads before the rest starts. Tier 1: no saved file, wire format or safety-stage function changes. The aim is code that says what a shape or effect *is*, with array slots and output arguments kept in a few helpers. Frames keep their bits.
+The owner took every ★ (2026-12-30): up to 10 % slower each, no added garbage per point, all of A to F after the trial. P1 is built on `idiomatic-kernels/trial`. Next is: the owner reads its diff (`git show 5516bafc9`), then P2. Tier 1: no saved file, wire format or safety-stage function changes. The aim is code that says what a shape or effect *is*, with array slots and output arguments kept in a few helpers. Frames keep their bits.
 
 ## Current behaviour, and why it reads badly
 Paths are under `src/laser_show/animation/`. The packed array itself is right and stays: a frame is one `double[]`, changed in place by kernels. The trouble is that its mechanics leak into the maths:
@@ -66,8 +66,21 @@ So:
 - Garbage: the scorecard, with no baseline raised (it counts with escape analysis off, so a vector per point fails it).
 - Speed: on the Linux machine (100.97.182.94, i7-7700HQ), old and new alternating in fresh JVMs, one case per JVM and again after warming on all cases, only while no other JVM is busy. The numbers go in this plan.
 
-## Questions for the owner
-- **Q1. How much slower may one effect or generator get for readability?** ★ Up to 10 % each, with no added garbage per point: enough room for clearer code, small beside a 16.7 ms tick. / 0 %: likely rules out some of C to F. / 25 %: allows more, but adds up on big rigs. Blocks P1's verdict.
-- **Q2. How far to go?** ★ All of A to F, after the trial. / A and B only: least risk, but Clip and Reveal, the hardest code to read, stay as they are. Blocks P3.
+## P1 as built (4ef81b50c: pin, 5516bafc9: code)
+- `trace` draws Circle and Spiral; `effects/xy-kernel` makes Translate and Rotation, and the `rotate!` macro is gone. `rgb-kernel` waits for P2, its first user.
+- `xy-kernel`'s body is `[x y]` or a `let` ending in it; anything else fails to compile (`effects-kernel-test/xy-kernel-takes-only-a-body-that-ends-in-a-point-test`).
+- Bits: `effects-bits-test` holds every shape preset too now. Same on arm64, and on x64 against frames recorded there from the old code. So no contact sheet: the frames are the same.
+- The 610 animation tests pass on both machines; reflection and the scorecard pass with no baseline changed. Circle allocates 48 B more a frame and Spiral 80 B, whatever its size (two fns); the effects none.
+- Speed, i7-7700HQ, no other JVM busy, 1,000 points, µs a call, median of 3 JVMs' fastest batch (2 for Rotation spread, mixed). The run was stopped after 3 of 5 rounds:
 
-Reply "all ★", or name the ids you'd change.
+| Case | alone old → new | warmed on all cases old → new |
+|---|---|---|
+| Circle | 39.6 → 38.3 (−3 %) | 39.0 → 41.2 (+6 %) |
+| Spiral | 39.8 → 42.1 (+6 %) | 39.3 → 41.6 (+6 %) |
+| Translate | 17.7 → 17.9 (+1 %) | 22.0 → 22.0 (0 %) |
+| Translate, spread wave | 55.1 → 56.3 (+2 %) | 57.2 → 56.5 (−1 %) |
+| Rotation | 13.8 → 14.0 (+1 %) | 19.2 → 19.1 (−1 %) |
+| Rotation, spread wave | 95.9 → 93.2 (−3 %) | 115.0 → 94.2 (−18 %, noise) |
+
+Medians of whole runs swing by 30 % between JVMs: Translate's read 26 % slower alone, though its `run` is the same bytecode before and after. P2 and P3 compare the fastest batch, over at least 3 JVMs a side.
+
