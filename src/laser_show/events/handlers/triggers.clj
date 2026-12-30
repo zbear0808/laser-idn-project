@@ -1,10 +1,9 @@
 (ns laser-show.events.handlers.triggers
-  "Trigger inputs resolved and translated into the domain events (vibe roles → :vibe/*,
-   the Zone step key → :zone-step/press). A press keeps what it played as its key's
-   activation in [:trigger-runtime :activations]; the key's release ends that, and leaves an
-   effect cell on that the press didn't switch on. A source
-   that can't send releases any more, or whose channel filter or mappings changed, retires its
-   keys' (:trigger/retire), the hold limit ends one (:trigger/expire); New and Open forget all."
+  "Trigger inputs resolved and translated into the domain events (vibe roles → :vibe/*, the Zone step key → :zone-step/press).
+   A press keeps what it played as its key's activation in [:trigger-runtime :activations]; the key's release ends that,
+   and leaves an effect cell on that the press didn't switch on. A source that can't send releases any more, or whose
+   channel filter or mappings changed, retires its keys' (:trigger/retire), the hold limit ends one (:trigger/expire);
+   New and Open forget all."
   (:require [laser-show.common.notice :as notice]
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
@@ -12,6 +11,7 @@
             [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
+            [laser-show.triggers.holds :as holds]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.watchdog :as watchdog]))
 
@@ -135,17 +135,38 @@
     (and (= :trigger-effect type) (bindings/while-held? action) (not (cell-on? state target)))
     (assoc :switched? true)))
 
+(def ^:private cue-role? #{:hit :accent :flash})
+
+(defn- starts-role?
+  [state {:keys [type role]}]
+  (and (= :vibe type) (cue-role? role) (not (engine/holds? state role :input))))
+
+(defn- same-role?
+  [{:keys [role]} action]
+  (= [:vibe role] ((juxt :type :role) action)))
+
+(defn- role-held-elsewhere?
+  [activations {:keys [type role] :as action}]
+  (and (= :vibe type) (cue-role? role) (some #(same-role? action %) (vals activations))))
+
+(defn- release-key
+  [state trigger key held]
+  (let [state (update-in state [:trigger-runtime :activations] dissoc key)]
+    (if (role-held-elsewhere? (get-in state [:trigger-runtime :activations]) held)
+      {:state state}
+      (run-action state trigger held))))
+
 (defn handle-input
-  "A press plays what its key is bound to now, a :held cue as momentary, and keeps
-   it as the key's activation; its release ends that. A repeat (its activation
-   still holds) plays nothing; any other press plays as new, replacing a stale one."
+  "A press plays what its key is bound to now, a :held cue as momentary, and keeps it as the key's activation; its
+   release ends that, once no other key holds the same HIT, ACCENT or FLASH. A repeat (its activation still holds)
+   plays nothing; any other press plays as new, replacing a stale one."
   [{:keys [state input-event] :as trigger}]
   (let [key (bindings/lookup-key input-event)
         held (some->> key (bindings/activation state))]
     (cond
       (bindings/released? input-event)
       (cond
-        held (run-action (update-in state [:trigger-runtime :activations] dissoc key) trigger held)
+        held (release-key state trigger key held)
         (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state trigger nil)
         :else {})
 
@@ -156,7 +177,9 @@
       (let [action (some-> (bindings/configured-action state input-event)
                            (as-> configured (as-held state configured))
                            (bindings/hold (timing/event-time trigger))
-                           (->> (noting-switch state)))]
+                           (->> (noting-switch state)))
+            state (cond-> state
+                    (starts-role? state action) (update-in [:trigger-runtime :activations] u/remove-vals #(same-role? action %)))]
         (run-action (cond
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)
@@ -195,7 +218,10 @@
     (if (= runtime forgotten)
       {}
       (let [retired (filter #(cut-off? event (key %)) (:activations runtime))
-            roles (into #{} (keep (fn [[_ {:keys [type role]}]] (when (= :vibe type) role))) retired)
+            roles (into #{} (keep (fn [[_ {:keys [type role] :as action}]]
+                                    (when (and (= :vibe type) (not (role-held-elsewhere? (:activations forgotten) action)))
+                                      role)))
+                        retired)
             releases (keep (fn [[k action]]
                              (when-not (= :vibe (:type action))
                                (release-event k action time)))
@@ -223,8 +249,9 @@
         ended (update-in state [:trigger-runtime :activations] dissoc key)]
     (cond
       (not (and (some? at) (= at (:at held)))) {}
-      (still-plays? state held) (assoc (notice/show-notice ended (expired-text state held) :warning)
-                                       :dispatch (release-event key held (timing/current-time-ms event)))
+      (and (still-plays? state held) (not (holds/held? ended (:target held))))
+      (assoc (notice/show-notice ended (expired-text state held) :warning)
+             :dispatch (release-event key held (timing/current-time-ms event)))
       :else {:state ended})))
 
 (defn- handle-window-focus
