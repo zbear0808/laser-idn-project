@@ -90,7 +90,7 @@
 
 (defn- ran-on
   [role guard]
-  (let [{:keys [real-time?] :as api} (linux-api/api)
+  (let [{:keys [real-time? cpu-ns] :as api} (linux-api/api)
         used (merge api (guards guard))
         !stuck (atom {})]
     (with-redefs [linux-api/api (constantly used)]
@@ -106,19 +106,19 @@
         (do
           (swap! !stuck assoc stuck
                  (fn []
-                   (let [began (System/nanoTime)
-                         ran-ms #(timing/nanos->ms (- (System/nanoTime) began))]
+                   (let [began (cpu-ns (Thread/currentThread))
+                         ran-ms #(timing/nanos->ms (- (cpu-ns (Thread/currentThread)) began))]
                      (deliver ended (loop []
                                       (cond
                                         (not (real-time? stuck)) (let [ms (ran-ms)]
-                                                                   (while (< (ran-ms) 1000))
+                                                                   (while (< (ran-ms) 500))
                                                                    ms)
                                         (< 3000 (ran-ms)) :never
                                         :else (recur)))))))
           (let [ms (deref ended 20000 :no-answer)
                 left (filterv real-time? tids)
                 again? (raised-within? real-time? tids 25000)]
-            {:outcome (if (number? ms) :lowered ms) :ms ms :left (count left) :again? again?}))))))
+            {:outcome (if (number? ms) :lowered ms) :cpu-ms ms :left (count left) :again? again?}))))))
 
 (defn -main
   [& [what role guard]]

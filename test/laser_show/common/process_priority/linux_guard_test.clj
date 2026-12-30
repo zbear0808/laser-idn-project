@@ -39,8 +39,8 @@
   (when linux?
     (doseq [[role guard] [["clock" "both"] ["sender" "handler"] ["sender" "watchdog"]]
             :let [{:keys [exit answer printed]} (in-a-jvm "stuck" role guard)
-                  {:keys [outcome raw ms left again?]} answer]]
+                  {:keys [outcome raw cpu-ms left again?]} answer]]
       (is (= 0 exit) printed)
       (if (= :refused outcome)
         (is (not-any? #{:granted} (vals raw)) (str "refused only where the machine refuses\n" printed))
-        (is (= [:lowered 0 true] [outcome left again?]) (str role " " guard " after " ms " ms\n" printed))))))
+        (is (= [:lowered 0 true] [outcome left again?]) (str role " " guard " after " cpu-ms " ms\n" printed))))))
