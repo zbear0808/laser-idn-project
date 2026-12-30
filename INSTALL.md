@@ -53,10 +53,10 @@ A newer `.deb` installs over the old one. To uninstall: `sudo apt remove lasersh
 
 **Lasers before other programs.** So that another program's burst of work doesn't hold up the lasers, the app gives its show clock and laser threads real-time priority. The `.deb` allows that for one group:
 
-- **What it grants:** `/etc/security/limits.d/lasershow.conf` lets members of the group `lasershow` use real-time priority up to 14 (of 99), for any program they run. Nothing else. On Pop!_OS, `/etc/system76-scheduler/process-scheduler/lasershow.kdl` also tells the system's scheduler to leave Laser Show alone.
+- **What it grants:** `/etc/security/limits.d/lasershow.conf` lets members of the group `lasershow` use real-time priority up to 14 (of 99), for any program they run. Nothing else. The risk: a runaway program of a member can then take nearly all of the CPU, so the desktop almost freezes until it ends. Laser Show guards its own threads against that; other programs may not. On Pop!_OS, `/etc/system76-scheduler/process-scheduler/lasershow.kdl` also tells the system's scheduler to leave Laser Show alone.
 - **To whom:** the user who installed it with `sudo` or `pkexec`. For anyone else, or after a graphical installer that doesn't say who you are: `sudo usermod -aG lasershow <user>`.
 - **When:** after you restart the computer (logging out and in is enough on most systems).
-- **To undo it:** `sudo gpasswd -d <user> lasershow`, then restart; an upgrade doesn't add you back. Uninstalling removes the group and both files.
+- **To undo it:** `sudo gpasswd -d <user> lasershow`, then restart. An upgrade changes none of this: it adds nobody back and leaves both files as you made them, or gone. Uninstalling removes both files, and the group unless it was there before the app.
 
 Without it the app asks RealtimeKit, which most desktops have, and which has room for about 17 lasers. If that refuses too, the app runs all the same. The log says which it got ([details](docs/PROCESS_PRIORITY.md#linux)).
 

@@ -436,15 +436,15 @@ With a show streaming, open the Grid tab on a show with many rows, scroll it, dr
 
 ## H36 · Real-time priority through the .deb on Linux (P2)
 
-**Why:** the group's way needs root, so only the package's scripts were tested, in a container. Never seen: the grant after a login, more than 17 real-time lasers, a stuck thread with no kernel limit, and system76-scheduler leaving the app alone.
+**Why:** the group's grant was tested in containers only (`--ulimit rtprio=14`), as were the package's scripts. Never seen: the grant after a real login, and system76-scheduler leaving the installed app alone.
 
 On a Linux desktop, better Pop!_OS and a stock Ubuntu, with nobody in the beam:
 
 1. `sudo apt install ./<the deb>`: it says it added you to the group `lasershow`. Restart. `ulimit -Hr` in a terminal says 14.
-2. Start Laser Show from the menu and Stream. The log says `threads and their watchdog are real-time; the kernel allows it`, and `ps -eLo comm,cls,rtprio | grep -E 'show-clock|streaming|idn-str'` shows `RR` for each.
+2. Start Laser Show from the menu and Stream. The log says `threads and their watchdog are real-time; the kernel allows it`, and `ps -eLo comm,cls,rtprio | grep -E 'show-clock|output-|idn-str'` shows `RR` for each.
 3. On Pop!_OS, run that `ps` every 10 s for 5 minutes and switch windows meanwhile: always `RR`.
-4. With 40 or more IDN lasers set up (spare addresses on your own network do), the same, and the desktop stays usable.
-5. From a source checkout, in the same login, run `clj -M:linux:test -n laser-show.common.process-priority.linux-guard-test`: it passes, taking 30 s or more (a few seconds each means it was refused).
+4. With 40 or more IDN lasers set up (spare addresses on your own network do), the same, and the desktop stays usable. If they use over half of the computer, the log says so and they are ordinary for a while.
+5. From a source checkout, in the same login, run `clj -M:linux:test -n laser-show.common.process-priority.linux-guard-test`: it passes. A refusal passes too, so do it only after step 2 showed that the kernel allows it.
 6. `sudo gpasswd -d $USER lasershow`, restart: the log says RealtimeKit allowed it. `sudo apt remove lasershow`: `getent group lasershow` prints nothing, and both files that INSTALL.md names are gone.
 
 **If not:** keep the log and the output of `ps`. A computer that stops answering in step 4 or 5 is a fault of the watchdog: take yourself out of the group until it is fixed.
