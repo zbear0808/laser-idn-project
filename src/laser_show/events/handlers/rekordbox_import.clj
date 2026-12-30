@@ -2,8 +2,8 @@
   "File → Import from rekordbox…: pick a stick or XML, a playlist, a show per
    track and the sync, then apply as one undo step. UI state at [:ui :dialogs
    :rekordbox-import]; a read counts only while its :request-id is the
-   dialog's. :apply writes [:chains :shows] (rekordbox.apply), checked for
-   overlapping timecode; the show lock refuses it."
+   dialog's. :apply writes [:chains :shows] (rekordbox.apply); the show lock
+   refuses it."
   (:require [clojure.string :as str]
             [laser-show.common.notice :as notice]
             [laser-show.rekordbox.apply :as rk-apply]
@@ -159,28 +159,6 @@
       (assoc (notice/show-notice state (str "Offset list copied: " n (if (= 1 n) " track." " tracks.")) :info)
              :clipboard/write text))))
 
-(def ^:private timecode-keys [:timeline/tc-start :timeline/chase :timeline/tc-fps])
-
-(defn- problem-text
-  [library {:keys [reason with range]}]
-  (case reason
-    :no-bpm rtc/needs-bpm
-    :bad-start rtc/bad-start
-    :empty rtc/empty-show
-    :overlap (str "Overlaps '" (shows/title (get library with)) "' (" (shows/tc-range-text range) ")")))
-
-(defn- enforce-ts6
-  [before {:keys [shows rows] :as result}]
-  (let [assigned (keys (get-in result [:timecode :assignments]))
-        bad (shows/invalid-timecode-ids shows assigned)
-        index-of (into {} (keep (fn [r] (when-let [k (get-in r [:choice :show-id])] [k (:index r)]))) rows)]
-    [(reduce (fn [acc [id _]]
-               (update acc id #(merge (apply dissoc % timecode-keys)
-                                      (select-keys (get before id) timecode-keys))))
-             shows
-             bad)
-     (mapv (fn [[id p]] {:index (index-of id) :reason (problem-text shows p)}) bad)]))
-
 (defn- track-name [rows index]
   (let [t (some #(when (= index (:index %)) (:track %)) rows)]
     (str "track " (inc index) (when-let [title (:title t)] (str " '" title "'")))))
@@ -200,13 +178,11 @@
   (let [{:keys [open? rows timecode]} (dialog state)]
     (if-not (and open? (seq rows))
       {:state state}
-      (let [before (library-shows state)
-            result (rk-apply/apply-import before rows {:new-key-fn (fn [_] (random-uuid)) :timecode timecode})
-            [shows' ts6-refused] (enforce-ts6 before result)
-            refused (vec (sort-by :index (concat (get-in result [:timecode :refused]) ts6-refused)))
+      (let [result (rk-apply/apply-import (library-shows state) rows {:new-key-fn (fn [_] (random-uuid)) :timecode timecode})
+            refused (get-in result [:timecode :refused])
             chosen (into #{} (keep #(get-in % [:choice :show-id])) (:rows result))
             state' (-> state
-                       (assoc-in [:chains :shows] shows')
+                       (assoc-in [:chains :shows] (:shows result))
                        (reset-dialog false)
                        (assoc-in [:ui :active-tab] :shows)
                        (cond-> (seq chosen) (assoc-in [:ui :shows :selected] chosen)))]

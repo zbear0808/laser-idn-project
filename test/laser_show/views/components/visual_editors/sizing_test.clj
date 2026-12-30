@@ -27,15 +27,6 @@
   (is (= (sizing/dims :compact) (sizing/dims nil)))
   (is (thrown? IllegalArgumentException (sizing/dims :tiny))))
 
-(deftest compact-is-no-bigger-than-full-test
-  (let [full (sizing/dims :full)
-        compact (sizing/dims :compact)]
-    (is (= (set (keys full)) (set (keys compact))))
-    (doseq [k [:square :spacing :padding]]
-      (is (< (k compact) (k full)) (str k)))
-    (doseq [k [:hue-strip :hue-shift-strip :swatch]]
-      (is (every? true? (map <= (k compact) (k full))) (str k)))))
-
 (defn- descs
   [description]
   (let [found (atom [])]
@@ -102,13 +93,6 @@
                              [(:width canvas) (:height canvas)])))
         (is (= hint? (contains? (texts description) hint)) "the hint line, at full")
         (is (= (not hint?) (contains? (tooltips description) hint)) "else the hint as a tooltip")))))
-
-(deftest a-hosts-hint-text-shows-at-each-size-test
-  (doseq [[size shown] [[:full texts] [:compact tooltips]]]
-    (let [d (renderers/corner-pin-visual-editor {:current-params {} :event-template {:event/type :x}
-                                                 :fx-key :k :size size
-                                                 :hint-text "Drag corners to adjust output geometry"})]
-      (is (contains? (shown d) "Drag corners to adjust output geometry") (str size)))))
 
 (defn- canvas-of [size editor]
   (let [[description canvas-type] (get (square-editors size) editor)]

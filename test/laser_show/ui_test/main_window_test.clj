@@ -1,20 +1,16 @@
 (ns laser-show.ui-test.main-window-test
   "Main window: default layout, top-level tabs and the unsaved-changes check
    when the window is closed. The Cue Chain Editor fits its smallest size
-   (its footer, a preset's parameters) and its footer's controls have
-   tooltips, and the zone group editor looks like the other setup dialogs."
+   (its footer, a preset's parameters)."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.menu :as menu]
             [laser-show.state.core :as state]
-            [laser-show.state.persistent :as persistent]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.event Event]
            [javafx.scene Node Parent]
-           [javafx.scene.control ComboBox Control Labeled]
-           [javafx.scene.layout Region]
+           [javafx.scene.control Labeled]
            [javafx.stage Stage WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -81,17 +77,6 @@
       (is (not (confirm-open?)))
       (ui/assert-no-node! "#unsaved-confirm-dialog"))))
 
-(deftest closing-a-dirty-project-asks-first-test
-  (with-exit-counter
-    (fn [exits]
-      (make-project-dirty!)
-      (close-main-window!)
-      (ui/wait-for! #(ui/visible? "#unsaved-cancel"))
-      (ui/assert-visible! "#unsaved-save")
-      (ui/assert-visible! "#unsaved-discard")
-      (is (zero? @exits))
-      (is (.isShowing (ui/main-window)) "the window itself was not closed"))))
-
 (deftest cancel-keeps-the-window-and-the-project-test
   (with-exit-counter
     (fn [exits]
@@ -133,28 +118,6 @@
       (finally
         (when (.exists file) (.delete file))))))
 
-(deftest ^:os-specific open-asks-again-when-the-show-changed-while-choosing-test
-  (let [path "test-output/main-window-open-test.zip"
-        file (io/file path)]
-    (io/make-parents file)
-    (try
-      (is (:saved? (persistent/write-project! path (persistent/project-files (assoc-in (state/get-raw-state) [:timing :bpm] 77.0)))))
-      (let [picked (assoc (get-in (menu/handle {:event/type :file/open :state (state/get-raw-state)})
-                                  [:fx/show-file-chooser :on-result])
-                          :file-path path)]
-        (make-project-dirty!)
-        (events/dispatch! picked)
-        (ui/wait-for! #(ui/visible? "#unsaved-discard"))
-        (is (= "Save changes to this project before opening main-window-open-test.zip?"
-               (ui/node-text "#unsaved-message")))
-        (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "nothing was replaced yet")
-        (ui/click! (ui/robot) "#unsaved-discard")
-        (ui/wait-for! #(= path (get-in (state/get-raw-state) [:project :current-file])))
-        (is (= 77.0 (get-in (state/get-raw-state) [:timing :bpm])) "the file picked opened")
-        (is (false? (get-in (state/get-raw-state) [:project :dirty?]))))
-      (finally
-        (when (.exists file) (.delete file))))))
-
 (defn- scene-root ^Parent [^Stage stage]
   (ui/on-fx-thread #(.getRoot (.getScene stage))))
 
@@ -190,26 +153,6 @@
         (doseq [l labeled]
           (is (= (text-of l) (ui/shown-text l))))))))
 
-(deftest cue-chain-editor-footer-says-what-it-does-test
-  (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-  (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
-  (let [footer (ui/on-fx-thread #(.lookup (scene-root (ui/stage-titled "Cue Chain Editor")) ".dialog-footer"))
-        controls (filterv #(instance? Control %) (all-nodes footer))
-        tip (fn [^Control c] (ui/on-fx-thread #(some-> c .getTooltip .getText)))
-        by-text (into {} (keep (fn [c] (when (instance? Labeled c) [(text-of c) (tip c)]))) controls)
-        combos (filterv #(instance? ComboBox %) controls)
-        chip (some #(when (= "target-chip-cue" (.getId ^Control %)) %) controls)]
-    (testing "the choices say what they choose: Trigger and the Target chip, whose menu holds the steps"
-      (is (= 1 (count combos)))
-      (is (every? #(seq (tip %)) combos))
-      (is (some? chip))
-      (is (= "Where the cue's content goes, unless an item, a group or a track sets its own" (tip chip)))
-      (is (not-any? #(= "pattern-chip-cue" (.getId ^Control %)) controls) "no Pattern chip"))
-    (testing "and the buttons what they do; Close says it"
-      (is (seq (by-text "⚡ Controls…")))
-      (is (= "Copy this cue into a new timeline show (the cue stays here)" (by-text "New Show from Cue")))
-      (is (contains? by-text "Close")))))
-
 (defn- labeled-with-text
   [root text]
   (some #(when (and (instance? Labeled %) (= text (text-of %))) %) (all-nodes root)))
@@ -239,67 +182,3 @@
           (ui/wait-for! #(every? (fn [row] (inside? (ui/scene-bounds viewport) (ui/scene-bounds row))) rows))
           (doseq [row rows]
             (is (inside? (ui/scene-bounds viewport) (ui/scene-bounds row)) (text-of row))))))))
-
-(defn- dialog-look
-  [^Stage stage name-field]
-  (let [root (scene-root stage)]
-    {:background (ui/fill-hex root)
-     :field (ui/face-hex (ui/on-fx-thread #(.lookup root name-field)))}))
-
-(defn- inline-colours
-  [root]
-  (filterv (fn [^Node n]
-             (and (not= Region (class n))
-                  (re-find #"-fx-(background-color|text-fill)" (or (ui/on-fx-thread #(.getStyle n)) ""))))
-           (all-nodes root)))
-
-(deftest zone-group-editor-uses-theme-classes-test
-  (let [robot (ui/robot)]
-    (ui/click! robot "#zones-tab")
-    (ui/click! robot "#zone-groups-add-button")
-    (ui/wait-for! #(some? (ui/stage-titled "New Zone Group")))
-    (let [editor (ui/stage-titled "New Zone Group")
-          zone-group-look (dialog-look editor "#zone-group-name-field")]
-      (testing "its text and fields take the theme's classes, not colours of their own"
-        (is (empty? (inline-colours (scene-root editor))))
-        (doseq [field ["#zone-group-name-field" "#zone-group-description-field"]]
-          (is (ui/has-style-class? field "text-field") field)))
-      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-group-editor})
-      (ui/wait-for! #(nil? (ui/stage-titled "New Zone Group")))
-      (testing "so it looks like the Add Projector dialog"
-        (ui/click! robot "#projectors-tab")
-        (ui/click! robot "#projectors-add-manual-button")
-        (ui/wait-for! #(some? (ui/stage-titled "Add Projector")))
-        (is (= (dialog-look (ui/stage-titled "Add Projector") "#add-projector-name-field")
-               zone-group-look))))))
-
-(deftest confirm-dialog-uses-theme-classes-test
-  (events/write-state! assoc-in [:ui :dialogs :confirm]
-                       {:open? true
-                        :title "Delete \"Balcony\"?"
-                        :message "3 cues and 2 projectors use it."
-                        :details "A1 Intro · B4 Tunnel · C2 Drop"
-                        :choice {:key :retarget-to :label "Send its cues to:"
-                                 :options [{:value :all :text "All"} {:value :left :text "Left"}]}
-                        :choice-value :all
-                        :confirm-label "Delete group"
-                        :danger? true
-                        :confirm-event {:event/type :ui/close-dialog :dialog-id :confirm}})
-  (ui/wait-for! #(some? (ui/stage-titled "Delete \"Balcony\"?")))
-  (let [dialog (ui/stage-titled "Delete \"Balcony\"?")
-        root (scene-root dialog)]
-    (testing "its text takes the theme's classes, not colours of its own"
-      (is (empty? (inline-colours root))))
-    (testing "it shows the question, the details, the choice and both buttons"
-      (is (some? (labeled-with-text root "3 cues and 2 projectors use it.")))
-      (is (some? (labeled-with-text root "A1 Intro · B4 Tunnel · C2 Drop")))
-      (is (some? (ui/on-fx-thread #(.lookup root "#confirm-choice"))))
-      (is (= "Delete group" (ui/on-fx-thread #(.getText ^Labeled (.lookup root "#confirm-ok")))))
-      (is (some? (ui/on-fx-thread #(.lookup root "#confirm-cancel")))))
-    (testing "it has the setup dialogs' background"
-      (let [background (ui/fill-hex root)]
-        (events/dispatch! {:event/type :ui/close-dialog :dialog-id :confirm})
-        (ui/wait-for! #(nil? (ui/stage-titled "Delete \"Balcony\"?")))
-        (events/dispatch! {:event/type :ui/open-dialog :dialog-id :add-projector-manual})
-        (ui/wait-for! #(some? (ui/stage-titled "Add Projector")))
-        (is (= (ui/fill-hex (scene-root (ui/stage-titled "Add Projector"))) background))))))

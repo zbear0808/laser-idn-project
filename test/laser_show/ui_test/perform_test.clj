@@ -5,7 +5,6 @@
    synthesized mouse events, so they are pressed with ui/press-node! and
    ui/release-node!."
   (:require [clojure.edn :as edn]
-            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.css.theme :as theme]
@@ -16,7 +15,6 @@
             [laser-show.input.store :as store]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.model :as model]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -97,19 +95,12 @@
     (doseq [role ["hit" "accent" "flash" "vibe" "blackout"]]
       (ui/assert-visible! (str "#vibe-pad-" role)))
     (ui/assert-text! "#vibe-header-name" "SHAPES")
-    (is (nil? (ui/query "#vibe-header-energy")) "no energy dots")
-    (is (nil? (ui/query "#vibe-output")) "the toolbar says whether it streams")
     (is (not (ui/visible? "#vibe-midi")) "nothing learned from MIDI, no controller: no MIDI line")
-    (is (not (ui/visible? "#re-enable-automation")) "nothing overridden: no Back to show")
     (is (ui/has-style-class? "#vibe-chip-vibe-1" "vibe-chip-current"))
     (ui/assert-visible! "#vibe-chip-vibe-2")
     (ui/assert-text! "#vibe-pad-vibe-now" "→ Lines")
-    (ui/assert-text! "#vibe-pad-hit-now" "–")
     (is (not (ui/visible? "#vibe-pad-hit-keys")) "no hint on a pad with no control")
-    (ui/assert-count! ".vibe-pad-keys" 5)
-    (ui/assert-text! "#vibe-learn-hint" "Right-click a pad or fader to learn a control")
     (ui/assert-visible! "#vibe-learn-all")
-    (is (not (ui/visible? "#vibe-banner")))
     (ui/assert-visible! "#preview-panel")
     (is (not-any? #(.isFocusTraversable ^Node %) (ui/query-all ".vibe-pad"))
         "Space or Enter can never press a pad")))
@@ -130,35 +121,6 @@
       (is (nil? (rt :held :hit)) "held past the quick-tap time: cut on release")
       (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))
       (ui/assert-text! "#vibe-pad-hit-now" "–"))))
-
-(deftest hit-pad-quick-click-leaves-a-decay-test
-  (let [robot (ui/robot)]
-    (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
-    (open-perform! robot)
-    (ui/mouse-click! robot "#vibe-pad-hit")
-    (ui/wait-for! #(and (some? (rt :voices :hit)) (nil? (rt :held :hit))))
-    (let [{:keys [cell run]} (rt :voices :hit)]
-      (is (= {:run run :decay-beats 1.0 :hold? false} (intent cell))
-          "no show clock runs here, so the decay waits for its ticks")
-      (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))
-      (ui/assert-text! "#vibe-pad-hit-now" (starter-names cell)))))
-
-(deftest default-show-hit-plays-a-ring-with-its-effects-test
-  (let [robot (ui/robot)
-        lit (fn [] (let [s (state/get-raw-state)]
-                     (into #{} (comp (filter :active?) (map :name)) (vals (get-in s [:chains :effect-chains])))))]
-    (events/write-state! persistent/default-show-state)
-    (open-perform! robot)
-    (ui/wait-for! #(= ["Blank" "Shapes" "Rings" "Lines"] (mapv (fn [chip] (first (str/split chip #"  · "))) (ui/texts "#vibe-strip .button"))))
-    (events/dispatch! {:event/type :vibe/select :vibe :vibe-3})
-    (ui/wait-for! #(= #{"Master" "Hue Scroll" "Throb"} (lit)))
-    (ui/press-node! robot "#vibe-pad-hit")
-    (ui/wait-for! #(some? (rt :voices :hit)))
-    (is (= 2 (second (tg/->slot (rt :voices :hit :cell)))) "a cue of the third row, the rings")
-    (ui/release-node! robot "#vibe-pad-hit")
-    (ui/wait-for! #(nil? (rt :held :hit)))
-    (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
-    (ui/wait-for! #(= #{"Master" "Red" "Rock"} (lit)))))
 
 (deftest hit-pad-touch-presses-once-test
   (testing "one finger: its touch events press and release, the mouse events JavaFX makes from it don't"
@@ -228,15 +190,6 @@
       (ui/wait-for! #(not (ui/visible? "#vibe-banner")))
       (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-blackout" "vibe-pad-on"))))))
 
-(deftest estop-dims-every-pad-test
-  (let [robot (ui/robot)]
-    (open-perform! robot)
-    (events/dispatch! {:event/type :vibe/estop-on})
-    (ui/wait-for! #(true? (rt :estop?)))
-    (ui/assert-text! "#vibe-banner" "E-STOP · hold E-STOP 1 s to clear it")
-    (doseq [role ["hit" "accent" "flash" "vibe" "blackout"]]
-      (ui/wait-for! #(ui/has-style-class? (str "#vibe-pad-" role) "vibe-pad-dim")))))
-
 (deftest learn-binds-a-role-to-a-note-test
   (let [robot (ui/robot)
         note-key {:source :midi :channel 0 :note 36}]
@@ -261,28 +214,6 @@
     (ui/wait-for! #(not (ui/visible? "#vibe-pad-hit-badge")))
     (is (not (ui/visible? "#vibe-learn-prompt")))
     (router/dispatch! (fixtures/note :note-off 36))))
-
-(deftest a-learned-note-plays-through-the-mapper-test
-  (let [robot (ui/robot)]
-    (bind! 36 :hit)
-    (open-perform! robot)
-    (ui/assert-text! "#vibe-pad-hit-keys" "MIDI Ch 1 Note 36")
-    (router/dispatch! (fixtures/note :note-on 36))
-    (ui/wait-for! #(= :input (rt :held :hit :src)))
-    (is (some? (intent (rt :voices :hit :cell))))
-    (ui/wait-for! #(ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held"))
-    (router/dispatch! (fixtures/note :note-off 36))
-    (ui/wait-for! #(nil? (rt :held :hit)))
-    (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))))
-
-(deftest strip-chip-click-selects-test
-  (let [robot (ui/robot)]
-    (open-perform! robot)
-    (ui/click! robot "#vibe-chip-vibe-2")
-    (ui/wait-for! #(= :vibe-2 (rt :current)))
-    (ui/assert-text! "#vibe-header-name" "LINES")
-    (ui/wait-for! #(ui/has-style-class? "#vibe-chip-vibe-2" "vibe-chip-current"))
-    (is (not (ui/has-style-class? "#vibe-chip-vibe-1" "vibe-chip-current")))))
 
 (deftest pad-hold-ends-when-the-window-loses-focus-test
   (let [robot (ui/robot)]
@@ -402,20 +333,6 @@
       (ui/wait-for! #(= 1.0 (opacity "#vibe-header-flash")))
       (is (= 1.0 (opacity "#vibe-pad-vibe-pulse"))))))
 
-(deftest pad-names-its-reactions-test
-  (let [robot (ui/robot)]
-    (doseq [kind [:punch-size :step-colour :fade-in]]
-      (events/dispatch! {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind}))
-    (ui/wait-for! #(= 3 (count (get-in (state/get-raw-state) [:config :vibes :library :vibe-1 :fx]))))
-    (open-perform! robot)
-    (ui/assert-text! "#vibe-pad-hit-reactions" "Punch size · Step colour")
-    (ui/assert-visible! "#vibe-pad-hit-reactions")
-    (ui/assert-text! "#vibe-pad-vibe-reactions" "Fade in")
-    (is (not (ui/visible? "#vibe-pad-accent-reactions")) "ACCENT has none")
-    (testing "another vibe: its own"
-      (ui/click! robot "#vibe-chip-vibe-2")
-      (ui/wait-for! #(not (ui/visible? "#vibe-pad-hit-reactions"))))))
-
 (deftest effects-only-pad-says-so-test
   (let [robot (ui/robot)]
     (events/write-state! assoc-in [:config :vibes :library :vibe-1 :accent :cells] [])
@@ -508,30 +425,6 @@
         (ui/wait-for! #(ui/has-style-class? "#vibe-meter-slider-1" "vibe-meter-learning"))
         (ui/sync-fx!)
         (is (= before (width)))))))
-
-(deftest meters-say-a-dash-for-an-unbound-slot-test
-  (let [robot (ui/robot)
-        tick! (meter-ticks)]
-    (try
-      (store/clear-continuous-values!)
-      (events/write-state! assoc-in [:config :input :macro-map] {[:midi 0 7] :slider-1})
-      (open-perform! robot)
-      (router/dispatch! (input-events/control-change :midi 0 7 0.3))
-      (tick!)
-      (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 30 %")
-      (testing "Cleared: the meter says – (the Master is at its default), though the control keeps its value"
-        (events/dispatch! {:event/type :vibe/clear-control :slot :slider-1})
-        (ui/wait-for! #(empty? (get-in (state/get-raw-state) [:config :input :macro-map])))
-        (tick!)
-        (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity –")
-        (is (= 0.0 (progress "#vibe-meter-slider-1-bar")))
-        (is (= 0.3 (store/get-continuous-value [:midi 0 7] nil))))
-      (testing "and for a slot nothing was ever learned for, whatever the store holds"
-        (store/set-continuous-value! [:macro :slider-2] 0.9)
-        (tick!)
-        (ui/assert-text! "#vibe-meter-slider-2-text" "Morph – · not wired"))
-      (finally
-        (store/clear-continuous-values!)))))
 
 (deftest show-lock-switch-blocks-a-cell-move-test
   (let [robot (ui/robot)

@@ -397,7 +397,7 @@
       {:state (handle-set-edge-behavior state config effect-path (or (:edge-behavior event) (:fx/event event)))}
 
       :keyframe/set-normalize
-      {:state (handle-set-normalize state config effect-path (h/first-some (:normalize? event) (:fx/event event)))}
+      {:state (handle-set-normalize state config effect-path (:fx/event event))}
 
       :keyframe/update-color-param
       (let [path (chain-helpers/resolve-effect-instance-path state event)

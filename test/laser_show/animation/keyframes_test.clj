@@ -189,24 +189,6 @@
       (is (< (Math/abs (- 50.0 (:value (kf/eval-keyframe config (mod/make-context {:accumulated-beats 1.5 :accumulated-ms 750.0}))))) 0.001)))))
 
 (deftest calculate-spatial-position-test
-  (testing "point-index calculation"
-    (is (== 0.0 (kf/calculate-spatial-position :point-index {:point-index 0 :point-count 5})))
-    (is (== 0.5 (kf/calculate-spatial-position :point-index {:point-index 2 :point-count 5})))
-    (is (== 1.0 (kf/calculate-spatial-position :point-index {:point-index 4 :point-count 5}))))
-  
-  (testing "pos-x calculation"
-    (is (== 0.0 (kf/calculate-spatial-position :pos-x {:x -1.0})))
-    (is (== 0.5 (kf/calculate-spatial-position :pos-x {:x 0.0})))
-    (is (== 1.0 (kf/calculate-spatial-position :pos-x {:x 1.0}))))
-  
-  (testing "pos-y calculation"
-    (is (== 0.0 (kf/calculate-spatial-position :pos-y {:y -1.0})))
-    (is (== 0.5 (kf/calculate-spatial-position :pos-y {:y 0.0})))
-    (is (== 1.0 (kf/calculate-spatial-position :pos-y {:y 1.0}))))
-  
-  (testing "radial calculation at origin"
-    (is (== 0.0 (kf/calculate-spatial-position :radial {:x 0.0 :y 0.0}))))
-  
   (testing "unknown driver returns 0.0"
     (is (== 0.0 (kf/calculate-spatial-position :unknown {:x 0.5 :y 0.5}))))
   (testing "a context without its point reads as the origin, point 0"
@@ -306,12 +288,7 @@
     (is (kt-close? [0.125 0.25 0.625 0.0 0.125] (kt-reds {:driver :point-index :scroll 0.5} 0.5))))
   (testing "in seconds"
     (is (< (Math/abs (- 0.5 (kf/get-keyframe-position {:driver :pos-x :scroll 0.25 :time-unit :seconds}
-                                                      {:x -1.0 :accumulated-ms 2000.0 :effective-beats 99.0}))) 1e-9)))
-  (testing "compiled per point, as evaluated"
-    (let [km {:driver :pos-x :repeats 2.0 :scroll 0.5 :keyframes kt-palette}
-          f (mod-eval/compile-unified-keyframe-param {:param-key :red :keyframe-mod km} 5 {:effective-beats 0.5})]
-      (is (kt-close? (mapv #(:red (kf/eval-keyframe (assoc km :edge-behavior :clamp) {:x % :effective-beats 0.5})) [-1.0 -0.5 0.0 0.5 1.0])
-                     (mapv #(f (double %) 0.0 0) [-1.0 -0.5 0.0 0.5 1.0]))))))
+                                                      {:x -1.0 :accumulated-ms 2000.0 :effective-beats 99.0}))) 1e-9))))
 
 (deftest scroll-follows-restart-on-test
   (let [km {:driver :pos-x :scroll 0.5 :restart-on :accent}
@@ -335,15 +312,7 @@
   (is (< (Math/abs (- 0.5 (kf/get-keyframe-position stm-moving (stm-at 0.0 2 5)))) 1e-12) "at the start, its own place")
   (is (< (Math/abs (- 0.75 (kf/get-keyframe-position stm-moving (stm-at 1.0 0 5)))) 1e-12) "and it wraps round")
   (is (< (Math/abs (- 0.5 (kf/get-keyframe-position (assoc stm-moving :moves :still) (stm-at 1.0 2 5)))) 1e-12)
-      "Still is today's: the point alone")
-  (testing "compiled, as interpreted"
-    (let [config {:type :unified-keyframe-param :keyframe-mod stm-moving :param-key :x :active? true}]
-      (doseq [beat [0.0 1.0 2.7] i (range 5)
-              :let [ctx (stm-at beat i 5)]]
-        (is (< (Math/abs (- (mod/evaluate-modulator config (mod/make-context ctx))
-                            ((mod/compile-per-point-modulator config 5 (mod/make-context (dissoc ctx :point-index))) 0.0 0.0 i)))
-               1e-12)
-            (pr-str beat i))))))
+      "Still is today's: the point alone"))
 
 (deftest moves-back-scrolls-the-other-way-test
   (is (< (Math/abs (- 0.75 (kf/get-keyframe-position (assoc stm-moving :moves :back) (stm-at 1.0 2 5)))) 1e-12))

@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.keys-test
+(ns laser-show.ui-test.keys-test
   "laser-show.views.keys: typing, focus inside a node, and the keys an editor
    claims for its focused descendants. Needs the toolkit but no app."
   (:require [cljfx.api :as fx]
@@ -25,7 +25,7 @@
 (defn- typing? [make]
   (ui/on-fx-thread #(keys/typing-target? (key-on (make)))))
 
-(deftest typing-target-detects-text-inputs-test
+(deftest ^:os-specific typing-target-detects-text-inputs-test
   (testing "text inputs, and editable combos and spinners, take the keys"
     (doseq [[what make] [["a text field" #(TextField.)]
                          ["a text area" #(TextArea.)]
@@ -43,7 +43,7 @@
                          ["no target" (constantly nil)]]]
       (is (not (typing? make)) what))))
 
-(deftest focus-within-is-true-for-descendants-test
+(deftest ^:os-specific focus-within-is-true-for-descendants-test
   (let [nodes (ui/on-fx-thread
                (fn []
                  (let [button (Button. "b")
@@ -81,7 +81,7 @@
       (finally
         (ui/on-fx-thread #(.hide ^Stage stage))))))
 
-(deftest a-click-leaves-an-editable-spinner-test
+(deftest ^:os-specific a-click-leaves-an-editable-spinner-test
   (let [[label spinner layout stage]
         (ui/on-fx-thread
          (fn []
@@ -99,7 +99,7 @@
       (finally
         (ui/on-fx-thread #(.hide ^Stage stage))))))
 
-(deftest a-removed-owners-focus-goes-home-in-a-replaced-layout-test
+(deftest ^:os-specific a-removed-owners-focus-goes-home-in-a-replaced-layout-test
   (let [[home gone layout ^Scene scene ^Stage stage]
         (ui/on-fx-thread
          (fn []
@@ -120,7 +120,7 @@
       (finally
         (ui/on-fx-thread #(.hide stage))))))
 
-(deftest claims-follow-only-the-focus-owners-ancestors-test
+(deftest ^:os-specific claims-follow-only-the-focus-owners-ancestors-test
   (let [[editor child sibling]
         (ui/on-fx-thread
          (fn []
@@ -144,7 +144,7 @@
   (let [node (fx/instance component)]
     (into #{} (filter (partial keys/claims? node)) [:left :right :up :down :tab :space])))
 
-(deftest hue-arrows-follow-editability-without-replacing-the-canvas-test
+(deftest ^:os-specific hue-arrows-follow-editability-without-replacing-the-canvas-test
   (let [desc {:fx/type hue-canvas/hue-canvas :hue 0.0 :on-hue-change {:event/type :chain/update-param}}
         [before during after same-node?]
         (ui/on-fx-thread
@@ -160,7 +160,7 @@
     (is (empty? during) "a modulated hue hands the arrows back to keyboard triggers")
     (is same-node? "keeps the same canvas")))
 
-(deftest spatial-point-editing-keeps-tab-and-the-four-arrows-test
+(deftest ^:os-specific spatial-point-editing-keeps-tab-and-the-four-arrows-test
   (let [desc {:fx/type spatial-canvas/spatial-canvas
               :width 300 :height 300
               :bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
@@ -176,7 +176,7 @@
     (is (= #{:left :right :up :down :tab} before))
     (is (= #{:tab} after) "points can still be selected, but can't be nudged")))
 
-(deftest spatial-arrows-move-the-selected-point-test
+(deftest ^:os-specific spatial-arrows-move-the-selected-point-test
   (let [sent (atom [])
         press (fn [code]
                 (reset! sent [])

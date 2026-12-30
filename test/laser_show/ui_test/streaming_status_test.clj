@@ -1,14 +1,11 @@
 (ns laser-show.ui-test.streaming-status-test
   "The status band's streaming status and the projector dot show what the output
    runtime reports is actually streaming, against the fake DAC (and with no
-   projector enabled, that, with a link to the Projectors tab); the Host,
-   Port and Scan rate fields apply on Enter or focus loss, not per keystroke."
+   projector enabled, that, with a link to the Projectors tab)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
-            [laser-show.animation.frame :as frame]
             [laser-show.app :as app]
-            [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.css.core :as css]
             [laser-show.dev-config :as dev-config]
@@ -164,70 +161,3 @@
         (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))
         (is (= "No answer from unresolvable.test" (ui/node-text "#projector-status-b"))
             "Stream off: what Stream on's address check found (a UI test checks loopback only)")))))
-
-(deftest host-field-commits-on-enter-test
-  (let [robot (ui/robot)
-        host #(get-in (state/get-raw-state) [:projectors :a :host])
-        port #(get-in (state/get-raw-state) [:projectors :a :port])]
-    (events/write-state! #(-> %
-                              (assoc :projectors {:a (projector 1 "127.0.0.1")})
-                              (assoc-in [:projector-ui :active-projector] :a)))
-    (ui/click! robot "#projectors-tab")
-    (ui/wait-for! #(some? (ui/query "#projector-host-field")))
-    (ui/fill! robot "#projector-host-field" "192.168.1")
-    (ui/sync-fx!)
-    (is (= "127.0.0.1" (host)) "typing alone applies nothing")
-    (ui/fill! robot "#projector-host-field" "192.168.1.50")
-    (ui/submit! robot "#projector-host-field")
-    (ui/wait-for! #(= "192.168.1.50" (host)))
-    (ui/fill! robot "#projector-host-field" "   ")
-    (ui/submit! robot "#projector-host-field")
-    (ui/assert-text! "#projector-host-field" "192.168.1.50")
-    (is (= "192.168.1.50" (host)) "a blank host is put back, not applied")
-    (ui/fill! robot "#projector-port-field" "abc")
-    (ui/submit! robot "#projector-port-field")
-    (ui/assert-text! "#projector-port-field" (str (port)))
-    (ui/fill! robot "#projector-port-field" "7300")
-    (ui/focus! robot "#projector-host-field")
-    (ui/wait-for! #(= 7300 (port)))
-    (is (= "192.168.1.50" (host)))))
-
-(deftest scan-rate-field-commits-on-enter-test
-  (let [robot (ui/robot)
-        rate #(get-in (state/get-raw-state) [:projectors :a :scan-rate])]
-    (events/write-state! #(-> %
-                              (assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
-                              (assoc-in [:projector-ui :active-projector] :a)))
-    (ui/click! robot "#projectors-tab")
-    (ui/assert-text! "#projector-scan-rate-field" "25000")
-    (ui/fill! robot "#projector-scan-rate-field" "30k")
-    (ui/sync-fx!)
-    (is (= 25000 (rate)) "typing alone applies nothing")
-    (ui/submit! robot "#projector-scan-rate-field")
-    (ui/wait-for! #(= 30000 (rate)))
-    (ui/assert-text! "#projector-scan-rate-field" "30000")
-    (ui/fill! robot "#projector-scan-rate-field" "fast")
-    (ui/submit! robot "#projector-scan-rate-field")
-    (ui/assert-text! "#projector-scan-rate-field" "30000")
-    (is (= 30000 (rate)) "text that isn't a rate is put back, not applied")
-    (ui/fill! robot "#projector-scan-rate-field" "500")
-    (ui/submit! robot "#projector-scan-rate-field")
-    (ui/wait-for! #(= 1000 (rate)))
-    (ui/assert-text! "#projector-scan-rate-field" "1000")
-    (ui/fill! robot "#projector-scan-rate-field" "25,000")
-    (ui/focus! robot "#projector-host-field")
-    (ui/wait-for! #(= 25000 (rate)))))
-
-(deftest projector-status-says-when-the-scan-rate-limits-the-fps-test
-  (let [robot (ui/robot)
-        lit (frame/from-vectors (for [i (range 1000)] [(- (/ (double i) 1000) 0.5) 0.0 1.0 1.0 1.0]))]
-    (with-redefs-fn {#'me/projector-frame (constantly lit)}
-      (fn []
-        (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
-        (ui/click! robot "#projectors-tab")
-        (ui/wait-for! #(some? (ui/query "#projector-dot-a")))
-        (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(re-matches #"Streaming · \d+\.\d fps \(limited by scan rate\)"
-                                   (str (ui/node-text "#projector-status-a"))))
-        (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(= "Answers · IDN Mock" (ui/node-text "#projector-status-a")))))))

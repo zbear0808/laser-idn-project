@@ -11,6 +11,10 @@
   (isolation/with-system-properties {"laser-show.dev" dev}
     #(into [] (keep :text) (#'title-bar/help-menu-items (fx/create-context (domains/build-initial-state))))))
 
+(deftest open-log-folder-item-sends-its-event-test
+  (let [items (#'title-bar/help-menu-items (fx/create-context (domains/build-initial-state)))]
+    (is (= {:event/type :help/open-log-folder} (some #(when (= "help-open-log-folder" (:id %)) (:on-action %)) items)))))
+
 (deftest help-items-follow-dev-mode-test
   (is (= ["Documentation" "Open Log Folder" "Laser safety…" "About"] (diag-help-texts nil)) "a user's Help")
   (is (= ["Documentation" "Open Log Folder" "Laser safety…" "About"

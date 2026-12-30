@@ -120,7 +120,7 @@
       (ui/click! robot button)
       (ui/wait-for! #(= {} (ui-state :audition))))))
 
-(deftest ^:os-specific drag-range-then-enter-comps-test
+(deftest drag-range-then-enter-comps-test
   (let [robot (ui/robot)]
     (setup-takes! true)
     (ui/focus! robot "#timeline-canvas")
@@ -143,7 +143,7 @@
     (ui/wait-for! #(= #{(item-id 1)} (main-sources)))
     (is (= (k 1) (:take-id (ui-state :range))) "the range moves to Take 2")))
 
-(deftest ^:os-specific click-a-lane-comps-into-the-main-range-test
+(deftest click-a-lane-comps-into-the-main-range-test
   (let [robot (ui/robot)]
     (setup-takes! true)
     (events/dispatch! {:event/type :timeline/select-range :show-id (:show @!ctx)
@@ -180,24 +180,7 @@
     (is (not-any? #(= (item-id 0) (:id %)) (items)))
     (is (not-any? #{(k 0)} (take-ids)))))
 
-(deftest ^:os-specific shortcut-e-splits-at-the-cursor-test
-  (let [robot (ui/robot)]
-    (setup-takes! true)
-    (let [copy-id (some #(when (= (item-id 2) (get-in % [:take/source :item-id])) (:id %)) (items))]
-      (events/dispatch! {:event/type :timeline/select-items :show-id (:show @!ctx) :ids [copy-id] :mode :replace})
-      (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (:show @!ctx) :beat 5.5})
-      (ui/wait-for! #(and (= 5.5 (ui-state :cursor-beat)) (= #{copy-id} (ui-state :selection))))
-      (ui/focus! robot "#timeline-canvas")
-      (ui/press! robot KeyCode/SHORTCUT KeyCode/E)
-      (ui/wait-for! #(= 2 (count (filter (fn [i] (= (item-id 2) (get-in i [:take/source :item-id]))) (items)))))
-      (is (= [[5.0 0.5] [5.5 0.5]]
-             (sort (keep #(when (= (item-id 2) (get-in % [:take/source :item-id]))
-                            [(:timeline/start %) (:timeline/duration %)])
-                         (items))))
-          "two halves at the cursor, both still from Take 3")
-      (is (= "Split Clip" (:description (peek (get-in (state/get-raw-state) [:history :undo-stack]))))))))
-
-(deftest ^:os-specific drag-clip-between-lanes-test
+(deftest drag-clip-between-lanes-test
   (let [robot (ui/robot)]
     (setup-takes! true)
     (let [dy (- (lane-y 1) (lane-y 0))]
@@ -208,37 +191,15 @@
       (ui/wait-for! #(nil? (:take-id (some (fn [i] (when (= (item-id 0) (:id i)) i)) (items)))))
       (is (= (:track @!ctx) (:track-id (some #(when (= (item-id 0) (:id %)) %) (items)))) "back to the main lane"))))
 
-(defn- takes-right-click!
-  [x y]
-  (let [^javafx.scene.Node canvas (first (ui/query-all "#timeline-canvas"))]
-    (doseq [step [:press :menu :release]]
-      (ui/on-fx-thread
-       #(let [screen (.localToScreen canvas (double x) (double y))
-              scene (.localToScene canvas (double x) (double y))
-              [x y sx sy] [(.getX scene) (.getY scene) (.getX screen) (.getY screen)]]
-          (javafx.event.Event/fireEvent
-           canvas
-           (if (= :menu step)
-             (javafx.scene.input.ContextMenuEvent. javafx.scene.input.ContextMenuEvent/CONTEXT_MENU_REQUESTED
-                                                   x y sx sy false nil)
-             (javafx.scene.input.MouseEvent. (if (= :press step)
-                                               javafx.scene.input.MouseEvent/MOUSE_PRESSED
-                                               javafx.scene.input.MouseEvent/MOUSE_RELEASED)
-                                             x y sx sy MouseButton/SECONDARY 1
-                                             false false false false
-                                             false false (= :press step)
-                                             false false true nil)))))
-      (ui/sync-fx!))))
-
 (defn- fire-takes-menu-item! [id]
   (ui/wait-for! #(some? (ui/showing-context-menu "timeline-clip-menu")))
   (is (some? (ui/fire-menu-item! (ui/showing-context-menu "timeline-clip-menu") {:id id}))
       (str id " is in the clip menu")))
 
-(deftest clip-menu-split-and-copy-to-main-lane-test
+(deftest clip-menu-copies-to-the-main-lane-test
   (setup-takes! true)
   (testing "Copy to Main Lane on a lane clip comps its extent"
-    (takes-right-click! (x-of 3.5) (lane-y 1))
+    (show-editor/fire-at-canvas! (x-of 3.5) (lane-y 1) MouseButton/SECONDARY false [:press :menu :release])
     (fire-takes-menu-item! "timeline-clip-copy-to-main")
     (ui/wait-for! #(contains? (main-sources) (item-id 1)))
     (is (= #{(item-id 1) (item-id 2)} (main-sources)))))

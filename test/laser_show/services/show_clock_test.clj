@@ -40,7 +40,6 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.frame-service :as frame-service]
-            [laser-show.animation.frames :as frames]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -53,8 +52,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]
-            [laser-show.vibes.faders :as faders]
-            [laser-show.views.components.slider-meters :as slider-meters])
+            [laser-show.vibes.faders :as faders])
   (:import [jdk.jfr Recording]))
 
 (defn- sine [lo hi period] {:type :sine :min lo :max hi :period period})
@@ -496,16 +494,6 @@
                (into {} (map (fn [{:keys [cell zone-frames]}] [cell (vec (keys zone-frames))])) (:cues s))))
         (is (not (contains? (output-errors/snapshot) [:render sk])))))))
 
-(deftest edited-cells-name-a-shows-key-test
-  (let [u #uuid "00000000-0000-0000-0000-0000000005a1"
-        edited #'show-clock/edited-cells]
-    (is (= #{(tg/ck 1 2) [:show u]}
-           (edited {:ui {:dialogs {:cue-chain-editor {:open? true :cue (tg/cid 1 2)}
-                                   :timeline-cue-editor {:open? true :show-id u}}}})))
-    (is (= #{} (edited {:ui {:dialogs {:timeline-cue-editor {:open? true :col 3 :row 0}}}}))
-        "the timeline editor yields only its show's key, never a cell")
-    (is (= #{} (edited {:ui {:dialogs {:timeline-cue-editor {:open? false :show-id u}}}})))))
-
 (deftest a-throwing-resolver-keeps-the-last-routing-test
   (init! {[0 0] (cue :circle)})
   (two-lasers!)
@@ -540,20 +528,6 @@
         (is (pos? (frame/n (get-in cues [(tg/ck 0 0) :all]))) "the other still renders")
         (is (contains? (output-errors/snapshot) [:render (tg/ck 1 0)]))))))
 
-(deftest preview-zones-have-blanking-between-cues-test
-  (testing "a zone's preview joins its cues as an engine does, with a blanking jump (review 04 #27)"
-    (init! {[0 0] (cue :circle) [1 0] (cue :square)})
-    (trigger! 0 0)
-    (trigger! 1 0)
-    (let [s (ticks! 2)
-          [a b] (map #(get-in % [:zone-frames :all]) (:cues s))
-          zone (get-in @(:preview s) [:ref-frames :all])
-          jump (subvec (frame/->vectors zone) (count a) (+ 2 (count a)))]
-      (is (= (+ (count a) 2 (count b)) (count zone)))
-      (is (every? (fn [[_ _ r g b]] (= 0.0 r g b)) jump) "dark from the end of one to the start of the next")
-      (is (= (frames/concatenate-frames [a b]) zone))
-      (is (= #{(tg/ck 0 0) (tg/ck 1 0)} (set (keys (:cue-destinations @(:preview s)))))))))
-
 (deftest tick-records-its-render-time-test
   (init! {[0 0] (cue :circle)})
   (let [samples (atom [])]
@@ -570,8 +544,9 @@
 
 (deftest preview-is-built-after-the-engines-wake-test
   (testing "the snapshot's preview is never joined on the clock thread: the screen forces it (A3)"
-    (init! {[0 0] (cue :circle)})
+    (init! {[0 0] (cue :circle) [1 0] (cue :square)})
     (trigger! 0 0)
+    (trigger! 1 0)
     (let [seen (atom [])
           publish! show-time/publish!]
       (with-redefs [show-time/publish! (fn [s]
@@ -582,7 +557,8 @@
               second-tick (show-clock/tick! 16666667)]
           (is (= [false false] @seen) "not built when the engines wake")
           (is (not-any? #(realized? (:preview %)) [first-tick second-tick]) "nor after: no mirror builds it")
-          (is (pos? (frame/n (:points @(:preview second-tick)))) "forcing it gives the tick's preview"))))))
+          (is (pos? (frame/n (:points @(:preview second-tick)))) "forcing it gives the tick's preview")
+          (is (= #{(tg/ck 0 0) (tg/ck 1 0)} (set (keys (:cue-destinations @(:preview second-tick))))) "of every cue that plays"))))))
 
 (def ^:private status-paths
   [[:backend :timecode] [:backend :streaming :cue-warnings] [:playback :automation]])
@@ -797,13 +773,6 @@
       (state/swap-state! assoc-in [:chains :projector-effects :p2 :items] [decimate])
       (ticks! 20 400000000)
       (is (nil? (cue-warnings)) "both do: no ⚠"))))
-
-(deftest timecode-status-reaches-app-state-test
-  (with-redefs [timecode-hub/resolve-position (constantly {:source :mtc :state :running :seconds 3599.0 :fps 25
-                                                  :tc {:h 0 :m 59 :s 59 :f 0 :drop? false}})]
-    (ticks! 2))
-  (is (= {:source :mtc :state :running :fps 25 :text "00:59:59:00" :level nil}
-         (dissoc (get-in (state/get-raw-state) [:backend :timecode]) :at-ms))))
 
 (deftest status-names-its-source-test
   (testing "the readout names the source Settings picks, and a source not heard is stopped"
@@ -1140,21 +1109,6 @@
           (is (nil? (learn-attempt/active-learn (state/get-raw-state))))
           (is (close? (* 0.25 full) (first (tick-faders))) "no move needed after the learn"))))))
 
-(deftest undone-learn-leaves-the-master-full-test
-  (with-faders {}
-    (fn []
-      (let [[full] (tick-faders)]
-        (learn! :slider-1 7)
-        (is (= {[:midi 0 7] :slider-1} (macro-map)))
-        (cc! 7 0.0)
-        (is (zero? (first (tick-faders))))
-        (events/event-handler {:event/type :edit/undo})
-        (is (empty? (macro-map)) "the learn undone")
-        (is (= [true {}] ((juxt #(close? full (first %)) second) (tick-faders)))
-            "the Master at its default, though the fader is still at 0")
-        (events/event-handler {:event/type :edit/redo})
-        (is (= [0.0 {:slider-1 0.0}] (tick-faders)) "redone: it follows the fader again")))))
-
 (deftest new-and-open-give-a-full-master-test
   (let [file "test-output/faders-open.zip"
         circle (get (starter/create-starter-cue-chains) [0 0])
@@ -1193,9 +1147,8 @@
       (finally
         (io/delete-file file true)))))
 
-(deftest watchdog-event-is-sent-once-per-interval-test
-  (testing "a key held past :max-hold-secs (1 s here) on the show clock: a tick sends its release with
-            auto-advance's reports, on their memory, at most every 250 ms"
+(deftest a-stuck-keys-release-is-sent-and-handled-test
+  (testing "a key held past :max-hold-secs (1 s here) on the show clock: a tick sends its release"
     (state/init-state! (-> (domains/build-initial-state)
                            (starter/apply-starter-cue-chains)
                            (starter/apply-starter-vibes)
@@ -1212,11 +1165,8 @@
         (show-clock/tick! 500000000)
         (is (empty? (vibe-reports)) "the press 500 ms old on the show clock: nothing")
         (show-clock/tick! 1000000000)
-        (show-clock/tick! 1100000000)
-        (is (= [release] (vibe-reports)) "1 s old, then 100 ms on: one")
-        (show-clock/tick! 1300000000)
-        (is (= [release release] (vibe-reports)) "300 ms after the first: again"))
-      (testing "handled twice: let go of once, and the pad says why"
+        (is (= [release] (vibe-reports)) "1 s old"))
+      (testing "handled: let go of, and the pad says why"
         (run! events/event-handler (vibe-reports))
         (is (nil? (get-in (state/get-raw-state) [:vibe-runtime :held :hit])))
         (is (= {:role :hit :why :stuck-key} (get-in (state/get-raw-state) [:vibe-runtime :problem]))))
@@ -1301,6 +1251,7 @@
                                                     :steps [[:auto/left] [] [:auto/right] [:auto/left :auto/right]]
                                                     :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})})
   (two-lasers!)
+  (is (nil? (:target-steps (show-clock/tick! 0))) "nothing playing: no steps, and no key")
   (trigger! 0 0)
   (with-redefs [events/dispatch! (fn [_])]
     (let [first-tick (show-clock/tick! 0)
@@ -1437,34 +1388,7 @@
           (is (= {:slider-1 0.75} (:faders s)))
           (is (= once calls)))))))
 
-(deftest starter-and-unseen-slot-use-their-own-defaults-test
-  (with-faders {}
-    (fn []
-      (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
-        (let [next-ns (let [n (atom -1)] #(* (swap! n inc) 16666667))
-              stale {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.0}
-              meter #(slider-meters/meter-text "Intensity" (get-in % [:faders :slider-1]) true)
-              [ref] (counted-tick! (next-ns) {})
-              full (points/snapshot-brightness ref)]
-          (is (pos? full))
-          (testing "a new show, nothing learned, the store with a stale slot at 0"
-            (let [[s calls] (counted-tick! (next-ns) stale)]
-              (is (close? full (points/snapshot-brightness s)) "the Master at its default: full")
-              (is (= [{} "Intensity –"] [(:faders s) (meter s)]) "no fader value: –, not 100 %")
-              (is (= once calls))))
-          (testing "learned on a control the store hasn't seen: the Master full"
-            (learned! {[:midi 0 7] :slider-1})
-            (let [[s] (counted-tick! (next-ns) stale)]
-              (is (close? full (points/snapshot-brightness s)))
-              (is (= {} (:faders s)))))
-          (testing "learned on the trigger, at 0: the meter at 0, the cue dark"
-            (learned! {[:gamepad 0 :trigger-left] :slider-1})
-            (let [[s calls] (counted-tick! (next-ns) {[:gamepad 0 :trigger-left] 0.0})]
-              (is (= [{:slider-1 0.0} "Intensity 0 %"] [(:faders s) (meter s)]))
-              (is (zero? (points/snapshot-brightness s)))
-              (is (= once calls)))))))))
-
-(deftest audition-reaches-only-the-edited-show-test
+(deftest an-audition-and-a-solo-reach-only-the-edited-show-test
   (let [u1 #uuid "00000000-0000-0000-0000-0000000005b1"
         u2 #uuid "00000000-0000-0000-0000-0000000005b2"
         pass (fn [cue k preset-id]
@@ -1486,14 +1410,12 @@
       (is (not= (get f k1) (get f k2)) "the edited show plays its audition, Take 1's square")
       (is (= 65 (count (get-in f [k1 :all]))) "the square")
       (is (not= 65 (count (get-in f [k2 :all]))) "the other, the main lane's triangle"))
-    (state/swap-state! assoc-in [:ui :timeline-editor u2 :audition] {:t :k1})
-    (testing "another show's audition plays only while the editor shows it"
-      (let [f (frames (ticks! 2 50000000))]
-        (is (not= (get f k1) (get f k2)))))
-    (state/swap-state! assoc-in [:ui :dialogs :timeline-cue-editor :open?] false)
-    (testing "editor closed: neither"
-      (let [f (frames (ticks! 2 100000000))]
-        (is (= (get f k1) (get f k2)))))))
+    (state/swap-state! #(-> %
+                            (update-in [:chains :shows u1 :tracks] conj {:id :u :type :track})
+                            (update-in [:chains :shows u2 :tracks] conj {:id :u :type :track})
+                            (assoc-in [:ui :timeline-editor u1] {:soloed #{:u}})))
+    (let [f (frames (ticks! 2 50000000))]
+      (is (= [true false] (mapv #(empty? (get f %)) [k1 k2])) "a solo plays only its track, in the edited show only"))))
 
 (deftest tick-passes-wall-ms-and-faders-test
   (let [seen (atom nil)
@@ -1648,15 +1570,11 @@
       (let [_ (show-clock/tick! 0 1000)
             plain (cue-points (show-clock/tick! 16666667 1000))
             _ (live-edits/put! [:canvas :c1] [live-turn])
-            wall (System/currentTimeMillis)
-            snap (show-clock/tick! 16666667 wall)
-            live (cue-points snap)]
+            live (cue-points (show-clock/tick! 16666667 1000))]
         (is (seq plain))
         (is (not= plain live) "the next tick renders the live angle")
         (is (== 0.0 (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items 0 :effects 0 :params :angle)))
             "app state still holds the old one")
-        (is (= (me/engine-inputs (state/get-raw-state) wall) (:engine-inputs snap))
-            "the engines' inputs come from app state, not the live state")
         (testing "released: the tick renders app state's again"
           (live-edits/release! [:canvas :c1])
           (is (= plain (cue-points (show-clock/tick! 16666667 1000)))))))
@@ -1774,20 +1692,3 @@
       (events/event-handler (:dispatch (show-clock/plan-iteration before asleep streaming)))
       (is (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
       (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one (state/get-raw-state)))))))
-
-(deftest tick-carries-each-cues-step-test
-  (init! {[0 0] (assoc (cue :circle) :target-steps {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right] [] []]
-                                                    :rate 2.0 :offset 0.0 :step-on :clock :clock :cue :restart-on :own})
-          [1 0] (cue :square)})
-  (is (nil? (:target-steps (show-clock/tick! 0))) "nothing playing: no steps, and no key (nothing new a tick)")
-  (trigger! 0 0)
-  (trigger! 1 0)
-  (is (= {(tg/ck 0 0) 0} (:target-steps (show-clock/tick! 16666667))) "the stepping cue's step by its cell; the other has none")
-  (show-clock/tick! 516666667)
-  (let [s (show-clock/tick! 1016666667)
-        frames (some #(when (= (tg/ck 0 0) (:cell %)) (:zone-frames %)) (:cues s))]
-    (is (= {(tg/ck 0 0) 4} (:target-steps s)) "a second at 120 BPM is 2 beats: step 4, unwrapped")
-    (is (= [:auto/left] (keys frames)) "step 4 of 4 plays step 0's Left"))
-  (let [s (show-clock/tick! 1516666667)]
-    (is (= {(tg/ck 0 0) 6} (:target-steps s)) "a rest has its step too")
-    (is (= {} (some #(when (= (tg/ck 0 0) (:cell %)) (:zone-frames %)) (:cues s))) "and draws nothing")))

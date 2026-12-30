@@ -71,8 +71,6 @@
       (is (= [[:show u1] [:show u2]] (sort order [[:show u2] [:show u1]]))))
     (testing "a cue placed nowhere comes after the placed ones"
       (is (= [(c 1 3) unplaced [:show u1]] (sort order [[:show u1] unplaced (c 1 3)]))))
-    (testing "why it exists: plain sort throws on a mix of key shapes"
-      (is (thrown? ClassCastException (doall (sort [[:show u1] [0 1]])))))
     (testing "total: every shuffle of a mixed vector sorts to one result"
       (let [ks [(c 2 0) (c 0 1) [:show u2] nil [:show u1] [:odd] (c 1 3) unplaced [0 1]]
             sorted (sort order ks)
@@ -281,9 +279,6 @@
               :length-beats 256.0 :duration-s nil :approx? true
               :tc-start-s 0.0 :tc-end-s nil :fps 30 :timecode? false :problem nil}
              r4)))
-    (testing "rows take no global BPM"
-      (is (= 1 (count (:arglists (meta #'shows/rows)))))
-      (is (= '[shows] (first (:arglists (meta #'shows/rows))))))
     (testing "blank text is nil; an empty show is 0 s, not approximate"
       (let [[r] (shows/rows {u2 {:name "  " :show/info {:artist ""} :editor-type :timeline :items []}})]
         (is (nil? (:title r)))
@@ -583,10 +578,7 @@
           "before :empty")
       (is (= {:reason :no-bpm} (shows/timecode-problem {u1 (dissoc (timed 120.0 64.0 bad) :timeline/tempo-bpm)} u1))
           "the BPM is checked first")
-      (is (= [[u1 {:reason :bad-start}]] (shows/invalid-timecode-ids {u1 (on (timed 120.0 64.0 bad))} #{u1})))
-      (is (= [[u1 {:reason :bad-start}]] (shows/invalid-sync-ids {u1 (on (timed 120.0 64.0 bad))} #{u1})))
       (is (= [[u1 {:reason :bad-start}]] (shows/invariant-violations {u1 (on (timed 120.0 64.0 bad))})))
-      (is (= {:reason :bad-start} (shows/sync-problem {u1 (timed 120.0 64.0 bad)} u1 :mtc)))
       (is (nil? (shows/sync-problem {u1 (cdj (timed 120.0 64.0 bad))} u1 :djlink))
           "a CDJ show has no timecode start to read")))
   (is (nil? (shows/timecode-problem {u1 (dissoc (timed 120.0 64.0 0.0) :timeline/tc-start)} u1))

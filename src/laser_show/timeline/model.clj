@@ -939,17 +939,17 @@
         (some? tc) (assoc :timeline/tc-start (+ (double tc) (/ d 1000.0)))))))
 
 (defn- with-fx-curve
-  [node effect-instance-id curve-key param-key pts']
+  [node effect-instance-id param-key pts']
   (automation/map-effects
    (fn [fx]
      (if (not= effect-instance-id (:id fx))
        fx
        (if (seq pts')
-         (assoc-in fx [curve-key param-key] pts')
-         (let [updated (dissoc (get fx curve-key) param-key)]
+         (assoc-in fx [:automation param-key] pts')
+         (let [updated (dissoc (:automation fx) param-key)]
            (if (seq updated)
-             (assoc fx curve-key updated)
-             (dissoc fx curve-key))))))
+             (assoc fx :automation updated)
+             (dissoc fx :automation))))))
    node))
 
 (defn- set-envelope
@@ -963,7 +963,7 @@
           cue
           (-> cue
               (update :items update-items-by-id #{clip-id}
-                      #(with-fx-curve % effect-instance-id :automation param-key pts'))
+                      #(with-fx-curve % effect-instance-id param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
 
 (defn- edit-poses
@@ -1011,29 +1011,16 @@
         (if (identical? pts pts')
           cue
           (-> cue
-              (update-track track-id #(with-fx-curve % effect-instance-id :automation param-key pts'))
+              (update-track track-id #(with-fx-curve % effect-instance-id param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
-
-(defn- set-clip-modulation
-  [cue {:keys [clip-id effect-instance-id param-key] :as o}]
-  (let [{clip :clip fx :effect :as found} (automation/envelope-of cue clip-id effect-instance-id param-key)]
-    (if-not found
-      cue
-      (let [pts (get-in fx [:modulation param-key] [])
-            pts' (automation/edit-points pts o (automation/envelope-window clip))]
-        (if (identical? pts pts')
-          cue
-          (update cue :items update-items-by-id #{clip-id}
-                  #(with-fx-curve % effect-instance-id :modulation param-key pts')))))))
 
 (defn- edit-automation
   [cue {:keys [edits]}]
-  (if (and (sequential? edits) (every? #(contains? #{:set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope} (:op %)) edits))
+  (if (and (sequential? edits) (every? #(contains? #{:set-envelope :set-track-envelope :set-master-envelope} (:op %)) edits))
     (reduce (fn [c e]
               (case (:op e)
                 :set-envelope (set-envelope c e)
                 :set-track-envelope (set-track-envelope c e)
-                :set-clip-modulation (set-clip-modulation c e)
                 :set-master-envelope (set-master-envelope c e)))
             cue
             edits)
@@ -1303,7 +1290,6 @@
     :set-cue-target (let [cue (dissoc cue :target-steps)] (if-let [t (:target o)] (assoc cue :target t) (dissoc cue :target)))
     :set-envelope (set-envelope cue o)
     :set-track-envelope (set-track-envelope cue o)
-    :set-clip-modulation (set-clip-modulation cue o)
     :set-master-envelope (set-master-envelope cue o)
     :edit-automation (edit-automation cue o)
     :edit-poses (edit-poses cue o)
@@ -1328,7 +1314,7 @@
     :quantize
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
     :duplicate-take :show-takes :set-track-input
-    :set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope :edit-automation
+    :set-envelope :set-track-envelope :set-master-envelope :edit-automation
     :edit-poses :split-poses
     :re-enable-automation :re-enable-all-automation})
 
@@ -1481,21 +1467,21 @@
     :set-cue-target "Change Show Target"
     (:set-tc-start :set-tc-fps) "Set Timecode"
     :nudge-alignment "Nudge Alignment"
-    (:set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope) (case (:edit o)
-                                                                                     :add "Add Automation Point"
-                                                                                     :set "Set Automation Point"
-                                                                                     :move "Move Automation Point"
-                                                                                     :remove "Delete Automation Point"
-                                                                                     :draw "Draw Automation"
-                                                                                     :curve "Curve Automation"
-                                                                                     :shape "Shape Automation"
-                                                                                     :insert-shape "Insert Shape"
-                                                                                     :scale-span "Transform Automation"
-                                                                                     :simplify "Simplify Automation"
-                                                                                     :clear "Clear Automation"
-                                                                                     :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
-                                                                                     :move-span "Move Automation"
-                                                                                     "Edit Automation")
+    (:set-envelope :set-track-envelope :set-master-envelope) (case (:edit o)
+                                                                :add "Add Automation Point"
+                                                                :set "Set Automation Point"
+                                                                :move "Move Automation Point"
+                                                                :remove "Delete Automation Point"
+                                                                :draw "Draw Automation"
+                                                                :curve "Curve Automation"
+                                                                :shape "Shape Automation"
+                                                                :insert-shape "Insert Shape"
+                                                                :scale-span "Transform Automation"
+                                                                :simplify "Simplify Automation"
+                                                                :clear "Clear Automation"
+                                                                :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
+                                                                :move-span "Move Automation"
+                                                                "Edit Automation")
     :edit-poses (case (:edit o)
                   :add "Add Pose"
                   :move "Move Pose"
