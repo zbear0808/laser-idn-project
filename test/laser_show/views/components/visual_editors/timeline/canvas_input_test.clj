@@ -220,7 +220,15 @@
         p (input/preview-value value moved)]
     (is (= 3.0 (:timeline/start (first (:items (:cue p))))) "the dragged show, snapped")
     (is (= #{:m1} (:selection p)))
-    (is (= value (input/preview-value value g0)) "not moved yet: the value as it is")))
+    (is (= value (input/preview-value value g0)) "not moved yet: the value as it is")
+    (testing "a dragged loop reads its bars at the end that moves"
+      (let [looped (-> (assoc-in value [:cue :loop] {:enabled? true :start 4.0 :duration 4.0})
+                       (assoc-in [:cue :timeline/length] 64.0))
+            view (assoc (:view looped) :rows (:rows looped))
+            grab (gesture/start {:type :loop :edge :right} {:x (x-of 8.0) :y 33.0} (:cue looped) view)
+            dragged (gesture/update grab {:x (x-of 16.0) :y 33.0} (:cue looped) view)]
+        (is (= {:x (x-of 16.0) :text "Loop bars 2–4"}
+               (select-keys (:readout (input/preview-value looped dragged)) [:x :text])))))))
 
 (deftest on-hover-test
   (is (= {:hover-id :m1 :cursor "move"} (input/on-hover (x-of 1.5) main-y value nil)))

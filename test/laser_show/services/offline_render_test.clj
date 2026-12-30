@@ -8,6 +8,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.safety :as safety]
@@ -18,6 +19,7 @@
             [laser-show.input.store :as store]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.domains :as domains]
+            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.rig-shows :as rig-shows]
@@ -68,6 +70,33 @@
     (is (= 60 (count (offline-render/frame-beats state (tg/ck 0 0) 4.0 30.0))) "4 beats at 120 BPM: 2 s, 60 frames at 30 a second")
     (is (= [0.0 (/ 1.0 15.0)] (take 2 (offline-render/frame-beats state (tg/ck 0 0) 4.0 30.0))))
     (is (= [0.0] (offline-render/frame-beats state (tg/ck 0 0) 0.001 30.0)) "at least one")))
+
+(deftest still-is-the-played-moment-test
+  (let [state (persistent/default-show-state (domains/build-initial-state))
+        [id show] (first (get-in state [:chains :shows]))
+        k (shows/play-key id)
+        frames (fn [tick] (update-vals (:zone-frames (first (:cues tick))) frame/->vectors))
+        beats [0.0 2.5 63.75 80.0 131.3 200.0 255.0]
+        played (offline-render/cue-ticks state k beats {})
+        still (fn [state beat & [opts]] (offline-render/still state k beat {} opts))
+        loop-on (assoc-in state (conj (shows/show-path id) :loop) {:enabled? true :start 0.0 :duration 16.0})]
+    (is (some seq (map frames (vals played))))
+    (doseq [beat beats]
+      (is (= (frames (played beat)) (frames (still state beat))) (str "at " beat)))
+    (is (= (frames (still state 80.0)) (frames (still loop-on 80.0))) "its loop doesn't move it")
+    (is (= (frames (still state 256.0)) (frames (still state 300.0))) "past the end: the end")
+    (testing "a soloed track, alone"
+      (let [track (:track-id (first (filter #(<= (:timeline/start %) 80.0) (:items show))))
+            solo (still state 80.0 {:soloed #{track}})
+            only (still (update-in state (conj (shows/show-path id) :items) (fn [items] (filterv #(= track (:track-id %)) items))) 80.0)]
+        (is (= (frames only) (frames solo)))))
+    (testing "nothing it does reaches the live error status"
+      (output-errors/clear!)
+      (with-redefs [fit-guard/guard (fn [& _] (output-errors/report! [:laser-under-test] "from a still") {:frame [] :fit nil})]
+        (let [{:keys [preview]} (still (assoc-in state [:projectors :p1] {:name "A" :host "10.0.0.1" :port 7255 :service-id 1 :enabled? true
+                                                                          :zone-groups [] :exclude-from-all? false}) 80.0)]
+          (run! deref (vals (:projector-frames @preview)))))
+      (is (= {} (output-errors/snapshot))))))
 
 (def ^:private export-opts {:key (tg/ck 0 0) :projector :p2 :beats 2.0 :format 5 :name "Zones"})
 

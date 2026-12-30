@@ -1,13 +1,13 @@
 # Loop that fits: Loop covers the show, says its bars, and leaves the playhead alone
 
-**Status:** In progress (P1 built 2026-12-29; P2 is wave 3)   **Last verified against:** 689221b04
+**Status:** Built, not merged (P1 2026-12-29, P2 2026-12-30)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #6 and "Also found" (⏮, the ruler's end); 2026-12-03-ux-review TS-10, part of TS-11
 
 **The owner decided (2026-12-29):** LF-1 is A. **LF-2 is B: keep the jump back, so P3 is dropped.**
 
 ## Start here
 
-P1 is built on `timeline-walk-fixes/loop` (As built, at the end). P3 is dropped. Next is P2, in wave 3 (`plans/2026-12-28-timeline-user-walks/02-order.md`), whose room is settled: the range field goes in the inspector and the » menu, because E-STOP and BLACKOUT take the toolbar's last space. The saved `:loop {:enabled? :start :duration}` keeps its shape, so there's no contract file. Paths are under `src/laser_show/`; `editor/` is `views/components/visual_editors/timeline/`.
+P1 is built on `timeline-walk-fixes/loop` (As built, at the end). P2 is built on `timeline-panel/picture-loop` (As built). P3 is dropped. Nothing is left to build; the integrator's sweeps and the walk again are. The saved `:loop {:enabled? :start :duration}` keeps its shape, so there's no contract file. Paths are under `src/laser_show/`; `editor/` is `views/components/visual_editors/timeline/`.
 
 ## 1. Current behaviour (read, not run)
 
@@ -148,3 +148,19 @@ What differed:
 **Left:** P2. The integrator's 200-seed sweeps of the transport and recording walks, which press Loop. The walk again (§5).
 
 **After wave 1's review, `fa07da2d0`.** Typing a Loop start on a loop that covers the show did nothing (review-w1-rest 1): red for 32 over `[0, 256)`, on and off. It now gives `[32, 256)`. A start with no room left before the show's end keeps the loop's length, so the loop ends at the show's end, as before: the review's fix would have made a loop of the shortest length there. Test: `inspector-test/loop-start-typed-keeps-the-loop-inside-the-show-test`.
+
+**P2, 2026-12-30, `7e5d4f188` on `timeline-panel/picture-loop`.**
+
+What differed:
+- **No field in the bar** (the brief). `#timeline-loop-range` replaces Loop start and Loop length in the inspector. `#timeline-overflow-loop-range-field` is among Loop's » items, so it shows only when Loop is tucked, which isn't so at 1280 px. There, with a clip selected, the range is read from Loop's tooltip.
+- **Loop's tooltip** (the brief): "Loop bars 9–12 (off)", "(on)", and "Loop bars 9–12: jumps back now" while the show plays at or past the loop's end and Loop is off. A paused show isn't said to jump: it does so only once it plays on. The editor and the Shows player have one button for it, **NEW** `views/components/loop_toggle.clj`, so P1's `:loopable?` is gone from `subs.shows/now-playing`.
+- **What Loop would turn on is one function,** **NEW** `shows/loop-range`, for the press, the tooltip and the field. So the field shows the time selected too, which the inspector's old fields didn't.
+- **Typed past the show's end,** a range is cut there ("61–70" in 64 bars gives 61–64); one that starts past it is refused.
+- **`9.3–9` is shown as `9.3–9.4`:** inside one bar the end is named as finely as the start. Both are read.
+- **A fault met on the way:** a range half typed in the open » menu was applied by the Escape that closed the menu, as the box loses the focus. `commit-field` now puts its text back there. Red first: 4.0 for 32.0.
+
+**Tests.** Red over `76e31d712`'s `src/`: 6 assertions in `subs.shows-test`, `now-playing-test`, `canvas-input-test` and `timeline-editor-test`. Green, each in a fresh JVM: `bars-test`, `loop-toggle-test`, those four, `inspector-test`, `timeline-handlers-test`, `commit-field-test`; headless UI: `timeline-toolbar-test`, `dark-controls-test` (rows for both fields), `now-playing-test`. The full suites haven't run.
+
+**Left:** the 200-seed sweeps of the transport and recording walks (P1's), and the walk again (§5).
+
+**Master:** nothing had come in since `76e31d712` when P2 was done, so nothing changed for it.

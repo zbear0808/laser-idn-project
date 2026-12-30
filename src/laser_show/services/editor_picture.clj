@@ -1,14 +1,67 @@
 (ns laser-show.services.editor-picture
-  "What the timeline editor's preview shows of a tick: its own show, without the other
-   cues that play. Drawn on screen only: no engine reads it."
-  (:require [laser-show.services.frame-service :as frame-service]
+  "What the timeline editor's preview shows: its own show as a tick plays it, without the
+   other cues that play, or the moment the cursor is at while it's stopped. Drawn on screen
+   only: no engine reads it."
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.services.frame-service :as frame-service]
+            [laser-show.services.offline-render :as offline-render]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]))
 
+(def cannot-draw
+  "What a pane says for a picture that failed."
+  "Can't draw this moment")
+
+(defn- selected-spans
+  [show selection]
+  (sort (for [clip (:items show)
+              :when (contains? selection (:id clip))
+              :let [start (cue-timing/finite (model/clip-start clip))
+                    end (cue-timing/finite (model/clip-end clip))]
+              :when (and start end)]
+          [(double start) (double end)])))
+
+(defn moment
+  "The beat a stopped show show-id is drawn at: the editor's cursor, or the middle of the first
+   selected clip when it is outside them all; the show's end at the latest."
+  [state show-id]
+  (let [show (shows/show-at state show-id)
+        {:keys [cursor-beat selection]} (get-in state [:ui :timeline-editor show-id])
+        cursor (cue-timing/finite-or cursor-beat 0.0)
+        spans (selected-spans show selection)
+        [start end] (first spans)]
+    (playback/seek-beat show
+                        (if (or (empty? spans) (some (fn [[s e]] (and (<= s cursor) (< cursor e))) spans))
+                          cursor
+                          (/ (+ start end) 2.0)))))
+
+(defn- still-picture
+  [state show-id inputs]
+  (let [beat (moment state show-id)
+        k (shows/play-key show-id)]
+    (try
+      (let [{:keys [cues preview]} (offline-render/still state k beat inputs (shows/play-opts state k))]
+        (cond-> {:beat beat :cues cues :preview @preview}
+          (empty? cues) (assoc :message "Nothing here")))
+      (catch Throwable t
+        {:beat beat :message cannot-draw :error t}))))
+
 (defn picture
-  "Show show-id alone as snapshot, a tick of the show clock, plays it: its :cues, and their
-   :preview (frame-service/preview-data), nil when it doesn't play there."
-  [{:keys [cues routing]} show-id]
+  "Show show-id alone, {:cues :preview}: as snapshot, a tick of the show clock, plays it, with
+   :live?; else its moment in state, with the :beat, and a :message (and :error) in place of a
+   picture. A still one is was, the last picture, until state or a fader changes."
+  [state {:keys [cues routing]} show-id was]
   (let [k (shows/play-key show-id)
         own (filterv #(= k (:cell %)) cues)]
-    {:cues own
-     :preview (frame-service/preview-data own (frame-service/laser-frames own routing))}))
+    (if (seq own)
+      {:live? true
+       :paused? (boolean (get-in state [:playback :active-cues k :paused?]))
+       :cues own
+       :preview (frame-service/preview-data own (frame-service/laser-frames own routing))}
+      (let [inputs (offline-render/input-values state)
+            {was-state :state was-inputs :inputs was-id :show-id} (:made-of was)]
+        (if (and (identical? state was-state) (= inputs was-inputs) (= show-id was-id))
+          was
+          (assoc (still-picture state show-id inputs)
+                 :made-of {:state state :inputs inputs :show-id show-id}))))))

@@ -9,7 +9,6 @@
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.layout :as layout]
-            [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.recording :as recording]
@@ -18,10 +17,12 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.dark-controls :as dark-controls]
+            [laser-show.views.components.loop-toggle :as loop-toggle]
             [laser-show.views.components.panel-buttons :as panel-buttons]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.text :as text]
             [laser-show.views.components.tuck-bar :as tuck-bar]
+            [laser-show.views.components.visual-editors.timeline.loop-range :as loop-range]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view]
             [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
   (:import [javafx.scene.layout HBox]))
@@ -290,8 +291,8 @@
         add-folder {:event/type :timeline/add-folder :show-id show-id}
         import-midi {:event/type :timeline/import-midi :show-id show-id}
         snap-toggle {:event/type :timeline/set-snap :toggle? true}
-        loop-toggle {:event/type :timeline/toggle-loop :show-id show-id}
-        loopable? (some? (model/whole-loop cue))
+        loop-event {:event/type :timeline/toggle-loop :show-id show-id}
+        loop-beats (:range (fx/sub-ctx context timeline-subs/loop-state show-id))
         follow-toggle (fn [_] (swap-state update :follow? not))
         draw-toggle {:event/type :timeline/toggle-draw-mode :show-id show-id}
         auto-mode-toggle {:event/type :timeline/toggle-automation-mode :show-id show-id}
@@ -417,12 +418,19 @@
                         :text "Quantize"
                         :items (quantize-items "timeline-overflow-" show-id selection-count record-quantize)}]}
               {:unit :loop :tuck 8
-               :children [(toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip (if loopable? "Loop" "Nothing to loop yet")
-                                   :disable (not loopable?)
-                                   :selected loop-enabled?
-                                   :on-action loop-toggle})]
-               :items [(assoc (check-item "timeline-overflow-loop" "Loop" loop-enabled? loop-toggle)
-                              :disable (not loopable?))]}
+               :children [{:fx/type loop-toggle/loop-toggle :id "timeline-loop-toggle" :show-id show-id :blocked nil}]
+               :items [(assoc (check-item "timeline-overflow-loop" "Loop" loop-enabled? loop-event)
+                              :disable (nil? loop-beats))
+                       {:fx/type :custom-menu-item
+                        :id "timeline-overflow-loop-range"
+                        :hide-on-click false
+                        :content {:fx/type :h-box
+                                  :spacing 8
+                                  :alignment :center-left
+                                  :children [{:fx/type :label :text "Loop bars"}
+                                             {:fx/type loop-range/loop-range-field
+                                              :id "timeline-overflow-loop-range-field"
+                                              :show-id show-id}]}}]}
               {:unit :follow :tuck 7
                :children [(toggle {:id "timeline-follow-toggle" :icon :angles-right :tooltip "Follow playhead"
                                    :selected follow?
