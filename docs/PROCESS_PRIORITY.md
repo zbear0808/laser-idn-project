@@ -5,7 +5,7 @@ Another program's burst of CPU use can hold up the threads that send to the lase
 | Call | Who calls it | Windows | macOS |
 |---|---|---|---|
 | `raise!` | `-main`, once | The whole process above normal | Every ordinary thread above ordinary programs, once a second for later ones |
-| `real-time!` | The show clock's thread and each streaming engine's, as they start | Nothing | That thread before every other program's |
+| `real-time!` | The show clock's thread and each streaming engine's, as they start; the buffer calibration's senders and its tick thread, so it measures what a show gets | Nothing | That thread before every ordinary program's |
 | `give-way!` | The warm-up's sender threads, as they start | Nothing | That thread stays behind the app's other ones |
 
 The last two do nothing until `raise!` has run, so tests, `start-test!` and a REPL's `(start)` change no priority. None of the three throws: a refusal is logged and the app runs as it would without.
@@ -36,14 +36,16 @@ With throttling forced on, a typical refill used 15 ms instead of 4 and queues r
 
 | Threads | Priority | Call |
 |---|---|---|
-| Show clock, streaming engines | 97, real-time: above every program and the desktop | `thread_policy_set`, time constraint |
+| Show clock, streaming engines, the buffer calibration's | 97, real-time: above every ordinary program and the desktop, level with other programs' real-time threads, such as audio | `thread_policy_set`, time constraint |
 | The rest: UI, inputs, compiler, collector, a driver's own threads | 46, from an ordinary 31 | `thread_policy_set`, importance +15 |
 | The warm-up's senders | 30 | importance -1 |
 
-- **Only threads at exactly 31 are lifted.** A real-time thread, one the system keeps low on purpose, and one with a class of its own (the UI thread of the app in front is at 47) stay as they are.
-- **A pass takes about 0.3 ms** over 230 threads (M1), and gives back the ports and the list macOS hands over. A new thread waits up to a second for its lift.
+- **Only threads of the default QoS class are lifted.** The rest stay as they are: a real-time thread, one the system or a library keeps low on purpose, and one with a class of its own. The UI's thread has one: macOS runs it at 47 with the app in front and at 31 while it is hidden, and a lift would take that class for good.
+- **A process that macOS holds low can't be lifted.** A launchd job, `taskpolicy -c utility` and GitHub's Mac runners are held at 20. The clock and the senders still get 97 there, and the log says the rest stay at 20. Opened from Finder or with `open`, in front or behind, and from a terminal, the app isn't held (Measured, a small test app). Held at background (`taskpolicy -b`), not even the real-time class helps; the lift takes effect once the hold ends, but the clock and the senders ask only as they start.
+- **A pass takes about 0.3 ms** over 230 threads (M1), and gives back the ports and the list macOS hands over.
+- **A new ordinary thread is at 31 for up to a second,** until the next pass. That includes each `output-close-<id>` thread and the shutdown hook's, so another program's burst can hold up a close.
 - **The time constraint is 10 ms of work, due within 15, every 16.7.** A tick at 96 lasers takes about 3 ms, and 9 or more at times. Once a thread has used its work time, macOS lets every other real-time thread go first, so with less than a tick's length the end of a long tick would wait behind up to 96 senders. 15 stays inside the frame. It isn't a limit: a longer tick goes on.
-- **A thread that never waits would keep a core,** so only the clock and the senders are real-time.
+- **A real-time thread must wait between its bits of work.** One that spun was dropped to priority 0, below everything, after about 1 s, for about 2 s (Measured). So a driver must not spin in a send (`docs/OUTPUT_DRIVERS.md` §1.4).
 - **It is safe from launch.** The compiler is lifted too, and the warm-up's 96 senders give way to it. Before they did, a Stream pressed during the warm-up sometimes left the compiler half a core for 5 s.
 
 **Is it on?** The log has `macOS priority: <n> threads above ordinary programs, later ones as they start` near the top, then `<thread> is real-time` for the clock and each laser. `ps -M <pid>` shows each thread's priority.
