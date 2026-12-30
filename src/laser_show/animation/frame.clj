@@ -103,9 +103,7 @@
     (let [c (count f)]
       (if (zero? c) 0 (not-a-frame f)))))
 
-(defn slot
-  "Where channel c (t/X … t/B) of point i sits in frame f's array; throws
-   an IndexOutOfBoundsException for an i outside f ([] has no point)."
+(defn- slot
   ^long [f ^long i ^long c]
   (let [cnt (n f)]
     (when-not (and (<= 0 i) (< i cnt))

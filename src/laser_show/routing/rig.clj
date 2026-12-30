@@ -361,10 +361,7 @@
         (assoc :all (mapv whole (e-order inputs)))
         (into (map (fn [g] [g (get by-group g [])])) custom))))
 
-(defn groups-of
-  "{pid [ref …]} for every enabled projector in inputs (rig-inputs), in join
-   order: :all unless excluded, its custom groups in its own order, its
-   automatic groups in auto-refs order, and its own :auto.laser/<id>."
+(defn- groups-of
   [inputs]
   (let [{:keys [order enabled excluded member-of]} inputs
         groups (auto-groups inputs)
