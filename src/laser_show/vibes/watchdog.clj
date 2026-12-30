@@ -1,9 +1,9 @@
 (ns laser-show.vibes.watchdog
-  "The stuck-key guard: a role held :max-hold-secs or longer is let go of as if released.
-   HIT, ACCENT and FLASH are timed by their pulses' age on the show clock, which never times
-   a press held across a clock restart and drops tick gaps over 1 s; VIBE and E-STOP by
-   their hold's :at on the wall clock. A While-held cue or show is let go of after the same time on the show clock
-   (held-since, due-holds). Pure: the show clock asks each tick; engine/release asks stuck? before it lets go."
+  "The stuck-key guard: a role held :max-hold-secs or longer is let go of as if released. HIT, ACCENT and FLASH are timed by
+   their pulses' age on the show clock, which never times a press held across a clock restart and drops tick gaps over 1 s;
+   VIBE and E-STOP by their hold's :at on the wall clock. A While-held cue or show, and each key on HIT, ACCENT or FLASH
+   from its own press, is let go of after the same time on the show clock (held-since, due-holds). Pure: the show clock asks
+   each tick; engine/release asks stuck? before it lets go."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.vibes.library :as library]))
 
@@ -54,7 +54,7 @@
                  {:event/type :vibe/release :role role :reason :watchdog :pulse id})))))))
 
 (defn held-since
-  "{key {:at :ms}} of the While-held cues and shows held in state: each press (:at,
+  "{key {:at :ms}} of the keys with a hold limit held in state: each press (:at,
    triggers.bindings/hold) with the show clock's ms at the first tick that saw it, kept from
    since, the last tick's. Allocates nothing while no key is down."
   [since state now-ms]

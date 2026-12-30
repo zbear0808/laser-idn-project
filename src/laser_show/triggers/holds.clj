@@ -1,7 +1,9 @@
 (ns laser-show.triggers.holds
   "Who holds a playing cue: the While-held keys and grid pads whose activation names the run that plays, and HIT,
-   ACCENT and FLASH while they are down and their voice plays it. A held press that starts the cue again passes the
-   new run on to the holds there were, so the cue plays until the last lets go; a click's run is no hold's. Pure.")
+   ACCENT and FLASH while they are down and their voice plays it. A key or a role that starts the cue again passes
+   the new run on to the keys there were, and a key to the role there was, so the cue plays until the last lets go.
+   A role takes the cue from another role, whose release then ends nothing; a click's run is no hold's. Pure."
+  (:require [laser-show.triggers.bindings :as bindings]))
 
 (defn run-of
   "The run the cue at playback key k plays, or nil."
@@ -16,7 +18,7 @@
   [state k run]
   (let [{:keys [held voices]} (:vibe-runtime state)]
     (filter #(and (contains? held %) (= [k run] ((juxt :cell :run) (get voices %))))
-            [:hit :accent :flash])))
+            bindings/cue-role?)))
 
 (defn key-holds?
   "Does a While-held key or pad hold the cue that plays at k?"

@@ -287,7 +287,7 @@
     (is (= {:event/type :vibe/press :role :hit :input-time 1000} (select-keys press [:event/type :role :input-time])))
     (is (= {:event/type :vibe/release :role :hit :input-time 1090} (select-keys release [:event/type :role :input-time]))
         "every role hears its release")
-    (is (= {:type :vibe :role :hit} (:source-trigger press)) "so history skips it"))
+    (is (= {:type :vibe :role :hit :at 99999} (:source-trigger press)) "so history skips it"))
   (testing "a binding that selects a vibe does so on its press"
     (let [state (pad-state {:type :vibe-select :vibe :vibe-2})
           pressed (pad state :note-on 1000)]
@@ -304,7 +304,7 @@
         pressed (:state (pad state :note-on 1000))
         released (:state (pad pressed :note-off 1090))]
     (is (= (bookkeeping state) (bookkeeping pressed)) "no held input, tap or active trigger")
-    (is (= {pad-key {:type :vibe :role :hit}} (get-in pressed [:trigger-runtime :activations]))
+    (is (= {pad-key {:type :vibe :role :hit :at 99999}} (get-in pressed [:trigger-runtime :activations]))
         "only what the key holds, for its release")
     (is (= (bookkeeping state) (bookkeeping released)))
     (is (empty? (get-in released [:trigger-runtime :activations]))))
@@ -512,6 +512,7 @@
                               k a1
                               h hit j hit
                               {:source :keyboard :id :l} hit})
+                 (assoc-in [:config :vibes :library :vibe-1 :flash] {:cue (tg/ck 0 0) :fx [] :solo? true})
                  (update-in [:config :vibes :library :vibe-1 :hit] merge {:cells [(tg/ck 0 0)] :mode mode :beats 4.0})))
         lit? #(let [cue (playing % [0 0])]
                 (and (some? cue) (not (false? (:hold? cue))) (true? (get-in % [:playback :playing?]))))
@@ -523,6 +524,9 @@
         click {:event/type :grid/trigger-cell :col 0 :row 0}
         expire (fn [k] #(expiry % k))
         midi-gone {:event/type :trigger/retire :source :midi}
+        f+ {:event/type :vibe/press :role :flash}
+        blackout {:event/type :vibe/press :role :blackout}
+        play {:event/type :transport/play}
         hit-stuck (fn [s] {:event/type :vibe/release :role :hit :reason :watchdog :pulse (get-in s [:playback :pulses :hit :id])})
         walked (fn [mode events]
                  (rest (reductions (fn [s e] (played s (if (fn? e) (e s) e))) (s0 mode) events)))]
@@ -543,7 +547,14 @@
              ["the last key left, past the limit" [a+ b+ b- (expire note-60)] [true true true false]]
              ["MIDI gone, the keyboard down" [k+ a+ midi-gone k-] [true true true false]]
              ["MIDI gone, HIT down on the keyboard" [l+ h+ midi-gone l-] [true true true false]]
-             ["HIT's first key stuck and let go of by the limit" [h+ hit-stuck j+ j-] [true false true false]]]
+             ["HIT's first key stuck and let go of by the limit" [h+ hit-stuck j+ j-] [true false true false]]
+             ["HIT's first key's release lost, the second tapped: off at the first's limit" [h+ j+ j- j+ j- (expire h) play]
+              [true true true true true false false]]
+             ["HIT's first key's release lost, its limit while the second is down" [h+ j+ (expire h) j- play] [true true true false false]]
+             ["HIT's limit under a key on its cue" [h+ a+ (expire h) a-] [true true true false]]
+             ["a key's limit in BLACKOUT, then Play" [a+ blackout (expire note-60) play] [true false false false]]
+             ["a key and HIT, BLACKOUT, then Play: HIT's cue is gone" [a+ h+ blackout play] [true true false false]]
+             ["a key and FLASH, BLACKOUT, then Play: FLASH's cue is gone" [a+ f+ blackout play] [true true false false]]]
             mode [:gate :decay]]
       (testing (str what ", HIT's length " mode)
         (is (= expected (map lit? (walked mode events))))))
@@ -552,8 +563,14 @@
     (testing "a click's run is no hold's: a key held since before it doesn't keep it on"
       (let [s (assoc-in (s0 :gate) [:config :cue :trigger-mode] :retrigger)]
         (is (= [true true true false] (map lit? (rest (reductions played s [a+ click b+ b-])))))))
+    (testing "an edit that takes HIT's cue from the audience ends it under a held key"
+      (let [s (-> (s0 :gate)
+                  (tg/assoc-cue-in [0 0] [:target] :crowd)
+                  (assoc-in [:config :vibes :library :vibe-1 :allow-audience?] true))
+            taken {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value false}]
+        (is (= [true true false false] (map lit? (rest (reductions played s [a+ h+ taken h-])))))))
     (testing "dark at once, and the releases light nothing"
-      (doseq [[what dark] [["BLACKOUT" {:event/type :vibe/press :role :blackout}]
+      (doseq [[what dark] [["BLACKOUT" blackout]
                            ["E-STOP" {:event/type :vibe/press :role :estop}]
                            ["Stop" {:event/type :transport/stop}]]
               events [[a+ b+ h+ dark a- h- b-] [h+ a+ j+ b+ dark b- a- j- h-]]]
