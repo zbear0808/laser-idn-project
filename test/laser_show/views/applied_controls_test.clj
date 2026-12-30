@@ -216,6 +216,7 @@
       :state state
       :tab :vibes
       :rows [{:id "vibe-allow-audience" :address [:vibe-1 :allow-audience?] :value false :edit true :event :vibe/set-option}
+             {:id "vibe-in-order" :address [:vibe-1 :hit :select] :value false :edit true :event :vibe/set-option}
              {:commit true :id "vibe-name-field" :value "Shapes" :edit "Warm-up" :event :vibe/rename}]})
     (check-view!
      {:view "a FLASH slot's Solo"

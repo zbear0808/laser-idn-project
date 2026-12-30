@@ -45,6 +45,7 @@
     (is (= "from column 1" (text-of tree "target-from-item")))
     (is (= "(Left)" (text-of tree "target-chip-cue")))
     (is (= "from column 1" (text-of tree "target-from-cue")))
+    (is (= "Where the cue's content goes, unless an item, a group or a track sets its own" (desc/tooltip tree "target-chip-cue")))
     (is (= "✓ Inherit (Left · from column 1)" (first (chip-item-texts tree "target-chip-item"))))
     (testing "the cue's own target: the item says it comes from the cue"
       (let [s (through-pipeline s0 (chip-item-event tree "target-chip-cue" "Right"))

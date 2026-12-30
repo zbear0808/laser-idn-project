@@ -28,6 +28,11 @@
 
 (def ^:private id #uuid "00000000-0000-0000-0000-0000000000a1")
 
+(deftest row-menu-delete-asks-for-its-row-test
+  (let [menu (desc/render (desc/context (desc/starter-state)) {:fx/type @#'show-table/row-menu :show-id id})]
+    (is (= {:event/type :shows/request-delete :from-row id}
+           (some #(when (= "Delete…" (:text %)) (:on-action %)) (:items menu))))))
+
 (defn- table-state []
   (-> (domains/build-initial-state)
       (assoc-in [:chains :shows] {id {:name "Strobe" :editor-type :timeline :show/info {:artist "deadmau5"}

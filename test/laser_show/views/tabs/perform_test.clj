@@ -85,6 +85,15 @@
         (is (not (desc/visible? tree "vibe-header-audience")))
         (is (not (desc/visible? tree "vibe-pad-hit-audience")))))))
 
+(deftest estop-dims-every-pad-and-says-so-test
+  (let [state (desc/starter-state)
+        dim? (fn [tree pad] (contains? (desc/style-classes tree (str "vibe-pad-" pad)) "vibe-pad-dim"))
+        pads ["hit" "accent" "flash" "vibe" "blackout"]
+        stopped (perform-tab (desc/run state {:event/type :vibe/estop-on}))]
+    (is (not-any? #(dim? (perform-tab state) %) pads))
+    (is (every? #(dim? stopped %) pads))
+    (is (= "E-STOP · hold E-STOP 1 s to clear it" (:text (desc/by-id stopped "vibe-banner"))))))
+
 (deftest learn-prompt-text-test
   (is (nil? (perform/learn-prompt-text nil nil)) "nothing learning: no prompt")
   (is (= "Press the key for HIT" (perform/learn-prompt-text {:role :hit} nil)))
