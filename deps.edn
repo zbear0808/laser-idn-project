@@ -232,6 +232,20 @@
                "-i" ":timing"
                "-i" ":performance"]}
 
+  ;; Focused unit and UI tests in a JVM that stays up and reloads what
+  ;; changed (scripts/warm_tests.clj): the client, off the app's classpath.
+  ;; It starts :warm-server itself, with the platform's alias.
+  ;; Use: clj -M:warm -n laser-show.events.grid-handlers-test
+  ;;      clj -M:warm --stop
+  :warm
+  {:replace-deps {}
+   :replace-paths ["scripts"]
+   :main-opts ["-m" "warm-tests"]}
+
+  ;; The server, after :test, :test-ui and :test-ui-headless
+  :warm-server
+  {:main-opts ["-m" "laser-show.warm-runner"]}
+
   :strip-comments
   {:extra-paths ["test"]
    :extra-deps {rewrite-clj/rewrite-clj {:mvn/version "1.1.49"}}
