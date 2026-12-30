@@ -127,8 +127,10 @@
         view (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))
         value (when-let [show (shows/show-at state show-id)]
                 (assoc view :cue show :rows (layout/shown-rows show view)))
-        asked (.put (.getProperties scene) ::asked view)]
-    (events/dispatch! (canvas-input/escape-event show-id value asked))))
+        props (.getProperties scene)
+        event (canvas-input/escape-event show-id value (.get props ::asked))]
+    (.put props ::asked (when (not= :vibe/press (:event/type event)) view))
+    (events/dispatch! event)))
 
 (defn- handle-transport-key
   [^KeyEvent e]
