@@ -137,7 +137,6 @@
     (cond
       (and up? (not-any? (comp #{:watchdog} :role) (vals threads))) (lower-all! linux)
       (and (seq lost) (may-ask? linux state now)) (raise-lost! linux lost now)
-      (and up? (seq lost)) (lower-all! linux)
       (and up? (= :rtkit by) (not (guard!))) (lower-all! linux))))
 
 (defn- rested
