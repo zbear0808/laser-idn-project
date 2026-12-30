@@ -162,3 +162,5 @@ What differed:
 **Tests.** Red over `76e31d712`'s `src/`: 6 assertions in `subs.shows-test`, `now-playing-test`, `canvas-input-test` and `timeline-editor-test`. Green, each in a fresh JVM: `bars-test`, `loop-toggle-test`, those four, `inspector-test`, `timeline-handlers-test`, `commit-field-test`; headless UI: `timeline-toolbar-test`, `dark-controls-test` (rows for both fields), `now-playing-test`. The full suites haven't run.
 
 **Left:** the 200-seed sweeps of the transport and recording walks (P1's), and the walk again (§5).
+
+**Master:** nothing had come in since `76e31d712` when P2 was done, so nothing changed for it.

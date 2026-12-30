@@ -104,3 +104,5 @@ Reply "all ★", or name the ones you'd change.
 - **The still's cost is unmeasured** (the brief): First Light and a 200-clip show, dragging a slider. It runs on the FX thread at most 30 times a second, once for each change of app state, whatever changed. Over 8 ms at p95, it moves to a worker.
 - `docs/images/timeline-editor.png` is P1's, without the caption.
 - Walk E1 and E4 again.
+
+**Master:** nothing had come in since `76e31d712` when P2 was done, so nothing changed for it.
