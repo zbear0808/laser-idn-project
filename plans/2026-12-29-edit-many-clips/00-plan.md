@@ -223,4 +223,5 @@ Reply "★", or name the letter you'd rather have.
   - Effect groups, and effects inside group clips, get no shared card.
   - A folded card that can't be edited shows ≠. With no effect in common, the row says so.
   - `effect-param-ui-test` renders the shared editor of every effect in three states and checks that each edit names the other clips.
+- **Master since:** `4008c8f59` (thread priority on Linux) came in at the end; it changes nothing here. The focused tests pass on that tree.
 - **Left:** walks P1 and E5 again.

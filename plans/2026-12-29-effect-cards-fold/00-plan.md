@@ -46,4 +46,5 @@ Tier 1: a view and session-only UI state. Nothing saved, sent or safety-related 
 - **What differed:** the shared reader is `waves/playing-curves`. A double-click anywhere on the strip opens it, not only on its header. ◀ and ▶ got ids (`timeline-device-left-0`, `-right-0`).
 - **No Escape row:** the chevron, the strip and Fold all don't take the focus.
 - **Screenshots looked at** (`debug-output/`, not committed): strips on a clip at panel heights 300 and 160 px; at 160 the name is cut at its end, as planned. No picture of a track's strips: the fixture's track had no effects. They are the same card.
+- **Master since:** `4008c8f59` (thread priority on Linux) came in at the end; it changes nothing here. The focused tests pass on that tree.
 - **Left:** walk E5 again.
