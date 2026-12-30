@@ -8,6 +8,7 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
@@ -1122,14 +1123,33 @@
 (def ^:private note-place-keys
   [:id :track-id :take-id :timeline/start :timeline/duration :muted?])
 
+(def ^:private clip-own-keys
+  (into note-place-keys [:take/source :timeline/offset :enabled? :target :effects :recorded]))
+
+(defn- with-content
+  [content item own-keys]
+  (merge (chains/deep-copy-item content) (select-keys item own-keys)))
+
+(defn- in-colour-of
+  [content item]
+  (if (and (interpolation/colour-of (:params content)) (interpolation/colour-of (:params item)))
+    (update content :params merge (select-keys (:params item) interpolation/colour-keys))
+    content))
+
+(defn- replace-content
+  [cue {:keys [contents]}]
+  (update cue :items
+          (partial mapv (fn [item]
+                          (let [content (get contents (:id item))]
+                            (if (and content (takes/makes-light? item))
+                              (with-content (in-colour-of content item) item clip-own-keys)
+                              item))))))
+
 (defn- convert-notes
   [cue {:keys [contents]}]
   (let [converts? #(and (= :note (:type %)) (contains? contents (:id %)))
         items (:items cue [])
-        items' (mapv #(if (converts? %)
-                        (merge (chains/deep-copy-item (get contents (:id %))) (select-keys % note-place-keys))
-                        %)
-                     items)
+        items' (mapv #(if (converts? %) (with-content (get contents (:id %)) % note-place-keys) %) items)
         converted (into #{} (comp (filter converts?) (map :id)) items)]
     (if (empty? converted)
       cue
@@ -1182,6 +1202,7 @@
                 (update cue :items #(conj (region/overwrite-for-items (or % []) [clip]) clip)))
     :import-notes (import-notes cue o)
     :convert-notes (convert-notes cue o)
+    :replace-content (replace-content cue o)
     :add-effect (update-effects cue o #(insert-effect % (:index o)
                                                       {:id (or (:effect-instance-id o) (random-uuid))
                                                        :effect-id (:effect-id o)
@@ -1248,7 +1269,7 @@
 (def op-types
   "Every op apply-op knows."
   #{:move-clips :trim-start :trim-end :delete-clips :duplicate-clips :add-clip
-    :import-notes :convert-notes
+    :import-notes :convert-notes :replace-content
     :split-region :clear-region :paste-region :duplicate-region :move-region
     :set-clips-muted :rename-clip
     :insert-silence :delete-time :paste-time :duplicate-time :consolidate
@@ -1386,6 +1407,7 @@
     :add-clip "Add Clip"
     :import-notes "Import MIDI Notes"
     :convert-notes "Convert Notes to Clips"
+    :replace-content (str "Replace " (n-clips (count (:contents o))))
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
     :add-effect "Add Effect"
     :remove-effect "Remove Effect"

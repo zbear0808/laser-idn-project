@@ -24,6 +24,11 @@
    an :fx item's effects are its content."
   (disj no-light-types :fx))
 
+(defn makes-light?
+  "Is item a clip that makes light of its own, not one of no-light-types?"
+  [item]
+  (not (contains? no-light-types (:type item))))
+
 (def mark-types
   "Item types that are instants, never cut: inside a range when their
    start is."

@@ -76,7 +76,7 @@
 
 (defn- unguarded-recorded-clips
   [items]
-  (filterv #(and (= :group (:type %)) (false? (get-in % [:recorded :allow-audience?]))) items))
+  (filterv #(false? (get-in % [:recorded :allow-audience?])) items))
 
 (def ^:private audience-keys
   [:projectors :virtual-projectors :zone-groups :rig :grid :config])

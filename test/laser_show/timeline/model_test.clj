@@ -556,6 +556,7 @@
       "a start moves it, so it isn't only a change of track")
   (is (= "Move Clip to New Track" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 1.0 :to-track :t :new-track? true})))
   (is (= "Trim Clip" (model/op-label {:op :trim-start})))
+  (is (= "Replace 2 Clips" (model/op-label {:op :replace-content :contents {:a {} :b {}}})))
   (is (= "Delete Track" (model/op-label {:op :delete-tracks :track-ids #{:t}})))
   (is (= "Edit Loop" (model/op-label {:op :move-loop})))
   (is (= "Quantize Clip" (model/op-label {:op :quantize :clip-ids #{:a}})))
