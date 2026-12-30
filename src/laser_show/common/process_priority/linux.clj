@@ -17,7 +17,7 @@
 
 (def ^:private ^:const PASS_NS 1000000000)
 (def ^:private ^:const GATHER_NS 100000000)
-(def ^:private ^:const WATCH_NS 10000000)
+(def ^:private ^:const WATCH_NS 20000000)
 (def ^:private ^:const LOOK_NS 5000000)
 (def ^:private ^:const STUCK_NS 50000000)
 (def ^:private ^:const REST_NS 10000000000)

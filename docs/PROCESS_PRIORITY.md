@@ -1,16 +1,17 @@
 # Process priority
 
-Another program's burst of CPU use can hold up the threads that send to the lasers. On Windows and macOS `laser-show.common.process-priority` puts the app first. `-main` calls `raise!` once, before the app starts. It needs no admin rights and no native library of ours. Linux is left alone.
+Another program's burst of CPU use can hold up the threads that send to the lasers. `laser-show.common.process-priority` puts the app first, with a namespace per system under it. `-main` calls `raise!` once, before the app starts. It needs no admin rights and no native library of ours.
 
-| Call | Who calls it | Windows | macOS |
-|---|---|---|---|
-| `raise!` | `-main`, once | The whole process above normal | Every ordinary thread above ordinary programs, once a second for later ones |
-| `real-time!` | The show clock's thread and each streaming engine's, as they start; the buffer calibration's senders and its tick thread, so it measures what a show gets | Nothing | That thread before every ordinary program's |
-| `give-way!` | The warm-up's sender threads, as they start | Nothing | That thread stays behind the app's other ones |
+| Call | Who calls it | Windows | macOS | Linux |
+|---|---|---|---|---|
+| `raise!` | `-main`, once | The whole process above normal | Every ordinary thread above ordinary programs, once a second for later ones | Nobody yet |
+| `real-time!`, with `:clock` or `:sender` | The show clock's thread and each streaming engine's, as they start; the buffer calibration's senders and its tick thread, so it measures what a show gets | Nothing | That thread before every ordinary program's | The same, for all of them or none |
+| `real-time-after!` | `start!`, with the warm-up's promise | Nothing | Nothing | `real-time!` counts once it is delivered |
+| `give-way!` | The warm-up's sender threads, as they start | Nothing | That thread stays behind the app's other ones | Nothing |
 
-The last two do nothing until `raise!` has run, so tests, `start-test!` and a REPL's `(start)` change no priority. None of the three throws: a refusal is logged and the app runs as it would without.
+The last three do nothing until `raise!` has run, so tests, `start-test!` and a REPL's `(start)` change no priority. None of the four throws: a refusal is logged and the app runs as it would without.
 
-**The whole app rises, not only the senders.** E-STOP, the UI, MIDI input, the JIT compiler and the garbage collector keep their place beside the senders, and a sender that needs a lock one of them holds gets it sooner. It can't help when the app itself needs more CPU than the machine has.
+**On Windows and macOS the whole app rises, not only the senders.** E-STOP, the UI, MIDI input, the JIT compiler and the garbage collector keep their place beside the senders, and a sender that needs a lock one of them holds gets it sooner. It can't help when the app itself needs more CPU than the machine has.
 
 ## Windows
 
@@ -63,6 +64,3 @@ Outside the bursts the worst were 15.9 ms (FB4) and 22 ms (IDN) with it.
 
 Stream pressed 1 s into the warm-up at 96 FB4s, five starts each: every laser was lit after 4.9 to 6.7 s, against 6.7 to 11.5 without. The compiler had 3.1 to 3.6 cores in the first 2 s, against 0.2.
 
-## Linux
-
-Nothing is changed. The admin has to give the app more CPU weight; a tenfold weight only cut bad bursts from 52 % to 38 %.
