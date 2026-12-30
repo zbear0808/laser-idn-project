@@ -1,8 +1,8 @@
 # As built: lane `canvases` (1.7, 1.14)
 
 ## Commits
-- \`b08e46d55\` fix: a held arrow key is one undo step, on canvases and sliders
-- \`08e47ddb7\` fix: Corner Pin's handles are whole, and the angle editors keep their turns
+- `b08e46d55` fix: a held arrow key is one undo step, on canvases and sliders
+- `08e47ddb7` fix: Corner Pin's handles are whole, and the angle editors keep their turns
 
 ## 1.7 · A held arrow key is one undo step
 - `interactive-canvas` tags a plain arrow's dispatch with `[:canvas-nudge <run>]`. The run is a new id after each mouse press and each key that changes drag-info (Tab), not the selected point's id. Points are named differently in each canvas, and the pose and keyframe lanes keep theirs outside the canvas; this covers them all without touching those files.
@@ -31,3 +31,12 @@
 
 ## Left
 - Nothing in these two items.
+
+## Fix round
+From `review-structure-tools.md` (should-fix 3, and nit 8's spatial mapping), on `47950b0ad`. Both findings hold.
+- `e942b3c7b` test: one test for a canvas's held arrow key
+- `d82322c1d` refactor: the spatial canvas's mapping is public, and its tests share it
+
+- **Held arrow:** `a-held-arrow-key-is-one-undo-step-a-point-test` is gone. Its cases (held, with Shift too; after Tab; after a click) are in `keys-reach-the-canvas-and-the-wheel-its-parent-test`, beside Alt. With the new run on a press taken out, or the one on Tab, that test fails. It checks the keys sent, not the undo count: the slider case in `modulator_editor_test` checks that a coalesce key on an event makes one undo step.
+- **Mapping:** `spatial-canvas/world-to-canvas` is public, with a docstring; no behaviour change. Three test sites use it (the fourth went with the deleted test), and `compact_editors_test` no longer works it out.
+- **Tests, green:** headless UI canvas-interaction, calibration-editor and compact-editors (34 tests); unit drag-preview and comments (12); kondo on `src test`, 0 warnings.
