@@ -1257,7 +1257,12 @@
       (let [reveal {:event/type :timeline/reveal-effect :clip-id pa-c1 :node-id pa-e1}
             s2 (run-1 reveal)]
         (is (= [#{pa-c1} {:effect-id pa-e1 :n 1}] [(view s2 :selection) (view s2 :revealed)]))
-        (is (= 2 (:n (view (:state (run s2 reveal)) :revealed))))))
+        (is (= 2 (:n (view (:state (run s2 reveal)) :revealed))))
+        (testing "and opens it when it's folded, no other"
+          (let [folded (:state (run s1 {:event/type :timeline/fold-cards :effect-ids [pa-e1 nil pa-e7] :fold? true}))]
+            (is (= #{pa-e1 pa-e7} (view folded :folded-cards)))
+            (is (= #{pa-e7} (view (:state (run folded reveal)) :folded-cards)))
+            (is (= #{pa-e1} (view (:state (run folded {:event/type :timeline/fold-cards :effect-ids [pa-e7] :fold? false})) :folded-cards)))))))
     (is (= #{lane} (open-lanes (run-1 {:event/type :timeline/apply-op :op {:op :split-clips :clip-ids #{pa-c1} :at 12.0}})))
         "split: c1 is the left half")))
 
@@ -1902,6 +1907,8 @@
     (testing "a click selects the clip too, so its card edits the pose, and puts the marker there"
       (let [s1 (pose-run opened (select 1))]
         (is (= [#{1} #{pa-c1} (+ start 2.0)] [(pose-picks s1) (view s1 :selection) (view s1 :cursor-beat)]))
+        (is (= #{pa-e1} (view (pose-run opened {:event/type :timeline/fold-cards :effect-ids [pa-e1] :fold? true} (select 1)) :folded-cards))
+            "its card stays folded")
         (is (= (show-of s0) (show-of s1)))
         (is (= 9.0 (get-in (show-of (pose-run s1 (merge clip-fx {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :x-scale :value 9.0})))
                            [:items 0 :effects 0 :keyframe-modulator :keyframes 1 :params :x-scale])))

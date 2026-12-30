@@ -158,7 +158,8 @@
     (is (= 0 (drop/chain-insert-index spans 100)))
     (is (= 1 (drop/chain-insert-index spans 400)))
     (is (= 2 (drop/chain-insert-index spans 700)))
-    (is (= 0 (drop/chain-insert-index [] 50)) "no cards")))
+    (is (= 0 (drop/chain-insert-index [] 50)) "no cards"))
+  (is (= [1 2 3] (mapv #(drop/chain-insert-index [[0 36] [42 36] [84 320]] %) [50 70 300])) "folded cards are narrow"))
 
 (deftest chain-drop-needs-single-target-test
   (let [on-chain (fn [target i] (drop/drop-target scale {:type :chain :target target :index i} opts))]

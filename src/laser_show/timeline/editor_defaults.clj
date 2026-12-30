@@ -28,6 +28,7 @@
    :open-clips {}
    :open-effects #{}
    :folded-groups #{}
+   :folded-cards #{}
    :write-curves #{}
    :pose-params {}
    :soloed #{}

@@ -1,8 +1,9 @@
 (ns laser-show.views.components.visual-editors.timeline.device-chain
   "The selected clip's, track's or folder's effects as a row of cards (Ableton's device
    view): on/off, move, remove and the effect-parameter-editor, then the effects in its
-   groups and a group clip's children, on/off and edited in place. The browser adds an
-   effect, a click appending, a drag inserting where dropped."
+   groups and a group clip's children, on/off and edited in place. A card folds to a
+   narrow strip. The browser adds an effect, a click appending, a drag inserting where
+   dropped."
   (:require [clojure.string :as str]
             [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
@@ -18,6 +19,7 @@
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.poses :as poses]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.waves :as waves]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.timeline.add-automation :as add-automation]
@@ -27,8 +29,8 @@
   (:import [javafx.application Platform]
            [javafx.css PseudoClass]
            [javafx.scene Node Parent]
-           [javafx.scene.control ScrollPane]
-           [javafx.scene.input DragEvent TransferMode]))
+           [javafx.scene.control ButtonBase ScrollPane]
+           [javafx.scene.input DragEvent MouseButton MouseEvent TransferMode]))
 
 (defn- op-event [show-id target op]
   {:event/type :timeline/apply-op :show-id show-id
@@ -124,41 +126,126 @@
         nested (nested-effects (cond-> entity (= :track kind) (dissoc :items)) path [])]
     (into (vec own) nested)))
 
+(defn- card-op
+  [{:keys [show-id target effect]} op]
+  (op-event show-id target (assoc op :effect-instance-id (:id effect))))
+
+(defn- fold-event
+  [show-id effects fold?]
+  {:event/type :timeline/fold-cards :show-id show-id :effect-ids (mapv :id effects) :fold? fold?})
+
+(defn- on-button?
+  [^MouseEvent e]
+  (boolean (some (fn [^Node child]
+                   (and (instance? ButtonBase child) (.contains (.getBoundsInParent child) (.getX e) (.getY e))))
+                 (.getChildrenUnmodifiable ^Parent (.getSource e)))))
+
+(defn- on-double-click
+  [event]
+  (fn [^MouseEvent e]
+    (when (and (= MouseButton/PRIMARY (.getButton e)) (= 2 (.getClickCount e)) (.isStillSincePress e) (not (on-button? e)))
+      (events/dispatch! event))))
+
+(defn- fold-button
+  [{:keys [show-id idx effect folded?]}]
+  {:fx/type :button
+   :id (str "timeline-device-fold-" idx)
+   :style-class ["button" "tl-chevron"]
+   :focus-traversable false
+   :min-width :use-pref-size
+   :graphic {:fx/type fa/icon :name (if folded? :chevron-right :chevron-down) :size 9}
+   :tooltip {:fx/type :tooltip :text (if folded? "Unfold (or double-click the strip)" "Fold (or double-click here)")}
+   :on-action (fold-event show-id [effect] (not folded?))})
+
+(defn- enabled-box
+  [{:keys [idx effect] :as card}]
+  (let [enabled? (:enabled? effect true)]
+    {:fx/type :check-box
+     :id (str "timeline-device-enabled-" idx)
+     :focus-traversable false
+     :selected (boolean enabled?)
+     :tooltip {:fx/type :tooltip :text (if enabled? "Turn off" "Turn on")}
+     :on-selected-changed (assoc (card-op card {:op :set-effect-enabled}) :event/type :timeline/set-effect-enabled)}))
+
+(defn- card-name
+  [{:keys [effect within]} effect-def]
+  (cond
+    (chains/group? effect) (str "Group (" (count (:items effect)) ")")
+    effect-def (str/join " · " (conj (vec within) (:name effect-def)))
+    :else (str (some-> (:effect-id effect) name))))
+
+(defn- effect-def-of
+  [context effect]
+  (when-not (chains/group? effect) (fx/sub-ctx context subs/effect-descriptor (:effect-id effect))))
+
+(defn- card-class
+  [effect]
+  (cond-> ["tl-device"] (not (:enabled? effect true)) (conj "tl-device-off")))
+
+(defn- mover-marks
+  [effect]
+  (let [{:keys [curves overridden keyframes? modulators]} (waves/movers effect)
+        counted (fn [n one many] (if (= 1 n) one (str n " " many)))]
+    (cond-> []
+      (pos? curves) (conj [(str "● " curves) (counted curves "1 parameter plays a curve" "parameters play curves")])
+      (pos? overridden) (conj ["○" (counted overridden "1 curve is overridden by hand" "curves are overridden by hand")])
+      keyframes? (conj ["◆" "Plays keyframes"])
+      (pos? modulators) (conj ["∿" (counted modulators "1 parameter is moved by a modulator" "parameters are moved by modulators")]))))
+
+(defn- folded-card
+  [{:keys [fx/context show-id idx effect] :as card}]
+  (let [text (card-name card (effect-def-of context effect))]
+    {:fx/type :v-box
+     :style-class (conj (card-class effect) "tl-device-folded")
+     :user-data (:id effect)
+     :on-mouse-clicked (on-double-click (fold-event show-id [effect] false))
+     :children
+     (-> [{:fx/type fold-button :show-id show-id :idx idx :effect effect :folded? true}
+          (enabled-box card)]
+         (into (map (fn [[mark tip]]
+                      {:fx/type :label
+                       :style-class ["tl-lane-kind" "tl-lane-kind-clip"]
+                       :min-width :use-pref-size
+                       :min-height :use-pref-size
+                       :text mark
+                       :tooltip {:fx/type :tooltip :text tip}}))
+               (mover-marks effect))
+         (conj {:fx/type :group
+                :children [{:fx/type :label
+                            :id (str "timeline-device-name-" idx)
+                            :style-class "tl-device-name"
+                            :rotate 90
+                            :text text
+                            :tooltip {:fx/type :tooltip :text text}}]}))}))
+
 (defn- effect-card
-  [{:keys [fx/context show-id target idx n effect owner-id item-path effect-path within]}]
+  [{:keys [fx/context show-id target idx n effect owner-id item-path effect-path within] :as card}]
   (let [group? (chains/group? effect)
-        effect-def (when-not group? (fx/sub-ctx context subs/effect-descriptor (:effect-id effect)))
-        enabled? (:enabled? effect true)
+        effect-def (effect-def-of context effect)
         domain (if (= :clip (:kind target)) :timeline-items :timeline-tracks)
         ui-key (if (= :clip (:kind target)) :items :tracks)
         effect-ui (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui ui-key])
         {:keys [values beat write?]} (when-not group? (fx/sub-ctx context timeline-subs/marker-edit show-id (:id effect)))
         posed? (and (= :clip (:kind target)) (poses/posed? effect))
-        ev #(op-event show-id target (assoc % :effect-instance-id (:id effect)))]
+        ev #(card-op card %)]
     {:fx/type :v-box
-     :style-class (cond-> ["tl-device"] (not enabled?) (conj "tl-device-off"))
+     :style-class (card-class effect)
      :user-data (:id effect)
      :children
      [{:fx/type :h-box
        :style-class "tl-device-header"
        :alignment :center-left
        :spacing 4
+       :on-mouse-clicked (on-double-click (fold-event show-id [effect] true))
        :children (filterv some?
-                   [{:fx/type :check-box
-                     :id (str "timeline-device-enabled-" idx)
-                     :focus-traversable false
-                     :selected (boolean enabled?)
-                     :tooltip {:fx/type :tooltip :text (if enabled? "Turn off" "Turn on")}
-                     :on-selected-changed (assoc (ev {:op :set-effect-enabled}) :event/type :timeline/set-effect-enabled)}
+                   [{:fx/type fold-button :show-id show-id :idx idx :effect effect :folded? false}
+                    (enabled-box card)
                     {:fx/type :label
                      :id (str "timeline-device-name-" idx)
                      :style-class "tl-device-name"
                      :max-width Double/MAX_VALUE
                      :h-box/hgrow :always
-                     :text (cond
-                             group? (str "Group (" (count (:items effect)) ")")
-                             effect-def (str/join " · " (conj (vec within) (:name effect-def)))
-                             :else (str (some-> (:effect-id effect) name)))}
+                     :text (card-name card effect-def)}
                     (when effect-def
                       (if posed?
                         {:fx/type pose-button :show-id show-id :clip-id (:id (:entity target)) :idx idx :effect effect :beat beat}
@@ -167,10 +254,10 @@
                     (when effect-def
                       {:fx/type automation-menu :show-id show-id :target target :idx idx :effect effect :owner-id owner-id})
                     (when-not within
-                      (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
+                      (card-button {:id (str "timeline-device-left-" idx) :icon :chevron-left :tooltip "Move left" :disable (zero? idx)
                                     :on-action (ev {:op :move-effect :to (dec idx)})}))
                     (when-not within
-                      (card-button {:icon :chevron-right :tooltip "Move right" :disable (= idx (dec n))
+                      (card-button {:id (str "timeline-device-right-" idx) :icon :chevron-right :tooltip "Move right" :disable (= idx (dec n))
                                     :on-action (ev {:op :move-effect :to (inc idx)})}))
                     (when-not within
                       (card-button {:id (str "timeline-device-remove-" idx) :icon :xmark :tooltip "Remove"
@@ -253,6 +340,7 @@
    an overridden one. An effect in a group clip or an effect group has a card too."
   [{:keys [fx/context show-id target]}]
   (let [kind (:kind target)
+        {:keys [folded-cards revealed]} (fx/sub-ctx context timeline-subs/timeline-ui show-id)
         cards (when (#{:clip :track} kind) (device-cards target))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"
@@ -296,7 +384,7 @@
         :else
         {:fx/type ext-revealed
          :v-box/vgrow :always
-         :props {:reveal (:revealed (fx/sub-ctx context timeline-subs/timeline-ui show-id))}
+         :props {:reveal revealed}
          :desc
          {:fx/type :scroll-pane
          :id "timeline-device-scroll"
@@ -309,7 +397,7 @@
                    :children (u/mapv-indexed
                                    (fn [i {:keys [effect] :as card}]
                                      (assoc card
-                                            :fx/type effect-card
+                                            :fx/type (if (contains? folded-cards (:id effect)) folded-card effect-card)
                                             :fx/key (:id effect i)
                                             :show-id show-id :target target
                                             :idx i :n (own-count target)))

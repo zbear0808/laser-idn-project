@@ -214,6 +214,10 @@
         :-fx-min-width 320 :-fx-pref-width 320 :-fx-max-width 320
         :-fx-padding 6
         :-fx-spacing 4}
+       ".tl-device.tl-device-folded"
+       {:-fx-min-width 36 :-fx-pref-width 36 :-fx-max-width 36
+        :-fx-min-height 0
+        :-fx-alignment "top-center"}
        ".tl-device-off"
        {:-fx-opacity 0.55}
        ".tl-device:drop-before"

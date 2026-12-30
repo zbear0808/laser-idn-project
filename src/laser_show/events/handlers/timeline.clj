@@ -753,6 +753,7 @@
    :timeline/toggle-clip-effects ta/handle-toggle-clip-effects
    :timeline/toggle-effect-row ta/handle-toggle-effect-row
    :timeline/reveal-effect ta/handle-reveal-effect
+   :timeline/fold-cards ta/handle-fold-cards
    :timeline/toggle-write-curves ta/handle-toggle-write-curves
    :timeline/select-poses tp/handle-select-poses
    :timeline/focus-poses tp/handle-focus-poses

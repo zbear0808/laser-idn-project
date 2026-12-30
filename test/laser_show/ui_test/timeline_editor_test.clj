@@ -625,6 +625,50 @@
         (ui/wait-for! #(= [:rotation] (mapv :effect-id (:effects (model/find-track (get-in (state/get-raw-state) (conj (cue-path) :tracks)) track-id)))))
         (is (= "Rotation" (ui/node-text "#timeline-device-name-0")))))))
 
+(defn- folded-card? [i] (ui/visible? (str ".tl-device-folded #timeline-device-fold-" i)))
+
+(defn- fold-toggled! [i folded?]
+  (ui/fire-double-click! (ui/query (str "#timeline-device-name-" i)))
+  (ui/wait-for! #(= folded? (folded-card? i))))
+
+(deftest effect-cards-fold-test
+  (let [^FxRobotInterface robot (ui/robot)
+        clip-fx (fn [id] (:effects (first (filter #(= id (:id %)) (get-in (state/get-raw-state) (show-path :items))))))
+        select! (fn [id] (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace}))
+        primary (into-array MouseButton [MouseButton/PRIMARY])]
+    (open-timeline!)
+    (let [clip-id (add-clip-at-zero!)
+          other-id (some #(when (not= clip-id (:id %)) (:id %)) (get-in (state/get-raw-state) (show-path :items)))]
+      (doseq [e [:scale :rotation]]
+        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id (sid) :item-id e :target-item-id clip-id}))
+      (ui/wait-for! #(= 2 (count (ui/query-all ".tl-device"))))
+      (let [steps (fixtures/undo-depth)]
+        (testing "a double-click on the header folds the card, and stays so through another selection"
+          (fold-toggled! 0 true)
+          (is (= [36.0 320.0] (mapv #(ui/on-fx-thread (fn [] (.getWidth ^javafx.scene.layout.Region %))) (ui/query-all ".tl-device"))))
+          (select! other-id)
+          (ui/wait-for! #(empty? (ui/query-all ".tl-device")))
+          (select! clip-id)
+          (ui/wait-for! #(folded-card? 0))
+          (is (= [36.0 "Scale"] [(ui/on-fx-thread #(.getWidth ^javafx.scene.layout.Region (first (ui/query-all ".tl-device")))) (ui/node-text "#timeline-device-name-0")])))
+        (testing "it's no undo step; its switch works folded, and is one"
+          (is (events/flush!))
+          (is (= steps (fixtures/undo-depth)))
+          (ui/click! robot "#timeline-device-enabled-0")
+          (ui/wait-for! #(false? (:enabled? (first (clip-fx clip-id)))))
+          (is (events/flush!))
+          (is (= [true (inc steps)] [(folded-card? 0) (fixtures/undo-depth)])))
+        (testing "its chevron opens it"
+          (ui/click! robot "#timeline-device-fold-0")
+          (ui/wait-for! #(not (folded-card? 0)))))
+      (testing "quick clicks on the header's buttons don't fold it, one that has just gone grey included"
+        (doseq [selector ["#timeline-device-right-0" "#timeline-device-left-0"]]
+          (.doubleClickOn robot (ui/query selector) primary)
+          (ui/sync-fx!)
+          (is (events/flush!))
+          (ui/sync-fx!)
+          (is (not-any? folded-card? [0 1]) selector))))))
+
 (defn- canvas-width []
   (.getWidth ^javafx.scene.canvas.Canvas (ui/query "#timeline-canvas")))
 
