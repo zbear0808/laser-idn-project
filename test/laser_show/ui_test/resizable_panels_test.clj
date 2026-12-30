@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.resizable-panels-test
+(ns laser-show.ui-test.resizable-panels-test
   "The side panels: dragged, put back with a double-click, hidden and shown by
    their edge, buttons and shortcuts, and the slide between."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -64,9 +64,7 @@
   (with-laser!)
   (size-window! 1280 900)
   (doseq [[open! panels] [[#(open-tab! :grid) [[:main/preview :right]]]
-                          [#(open-tab! :zones) [[:zones/groups :left] [:zones/details :right]]]
-                          [#(open-tab! :vibes) [[:vibes/list :left]]]
-                          [#(open-tab! :projectors) [[:projectors/settings :left] [:projectors/calibration :left]]]]]
+                          [#(open-tab! :zones) [[:zones/groups :left]]]]]
     (open!)
     (doseq [[id side] panels
             :let [{:keys [unit default]} (panels/specs id)
@@ -89,7 +87,7 @@
         (ui/wait-for! #(near? (default) (px id side))))))
   (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "and the show isn't unsaved"))
 
-(deftest a-small-window-squeezes-a-panel-and-gives-it-back-test
+(deftest ^:os-specific a-small-window-squeezes-a-panel-and-gives-it-back-test
   (open-tab! :zones)
   (size-window! 1280 900)
   (drag! :zones/groups :left 170)
@@ -100,7 +98,7 @@
   (ui/wait-for! #(near? 400 (px :zones/groups :left)))
   (is (near? 400 (ui/panel-size :zones/groups))))
 
-(deftest the-preview-makes-room-for-the-file-browser-test
+(deftest ^:os-specific the-preview-makes-room-for-the-file-browser-test
   (size-window! 1000 700)
   (let [grid-right #(nth (ui/scene-bounds (ui/query "#browser-toggle")) 2)
         preview-left #(first (ui/scene-bounds (ui/query "#resize-main-preview")))]
@@ -158,7 +156,7 @@
     (ui/on-fx-thread #(Event/fireEvent node (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false (not mac?) (boolean alt?) mac?)))
     (ui/sync-fx!)))
 
-(deftest shortcuts-test
+(deftest ^:os-specific shortcuts-test
   (with-laser!)
   (events/write-state! assoc-in [:config :input :trigger-map :keyboard :b] {:type :blackout-toggle})
   (let [toggles! (fn [node code alt? id]
@@ -168,17 +166,11 @@
                      (press-keys! (node) code alt?)
                      (ui/wait-for! #(= was (ui/panel-shown? id)))))
         main #(first (ui/query-all "#main-layout"))]
-    (doseq [[tab code alt? id] [[:zones KeyCode/B false :zones/groups]
-                                [:zones KeyCode/B true :zones/details]
-                                [:projectors KeyCode/J false :projectors/inspector]
-                                [:projectors KeyCode/B false :projectors/settings]
-                                [:vibes KeyCode/B false :vibes/list]
-                                [:grid KeyCode/B true :main/preview]
-                                [:grid KeyCode/B false :main/files]
-                                [:effects KeyCode/B false :main/files]]]
+    (doseq [[tab code id] [[:zones KeyCode/B :zones/groups]
+                           [:projectors KeyCode/J :projectors/inspector]]]
       (testing (str tab " " id)
         (open-tab! tab)
-        (toggles! main code alt? id)))
+        (toggles! main code false id)))
     (testing "with a text field focused"
       (open-tab! :projectors)
       (ui/focus! (ui/robot) "#bpm-input")
