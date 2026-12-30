@@ -1,9 +1,9 @@
 # Time commands in a menu
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Done (2026-12-29, on `timeline-walk-fixes/loop`)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #7; 2026-12-03-ux-review TS-9, TS-10
 
-Tier 1: menus, two small handler fixes and the README. No saved format changes. Nothing is built. Next is phase 1; it needs no answer from the owner. Paths are under `src/laser_show/`; `canvas_input.clj` is `views/components/visual_editors/timeline/canvas_input.clj`.
+Tier 1: menus, two small handler fixes and the README. No saved format changes. Both phases are built (As built, at the end); what's left is the walk again. Paths are under `src/laser_show/`; `canvas_input.clj` is `views/components/visual_editors/timeline/canvas_input.clj`.
 
 ## What happens now
 - **The commands work but only as keys** (`canvas_input.clj:490-577`): Cut, Copy, Paste, Duplicate and Delete Time, Insert Silence, Loop Selection, Select Loop, Consolidate, Group and Ungroup. `on-context-menu` (`:390`) answers on a clip, an automation lane, a wave or a pose; on the ruler or an empty lane it returns nil. The README has only a passing "Ctrl+J consolidates".
@@ -38,3 +38,19 @@ Tier 1: menus, two small handler fixes and the README. No saved format changes. 
 ## Out of scope, and the walk again
 - How Loop behaves and shows its range: `2026-12-29-loop-that-fits`. Clicks and Shift-clicks on a clip's body: `2026-12-29-edit-many-clips`. Ctrl+I with nothing selected keeps its one grid step. On a Mac, Control-click on the ruler also seeks, as its press does today; a two-finger click doesn't.
 - **Walk again:** **L1**, 29 inputs on the second try, to about 10. **L2**, 13, to about 8 with this plan alone. Both walkers should find the command without being told a key.
+
+## As built
+
+**Phase 1, `f5ef1a37b`; phase 2, `4d6e1cb62`,** both 2026-12-29 on `timeline-walk-fixes/loop`. All three faults read in the code were there: a clip's title replaced the time selected, a clip's body selected nothing, and Paste Time at 8.1 left clips at 8.0, 8.1 and 12.1. Red first: 21 assertions, then 6.
+
+What differed:
+- `clip-menu-items` works out its span from the value it's given, so `on-context-menu` hands it one without the time selection when the click selects the clip alone.
+- A span off the beat reads *From bar 2 to 2 · 0.5 beats*: `bar-beat-label` drops what's under a beat.
+- The menus' Group and Ungroup have one wiring test of their own, `timeline-editor-test/track-menus-group-and-ungroup-test`.
+- The README's key table says what the keys do today: H scrolls to the top track, U folds a folder, not a track, and Ctrl+5 changes only the grid lines.
+
+**Tests, all green:** canvas-input, timeline-handlers, gesture, timeline-editor, comments, or-defaults and docs; headless UI: `ruler-menu-inserts-silence-test`, the clip menu tests, loop-selection, timeline-automation and takes.
+
+**Where it meets lane A:** the README's Escape row says E-STOP with nothing selected. Once escape-blackout P2 lands it is *cancel a drag, or clear the selection; with nothing selected, BLACKOUT*.
+
+**Left:** walk L1 and L2 again.
