@@ -11,7 +11,8 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Control Labeled ScrollPane]
            [javafx.scene.input MouseEvent]
@@ -156,8 +157,8 @@
 
 (defn- compact-spatial-at
   [x y]
-  (let [at (fn [v] (/ (+ 58.0 (* v (/ 46.0 2.0))) 116.0))]
-    [(at x) (at (- y))]))
+  (mapv #(/ % 116.0)
+        (spatial-canvas/world-to-canvas x y 116.0 116.0 {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0})))
 
 (def ^:private compact-strip-share
   (/ 210.0 264.0))

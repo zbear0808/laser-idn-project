@@ -80,7 +80,7 @@
           ^Canvas canvas (ui/first-node "#grid-warp-editor Canvas")
           side (.getWidth canvas)
           half (/ side 2.0)
-          right (fn [dx] (first (@#'spatial-canvas/world-to-canvas dx 0.0 side side {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0})))]
+          right (fn [dx] (first (spatial-canvas/world-to-canvas dx 0.0 side side {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0})))]
       (testing "the centre node dragged 0.2 right: one undo step"
         (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED half half)
         (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED (right 0.1) half)

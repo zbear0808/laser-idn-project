@@ -132,7 +132,7 @@
           (is (= [(:x shown) (:y shown)] ((juxt :x-max :y-max) (:params (stored s dispatch)))) (str to))))))
   (testing "corner pin over its whole range: its resting handles are whole, and the shape moves without changing size"
     (let [bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
-          at (fn [[x y]] (@#'spatial-canvas/world-to-canvas x y 116.0 116.0 bounds))
+          at (fn [[x y]] (spatial-canvas/world-to-canvas x y 116.0 116.0 bounds))
           moved (fn [half to]
                   (let [points [{:id :tl :x (- half) :y half} {:id :tr :x half :y half}
                                 {:id :br :x half :y (- half)} {:id :bl :x (- half) :y (- half)}]
