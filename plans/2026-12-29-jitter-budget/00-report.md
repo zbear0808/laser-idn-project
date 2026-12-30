@@ -93,6 +93,8 @@ Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN
 - **E-STOP:** with a stand-in press, the UI thread got it within 87 ms at worst, against 958 today (99 %: 15 against 664). Not measured from a real press to dark.
 - **OS settings don't replace it:** a sync's threads rise to our priority or above when an app waits on them. Low Power Mode slows us, and Focus only hides notifications. A show account with no Apple Account does stop Contacts and iCloud syncing.
 
+**Decided (the owner, 2026-12-30):** build the Mac's priorities, then Linux's: real-time clock and senders with the guard of 10 §4 (Mac first, they share a module), and the `.deb` installs a `limits.d` permission for real-time priority. Windows stays as shipped.
+
 ## 6. Only hardware can settle
 - Whether each IDN receiver the owner uses goes dark on BLACKOUT and E-STOP.
 - FB3 and FB4: FIFO size, clock drift, and what they show when dry.
