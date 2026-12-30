@@ -389,7 +389,11 @@
         (is (= [0.5 1.0] (:values row)))
         (is (= 1.0 (curves/value-at (:points row) 6.0)))
         (is (= {:type :pose :pose 1 :on-point? true :lit? true} (hit rows 200.0 107.0)))
-        (is (= {:type :pose :pose 1 :on-point? false :lit? true} (hit rows 200.0 180.0)) "its stem")))))
+        (is (= {:type :pose :pose 1 :on-point? false :lit? true} (hit rows 200.0 180.0)) "its stem")))
+    (testing "a colour is drawn whole, never a channel's curve"
+      (let [colour (assoc posed :effect-id :set-color)
+            row (nth (layout/shown-rows (with colour) (assoc view :pose-params {:e1 :red})) 2)]
+        (is (= [colour nil []] ((juxt :colour-of :spec :automatable) row)))))))
 
 (deftest a-lane-only-for-what-moves-it-test
   (let [view {:open-clips {:t1 :c1} :open-effects #{:e1}}

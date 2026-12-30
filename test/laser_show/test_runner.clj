@@ -320,13 +320,19 @@
   (println "\nAll options may be repeated for a logical OR effect.")
   (println "If neither -n nor -r is supplied, namespaces ending in '-test' are used."))
 
-(defn -main [& args]
-  (System/setProperty strict/property "true")
-  (isolation/isolate!)
+(defn run
+  "Run the tests the command line args select; the exit status. The caller isolates the
+   user's files and turns strict events on first."
+  [args]
   (let [{:keys [options arguments errors summary]} (cli/parse-opts args cli-options)]
     (cond
       errors (do (run! println errors)
                  (print-help summary)
-                 (System/exit 1))
-      (:test-help options) (print-help summary)
-      :else (System/exit (execute options arguments)))))
+                 1)
+      (:test-help options) (do (print-help summary) 0)
+      :else (execute options arguments))))
+
+(defn -main [& args]
+  (System/setProperty strict/property "true")
+  (isolation/isolate!)
+  (System/exit (run args)))

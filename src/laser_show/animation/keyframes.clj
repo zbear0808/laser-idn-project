@@ -2,7 +2,7 @@
   "Keyframe animations: a parameter's values at positions (0..1) of a period,
    or across a frame for a spatial driver (repeated, scrolled and moved: see
    spatial-position), each keyframe's :interpolation (:linear, :exp-decay,
-   :exp-grow, :ease-in-out, :step) curving to the next:
+   :exp-grow, :ease-in-out, :sine, :step) curving to the next:
    {:keyframes [{:position 0.0 :params {:x 0} :interpolation :linear} …] :period 2.0}"
   (:require
    [laser-show.animation.cue-timing :as cue-timing]
@@ -337,6 +337,26 @@
               (if v (assoc params key (Math/round (double v))) params)))
           (params-at (cond-> config (spatial-driver? (:driver config)) (with-defaults specs)) position)
           specs))
+
+(defn colour?
+  "Do parameters ks, a set or a map by key, hold a colour (interpolation/colour-keys)?"
+  [ks]
+  (every? #(contains? ks %) interp/colour-keys))
+
+(defn shown-colour
+  "params' colour as the editors show it, [r g b]: each channel held to 0..1,
+   its default in specs where params hold no finite number."
+  [params specs]
+  (mapv (fn [k]
+          (let [default (:default (u/seek #(= k (:key %)) specs))]
+            (cue-timing/finite-in (get params k) 0.0 1.0 default)))
+        interp/colour-keys))
+
+(defn colour-at
+  "The colour, [r g b], config's keyframes of an effect with parameters specs
+   play at position (0 to 1)."
+  [config specs ^double position]
+  (shown-colour (playing-params config specs position) specs))
 
 (defn segment-index
   "The index in keyframes, in order, of the one whose :interpolation shapes

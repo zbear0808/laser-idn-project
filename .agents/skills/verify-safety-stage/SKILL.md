@@ -1,6 +1,6 @@
 ---
 name: verify-safety-stage
-description: Model-check the safety stage's fail-dark promises with TLC - a projector's frame goes through its calibration, then its safety zone (guard-safety, safety/normalize, safety/apply-safety), then the frame sanitizer before any driver; light only inside a zone that parsed, dark from the first frame when the zone can't be read, or the calibration has an unknown effect, one that fails or the wrong shape, or throws as a whole, the test pattern never above its brightness ceiling, the safety zone the last stage before the sanitizer, and an error status whenever the output is forced dark. Use before changing or reviewing src/laser_show/backend/multi_engine.clj (projector-frame, guard-safety, chain-of, run-chain, calibrate, config-errors), src/laser_show/animation/safety.clj, src/laser_show/idn/frame_rules.clj, chain-run in src/laser_show/animation/effects.clj, the test pattern, send-provided! in streaming_engine.clj or projector-status in output_runtime.clj; when a safety, test-pattern or unknown-calibration test fails; or when asked whether a zone edit, a stage order or a failure path can let light through or leave the status wrong.
+description: TLC model of the safety stage's fail-dark wiring (calibration, safety zone, sanitizer, test-pattern ceiling, error status). Use before changing or reviewing multi_engine.clj, animation/safety.clj, idn/frame_rules.clj, chain-run in animation/effects.clj, the test pattern, send-provided! or projector-status; when a safety, test-pattern or unknown-calibration test fails; or when asked whether a zone edit, stage order or failure path can let light through or misreport status.
 ---
 
 # Verify the safety stage
@@ -73,15 +73,27 @@ It doesn't when it changes only the geometry inside `apply-safety` or `cut-frame
 | `OkOnlyWithoutCause` | P4b | holds | Between frames, the status is OK only when the laser's settings now have neither an unreadable zone, an enabled unknown calibration effect nor a saved calibration that can't be read, and the last frame wasn't forced dark | FS2, fixed by `55bf9167`: the status read only what a drawn frame reported, so a laser that drew nothing read OK until the show began, then went dark; `status-errors` now adds `config-errors` of the settings |
 | `ErrorOnlyWithCause` | P4c | holds | Between frames, the status is an error only when the settings now have a cause or the snapshot whose stages last reported had one: the last frame's, or, after a playing tick that composed nothing for the laser, the last drawn frame's. Before FS5's fix it read the last frame's snapshot only; keeping a live cause through a tick that draws nothing broke that wording (8 steps, trace edd0192e), and reads right: the cause isn't gone, only not drawn this tick | FS4, fixed by `a632dc42`: `[:safety id]` was cleared only by a frame through `guard-safety`, so once the laser stopped drawing (Calibrate stopped after a bad brightness, or a show stopped and its unreadable zone then fixed) the status stayed "Safety error: output off" with nothing wrong; a frame drawn without `guard-safety` (`NoFrame`, `PatternDark`) now clears it, and `config-errors` still reports a zone the settings can't read. With two edits the same broke for `[:projector-effects id]` (a show with an unknown effect, the chain emptied and the show stopped: 10 steps, trace 60aad368), so `undrawn` clears that key too. FS3, the same for `[:projector-effects id]` after the chain was emptied, was fixed by `55bf9167`: a chain that works clears it, an empty one too |
 
-The findings replay against the real code: `replay.clj` builds each snapshot by hand, runs `laser-show.backend.multi-engine/projector-frame` and `sanitize-frame` on it, and prints the lit points and `projector-status` over `status-errors` of the matching app state:
+`replay.clj` replays the findings against the real code (snapshots built by hand, through `projector-frame`, `sanitize-frame` and `projector-status`), printing each one's lit points and status (use your platform's alias; about 4 s):
 
 ```sh
 clj -M:mac-arm -i .agents/skills/verify-safety-stage/replay.clj -m replay
 ```
 
-(use your platform's alias; about 4 s). At the sync commit it prints, for the fixed FS1, 0 lit points under the unknown-effect error; for FS2, that error, and the safety error for a zone with a `:foo` key, while nothing plays; for FS3, 2 lit points and `{:state :streaming}` once the chain is emptied, as when it's disabled. For the fixed FS4, `{:state :streaming}` once Calibrate stops after a bad brightness, once a show with an unreadable zone stops and the zone is fixed, and once a show with an unknown effect stops and its chain is emptied. For the fixed FS5, "zone failed" on every tick of a chase whose frame makes `apply-safety` throw, the ticks that compose nothing too, with one stack in the log, and `{:state :streaming}` once the show stops. For the fixed FS6, 0 lit points of a show and of the test pattern under "Its calibration failed, so it stays dark", for a readable chain and one that can't be read, and 2 lit points once the chain is emptied. For the fixed FS7, a brightest channel of 0.500 from the pattern at half power through a curve that lifts it. For the fixed FS8, 0 lit points of a show and of the test pattern under "Its calibration failed at Corner Pin, so it stays dark", and 2 once the pin is switched off. For the fixed FS9, 0 lit points for each of four saved calibrations of the wrong shape, an error while nothing plays too, and 2 lit points once it is `{:items []}`.
+Every finding is fixed, so it must print:
 
-Sync: `94a6f847d` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
+| Finding | Expected |
+|---|---|
+| FS1 | 0 lit points, the unknown-effect error |
+| FS2 | while nothing plays: that error, and the safety error for a zone with a `:foo` key |
+| FS3 | 2 lit points and `{:state :streaming}` once the chain is emptied, and once it's disabled |
+| FS4 | `{:state :streaming}` once Calibrate stops after a bad brightness, once a show with an unreadable zone stops and the zone is fixed, and once a show with an unknown effect stops and its chain is emptied |
+| FS5 | "zone failed" on every tick of the chase, the ticks that compose nothing too, with one stack in the log; `{:state :streaming}` once the show stops |
+| FS6 | 0 lit points of a show and of the test pattern under "Its calibration failed, so it stays dark", for a readable chain and one that can't be read; 2 once the chain is emptied |
+| FS7 | a brightest channel of 0.500 |
+| FS8 | 0 lit points of a show and of the test pattern under "Its calibration failed at Corner Pin, so it stays dark"; 2 once the pin is off |
+| FS9 | 0 lit points for each of four misshapen calibrations, an error while nothing plays too; 2 once it is `{:items []}` |
+
+Sync: `53af39c8e` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/multi_engine.clj`, `src/laser_show/animation/safety.clj` (normalize and apply-safety), `src/laser_show/idn/frame_rules.clj`,
   `src/laser_show/animation/effects.clj` (make-effect-stage and chain-run), `src/laser_show/animation/kernel.clj` and `src/laser_show/animation/kernel_run.clj` (what a run reads and sets), `src/laser_show/animation/frame.clj` (finite-at?, the zone's and the sanitizer's finite check), `src/laser_show/animation/test_pattern.clj`,

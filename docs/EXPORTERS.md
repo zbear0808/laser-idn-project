@@ -73,7 +73,7 @@ Each has `:kind`, `:name` and `:config` (the fields' checked values, defaults fi
 
 - `:effects` holds the enabled effects in order, groups opened.
 - `:samples` are the effect's parameters at frame i, i.e. beat `i × beats / frame-count`. Together they are one loop.
-- `:by-point` is there when the effect's keyframes run along the frame. Its `:params` replace those of the samples. A keyframe position is read at `frac(repeats × s + scroll × t)`, where s is the point's place, 0 to 1.
+- `:by-point` is there when the effect's keyframes run along the frame. Its `:params` replace those of the samples. A keyframe position is read at `frac(repeats × s + scroll × t)`, where s is the point's place, 0 to 1. Between two keyframes `:red`, `:green` and `:blue` mix as one colour, in Oklab; every other number on its own.
 - `:by-point-params` names parameters that vary by point some other way. Their samples are only the first point's.
 
 ## 4. `:export!`

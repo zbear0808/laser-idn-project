@@ -33,7 +33,9 @@ shared components the editors sit in (§ Shared components).
 ## Options of interactive-canvas
 
 Required: `:width`, `:height` (px), `:value`, and `:render!`, a fn of the
-Canvas, the shown value and drag-info.
+Canvas, the shown value and drag-info. `render!` starts by filling or clearing
+the whole canvas: JavaFX then drops what is drawn there and not shown yet, so
+the several draws a drag makes in one pulse don't pile up.
 
 Every callback gets the shown value and drag-info, which also carries the
 event's `:modifiers` (`{:shift? :shortcut? :alt?}`) and a mouse event's
@@ -124,6 +126,11 @@ same functions (`timeline/draw`), snapped and Shift-dragged by the same ones
 - A keyframe holds every parameter; the lane draws one (`#keyframe-param`),
   the others that move faint behind it. The curve is what plays
   (`laser-show.timeline.keyframe-curves/shown-curve`), both edges included.
+- An effect with `:red`, `:green` and `:blue` (Set Color) shows them as one,
+  "Color": the lane is the gradient that plays, bent by each keyframe's shape, a
+  keyframe a swatch of its colour, and `#keyframe-color` sets the selected one's.
+  Up and down does nothing there. A colour mixes in Oklab
+  (`laser-show.animation.interpolation/mixed-channel`), over time and across a shape.
 - Beats run 0 to the period, seconds for `:seconds`, 0 to 1 for a spatial
   driver, whose ruler reads percent.
 - Click a point or its stem: select. Drag a point: its time and its shown
@@ -222,6 +229,8 @@ none: their beats don't wrap with the show's loop.
   back with it.
 - Delete, the arrows, copy and paste act on those picked; the right-click menu
   shapes them, loops the lane, or splits it into curves (one way).
+- An effect of a colour draws the colours it plays, a swatch a pose, and no value's
+  curve. Split into Curves gives each channel a curve that follows the Oklab mix.
 - A loop repeats as dots; a click on one picks the pose it repeats.
 - A pose's beat is its `:position` times the `:period`. An edit in the lane grows
   the period when it must and moves no other pose; the card's Period, below the
@@ -234,6 +243,12 @@ point's when it spreads along the shape. What the show can't know ahead (a contr
 a press, a restart on a press) or that varies along the shape is a band between its
 ends, with why. Keyframes a pose lane can't show are a band too. It is for reading:
 a press shows the effect's card, its menu turns it off.
+
+A curve or wave of a parameter that sets a colour is drawn in it: the line is, at each
+height, the colour its value there stands for, and so are its points. A parameter asks for
+it with `:tint` in its spec (`laser-show.animation.param-curves/tint`): `:hue`,
+`:saturation`, or `:red`, `:green` or `:blue`. Every other curve is orange, and one that
+is off is grey.
 
 A card shows an automated parameter's value at the insert marker
 (`laser-show.timeline.marker/values-at`). With its ◆ on and the show not playing,

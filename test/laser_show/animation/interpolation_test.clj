@@ -23,6 +23,14 @@
       (is (< (Math/abs (- 1.0 (+ (f 0.2) (f 0.8)))) 1e-12) "symmetric")
       (is (apply < (map f [0.0 0.1 0.3 0.5 0.7 0.9 1.0])) "rises throughout"))))
 
+(deftest interpolation-fns-sine-test
+  (testing ":sine is half a cosine: from one end of a sine wave to the other"
+    (let [f (:sine interp/interpolation-fns)]
+      (is (= 0.0 (f 0.0)))
+      (is (= 1.0 (f 1.0)))
+      (doseq [t [0.1 0.25 0.5 0.75 0.9]]
+        (is (< (Math/abs (- (f t) (Math/pow (Math/sin (* 0.5 Math/PI t)) 2.0))) 1e-12) (str t))))))
+
 (deftest interpolation-fns-step-test
   (testing ":step holds at 0 until t=1"
     (let [step-fn (:step interp/interpolation-fns)]
@@ -39,7 +47,7 @@
     (is (= 0.5 (interp/apply-interpolation 0.5 :unknown-mode))))
   
   (testing "boundary values for all modes"
-    (doseq [mode [:linear :exp-decay :exp-grow :ease-in-out :step]]
+    (doseq [mode [:linear :exp-decay :exp-grow :ease-in-out :sine :step]]
       (is (= 0.0 (interp/apply-interpolation 0.0 mode)) (str mode " at t=0"))
       (is (= 1.0 (interp/apply-interpolation 1.0 mode)) (str mode " at t=1")))))
 
@@ -92,6 +100,24 @@
   (testing "empty params maps"
     (is (= {} (interp/interpolate-params {} {} 0.5)))
     (is (= {} (interp/interpolate-params {} {:x 10.0} 0.5)))))
+
+(deftest a-colour-mixes-in-oklab-test
+  (let [colour (fn [[r g b]] {:red r :green g :blue b :x 0.0})
+        red (colour [1.0 0.0 0.0])
+        blue (assoc (colour [0.0 0.0 1.0]) :x 10.0)
+        bytes-at (fn [t mode] (mapv #(Math/round (* 255.0 (double %))) (interp/colour-of (interp/interpolate-params red blue t mode))))]
+    (is (= [140 83 162] (bytes-at 0.5 :linear)) "as CSS color-mix(in oklab, red, blue)")
+    (is (= 5.0 (:x (interp/interpolate-params red blue 0.5))) "any other parameter as ever")
+    (is (= [255 0 0] (bytes-at 0.9 :step)))
+    (is (= [(dissoc red :x) (dissoc blue :x)] (mapv #(dissoc (interp/interpolate-params red blue %) :x) [0.0 1.0])) "the ends exactly")
+    (is (= red (interp/interpolate-params red red 0.3)) "and a colour held")
+    (is (= {:red 0.5 :green 0.0} (interp/interpolate-params {:red 1.0 :green 0.0} {:red 0.0 :green 0.0 :blue 1.0} 0.5))
+        "not a whole colour: a number each")
+    (is (= [##Inf 0.5] ((juxt :red :blue) (interp/interpolate-params (assoc red :red ##Inf) blue 0.5)))
+        "one bad channel leaves the others theirs")
+    (doseq [t (range 0.0 1.0 0.05)
+            c (interp/colour-of (interp/interpolate-params (colour [0.0 1.0 0.0]) blue t))]
+      (is (<= 0.0 c 1.0) "held to what a laser can show"))))
 
 (deftest interpolate-params-default-mode-test
   (testing "2-arity defaults to linear"

@@ -21,8 +21,8 @@
   (or (== a b) (and (Double/isNaN a) (Double/isNaN b))))
 
 (defn- spatial-readings
-  [km beats]
-  (let [config {:param-key :a :keyframe-mod km}
+  [km beats k]
+  (let [config {:param-key k :keyframe-mod km}
         ctx (mod/make-context {:accumulated-beats beats :accumulated-ms (* 500.0 (double beats))})
         compiled (mod-eval/compile-unified-keyframe-param config spatial-point-count ctx)
         interpreted (:unified-keyframe-param mod-eval/modulator-evaluators)]
@@ -30,7 +30,7 @@
       {:point point
        :compiled (compiled x y point-index)
        :interpreted (interpreted config (merge ctx point))
-       :eval-keyframe (:a (kf/eval-keyframe km (merge ctx point)))})))
+       :eval-keyframe (k (kf/eval-keyframe km (merge ctx point)))})))
 
 (defn- random-spatial-keyframes
   [^Random rng]
@@ -46,8 +46,11 @@
      :loop-mode (pick [:loop :once])
      :keyframes (vec (repeatedly (inc (.nextInt rng 5))
                                  #(hash-map :position (pick [0.0 0.25 0.5 0.75 1.0 (.nextDouble rng)])
-                                            :params {:a (- (* 4.0 (.nextDouble rng)) 2.0)}
-                                            :interpolation (pick [nil :linear :exp-decay :exp-grow :ease-in-out :step]))))}))
+                                            :params {:a (- (* 4.0 (.nextDouble rng)) 2.0)
+                                                     :red (pick [0.0 1.0 (.nextDouble rng)])
+                                                     :green (pick [0.0 1.0 (.nextDouble rng)])
+                                                     :blue (pick [0.0 1.0 (.nextDouble rng)])}
+                                            :interpolation (pick [nil :linear :exp-decay :exp-grow :ease-in-out :sine :step]))))}))
 
 (defn- first-disagreement
   [seed]
@@ -55,9 +58,10 @@
     (first (for [_ (range 300)
                  :let [km (random-spatial-keyframes rng)
                        beats (* 0.25 (.nextInt rng 40))]
-                 {:keys [compiled interpreted eval-keyframe] :as reading} (spatial-readings km beats)
+                 k [:a :red :green :blue]
+                 {:keys [compiled interpreted eval-keyframe] :as reading} (spatial-readings km beats k)
                  :when (not (and (same-reading? compiled interpreted) (same-reading? compiled eval-keyframe)))]
-             (assoc reading :km km :beats beats)))))
+             (assoc reading :km km :beats beats :param k)))))
 
 (deftest compiled-and-interpreted-spatial-keyframes-agree-test
   (doseq [seed (walk/seeds "SPATIAL_KEYFRAMES_FUZZ" [1 2 3])]
