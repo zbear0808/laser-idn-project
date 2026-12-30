@@ -95,8 +95,18 @@
     (ui/modifier-click-node! robot (nth (ui/query-all ".chain-item") 1) javafx.scene.input.KeyCode/SHIFT)
     (ui/wait-for! #(= 2 (count (get-in (state/get-raw-state)
                                         [:list-ui [:cue-chain 0 0] :selected-ids]))))
-    (ui/click! robot "#list-editor-cue-chain-0-0 #chain-group-selection")
-    (is (ui/wait-for! #(ui/enabled? "#list-editor-cue-chain-0-0 #chain-delete-selection")))))
+    (let [items #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items))
+          rows #(count (ui/query-all "#list-editor-cue-chain-0-0 .chain-item"))
+          [a b c] (map :id (items))]
+      (ui/click! robot "#list-editor-cue-chain-0-0 #chain-group-selection")
+      (ui/wait-for! #(= [[a b] c] (let [[group item] (items)] [(mapv :id (:items group)) (:id item)])))
+      (ui/wait-for! #(= 3 (rows)))
+      (testing "collapsed, its two rows go"
+        (ui/click-node! robot (first (ui/query-all "#list-editor-cue-chain-0-0 .group-collapse-btn")))
+        (ui/wait-for! #(= 1 (rows))))
+      (testing "Delete deletes the new group, still the selection, with what it holds"
+        (ui/click! robot "#list-editor-cue-chain-0-0 #chain-delete-selection")
+        (ui/wait-for! #(= [c] (map :id (items))))))))
 
 (defn- in-list [selector] (str "#list-editor-cue-chain-0-0 " selector))
 
