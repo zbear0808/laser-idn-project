@@ -25,7 +25,8 @@
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser]
             [laser-show.timeline.model :as model]
-            [laser-show.vibes.library :as library])
+            [laser-show.vibes.library :as library]
+            [laser-show.vibes.refs :as refs])
   (:import [java.nio.file CopyOption Files Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]))
 
@@ -176,15 +177,13 @@
 
 (defn- held-switches-off
   [state]
-  (let [{:keys [fx-on voices]} (:vibe-runtime state)
-        by-key (keep (fn [{:keys [switched? target]}] (when switched? target))
-                     (vals (get-in state [:trigger-runtime :activations])))]
+  (let [{:keys [fx-on voices]} (:vibe-runtime state)]
     (reduce (fn [s k]
               (cond-> s
                 (grid/chain s k)
                 (assoc-in (grid/path k :active?) false)))
             state
-            (concat fx-on (get-in voices [:flash :fx-on]) by-key))))
+            (concat fx-on (get-in voices [:flash :fx-on]) (vals (refs/key-lit-cells state))))))
 
 (defn project-files
   "Build the {filename data} map written into the project zip from state.

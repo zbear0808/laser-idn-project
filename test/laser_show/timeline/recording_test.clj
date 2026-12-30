@@ -107,6 +107,17 @@
     (is (= {:seq 6 :t 101068 :kind :voice-end :run run} (last (a-log s))))
     (is (not (contains? (get-in s [:recording :session :live]) run)))))
 
+(deftest hits-voice-ends-with-the-cue-a-key-holds-test
+  (let [cell (tg/ck 2 0)
+        key (fn [state type t]
+              (a-run state {:event/type :trigger/input :input-event {:type type :source :midi :channel 0 :note 60 :velocity 1.0 :timestamp t}} t))
+        s (-> (a-world)
+              (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [cell])
+              (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 60}] {:type :trigger-cue :target cell :behavior :momentary})
+              (a-recording)
+              (key :note-on 100000) (a-press :hit 100500) (a-release :hit 101500) (key :note-off 102000))]
+    (is (= [[:press 100500] [:voice-start 100500] [:release 101500] [:voice-end 102000]] (map (juxt :kind :t) (a-log s))))))
+
 (deftest vibe-tap-logs-change-and-beds-test
   (let [s (-> (a-world)
               (a-recording)

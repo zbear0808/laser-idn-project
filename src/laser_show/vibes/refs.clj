@@ -96,6 +96,13 @@
     cells
     (filterv #(contains? kept %) cells)))
 
+(defn key-lit-cells
+  "{key cell} of the effect cells held keys switched on."
+  [state]
+  (into {}
+        (keep (fn [[k {:keys [target switched?]}]] (when (and switched? target) [k target])))
+        (get-in state [:trigger-runtime :activations])))
+
 (defn fx-owners
   "Who owns the effect cells that are on, kept with each undo step for
    restore-fx; nil when nothing owns any. A held key owns the cell its press
@@ -103,10 +110,7 @@
   [state]
   (let [{:keys [fx-on current entered-at estop? voices held]} (:vibe-runtime state)
         flash (:flash voices)
-        holds (into {}
-                    (keep (fn [[k {:keys [type target switched?]}]]
-                            (when (and switched? (= :trigger-effect type) (vector? target)) [k target])))
-                    (get-in state [:trigger-runtime :activations]))]
+        holds (key-lit-cells state)]
     (not-empty
      (cond-> {}
        (seq fx-on) (assoc :fx-on (vec fx-on))

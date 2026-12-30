@@ -135,19 +135,17 @@
     (and (= :trigger-effect type) (bindings/while-held? action) (not (cell-on? state target)))
     (assoc :switched? true)))
 
-(def ^:private cue-role? #{:hit :accent :flash})
-
 (defn- starts-role?
-  [state {:keys [type role]}]
-  (and (= :vibe type) (cue-role? role) (not (engine/holds? state role :input))))
+  [state {:keys [role] :as action}]
+  (and (bindings/cue-role-key? action) (not (engine/holds? state role :input))))
 
 (defn- same-role?
   [{:keys [role]} action]
   (= [:vibe role] ((juxt :type :role) action)))
 
 (defn- role-held-elsewhere?
-  [activations {:keys [type role] :as action}]
-  (and (= :vibe type) (cue-role? role) (some #(same-role? action %) (vals activations))))
+  [activations action]
+  (and (bindings/cue-role-key? action) (some #(same-role? action %) (vals activations))))
 
 (defn- release-key
   [state trigger key held]
@@ -243,12 +241,21 @@
          (grid/label state target))
        " was held for " (Math/round (watchdog/limit-secs state)) " s: switched off"))
 
+(defn- role-expired
+  [state {:keys [role] :as held}]
+  (cond-> {:state state}
+    (and (not (role-held-elsewhere? (get-in state [:trigger-runtime :activations]) held))
+         (engine/holds? state role :input))
+    (assoc :dispatch {:event/type :vibe/release :role role :reason :watchdog
+                      :pulse (get-in state [:playback :pulses role :id])})))
+
 (defn- handle-expire
   [{:keys [state key at] :as event}]
   (let [held (bindings/activation state key)
         ended (update-in state [:trigger-runtime :activations] dissoc key)]
     (cond
       (not (and (some? at) (= at (:at held)))) {}
+      (bindings/cue-role-key? held) (role-expired ended held)
       (and (still-plays? state held) (not (holds/held? ended (:target held))))
       (assoc (notice/show-notice ended (expired-text state held) :warning)
              :dispatch (release-event key held (timing/current-time-ms event)))

@@ -391,7 +391,7 @@
 (defn- go-estop
   [state]
   (let [{:keys [voices fx-on]} (:vibe-runtime state)]
-    (darken (-> (reduce cut-voice state (vals voices))
+    (darken (-> state
                 (switch-off (concat fx-on (get-in voices [:flash :fx-on])))
                 (update :vibe-runtime assoc :estop? true :voices {} :fx-on [])
                 (update :playback cue-timing/let-go-all))
