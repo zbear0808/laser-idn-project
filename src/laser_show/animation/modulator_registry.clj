@@ -16,7 +16,7 @@
    - :evaluator - Function (fn [config context] -> value) for evaluation
    - :params    - Vector of parameter definition maps
    - :per-point?   - Boolean, true if requires per-point context
-   - :retrigger?   - true if supports retriggering, else absent
+   - :retrigger?   - Boolean, true if supports retriggering
    - :description  - Optional description string"}
   !modulators
   (atom {}))
