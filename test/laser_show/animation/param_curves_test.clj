@@ -3,10 +3,22 @@
    values of a declared range they stand for."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
+            [laser-show.animation.colors :as colors]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
             [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.param-curves :as curves]))
 
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
+
+(deftest a-colour-parameters-curve-is-tinted-by-its-value-test
+  (let [spec (fn [id k] (get (effects/automatable-specs id) k))]
+    (doseq [[id k v hue] [[:set-hue :hue 0.0 0.0] [:set-hue :hue 0.5 180.0] [:hue-shift :degrees 0.5 0.0] [:hue-shift :degrees 0.0 180.0]
+                          [:set-color :green 1.0 120.0] [:color-filter :b-mult 1.0 240.0]]
+            :let [[r g b] (curves/tint (spec id k) v)]]
+      (is (< (abs (- hue (colors/hsv-hue r g b))) 1e-6) (pr-str id k v)))
+    (is (= [1.0 1.0 1.0] (curves/tint (spec :saturation :amount) 0.0)))
+    (is (nil? (curves/tint {:type :float :min 0.0 :max 1.0} 0.5)) "no colour, no tint")))
 
 (deftest value-at-table-test
   (doseq [[beat v] [[-1.0 0.55] [0.0 0.55] [2.0 0.625] [4.0 0.7] [7.0 0.5875] [8.0 0.55] [20.0 0.55]]]

@@ -233,6 +233,7 @@
 
  ;; colors.clj's Oklab binding macros bind as let does
  :lint-as {laser-show.animation.colors/let-oklab clojure.core/let
+           laser-show.animation.colors/let-linear-of-oklab clojure.core/let
            laser-show.animation.colors/let-rgb-of-oklab clojure.core/let
            laser-show.animation.colors/let-oklch clojure.core/let
            laser-show.animation.colors/let-oklab-of-oklch clojure.core/let}
