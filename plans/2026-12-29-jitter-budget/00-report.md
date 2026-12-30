@@ -95,6 +95,8 @@ Details and evidence: 01 Linux, 02 Mac, 03 the IDN probe, 04 FB3 and FB4, 05 IDN
 
 **Decided (the owner, 2026-12-30):** build the Mac's priorities, then Linux's: real-time clock and senders with the guard of 10 §4 (Mac first, they share a module), and the `.deb` installs a `limits.d` permission for real-time priority. Windows stays as shipped.
 
+**Done (2026-12-30):** the Mac's landed in `13cd483be`, Linux's in `4008c8f59`; what they do and measured is in `docs/PROCESS_PRIORITY.md`. Next here: a tick at once on a press (row 2 of the table above).
+
 ## 6. Only hardware can settle
 - Whether each IDN receiver the owner uses goes dark on BLACKOUT and E-STOP.
 - FB3 and FB4: FIFO size, clock drift, and what they show when dry.
