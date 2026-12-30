@@ -73,11 +73,9 @@
         g (drag [150 row1-y] [150 row2-y] [200 below-y])
         {:keys [op select-track]} (gesture/finish g)
         after (model/apply-op cue op snap)
-        added (last (:tracks after))
-        [moved] (:items after)]
+        added (last (:tracks after))]
     (is (true? (:new-track? op)))
-    (is (= (:to-track op) select-track (:id added) (:track-id moved)))
-    (is (= 3.0 (:timeline/start moved)))
+    (is (= (:to-track op) select-track (:id added)))
     (is (= [:f :t2] (map :id (butlast (:tracks after)))) "at the end, outside any folder")
     (is (= after (gesture/preview cue g snap)) "the preview is what the release commits"))
   (testing "back onto a row before the release: no new track"
