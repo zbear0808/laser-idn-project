@@ -16,6 +16,7 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.common.process-priority :as process-priority]
             [laser-show.dev.reload :as reload]
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
@@ -131,6 +132,15 @@
       (fx/wrap-effects events/effects)
       (event-handler/wrap-async {:error-handler (fn [_ e] (throw e))
                                  :fx/executor events/event-executor})))
+
+(deftest every-tick-gives-a-late-clock-the-chance-to-wait-test
+  (let [!deadlines (atom [])]
+    (with-redefs [show-clock/tick! (fn [_ _])
+                  process-priority/wait-if-late! (fn [deadline] (swap! !deadlines conj deadline))]
+      (show-clock/start!)
+      (is (wait/until #(< 5 (count @!deadlines)) {:timeout-ms 5000}))
+      (show-clock/stop!))
+    (is (apply < @!deadlines))))
 
 (deftest slow-event-cannot-move-a-cue-back-test
   (testing "an event handled while the clock ticks writes back its old snapshot, but
