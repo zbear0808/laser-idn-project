@@ -146,11 +146,12 @@
 (deftest add-manual-fields-share-one-grid-test
   (let [robot (ui/robot)]
     (open-add-manual! robot)
-    (testing "IDN: Type, Name, Host and Port in one column"
+    (testing "IDN: Type, Name, Host, Port and Service in one column"
       (ui/wait-for! #(some? (ui/query "#add-projector-grid")))
       (is (= 1 (count (set (map left-x ["#add-projector-driver-combo" "#add-projector-name-field"
-                                        "#add-projector-host-field" "#add-projector-port-field"])))))
-      (is (= #{"Type:" "Name:" "Host:" "Port:"} (set (keys (grid-labels)))))
+                                        "#add-projector-host-field" "#add-projector-port-field"
+                                        "#add-projector-service-field"])))))
+      (is (= #{"Type:" "Name:" "Host:" "Port:" "Service:"} (set (keys (grid-labels)))))
       (is (= 1 (count (set (vals (grid-labels))))) "and their labels in one column"))
     (testing "another driver: its fields in the same column as Type and Name"
       (ui/select! robot "#add-projector-driver-combo" ":lsps")
