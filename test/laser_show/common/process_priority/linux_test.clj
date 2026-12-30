@@ -1,7 +1,11 @@
 (ns laser-show.common.process-priority.linux-test
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.tools.logging :as log]
-            [laser-show.common.process-priority.linux :as linux]))
+            [laser-show.common.app-dirs :as app-dirs]
+            [laser-show.common.process-priority :as process-priority]
+            [laser-show.common.process-priority.linux :as linux]
+            [laser-show.common.process-priority.linux-api :as linux-api]
+            [laser-show.test-support.wait :as wait]))
 
 (def ^:private pass! @#'linux/pass!)
 (def ^:private watch! @#'linux/watch!)
@@ -166,6 +170,15 @@
     (doseq [s (range 200)] (pass! linux (* s second-ns)))
     (is (= [0 1] [(raised linux) (count @!warned)]))))
 
+(deftest a-watchdog-that-has-ended-leaves-none-real-time-test
+  (let [{:keys [!state !dead] :as linux} (fake-linux {:kernel? true})]
+    (sign-up !state (show 2))
+    (pass! linux 0)
+    (reset! !dead #{:watchdog})
+    (pass! linux second-ns)
+    (pass! linux (* 2 second-ns))
+    (is (= [:watchdog] (keys @(:!class linux))) "its own entry is no thread any more")))
+
 (deftest a-class-taken-away-is-asked-for-again-within-the-rate-test
   (let [{:keys [!state !class !asks !warned] :as linux} (fake-linux {})
         lose! #(reset! !class {})]
@@ -230,7 +243,7 @@
 (deftest a-thread-that-runs-on-puts-all-back-to-ordinary-test
   (counting-warnings
    (fn [!logged]
-     (let [{:keys [!state !acted !class] :as linux} (fake-linux {:kernel? true})
+     (let [{:keys [!state !acted !class !warned] :as linux} (fake-linux {:kernel? true})
            look! (watching linux)
            raise! (fn [now] (wait-all! linux (show 2)) (pass! linux now) (raised linux))
            acts! (fn [thread cpu-ms] (run-on! linux thread cpu-ms 0) (swap! !class dissoc thread) (swap! !acted inc))]
@@ -274,6 +287,12 @@
          (is (= 1 (:strikes @!state)))
          (pass! linux (* 634 second-ns))
          (is (= 0 (:strikes @!state))))
+       (testing "the handler acts on one it was just given, which is no refusal"
+         (reset! !class {})
+         (pass! (assoc linux :direct! (fn [tid priority]
+                                        (if (= :laser-1 tid) (do (swap! !acted inc) :refused) ((:direct! linux) tid priority))))
+                (* 650 second-ns))
+         (is (= [0 [] nil] [(raised linux) @!warned (:refused @!state)])))
        (testing "it acts before they are asked for, and while they are"
          (doseq [when-acts [:guard! :direct!]
                  :let [f (when-acts linux)
@@ -284,3 +303,67 @@
            (swap! !state assoc :rest-until nil)
            (pass! acts (* 700 second-ns))
            (is (zero? (raised linux)) when-acts)))))))
+
+(def ^:private !system @#'process-priority/!system)
+
+(defn- fake-api
+  []
+  (-> (fake-linux {:kernel? true})
+      (dissoc :!state :warn-once! :wake-watchdog!)
+      (assoc :this-thread #(.threadId (Thread/currentThread))
+             :alive? (fn [^Thread thread] (.isAlive thread)))))
+
+(defn- on-a-fake-linux
+  [f]
+  (let [done (promise)
+        !warned (atom [])
+        !api (atom (fake-api))]
+    (try
+      (with-redefs [app-dirs/platform (constantly {:os :linux :arch :x86-64})
+                    linux-api/api (fn [] @!api)
+                    log/log* (fn [_ level _ message] (when (= :warn level) (swap! !warned conj message)))]
+        (f {:!api !api
+            :!warned !warned
+            :start! (fn []
+                      (process-priority/raise!)
+                      (doseq [role [:clock :sender :sender]]
+                        (.start (doto (Thread. ^Runnable (fn [] (process-priority/real-time! role) (deref done 60000 nil)))
+                                  (.setDaemon true)))))}))
+      (finally
+        (deliver done true)
+        (reset! !system nil)))))
+
+(defn- priorities-become?
+  [{:keys [!class]} expected]
+  (wait/until #(= expected (sort (vals @!class))) {:timeout-ms 10000}))
+
+(deftest the-app-s-calls-raise-its-threads-once-the-warm-up-has-ended-test
+  (on-a-fake-linux
+   (fn [{:keys [!api start!]}]
+     (let [warm-up (promise)
+           first-system @!api]
+       (start!)
+       (process-priority/real-time-after! warm-up)
+       (is (not (wait/until #(pos? (raised first-system)) {:timeout-ms 1500})))
+       (deliver warm-up :done)
+       (is (priorities-become? first-system [10 10 12 14]))
+       (reset! !api (fake-api))
+       (process-priority/raise!)
+       (is (priorities-become? first-system []) "a system that is replaced leaves nobody raised")))))
+
+(deftest a-watchdog-or-manager-that-fails-leaves-none-real-time-test
+  (doseq [call [:cpu-ns :real-time?]]
+    (on-a-fake-linux
+     (fn [{:keys [!api !warned start!]}]
+       (let [!fails (atom false)
+             {f call :as api} @!api
+             api (assoc api call (fn [x] (when @!fails (throw (IllegalStateException. "test: failed"))) (f x)))]
+         (reset! !api api)
+         (start!)
+         (process-priority/real-time-after! (ended))
+         (is (priorities-become? api [10 10 12 14]))
+         (reset! !fails true)
+         (is (priorities-become? api []) call)
+         (reset! !fails false)
+         (is (not (wait/until #(pos? (raised api)) {:timeout-ms 1500})) "and none is asked for again")
+         (is (= 1 (count @!warned)) (str @!warned)))))))

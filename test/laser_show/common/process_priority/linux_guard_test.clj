@@ -35,12 +35,18 @@
             (is (pos? (:acted answer)) printed))
         (is (false? (:guarded? answer)) printed)))))
 
+(defn- told-or-refused
+  [{:keys [exit answer printed]} expected]
+  (is (= 0 exit) printed)
+  (if (= :refused (:outcome answer))
+    (is (not-any? #{:granted} (vals (:raw answer))) (str "refused only where the machine refuses\n" printed))
+    (is (= expected (select-keys answer (keys expected))) printed)))
+
 (deftest ^:os-specific a-stuck-real-time-thread-is-lowered-before-the-kernel-kills-the-app-test
   (when linux?
-    (doseq [[role guard] [["clock" "both"] ["sender" "handler"] ["sender" "watchdog"]]
-            :let [{:keys [exit answer printed]} (in-a-jvm "stuck" role guard)
-                  {:keys [outcome raw ran left again?]} answer]]
-      (is (= 0 exit) printed)
-      (if (= :refused outcome)
-        (is (not-any? #{:granted} (vals raw)) (str "refused only where the machine refuses\n" printed))
-        (is (= [:lowered 0 true] [outcome left again?]) (str role " " guard " after " ran "\n" printed))))))
+    (doseq [[role guard] [["clock" "both"] ["sender" "handler"] ["sender" "watchdog"]]]
+      (told-or-refused (in-a-jvm "stuck" role guard) {:outcome :lowered :left 0 :again? true}))))
+
+(deftest ^:os-specific real-time-threads-that-fill-the-computer-are-lowered-test
+  (when linux?
+    (told-or-refused (in-a-jvm "overload") {:outcome :lowered :left 0})))

@@ -144,13 +144,14 @@
    :rtkit "RealtimeKit allowed it"})
 
 (defn- raise-lost!
-  [{:keys [!state warn-once! wake-watchdog!] :as linux} {:keys [trips]} lost now]
+  [{:keys [!state warn-once! wake-watchdog! guard-acted] :as linux} {:keys [trips]} lost now]
   (let [{:keys [threads held]} (swap! !state #(cond-> % (= trips (:trips %)) (assoc :up? true)))
         these (set (keys threads))
+        acted (guard-acted)
         _ (wake-watchdog!)
         {:keys [by answer]} (ask! linux lost now)]
     (cond
-      (not= trips (:trips @!state)) (lower-all! linux)
+      (not= [trips acted] [(:trips @!state) (guard-acted)]) (lower-all! linux)
       (= :granted answer) (do (swap! !state assoc :held these :by by :refused nil)
                               (when (not= held these)
                                 (log/info "Linux priority:" (dec (count these)) "threads and their watchdog are real-time;"

@@ -22,7 +22,7 @@
 
 (def ^:private os (:os (app-dirs/platform)))
 
-(deftest raise-asks-windows-and-leaves-other-systems-alone-test
+(deftest raise-answers-on-windows-and-raises-nobody-itself-on-linux-test
   (when-not (= :macos os)
     (is (= (when (= :windows os)
              {:raised? true :unthrottled? true})

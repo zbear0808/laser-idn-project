@@ -1,6 +1,6 @@
 (ns laser-show.common.process-priority.stuck-thread
-  "A JVM of its own for what may kill it: a real-time thread that runs on without a wait, and SIGXCPU
-   while Java code is compiled, collected and run.
+  "A JVM of its own for what may kill it or fill the computer: a real-time thread that runs on without a
+   wait, SIGXCPU while Java code is compiled, collected and run, and more real-time work than there are cores.
    Prints an EDN map last."
   (:require [clojure.string :as str]
             [laser-show.common.process-priority :as process-priority]
@@ -46,16 +46,22 @@
     (reset! going? false)
     {:guarded? guarded? :acted (guard-acted) :sums-ok? (every? #(zero? (mod @% 1000)) sums) :limits (limits-now)}))
 
-(defn- limit-without-a-handler!
-  [_]
+(defn- limit-alone!
+  []
   (with-open [arena (Arena/ofConfined)]
     (zero? (int ((libc-call "setrlimit" ffi/int32 [ffi/int32 ffi/pointer])
                  (int RLIMIT_RTTIME) (.allocateFrom arena ValueLayout/JAVA_LONG (long-array [200000 200000])))))))
 
 (def ^:private guards
   {"both" {}
-   "handler" {:cpu-ns (constantly 0)}
-   "watchdog" {:guard! limit-without-a-handler! :guard-acted (constantly 0)}})
+   "handler" {:waits (let [!looks (atom 0)] (fn [_] (swap! !looks inc)))}
+   "watchdog" {:guard! (fn [_] (limit-alone!)) :guard-acted (constantly 0)}})
+
+(defn- work!
+  [{:keys [cpu-ns]} ms]
+  (let [thread (Thread/currentThread)
+        until (+ (cpu-ns thread) (timing/ms->nanos ms))]
+    (while (< (cpu-ns thread) until))))
 
 (defn- ticking!
   [role {:keys [this-thread]} !stuck]
@@ -116,14 +122,53 @@
     (lower! tid)
     answer))
 
+(defn- start!
+  [api]
+  (with-redefs [linux-api/api (constantly api)]
+    (process-priority/raise!))
+  (process-priority/real-time-after! (doto (promise) (deliver :done))))
+
+(defn- longest-gap-of-an-ordinary-thread
+  [!going]
+  (let [!longest (atom 0)]
+    (doto (Thread. ^Runnable (fn []
+                               (loop [before (System/nanoTime)]
+                                 (LockSupport/parkNanos 5000000)
+                                 (let [now (System/nanoTime)]
+                                   (swap! !longest max (timing/nanos->ms (- now before)))
+                                   (when @!going (recur now))))))
+      (.setDaemon true)
+      (.start))
+    !longest))
+
+(defn- overload
+  []
+  (let [{:keys [real-time? cores] :as api} (linux-api/api)
+        !busy (atom {})
+        _ (start! api)
+        tids (vec (repeatedly (min 20 (* 4 (cores))) #(ticking! :sender api !busy)))]
+    (if-not (raised-within? real-time? tids RAISED_WITHIN_MS)
+      {:outcome :refused :raw (raw-answer api)}
+      (let [!going (atom true)
+            !longest (longest-gap-of-an-ordinary-thread !going)
+            began (System/nanoTime)
+            busy (fn [] (while @!going (work! api 12) (LockSupport/parkNanos 4000000)))]
+        (reset! !busy (zipmap tids (repeat busy)))
+        (timing/park-until (+ began 10000000000) #(some real-time? tids))
+        (let [ms (timing/nanos->ms (- (System/nanoTime) began))
+              left (count (filterv real-time? tids))]
+          (reset! !going false)
+          {:outcome (if (zero? left) :lowered :never) :ms ms :left left :cores (cores)
+           :ordinary-gap-ms @!longest})))))
+
 (defn- ran-on
   [role guard]
   (let [{:keys [real-time?] :as api} (linux-api/api)
         used (merge api (guards guard))
         !stuck (atom {})]
-    (with-redefs [linux-api/api (constantly used)]
-      (process-priority/raise!))
-    (process-priority/real-time-after! (doto (promise) (deliver :done)))
+    (when (= "handler" guard)
+      (limit-alone!))
+    (start! used)
     (let [clock (ticking! :clock api !stuck)
           senders (vec (repeatedly 4 #(ticking! :sender api !stuck)))
           tids (into [clock] senders)
@@ -142,6 +187,7 @@
   [& [what role guard]]
   (let [answer (case what
                  "signal" (signalled)
+                 "overload" (overload)
                  "stuck" (ran-on role guard))]
     (println (pr-str (assoc answer :uptime-ms (.getUptime (ManagementFactory/getRuntimeMXBean)))))
     (flush)
