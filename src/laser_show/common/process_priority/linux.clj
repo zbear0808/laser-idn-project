@@ -24,6 +24,8 @@
 (def ^:private ^:const MOST_REST_DOUBLINGS 6)
 (def ^:private ^:const CALM_NS 300000000000)
 (def ^:private ^:const HANDLER_ACTS_NS 45000000)
+(def ^:private ^:const LOAD_OVER_NS 1000000000)
+(def ^:private ^:const MOST_LOAD 1/2)
 (def ^:private ^:const UNTOLD_NS 60000000000)
 
 (def ^:private ask-again-ns
@@ -243,8 +245,17 @@
       (all-ordinary-for-now! linux)
       (all-ordinary! linux lowered (str (:name (threads (first lowered)) "a thread") " ran on without a wait,") now))))
 
+(defn- load-now
+  [{:keys [cpu-ns cores]} {:keys [at cpus]} threads now]
+  (let [cpus-now (into {} (map (juxt identity cpu-ns)) (keys threads))
+        used (reduce + (for [[thread cpu] cpus-now
+                             :let [before (get cpus thread)]
+                             :when before]
+                         (max 0 (- cpu before))))]
+    {:at now :cpus cpus-now :too-much? (boolean (and at (< (* MOST_LOAD (cores) (- now at)) used)))}))
+
 (defn- watch!
-  [{:keys [!state guard-acted lower!] :as linux} {:keys [acted marks]} now]
+  [{:keys [!state guard-acted lower!] :as linux} {:keys [acted marks load]} now]
   (let [acted-now (guard-acted)
         {:keys [up? threads]} @!state
         marks (when up?
@@ -252,7 +263,9 @@
                                :when (not= :watchdog role)]
                            [thread (watch-one linux (get marks thread) thread tid)])))
         stuck (some (fn [[thread mark]] (when (= :stuck mark) thread)) marks)
-        {:keys [tid name]} (threads stuck)]
+        {:keys [tid name]} (threads stuck)
+        load (when up?
+               (if (and load (< (- now (:at load)) LOAD_OVER_NS)) load (load-now linux load threads now)))]
     (cond
       (not up?) {:acted acted-now}
       stuck (do (lower! tid)
@@ -260,7 +273,9 @@
                 {:acted acted-now})
       (not= acted acted-now) (do (after-the-handler! linux threads now)
                                  {:acted acted-now})
-      :else {:acted acted-now :marks marks})))
+      (:too-much? load) (do (all-ordinary! linux [] "together they used over half of the computer's CPU time," now)
+                            {:acted acted-now})
+      :else {:acted acted-now :marks marks :load load})))
 
 (defn- looked-after?
   [{:keys [!state current?]}]

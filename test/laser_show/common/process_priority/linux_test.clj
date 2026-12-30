@@ -49,6 +49,7 @@
      :guard! (fn [_] @!guarded)
      :guard-acted #(deref !acted)
      :waits #(get @!waits % 0)
+     :cores (constantly 2)
      :cpu-ns #(get @!cpu % 0)}))
 
 (defn- lasers
@@ -202,6 +203,29 @@
   (let [!logged (atom 0)]
     (with-redefs [log/log* (fn [_ level _ _] (when (= :warn level) (swap! !logged inc)))]
       (f !logged))))
+
+(deftest threads-that-each-wait-but-fill-the-computer-are-put-back-test
+  (counting-warnings
+   (fn [!logged]
+     (let [{:keys [!state] :as linux} (fake-linux {:kernel? true})
+           look! (watching linux)
+           work! (fn [from-ms to-ms each-ms]
+                   (doseq [t (range from-ms to-ms 20)]
+                     (run! #(run-on! linux % each-ms 1) (rest (show 3)))
+                     (look! (* t ms))))]
+       (sign-up !state (show 3))
+       (run-on! linux :laser-0 9000 1)
+       (pass! linux 0)
+       (testing "four threads, 0.8 of the 2 cores between them"
+         (work! 0 5000 4)
+         (is (= 5 (raised linux))))
+       (testing "a short burst of it"
+         (work! 5000 5400 9)
+         (work! 5400 8000 2)
+         (is (= 5 (raised linux))))
+       (testing "1.2 cores"
+         (work! 8000 10100 6)
+         (is (= [0 1] [(raised linux) @!logged])))))))
 
 (deftest a-thread-that-runs-on-puts-all-back-to-ordinary-test
   (counting-warnings
