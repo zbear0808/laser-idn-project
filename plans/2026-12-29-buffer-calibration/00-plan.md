@@ -190,3 +190,59 @@ By hand, when a machine is quiet: the test on `pop-os` with 64 and 96 simulated 
 - `start-test!` gives the runtime `dry-run/cancel!` too.
 
 **Left:** P2. The full 10 minutes has not been run, nor anything at 64 or 96 lasers; both wait for a quiet machine. Nothing here touches the safety stage.
+
+## As built: P2 (2026-12-29)
+
+| Commit | What |
+|---|---|
+| `1c82deaba` | The rule down to 15 ms, the setting, the test's events and words, Settings → Buffer, the laser's card, README, `docs/OUTPUT_DRIVERS.md` |
+| `f658e2012`, `60dcc9c0a` | The two verify skills' sync commits, after `clj -M:tlc` on each: every result as recorded, no step moved |
+| `1e7899b09` | origin/master merged (`0325c52f2`) |
+
+**From P1, changed:** `dry-run/start!` returns at once and the new run waits for the last one on its own thread, so it can be called from the event thread, and a Cancel or Stream pressed right after can't be missed.
+
+**Held points (BC4's margin).** `used-ms` counts points FB3 and FB4 hold back as queued. Read from the drivers' own `:outbox` at each send, 4 dry sessions, 25 s a row; "true" = used + held:
+
+| Machine, driver, lead | Used p50 / p99, ms | True p50 / p99 |
+|---|---|---|
+| pop-os, FB4, 15 | 1.3 / 3.7 | 2.4 / 4.9 |
+| pop-os, FB4, 30 | 1.4 / 3.7 | 2.5 / 5.6 |
+| pop-os, FB4, 60 | 1.4 / 3.3 | 2.5 / 5.2 |
+| Mac, FB4, 15 | 2.0 / 3.8 | 3.8 / 6.8 |
+| Mac, FB3, 15 | 2.8 / 4.3 | 2.9 / 5.2 |
+
+- So about 1 ms on Linux, as the latency runs found, and up to 3.4 ms on the Mac. It doesn't grow with the lead, since `hold-size` holds at most the last refill. The worst send's true value was the same as its used one, or up to 4.5 ms more with 20 ms stalls made on purpose.
+- **Not corrected in `used-ms`:** the host can't know it. The last send's refill is a bound, but it reads 2 to 3 ms too much on FB3 and doubles after a dry queue. The exact fix is the driver's: a `:held-points` beside `:queued-points`. Until then it comes out of the 5 ms, which it doesn't use up.
+
+**The warm-up's new rendering is no worse** (`pop-os`, a fresh JVM a run, sides interleaved, master `daa9b9f58` against `1c82deaba`, simulated FB4s, lead 20, 40 s from the start). Gaps = sends that found the queue dry; median (range):
+
+| Lasers, warm-up had | Side, runs | Gaps, first 5 s | Gaps, 5 to 40 s | Warm-up took, s |
+|---|---|---|---|---|
+| 96, played the cue | master, 4 | 54 (11-87) | 4 (0-17) | 12.0 |
+| | branch, 4 | 28 (17-109) | 4 (0-24) | 10.7 |
+| 96, not played it | master, 4 | 125,000 (79,000-164,000) | 41,000 (15,000-90,000) | 9.4 |
+| | branch, 4 | 116,000 (96,000-130,000) | 56,000 (47,000-136,000) | 8.3 |
+| 16, not played it | master, 2 | 14 (11-16) | 0 | 9.5 |
+| | branch, 2 | 36 (16-55) | 0 | 8.6 |
+
+The ranges overlap in every row, so the new rendering stays. Four runs a side can't rule out a small difference. On this box a 96-laser cue the warm-up never played starts badly on both sides, far worse than on the Windows laptop: not this plan's, but worth knowing.
+
+**The real test, full length, 16 FB4s on `pop-os`** (the add-on's dry sessions, the default show). "Others" is what everything but the app used, of 8 threads:
+
+| Run | Others, mean / worst 10 s, cores | Worst send, ms | Suggests |
+|---|---|---|---|
+| **quiet** (21:36) | 0.7 / 1.6 | 18.1 | **30, `:same`** |
+| busy (19:12) | not sampled; the box swapped and was 57 % busy | 56.1 | 60, `:too-slow` |
+| busy (19:31) | 2.8 / 6.1 | 44.0 | 60, `:too-slow` |
+| busy (19:43) | 2.9 / 7.0 | 75.1 | 60, `:too-slow` |
+| busy (19:56) | 2.1 / 6.7 | 29.6 | 45, `:longer` |
+| busy (20:08) | 2.2 / 6.2 | 35.0 | 55, `:longer` |
+
+- **This laptop doesn't get to 15 ms,** even quiet: it would need a worst send of 10 ms or less in ten minutes. One send decides the number.
+- In the last four busy runs the worst send fell in a 10 s slice where other programs used 5.3 to 7.0 cores. So the test shows other programs' load, as it should, and a user who runs it with something heavy open gets a long buffer.
+
+**Tests, green:** the 21 unit namespaces touched (434 tests), six headless UI namespaces (63), kondo on `src test scripts` and `dev`, the reflection check, both TLC models. `engine-inputs-are-the-ticks-own-maps-test` gained the new key. Screenshots, looked at: `debug-output/buffer/1-nothing-to-test.png` to `9-card-follows.png` in this worktree.
+
+**Different from the plan:** events are `:lead-test/*` in a handler of their own, not `:output/*`, which is streaming's.
+
+**Left:** the full suites and the land; FB3 or FB4 hardware at 15 ms (nobody has seen one run that short); `:held-points` in the add-on, if 15 ms turns out tight.
