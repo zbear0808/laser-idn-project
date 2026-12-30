@@ -17,7 +17,7 @@
 - No `plane.clj`; `safety_editor.clj` untouched.
 
 ## Red first
-- `drag_preview_test`: 16 failures. `canvas_interaction_test`: 4 (4, 8 and 12 steps for 1, 2 and 3; no key on an arrow). `modulator_editor_test`: 1 (6 steps for 2).
+- `drag_preview_test`: 16 failures. `canvas_interaction_test`: 4 (4, 8 and 12 steps for 1, 2 and 3; no key on an arrow). `modulator_editor_test`: 1 (four more presses of the held key, four more steps).
 
 ## Tests, all green at the end
 - Unit: drag-preview, hit-test, canvas-interaction, sizing, comments, or-defaults (31 tests).
