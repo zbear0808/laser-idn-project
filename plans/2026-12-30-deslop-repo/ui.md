@@ -8,7 +8,7 @@
    - The caller always passes it, so the default went: `interactive-canvas` `:cursor`, `generic-grid-cell` `:size`, the spatial canvas's `:line-width`, the keyframe lane's `:click-count`, `load-note-text`'s `:regions` (`output-runtime/load-of` gives it), the seek slider's `:length` (`shows/length-beats` is a `^double`), `duration-cell`'s `:duration-s` (nil only while `:approx?`), the calibration list's `:items` (the sub defaults it), the zone group colour field, a modulator's `:icon-style`, the hue shift drag's `:last-x` (its press sets it), a canvas's drag state (its `:on-created` makes it).
    - No caller in `src/` passes it, so the prop went: `list-editor`'s `:compact?`, `:scrollable?`, `:show-enable-toggle?`, `:get-group-context-menu`; `tabbed-bank`'s `:items`; `styled-tab-bar`'s `:spacing`; `status-item`'s `:alignment`; `param-choice`'s `:id`; `modulatable-param-controls-list`'s `:on-color-event`; `modulator-param-slider`'s `:on-text-event` (always the change event). `:allow-groups?` was only ever true.
    - Tests: `:scrollable? false` was a test-only prop, so `harness/nodes` now goes into a scroll pane that has no skin yet. Four test helpers pass `:cursor`, `:size` or `:click-count` themselves.
-   - `f62055b4f`: `tabbed-bank`'s `:active-tab` (the dialogs' state always has the tab: opening merges into it, closing only clears `:open?`; three test fixtures now have it too), and `:enable-modulators?`, which `modulatable-param-controls-list` never read (no `:modulator-event-base` is what turns ∿ off).
+   - `f62055b4f`: `tabbed-bank`'s `:active-tab` (the dialogs' state always has the tab: opening merges into it, closing only clears `:open?`; three test fixtures now have it too), and `:enable-modulators?`, which `modulatable-param-controls-list` never read (see below).
 2. **Private fns** (`88f1cbfa7`): the 11 of these directories in `callgraph dead`'s internal list. None is left there.
 3. **Vars only tests or dev reach:** none deleted. `attached-count`, `running-timers` and `running-pumps` are leak seams, the two `drag-content` fns make the drags tests drop, and `css/bg-primary` is the UI gallery's.
 4. **Finite checks:** none changed. `load-percent`, `color-channel` and `driver-info-text` give another result for NaN with `cue-timing/finite`; the rest read descriptors or choose a branch.
@@ -26,6 +26,7 @@
 
 ## Seen, not fixed
 
+- **Probable bug, from reading, not run:** for an effect without `:ui-hints` while its keyframes are on, `effect_parameter_editor.clj` still shows `modulatable-param-controls-list`, so each number keeps its ∿, but with a nil `:modulator-event-base`. The toggle then sends `:modulator/toggle` with no effect named, and `handle-toggle` (`events/handlers/modulator.clj:38`) finds no path and does nothing. The dropped `:enable-modulators?` suggests the plain `param-controls-list` was meant there, as `effect_param_ui.clj:49` chooses. It was so before this lane too.
 - `modulatable-param-controls-list`'s `:color` param branch looks dead: no built-in effect has a param of `:type :color`. An add-on could declare one, so it stays.
 
 ## Checks
