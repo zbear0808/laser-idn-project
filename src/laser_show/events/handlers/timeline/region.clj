@@ -71,10 +71,18 @@
                      (assoc ts :from e :to (+ (double e) dur)))))
       {:state state})))
 
+(defn- stretch-regions
+  [state show-id cue]
+  (let [ts (tc/view-get state show-id :time-selection)
+        selection (tc/view-get state show-id :selection)]
+    (region/selection->regions cue (if (region/active-time-selection? ts)
+                                     ts
+                                     (region/selection-for-clips (filterv #(contains? selection (:id %)) (:items cue [])))))))
+
 (defn handle-consolidate
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
-        rs (tc/effective-regions state show-id cue)]
+        rs (stretch-regions state show-id cue)]
     (if (seq rs)
       (tc/op-effects state show-id {:op :consolidate :regions rs})
       {:state state})))
@@ -124,7 +132,7 @@
 (defn handle-copy-region
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
-        rs (tc/effective-regions state show-id cue)
+        rs (tc/selected-regions state show-id cue)
         clip (some-> (region/copy cue rs) (clipboard/region-clip (System/currentTimeMillis)))]
     (if clip
       {:state (assoc-in state [:ui :clipboard] clip)
@@ -134,7 +142,7 @@
 (defn handle-cut-region
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
-        rs (tc/effective-regions state show-id cue)
+        rs (tc/selected-regions state show-id cue)
         clip (some-> (region/copy cue rs) (clipboard/region-clip (System/currentTimeMillis)))]
     (if-not clip
       {:state state}
@@ -162,7 +170,7 @@
               {:state (-> s
                           (assoc-in (shows/show-path show-id) norm)
                           (tc/set-selection show-id pasted-ids)
-                          (tc/view-assoc show-id :time-selection (when (seq lanes) {:from from :to to :lanes lanes}))
+                          (tc/view-assoc show-id :time-selection (when-not (:clips? region-data) {:from from :to to :lanes lanes}))
                           (tc/view-assoc show-id :cursor-beat to)
                           (tc/prune-selection show-id norm))
                :history/description "Paste"})))))))
@@ -171,7 +179,7 @@
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
         ts (tc/view-get state show-id :time-selection)
-        rs (tc/effective-regions state show-id cue)]
+        rs (tc/selected-regions state show-id cue)]
     (if (seq rs)
       (let [{cue' :cue :keys [pasted-ids selection]} (region/duplicate-result cue rs)]
         (if (identical? cue cue')
@@ -180,7 +188,7 @@
             {:state (-> state
                         (assoc-in (shows/show-path show-id) norm)
                         (tc/set-selection show-id (if (seq pasted-ids) pasted-ids #{}))
-                        (cond-> (and ts selection) (tc/view-assoc show-id :time-selection selection))
+                        (cond-> (and (region/active-time-selection? ts) selection) (tc/view-assoc show-id :time-selection selection))
                         (tc/prune-selection show-id norm))
              :history/description "Duplicate"})))
       {:state state})))
@@ -228,14 +236,12 @@
 (defn handle-copy-move-clips
   [{:keys [show-id clip-ids delta to-track to-take new-track? snap? state]}]
   (let [cue (shows/show-at state show-id)
-        clips (filterv #(contains? (set clip-ids) (:id %)) (:items cue []))]
-    (if (empty? clips)
+        rs (tc/clip-regions cue clip-ids)]
+    (if (empty? rs)
       {:state state}
-      (let [cs (region/selection-for-clips clips)
-            rs (region/selection->regions cue cs)
-            copied (region/copy cue rs)
+      (let [copied (region/copy cue rs)
             snap-opt (tc/snap-opts state)
-            start0 (double (:from cs))
+            start0 (double (first (region/region-span rs)))
             target (if (false? snap?)
                      (max 0.0 (+ start0 (double delta)))
                      (max 0.0 (model/snap (+ start0 (double delta)) snap-opt)))

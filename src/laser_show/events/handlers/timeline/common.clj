@@ -8,7 +8,8 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.region :as region]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]))
 
 (defn view-path [show-id] [:ui :timeline-editor show-id])
 
@@ -162,21 +163,24 @@
        :enabled? true
        :items (chains/deep-copy-items (vec (:items grid-cue)))})))
 
-(defn effective-regions
+(defn- picked-clips
+  [cue ids]
+  (let [with-presses (model/with-partners (:items cue []) ids)]
+    (filterv #(or (contains? ids (:id %)) (and (takes/mark? %) (contains? with-presses (:id %))))
+             (:items cue []))))
+
+(defn clip-regions
+  "The regions of the clips ids alone, each with the press that played it."
+  [cue ids]
+  (region/clips->regions (picked-clips cue (set ids))))
+
+(defn selected-regions
+  "What Cut, Copy and Duplicate act on: the time selected on its lanes, else the clips selected."
   [state show-id cue]
-  (let [ts (view-get state show-id :time-selection)
-        sel (view-get state show-id :selection)]
-    (cond
-      (region/active-time-selection? ts)
+  (let [ts (view-get state show-id :time-selection)]
+    (if (region/active-time-selection? ts)
       (region/selection->regions cue ts)
-
-      (seq sel)
-      (let [clips (filterv #(contains? sel (:id %)) (:items cue []))]
-        (if-let [cs (region/selection-for-clips clips)]
-          (region/selection->regions cue cs)
-          []))
-
-      :else [])))
+      (clip-regions cue (view-get state show-id :selection)))))
 
 (defn show-clip [state show-id clip-id]
   (item-tree/find-by-id (:items (shows/show-at state show-id) []) clip-id))
