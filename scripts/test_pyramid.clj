@@ -112,10 +112,11 @@
 (defn- ratio [n d]
   (if (zero? d) 0.0 (round2 (/ (double n) d))))
 
-(defn- dont-flag-test [config id meta scope ns-uses]
+(defn- dont-flag-test [config id file meta scope ns-uses]
   (let [df (:dont-flag config)]
     (or (some (fn [[k reason]] (when (get meta k) reason)) (sort-by key (:test-meta df)))
         (get-in df [:test-namespaces (symbol (namespace id))])
+        (some (fn [[pattern reason]] (when (re-matches (re-pattern pattern) file) reason)) (sort-by key (:test-files df)))
         (some (fn [[used reason]] (when (some #(contains? (ns-uses %) used) scope) reason))
               (sort-by key (:test-uses df))))))
 
@@ -203,7 +204,7 @@
                  :calls calls :reach reach :near close
                  :events (set (mapcat events own))
                  :mark (some (fn [[k mark]] (when (get meta k) mark)) (sort-by key (:marks config)))
-                 :dont-flag (dont-flag-test config id meta (into own fixtures) ns-uses)})]
+                 :dont-flag (dont-flag-test config id (:file n) meta (into own fixtures) ns-uses)})]
     {:graph g :defs defs :config config :markers markers :impure impure
      :src-adj src-adj :fn-like? fn-like?
      :tests (vec (sort-by (comp str :test) (filter :machinery? tests)))
@@ -310,7 +311,8 @@
 
 (defn stale-config
   "The names in model m's config the tree doesn't define, sorted: only names
-  under the tree's own first segments, and :dont-flag :src-files with no node."
+  under the tree's own first segments, :dont-flag :src-files with no node, and
+  :test-files patterns that match no file."
   [m]
   (let [{:keys [graph config]} m
         nodes (:nodes graph)
@@ -326,7 +328,10 @@
                            (keys (get-in config [:dont-flag :test-uses])))]
     (vec (sort (concat (for [v vars :when (and (mine? (namespace v)) (not (nodes v)))] (str v))
                        (for [n namespaces :when (and (mine? n) (not (nss (str n))))] (str n))
-                       (for [f (keys (get-in config [:dont-flag :src-files])) :when (not (files f))] f))))))
+                       (for [f (keys (get-in config [:dont-flag :src-files])) :when (not (files f))] f)
+                       (for [p (keys (get-in config [:dont-flag :test-files]))
+                             :when (not-any? #(re-matches (re-pattern p) %) files)]
+                         p))))))
 
 (defn- counts-str [m]
   (str/join " " (for [[k v] m] (str (name k) ":" v))))
