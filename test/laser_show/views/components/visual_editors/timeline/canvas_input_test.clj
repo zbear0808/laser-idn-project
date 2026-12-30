@@ -235,7 +235,7 @@
     (let [items (input/clip-menu-items value (input/hit value (x-of 1.5) main-y) #{:m1})]
       (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
               :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
-              :timeline-clip-effects :timeline-clip-deactivate :separator :timeline-clip-delete]
+              :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-time :separator :timeline-clip-delete]
              (item-ids items)))
       (is (= (str "Cut (" (shortcuts/shortcut-text :x) ")") (:text (first items))))
       (is (= (ev :timeline/split-region) (:event (nth items 8))))
@@ -244,7 +244,8 @@
     (let [items (input/clip-menu-items value (input/hit value (x-of 3.5) lane-y) [:c2])]
       (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
               :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split
-              :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-copy-to-main :separator :timeline-clip-delete]
+              :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-copy-to-main :timeline-clip-time :separator
+              :timeline-clip-delete]
              (item-ids items)))
       (is (= (ev :timeline/apply-op :op {:op :comp :track-id :t1 :take-id :k1 :start 3.0 :end 4.0})
              (:event (nth items 11)))))))
@@ -263,6 +264,12 @@
     (is (= (convert {:kind :preset :id :circle})
            (:event (some #(when (= "timeline-note-convert-circle" (:id %)) %) (:items (second (menu nil)))))))))
 
+(defn- item-of [items id] (some #(when (= id (:id %)) %) items))
+
+(defn- time-items [menu] (:items (item-of menu :timeline-clip-time)))
+
+(defn- time-over [from to] (value-with true {:time-selection {:from from :to to :lanes [{:track :t1}]}}))
+
 (deftest on-context-menu-test
   (testing "on an unselected clip: selects it, then the menu acts on it"
     (let [r (input/on-context-menu (x-of 1.5) main-y value nil)]
@@ -273,9 +280,56 @@
     (let [r (input/on-context-menu (x-of 1.5) main-y (value-with true {:selection #{:m1 :c2}}) nil)]
       (is (= [] (:dispatch r)))
       (is (= (ev :timeline/split-region) (:event (nth (:menu r) 8))))))
-  (testing "off a clip: no menu"
-    (is (nil? (input/on-context-menu (x-of 6.0) main-y value nil)))
-    (is (nil? (input/on-context-menu (x-of 1.5) 10.0 value nil)))))
+  (testing "on a clip's title in the time selected: the time stays, and the menu acts on it"
+    (let [r (input/on-context-menu (x-of 1.5) main-y (time-over 0.0 32.0) nil)]
+      (is (= [] (:dispatch r)))
+      (is (= "From bar 1 to 9 · 8 bars" (:text (first (time-items (:menu r))))))))
+  (testing "on an unselected clip outside it: the clip alone, by its title or its body"
+    (doseq [[label x y v ids text] [["its title" 1.5 main-y (time-over 8.0 16.0) [:m1] "From bar 1.2 to 1.3 · 1 beat"]
+                                    ["its body" 1.5 (+ main-y 16.0) (value-with true {:selection #{:c2}}) [:m1]
+                                     "From bar 1.2 to 1.3 · 1 beat"]
+                                    ["a take's, with the time on the main lane" 3.5 lane-y (time-over 0.0 32.0) [:c2]
+                                     "From bar 1.4 to 2 · 1 beat"]]]
+      (testing label
+        (let [r (input/on-context-menu (x-of x) y v nil)]
+          (is (= [(ev :timeline/select-items :ids ids :mode :replace)] (:dispatch r)))
+          (is (= text (:text (first (time-items (:menu r)))))))))))
+
+(deftest time-menu-test
+  (let [menu (fn [x y v] (input/on-context-menu (x-of x) y v nil))
+        looped (fn [v] (assoc-in v [:cue :loop] {:enabled? false :start 4.0 :duration 4.0}))
+        enabled (fn [r] (into [] (comp (filter map?) (remove :disable?) (map :id)) (:menu r)))]
+    (testing "on the ruler, an empty lane and below the tracks"
+      (doseq [[x y] [[1.5 10.0] [6.0 main-y] [6.0 lane-y] [6.0 390.0]]]
+        (is (= [:timeline-time-menu []] ((juxt :menu-id :dispatch) (menu x y value))) (pr-str x y))))
+    (testing "on the loop and the end marker too"
+      (is (= :timeline-time-menu (:menu-id (menu 5.0 33.0 (looped value)))))
+      (is (= :timeline-time-menu (:menu-id (menu 4.0 10.0 value)))))
+    (testing "over a span: what it covers, then each command as its key sends it"
+      (is (= [[:timeline-time-span "From bar 33 to 41 · 8 bars" nil true]
+              [:timeline-time-insert (str "Insert Silence (" (shortcuts/shortcut-text :i) ")") (ev :timeline/insert-silence) false]
+              [:timeline-time-duplicate (str "Duplicate Time (" (shortcuts/shortcut-text-with :d {:shift? true}) ")")
+               (ev :timeline/duplicate-time) false]
+              [:timeline-time-delete (str "Delete Time (" (shortcuts/shortcut-text-with :Delete {:shift? true}) ")")
+               (ev :timeline/delete-time) false]
+              :separator
+              [:timeline-time-cut (str "Cut Time (" (shortcuts/shortcut-text-with :x {:shift? true}) ")") (ev :timeline/cut-time) false]
+              [:timeline-time-copy (str "Copy Time (" (shortcuts/shortcut-text-with :c {:shift? true}) ")") (ev :timeline/copy-time) false]
+              [:timeline-time-paste (str "Paste Time at Bar 5 (" (shortcuts/shortcut-text-with :v {:shift? true}) ")")
+               (ev :timeline/paste-time) false]
+              :separator
+              [:timeline-time-loop (str "Loop Selection (" (shortcuts/shortcut-text :l) ")") (ev :timeline/loop-selection) false]
+              [:timeline-time-select-loop (str "Select Loop (" (shortcuts/shortcut-text-with :l {:shift? true}) ")")
+               (ev :timeline/select-loop) false]]
+             (mapv #(if (map? %) [(:id %) (:text %) (:event %) (boolean (:disable? %))] %)
+                   (:menu (menu 1.5 10.0 (looped (assoc (time-over 128.0 160.0) :cursor-beat 16.1))))))))
+    (testing "a span of beats, and one off the beat"
+      (is (= "From bar 2 to 2.3 · 2 beats" (:text (first (:menu (menu 1.5 10.0 (time-over 4.0 6.0)))))))
+      (is (= "From bar 2 to 2 · 0.5 beats" (:text (first (:menu (menu 1.5 10.0 (time-over 4.0 4.5))))))))
+    (testing "nothing selected: how to select time, Paste Time, and Select Loop with a loop"
+      (is (= "Drag across a track to select time" (:text (first (:menu (menu 1.5 10.0 value))))))
+      (is (= [:timeline-time-paste] (enabled (menu 1.5 10.0 value))))
+      (is (= [:timeline-time-paste :timeline-time-select-loop] (enabled (menu 1.5 10.0 (looped value))))))))
 
 (def ^:private env-open {:open-clips {:t1 :c1} :open-effects #{:e1}})
 

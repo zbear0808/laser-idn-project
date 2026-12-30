@@ -194,6 +194,8 @@ In the timeline editor, **Bars | Time** switches the ruler. Space plays from the
 
 The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync.
 
+**Select time:** drag across a track, or several, then right-click it or the ruler. The menu says which bars you've selected and has **Insert Silence** (Ctrl/Cmd+I), **Duplicate Time** (Ctrl/Cmd+Shift+D), **Delete Time** (Ctrl/Cmd+Shift+Delete), **Cut**, **Copy** and **Paste Time** (Ctrl/Cmd+Shift+X, C and V), **Loop Selection** (Ctrl/Cmd+L) and **Select Loop** (Ctrl/Cmd+Shift+L). They act on every track. A clip's right-click menu has them under **Time**.
+
 **Import MIDI notes:** the folder button in the timeline toolbar has **Import MIDI Notes…**, which reads a `.mid` file into a new folder, a track for each MIDI track that has notes. Notes land by beat from the start of the show; the file's tempo is ignored. A note is a placeholder: it makes no light, but moves, trims, snaps and quantizes like a clip. To make it a cue, drag a preset or grid cue from the browser onto it (every selected note converts when you drop on one of them), or select notes and use **Convert** in the inspector or the right-click menu.
 
 ![The timeline editor: three tracks of clips, a clip's effects in the inspector](docs/images/timeline-editor.png)

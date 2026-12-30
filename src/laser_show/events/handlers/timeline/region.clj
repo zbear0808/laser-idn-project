@@ -56,7 +56,7 @@
   (h/with-clipboard event
     (fn [s clip]
       (when-let [region-data (clipboard/payload clip :timeline-region)]
-        (let [at (double (tc/view-get s show-id :cursor-beat))]
+        (let [at (max 0.0 (model/snap (tc/view-get s show-id :cursor-beat) (tc/snap-opts s)))]
           (tc/op-effects s show-id {:op :paste-time :clip region-data :at at}))))))
 
 (defn handle-duplicate-time

@@ -86,7 +86,15 @@
                (assoc-in [:ui :timeline-editor u :time-selection] {:from 1.0 :to 4.0 :lanes [{:track :t}]}))
         start-after #(get-in (show-of (:state (run s0 {:event/type %}))) [:items 0 :timeline/start])]
     (is (= 11.0 (start-after :timeline/insert-silence)))
-    (is (= 5.0 (start-after :timeline/delete-time)))))
+    (is (= 5.0 (start-after :timeline/delete-time)))
+    (testing "Paste Time lands on the grid, as Paste does, wherever a ruler click left the cursor"
+      (let [pasted (-> (assoc-in s0 [:ui :timeline-editor u :time-selection] {:from 8.0 :to 12.0 :lanes [{:track :t}]})
+                       (run {:event/type :timeline/copy-time})
+                       :state
+                       (assoc-in [:ui :timeline-editor u :cursor-beat] 8.1)
+                       (assoc-in [:ui :timeline-prefs :snap] {:enabled? true :value 1.0})
+                       (run {:event/type :timeline/paste-time}))]
+        (is (= [8.0 12.0] (sort (map :timeline/start (:items (show-of (:state pasted)))))) "the clip at 8 moved whole, not cut")))))
 
 (deftest add-track-does-not-stamp-target-test
   (let [s0 (show-state {:target :front :tracks [] :items []})
