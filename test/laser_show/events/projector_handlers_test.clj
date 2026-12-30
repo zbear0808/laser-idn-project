@@ -294,8 +294,10 @@
           edited (projector-handlers/handle {:event/type :projectors/update-settings :projector-id test-projector-id
                                              :updates {:host host :port 7255} :state (on-lan state-with-projector)})
           added (projector-handlers/handle {:event/type :projectors/submit-manual-form
-                                            :state (assoc-in (on-lan sample-state) [:ui :dialogs :add-projector-manual]
-                                                             {:open? true :host host :port "7255"})})]
+                                            :state (-> (on-lan sample-state)
+                                                       (assoc-in [:backend :output :drivers] (driver/descriptors))
+                                                       (assoc-in [:ui :dialogs :add-projector-manual]
+                                                                 {:open? true :host host :port "7255"}))})]
       (is (= host (get-in edited [:state :projectors test-projector-id :host])))
       (is (= [host] (map :host (vals (get-in added [:state :projectors])))))
       (is (= [nil nil] (map #(get-in % [:state :ui :notice]) [edited added])) host)
@@ -1383,9 +1385,12 @@
       (doseq [[label form expected] [["no name: its host; no port: 7255" {:host "10.0.0.7"} {:name "10.0.0.7" :port 7255}]
                                      ["a blank name; a port with spaces" {:host "10.0.0.7" :name "  " :port " 7301 "}
                                       {:name "10.0.0.7" :port 7301}]
-                                     ["a number that is no port: 7255" {:host "10.0.0.7" :port "70000"} {:name "10.0.0.7" :port 7255}]
-                                     ["text: 7255" {:host "10.0.0.7" :port "abc"} {:name "10.0.0.7" :port 7255}]]]
-        (is (= expected (select-keys (first (added (submit-form (open form)))) [:name :port])) label)))
+                                     ["a blank port: 7255" {:host "10.0.0.7" :port " "} {:port 7255}]
+                                     ["a pasted host, trimmed; no output number: 0" {:host " 10.0.0.7 "}
+                                      {:name "10.0.0.7" :host "10.0.0.7" :service-id 0 :stable-id [:host "10.0.0.7" 0]}]
+                                     ["an output number" {:host "10.0.0.7" :service-id " 2 "}
+                                      {:service-id 2 :stable-id [:host "10.0.0.7" 2]}]]]
+        (is (= expected (select-keys (first (added (submit-form (open form)))) (keys expected))) label)))
     (testing "another driver's fields as typed last, coerced"
       (let [s (-> (open {:driver :lsps :driver-config {:host "10.0.0.1"}})
                   (typed {:updates {:name "Bridge"}})
@@ -1397,6 +1402,10 @@
     (testing "a form that can't be added adds nothing, and stays open as typed"
       (doseq [[label form] [["no host" {:name "Stage left" :port "7300"}]
                             ["a blank host" {:host "   "}]
+                            ["a number that is no port" {:host "10.0.0.7" :port "70000"}]
+                            ["port 0" {:host "10.0.0.7" :port "0"}]
+                            ["text for a port" {:host "10.0.0.7" :port "72x"}]
+                            ["an output number past 255" {:host "10.0.0.7" :service-id "256"}]
                             ["a driver field that doesn't coerce" {:driver :lsps :driver-config {:host "h" :port "99999"}}]
                             ["a required driver field left empty" {:driver :lsps :driver-config {:port "7266"}}]
                             ["a driver that isn't installed" {:driver :acme/nova :driver-config {:serial "NV-00123"}}]]]

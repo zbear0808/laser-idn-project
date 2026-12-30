@@ -148,28 +148,28 @@
        vec))
 
 (defn add-manual-form
-  "The Add Projector form as typed: {:driver :descriptor :fields :inputs
-   :config :errors :host-warning :can-add? :default-name}, :errors driver/coerce-config's,
-   :host-warning about an IDN host more than one unit takes; Add needs a host and no error."
+  "The Add Projector form as typed: {:driver :descriptor :fields :inputs :config :errors :host-warning
+   :can-add? :default-name}, :errors driver/coerce-config's, :host-warning about an IDN host more than
+   one unit takes; Add needs an installed driver and no error. IDN's :default-name is nil: its host."
   [context]
-  (let [{:keys [driver-config host] :as data} (fx/sub-ctx context subs/dialog-data :add-projector-manual)
-        id (rig/driver-id data)]
-    (if (= :idn id)
-      (let [shared (idn-host/typed-shared host (fx/sub-val context ex/known-interfaces))]
-        (cond-> {:driver :idn :can-add? (not (str/blank? (str host)))}
-          shared (assoc :host-warning (words/shared-host-text shared))))
-      (let [descriptor (fx/sub-ctx context driver-descriptor id)
-            fields (:fields descriptor [])
-            inputs (or driver-config {})
-            {:keys [config errors]} (driver/coerce-config fields inputs)]
-        {:driver id
-         :descriptor descriptor
-         :fields fields
-         :inputs inputs
-         :config config
-         :errors errors
-         :can-add? (boolean (and descriptor (empty? errors)))
-         :default-name (driver/default-projector-name (fx/sub-val context :projectors) descriptor id)}))))
+  (let [{:keys [driver-config] :as data} (fx/sub-ctx context subs/dialog-data :add-projector-manual)
+        id (rig/driver-id data)
+        idn? (= :idn id)
+        descriptor (fx/sub-ctx context driver-descriptor id)
+        fields (:fields descriptor [])
+        inputs (if idn? (select-keys data (map :key fields)) (or driver-config {}))
+        {:keys [config errors]} (driver/coerce-config fields inputs)
+        shared (when idn? (idn-host/typed-shared (:host config) (fx/sub-val context ex/known-interfaces)))]
+    (cond-> {:driver id
+             :descriptor descriptor
+             :fields fields
+             :inputs inputs
+             :config config
+             :errors errors
+             :can-add? (boolean (and descriptor (empty? errors)))
+             :default-name (when-not idn?
+                             (driver/default-projector-name (fx/sub-val context :projectors) descriptor id))}
+      shared (assoc :host-warning (words/shared-host-text shared)))))
 
 (defn projector-driver
   "projector-id's output driver as its settings show it: {:driver :idn?

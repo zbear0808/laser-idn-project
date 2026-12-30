@@ -190,9 +190,11 @@
   (recent-file/remember! path file-path))
 
 (defn- effect-settings-write
-  [{:keys [path doc]} dispatch]
-  (when-let [error (:error (settings-file/write! path doc))]
-    (event-handler {:event/type :settings/write-failed :path path :error error} dispatch)))
+  [{:keys [path doc after-failure?]} dispatch]
+  (if-let [error (:error (settings-file/write! path doc))]
+    (event-handler {:event/type :settings/write-failed :path path :error error} dispatch)
+    (when after-failure?
+      (event-handler {:event/type :settings/written} dispatch))))
 
 (defn- effect-save-state-debug
   [{:keys [dir on-result]} dispatch]

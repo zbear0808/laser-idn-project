@@ -1,10 +1,11 @@
 (ns laser-show.events.settings-autosave-test
   "settings.edn follows this machine's settings: after an event that changes one, the pipeline asks for :settings/write;
-   a show edit or a resize never does, and nothing is written with no file set.
+   a show edit or a resize never does, and nothing is written with no file set or while another window has the rig.
    Events run through the real pipeline; only the write test writes a file."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.settings-autosave :as settings-autosave]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -75,11 +76,12 @@
       (is (some? (:state effects)) (str (:event/type event)))
       (is (nil? (:settings/write effects)) (str (:event/type event))))))
 
-(deftest no-path-writes-nothing-test
-  (let [effects (pipeline/event-effects (assoc-in (sa-state) [:settings-file :path] nil)
-                                        {:event/type :input/osc-set-port :port 9123})]
-    (is (= 9123 (get-in effects [:state :config :osc :port])))
-    (is (nil? (:settings/write effects)))))
+(deftest no-path-or-a-read-only-rig-writes-nothing-test
+  (doseq [[why path value] [["no settings file" [:settings-file :path] nil]
+                            ["another window has the rig, and the settings with it" [:rig-file :read-only?] true]]]
+    (let [effects (pipeline/event-effects (assoc-in (sa-state) path value) {:event/type :input/osc-set-port :port 9123})]
+      (is (= 9123 (get-in effects [:state :config :osc :port])) why)
+      (is (nil? (:settings/write effects)) why))))
 
 (deftest write-failure-shows-a-notice-test
   (test-files/with-temp-dir "settings-autosave-test"
@@ -93,8 +95,17 @@
           (is (string? (get-in s [:settings-file :error])))
           (is (= :error (get-in s [:ui :notice :level])))
           (is (re-find #"settings to .*settings\.edn: " (get-in s [:ui :notice :text])) "names the path and the reason"))
-        (testing "and a write that works writes the file"
-          (let [ok (str (io/file dir "settings.edn"))]
-            (state/init-state! (assoc-in (sa-state) [:settings-file :path] ok))
-            (events/event-handler {:event/type :input/osc-set-port :port 9124})
-            (is (= 9124 (get-in (settings-file/read-file ok) [:doc :osc :port])))))))))
+        (testing "a write that works, the cause put right, takes the error and its problem away"
+          (is (= [[:settings]] (mapv :id (get-in (state/get-raw-state) [:ui :problems :stored]))))
+          (io/delete-file blocker)
+          (events/event-handler {:event/type :input/osc-set-port :port 9124})
+          (is (= 9124 (get-in (settings-file/read-file path) [:doc :osc :port])))
+          (is (nil? (get-in (state/get-raw-state) [:settings-file :error])))
+          (is (= [] (get-in (state/get-raw-state) [:ui :problems :stored]))))
+        (testing "and the next, with nothing to clear, sends no event"
+          (let [seen (atom [])
+                handle settings-autosave/handle]
+            (with-redefs [settings-autosave/handle (fn [event] (swap! seen conj (:event/type event)) (handle event))]
+              (events/event-handler {:event/type :input/osc-set-port :port 9125}))
+            (is (= 9125 (get-in (settings-file/read-file path) [:doc :osc :port])))
+            (is (= [] @seen))))))))
