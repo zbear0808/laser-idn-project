@@ -245,7 +245,8 @@
           (testing "nothing pending: the rig submitted is written"
             (rig-store/submit! (rig-path) (doc "B") (report :b) 0)
             (is (= (doc "B") (:doc (rig-store/read! (rig-path)))))
-            (is (= [:b] (map first @results))))))
+            (is (= [:b] (map first @results)))
+            (is (true? (rig-store/flush! 2000)) "nothing is left pending"))))
       (finally
         (.shutdownNow delegate)
         (.shutdownNow inline)))))

@@ -100,6 +100,8 @@
            (get-in once [:zone-groups :group-balcony]))
         "the editor's name, description and colour, not values the event carried")
     (is (nil? (u/seek #(= "Stale" (:name %)) (vals (:zone-groups once)))))
+    (is (false? (get-in once [:ui :dialogs :zone-group-editor :open?])))
+    (is (history/derive-dirty typed once))
     (is (= (:zone-groups once) (get-in twice [:state :zone-groups])) "a second Create after the editor closed makes nothing")
     (testing "nor does one while the editor edits a group, or with no name"
       (doseq [s [(editor-with base-state {:editing? true :group-id :graphics :name "Gfx"})
@@ -177,6 +179,9 @@
            (select-keys (get-in saved [:zone-groups :graphics]) [:name :description :color]))
         "the group the editor edits, with its values, not values the event carried")
     (is (= (get-in base-state [:zone-groups :crowd]) (get-in saved [:zone-groups :crowd])))
+    (is (false? (get-in saved [:ui :dialogs :zone-group-editor :open?])))
+    (is (= (:zone-groups saved) (get-in (zone-groups/handle {:event/type :zone-groups/save-edit :state saved}) [:state :zone-groups]))
+        "a second Save after the editor closed changes nothing")
     (testing "a group removed while its editor is open isn't made again, and the editor closes"
       (let [removed (update editing :zone-groups dissoc :graphics)
             after (:state (zone-groups/handle {:event/type :zone-groups/save-edit :state removed}))]
@@ -403,7 +408,7 @@
   (let [create (fn [s n] (:state (zone-groups/handle {:event/type :zone-groups/create-new :state (added s {:name n})})))
         once (create base-state "Balcony")
         twice (create once "Balcony")]
-    (is (= {:id :group-balcony :name "Balcony"} (select-keys (get-in once [:zone-groups :group-balcony]) [:id :name])))
+    (is (= {:id :group-balcony :name "Balcony" :description "" :color "#808080"} (get-in once [:zone-groups :group-balcony])))
     (is (= "Balcony" (get-in twice [:zone-groups :group-balcony-2 :name]))
         "the same name twice, in the same millisecond, gives two groups")
     (is (= 2 (count (filter #(= "Balcony" (:name %)) (vals (:zone-groups twice))))))

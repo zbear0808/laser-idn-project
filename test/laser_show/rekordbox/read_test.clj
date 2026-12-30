@@ -92,6 +92,7 @@
         playlist-id (:id (first (:playlists lib)))
         analysed (rekordbox-read/with-analysis lib playlist-id)
         horn "t:/Contents/UnknownArtist/UnknownAlbum/HORN.wav"]
+    (is (nil? (:warnings lib)) "a stick with only export.pdb is no fault")
     (testing "the playlist's tracks get a first downbeat and signature"
       (is (= 25 (get-in analysed [:tracks demo-1 :first-beat-ms])))
       (is (re-matches #"[0-9a-f]{40}" (get-in analysed [:tracks demo-1 :signature]))))

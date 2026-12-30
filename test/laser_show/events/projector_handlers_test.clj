@@ -609,18 +609,22 @@
 
 (deftest a-show-pinned-to-the-laser-counts-test
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
-        pinned (assoc-in removable-state [:chains :shows id]
-                         {:editor-type :timeline :target :auto.laser/p1 :tracks [] :items []})
+        pinned (-> removable-state
+                   (tg/with-fx [3 2] {:active? false :items [{:id "rr" :effect-id :reroute :enabled? true
+                                                              :params {:table {:auto/left :auto.laser/p1}}}]})
+                   (assoc-in [:chains :shows id]
+                             {:editor-type :timeline :target :auto.laser/p1 :tracks [] :items []}))
         dialog (get-in (projector-handlers/handle {:event/type :projectors/request-remove :projector-id :p1 :state pinned})
                        [:state :ui :dialogs :confirm])
         state (:state (projector-handlers/handle {:event/type :projectors/remove :projector-id :p1
                                                   :retarget-to :auto/left :state pinned}))]
     (is (= (str "Its safety zone, blocked areas and calibration go too; Undo brings them back. If it's still on the network, the next scan finds it again, turned off. "
-                "1 show is pinned to it.")
+                "1 effect cell and 1 show refer to it.")
            (:message dialog)))
     (is (= :retarget-to (get-in dialog [:choice :key])))
+    (is (not (some #{:auto.laser/p1} (map :value (get-in dialog [:choice :options])))) "never the laser that goes")
     (is (= :auto/left (get-in state [:chains :shows id :target])))
-    (is (= "Removed Laser L · references in 1 show now name Left" (get-in state [:ui :notice :text])))))
+    (is (= "Removed Laser L · references in 1 effect cell and 1 show now name Left" (get-in state [:ui :notice :text])))))
 
 (deftest effect-only-pin-gets-a-retarget-choice-test
   (let [nested {:id "rr" :effect-id :reroute :enabled? true
@@ -2091,9 +2095,11 @@
       (let [s (assoc-in base-state [:virtual-projectors :v] {:name "V" :parent-projector-id :p :zone-groups []})
             on (:state (projector-handlers/handle {:event/type :projectors/vp-toggle-zone-group :vp-id :v :zone-group-id :crowd :state s}))]
         (is (= {:tags #{:crowd-scanning} :zone-groups [:crowd]} (select-keys (get-in on [:virtual-projectors :v]) [:tags :zone-groups])))))
-    (testing "a custom group is only membership"
-      (let [s (assoc-in base-state [:projectors :p] {:name "P" :host "10.0.0.1" :tags #{} :zone-groups []})]
-        (is (= {:tags #{} :zone-groups [:group-a]}
+    (testing "a custom group is only membership, and leaves the groups around it"
+      (doseq [[groups after] [[[] [:group-a]]
+                              [[:group-b :group-a :group-c] [:group-b :group-c]]]
+              :let [s (assoc-in base-state [:projectors :p] {:name "P" :host "10.0.0.1" :tags #{} :zone-groups groups})]]
+        (is (= {:tags #{} :zone-groups after}
                (select-keys (get-in (:state (projector-handlers/handle {:event/type :projectors/toggle-zone-group :projector-id :p
                                                                          :zone-group-id :group-a :state s}))
                                     [:projectors :p])

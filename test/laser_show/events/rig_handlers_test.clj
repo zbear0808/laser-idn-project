@@ -374,11 +374,14 @@
     (is (false? (get-in forgotten [:state :project :dirty?])) "the rig's: not unsaved")
     (is (some? (:rig/write forgotten)) "and the rig file follows")
     (testing "with cues pinned to it, the same choice a group's remove gives"
-      (let [pinned (tg/with-cue s [0 0] {:items [] :target :auto.laser/c})
+      (let [pinned (-> s
+                       (tg/with-cue [0 0] {:items [] :target :auto.laser/c})
+                       (tg/with-fx [1 0] {:active? false :items [{:id "rr" :effect-id :reroute :enabled? true
+                                                                  :params {:table {:auto/left :auto.laser/c}}}]}))
             asked (get-in (handle pinned {:event/type :rig/request-forget :projector-id :c}) [:ui :dialogs :confirm])]
         (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice asked) [:key :label])))
         (is (= :keep (:choice-value asked)))
-        (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 cue is pinned to it."
+        (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 cue and 1 effect cell refer to it."
                (:message asked)))
         (is (= :auto.laser/b (get-in (:state (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})) (tg/cue-path (:state (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})) [0 0] :target))))))
     (testing "called bare, or for a laser that isn't there: nothing"
