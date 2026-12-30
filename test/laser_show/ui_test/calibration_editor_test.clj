@@ -6,7 +6,8 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
   (:import [javafx.scene Node]
            [javafx.scene.canvas Canvas]
            [javafx.scene.control Button Spinner]
@@ -78,12 +79,13 @@
     (let [before (fixtures/undo-depth)
           ^Canvas canvas (ui/first-node "#grid-warp-editor Canvas")
           side (.getWidth canvas)
-          half (/ side 2.0)]
+          half (/ side 2.0)
+          right (fn [dx] (first (@#'spatial-canvas/world-to-canvas dx 0.0 side side {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0})))]
       (testing "the centre node dragged 0.2 right: one undo step"
         (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED half half)
-        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED (* side 0.55) half)
-        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED (* side 0.6) half)
-        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED (* side 0.6) half)
+        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED (right 0.1) half)
+        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED (right 0.2) half)
+        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED (right 0.2) half)
         (is (ui/wait-for! #(< (Math/abs (- 0.2 (double (first (nth (:points (pg-mesh w)) 4))))) 1e-6)))
         (is (= [-1.0 -1.0] (first (:points (pg-mesh w)))) "the other nodes where they were")
         (is (ui/wait-for! #(= (inc before) (fixtures/undo-depth)))))

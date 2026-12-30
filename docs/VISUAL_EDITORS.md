@@ -105,6 +105,16 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   `:wrap-rows?`, `:titles?`, `:one-scroll?` (the keyframe panel scrolls
   with the parameters), `:strip-readouts?`, `:canvas-labels?`.
 
+## The spatial, rotation and hue shift canvases
+
+- The spatial canvas keeps its bounds `edge-inset` px inside its edge, so a
+  handle at a bound is drawn whole. A shape dragged by its inside stops at
+  the bounds and keeps its size.
+- The rotation dial follows the pointer's turns, so a drag past 180° goes on
+  to 181°, and stops at ±360°. A press on the handle changes nothing until it
+  moves; one elsewhere jumps there, the nearest turn within the range.
+- Hue Shift's strip stays under the pointer, and its shift wraps at ±180°.
+
 ## The warp canvas
 
 `laser-show.views.components.visual-editors.warp-canvas` draws Warp's 4 × 4

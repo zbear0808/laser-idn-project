@@ -19,6 +19,13 @@
            [javafx.scene.control ContextMenu Menu MenuItem SeparatorMenuItem]
            [javafx.scene.input ContextMenuEvent DragEvent KeyEvent KeyCode MouseEvent TransferMode]))
 
+(defn half-turn
+  "degrees as the same direction within -180 to 180; itself when it already is."
+  [degrees]
+  (if (<= -180.0 degrees 180.0)
+    degrees
+    (- (mod (+ degrees 180.0) 360.0) 180.0)))
+
 (defn draw-background!
   "The whole canvas, width × height, filled with fill."
   [^GraphicsContext gc width height ^Paint fill]
