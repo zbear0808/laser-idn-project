@@ -243,7 +243,11 @@ jobs:
           [ -d /etc/xdg/menus ] && [ -d /usr/share/desktop-directories ] && echo "The runner has a desktop menu: the install without one isn't checked"
           sudo apt-get install -y "./$deb"
           test -x /opt/lasershow/bin/LaserShow || { echo "::error::The deb installed no /opt/lasershow/bin/LaserShow"; exit 1; }
+          limits=/etc/security/limits.d/lasershow.conf
+          grep -qx '@lasershow - rtprio 14' "$limits" || { echo "::error::The deb wrote no $limits"; exit 1; }
+          id -nG "$USER" | grep -qw lasershow || { echo "::error::The deb didn't add $USER to the group lasershow"; exit 1; }
           sudo apt-get remove -y lasershow
+          ! getent group lasershow && [ ! -e "$limits" ] || { echo "::error::Uninstalling left the group lasershow or $limits"; exit 1; }
           sudo mkdir -p /etc/xdg/menus /usr/share/desktop-directories
           sudo apt-get install -y "./$deb"
           test -x /opt/lasershow/bin/LaserShow || { echo "::error::The deb installed no /opt/lasershow/bin/LaserShow"; exit 1; }
