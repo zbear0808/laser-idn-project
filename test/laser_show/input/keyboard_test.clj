@@ -25,10 +25,12 @@
   (let [decide #(keyboard/decide (merge {:key-id :space :phase :pressed :enabled? true
                                          :modifiers #{} :bound? true} %))
         pass {:consume? false :emit nil :cancel-learn? false}
-        cancel {:consume? true :emit nil :cancel-learn? true}
+        cancel {:consume? true :emit :hold :cancel-learn? true}
         press {:consume? true :emit :pressed :cancel-learn? false}
         release {:consume? true :emit :released :cancel-learn? false}
-        repeat-down {:consume? true :emit nil :cancel-learn? false}]
+        repeat-down {:consume? true :emit nil :cancel-learn? false}
+        window {:consume? true :emit :window :cancel-learn? false}
+        hold {:consume? false :emit :hold :cancel-learn? false}]
     (testing "a bound key overrides a built-in, unless the focused editor needs it"
       (are [ctx expected] (= expected (decide ctx))
         {} press
@@ -49,13 +51,34 @@
         (is (= pass (decide {:modifiers modifiers :learning :press})) (str modifiers)))
       (doseq [id [:shift :control :alt :alt_graph :meta :windows :command :shortcut :undefined nil]]
         (is (= pass (decide {:key-id id :learning :press})) (str id))))
+    (testing "a key the window uses: a learn first, then a text box it types in, a focused editor that uses it, the window"
+      (are [ctx expected] (= expected (decide (assoc ctx :window-key? true)))
+        {} window
+        {:bound? false :modifiers #{:shift}} window
+        {:enabled? false} window
+        {:learning :continuous} window
+        {:learning :press} press
+        {:learning :press :text-target? true} pass
+        {:key-id :f9 :learning :press :text-target? true} pass
+        {:text-target? true} pass
+        {:key-id :f9 :text-target? true} window
+        {:claimed? true} hold
+        {:claimed? true :held? true} repeat-down
+        {:modifiers #{:ctrl}} pass
+        {:modifiers #{:meta}} pass
+        {:modifiers #{:alt}} pass
+        {:held? true} repeat-down
+        {:held? true :phase :released} release))
     (testing "Escape cancels either kind of learn, only on a plain press, and then goes no further (dark-means-dark R5)"
       (are [ctx expected] (= expected (decide (assoc ctx :key-id :escape)))
-        {} pass
+        {} hold
+        {:text-target? true} hold
+        {:held? true} repeat-down
+        {:learning :press :held? true} repeat-down
         {:learning :press :reserved? true} cancel
         {:learning :continuous} cancel
-        {:learning :press :modifiers #{:shift}} pass
-        {:learning :press :modifiers #{:meta}} pass
+        {:learning :press :modifiers #{:shift}} hold
+        {:learning :press :modifiers #{:meta}} hold
         {:learning :press :phase :released} pass))
     (testing "ownership lasts until key-up even if eligibility changes mid-press"
       (are [ctx expected] (= expected (decide ctx))

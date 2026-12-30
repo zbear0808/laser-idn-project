@@ -116,11 +116,18 @@
     (events/dispatch! {:event/type event-type})
     true))
 
+(defn- handle-escape-key
+  [^KeyEvent e]
+  (when (and (= KeyCode/ESCAPE (.getCode e))
+             (not (or (.isConsumed e) (.isShiftDown e) (.isControlDown e) (.isAltDown e) (.isMetaDown e))))
+    (.consume e)
+    (events/dispatch! {:event/type :vibe/press :role :blackout})))
+
 (defn- scene-key-handler
-  [extra-fn]
-  (if extra-fn
-    (fn [e] (when-not (handle-undo-redo-key e) (extra-fn e)))
-    handle-undo-redo-key))
+  [handlers]
+  (when (seq handlers)
+    (fn [^KeyEvent e]
+      (run! (fn [handle] (when-not (.isConsumed e) (handle e))) handlers))))
 
 (defn- fit-window-to-content!
   [^Parent root]
@@ -154,12 +161,15 @@
 
 (defn dialog-stage
   "The window of dialog-id, shown while it is open, with the main window's stylesheets;
-   its close sends :ui/close-dialog unless :on-close-request."
+   its close sends :ui/close-dialog unless :on-close-request. An Escape nothing else in a
+   non-modal one takes is BLACKOUT; one that uses the key (a Cancel button) says :own-escape?."
   [{:keys [fx/context dialog-id title content modality resizable fit-to-content? focus-default-button?
-           width height min-width min-height on-close-request undo-keys? on-key-extra claimed-keys]}]
+           width height min-width min-height on-close-request undo-keys? on-key-extra window-keys own-escape? on-focused-changed]}]
   (let [modality (or modality :none)
         undo? (if (some? undo-keys?) undo-keys? (= :none modality))
-        on-key (if undo? (scene-key-handler on-key-extra) on-key-extra)
+        on-key (scene-key-handler (filterv some? [(when undo? handle-undo-redo-key)
+                                                  on-key-extra
+                                                  (when (and (= :none modality) (not own-escape?)) handle-escape-key)]))
         scene (cond-> {:fx/type :scene
                        :stylesheets (fx/sub-ctx context subs/stylesheet-urls)
                        :root (cond-> content
@@ -171,7 +181,8 @@
                    :title title
                    :modality modality
                    :on-close-request (or on-close-request {:event/type :ui/close-dialog :dialog-id dialog-id})
-                   :scene (if (= :none modality) (key-triggers/wrap-scene scene claimed-keys) scene)}
+                   :scene (if (= :none modality) (key-triggers/wrap-scene scene window-keys) scene)}
+                  :on-focused-changed on-focused-changed
                   :resizable resizable
                   :width width
                   :height height

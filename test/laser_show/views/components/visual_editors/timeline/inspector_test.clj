@@ -44,10 +44,24 @@
             typed ["NaN" "Infinity" "-Infinity" "1e999" "soon" ""]]
       (is (nil? (sent desc id typed)) (str id " sends nothing for " (pr-str typed))))
     (is (nil? (sent timeline "timeline-tempo-bpm" "120")) "the value it shows already")
-    (is (= {:op :set-loop :start 0.0} (:op (sent timeline "timeline-loop-start" "-3"))) "below its floor: the floor")
-    (is (= {:op :set-loop :duration takes/min-clip-length} (:op (sent timeline "timeline-loop-length" "0"))))
+    (is (= {:op :set-loop :start 0.0 :duration 4.0} (:op (sent timeline "timeline-loop-start" "-3"))) "below its floor: the floor")
+    (is (= {:op :set-loop :start 2.0 :duration takes/min-clip-length} (:op (sent timeline "timeline-loop-length" "0"))))
     (is (= {:op :set-length :beats 24.0 :snap? false} (:op (sent timeline "timeline-length" "24"))))
     (is (= {:op :set-tempo :bpm 128.0} (:op (sent timeline "timeline-tempo-bpm" "128"))))))
+
+(deftest loop-start-typed-keeps-the-loop-inside-the-show-test
+  (doseq [[loop-was typed loop-after] [[{:start 0.0 :duration 256.0} "32" [32.0 256.0]]
+                                       [{:start 0.0 :duration 4.0} "32" [32.0 36.0]]
+                                       [{:start 32.0 :duration 16.0} "8" [8.0 24.0]]
+                                       [nil "32" [32.0 256.0]]
+                                       [{:start 0.0 :duration 4.0} "300" [252.0 256.0]]]
+          enabled? [true false]]
+    (let [show (cond-> (assoc (dissoc cue :loop) :timeline/length 256.0)
+                 loop-was (assoc :loop (assoc loop-was :enabled? enabled?)))
+          timeline (#'inspector/timeline-section {:show-id show-id :cue show :global-bpm 120.0})
+          event (sent timeline "timeline-loop-start" typed)]
+      (is (= loop-after (model/loop-brace (model/loop-inside show (model/apply-op show (:op event)))))
+          (str typed " over " (pr-str loop-was) (if enabled? ", on" ", off"))))))
 
 (deftest start-then-length-before-a-render-keeps-the-typed-length-test
   (let [fields (clip-fields)

@@ -496,13 +496,13 @@
 (defn- handle-toggle-play
   [{:keys [state] :as event}]
   (let [manual (get-in state [:ui :shows :manual])
-        intent (when (some? manual) (manual-intent state manual))]
+        manual-key (shows/play-key manual)]
     (cond
       (and (some? manual) (not (by-hand? state manual)))
       {:state state}
 
-      (some? intent)
-      {:state (update-in state [:playback :active-cues (shows/play-key manual) :paused?] not)}
+      (some? (shows/live-timing state manual))
+      {:state (update-in state [:playback :active-cues manual-key :paused?] not)}
 
       (some? manual)
       (handle-play (assoc event :show-id manual))
@@ -530,23 +530,18 @@
                          cue-timing/request-seek (playback/seek-beat (shows/show-at state manual) beat) (random-uuid))}
       {:state state})))
 
-(defn- neighbour
-  [state step]
+(defn- next-show
+  [state]
   (let [visible (shows/visible-ids state)
-        manual (get-in state [:ui :shows :manual])
-        i (.indexOf ^java.util.List visible manual)
-        candidates (cond
-                     (neg? i) (if (pos? step) visible (rseq visible))
-                     (pos? step) (subvec visible (inc i))
-                     :else (rseq (subvec visible 0 i)))]
-    (u/seek #(by-hand? state %) candidates)))
+        i (.indexOf ^java.util.List visible (get-in state [:ui :shows :manual]))]
+    (u/seek #(by-hand? state %) (subvec visible (inc i)))))
 
-(defn- handle-step
-  [{:keys [state] :as event} step]
+(defn- handle-next
+  [{:keys [state] :as event}]
   (let [manual (get-in state [:ui :shows :manual])]
     (if (and (some? manual) (some? (shows/show-at state manual)) (not (by-hand? state manual)))
       {:state state}
-      (if-let [id (neighbour state step)]
+      (if-let [id (next-show state)]
         (handle-play (assoc event :show-id id))
         {:state state}))))
 
@@ -574,8 +569,7 @@
     :shows/set-sync (handle-set-sync event)
     :shows/toggle-play (handle-toggle-play event)
     :shows/seek (handle-seek event)
-    :shows/next (handle-step event 1)
-    :shows/previous (handle-step event -1)
+    :shows/next (handle-next event)
     (do
       (log/warn "Unknown shows event:" type)
       {})))

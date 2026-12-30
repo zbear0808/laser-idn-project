@@ -1,7 +1,9 @@
 # Edit many clips at once
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #1; 2026-12-03-ux-review TS-9 (a drag changes track only for one clip)
+
+**The owner decided (2026-12-29):** D1 is A.
 
 ## Start here
 

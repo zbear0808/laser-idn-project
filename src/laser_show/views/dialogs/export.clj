@@ -86,6 +86,7 @@
   [_props]
   {:fx/type common/dialog-stage
    :dialog-id :export
+   :own-escape? true
    :title "Export"
    :resizable false
    :content {:fx/type export-content}})

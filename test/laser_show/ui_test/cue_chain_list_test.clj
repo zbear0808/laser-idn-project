@@ -163,6 +163,8 @@
     (ui/press! robot KeyCode/DELETE)
     (ui/wait-for! #(empty? (cue-items)))))
 
+(defn- blackout? [] (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
+
 (deftest delete-after-focus-moves-to-a-toolbar-button-test
   (let [robot (ui/robot)
         [first-item _ third-item] (do (three-items-second-selected! robot) (cue-items))]
@@ -176,7 +178,12 @@
       (ui/focus! robot (in-list "#chain-delete-selection"))
       (ui/press! robot KeyCode/ESCAPE)
       (ui/wait-for! #(empty? (selected-ids)))
-      (is (= 2 (count (cue-items)))))))
+      (is (= 2 (count (cue-items))))
+      (is (events/flush!))
+      (is (not (blackout?)) "and nothing else"))
+    (testing "with nothing selected Escape is BLACKOUT"
+      (ui/press! robot KeyCode/ESCAPE)
+      (ui/wait-for! blackout?))))
 
 (deftest ^:os-specific select-all-after-clicking-a-row-checkbox-test
   (let [robot (ui/robot)
@@ -570,7 +577,8 @@
     (ui/wait-for! #(nil? (ui/query rename-field)))
     (events/flush!)
     (is (nil? (sr-second-name)))
-    (is (= before (sr-undo-count)))))
+    (is (= before (sr-undo-count)))
+    (is (not (blackout?)))))
 
 (deftest a-row-name-typed-then-clicked-away-is-kept-test
   (let [robot (ui/robot)
