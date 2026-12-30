@@ -127,54 +127,59 @@
      :each-thread! (fn [f]
                      (with-open [arena (Arena/ofConfined)]
                        (let [address (.allocate arena 8 8)
-                             size (.allocate arena 4 4)]
-                         (when (ok? (task-threads task address size))
+                             size (.allocate arena 4 4)
+                             listed? (ok? (task-threads task address size))]
+                         (when listed?
                            (let [n (int-at size 0)
                                  ports (ints-at (.get address ValueLayout/ADDRESS 0) n)]
                              (try
                                (dotimes [i n]
-                                 (let [port (int-at ports i)]
-                                   (try (f port)
-                                        (finally (release-port task port)))))
+                                 (f (int-at ports i)))
                                (finally
-                                 (release-memory task (.address ports) (.byteSize ports)))))))))}))
+                                 (dotimes [i n]
+                                   (release-port task (int-at ports i)))
+                                 (release-memory task (.address ports) (.byteSize ports))))))
+                         listed?)))}))
 
 (defonce ^:private !mac (atom nil))
 
 (defn- warn-once!
   [{:keys [warned?]} t message]
   (when (compare-and-set! warned? false true)
-    (log/warn t "macOS priority:" message "Other programs can hold up the lasers")))
+    (log/warn t "macOS priority:" message)))
 
 (defn- lift-ordinary-threads!
-  [{:keys [each-thread! base-priority qos-tier lift!]}]
+  [{:keys [each-thread! base-priority qos-tier lift!] :as mac}]
   (let [lifted (volatile! 0)]
-    (each-thread! (fn [port]
-                    (when (and (= THREAD_QOS_LEGACY (qos-tier port))
-                               (= BASEPRI_DEFAULT (base-priority port))
-                               (lift! port))
-                      (vswap! lifted inc))))
+    (try
+      (each-thread! (fn [port]
+                      (when (and (= THREAD_QOS_LEGACY (qos-tier port))
+                                 (= BASEPRI_DEFAULT (base-priority port))
+                                 (lift! port))
+                        (vswap! lifted inc))))
+      (catch Throwable t
+        (warn-once! mac t "the app's threads couldn't all be raised; other programs can hold them up")))
     @lifted))
 
 (defn- keep-lifting!
   [mac]
-  (while (identical? mac @!mac)
+  (loop []
     (LockSupport/parkNanos RAISE_EVERY_NS)
-    (try
+    (when (identical? mac @!mac)
       (lift-ordinary-threads! mac)
-      (catch Throwable t
-        (warn-once! mac t "threads started from now on may stay at the ordinary priority.")))))
+      (recur))))
 
 (defn- raise-mac!
   []
-  (let [mac (assoc (mac-api) :warned? (atom false))
-        lifted (long (lift-ordinary-threads! mac))]
-    (if (pos? lifted)
-      (log/info "macOS priority:" lifted "threads above ordinary programs, later ones as they start")
-      (warn-once! mac nil "no thread could be raised."))
+  (let [{:keys [this-thread base-priority] :as mac} (assoc (mac-api) :warned? (atom false))]
     (reset! !mac mac)
     (.start (worker/daemon-thread "process-priority" #(keep-lifting! mac)))
-    {:raised? (pos? lifted)}))
+    (let [lifted (lift-ordinary-threads! mac)
+          raised? (< BASEPRI_DEFAULT (long (or (base-priority (this-thread)) 0)))]
+      (if raised?
+        (log/info "macOS priority:" lifted "threads above ordinary programs, later ones as they start")
+        (warn-once! mac nil "this thread wasn't raised; other programs can hold up the app"))
+      {:raised? raised?})))
 
 (defn raise!
   "Puts the whole app (E-STOP and the compiler too) above other programs: on Windows the process, its
@@ -193,18 +198,18 @@
         nil))))
 
 (defn real-time!
-  "Puts the calling thread before every other program's, on macOS once raise! has run; else does
-   nothing. For a thread that works a few ms each frame and then waits: one that never waits would
-   keep a core. Never throws; a refusal is logged once."
+  "Puts the calling thread before every ordinary program's, on macOS once raise! has run; else does
+   nothing. For a thread that works a few ms each frame and then waits: after about 1 s of work
+   without a wait macOS drops it to the lowest priority for 2 s. Never throws; a refusal is logged once."
   []
   (when-let [{:keys [this-thread make-real-time! base-priority] :as mac} @!mac]
     (try
       (let [port (this-thread)]
         (if (and (make-real-time! port) (<= BASEPRI_RTQUEUES (long (or (base-priority port) 0))))
           (log/info "macOS priority:" (.getName (Thread/currentThread)) "is real-time")
-          (warn-once! mac nil "a thread was refused the real-time class.")))
+          (warn-once! mac nil "a thread was refused the real-time class; other programs can hold up the lasers")))
       (catch Throwable t
-        (warn-once! mac t "a thread couldn't be made real-time."))))
+        (warn-once! mac t "a thread couldn't be made real-time; other programs can hold up the lasers"))))
   nil)
 
 (defn give-way!
@@ -215,5 +220,5 @@
     (try
       (lower! (this-thread))
       (catch Throwable t
-        (warn-once! mac t "a thread couldn't be lowered."))))
+        (warn-once! mac t "a thread couldn't be lowered; the first seconds of output may be slow"))))
   nil)
