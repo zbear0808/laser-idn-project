@@ -63,27 +63,30 @@
 (deftest every-edge-drags-stays-and-resets-test
   (with-laser!)
   (size-window! 1280 900)
-  (doseq [[open! panels] [[#(open-tab! :zones) [[:zones/groups :left] [:zones/details :right]]]
+  (doseq [[open! panels] [[#(open-tab! :grid) [[:main/preview :right]]]
+                          [#(open-tab! :zones) [[:zones/groups :left] [:zones/details :right]]]
                           [#(open-tab! :vibes) [[:vibes/list :left]]]
                           [#(open-tab! :projectors) [[:projectors/settings :left] [:projectors/calibration :left]]]]]
     (open!)
     (doseq [[id side] panels
-            :let [default (:default (panels/specs id))]]
+            :let [{:keys [unit default]} (panels/specs id)
+                  in-px #(if (= :fraction unit) (* (double %) (ui/on-fx-thread (fn [] (.getWidth (pane-of id))))) %)
+                  default #(in-px default)]]
       (testing (str id)
         (ui/wait-for! #(some? (ui/query (edge-of id))))
-        (ui/wait-for! #(near? default (px id side)))
+        (ui/wait-for! #(near? (default) (px id side)))
         (let [release! (drag! id side 40 :hold? true)]
-          (ui/wait-for! #(near? (+ default 40) (px id side)))
+          (ui/wait-for! #(near? (+ (default) 40) (px id side)))
           (is (nil? (ui/panel-size id)) "nothing kept while the mouse holds it")
           (release!))
-        (ui/wait-for! #(some-> (ui/panel-size id) (near? (+ default 40))))
+        (ui/wait-for! #(some-> (ui/panel-size id) in-px (near? (+ (default) 40))))
         (open-tab! :settings)
         (open!)
         (ui/wait-for! #(some? (ui/query (edge-of id))))
-        (ui/wait-for! #(near? (+ default 40) (px id side)))
+        (ui/wait-for! #(near? (+ (default) 40) (px id side)))
         (ui/fire-double-click! (ui/query (edge-of id)))
         (ui/wait-for! #(nil? (ui/panel-size id)))
-        (ui/wait-for! #(near? default (px id side))))))
+        (ui/wait-for! #(near? (default) (px id side))))))
   (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "and the show isn't unsaved"))
 
 (deftest a-small-window-squeezes-a-panel-and-gives-it-back-test
