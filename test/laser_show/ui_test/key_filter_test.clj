@@ -42,7 +42,7 @@
                        {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary})
   (let [heard (atom [])
         desc (fn [k] (key-triggers/wrap-scene {:fx/type fx/ext-recreate-on-key-changed :key k
-                                               :desc {:fx/type :scene :root {:fx/type :pane}}} #{}))
+                                               :desc {:fx/type :scene :root {:fx/type :pane}}} {}))
         fire! (fn [^Scene scene type]
                 (Event/fireEvent scene (KeyEvent. type "" "" KeyCode/J false false false false)))]
     (router/register-global-handler! ::record

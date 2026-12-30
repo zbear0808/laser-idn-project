@@ -387,6 +387,7 @@
                              {:fx/type :label :text (format "follows %.1f" (double global-bpm))
                               :style-class "tl-field-value"}))
                  (cell 1 2 {:fx/type :button
+                            :id "timeline-tempo-lock-button"
                             :text (if locked "Follow" "Lock")
                             :style-class ["button" "quiet"]
                             :on-action (op-event show-id {:op :set-tempo :bpm (when-not locked global-bpm)})})

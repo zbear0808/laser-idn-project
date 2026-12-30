@@ -205,7 +205,7 @@
                                   (events/dispatch! {:event/type :file/exit}))
               :scene (key-triggers/wrap-scene {:fx/type :scene
                                                :stylesheets stylesheets
-                                               :root {:fx/type main-layout}} #{})}]
+                                               :root {:fx/type main-layout}} {})}]
             (keep (fn [[id component]]
                     (when (fx/sub-ctx context subs/dialog-open? id)
                       {:fx/type @component :fx/key id})))

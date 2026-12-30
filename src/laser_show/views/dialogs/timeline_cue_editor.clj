@@ -105,6 +105,11 @@
                        :h-box/hgrow :always}
                       (common/close-button :timeline-cue-editor)]}]}))))
 
+(def ^:private window-keys
+  {:space (fn [^KeyEvent e]
+            (events/dispatch! {:event/type (if (.isShiftDown e) :timeline/continue-play :timeline/play-from-cursor)}))
+   :f9 (fn [_] (events/dispatch! {:event/type :recording/toggle}))})
+
 (defn- handle-transport-key
   [^KeyEvent e]
   (let [shortcut? (or (.isShortcutDown e) (.isControlDown e))]
@@ -117,14 +122,9 @@
           (events/dispatch! {:event/type (if (.isShiftDown e) :file/save-as :file/save)}))
 
       (and (not shortcut?) (not (keys/typing-target? e)))
-      (condp = (.getCode e)
-        KeyCode/SPACE (do (.consume e)
-                          (events/dispatch! {:event/type (if (.isShiftDown e)
-                                                           :timeline/continue-play
-                                                           :timeline/play-from-cursor)}))
-        KeyCode/F9 (do (.consume e) (events/dispatch! {:event/type :recording/toggle}))
-        KeyCode/ESCAPE (do (.consume e) (events/dispatch! {:event/type :timeline/escape-or-estop}))
-        nil))))
+      (when (= KeyCode/ESCAPE (.getCode e))
+        (.consume e)
+        (events/dispatch! {:event/type :timeline/escape-or-estop})))))
 
 (defn- window-title
   [show]
@@ -137,6 +137,6 @@
     {:fx/type common/dialog-stage
      :dialog-id :timeline-cue-editor
      :title (window-title show)
-     :claimed-keys #{:space :f9}
+     :window-keys window-keys
      :on-key-extra handle-transport-key
      :content {:fx/type timeline-cue-editor-content}}))

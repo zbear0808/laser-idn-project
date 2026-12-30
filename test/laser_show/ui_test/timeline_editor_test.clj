@@ -627,7 +627,9 @@
         (is (:accepted? (ui/fire-drop! canvas square 413 first-track-y :drop? false :exit? false)))
         (is (= {:ghost {:row-id track :start 8.25 :length 4.0}} (canvas-drop-preview))))
       (testing "the drop adds one clip at the snapped beat, as one undo step"
+        (ui/focus! robot "#timeline-length")
         (is (:completed? (ui/fire-drop! canvas square 413 first-track-y)))
+        (is (true? (ui/on-fx-thread #(identical? canvas (.getFocusOwner (.getScene canvas))))) "Delete and Ctrl+D reach the new clip")
         (ui/wait-for! #(some (fn [c] (and (= :square (:preset-id c)) (= track (:track-id c)) (= 8.25 (:timeline/start c)))) (items)))
         (let [clip (last (items))]
           (is (= [:square track 8.25] [(:preset-id clip) (:track-id clip) (:timeline/start clip)]))

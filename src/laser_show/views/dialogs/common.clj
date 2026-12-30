@@ -156,7 +156,7 @@
   "The window of dialog-id, shown while it is open, with the main window's stylesheets;
    its close sends :ui/close-dialog unless :on-close-request."
   [{:keys [fx/context dialog-id title content modality resizable fit-to-content? focus-default-button?
-           width height min-width min-height on-close-request undo-keys? on-key-extra claimed-keys]}]
+           width height min-width min-height on-close-request undo-keys? on-key-extra window-keys]}]
   (let [modality (or modality :none)
         undo? (if (some? undo-keys?) undo-keys? (= :none modality))
         on-key (if undo? (scene-key-handler on-key-extra) on-key-extra)
@@ -171,7 +171,7 @@
                    :title title
                    :modality modality
                    :on-close-request (or on-close-request {:event/type :ui/close-dialog :dialog-id dialog-id})
-                   :scene (if (= :none modality) (key-triggers/wrap-scene scene claimed-keys) scene)}
+                   :scene (if (= :none modality) (key-triggers/wrap-scene scene window-keys) scene)}
                   :resizable resizable
                   :width width
                   :height height
