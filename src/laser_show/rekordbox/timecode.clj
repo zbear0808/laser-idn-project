@@ -96,12 +96,16 @@
 
 (defn- refuse-until-settled
   [cands following]
-  (loop [kept cands]
-    (let [moved (into #{} (map :key) kept)
-          kept' (keep-first kept (remove (comp moved :key) following))]
-      (if (= (count kept) (count kept'))
-        moved
-        (recur kept')))))
+  (let [chosen (into #{} (map :key) cands)
+        outside (remove (comp chosen :key) following)]
+    (loop [kept (keep-first cands outside)
+           before cands]
+      (let [moved (into #{} (map :key) kept)
+            gone (into #{} (comp (map :key) (remove moved)) before)
+            back (filterv (comp gone :key) following)]
+        (if (empty? back)
+          moved
+          (recur (filterv #(not (overlapped % back)) kept) kept))))))
 
 (defn- move-into-free-slots
   [moved cands following]
