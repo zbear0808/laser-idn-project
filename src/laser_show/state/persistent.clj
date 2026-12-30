@@ -326,10 +326,9 @@
   (update-vals (ilda/files-in data) #(str (:name %))))
 
 (defn read-show-resource
-  "A show shipped on the classpath as read-project gives a zip: each member
-   under folder found with resource-fn (io/resource: a checkout's file or the
-   jar's), read strictly and checked, with each ILDA file its clips name put
-   in the ILDA store. nil when it doesn't read (logged)."
+  "The show shipped under folder on the classpath, as read-project gives a zip,
+   its ILDA files put in the ILDA store; resource-fn finds each member
+   (io/resource). nil when it doesn't read (logged)."
   [folder resource-fn]
   (try
     (let [files (checked-project-files

@@ -1,10 +1,8 @@
 (ns laser-show.example-import
-  "Ship eight BEYOND workspace pages as the example shows (resources/examples/SOURCES.md):
-   (import! dir) reads proj-beyond-fb's convert-workspace-idn projects in dir, drops each
-   cue's BEYOND zone target and the zone groups made for it, names each cue (names) and
-   exports each example; (add-keyboard! dir) then adds the keyboard workspace's cues;
-   (default-show!) then puts default-cues into the default show,
-   beside its vibes and effects, and exports it. Dev only."
+  "Ship BEYOND workspace pages as the example shows (resources/examples/SOURCES.md), from
+   proj-beyond-fb's convert-workspace-idn projects: import! writes the first eight,
+   add-keyboard! adds the keyboard workspace's cues, and default-show! writes the default
+   show's cues from them. Dev only."
   (:require [clojure.java.io :as io]
             [laser-show.animation.warp :as warp]
             [laser-show.default-show :as default-show]
