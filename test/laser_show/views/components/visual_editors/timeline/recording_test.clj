@@ -64,4 +64,8 @@
             ["Learn Capture Control…" {:type :capture} {:event/type :recording/clear-control :action :capture}]]
            (for [prefix ["timeline-record" "timeline-record-capture"]
                  :let [learn (desc/by-id tree (str prefix "-learn"))]]
-             [(:text learn) (get-in learn [:on-action :target-action]) (:on-action (desc/by-id tree (str prefix "-clear")))])))))
+             [(:text learn) (get-in learn [:on-action :target-action]) (:on-action (desc/by-id tree (str prefix "-clear")))])))
+    (let [bound (assoc-in s0 [:config :input :trigger-map] {{:source :midi :channel 0 :note 36} {:type :record}})
+          tree (record-controls bound (get-in s0 [:ui :dialogs :timeline-cue-editor :show-id]))]
+      (is (= [false true] (mapv #(:disable (desc/by-id tree %)) ["timeline-record-clear" "timeline-record-capture-clear"]))
+          "Clear is on for the one that has a control"))))

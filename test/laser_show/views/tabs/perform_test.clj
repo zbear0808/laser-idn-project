@@ -94,6 +94,11 @@
     (is (every? #(dim? stopped %) pads))
     (is (= "E-STOP · hold E-STOP 1 s to clear it" (:text (desc/by-id stopped "vibe-banner"))))))
 
+(deftest pads-show-their-reactions-test
+  (let [tree (perform-tab (desc/run (desc/starter-state) {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :punch-size}))]
+    (is (= "Punch size" (:text (desc/by-id tree "vibe-pad-hit-reactions"))))
+    (is (= [true false] (mapv #(desc/visible? tree %) ["vibe-pad-hit-reactions" "vibe-pad-accent-reactions"])))))
+
 (deftest learn-prompt-text-test
   (is (nil? (perform/learn-prompt-text nil nil)) "nothing learning: no prompt")
   (is (= "Press the key for HIT" (perform/learn-prompt-text {:role :hit} nil)))
