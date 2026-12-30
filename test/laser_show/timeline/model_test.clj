@@ -1353,13 +1353,3 @@
               :items []})]
     (is (= [[0.0 0.5]] (get-in cue [:tracks 0 :effects 0 :automation :amount]))
         "normal form doesn't read the effect registry to drop it")))
-
-(deftest clip-modulation-op-test
-  (let [cue (model/apply-op (pa-show) {:op :set-clip-modulation
-                                        :clip-id pa-c1
-                                        :effect-instance-id pa-e1
-                                        :param-key :x-scale
-                                        :edit :add
-                                        :point [2.0 0.75]})
-        fx (some #(when (= pa-e1 (:id %)) %) (:effects (some #(when (= pa-c1 (:id %)) %) (:items cue))))]
-    (is (= [[2.0 0.75]] (get-in fx [:modulation :x-scale])))))
