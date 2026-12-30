@@ -131,9 +131,11 @@
     (let [port (.getLocalPort socket)]
       (playing-cues 6
        (fn []
-         (warm-up/start! (rig-state {:a {:host "127.0.0.1" :port port}
-                                     :b {:driver :lsps :driver-config {:host "127.0.0.1" :port port}}}))
-         (is (ended?))))
+         (let [rig (rig-state {:a {:host "127.0.0.1" :port port}
+                               :b {:driver :lsps :driver-config {:host "127.0.0.1" :port port}}})]
+           (is (= [:idn :lsps] (mapv (comp :id :driver) (warm-up/output-kinds (:projectors rig)))) "a dry session of each plays")
+           (warm-up/start! rig)
+           (is (ended?)))))
       (.setSoTimeout socket 100)
       (is (thrown? SocketTimeoutException (.receive socket (DatagramPacket. (byte-array 10) 10)))))))
 
