@@ -852,9 +852,9 @@
       cue)))
 
 (defn- set-target
-  [items id target]
+  [items ids target]
   (let [t (when-not (= :inherit target) (targets/normalize-target target))]
-    (update-items-by-id items #{id} #(if (some? t) (assoc % :target t) (dissoc % :target)))))
+    (update-items-by-id items ids #(if (some? t) (assoc % :target t) (dissoc % :target)))))
 
 (defn- update-effects
   [cue {:keys [clip-id track-id]} f]
@@ -1231,11 +1231,12 @@
                         (update cue :items update-items-by-id moved
                                 #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id))))
                       cue)
-    :set-clip-target (update cue :items set-target (:id o) (:target o))
-    :set-clip-params (if (and (map? (:params o)) (:preset-id (item-tree/find-by-id (:items cue []) (:clip-id o))))
-                       (update cue :items update-items-by-id #{(:clip-id o)} #(update % :params merge (:params o)))
+    :set-clip-target (update cue :items set-target (:clip-ids o) (:target o))
+    :set-clip-params (if (map? (:params o))
+                       (update cue :items update-items-by-id (:clip-ids o)
+                               #(cond-> % (:preset-id %) (update :params merge (:params o))))
                        cue)
-    :set-track-target (update cue :tracks set-target (:id o) (:target o))
+    :set-track-target (update cue :tracks set-target #{(:id o)} (:target o))
     :add-track (add-track cue o)
     :add-folder (add-track cue (assoc o :folder? true))
     :delete-tracks (delete-tracks cue o)
@@ -1427,8 +1428,8 @@
     :set-effect-enabled "Toggle Effect"
     :move-effect "Move Effect"
     :set-clip-track "Move Clip to Track"
-    :set-clip-target "Change Clip Target"
-    :set-clip-params "Edit Clip"
+    :set-clip-target (if (= 1 (count clip-ids)) "Change Clip Target" (str "Change Target of " (n-clips (count clip-ids))))
+    :set-clip-params (str "Edit " (n-clips (count clip-ids)))
     :set-track-target "Change Track Target"
     :add-track "Add Track"
     :add-folder "Add Folder"

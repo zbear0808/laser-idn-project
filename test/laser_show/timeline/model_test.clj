@@ -78,15 +78,15 @@
              :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]
              :items [{:id :c :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]}
         track-target (model/apply-op cue {:op :set-track-target :id :f :target [:auto/right :auto/left]})
-        clip-target (model/apply-op track-target {:op :set-clip-target :id :c :target :graphics})]
+        clip-target (model/apply-op track-target {:op :set-clip-target :clip-ids #{:c} :target :graphics})]
     (is (= [:auto/left :auto/right] (get-in track-target [:tracks 0 :target])) "in normal form")
     (is (= :graphics (get-in clip-target [:items 0 :target])))
-    (is (not (contains? (get-in (model/apply-op clip-target {:op :set-clip-target :id :c :target nil}) [:items 0]) :target))
+    (is (not (contains? (get-in (model/apply-op clip-target {:op :set-clip-target :clip-ids #{:c} :target nil}) [:items 0]) :target))
         "nil: it inherits")
     (is (not (contains? (get-in (model/apply-op track-target {:op :set-track-target :id :f :target []}) [:tracks 0]) :target)))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-target :id :nope :target :graphics})) "an unknown id: no change")
+    (is (identical? cue (model/apply-op cue {:op :set-clip-target :clip-ids #{:nope} :target :graphics})) "an unknown id: no change")
     (is (= ["Change Clip Target" "Change Track Target"]
-           [(model/op-label {:op :set-clip-target}) (model/op-label {:op :set-track-target})]))
+           [(model/op-label {:op :set-clip-target :clip-ids #{:c}}) (model/op-label {:op :set-track-target})]))
     (is (every? model/op-types [:set-clip-target :set-track-target]))
     (is (not-any? model/op-types [:set-clip-zone :set-track-zone]) "the zone ops are gone")
     (testing "a new track or folder takes a target"
@@ -1178,12 +1178,12 @@
 
 (deftest set-clip-param-test
   (let [cue (op-cue (clip :a 0.0 4.0 :t1) {:id :fx1 :type :fx :timeline/start 0.0 :timeline/duration 2.0 :track-id :t1})]
-    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-params :clip-id :a :params {:radius 0.25}} q)
+    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-params :clip-ids #{:a} :params {:radius 0.25}} q)
                         [:items 0 :params :radius])))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :gone :params {:radius 0.25}} q)))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :fx1 :params {:radius 0.25}} q))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-ids #{:gone} :params {:radius 0.25}} q)))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-ids #{:fx1} :params {:radius 0.25}} q))
         "a clip with no preset has no params")
-    (is (= "Edit Clip" (model/op-label {:op :set-clip-params})))))
+    (is (= "Edit Clip" (model/op-label {:op :set-clip-params :clip-ids #{:a}})))))
 
 (def ^:private pa-t1 #uuid "00000000-0000-4000-8000-0000000d0001")
 (def ^:private pa-f #uuid "00000000-0000-4000-8000-0000000d000f")

@@ -109,13 +109,13 @@
                         :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]
                         :items [{:id :c :type :preset :preset-id :circle :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]})
         r1 (run s0 {:event/type :timeline/set-track-target :track-id :f :target :auto/center})
-        r2 (run (:state r1) {:event/type :timeline/set-clip-target :item-id :c :target [:graphics :auto/left]})
+        r2 (run (:state r1) {:event/type :timeline/set-clip-target :clip-ids #{:c} :target [:graphics :auto/left]})
         cue #(show-of (:state %))]
     (is (= :auto/center (get-in (cue r1) [:tracks 0 :target])))
     (is (= "Change Track Target" (:history/description r1)))
     (is (= [:graphics :auto/left] (get-in (cue r2) [:items 0 :target])))
     (is (= "Change Clip Target" (:history/description r2)))
-    (let [r3 (run (:state r2) {:event/type :timeline/set-clip-target :item-id :c :target nil})]
+    (let [r3 (run (:state r2) {:event/type :timeline/set-clip-target :clip-ids #{:c} :target nil})]
       (is (not (contains? (get-in (cue r3) [:items 0]) :target)) "nil: it inherits again"))))
 
 (deftest set-cue-target-test
@@ -432,7 +432,7 @@
    {:event/type :timeline/add-track}
    {:event/type :timeline/add-folder}
    {:event/type :timeline/set-track-target :track-id :t1 :target :auto/left}
-   {:event/type :timeline/set-clip-target :item-id :c1 :target :graphics}
+   {:event/type :timeline/set-clip-target :clip-ids #{:c1} :target :graphics}
    {:event/type :timeline/add-preset-to-track :item-id :square :track-id :t1 :start 8.25}
    {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id :c1 :index 1 :select-target? true}
    {:event/type :timeline/play :from 3.0}
@@ -1093,7 +1093,7 @@
 (deftest update-clip-param-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
         id (:id (ilda-clip-of s))
-        edit (fn [s ev] (run s (merge {:event/type :timeline/update-clip-param :clip-id id} ev)))
+        edit (fn [s ev] (run s (merge {:event/type :timeline/update-clip-param :clip-ids #{id}} ev)))
         r (edit s {:param-key :timing :fx/event :beats})]
     (is (= :beats (get-in (ilda-clip-of (:state r)) [:params :timing])))
     (is (= "Edit Clip" (:history/description r)))
@@ -1104,26 +1104,58 @@
       (doseq [ev [{:param-key :fps :text "fast" :min 1.0 :max 120.0 :is-int? false}
                   {:param-key :file :fx/event {:sha "x"}}
                   {:param-key :radius :fx/event 0.4}
-                  {:param-key :timing :fx/event :beats :clip-id (random-uuid)}]]
+                  {:param-key :timing :fx/event :beats :clip-ids #{(random-uuid)}}]]
         (is (identical? s (:state (edit s ev))) (pr-str ev))))))
+
+(def ^:private several-clips
+  (model/normalize-timeline-cue
+   {:editor-type :timeline
+    :tracks [{:id :t1 :type :track}]
+    :items (vec (map-indexed (fn [i [id preset params]]
+                               {:id id :type :preset :preset-id preset :params params :track-id :t1
+                                :timeline/start (* 4.0 (double i)) :timeline/duration 4.0})
+                             [[:a :circle {:radius 0.5}] [:b :circle {:radius 0.2}] [:sq :square {:size 0.3}]
+                              [:ghost :ilda {:file ghost-file}] [:other :circle {:radius 0.1}]]))}))
+
+(defn- by-clip [s f] (into {} (map (juxt :id f)) (:items (show-of s))))
+
+(deftest one-edit-of-several-clips-test
+  (let [s (show-state several-clips)]
+    (testing "a setting reaches the clips that have the first one's, and no other"
+      (let [r (run s {:event/type :timeline/update-clip-param :clip-ids #{:b :a :sq :gone} :param-key :radius :fx/event 0.4})]
+        (is (= {:a 0.4 :b 0.4 :sq nil :ghost nil :other 0.1} (by-clip (:state r) (comp :radius :params))))
+        (is (= "Edit 2 Clips" (:history/description r)))))
+    (testing "a colour reaches the clips that have one"
+      (let [r (run s {:event/type :timeline/update-clip-color :clip-ids #{:a :sq :ghost :gone} :color [1.0 0.0 0.0]})]
+        (is (= {:a 1.0 :b nil :sq 1.0 :ghost nil :other nil} (by-clip (:state r) (comp :red :params))))
+        (is (= "Edit 2 Clips" (:history/description r)))))
+    (testing "a target reaches all"
+      (let [r (run s {:event/type :timeline/set-clip-target :clip-ids #{:a :ghost :gone} :target :graphics})]
+        (is (= {:a :graphics :b nil :sq nil :ghost :graphics :other nil} (by-clip (:state r) :target)))
+        (is (= "Change Target of 2 Clips" (:history/description r)))))
+    (testing "a bad value changes none"
+      (doseq [ev [{:event/type :timeline/update-clip-param :param-key :radius :fx/event ##NaN}
+                  {:event/type :timeline/update-clip-param :param-key :radius :text "wide" :min 0.0 :max 1.0 :is-int? false}
+                  {:event/type :timeline/update-clip-color :color [##Inf 0.0 0.0]}]]
+        (is (identical? s (:state (run s (assoc ev :clip-ids #{:a :b})))) (pr-str ev))))))
 
 (deftest update-clip-color-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :circle}))
         clip (ilda-clip-of s)
-        r (run s {:event/type :timeline/update-clip-color :clip-id (:id clip) :color [1.0 0.5 2.0]})]
+        r (run s {:event/type :timeline/update-clip-color :clip-ids #{(:id clip)} :color [1.0 0.5 2.0]})]
     (is (= {:red 1.0 :green 0.5 :blue 1.0} (select-keys (:params (ilda-clip-of (:state r))) [:red :green :blue]))
         "a pick sets all three, clamped, as one step")
     (is (= "Edit Clip" (:history/description r)))
-    (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id (:id clip) :color [##NaN 0.0 0.0]}))))
+    (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-ids #{(:id clip)} :color [##NaN 0.0 0.0]}))))
     (testing "a preset without a colour takes none"
       (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
             id (:id (ilda-clip-of s))]
-        (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))))))))
+        (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-ids #{id} :color [1.0 0.0 0.0]}))))))))
 
 (deftest apply-clip-look-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :abstract}))
         id (:id (ilda-clip-of s))
-        s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))
+        s (:state (run s {:event/type :timeline/update-clip-color :clip-ids #{id} :color [1.0 0.0 0.0]}))
         look (fn [s look-id clip-id] (run s {:event/type :timeline/apply-clip-look :clip-id clip-id :look-id look-id}))
         r (look s :star id)]
     (is (= (assoc (presets/look-params :abstract :star) :red 1.0 :green 0.0 :blue 0.0)
@@ -1137,7 +1169,7 @@
 (deftest update-clip-text-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :text}))
         clip (ilda-clip-of s)
-        edit (fn [v] (run s {:event/type :timeline/update-clip-param :clip-id (:id clip) :param-key :text :value v}))
+        edit (fn [v] (run s {:event/type :timeline/update-clip-param :clip-ids #{(:id clip)} :param-key :text :value v}))
         r (edit "DROP")]
     (is (= "LASER" (get-in clip [:params :text])) "a new Text clip starts with the default")
     (is (= "DROP" (get-in (ilda-clip-of (:state r)) [:params :text])))

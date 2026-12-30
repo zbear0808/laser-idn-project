@@ -70,6 +70,27 @@
         clip (first (:items (-> cue (model/apply-op (:op start)) (model/apply-op (:op length)))))]
     (is (= [3.0 2.0] [(model/clip-start clip) (model/clip-length clip)]))))
 
+(deftest several-clips-panel-test
+  (let [show (update cue :items conj {:id :b :type :preset :preset-id :circle :track-id :t1 :params {:red 0.0 :radius 0.9}
+                                      :timeline/start 8.0 :timeline/duration 2.0})
+        ids #{:a :b}
+        panel (inspector/inspector {:show-id show-id :cue show :tracks (:tracks show) :global-bpm 120.0
+                                    :target (inspector/selection-target show ids nil)})
+        length (sent panel "timeline-clips-length" "4")
+        settings (some #(when (:settings %) (:settings %)) (tree-seq coll? seq panel))]
+    (is (= "Mixed" (:text (field panel "timeline-clips-length"))))
+    (is (= {:event/type :timeline/apply-op :show-id show-id :op {:op :trim-end :clip-ids ids :length 4.0 :snap? false}} length)
+        "the first clip's own length is an edit: the other has another")
+    (is (= [[4.0 4.0] nil] [(map model/clip-length (:items (model/apply-op show (:op length))))
+                            (sent (inspector/inspector {:show-id show-id :cue (model/apply-op show (:op length)) :tracks (:tracks show)
+                                                        :global-bpm 120.0 :target {:kind :clips :ids ids}})
+                                  "timeline-clips-length" "4")])
+        "then both have it, and typing it again is no edit")
+    (is (= {:event/type :timeline/update-clip-color :show-id show-id :clip-ids ids} (:event (field panel "timeline-clips-color"))))
+    (is (true? (:mixed? (field panel "timeline-clips-color"))))
+    (is (= {:event/type :timeline/set-clip-target :show-id show-id :clip-ids ids} (:on-set (field panel "target-chip-clips"))))
+    (is (= [ids #{:radius}] ((juxt :ids :mixed) settings)))))
+
 (def ^:private take-cue
   (-> (model/normalize-timeline-cue
        {:editor-type :timeline :tracks [{:id :t1 :type :track}]

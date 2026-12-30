@@ -42,12 +42,12 @@
 
 (defn slider-source-id
   "What a parameter's slider stands for, as its press's :source-id: kind, key and what
-   its template names (the chain, the effect by instance, item or clip, keyframe,
+   its template names (the chain, the effect by instance, item or clips, keyframe,
    modulator field), so a slider re-rendered for another one ends its press."
   [kind k template]
-  [kind k (select-keys template (if (some #(some? (get template %)) [:effect-instance-id :item-id :clip-id])
+  [kind k (select-keys template (if (some #(some? (get template %)) [:effect-instance-id :item-id :clip-ids])
                                   [:domain :entity-key :col :row :owner-id :effect-instance-id :item-id
-                                   :show-id :clip-id :keyframe-idx :param-key]
+                                   :show-id :clip-ids :keyframe-idx :param-key]
                                   [:domain :entity-key :effect-path :keyframe-idx :param-key]))])
 
 (def int-slider
@@ -99,11 +99,15 @@
       (str (long d))
       (str d))))
 
+(def mixed-text
+  "What a control shows for a value the items it edits don't share (its :mixed?)."
+  "Mixed")
+
 (defn param-slider
   "A numeric parameter's slider and text field (int-slider for :int): a modulator shows
    its static value, a stored value that isn't finite the default (static-value); after
-   a refused change both show what applies."
-  [{:keys [param-key param-spec current-value on-change-event on-text-event label-width]}]
+   a refused change both show what applies. :mixed? keeps the slider at the value."
+  [{:keys [param-key param-spec current-value mixed? on-change-event on-text-event label-width]}]
   (let [{:keys [min max]} param-spec
         value (static-value param-spec current-value)
         is-int? (= :int (:type param-spec))
@@ -127,9 +131,10 @@
                        is-int? (merge int-slider))}
                {:fx/type number-field
                 :id (str "param-" (name param-key) "-field")
-                :text (if is-int?
-                        (int-text value)
-                        (format "%.2f" (double value)))
+                :text (cond
+                        mixed? mixed-text
+                        is-int? (int-text value)
+                        :else (format "%.2f" (double value)))
                 :pref-width 55
                 :event (assoc on-text-event
                               :param-key param-key
@@ -143,9 +148,9 @@
   (get labels item (name item)))
 
 (defn- param-choice
-  [{:keys [param-key param-spec current-value on-change-event label-width]}]
+  [{:keys [param-key param-spec current-value mixed? on-change-event label-width]}]
   (let [{:keys [choices labels]} param-spec
-        value (if (keyword? current-value) current-value (:default param-spec))
+        value (when-not mixed? (if (keyword? current-value) current-value (:default param-spec)))
         display-label (param-label param-key param-spec)]
     (hinted-row param-spec display-label label-width
               {:fx/type applied-value/applied-control
@@ -153,15 +158,16 @@
                :address [on-change-event param-key]
                :value value
                :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
-               :desc (view-text/combo {:fx/type :combo-box
-                                       :id (str "param-" (name param-key) "-choice")
-                                       :items (vec choices)
-                                       :pref-width (if labels 180 150)}
+               :desc (view-text/combo (cond-> {:fx/type :combo-box
+                                               :id (str "param-" (name param-key) "-choice")
+                                               :items (vec choices)
+                                               :pref-width (if labels 180 150)}
+                                        mixed? (assoc :prompt-text mixed-text))
                                       [choice-text labels])})))
 
 (defn- param-checkbox
-  [{:keys [param-key param-spec current-value on-change-event]}]
-  (let [value (true? (if (some? current-value) current-value (:default param-spec false)))
+  [{:keys [param-key param-spec current-value mixed? on-change-event]}]
+  (let [value (and (not mixed?) (true? (if (some? current-value) current-value (:default param-spec false))))
         display-label (param-label param-key param-spec)]
     {:fx/type :h-box
      :spacing 8
@@ -174,6 +180,7 @@
                  :desc (cond-> {:fx/type :check-box
                                 :id (str "param-" (str/replace (name param-key) "?" "") "-check")
                                 :text display-label}
+                         mixed? (assoc :indeterminate true)
                          (:hint param-spec) (assoc :tooltip {:fx/type :tooltip :text (:hint param-spec)}))}]}))
 
 (defn color-channel
@@ -205,17 +212,18 @@
 (defn color-picker
   "A colour picker showing :red :green :blue of :current-params (0.0-1.0); a pick sends
    :event with :color [r g b], plain data. An open palette's colour is a preview, not an
-   edit; after a refused pick it shows what applies."
-  [{:keys [current-params event] :as props}]
+   edit; after a refused pick it shows what applies. :mixed? shows no colour."
+  [{:keys [current-params event mixed?] :as props}]
   (let [{:keys [red green blue]} current-params]
     {:fx/type applied-value/applied-control
      :property :value
      :address [event :color]
-     :value (normalized-color red green blue)
-     :desc (-> props
-               (dissoc :current-params :event :fx/context)
-               (assoc :fx/type :color-picker
-                      :on-action #(send-picked-color! event %)))}))
+     :value (if mixed? Color/TRANSPARENT (normalized-color red green blue))
+     :desc (cond-> (-> props
+                       (dissoc :current-params :event :mixed? :fx/context)
+                       (assoc :fx/type :color-picker
+                              :on-action #(send-picked-color! event %)))
+             mixed? (assoc :style "-fx-color-label-visible: false;"))}))
 
 (defn- param-color-picker
   [{:keys [current-params on-change-event label-width]}]
@@ -350,6 +358,7 @@
              :param-key (:param-key props)
              :param-spec param-spec
              :current-value (:current-value props)
+             :mixed? (:mixed? props)
              :on-change-event (:on-change-event props)
              :label-width (:label-width props)}
     :ref-table {:fx/type param-ref-table
@@ -374,17 +383,19 @@
               :param-key (:param-key props)
               :param-spec param-spec
               :current-value (:current-value props)
+              :mixed? (:mixed? props)
               :on-change-event (:on-change-event props)}
     {:fx/type param-slider
      :param-key (:param-key props)
      :param-spec param-spec
      :current-value (:current-value props)
+     :mixed? (:mixed? props)
      :on-change-event (:on-change-event props)
      :on-text-event (:on-text-event props)
      :label-width (:label-width props)}))
 
 (defn- preset-param-rows
-  [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width]}]
+  [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width mixed]}]
   (vec
    (for [[param-key param-spec] params-map
          :when (not (and (:color-group? param-spec) (#{:green :blue} param-key)))]
@@ -399,6 +410,7 @@
         :param-key param-key
         :param-spec param-spec
         :current-value (get current-params param-key)
+        :mixed? (contains? mixed param-key)
         :current-params current-params
         :on-change-event on-change-event
         :on-text-event on-text-event
@@ -434,9 +446,9 @@
         (partition-by (comp :heading val) params-map)))
 
 (defn preset-param-sections
-  "preset-def's params for current-params, without those its :idle-keys names: the rows
-   of no :section first, then a pane per one of its :sections, its rows under their
-   :heading. An :optional? pane's title says whether it is in use."
+  "preset-def's params for current-params, without its :idle-keys: the rows of no :section,
+   then a pane per :section, its rows under their :heading, an :optional? one's title saying
+   whether it is in use. opts' :mixed is the keys that several items differ in."
   [{preset-id :id :keys [parameters sections idle-keys]} current-params opts]
   (let [idle (if idle-keys (idle-keys current-params) #{})
         by-section (group-by (comp :section val) (remove (comp idle key) (params-vector->map parameters)))]

@@ -248,7 +248,9 @@
                         {:editor-type :timeline :name "Show" :timeline/tempo-bpm 120.0
                          :tracks [{:id :t1 :type :track}]
                          :items [{:id :clip-a :type :preset :preset-id :circle
-                                  :timeline/start 0.0 :timeline/duration 4.0 :track-id :t1}]}))
+                                  :timeline/start 0.0 :timeline/duration 4.0 :track-id :t1}
+                                 {:id :clip-b :type :preset :preset-id :circle :params {:radius 0.9}
+                                  :timeline/start 4.0 :timeline/duration 4.0 :track-id :t1}]}))
              (desc/run {:event/type :shows/open-editor :show-id show-id}))
          events))
 
@@ -256,7 +258,7 @@
   (let [dialog {:fx/type timeline-dialog/timeline-cue-editor-dialog}
         cue-target {:event/type :timeline/set-cue-target :show-id show-id}
         track-target {:event/type :timeline/set-track-target :show-id show-id :track-id :t1}
-        clip-target {:event/type :timeline/set-clip-target :show-id show-id :item-id :clip-a}]
+        clip-target {:event/type :timeline/set-clip-target :show-id show-id :clip-ids #{:clip-a}}]
     (check-view!
      {:view "the timeline window: the show's Target, a track's, the inspector's Follow"
       :state (timeline-window)
@@ -269,6 +271,11 @@
       :state (timeline-window {:event/type :timeline/select-items :show-id show-id :ids [:clip-a]})
       :desc dialog
       :rows (row-maps [[nil [clip-target :auto/right] false true :timeline/set-clip-target]])})
+    (check-view!
+     {:view "two clips selected: their Target in the inspector"
+      :state (timeline-window {:event/type :timeline/select-items :show-id show-id :ids [:clip-a :clip-b]})
+      :desc dialog
+      :rows (row-maps [[nil [(assoc clip-target :clip-ids #{:clip-a :clip-b}) :auto/right] false true :timeline/set-clip-target]])})
     (check-view!
      {:view "a track selected: its Target in the inspector"
       :state (timeline-window {:event/type :timeline/select-track :show-id show-id :track-id :t1})

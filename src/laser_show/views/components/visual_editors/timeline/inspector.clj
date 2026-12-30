@@ -14,6 +14,7 @@
             [laser-show.subs :as subs]
             [laser-show.subs.shows :as show-subs]
             [laser-show.subs.timeline :as timeline-subs]
+            [laser-show.timeline.clip-settings :as clip-settings]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
@@ -38,16 +39,16 @@
   ["text-input" "text-field"])
 
 (defn- beats-field
-  [{:keys [id value floor event-for]}]
+  [{:keys [id value mixed? floor event-for]}]
   (let [value (double (or value 0.0))]
     {:fx/type commit-field/commit-field
      :id id
-     :text (format "%.2f" value)
+     :text (if mixed? param-controls/mixed-text (format "%.2f" value))
      :pref-width 80
      :style-class field-classes
      :on-commit (fn [typed]
                   (when-let [beats (phrases/parse-number-text typed floor nil false)]
-                    (when (not= beats value)
+                    (when (or mixed? (not= beats value))
                       (event-for beats))))}))
 
 (defn- leaf-tracks [tracks]
@@ -94,6 +95,14 @@
       (some->> (takes/take-name ts k) (str "On "))
       (some->> (get-in clip [:take/source :take-id]) (takes/take-name ts) (str "From ")))))
 
+(defn- length-field
+  [show-id id {:keys [ids beats mixed?]}]
+  (beats-field {:id id
+                :value beats
+                :mixed? mixed?
+                :floor takes/min-clip-length
+                :event-for (fn [v] (op-event show-id {:op :trim-end :clip-ids ids :length v :snap? false}))}))
+
 (defn- timing-grid
   [show-id item length-label]
   {:fx/type :grid-pane
@@ -108,13 +117,7 @@
                                                                    :snap? false}))})
                      :grid-pane/row 0 :grid-pane/column 1)
               (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
-              (assoc (beats-field {:id "timeline-clip-length"
-                                   :value (model/clip-length item)
-                                   :floor takes/min-clip-length
-                                   :event-for (fn [v]
-                                                (op-event show-id {:op :trim-end :clip-ids #{(:id item)}
-                                                                   :length v
-                                                                   :snap? false}))})
+              (assoc (length-field show-id "timeline-clip-length" {:ids #{(:id item)} :beats (model/clip-length item)})
                      :grid-pane/row 1 :grid-pane/column 1)]})
 
 (defn- track-text [track] (:name track "Track"))
@@ -153,32 +156,33 @@
       :scope :clip
       :own (:target clip)
       :inherited (get-in explain [:item-inherits (:id clip)])
-      :on-set {:event/type :timeline/set-clip-target :show-id show-id :item-id (:id clip)}
+      :on-set {:event/type :timeline/set-clip-target :show-id show-id :clip-ids #{(:id clip)}}
       :tooltip "Where this clip goes"})]))
 
 (def ^:private figure-side 160)
 
 (defn- preset-settings
-  [show-id item]
-  (let [preset-def (presets/presets-by-id (:preset-id item))
-        target {:show-id show-id :clip-id (:id item)}
-        look (when (:looks preset-def)
-               [{:fx/type figure-view/looks-strip :preset-id (:id preset-def)
-                 :event (assoc target :event/type :timeline/apply-clip-look)}
-                {:fx/type figure-view/figure :preset-id (:id preset-def) :params (:params item) :side figure-side}])]
+  [show-id {:keys [ids preset-id values parameters mixed]}]
+  (let [preset-def (presets/presets-by-id preset-id)
+        target {:show-id show-id :clip-ids ids}
+        look (when (and (:looks preset-def) (nil? parameters))
+               [{:fx/type figure-view/looks-strip :preset-id preset-id
+                 :event {:event/type :timeline/apply-clip-look :show-id show-id :clip-id (first ids)}}
+                {:fx/type figure-view/figure :preset-id preset-id :params values :side figure-side}])]
     {:fx/type :v-box
      :spacing 6
      :children (into (vec look)
                      (param-controls/preset-param-sections
-                      preset-def
-                      (:params item)
+                      (u/assoc-some preset-def :parameters parameters)
+                      values
                       {:on-change-event (assoc target :event/type :timeline/update-clip-param)
                        :on-text-event (assoc target :event/type :timeline/update-clip-param)
                        :on-color-event (assoc target :event/type :timeline/update-clip-color)
+                       :mixed mixed
                        :label-width (if (:sections preset-def) 100 param-controls/default-label-width)}))}))
 
 (defn- preset-fold
-  [{:keys [fx/context show-id item]}]
+  [{:keys [fx/context show-id settings]}]
   (let [open? (fx/sub-ctx context subs/panel-shown? :timeline/preset)]
     {:fx/type :v-box
      :spacing 6
@@ -187,14 +191,19 @@
                          :style-class ["button" "tl-fold"]
                          :focus-traversable false
                          :graphic {:fx/type fa/icon :name (if open? :chevron-down :chevron-right) :size 10}
-                         :text (str (:name (presets/presets-by-id (:preset-id item))) " settings")
+                         :text (str (:name (presets/presets-by-id (:preset-id settings))) " settings")
                          :on-action {:event/type (if open? :ui/hide-panel :ui/show-panel) :panel :timeline/preset}}]
-                 open? (conj (preset-settings show-id item)))}))
+                 open? (conj (preset-settings show-id settings)))}))
+
+(defn- settings-of
+  [item]
+  (when (and (= :preset (:type item)) (presets/presets-by-id (:preset-id item)))
+    {:ids #{(:id item)} :preset-id (:preset-id item) :values (:params item)}))
 
 (defn- preset-section
-  [show-id item]
-  (when (and (= :preset (:type item)) (presets/presets-by-id (:preset-id item)))
-    [{:fx/type preset-fold :show-id show-id :item item}]))
+  [show-id settings]
+  (when settings
+    [{:fx/type preset-fold :show-id show-id :settings settings}]))
 
 (defn- no-light-section
   [{:keys [show-id tracks]} kind item]
@@ -233,10 +242,42 @@
          (track-combo show-id tracks item)]
         (convert-controls props 1)))
 
-(defn- clips-section [{:keys [show-id cue] :as props} clip-ids]
-  (let [n (count (notes/selected-notes cue clip-ids))]
+(defn- clips-color-row
+  [show-id {:keys [ids values mixed?]} total]
+  {:fx/type :h-box
+   :spacing 8
+   :alignment :center-left
+   :children (cond-> [(field-label "Color")
+                      {:fx/type param-controls/color-picker
+                       :id "timeline-clips-color"
+                       :current-params values
+                       :mixed? mixed?
+                       :event {:event/type :timeline/update-clip-color :show-id show-id :clip-ids ids}
+                       :pref-width 100}]
+               mixed? (conj (field-label param-controls/mixed-text))
+               (< (count ids) total) (conj (assoc (field-label (str (count ids) " of " total " clips"))
+                                                  :id "timeline-clips-color-count")))})
+
+(defn- clips-section [{:keys [show-id cue explain] :as props} clip-ids]
+  (let [n (count (notes/selected-notes cue clip-ids))
+        {:keys [length target color params] total :count} (clip-settings/shared cue clip-ids explain)]
     (cond-> [(title "CLIPS")
              {:fx/type :label :text (str (count clip-ids) " clips selected") :style-class "tl-inspector-name"}]
+      length (conj {:fx/type :h-box
+                    :spacing 8
+                    :alignment :center-left
+                    :children [(field-label "Length") (length-field show-id "timeline-clips-length" length)]})
+      target (conj {:fx/type target-control/target-field
+                    :id "target-chip-clips"
+                    :from-id "target-from-clips"
+                    :scope :clip
+                    :own (:own target)
+                    :inherited (:inherited target)
+                    :mixed? (:mixed? target)
+                    :on-set {:event/type :timeline/set-clip-target :show-id show-id :clip-ids (:ids target)}
+                    :tooltip "Where these clips go"})
+      color (conj (clips-color-row show-id color total))
+      params (into (preset-section show-id params))
       (pos? n) (into (convert-controls props n))
       true (conj {:fx/type :button
                   :text "Delete"
@@ -476,7 +517,7 @@
              :style-class ["tl-inspector"]
              :children (case (:kind target)
                          :clip (into (clip-section props (:entity target))
-                                     (preset-section (:show-id props) (:entity target)))
+                                     (preset-section (:show-id props) (settings-of (:entity target))))
                          (:press :blackout) (no-light-section props (:kind target) (:entity target))
                          :note (note-section props (:entity target))
                          :clips (clips-section props (:ids target))

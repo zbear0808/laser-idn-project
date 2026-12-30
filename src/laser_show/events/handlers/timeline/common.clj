@@ -181,7 +181,13 @@
 (defn show-clip [state show-id clip-id]
   (item-tree/find-by-id (:items (shows/show-at state show-id) []) clip-id))
 
-(defn set-clip-params [state show-id clip-id new-params]
-  (if (some? new-params)
-    (op-effects state show-id {:op :set-clip-params :clip-id clip-id :params new-params})
+(defn show-clips
+  "The clips of show-id with one of clip-ids that are still there, in the show's order, one
+   inside a grid cue's clip too."
+  [state show-id clip-ids]
+  (item-tree/collect-by-ids (:items (shows/show-at state show-id) []) clip-ids))
+
+(defn set-clip-params [state show-id clip-ids new-params]
+  (if (and (some? new-params) (seq clip-ids))
+    (op-effects state show-id {:op :set-clip-params :clip-ids clip-ids :params new-params})
     {:state state}))

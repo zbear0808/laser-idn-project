@@ -1497,6 +1497,41 @@
       (is (ui/wait-for! #(nil? (ui/query "#param-text-text"))))
       (ui/assert-visible! "#timeline-clip-start"))))
 
+(deftest recolour-several-clips-test
+  (let [robot (ui/robot)
+        picker (fn ^javafx.scene.control.ColorPicker [] (ui/query "#timeline-clips-color"))
+        shown #(ui/on-fx-thread (fn [] (.getValue ^javafx.scene.control.ColorPicker (picker))))
+        clips #(filterv (comp #{:square} :preset-id) (items))
+        colours #(mapv (comp (juxt :red :green :blue) :params) (clips))
+        red [1.0 0.0 0.0]
+        blue [0.0 0.0 1.0]]
+    (open-timeline!)
+    (doseq [colour [red blue]]
+      (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square
+                         :params (assoc (zipmap [:red :green :blue] colour) :size (if (= red colour) 0.3 0.6))}))
+    (ui/wait-for! #(= [red blue] (colours)))
+    (events/dispatch! {:event/type :ui/show-panel :panel :timeline/preset})
+    (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids (mapv :id (clips))})
+    (testing "two clips that differ say so"
+      (is (ui/wait-for! #(some? (picker))))
+      (is (= javafx.scene.paint.Color/TRANSPARENT (shown)))
+      (ui/assert-text! "#param-size-field" "Mixed"))
+    (testing "the first one's own colour, picked, reaches both in one undo step"
+      (ui/on-fx-thread #(ui/pick-color! (picker) javafx.scene.paint.Color/RED))
+      (is (ui/wait-for! #(= [red red] (colours))))
+      (is (= "Edit 2 Clips" (undo-label)))
+      (is (ui/wait-for! #(= javafx.scene.paint.Color/RED (shown))))
+      (events/dispatch! {:event/type :edit/undo})
+      (is (ui/wait-for! #(= [red blue] (colours))))
+      (is (ui/wait-for! #(= javafx.scene.paint.Color/TRANSPARENT (shown))))
+      (is (= [red blue] (colours)) "showing it as mixed again sends nothing"))
+    (testing "a typed setting too"
+      (ui/scroll-into-view! "#param-size-field")
+      (ui/type! robot "#param-size-field" "0.45")
+      (ui/press! robot KeyCode/ENTER)
+      (is (ui/wait-for! #(= [0.45 0.45] (mapv (comp :size :params) (clips)))))
+      (ui/assert-text! "#param-size-field" "0.45"))))
+
 (deftest split-at-the-clicked-point-test
   (let [robot (ui/robot)]
     (open-timeline!)
