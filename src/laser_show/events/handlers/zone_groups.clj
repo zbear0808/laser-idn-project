@@ -44,7 +44,7 @@
    of non a-z0-9 one - (\"Stage Left\" → :group-stage-left; none: :group), then
    -2, -3 … while taken. Clear of the built-in ids, and time-free."
   [state group-name]
-  (let [slug (-> (str/lower-case (or group-name ""))
+  (let [slug (-> (str/lower-case group-name)
                  (str/replace #"[^a-z0-9]+" "-")
                  (str/replace #"^-+|-+$" ""))
         base (if (str/blank? slug) "group" (str "group-" slug))

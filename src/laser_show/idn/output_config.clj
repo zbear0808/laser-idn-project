@@ -37,13 +37,11 @@
          (contains? #{8 16} xy-bit-depth)]}
   (->OutputConfig color-bit-depth xy-bit-depth))
 
-(defn bytes-per-color
-  "Get the number of bytes per color channel for the given config."
+(defn- bytes-per-color
   ^long [{:keys [color-bit-depth]}]
   (if (= color-bit-depth BIT_DEPTH_16) 2 1))
 
-(defn bytes-per-xy
-  "Get the number of bytes per XY coordinate for the given config."
+(defn- bytes-per-xy
   ^long [{:keys [xy-bit-depth]}]
   (if (= xy-bit-depth BIT_DEPTH_16) 2 1))
 

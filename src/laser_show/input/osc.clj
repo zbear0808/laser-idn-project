@@ -128,10 +128,7 @@
   (cond-> msg
     (contains? wide path) (update :args (partial mapv #(if (and (integer? %) (== % 1)) (input-events/midi-to-normalized %) %)))))
 
-(defn step
-  "One message after heard: [heard' events]. An address that ever sent a value above 0 but
-   1 is a fader (its events say :fader?): unmapped, it presses only on a rise from 0, a
-   button on every 1. After a value above 1, an address's integer 1 is 1/127."
+(defn- step
   [heard {address :path :as msg} address-mappings]
   (let [heard' (hear heard msg)
         [event & more :as evts] (osc-msg->events (in-range heard' msg) address-mappings)
@@ -144,9 +141,11 @@
       :else [heard' (mapv #(assoc % :fader? true) evts)])))
 
 (defn create-osc-handler
-  "A server's handler of raw OSC messages, which remembers what it heard (step):
-   while (get-state-fn), the OSC state, is enabled, it calls dispatch-fn with each
-   event a message converts to."
+  "A server's handler of raw OSC messages: while (get-state-fn), the OSC state, is
+   enabled, it calls dispatch-fn with each event a message converts to. An address that
+   ever sent a value above 0 but 1 is a fader (its events say :fader?): unmapped, it
+   presses only on a rise from 0, a button on every 1. After a value above 1, an
+   address's integer 1 is 1/127."
   [dispatch-fn get-state-fn]
   (let [!heard (atom nothing-heard)]
     (fn [msg]

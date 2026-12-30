@@ -107,9 +107,7 @@
   [at-ms]
   (.format ^DateTimeFormatter clock-format (.atZone (Instant/ofEpochMilli (long at-ms)) (ZoneId/systemDefault))))
 
-(defn network-names
-  "The names of interfaces (output.networks/interfaces' maps) a scan can reach:
-   up, not loopback, with an IPv4 broadcast address."
+(defn- network-names
   [interfaces]
   (into [] (comp (filter :up?) (remove :loopback?) (filter (comp seq :broadcasts)) (map :name)) interfaces))
 

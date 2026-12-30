@@ -238,7 +238,7 @@
            (:timecode (dialog (step s {:event/type :rekordbox-import/set-timecode :scheme :back-to-back :gap-s 5 :fps 25})))))
     (is (= 29.97 (get-in (dialog (step s {:event/type :rekordbox-import/set-timecode :key :fps :fx/event 29.97}))
                          [:timecode :fps])))
-    (is (= rekordbox-import-handlers/default-timecode
+    (is (= (:timecode rekordbox-import-handlers/closed)
            (:timecode (dialog (step s {:event/type :rekordbox-import/set-timecode :scheme :wat :fps 31 :gap-s -1}))))
         "nothing invalid is taken")
     (testing "the choice stays for the next import"
