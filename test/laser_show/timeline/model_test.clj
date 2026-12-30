@@ -381,7 +381,7 @@
   (testing "unknown ids leave the cue unchanged"
     (let [c (op-cue (clip :a 1.0 4.0 :t1))]
       (doseq [op [{:op :move-clips :clip-ids #{:zz} :delta 1.0}
-                  {:op :trim-start :clip-id :zz :to 0.0}
+                  {:op :trim-start :clip-ids #{:zz} :anchor-id :zz :to 0.0}
                   {:op :delete-tracks :track-ids #{:zz}}
                   {:op :rename-track :track-id :zz :name "x"}
                   {:op :no-such-op}]]
@@ -399,8 +399,8 @@
                   {:op :set-tempo :bpm "128"}
                   {:op :move-clips :clip-ids #{:a} :delta ##Inf :snap? false}
                   {:op :move-clips :clip-ids #{:a} :delta ##NaN}
-                  {:op :trim-start :clip-id :a :to ##-Inf}
-                  {:op :trim-end :clip-id :a :to ##Inf :snap? false}
+                  {:op :trim-start :clip-ids #{:a} :anchor-id :a :to ##-Inf}
+                  {:op :trim-end :clip-ids #{:a} :anchor-id :a :to ##Inf :snap? false}
                   {:op :set-loop :start ##NaN}
                   {:op :set-loop :enabled? true :duration ##Inf}
                   {:op :move-loop :delta ##NaN}
@@ -457,7 +457,7 @@
 
 (deftest trim-end-to-a-length-test
   (let [c (op-cue (clip :a 1.0 4.0 :t1))
-        trim #(model/apply-op %1 (merge {:op :trim-end :clip-id :a} %2) q)
+        trim #(model/apply-op %1 (merge {:op :trim-end :clip-ids #{:a}} %2) q)
         span #(let [a (first (:items %))] [(:timeline/start a) (:timeline/duration a)])]
     (is (= [1.0 2.0] (span (trim c {:length 2.0}))))
     (is (= [5.0 2.0] (span (-> c
@@ -467,6 +467,26 @@
     (is (= [1.0 2.0] (span (trim c {:length 2.0 :to 9.0}))) "a length wins over an end")
     (is (= [1.0 takes/min-clip-length] (span (trim c {:length 0.0}))) "at least min-clip-length")
     (is (identical? c (trim c {:length ##Inf})) "a length that isn't finite changes nothing")))
+
+(deftest trim-several-test
+  (let [spans #(mapv (juxt :timeline/start :timeline/duration :timeline/offset) (:items %))
+        trim (fn [[a-start a-length] [b-start b-length] op]
+               (spans (model/apply-op (op-cue (clip :a a-start a-length :t1) (clip :b b-start b-length :t2) (clip :c 40.0 4.0 :t2))
+                                      (merge {:clip-ids #{:a :b} :anchor-id :a} op) q)))]
+    (doseq [[label a b op a' b']
+            [["ends, by as much as the dragged one moves" [0.0 4.0] [16.0 4.0] {:op :trim-end :to 16.0} [0.0 16.0 nil] [16.0 16.0 nil]]
+             ["a short one stops at the shortest length" [0.0 4.0] [8.0 1.0] {:op :trim-end :to 2.0}
+              [0.0 2.0 nil] [8.0 takes/min-clip-length nil]]
+             ["starts, one stopping at 0" [2.0 4.0] [1.0 4.0] {:op :trim-start :to 0.0} [0.0 6.0 -2.0] [0.0 5.0 -1.0]]
+             ["the grid is the dragged one's" [0.0 4.0] [16.125 4.0] {:op :trim-start :to 0.9} [1.0 3.0 1.0] [17.125 3.0 1.0]]
+             ["past the dragged one's own limit: as far as it went" [1.0 2.0] [8.0 4.0] {:op :trim-start :to -3.0}
+              [0.0 3.0 -1.0] [7.0 5.0 -1.0]]
+             ["one length for all" [0.0 4.0] [16.0 1.0] {:op :trim-end :length 2.0} [0.0 2.0 nil] [16.0 2.0 nil]]]]
+      (testing label
+        (is (= [a' b' [40.0 4.0 nil]] (trim a b op)))))
+    (testing "the dragged one gone: no change"
+      (let [c (op-cue (clip :b 0.0 4.0 :t1))]
+        (is (identical? c (model/apply-op c {:op :trim-end :clip-ids #{:a :b} :anchor-id :a :to 8.0} q)))))))
 
 (deftest move-clips-keeps-relative-offsets-test
   (let [rnd (java.util.Random. 7)]
@@ -499,8 +519,8 @@
         fresh #(java.util.UUID. 9 (.nextLong rnd))]
     (case (.nextInt rnd 24)
       0 {:op :move-clips :clip-ids (set (take 2 (seeded-shuffle clip-ids))) :delta (beats) :to-track (pick track-ids)}
-      1 {:op :trim-start :clip-id (pick clip-ids) :to (beats)}
-      2 {:op :trim-end :clip-id (pick clip-ids) :to (beats)}
+      1 (let [ids (take 2 (seeded-shuffle clip-ids))] {:op :trim-start :clip-ids (set ids) :anchor-id (first ids) :to (beats)})
+      2 (let [ids (take 2 (seeded-shuffle clip-ids))] {:op :trim-end :clip-ids (set ids) :anchor-id (first ids) :to (beats)})
       3 {:op :delete-clips :clip-ids #{(pick clip-ids)}}
       4 {:op :duplicate-clips :clip-ids (set (take 2 clip-ids))}
       5 {:op :add-clip :preset-id :circle :track-id (pick track-ids) :start (beats)}
@@ -555,7 +575,8 @@
   (is (= "Move Clip" (model/op-label {:op :move-clips :clip-ids #{:a} :start 2.0 :to-track :t}))
       "a start moves it, so it isn't only a change of track")
   (is (= "Move Clip to New Track" (model/op-label {:op :move-clips :clip-ids #{:a} :delta 1.0 :to-track :t :new-track? true})))
-  (is (= "Trim Clip" (model/op-label {:op :trim-start})))
+  (is (= "Trim Clip" (model/op-label {:op :trim-start :clip-ids #{:a}})))
+  (is (= "Trim 9 Clips" (model/op-label {:op :trim-end :clip-ids (set (range 9))})))
   (is (= "Replace 2 Clips" (model/op-label {:op :replace-content :contents {:a {} :b {}}})))
   (is (= "Delete Track" (model/op-label {:op :delete-tracks :track-ids #{:t}})))
   (is (= "Edit Loop" (model/op-label {:op :move-loop})))
@@ -904,7 +925,7 @@
       (is (= [2.0 6.0 -2.0] (trim {:id :b :type :blackout :timeline/start 4.0 :timeline/duration 4.0} 2.0))))
     (testing "the op, as the editor sends it"
       (let [cue (op-cue (clip :a 1.0 4.0 :t1))
-            a (first (:items (model/apply-op cue {:op :trim-start :clip-id :a :to 0.0} q)))]
+            a (first (:items (model/apply-op cue {:op :trim-start :clip-ids #{:a} :anchor-id :a :to 0.0} q)))]
         (is (= [0.0 5.0 -1.0] ((juxt :timeline/start :timeline/duration :timeline/offset) a)))))
     (testing "loops keep only start and length"
       (is (= {:enabled? true :start 0.0 :duration 5.0} (model/trim-loop-start {:enabled? true :start 1.0 :duration 4.0} 0.0 nil))))))

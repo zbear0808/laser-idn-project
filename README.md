@@ -185,6 +185,8 @@ In the timeline editor, **Bars | Time** switches the ruler. Space plays from the
 
 The timeline editor holds tracks in folders, with clips you can drag, trim and give their own effects. Each track and clip can have its own target, and the inspector below sets the show's length, locked tempo, timecode start and sync.
 
+**Select and trim clips:** click a clip anywhere to select it, Ctrl/Cmd-click to add it to the selection or take it out, Shift-click to add it. Drag an edge of a selected clip and every selected clip's edge moves by the same amount, each as far as it can. With a stretch of time selected, a Shift-click below a clip's title makes that longer instead.
+
 **Replace what a clip draws:** right-click the clip and choose **Replace with** the look picked in the browser, or one from its list. It keeps its place, length, colour, target and effects, and nothing beside it is cut. With several clips selected, or a stretch of time, all of them change in one step. A look dragged from the browser onto a clip replaces it the same way, and the clips that will change are outlined; on an empty part of a track it adds a clip. To lay a look over part of a clip, put the cursor there and double-click the look.
 
 **Select time:** drag across a track, or several, then right-click it or the ruler. The menu says which bars you've selected and has **Insert Silence** (Ctrl/Cmd+I), **Duplicate Time** (Ctrl/Cmd+Shift+D), **Delete Time** (Ctrl/Cmd+Shift+Delete), **Cut**, **Copy** and **Paste Time** (Ctrl/Cmd+Shift+X, C and V), **Loop Selection** (Ctrl/Cmd+L) and **Select Loop** (Ctrl/Cmd+Shift+L). They act on every track. A clip's right-click menu has them under **Time**.

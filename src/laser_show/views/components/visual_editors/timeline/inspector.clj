@@ -110,7 +110,7 @@
                                    :value (model/clip-length item)
                                    :floor takes/min-clip-length
                                    :event-for (fn [v]
-                                                (op-event show-id {:op :trim-end :clip-id (:id item)
+                                                (op-event show-id {:op :trim-end :clip-ids #{(:id item)}
                                                                    :length v
                                                                    :snap? false}))})
                      :grid-pane/row 1 :grid-pane/column 1)]})

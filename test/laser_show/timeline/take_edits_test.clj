@@ -106,15 +106,15 @@
         id (:id (v1c-of row-1))
         op #(model/apply-op %1 %2 q)]
     (is (backed? row-1) "as add-take makes it")
-    (is (backed? (op row-1 {:op :trim-end :clip-id id :to 1.5})) "shortened at its end")
-    (is (backed? (op row-1 {:op :trim-start :clip-id id :to 1.5})) "shortened at its start")
+    (is (backed? (op row-1 {:op :trim-end :clip-ids #{id} :anchor-id id :to 1.5})) "shortened at its end")
+    (is (backed? (op row-1 {:op :trim-start :clip-ids #{id} :anchor-id id :to 1.5})) "shortened at its start")
     (is (not (backed? (op row-1 {:op :move-clips :clip-ids #{id} :delta 0.25}))) "moved")
     (is (not (backed? (op row-1 {:op :quantize :clip-ids #{id} :grid 4.0 :amount 1.0 :starts? true}))) "quantized")
     (let [dup (op row-1 {:op :duplicate-clips :clip-ids #{id}})
           copy (last (:items dup))]
       (is (= [:k1 :v1] (source-of copy)) "a duplicate keeps the source (P-10)")
       (is (not (takes/backed? (:items dup) copy)) "but isn't backed where it lands"))
-    (is (not (backed? (op row-1 {:op :trim-end :clip-id id :to 3.0}))) "extended past its source")
+    (is (not (backed? (op row-1 {:op :trim-end :clip-ids #{id} :anchor-id id :to 3.0}))) "extended past its source")
     (is (not (backed? (op row-1 {:op :add-effect :clip-id id :effect-id :scale :effect-instance-id :e}))) "an effect added")
     (is (not (backed? (op row-1 {:op :move-clips :clip-ids #{:v1} :delta 0.5}))) "its source moved")
     (is (not (backed? (op row-1 {:op :delete-clips :clip-ids #{:v1}}))) "its source went")
@@ -229,12 +229,12 @@
     (testing "row 16"
       (let [r (after-row-1 #(model/apply-op % {:op :move-clips :clip-ids #{v1c-id p1c-id} :delta 0.25} q))]
         (is (= #{[1.25 2.25 nil] [1.25 1.5 nil]} (set (map win (kept-of r)))) "moved, both are kept where they are"))
-      (let [r (after-row-1 #(model/apply-op % {:op :trim-end :clip-id v1c-id :to 3.0} q))]
+      (let [r (after-row-1 #(model/apply-op % {:op :trim-end :clip-ids #{v1c-id} :anchor-id v1c-id :to 3.0} q))]
         (is (= [[1.0 3.0 nil]] (mapv win (kept-of r))) "dragged long, v1c alone, whole")))
     (testing "row 17"
       (let [r (after-row-1 #(model/apply-op % {:op :add-effect :clip-id v1c-id :effect-id :scale :effect-instance-id :e} q))]
         (is (= [[:scale]] (mapv #(mapv :effect-id (:effects %)) (kept-of r))) "its effect included"))
-      (let [trimmed (model/apply-op row-1 {:op :trim-end :clip-id v1c-id :to 1.5} q)
+      (let [trimmed (model/apply-op row-1 {:op :trim-end :clip-ids #{v1c-id} :anchor-id v1c-id :to 1.5} q)
             r (record trimmed :k2 [0.0 8.0] [])]
         (is (= 2 (count (t-takes r))) "trimmed, still backed: no Kept take")
         (let [back (model/apply-op r {:op :comp :track-id :t :take-id :k1 :start 1.0 :end 1.5} q)

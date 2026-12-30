@@ -572,6 +572,9 @@
               (map #(if (seq (:items %)) (update % :items remove-ids ids) %)))
         items))
 
+(defn- top-level-clip [cue id]
+  (u/seek #(= id (:id %)) (:items cue)))
+
 (defn- top-level-clips [cue ids]
   (filter #(contains? ids (:id %)) (:items cue [])))
 
@@ -702,6 +705,21 @@
         (if (seq stretches)
           (envelope-ranges/move cue' (update-vals (group-by first stretches) #(mapv (fn [[_ s e]] [s e]) %)) applied)
           cue')))))
+
+(defn- trim-clips
+  [cue {:keys [clip-ids anchor-id to]} edge trim snap-opts]
+  (if-let [anchor (when (contains? clip-ids anchor-id) (top-level-clip cue anchor-id))]
+    (let [by (- (double (edge (trim anchor to snap-opts))) (double (edge anchor)))]
+      (update cue :items update-items-by-id clip-ids
+              #(if (= anchor-id (:id %))
+                 (trim % to snap-opts)
+                 (trim % (+ (double (edge %)) by) nil))))
+    cue))
+
+(defn- set-lengths
+  [cue {:keys [clip-ids length]} snap-opts]
+  (update cue :items update-items-by-id clip-ids
+          #(trim-end % (+ (double (clip-start %)) (double length)) snap-opts)))
 
 (defn- quantize-item
   [item {:keys [ends? pass] :as opts}]
@@ -888,9 +906,6 @@
       cue
       (cond-> (assoc cue :show/anchor-ms (+ anchor d))
         (some? tc) (assoc :timeline/tc-start (+ (double tc) (/ d 1000.0)))))))
-
-(defn- top-level-clip [cue id]
-  (u/seek #(= id (:id %)) (:items cue)))
 
 (defn- with-fx-curve
   [node effect-instance-id curve-key param-key pts']
@@ -1161,12 +1176,10 @@
     :group-tracks (group-tracks cue o)
     :ungroup-track (ungroup-track cue o)
     :move-clips (move-clips-op cue o snap-opts)
-    :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
-    :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
-                      #(trim-end % (if-some [length (:length o)]
-                                     (+ (double (clip-start %)) (double length))
-                                     (:to o))
-                                 snap-opts))
+    :trim-start (trim-clips cue o clip-start trim-start snap-opts)
+    :trim-end (if (:length o)
+                (set-lengths cue o snap-opts)
+                (trim-clips cue o clip-end trim-end snap-opts))
     :delete-clips (update cue :items #(remove-ids % (with-partners % (:clip-ids o) (:tracks cue))))
     :duplicate-clips (duplicate-clips cue o)
     :split-region (split-region cue o snap-opts)
@@ -1389,7 +1402,7 @@
     :insert-take "Insert Take Lane"
     :duplicate-take "Duplicate Take"
     :show-takes "Show Take Lanes"
-    (:trim-start :trim-end) "Trim Clip"
+    (:trim-start :trim-end) (str "Trim " (n-clips (count clip-ids)))
     :delete-clips (str "Delete " (n-clips (count clip-ids)))
     :duplicate-clips (str "Duplicate " (n-clips (count clip-ids)))
     :split-region "Split"
