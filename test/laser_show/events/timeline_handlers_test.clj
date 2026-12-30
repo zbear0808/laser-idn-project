@@ -756,7 +756,7 @@
   (let [cue (show-of s)
         rows (layout/rows (:tracks cue) (:items cue))
         h (assoc (hits/hit-test rows cue drop-view x y #{}) :beat (layout/x->beat drop-view x))]
-    (drop/drop-target payload h {:show-id u :tracks (:tracks cue)
+    (drop/drop-target payload h {:show-id u :cue cue
                                  :snap (get-in s [:ui :timeline-prefs :snap] {:enabled? true :value 0.25})})))
 
 (def ^:private square-payload {:laser-show/drag :bank-item :kind :preset :id :square :category :geometric})
@@ -767,6 +767,7 @@
         pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))]
     (doseq [[label payload [x y] changed?]
             [["Add Clip" square-payload [413 118] #(= 2 (count (:items (show-of %))))]
+             ["Replace Clip" square-payload [150 81] #(= [:square] (mapv :preset-id (:items (show-of %))))]
              ["Add Effect" scale-payload [150 81] #(= 3 (count (get-in (show-of %) [:items 0 :effects])))]
              ["Add Effect" scale-payload [400 81] #(seq (:effects (model/find-track (:tracks (show-of %)) :t1)))]]]
       (testing (str label " at " x "," y)
@@ -781,7 +782,7 @@
 
 (deftest ghost-matches-committed-clip-test
   (doseq [snap [{:enabled? true :value 0.25} {:enabled? true :value 1.0} {:enabled? false :value 0.25}]
-          [x y] [[413 118] [150 81] [150 49] [3 118]]]
+          [x y] [[413 118] [350 81] [150 49] [3 118]]]
     (let [s0 (assoc-in (drop-state) [:ui :timeline-prefs :snap] snap)
           {:keys [event preview]} (canvas-drop s0 square-payload x y)
           s1 (:state (timeline-handlers/handle (assoc event :state s0)))

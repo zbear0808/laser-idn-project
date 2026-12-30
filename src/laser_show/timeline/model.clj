@@ -8,6 +8,7 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
@@ -571,6 +572,9 @@
               (map #(if (seq (:items %)) (update % :items remove-ids ids) %)))
         items))
 
+(defn- top-level-clip [cue id]
+  (u/seek #(= id (:id %)) (:items cue)))
+
 (defn- top-level-clips [cue ids]
   (filter #(contains? ids (:id %)) (:items cue [])))
 
@@ -701,6 +705,21 @@
         (if (seq stretches)
           (envelope-ranges/move cue' (update-vals (group-by first stretches) #(mapv (fn [[_ s e]] [s e]) %)) applied)
           cue')))))
+
+(defn- trim-clips
+  [cue {:keys [clip-ids anchor-id to]} edge trim snap-opts]
+  (if-let [anchor (when (contains? clip-ids anchor-id) (top-level-clip cue anchor-id))]
+    (let [by (- (double (edge (trim anchor to snap-opts))) (double (edge anchor)))]
+      (update cue :items update-items-by-id clip-ids
+              #(if (= anchor-id (:id %))
+                 (trim % to snap-opts)
+                 (trim % (+ (double (edge %)) by) nil))))
+    cue))
+
+(defn- set-lengths
+  [cue {:keys [clip-ids length]} snap-opts]
+  (update cue :items update-items-by-id clip-ids
+          #(trim-end % (+ (double (clip-start %)) (double length)) snap-opts)))
 
 (defn- quantize-item
   [item {:keys [ends? pass] :as opts}]
@@ -887,9 +906,6 @@
       cue
       (cond-> (assoc cue :show/anchor-ms (+ anchor d))
         (some? tc) (assoc :timeline/tc-start (+ (double tc) (/ d 1000.0)))))))
-
-(defn- top-level-clip [cue id]
-  (u/seek #(= id (:id %)) (:items cue)))
 
 (defn- with-fx-curve
   [node effect-instance-id curve-key param-key pts']
@@ -1122,14 +1138,33 @@
 (def ^:private note-place-keys
   [:id :track-id :take-id :timeline/start :timeline/duration :muted?])
 
+(def ^:private clip-own-keys
+  (into note-place-keys [:take/source :timeline/offset :enabled? :target :effects :recorded]))
+
+(defn- with-content
+  [content item own-keys]
+  (merge (chains/deep-copy-item content) (select-keys item own-keys)))
+
+(defn- in-colour-of
+  [content item]
+  (if (and (interpolation/colour-of (:params content)) (interpolation/colour-of (:params item)))
+    (update content :params merge (select-keys (:params item) interpolation/colour-keys))
+    content))
+
+(defn- replace-content
+  [cue {:keys [contents]}]
+  (update cue :items
+          (partial mapv (fn [item]
+                          (let [content (get contents (:id item))]
+                            (if (and content (takes/makes-light? item))
+                              (with-content (in-colour-of content item) item clip-own-keys)
+                              item))))))
+
 (defn- convert-notes
   [cue {:keys [contents]}]
   (let [converts? #(and (= :note (:type %)) (contains? contents (:id %)))
         items (:items cue [])
-        items' (mapv #(if (converts? %)
-                        (merge (chains/deep-copy-item (get contents (:id %))) (select-keys % note-place-keys))
-                        %)
-                     items)
+        items' (mapv #(if (converts? %) (with-content (get contents (:id %)) % note-place-keys) %) items)
         converted (into #{} (comp (filter converts?) (map :id)) items)]
     (if (empty? converted)
       cue
@@ -1141,12 +1176,10 @@
     :group-tracks (group-tracks cue o)
     :ungroup-track (ungroup-track cue o)
     :move-clips (move-clips-op cue o snap-opts)
-    :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
-    :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
-                      #(trim-end % (if-some [length (:length o)]
-                                     (+ (double (clip-start %)) (double length))
-                                     (:to o))
-                                 snap-opts))
+    :trim-start (trim-clips cue o clip-start trim-start snap-opts)
+    :trim-end (if (:length o)
+                (set-lengths cue o snap-opts)
+                (trim-clips cue o clip-end trim-end snap-opts))
     :delete-clips (update cue :items #(remove-ids % (with-partners % (:clip-ids o) (:tracks cue))))
     :duplicate-clips (duplicate-clips cue o)
     :split-region (split-region cue o snap-opts)
@@ -1182,6 +1215,7 @@
                 (update cue :items #(conj (region/overwrite-for-items (or % []) [clip]) clip)))
     :import-notes (import-notes cue o)
     :convert-notes (convert-notes cue o)
+    :replace-content (replace-content cue o)
     :add-effect (update-effects cue o #(insert-effect % (:index o)
                                                       {:id (or (:effect-instance-id o) (random-uuid))
                                                        :effect-id (:effect-id o)
@@ -1248,7 +1282,7 @@
 (def op-types
   "Every op apply-op knows."
   #{:move-clips :trim-start :trim-end :delete-clips :duplicate-clips :add-clip
-    :import-notes :convert-notes
+    :import-notes :convert-notes :replace-content
     :split-region :clear-region :paste-region :duplicate-region :move-region
     :set-clips-muted :rename-clip
     :insert-silence :delete-time :paste-time :duplicate-time :consolidate
@@ -1368,7 +1402,7 @@
     :insert-take "Insert Take Lane"
     :duplicate-take "Duplicate Take"
     :show-takes "Show Take Lanes"
-    (:trim-start :trim-end) "Trim Clip"
+    (:trim-start :trim-end) (str "Trim " (n-clips (count clip-ids)))
     :delete-clips (str "Delete " (n-clips (count clip-ids)))
     :duplicate-clips (str "Duplicate " (n-clips (count clip-ids)))
     :split-region "Split"
@@ -1386,6 +1420,7 @@
     :add-clip "Add Clip"
     :import-notes "Import MIDI Notes"
     :convert-notes "Convert Notes to Clips"
+    :replace-content (str "Replace " (n-clips (count (:contents o))))
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
     :add-effect "Add Effect"
     :remove-effect "Remove Effect"

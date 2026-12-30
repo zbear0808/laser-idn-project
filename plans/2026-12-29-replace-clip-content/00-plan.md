@@ -1,11 +1,11 @@
 # Replace what a clip draws
 
-**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Done (2026-12-30), both phases, not merged   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #9
 
 **The owner decided (2026-12-29):** D1 and D2 are A.
 
-Tier 1: one new op beside an existing one, two menu items, one drop rule. No new saved keys. Nothing is built. Next is phase 1, once D2 is answered. Paths are under `src/laser_show/`; `tl/` is `views/components/visual_editors/timeline/`.
+Tier 1: one new op beside an existing one, two menu items, one drop rule. No new saved keys. Both phases are built (As built, below). Paths are under `src/laser_show/`; `tl/` is `views/components/visual_editors/timeline/`.
 
 ## What happens now (*Read*, none run)
 - **A look dropped on a clip is added at the pointer** (`tl/drop.clj:23`, `preset-target`), and `region/overwrite-for-items` (`timeline/region.clj:238`) cuts what it covers. E4's 4-beat triangle cut its 1-beat neighbours too. Dropped exactly on the clip's start with the same length, it is a clean swap: B3's second try did that in one drag.
@@ -36,6 +36,18 @@ Tier 1: one new op beside an existing one, two menu items, one drop rule. No new
 ## Questions for the owner (reply all ★, or name the ids you'd change)
 - **D1. What should dropping a look on a clip do?** Blocks phase 2. **A ★ Replace the clip**, outlined while you drag: both walkers expected it, and effects and MIDI notes already work that way. A drop meant to cut into a long clip would now swap all of it (Undo, or double-click at the cursor). **B Keep cutting**, as I recall Ableton's Arrangement does; replacing is only in the menu. **C Title strip replaces, body cuts:** both, but three walks never found the strip.
 - **D2. Does a replaced clip keep its colour?** Blocks phase 1. **A ★ Yes:** red squares become red triangles, as picking a Loops look already does (`presets/look-params`). **B No:** the new look comes in white. Size and other settings reset either way.
+
+## As built (2026-12-30, branch `timeline-fewer-clicks/clips`)
+- **Phase 1** `3e42a5741`, **phase 2** `5d6d3ab62`. The faults were as written.
+- **Tests,** focused, all green: `notes-test`, `canvas-input-test`, `inspector-test`, `drop-test`, `subs.timeline-test`, `model-test`, `region-test`, `timeline-handlers-test`, `routing-contract-test`, `comments-test`, and TestFX `timeline-editor-test`, `timeline-midi-import-test`, `dark-controls-test`. Red first: 38 failures (phase 1), 15 (phase 2). kondo and reflection clean. The full suites haven't run.
+- **What differed:**
+  - Convert follows the same rule as Replace (`region/clips-to-edit`), so it reaches the notes in the time selected too, and its menu items send `:clip-id`. Otherwise the outline and what converts could differ.
+  - The kept colour is merged in the op, only when both looks have a whole, finite colour.
+  - `drop-target` takes the `:cue` in place of `:tracks`.
+  - NEW `takes/makes-light?`. `region/clip-ids-in-regions` is private now.
+  - Drops at beat 8.25 on the opened cue's 16-beat clip moved to 17.25 in `timeline-editor-test`. One of the three, `timeline-real-drag-from-browser`, runs only in real windows and hasn't been run.
+- **Escape:** the new items are in the clip menu that was already there, and nothing new takes the keyboard, so no new row in the focus-owner table.
+- **Left:** walk E4 and B3 again.
 
 ## Out of scope, and the walk again
 - The panel for several clips, and clicks on a clip's body: `2026-12-29-edit-many-clips`. What a right-click selects: `2026-12-29-time-commands-menu`; until it lands, a right-click on a title inside a time selection replaces only that clip. New clips always one bar long: not planned here.

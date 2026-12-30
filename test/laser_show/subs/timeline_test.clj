@@ -30,6 +30,18 @@
                                    {:selected-keyframes {:e1 1} :marked-keyframes {:e1 #{0.5 1.0}}})))]
     (is (= {:e1 #{1 2}} (fx/sub-ctx ctx timeline-subs/pose-picks dialog-u1)))))
 
+(deftest a-recorded-clip-that-reaches-the-audience-is-marked-test
+  (let [recorded {:role :hit :voice :hit :allow-audience? false}
+        clip (fn [id more] (merge {:id id :target :crowd :timeline/start 0.0 :timeline/duration 2.0} more))
+        group {:type :group :items [{:type :preset :preset-id :circle}]}
+        circle {:type :preset :preset-id :circle}
+        items [(clip :played (assoc group :recorded recorded))
+               (clip :replaced (assoc circle :recorded recorded))
+               (clip :allowed (assoc circle :recorded (assoc recorded :allow-audience? true)))
+               (clip :elsewhere (assoc circle :recorded recorded :target :auto/left))
+               (clip :by-hand circle)]]
+    (is (= #{:played :replaced} (timeline-subs/audience-clip-ids base-state items)))))
+
 (deftest timeline-dialog-subs-ignore-playback-and-other-shows-test
   (let [ctx (context (assoc-in base-state [:chains :shows] {dialog-u1 {:editor-type :timeline :name "One" :items []}
                                                             dialog-u2 {:editor-type :timeline :items []}}))

@@ -223,10 +223,10 @@
           (when-let [r (row-by-id (:highlight-row preview))]
             (.setFill gc cc/tl-drop-lane)
             (.fillRect gc 0 (layout/row-y view r) width (:h r)))
-          (when-let [id (:highlight-clip preview)]
+          (when-let [ids (:highlight-clips preview)]
             (doseq [r rows
                     c (:clips r)
-                    :when (= id (:id c))
+                    :when (contains? ids (:id c))
                     :let [[x y w h] (layout/clip-rect view r c)]]
               (.setStroke gc cc/tl-drop-target)
               (.setLineWidth gc 2.0)
@@ -292,9 +292,7 @@
   (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
     (drop/drop-target payload
                       (assoc (input/hit value x y) :beat (layout/x->beat (:view value) x))
-                      {:show-id (:show-id value)
-                       :tracks (get-in value [:cue :tracks] [])
-                       :snap (:snap value)})))
+                      (select-keys value [:show-id :cue :snap :selection :time-selection]))))
 
 (defn- on-drop-over [x y e value _]
   (let [t (drop-at e value x y)]

@@ -203,10 +203,21 @@
                        rs))
                (:items cue [])))))
 
-(defn clip-ids-in-regions
-  "Set of top-level item ids overlapping any region."
+(defn- clip-ids-in-regions
   [cue regions]
   (into #{} (map :id) (items-in-regions cue regions)))
+
+(defn clips-to-edit
+  "The ids of the clips an edit asked for on clip-id changes: selection's, else those
+   time-selection touches; clip-id alone when it is outside them. A nil clip-id is an
+   edit of what's selected."
+  [cue time-selection selection clip-id]
+  (let [ids (cond
+              (seq selection) (set selection)
+              (active-time-selection? time-selection)
+              (clip-ids-in-regions cue (selection->regions cue time-selection))
+              :else #{})]
+    (if (or (nil? clip-id) (contains? ids clip-id)) ids #{clip-id})))
 
 (defn selection-for-clips
   "A time selection {:from :to :lanes} spanning clips (top-level items), or nil."

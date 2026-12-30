@@ -742,6 +742,7 @@
    :timeline/midi-chosen tn/handle-midi-chosen
    :timeline/midi-loaded tn/handle-midi-loaded
    :timeline/convert-notes tn/handle-convert-notes
+   :timeline/replace-content tn/handle-replace-content
    :timeline/update-clip-param handle-update-clip-param
    :timeline/update-clip-color handle-update-clip-color
    :timeline/apply-clip-look handle-apply-clip-look
