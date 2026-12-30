@@ -188,6 +188,7 @@
     (testing "at the left end, Alt+← does nothing"
       (key-press! KeyCode/LEFT :alt? true)
       (ui/sync-fx!)
+      (is (events/flush!))
       (is (= [:a :b :c] (shown-order))))))
 
 (deftest ^:os-specific move-buttons-follow-the-ends-test

@@ -187,6 +187,7 @@
     (testing "typing alone changes nothing; leaving the field sets it, as Enter does"
       (ui/fill! robot "#bpm-input" "128")
       (ui/sync-fx!)
+      (is (events/flush!))
       (is (= 120.0 (bpm)))
       (leave!)
       (ui/wait-for! #(= 128.0 (bpm)))
@@ -202,6 +203,7 @@
       (ui/focus! robot "#bpm-input")
       (leave!)
       (ui/sync-fx!)
+      (is (events/flush!))
       (is (= 123.456 (bpm))))))
 
 (deftest tap-tempo-button-records-taps

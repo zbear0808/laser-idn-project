@@ -235,7 +235,7 @@
   (is (some? (ui/fire-menu-item! (ui/showing-context-menu "timeline-clip-menu") {:id id}))
       (str id " is in the clip menu")))
 
-(deftest clip-menu-split-and-copy-to-main-lane-test
+(deftest clip-menu-copies-to-the-main-lane-test
   (setup-takes! true)
   (testing "Copy to Main Lane on a lane clip comps its extent"
     (takes-right-click! (x-of 3.5) (lane-y 1))

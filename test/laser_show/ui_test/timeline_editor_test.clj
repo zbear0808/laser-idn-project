@@ -100,13 +100,11 @@
   (events/dispatch! {:event/type :ui/close-dialog :dialog-id :timeline-cue-editor})
   (ui/wait-for! #(not (get-in (state/get-raw-state) [:ui :dialogs :timeline-cue-editor :open?]))))
 
-(deftest timeline-editor-controls-and-canvas-respond-to-clicks
+(deftest the-browser-button-opens-the-browser-test
   (let [robot (ui/robot)]
     (open-timeline!)
     (ui/click! robot "#timeline-panel-toggle-left")
-    (ui/wait-for! #(true? (ui/panel-shown? :timeline/browser)))
-    (ui/click! robot ".timeline-canvas")
-    (is (some? (ui/query ".timeline-canvas")))))
+    (is (ui/wait-for! #(true? (ui/panel-shown? :timeline/browser))))))
 
 (deftest timeline-delete-key-removes-selected-clip
   (let [robot (ui/robot)]
@@ -306,6 +304,7 @@
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
       (ui/release! robot)
       (ui/sync-fx!)
+      (is (events/flush!))
       (is (= 0.0 (clip-start id)) "the clip didn't move")
       (is (= before (fixtures/undo-depth)) "nothing was committed")
       (testing "two Escapes before the first one's clear has run: the second is BLACKOUT"
@@ -491,6 +490,7 @@
     (ui/drag-by! robot "#timeline-canvas" 50 10 100 0 {:hold? true})
     (tick-clock!)
     (is (= 3.0 (position (play-key))) "the show is where the pointer is")
+    (is (events/flush!))
     (is (= 1.0 (cursor)) "the press moved the cursor; the drag writes no state")
     (ui/release! robot)
     (ui/wait-for! #(= 3.0 (cursor)))

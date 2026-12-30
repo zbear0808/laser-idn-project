@@ -75,6 +75,7 @@
     (is (nil? (ui/query "#zone-group-delete-button")))
     (ui/click! robot "#zone-output-a")
     (ui/sync-fx!)
+    (is (events/flush!))
     (is (= [] (groups :a)) "a click changes nothing")
     (testing "the link to the Projectors tab, to change the order or the middle laser"
       (ui/click! robot "#zone-group-projectors-link")

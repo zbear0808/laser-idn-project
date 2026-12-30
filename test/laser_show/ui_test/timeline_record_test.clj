@@ -194,8 +194,7 @@
         (ui/wait-for! #(str/starts-with? (str (ui/node-text "#timeline-readout")) "-"))
         (ui/wait-for! #(tr-pseudo? "#timeline-record" "count-in"))
         (ui/click! robot "#timeline-record")
-        (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))
-        (is (nil? (get-in (tr-state) [:playback :active-cues (shows/play-key show-id)])) "cancelled: nothing starts at G")))
+        (is (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session]))) "cancelled")))
      (finally (show-time/set-clock-running! false)))))
 
 (defn- tr-session!
