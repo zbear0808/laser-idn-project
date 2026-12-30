@@ -37,8 +37,8 @@ Everything in the plans was read in the code, not run. Each phase starts with it
 | | B, loop and time | loop-that-fits P1 · time-commands-menu P1, P2 |
 | | C, keyframes | keyframe-period P1, P2 |
 | | D, why it's black | master-in-sight P1, P2, P3 |
-| **2. Fewer clicks** | A, clips | edit-many-clips P1, P2 · replace-clip-content P1, P2 |
-| | B, picture | editor-preview P1 |
+| **2. Fewer clicks** | A, clips | detail-panel-clip P1 · edit-many-clips P1, P2 · detail-panel-clip P2 · replace-clip-content P1, P2 |
+| | B, picture | editor-preview P1 · effect-cards-fold P1, P2 |
 | **3. The rest** | A, clips | edit-many-clips P3, P4, P5 |
 | | B, picture | editor-preview P2, after a timing check alone on the machine |
 | | C, loop | loop-that-fits P2 |
@@ -47,7 +47,7 @@ Escape-blackout P1 goes first of all: today ▶ doesn't light a show after BLACK
 
 After each wave, walk its jobs again on one commit (`.agents/skills/ui-walk/walks.py start <run> <jobs>`, about $3 a job): B1, B2, B3, L1, L2 and P2 after wave 1; E1, E2 and E4 after wave 2; E5 and P1 after wave 3.
 
-Two more plans were asked for on 2026-12-29: `2026-12-29-detail-panel-clip` (preset settings that fold away, and what's under a track or folder) and `2026-12-29-effect-cards-fold`. They change the same panel as edit-many-clips P1 and editor-preview P1, so their place in wave 2 is set when they're written.
+Two more plans were asked for on 2026-12-29, `2026-12-29-detail-panel-clip` and `2026-12-29-effect-cards-fold`. They're written and in wave 2 above. **Open:** detail-panel-clip D1 to D3, and a go for effect-cards-fold. Edit-many-clips P1 puts its shared settings in detail-panel-clip's fold and looks ids up with `show-clip`, so a cue inside a clip counts.
 
 ## Where they meet
 
