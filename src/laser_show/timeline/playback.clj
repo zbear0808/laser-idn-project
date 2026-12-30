@@ -16,6 +16,12 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
+(defn running?
+  "Is the show of timing, its [:playback :active-cues] entry (nil while stopped), playing
+   and not paused?"
+  [timing]
+  (boolean (and timing (not (:paused? timing)))))
+
 (defn cue-bpm
   "Tempo a cue plays at, a fallback chain: a timeline's locked tempo when it
    is usable (cue-timing/tempo), else global-bpm, so a hand-edited or

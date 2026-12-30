@@ -30,7 +30,7 @@
 
 (def ^:private events
   {:on-select {:event/type :select} :on-add {:event/type :add} :on-move {:event/type :move}
-   :on-delete {:event/type :delete} :on-shape {:event/type :shape}})
+   :on-delete {:event/type :delete} :on-shape {:event/type :shape} :on-select-many {:event/type :many}})
 
 (defn- x-of [beat] (+ 10.0 (* 100.0 beat)))
 
@@ -84,13 +84,41 @@
         (is (= {:position 0.25 :params {:x-scale 2.0 :y-scale 0.0} :interpolation :linear} (nth (:preview-value added) 1)))
         (is (= 0.375 (get-in (drag s added (x-of 1.5) (y-of 2.0)) [:dispatch :new-position])))))
     (testing "away from the line: only a double-click, with the pointer's value"
-      (is (nil? (press s (x-of 1.0) 100.0)))
+      (is (nil? (:dispatch (press s (x-of 1.0) 100.0))))
       (let [{:keys [position param-key value]} (:dispatch (press s (x-of 1.0) (y-of -4.0) :click-count 2))]
         (is (= [0.25 :x-scale] [position param-key]))
         (is (< (abs (- -4.0 value)) 1e-9))))
     (testing "the ruler and the other buttons do nothing here"
       (is (nil? (press s (x-of 1.0) 10.0)))
       (is (nil? (keyframe-timeline/on-press s events (x-of 2.0) (y-of 3.0) MouseButton/SECONDARY {}))))))
+
+(deftest shift-click-and-sweep-select-test
+  (let [s (assoc (shown) :selected-idx 0 :marked (sorted-set 0 2))
+        shift-b (press s (x-of 2.0) (y-of 3.0) :shift? true)]
+    (testing "Shift-click: at the release, unless it was a drag"
+      (is (nil? (:dispatch shift-b)))
+      (is (= {:event/type :select :keyframe-idx 1 :toggle? true}
+             (:dispatch (keyframe-timeline/on-release events (:drag-updates shift-b)))))
+      (is (nil? (keyframe-timeline/on-release events (merge (:drag-updates shift-b)
+                                                            (:drag-updates (drag s shift-b (x-of 3.0) (y-of 3.0) :shift? true)))))))
+    (testing "the press after it forgets it"
+      (doseq [[x y & more] [[(x-of 1.0) 100.0] [(x-of 1.0) 80.0 :alt? true] [(x-of 4.0) (y-of 0.0)]]
+              :let [next-press (:drag-updates (apply press s x y more))]]
+        (is (nil? (keyframe-timeline/on-release events (merge (:drag-updates shift-b) next-press))) (pr-str more))))
+    (testing "a drag over empty lane selects those it crosses"
+      (let [from (press s (x-of 1.0) 100.0)]
+        (is (= {:event/type :select :keyframe-idx 0} (:dispatch from)) "the press leaves only the one edited")
+        (is (= {:event/type :many :positions #{0.5 1.0}} (:dispatch (drag s from (x-of 4.0) 60.0))))
+        (is (nil? (:dispatch (drag s from (x-of 1.5) 60.0))))))
+    (testing "keys and the menu act on all of them"
+      (is (= {:event/type :delete :keyframe-idx 0 :marked? true} (:dispatch (keyframe-timeline/on-key s events 0 KeyCode/DELETE {}))))
+      (is (= {:event/type :many :positions #{0.0 0.5 1.0}}
+             (:dispatch (keyframe-timeline/on-key s events 0 KeyCode/A {:modifiers {:shortcut? true}}))))
+      (let [menu (fn [x] (keyframe-timeline/on-context-menu s events [[:linear "Linear"] [:step "Step"]] x 100.0))
+            on-c (menu (x-of 4.0))]
+        (is (= [nil "Delete 2 Keyframes"] [(:dispatch on-c) (:text (first (:menu on-c)))]))
+        (is (every? :marked? (keep :event (take 4 (:menu on-c)))))
+        (is (not-any? :marked? (keep :event (:menu (menu (x-of 2.0)))))) "one that isn't selected: only it"))))
 
 (deftest the-line-is-hit-where-it-is-drawn-test
   (let [eased (assoc-in config [:keyframes 0 :interpolation] :exp-grow)

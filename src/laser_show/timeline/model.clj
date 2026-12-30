@@ -13,6 +13,8 @@
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.envelope-ranges :as envelope-ranges]
+            [laser-show.timeline.keyframe-curves :as keyframe-curves]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]
@@ -909,6 +911,26 @@
                       #(with-fx-curve % effect-instance-id :automation param-key pts'))
               (automation/re-enabled effect-instance-id param-key)))))))
 
+(defn- edit-poses
+  [cue {:keys [clip-id effect-instance-id] :as o}]
+  (let [clip (top-level-clip cue clip-id)
+        fx (automation/effect-in clip effect-instance-id)
+        fx' (when fx (:effect (poses/edited fx o (automation/envelope-window clip))))]
+    (if (or (nil? fx) (= fx fx'))
+      cue
+      (update cue :items update-items-by-id #{clip-id}
+              (partial automation/map-effects #(if (= effect-instance-id (:id %)) fx' %))))))
+
+(defn- split-poses
+  [cue {:keys [clip-id effect-instance-id]}]
+  (let [clip (top-level-clip cue clip-id)
+        end (when clip (second (automation/envelope-window clip)))]
+    (if clip
+      (update cue :items update-items-by-id #{clip-id}
+              (partial automation/map-effects
+                       #(if (= effect-instance-id (:id %)) (:effect (keyframe-curves/converted % end nil)) %)))
+      cue)))
+
 (defn- set-master-envelope
   [cue {:keys [slot] :as o}]
   (if-not (contains? automation/fader-slots slot)
@@ -1209,6 +1231,8 @@
     :set-clip-modulation (set-clip-modulation cue o)
     :set-master-envelope (set-master-envelope cue o)
     :edit-automation (edit-automation cue o)
+    :edit-poses (edit-poses cue o)
+    :split-poses (split-poses cue o)
     :re-enable-automation (automation/re-enabled cue (:effect-instance-id o) (:param-key o))
     :re-enable-all-automation (automation/all-re-enabled cue)
     cue))
@@ -1230,6 +1254,7 @@
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
     :duplicate-take :show-takes :set-track-input
     :set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope :edit-automation
+    :edit-poses :split-poses
     :re-enable-automation :re-enable-all-automation})
 
 (defn- within-end
@@ -1382,10 +1407,12 @@
     :nudge-alignment "Nudge Alignment"
     (:set-envelope :set-track-envelope :set-clip-modulation :set-master-envelope) (case (:edit o)
                                                                                      :add "Add Automation Point"
+                                                                                     :set "Set Automation Point"
                                                                                      :move "Move Automation Point"
                                                                                      :remove "Delete Automation Point"
                                                                                      :draw "Draw Automation"
                                                                                      :curve "Curve Automation"
+                                                                                     :shape "Shape Automation"
                                                                                      :insert-shape "Insert Shape"
                                                                                      :scale-span "Transform Automation"
                                                                                      :simplify "Simplify Automation"
@@ -1393,6 +1420,15 @@
                                                                                      :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
                                                                                      :move-span "Move Automation"
                                                                                      "Edit Automation")
+    :edit-poses (case (:edit o)
+                  :add "Add Pose"
+                  :move "Move Pose"
+                  :delete "Delete Pose"
+                  :shape "Shape Poses"
+                  :loop "Loop Poses"
+                  :paste "Paste Poses"
+                  "Edit Poses")
+    :split-poses "Split into Curves"
     :edit-automation (if-let [e (first (:edits o))] (op-label e) "Edit Automation")
     (:re-enable-automation :re-enable-all-automation) "Re-Enable Automation"
     "Edit Timeline"))

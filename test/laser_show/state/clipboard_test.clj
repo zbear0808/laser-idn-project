@@ -205,5 +205,9 @@
                {:type :automation-points :points [[0.0 0.5]] :copied-at 1}
                {:type :automation-points :points [[##NaN 0.5]] :length 4.0 :copied-at 1}
                {:type :automation-points :points [[0.0 ##Inf]] :length 4.0 :copied-at 1}
-               {:type :automation-points :points [[0.0 0.5]] :length -2.0 :copied-at 1}]]
+               {:type :automation-points :points [[0.0 0.5]] :length -2.0 :copied-at 1}
+               {:type :poses :poses [] :copied-at 1}
+               {:type :poses :poses [{:beat -1.0 :params {:x 1.0}}] :copied-at 1}
+               {:type :poses :poses [{:beat ##NaN :params {:x 1.0}}] :copied-at 1}
+               {:type :poses :poses [{:beat 0.0 :params {:x "z"}}] :copied-at 1}]]
     (is (nil? (clipboard/<-system-text (clipboard/->system-text bad))) (pr-str bad))))

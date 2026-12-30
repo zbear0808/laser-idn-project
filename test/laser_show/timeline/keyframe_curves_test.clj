@@ -14,7 +14,8 @@
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
-            [laser-show.timeline.keyframe-curves :as keyframe-curves])
+            [laser-show.timeline.keyframe-curves :as keyframe-curves]
+            [laser-show.timeline.poses :as poses])
   (:import [java.util SplittableRandom]))
 
 (defn- scale-fx
@@ -25,6 +26,12 @@
 (def ^:private rise
   [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.5} :interpolation :ease-in-out}
    {:position 1.0 :params {:x-scale 3.0 :y-scale 1.5} :interpolation :linear}])
+
+(defn- turning
+  [km]
+  {:id :e :effect-id :rotation :enabled? true :params {:angle 0.0}
+   :keyframe-modulator (merge kf/default-config
+                              {:enabled? true :keyframes [{:position 0.0 :params {:angle 0.0}} {:position 1.0 :params {:angle 90.0}}]} km)})
 
 (defn- x-curve [result] (get-in result [:effect :automation :x-scale]))
 
@@ -95,21 +102,36 @@
 (deftest a-clip-that-ends-before-its-content-converts-test
   (doseq [edge [:clamp :wrap]
           :let [clip {:id :c :type :preset :timeline/start 0.0 :timeline/duration 2.0 :timeline/offset -12.0
-                      :effects [(scale-fx {:edge-behavior edge :keyframes rise})]}
+                      :effects [(turning {:edge-behavior edge})]}
                 {:keys [item]} (keyframe-curves/item-converted clip 120.0)]]
-    (is (seq (get-in item [:effects 0 :automation :x-scale])) (str edge))
+    (is (seq (get-in item [:effects 0 :automation :angle])) (str edge))
     (is (identical? item (automation/normal-item item)))))
 
 (deftest a-group-clip-converts-all-through-test
-  (let [fx (scale-fx {:keyframes rise})
+  (let [fx (turning {})
         clip {:id :c :type :group :timeline/start 4.0 :timeline/duration 4.0
               :items [{:id :i :type :preset :effects [{:id :g :type :group :items [fx]}]}]
               :effects [(assoc fx :id :own)]}
         {:keys [item notes]} (keyframe-curves/item-converted clip 120.0)]
     (is (= #{} notes))
-    (is (= [2 2] (map #(count (get-in % [:automation :x-scale])) (automation/effects-in item))))
+    (is (= [2 2] (map #(count (get-in % [:automation :angle])) (automation/effects-in item))))
     (is (identical? item (automation/normal-item item)) "in normal form")
     (is (= {:item {:id :p :type :press} :notes #{}} (keyframe-curves/item-converted {:id :p :type :press} 120.0)))))
+
+(deftest a-visual-editors-keyframes-come-in-as-poses-test
+  (let [in (fn [km] (let [{:keys [item notes]} (keyframe-curves/item-converted
+                                                {:id :c :type :preset :timeline/start 0.0 :timeline/duration 8.0 :effects [(scale-fx km)]} 120.0)]
+                      [(first (:effects item)) notes]))]
+    (let [[fx notes] (in {:keyframes rise})]
+      (is (= (scale-fx {:keyframes rise}) fx) "as they were, looping")
+      (is (= #{} notes)))
+    (let [[fx notes] (in {:keyframes rise :time-unit :seconds :period 2.0 :loop-mode :once :edge-behavior :wrap})]
+      (is (= [4.0 :beats] ((juxt :period :time-unit) (:keyframe-modulator fx))) "seconds read at the tempo")
+      (is (poses/posed? fx))
+      (is (= #{:seconds} notes)))
+    (is (= #{:press} (second (in {:keyframes rise :restart-on :tap}))))
+    (is (= #{:spatial} (second (in {:keyframes rise :driver :radial}))))
+    (is (nil? (:keyframe-modulator (first (in {:keyframes [(first rise) (assoc (first rise) :position 1.0)]})))) "all one pose: its plain values")))
 
 (deftest notice-text-test
   (is (nil? (keyframe-curves/notice-text #{} 120.0)))

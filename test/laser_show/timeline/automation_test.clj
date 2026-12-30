@@ -52,11 +52,15 @@
   [^SplittableRandom rng]
   (let [b (if (zero? (.nextInt rng 6)) (random-value rng) (double (/ (.nextInt rng 64) 4.0)))
         v (random-value rng)]
-    (case (.nextInt rng 6)
+    (case (.nextInt rng 10)
       0 [b v :ease-in-out]
       1 [b v :bogus]
       2 (list b v)
       3 [b]
+      4 [b v (random-value rng)]
+      5 [b v (- (* 3.0 (.nextDouble rng)) 1.5)]
+      6 [(.nextInt rng 16) (.nextInt rng 2)]
+      7 [b v :step]
       [b v])))
 
 (defn- normal-form-failure
@@ -69,6 +73,18 @@
       (not (every? #(<= 0.0 (double (nth % 1)) 1.0) out)) {:why "a value is outside 0..1"}
       (not (or (empty? out) (apply <= (map #(double (nth % 0)) out)))) {:why "beats aren't ascending"}
       (not (identical? env (automation/normal-envelope env))) {:why "not idempotent"})))
+
+(deftest points-in-normal-form-are-kept-as-they-are-test
+  (doseq [seed (walk/seeds "AUTOMATION_FUZZ" [20261228 5 611])
+          :let [rng (SplittableRandom. (long seed))]
+          _ (range 400)
+          :let [made (vec (repeatedly (.nextInt rng 5) #(random-point rng)))
+                pts (if (.nextBoolean rng) made (automation/normal-points made))
+                rebuilt (automation/normal-points (apply list pts))
+                out (automation/normal-points pts)
+                why (str "AUTOMATION_FUZZ_SEED=" seed " " (pr-str pts))]]
+    (is (= rebuilt out) (str why ": a vector and a list of the same points have one normal form"))
+    (is (= (and (= rebuilt pts) (every? vector? pts)) (identical? pts out)) (str why ": itself when nothing changes"))))
 
 (defn- random-edit
   [^SplittableRandom rng]
@@ -403,7 +419,11 @@
     (let [off (automation/override-on-edit override-cue e1 [:x-scale])
           gone (update-in off [:items 0 :effects 0] dissoc :automation)]
       (is (= #{} (off-of (automation/without-stale-off gone))))
-      (is (identical? off (automation/without-stale-off off))))))
+      (is (identical? off (automation/without-stale-off off)))
+      (doseq [[why item] [["in an effect group" {:effects [{:type :group :items [{:id e1 :automation-off #{:x-scale}}]}]}]
+                          ["on a group clip's child" {:type :group :items [{:effects [{:id e1 :automation-off #{:x-scale}}]}]}]]]
+        (is (= #{} (off-of (automation/without-stale-off {:items [item]}))) why)
+        (is (= #{} (off-of (automation/without-stale-off {:tracks [item]}))) (str why ", in :tracks"))))))
 
 (deftest master-automation-is-in-normal-form-test
   (let [master {:automation {:slider-1 [[0.0 "x"] [##NaN 0.2] [4.0 1.4] [2.0 0.5]]
@@ -473,3 +493,22 @@
     (is (= 2 (count (first straight))))
     (is (> (count sine) 10))
     (is (= [] cleared))))
+
+(deftest shape-edit-test
+  (let [pts [[0.0 0.1] [2.0 0.5 0.3] [4.0 0.9] [6.0 0.2]]
+        at (fn [o] (automation/edit-points pts (assoc o :edit :shape) [0.0 8.0]))]
+    (is (= [[0.0 0.1] [2.0 0.5 :ease-in-out] [4.0 0.9] [6.0 0.2]] (at {:segment 1 :shape :ease-in-out})))
+    (is (= [[0.0 0.1] [2.0 0.5 :step] [4.0 0.9 :step] [6.0 0.2]] (at {:span [1.5 6.0] :shape :step})) "those wholly inside")
+    (is (= [[0.0 0.1] [2.0 0.5] [4.0 0.9] [6.0 0.2]] (at {:span [2.5 3.0] :shape :linear})) "none inside: the one it is in")
+    (doseq [o [{:segment 3 :shape :step} {:segment -1 :shape :step} {:segment 1 :shape :wobble} {:span [7.0 8.0] :shape :step}]]
+      (is (identical? pts (at o)) (pr-str o)))))
+
+(deftest set-edit-test
+  (let [at (fn [pts p] (automation/edit-points pts {:edit :set :point p} [0.0 8.0]))]
+    (is (= [[2.0 0.9]] (at [] [2.0 0.9])))
+    (is (= [[0.0 0.5 :step] [2.0 0.9 :step] [4.0 0.8]] (automation/edit-points [[0.0 0.5 :step] [4.0 0.8]] {:edit :add :point [2.0 0.9]} [0.0 8.0]))
+        "added by hand, a step stays a step")
+    (is (= [[0.0 0.5 :step] [2.0 0.9 :step] [4.0 0.8]] (at [[0.0 0.5 :step] [4.0 0.8]] [2.0 0.9])) "shaped as what it splits")
+    (is (= [[0.0 0.5] [4.0 0.1] [4.0 0.3 0.5]] (at [[0.0 0.5] [4.0 0.1] [4.0 0.8 0.5]] [4.0 0.3])) "a jump: the later one, its shape kept")
+    (is (= [[0.0 0.5] [6.0 0.3]] (at [[0.0 0.5]] [6.0 0.3])))
+    (let [pts [[0.0 0.5]]] (is (identical? pts (at pts [0.0 0.5]))))))

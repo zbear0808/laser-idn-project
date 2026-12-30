@@ -2,13 +2,19 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [clojure.tools.namespace.dependency :as ns-dep]
             [clojure.tools.namespace.find :as ns-find]
             [clojure.tools.namespace.parse :as ns-parse]
             [laser-show.dev.reload :as reload]
-            [laser-show.events.core :as events]))
+            [laser-show.events.core :as events]
+            [laser-show.test-support.files :as test-files]))
+
+(defn- src-graph []
+  (#'reload/dependency-graph (io/file "src")))
 
 (deftest every-namespace-comes-after-what-it-requires-test
-  (let [order (reload/discover-namespaces)
+  (let [graph (src-graph)
+        order (:namespaces (reload/reload-plan graph (ns-dep/nodes graph)))
         position (zipmap order (range))
         edges (for [decl (ns-find/find-ns-decls-in-dir (io/file "src"))
                     dep (ns-parse/deps-from-ns-decl decl)
@@ -24,7 +30,7 @@
   (let [sent (atom [])
         reload! (fn [namespaces]
                   (reset! sent [])
-                  (with-redefs [reload/discover-namespaces (constantly namespaces)
+                  (with-redefs [reload/current-plan (constantly {:namespaces namespaces})
                                 events/dispatch! #(swap! sent conj (:event/type %))]
                     (reload/reload-app-code!)))]
     (testing "the others still load, and the UI still renders again"
@@ -33,3 +39,33 @@
              (reload! '[laser-show.no-such-ns laser-show.status.words laser-show.nor-this])))
       (is (= [:registries/published :dev/reloaded] @sent)))
     (is (= {:success? true :reloaded-count 1} (reload! '[laser-show.status.words])))))
+
+(deftest a-plan-reloads-what-changed-or-asks-for-a-restart-test
+  (let [graph (src-graph)
+        plan #(reload/reload-plan graph %)]
+    (is (= {:namespaces [] :restart-for []} (plan #{})))
+    (let [{:keys [namespaces restart-for]} (plan '#{laser-show.views.status-bar})]
+      (is (= [] restart-for))
+      (is (= 'laser-show.views.status-bar (first namespaces)) "then what depends on it")
+      (is (some #{'laser-show.views.root} namespaces))
+      (is (not-any? '#{laser-show.animation.frame laser-show.idn.stream} namespaces)))
+    (doseq [core '[laser-show.animation.frame laser-show.idn.stream laser-show.animation.types laser-show.state.core]]
+      (is (= [core] (:restart-for (plan #{core 'laser-show.views.status-bar}))) (str core)))))
+
+(deftest a-restart-reloads-nothing-test
+  (let [sent (atom [])]
+    (with-redefs [reload/current-plan (constantly {:namespaces '[laser-show.no-such-ns]
+                                                   :restart-for '[laser-show.animation.frame]})
+                  events/dispatch! #(swap! sent conj %)]
+      (is (= {:success? false :restart-for '[laser-show.animation.frame]
+              :error "Restart the app to load laser-show.animation.frame"}
+             (reload/reload-app-code!)))
+      (is (= [] @sent)))))
+
+(deftest a-file-has-changed-when-written-after-its-load-test
+  (test-files/with-temp-dir "reload"
+    (fn [dir]
+      (let [file (doto (io/file dir "a.clj") (spit "") (.setLastModified 5000))]
+        (is (= '#{a} (reload/changed-since-load {'a file} {} 4000)) "since the app started")
+        (is (= #{} (reload/changed-since-load {'a file} '{a 6000} 4000)) "loaded since")
+        (is (= '#{a} (reload/changed-since-load {'a file} '{a 4500} 6000)) "written again")))))

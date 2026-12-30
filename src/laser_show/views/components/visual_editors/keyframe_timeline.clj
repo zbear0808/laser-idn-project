@@ -1,7 +1,8 @@
 (ns laser-show.views.components.visual-editors.keyframe-timeline
   "The keyframe lane: an automation lane over one period, drawing one parameter's curve
    as it plays, the others faint. A keyframe is a point, and a stem since it holds every
-   parameter: across moves it in time, up and down sets the shown value."
+   parameter: across moves it in time, up and down sets the shown value. Several can be
+   selected, for their shape or to delete them."
   (:require
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.param-curves :as curves]
@@ -164,7 +165,7 @@
   {:drag-start true
    :transaction-label "Move Keyframe"
    :drag-id idx
-   :drag-updates {:held (nth keyframes idx) :bend nil :past-click? false
+   :drag-updates {:held (nth keyframes idx) :bend nil :sweep nil :toggle nil :past-click? false
                   :lane-drag (drag-of lane keyframes idx on x y)}})
 
 (defn- add
@@ -182,10 +183,10 @@
   (assoc on-shape :keyframe-idx idx :interpolation mode))
 
 (defn on-press
-  "A press at x, y on shown, {:config :specs :lane}: selects a keyframe and starts its
-   drag, adds one on the line or on a double-click, or with Alt starts bending the
-   segment there."
-  [{:keys [config lane] :as shown} {:keys [on-select on-shape] :as events} x y button {:keys [alt? shortcut? click-count]}]
+  "A press at x, y on shown, {:config :specs :lane :selected-idx :marked}: selects a
+   keyframe and starts its drag, or with Shift waits to add it to :marked, adds one on
+   the line or on a double-click, sweeps over others, or with Alt bends the segment there."
+  [{:keys [config lane selected-idx marked] :as shown} {:keys [on-select on-shape] :as events} x y button {:keys [alt? shift? shortcut? click-count]}]
   (let [keyframes (:keyframes config)
         {:keys [idx on] :as at} (hit lane x y)
         segment (when (and at alt?) (kf/segment-index config (position-at lane x)))
@@ -202,14 +203,30 @@
         alt? {:drag-start true
               :transaction-label "Bend Keyframes"
               :drag-id segment
-              :drag-updates {:lane-drag nil :bend {:y y :from (:interpolation (nth keyframes segment) :linear)}}}
+              :drag-updates {:lane-drag nil :sweep nil :toggle nil :bend {:y y :from (:interpolation (nth keyframes segment) :linear)}}}
+
+        (and idx shift?) (assoc-in (pressed lane keyframes idx on x y) [:drag-updates :toggle] idx)
 
         idx (assoc (pressed lane keyframes idx on x y) :dispatch (assoc on-select :keyframe-idx idx))
 
         (= :line on) (add shown events (free-position lane x shortcut?) nil x y)
 
         double? (add shown events (free-position lane x shortcut?)
-                     (when spec {param-key (curves/scaled (layout/y-value view row y) spec)}) x y)))))
+                     (when spec {param-key (curves/scaled (layout/y-value view row y) spec)}) x y)
+
+        :else {:drag-start true
+               :transaction-label "Select Keyframes"
+               :drag-id nil
+               :drag-updates {:lane-drag nil :bend nil :toggle nil :sweep {:from x :to x}}
+               :dispatch (when (next marked) (assoc on-select :keyframe-idx selected-idx))}))))
+
+(defn- swept
+  [{:keys [config lane]} {:keys [on-select-many]} x {:keys [sweep]}]
+  (let [from (double (:from sweep))
+        x (double x)
+        inside (into #{} (comp (filter #(<= (min from x) (double (first (point-xy lane %))) (max from x))) (map :position)) (:keyframes config))]
+    (cond-> {:drag-updates {:sweep (assoc sweep :to x)}}
+      (seq inside) (assoc :dispatch (assoc on-select-many :positions inside)))))
 
 (defn- bent
   [keyframes {:keys [on-shape]} y {:keys [drag-id bend]}]
@@ -242,11 +259,14 @@
 
 (defn on-drag
   "The drag at x, y of the press drag-info holds: the keyframe moved and its shown value
-   set, one of them with Shift, off the grid with the shortcut key; or a segment bent."
-  [{:keys [config lane]} {:keys [on-move] :as events} x y {:keys [drag-id held modifiers bend lane-drag] :as drag-info}]
+   set, one of them with Shift, off the grid with the shortcut key; or a segment bent; or
+   the keyframes swept over selected."
+  [{:keys [config lane] :as shown} {:keys [on-move] :as events} x y {:keys [drag-id held modifiers bend sweep lane-drag] :as drag-info}]
   (let [keyframes (:keyframes config)]
     (cond
       bend (bent keyframes events y drag-info)
+
+      sweep (swept shown events x drag-info)
 
       (and lane-drag (past-click? drag-info x y) (< -1 (long drag-id) (count keyframes)))
       (let [{:keys [position values]} (dragged-to lane drag-info (assoc modifiers :x x :y y))
@@ -258,6 +278,12 @@
          :preview-value moved
          :drag-updates {:past-click? true}
          :drag-id idx}))))
+
+(defn on-release
+  "The release of a Shift-click: its keyframe added to those selected, or taken out."
+  [{:keys [on-select]} {:keys [toggle past-click?]}]
+  (when (and toggle (not past-click?))
+    {:dispatch (assoc on-select :keyframe-idx toggle :toggle? true)}))
 
 (defn on-hover
   "The cursor, the keyframe under the pointer and the readout by it."
@@ -280,43 +306,55 @@
     (Math/clamp (/ (* line step) period) 0.0 1.0)))
 
 (defn on-key
-  "Delete and Backspace delete the selected keyframe, never the last one; Left and Right
-   move it a grid line."
-  [{:keys [config lane]} {:keys [on-delete on-move]} selected-idx key-code {:keys [modifiers dragging?]}]
+  "Delete and Backspace delete the selected keyframes, never the last one; Left and Right
+   move the one edited a grid line; the shortcut key with A selects them all."
+  [{:keys [config lane marked]} {:keys [on-delete on-move on-select-many]} selected-idx key-code {:keys [modifiers dragging?]}]
   (let [keyframes (:keyframes config)
         kf (get keyframes selected-idx)
         plain? (not (or (:shortcut? modifiers) (:alt? modifiers)))
+        delete (fn [] {:dispatch (when (next keyframes)
+                                   (cond-> (assoc on-delete :keyframe-idx selected-idx) (next marked) (assoc :marked? true)))
+                       :consumed? true})
         moved (fn [direction]
                 {:dispatch (assoc on-move :keyframe kf :new-position (next-line lane (:position kf) direction)) :consumed? true})]
-    (when (and kf plain? (not dragging?))
+    (cond
+      (or (nil? kf) dragging?) nil
+
+      (and (= key-code KeyCode/A) (:shortcut? modifiers) (not (:alt? modifiers)))
+      {:dispatch (assoc on-select-many :positions (into #{} (map :position) keyframes)) :consumed? true}
+
+      plain?
       (condp = key-code
         KeyCode/LEFT (moved -1)
         KeyCode/RIGHT (moved 1)
-        KeyCode/DELETE {:dispatch (when (next keyframes) (assoc on-delete :keyframe-idx selected-idx)) :consumed? true}
-        KeyCode/BACK_SPACE {:dispatch (when (next keyframes) (assoc on-delete :keyframe-idx selected-idx)) :consumed? true}
+        KeyCode/DELETE (delete)
+        KeyCode/BACK_SPACE (delete)
         nil))))
 
 (defn on-context-menu
   "The lane's menu at x, y: delete the keyframe there, shape its segment (or the one
-   under the pointer), add one."
-  [{:keys [config lane]} {:keys [on-select on-delete on-shape on-add]} shapes x y]
+   under the pointer), both of every one selected when it is one of them; add one."
+  [{:keys [config lane marked]} {:keys [on-select on-delete on-shape on-add]} shapes x y]
   (let [keyframes (:keyframes config)
         {:keys [idx] :as at} (hit lane x y)
         position (position-at lane x)
         segment (or idx (kf/segment-index config position))
-        mode (when segment (:interpolation (nth keyframes segment) :linear))]
+        many? (boolean (and (next marked) (contains? marked segment)))
+        modes (when segment (into #{} (map #(:interpolation (nth keyframes %) :linear)) (if many? marked [segment])))
+        of-all (fn [event] (cond-> event many? (assoc :marked? true)))]
     (when at
-      {:dispatch (when idx [(assoc on-select :keyframe-idx idx)])
+      {:dispatch (when (and idx (not many?)) [(assoc on-select :keyframe-idx idx)])
        :menu-id :keyframe-lane-menu
        :menu (-> []
-                 (into (when idx [{:id :keyframe-menu-delete :text "Delete Keyframe" :disable? (nil? (next keyframes))
-                                   :event (assoc on-delete :keyframe-idx idx)}
+                 (into (when idx [{:id :keyframe-menu-delete :text (if many? (str "Delete " (count marked) " Keyframes") "Delete Keyframe")
+                                   :disable? (nil? (next keyframes))
+                                   :event (of-all (assoc on-delete :keyframe-idx idx))}
                                   :separator]))
                  (into (when segment
                          (conj (mapv (fn [[id label]]
                                        {:id (keyword (str "keyframe-menu-" (name id)))
-                                        :text (str (when (= id mode) "● ") label)
-                                        :event (shape-event on-shape segment id)})
+                                        :text (str (when (= #{id} modes) "● ") label)
+                                        :event (of-all (shape-event on-shape segment id))})
                                      shapes)
                                :separator)))
                  (conj {:id :keyframe-menu-add :text "Add Keyframe Here"
@@ -388,28 +426,23 @@
     (.setLineWidth gc width-px)
     (.strokeLine gc (draw/crisp x) top (draw/crisp x) (+ top (double (:h row))))))
 
-(defn- draw-selected-point!
-  [^GraphicsContext gc [x y]]
-  (.setFill gc cc/tl-curve)
-  (.setStroke gc cc/tl-auto-point)
-  (.setLineWidth gc 1.5)
-  (.fillRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0)
-  (.strokeRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0))
-
 (defn draw-keyframes!
-  "Every keyframe's stem and point, the selected one's brighter and larger, a hovered
-   one's stem wider."
-  [^GraphicsContext gc lane keyframes selected-idx hover-idx]
+  "Every keyframe's stem and point, the selected one's brighter and larger, those marked
+   with it larger, a hovered one's stem wider."
+  [^GraphicsContext gc lane keyframes selected-idx marked hover-idx]
   (let [xys (mapv #(point-xy lane %) keyframes)
-        selected (get xys selected-idx)]
+        selected (get xys selected-idx)
+        plain? (fn [i] (not (or (= i selected-idx) (contains? marked i))))]
     (doseq [[i xy] (map-indexed vector xys) :when (not= i selected-idx)]
       (draw-stem! gc lane xy false (if (= i hover-idx) 2.0 1.0)))
     (when selected (draw-stem! gc lane selected true 1.0))
-    (draw/draw-point-handles! gc (keep-indexed (fn [i xy] (when (not= i selected-idx) xy)) xys))
-    (when selected (draw-selected-point! gc selected))))
+    (draw/draw-point-handles! gc (keep-indexed (fn [i xy] (when (plain? i) xy)) xys))
+    (doseq [i marked :let [xy (get xys i)] :when (and xy (not= i selected-idx))]
+      (draw/draw-selected-point! gc xy))
+    (when selected (draw/draw-selected-point! gc selected))))
 
 (defn- render-lane!
-  [^Canvas canvas {:keys [view row points others config] :as lane} selected-idx {:keys [dragging? drag-id lane-drag hover-id hover-draw]}]
+  [^Canvas canvas {:keys [view row points others config] :as lane} selected-idx marked {:keys [dragging? drag-id lane-drag sweep hover-id hover-draw]}]
   (let [gc (.getGraphicsContext2D canvas)
         width (.getWidth canvas)
         height (.getHeight canvas)
@@ -424,7 +457,9 @@
     (when (seq points)
       (draw/draw-lane-curve! gc view row points width))
     (draw/draw-lane-edges! gc view row width)
-    (draw-keyframes! gc lane keyframes (if moving drag-id selected-idx) hover-id)
+    (when-let [{:keys [from to]} (when dragging? sweep)]
+      (draw/draw-selection-band! gc view row [(min (double from) (double to)) (max (double from) (double to))]))
+    (draw-keyframes! gc lane keyframes (if moving drag-id selected-idx) (when-not moving marked) hover-id)
     (draw/draw-ruler! gc view ruler width
                       (when-not (kf/spatial-driver? (:driver config))
                         {:span (:lit row) :on? (= :loop (kf/setting config :loop-mode))}))
@@ -434,10 +469,11 @@
       (draw/draw-readout! gc x y text ruler-h width height))))
 
 (defn- lane-canvas
-  [{:keys [width config specs all-specs param-key selected-idx events shapes]}]
+  [{:keys [width config specs all-specs param-key selected-idx marked events shapes]}]
   (let [shown (fn [keyframes]
                 (let [config (assoc config :keyframes keyframes)]
-                  {:config config :specs all-specs :lane (lane config specs param-key width)}))]
+                  {:config config :specs all-specs :lane (lane config specs param-key width)
+                   :selected-idx selected-idx :marked marked}))]
     (ci/interactive-canvas
      {:id "keyframe-lane"
       :managed false
@@ -445,11 +481,12 @@
       :height lane-height
       :value (:keyframes config)
       :pump? true
-      :draw-key [width param-key selected-idx (dissoc config :keyframes)]
+      :draw-key [width param-key selected-idx marked (dissoc config :keyframes)]
       :cursor "default"
-      :render! (fn [canvas keyframes drag-info] (render-lane! canvas (:lane (shown keyframes)) selected-idx drag-info))
+      :render! (fn [canvas keyframes drag-info] (render-lane! canvas (:lane (shown keyframes)) selected-idx marked drag-info))
       :on-press (fn [x y button keyframes drag-info] (on-press (shown keyframes) events x y button (:modifiers drag-info)))
       :on-drag (fn [x y keyframes drag-info] (on-drag (shown keyframes) events x y drag-info))
+      :on-release (fn [_ drag-info] (on-release events drag-info))
       :on-hover (fn [x y keyframes _] (on-hover (shown keyframes) x y))
       :on-key (fn [key-code _shift? keyframes drag-info] (on-key (shown keyframes) events selected-idx key-code drag-info))
       :on-context-menu (fn [x y keyframes _] (on-context-menu (shown keyframes) events shapes x y))})))
@@ -475,8 +512,8 @@
                         :user-data (assoc playing :config (:config props))}}]}))
 
 (defn keyframe-lane
-  "The lane of :config for :param-key of :specs ({key spec} a curve can draw), as wide as
-   its parent. :events hold the maps :on-select, :on-add, :on-move, :on-delete, :on-shape
+  "The lane of :config, keyframes :marked selected beside :selected-idx, for :param-key of :specs ({key spec} a curve can draw), as wide as
+   its parent. :events hold the maps :on-select, :on-select-many, :on-add, :on-move, :on-delete, :on-shape
    fill in; :shapes [[mode name] …]; :playing {:play-key :cue :clip} is its playhead's."
   [props]
   {:fx/type measured/measured

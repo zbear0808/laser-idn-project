@@ -7,6 +7,7 @@
   (:require
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.interpolation :as interp]
+   [laser-show.animation.modulator-registry :as reg]
    [laser-show.animation.place :as place]
    [laser-show.animation.pulses :as pulses]
    [laser-show.animation.time :as time]
@@ -90,9 +91,43 @@
     0
     (max 0 (min (long idx) (dec (count keyframes))))))
 
+(defn plain-params
+  "params with each modulator's static value in its place: what a keyframe holds."
+  [params]
+  (update-vals params #(if (or (nil? %) (reg/modulated? %)) (reg/get-static-value % 0.0) %)))
+
+(defn without-modulators
+  "params with every modulator switched off: keyframes and they are exclusive."
+  [params]
+  (update-vals params #(if (reg/modulated? %) (assoc % :active? false) %)))
+
+(defn indices-at
+  "The indices of the keyframes at positions, a set."
+  [keyframes positions]
+  (keep-indexed (fn [i kf] (when (contains? positions (:position kf)) i)) keyframes))
+
+(defn marked-indices
+  "The indices of the keyframes an editor has selected together, a sorted set: those at
+   marks (#{position}) and selected, the one it edits."
+  [keyframes marks selected]
+  (into (sorted-set selected) (indices-at keyframes marks)))
+
 (def driver-places
   "{driver kind}: the place (animation.place/place-fn) each spatial driver reads."
   {:point-index :points :pos-x :x :pos-y :y :radial :radius})
+
+(def driver-names
+  "What each driver is called, in the order the editor offers them."
+  [[:time "Time"]
+   [:point-index "Point Index"]
+   [:pos-x "Position X"]
+   [:pos-y "Position Y"]
+   [:radial "Radial"]])
+
+(defn driver-name
+  "driver's name; Time's for none."
+  [driver]
+  (get (into {} driver-names) driver "Time"))
 
 (defn spatial-driver?
   "Returns true if the driver type is spatial (requires per-point evaluation)"

@@ -203,7 +203,8 @@
     (trigger! 0 0)
     (show-clock/start!)
     (Thread/sleep 100)
-    (with-redefs [reload/discover-namespaces (constantly [])]
+    (with-redefs [reload/current-plan (constantly {:namespaces '[laser-show.profiling.jfr-profiler
+                                                                 laser-show.profiling.frame-profiler]})]
       (is (:success? (reload/reload-app-code!))))
     (let [tick (:tick @show-time/!runtime)
           beats (position (tg/ck 0 0))]
@@ -545,12 +546,8 @@
 
 (deftest tick-records-its-render-time-test
   (init! {[0 0] (cue :circle)})
-  (let [samples (atom [])
-        order (atom [])]
-    (with-redefs [profiler/record-tick! (fn [tick started at]
-                                          (swap! order conj :record-tick)
-                                          (swap! samples conj [tick started at]))
-                  profiler/recent-stats (fn [_] (swap! order conj :stats) nil)]
+  (let [samples (atom [])]
+    (with-redefs [profiler/record-tick! (fn [tick started at] (swap! samples conj [tick started at]))]
       (trigger! 0 0)
       (let [before (System/nanoTime)
             snapshot (show-clock/tick! 100000000)
@@ -559,8 +556,7 @@
         (is (= 1 (count @samples)) "one sample a tick")
         (is (= (:tick snapshot) tick) "numbered as published, so a send can find its tick")
         (is (= (:at-ns snapshot) at) "ending when the tick was published")
-        (is (<= before started at after) "beginning on the tick's own clock, not the now-ns it was given")
-        (is (= [:record-tick :stats] @order) "the profiler's stats run after, so its render never holds their time")))))
+        (is (<= before started at after) "beginning on the tick's own clock, not the now-ns it was given")))))
 
 (deftest preview-is-built-after-the-engines-wake-test
   (testing "the snapshot's preview is never joined on the clock thread: the screen forces it (A3)"
@@ -609,22 +605,47 @@
 (def ^:private stats-in
   {:render {:avg-us 100.0 :p95-us 120.0 :max-us 150.0} :outputs []})
 
+(defn- settle-stats!
+  []
+  (when-let [job (get-in @show-time/!runtime [:status :stats-job])]
+    (try (deref job 5000 nil) (catch java.util.concurrent.ExecutionException _ nil))))
+
 (deftest snapshot-carries-the-beat-and-the-stats-test
   (let [stats (atom nil)
-        tick-at (fn [ms] (show-clock/tick! (* ms 1000000)))]
+        threads (atom [])
+        tick-at (fn [ms] (show-clock/tick! (* ms 1000000)))
+        stats-at (fn [ms] (let [snapshot (tick-at ms)] (settle-stats!) (:frame-stats snapshot)))]
     (with-redefs [events/dispatch! (fn [_])
-                  profiler/recent-stats (fn [_] @stats)
+                  profiler/recent-stats (fn [_]
+                                          (swap! threads conj (Thread/currentThread))
+                                          (let [s @stats] (if (fn? s) (s) s)))
                   timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (testing "the beat in the bar, from the tick's global beats (120 BPM)"
-        (is (= [0 1 3 0] (mapv (comp :beat-index tick-at) [0 600 1600 2100]))))
-      (testing "the frame stats, at most every 250 ms, computed after a tick is published (so the
-                profiler's own work is never in the render it times) and carried from the next tick on"
+        (is (= [0 1 3 0] (mapv (fn [ms] (let [snapshot (tick-at ms)] (settle-stats!) (:beat-index snapshot)))
+                               [0 600 1600 2100]))))
+      (testing "the frame stats, asked for at most every 250 ms and carried once they are worked out"
         (reset! stats stats-in)
-        (is (nil? (:frame-stats (tick-at 2200))) "computed at 2100 ms, so not due")
-        (is (nil? (:frame-stats (tick-at 2400))) "computed now, after this tick went out")
+        (reset! threads [])
+        (is (= [nil nil nil] (mapv stats-at [2200 2400 2416])) "asked for at 2100 ms, so next at 2400")
         (reset! stats nil)
-        (is (= stats-in (:frame-stats (tick-at 2416))) "the next tick carries them")
-        (is (= stats-in (:frame-stats (tick-at 2500))) "kept between computations"))
+        (is (= [stats-in stats-in] (mapv stats-at [2432 2500])) "kept until the next")
+        (is (= 1 (count @threads))))
+      (testing "while they are being worked out the ticks go on, and ask for no more"
+        (let [gate (promise)]
+          (reset! stats #(deref gate 5000 nil))
+          (reset! threads [])
+          (is (= [stats-in stats-in stats-in] (mapv (comp :frame-stats tick-at) [2700 3000 3300])))
+          (deliver gate nil)
+          (settle-stats!)
+          (is (= 1 (count @threads)))
+          (is (= [stats-in nil] (mapv stats-at [3316 3332])) "with no tick in the second there are none")
+          (is (not-any? #{(Thread/currentThread)} @threads) "never on the clock's own thread")))
+      (testing "after a failure the next are still worked out"
+        (reset! stats #(throw (ex-info "test: stats failed" {})))
+        (run! stats-at [3600 3616])
+        (reset! stats stats-in)
+        (run! stats-at [3900 3916])
+        (is (= stats-in (stats-at 3932))))
       (testing "neither goes to app state"
         (is (nil? (get-in (state/get-raw-state) [:timing :beat-index])))
         (is (nil? (get-in (state/get-raw-state) [:backend :streaming :frame-stats])))))))

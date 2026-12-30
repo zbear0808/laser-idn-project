@@ -5,6 +5,9 @@
    effect, a click appending, a drag inserting where dropped."
   (:require [clojure.string :as str]
             [cljfx.api :as fx]
+            [cljfx.lifecycle :as lifecycle]
+            [cljfx.mutator :as mutator]
+            [cljfx.prop :as prop]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
@@ -13,13 +16,18 @@
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
+            [laser-show.views.components.visual-editors.timeline.add-automation :as add-automation]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
-            [laser-show.views.components.visual-editors.timeline.inspector :as inspector])
-  (:import [javafx.css PseudoClass]
+            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
+            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar])
+  (:import [javafx.application Platform]
+           [javafx.css PseudoClass]
            [javafx.scene Node Parent]
+           [javafx.scene.control ScrollPane]
            [javafx.scene.input DragEvent TransferMode]))
 
 (defn- op-event [show-id target op]
@@ -38,44 +46,58 @@
            :on-action on-action}
     id (assoc :id id)))
 
-(defn- automate-event
-  [show-id target effect k]
-  (if (= :clip (:kind target))
-    {:event/type :timeline/edit-envelope :show-id show-id :clip-id (:id (:entity target))
-     :effect-instance-id (:id effect) :param-key k}
-    {:event/type :timeline/automate-track-param :show-id show-id :track-id (:id (:entity target))
-     :effect-instance-id (:id effect) :param-key k}))
-
-(defn- automate-menu
-  [{:keys [fx/context show-id target idx effect effect-def]}]
-  (let [params (effects/automatable-params effect-def)
-        automated (fx/sub-ctx context timeline-subs/automated-params show-id)
+(defn- automation-menu
+  [{:keys [fx/context show-id target idx effect owner-id]}]
+  (let [clip-id (when (= :clip (:kind target)) (:id (:entity target)))
+        e (:id effect)
+        id (str "timeline-device-automate-" idx)
+        specs (effects/automatable-specs (:effect-id effect))
         overridden (fx/sub-ctx context timeline-subs/overridden-params show-id)
-        hidden? (and (= :clip (:kind target))
-                     (not (fx/sub-ctx context timeline-subs/clip-row-shown? show-id (:id (:entity target)))))]
-    {:fx/type :menu-button
-     :id (str "timeline-device-automate-" idx)
-     :text "Automate"
-     :style-class ["menu-button" "tl-device-automate"]
-     :focus-traversable false
-     :disable (empty? params)
-     :tooltip {:fx/type :tooltip :text (if hidden?
-                                         "Expand the folder to edit its automation"
-                                         "Draw a curve for one of this effect's parameters")}
-     :items (mapv (fn [{:keys [key label]}]
-                    (let [off? (contains? overridden [(:id effect) key])]
-                      {:fx/type :menu-item
-                       :id (str "timeline-device-automate-" idx "-" (name key))
-                       :text (cond
-                               off? (str "Re-enable " label)
-                               (contains? automated [(:id effect) key]) (str "● " label)
-                               :else label)
-                       :disable (and hidden? (not off?))
-                       :on-action (if off?
-                                    {:event/type :timeline/apply-op :show-id show-id
-                                     :op {:op :re-enable-automation :effect-instance-id (:id effect) :param-key key}}
-                                    (automate-event show-id target effect key))}))
-                  params)}))
+        of-effect (fn [pairs] (into [] (comp (filter #(= e (first %))) (keep #(get specs (second %)))) pairs))]
+    {:fx/type add-automation/add-menu
+     :id id
+     :text "+ Automation"
+     :style-class ["menu-button" "compact" "tl-device-automate"]
+     :show-id show-id :effect effect :clip-id clip-id :owner-id owner-id
+     :track-id (when-not clip-id (:id (:entity target)))
+     :shows (of-effect (fx/sub-ctx context timeline-subs/unshown-curves show-id))
+     :blocked (when (and clip-id (not (fx/sub-ctx context timeline-subs/clip-row-shown? show-id clip-id)))
+                "Expand the folder to edit its automation")
+     :more (cond-> (mapv (fn [{:keys [key label]}]
+                           {:fx/type :menu-item :id (str id "-re-enable-" (name key)) :text (str "Re-Enable " label)
+                            :on-action {:event/type :timeline/apply-op :show-id show-id
+                                        :op {:op :re-enable-automation :effect-instance-id e :param-key key}}})
+                         (of-effect overridden))
+             (and clip-id (poses/posed? effect))
+             (conj {:fx/type :menu-item :id (str "timeline-device-split-poses-" idx) :text "Split into Curves"
+                    :on-action {:event/type :timeline/split-poses :show-id show-id :clip-id clip-id :effect-instance-id e}}))}))
+
+(defn- write-button
+  [{:keys [show-id idx effect effect-def beat write?]}]
+  {:fx/type :toggle-button
+   :id (str "timeline-device-write-" idx)
+   :style-class ["toggle-button" "tl-device-write"]
+   :focus-traversable false
+   :min-width :use-pref-size
+   :text (if (and write? beat) (str "◆ " (toolbar/bar-beat-sub beat)) "◆")
+   :selected (boolean write?)
+   :disable (or (empty? (effects/automatable-params effect-def)) (boolean (get-in effect [:keyframe-modulator :enabled?])))
+   :tooltip {:fx/type :tooltip
+             :text (if write?
+                     "What you move here sets a point in its curve, at the insert marker. While the show plays, it overrides the curve instead."
+                     "Set points in curves at the insert marker with what you move here")}
+   :on-action {:event/type :timeline/toggle-write-curves :show-id show-id :effect-instance-id (:id effect)}})
+
+(defn- pose-button
+  [{:keys [show-id clip-id idx effect beat]}]
+  {:fx/type :button
+   :id (str "timeline-device-pose-" idx)
+   :style-class ["button" "tl-device-write"]
+   :focus-traversable false
+   :min-width :use-pref-size
+   :text (str "+◆ " (toolbar/bar-beat-sub beat))
+   :tooltip {:fx/type :tooltip :text "Add a pose at the insert marker: every value as it plays there, for the editor below to change"}
+   :on-action {:event/type :timeline/add-pose :show-id show-id :clip-id clip-id :effect-instance-id (:id effect)}})
 
 (defn- nested-effects
   [node owner-path within]
@@ -110,9 +132,12 @@
         domain (if (= :clip (:kind target)) :timeline-items :timeline-tracks)
         ui-key (if (= :clip (:kind target)) :items :tracks)
         effect-ui (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui ui-key])
+        {:keys [values beat write?]} (when-not group? (fx/sub-ctx context timeline-subs/marker-edit show-id (:id effect)))
+        posed? (and (= :clip (:kind target)) (poses/posed? effect))
         ev #(op-event show-id target (assoc % :effect-instance-id (:id effect)))]
     {:fx/type :v-box
      :style-class (cond-> ["tl-device"] (not enabled?) (conj "tl-device-off"))
+     :user-data (:id effect)
      :children
      [{:fx/type :h-box
        :style-class "tl-device-header"
@@ -135,8 +160,12 @@
                              effect-def (str/join " · " (conj (vec within) (:name effect-def)))
                              :else (str (some-> (:effect-id effect) name)))}
                     (when effect-def
-                      {:fx/type automate-menu :show-id show-id :target target :idx idx
-                       :effect effect :effect-def effect-def})
+                      (if posed?
+                        {:fx/type pose-button :show-id show-id :clip-id (:id (:entity target)) :idx idx :effect effect :beat beat}
+                        {:fx/type write-button :show-id show-id :idx idx :effect effect :effect-def effect-def
+                         :beat beat :write? write?}))
+                    (when effect-def
+                      {:fx/type automation-menu :show-id show-id :target target :idx idx :effect effect :owner-id owner-id})
                     (when-not within
                       (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
                                     :on-action (ev {:op :move-effect :to (dec idx)})}))
@@ -154,9 +183,10 @@
          :item-path item-path
          :owner-id owner-id
          :effect-path effect-path
-         :effect effect
+         :effect (cond-> effect (seq values) (update :params merge values))
          :effect-def effect-def
-         :effect-ui effect-ui}
+         :effect-ui effect-ui
+         :lane-elsewhere? posed?}
         {:fx/type :label
          :style-class "field-label"
          :wrap-text true
@@ -198,11 +228,30 @@
     (when-let [hint (.lookup chain "#timeline-device-hint")]
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
+(defn- scroll-to-card!
+  [^ScrollPane pane effect-id]
+  (when-let [root (some-> (.getScene pane) .getRoot)]
+    (.applyCss root)
+    (.layout root)
+    (let [content ^Parent (.getContent pane)]
+      (when-let [^Node card (u/seek (fn [^Node card] (= effect-id (.getUserData card))) (.getChildrenUnmodifiable content))]
+        (let [spare (- (.getWidth (.getLayoutBounds content)) (.getWidth (.getViewportBounds pane)))]
+          (when (pos? spare)
+            (.setHvalue pane (Math/clamp (/ (.getMinX (.getBoundsInParent card)) spare) 0.0 1.0))))))))
+
+(defn- reveal!
+  [^ScrollPane pane {:keys [effect-id]}]
+  (when effect-id
+    (Platform/runLater #(scroll-to-card! pane effect-id))))
+
+(def ^:private ext-revealed
+  (fx/make-ext-with-props {:reveal (prop/make (mutator/setter reveal!) lifecycle/scalar :default nil)}))
+
 (defn device-chain
-  "The device chain of :target (inspector/selection-target). Each card's Automate menu
+  "The device chain of :target (inspector/selection-target). Each card's Add automation menu
    opens a clip effect's envelope or shows a track or folder effect's lane, or re-enables
    an overridden one. An effect in a group clip or an effect group has a card too."
-  [{:keys [show-id target]}]
+  [{:keys [fx/context show-id target]}]
   (let [kind (:kind target)
         cards (when (#{:clip :track} kind) (device-cards target))
         hint (fn [text] {:fx/type :label
@@ -245,8 +294,12 @@
                    (when (= :track kind) " Track and folder effects apply to every clip on them.")))
 
         :else
-        {:fx/type :scroll-pane
+        {:fx/type ext-revealed
          :v-box/vgrow :always
+         :props {:reveal (:revealed (fx/sub-ctx context timeline-subs/timeline-ui show-id))}
+         :desc
+         {:fx/type :scroll-pane
+         :id "timeline-device-scroll"
          :fit-to-height true
          :vbar-policy :never
          :style-class ["scroll-pane" "scroll-pane-base"]
@@ -260,4 +313,4 @@
                                             :fx/key (:id effect i)
                                             :show-id show-id :target target
                                             :idx i :n (own-count target)))
-                                   cards)}})]}))
+                                   cards)}}})]}))

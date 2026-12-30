@@ -183,7 +183,7 @@
                        :ilda-export {:open? false :key nil :title nil :lasers [] :projector nil
                                      :format (first ilda/export-formats) :beats 4.0}
                        :export {:open? false}}
-             :doc "dialog visibility and data states (fields alongside :open?, no nested :data key). An effect editor's holds its :ui-modes and :selected-keyframes, {effect-id the keyframe it edits, by index} and :keyframe-params, {effect-id the parameter its keyframe lane shows} (the timeline's under :effect-ui, by :items and :tracks): for the session, reset on New and Open"}
+             :doc "dialog visibility and data states (fields alongside :open?, no nested :data key). An effect editor's holds its :ui-modes and :selected-keyframes, {effect-id the keyframe it edits, by index}, :marked-keyframes, {effect-id #{position} of those selected with it} and :keyframe-params, {effect-id the parameter its keyframe lane shows} (the timeline's under :effect-ui, by :items and :tracks): for the session, reset on New and Open"}
    :fullscreen? {:default false
                  :doc "whether the main window is in full screen"}
    :window-size {:default nil

@@ -30,6 +30,15 @@
    :step     (fn ^double [^double t]
                (if (>= t 1.0) 1.0 0.0))})
 
+(def shape-names
+  "[[mode name] …] of interpolation-fns, in the order the editors offer them."
+  [[:linear "Linear"]
+   [:exp-decay "Ease Out"]
+   [:exp-grow "Ease In"]
+   [:ease-in-out "Ease In-Out"]
+   [:sine "Sine"]
+   [:step "Step"]])
+
 (defn apply-interpolation
   "Apply interpolation curve to linear t value.
    Falls back to linear for unknown or nil modes."

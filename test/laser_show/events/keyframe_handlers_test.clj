@@ -437,6 +437,34 @@
     (testing "a pick for an effect that is gone changes nothing"
       (is (identical? clean (select clean (assoc fx-address :effect-instance-id (random-uuid)) 1))))))
 
+(deftest shape-and-delete-many-test
+  (let [effect-id (:id panel-effect)
+        address (assoc (first (first panel-targets)) :effect-instance-id effect-id)
+        run (fn [state event] (second (pipeline state (merge address event))))
+        kfs (fn [s] (get-in s [:chains :effect-chains (:entity-key address) :items 0 :keyframe-modulator :keyframes]))
+        shapes (fn [s] (mapv #(:interpolation % :linear) (kfs s)))
+        clean (panel-state)
+        n (count (kfs clean))
+        all (run clean {:event/type :keyframe/select-many :positions (into #{} (map :position) (kfs clean))})
+        shaped (run all {:event/type :keyframe/set-interpolation :keyframe-idx 0 :marked? true :interpolation :step})]
+    (is (= 3 n))
+    (is (= (repeat n :step) (shapes shaped)))
+    (is (= (shapes clean) (shapes (run shaped {:event/type :edit/undo}))) "one step")
+    (testing "marks survive an undo, and a click or an edit of the keyframes drops them"
+      (is (= (repeat n :linear)
+             (-> shaped (run {:event/type :edit/undo})
+                 (run {:event/type :keyframe/set-interpolation :keyframe-idx 0 :marked? true :interpolation :linear}) shapes)))
+      (is (= (assoc (shapes clean) 1 :step)
+             (-> all (run {:event/type :keyframe/select :keyframe-idx 1})
+                 (run {:event/type :keyframe/set-interpolation :keyframe-idx 1 :marked? true :interpolation :step}) shapes))))
+    (testing "toggled one at a time"
+      (let [two (-> clean (run {:event/type :keyframe/select :keyframe-idx 0}) (run {:event/type :keyframe/select :keyframe-idx 2 :toggle? true}))
+            delete {:event/type :keyframe/delete :keyframe-idx 0 :marked? true}]
+        (is (= [(nth (kfs clean) 1)] (kfs (run two delete))))
+        (is (= (subvec (kfs clean) 0 2)
+               (kfs (-> two (run {:event/type :keyframe/select :keyframe-idx 0 :toggle? true}) (run delete)))) "0 taken out again: only 2 goes")
+        (is (= 1 (count (kfs (run all delete)))) "never the last one")))))
+
 (deftest undo-and-redo-select-what-was-selected-test
   (let [id (:id panel-effect)
         other-id #uuid "88888888-8888-8888-8888-000000000002"

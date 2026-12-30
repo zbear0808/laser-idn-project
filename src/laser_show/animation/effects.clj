@@ -50,13 +50,22 @@
 
 (defn automatable-params
   "[{:key :label}] of effect-def's parameters automation can drive, in order:
-   its Automate menu; [] for a zone-effect?."
+   [] for a zone-effect?."
   [effect-def]
   (let [specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))]
     (into []
           (keep (fn [{:keys [key label]}]
                   (when (contains? specs key) {:key key :label label})))
           (:parameters effect-def))))
+
+(def ^:private several-value-editors
+  #{:scale-2d :spatial-2d :corner-pin-2d :warp-2d :set-color-picker})
+
+(defn posable?
+  "Does effect-def's visual editor set several parameters at once, so its timeline lane
+   starts as poses?"
+  [effect-def]
+  (contains? several-value-editors (get-in effect-def [:ui-hints :renderer])))
 
 (defn reads-time?
   "Does effect-def's factory read the frame's time itself, beyond its

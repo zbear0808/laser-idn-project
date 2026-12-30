@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
+            [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]))
@@ -26,7 +27,7 @@
 (def ^:private row1-y 72)
 (def ^:private row2-y 126)
 
-(defn- hit [v x y] (layout/hit-test rows cue v x y (:selection v)))
+(defn- hit [v x y] (hits/hit-test rows cue v x y (:selection v)))
 
 (defn- drag-in
   [v [x0 y0] & points]
@@ -98,7 +99,7 @@
 
 (deftest preview-equals-commit-test
   (let [cue (assoc cue :loop {:enabled? true :start 0.0 :duration 8.0})
-        loop-hit (layout/hit-test rows cue view 150 33 #{})]
+        loop-hit (hits/hit-test rows cue view 150 33 #{})]
     (is (= :loop (:type loop-hit)))
     (doseq [[h from to] [[(hit view 150 row1-y) [150 row1-y] [233 row2-y]]
                          [(hit view 103 row1-y) [103 row1-y] [173 row1-y]]
@@ -175,7 +176,7 @@
 (defn- lane-drag [[x0 y0 & {:as mods0}] & points]
   (reduce (fn [g [x y & {:as mods}]]
             (gesture/update g (merge {:x x :y y} mods) lane-cue lane-view))
-          (gesture/start (layout/hit-test lane-rows lane-cue lane-view x0 y0 #{})
+          (gesture/start (hits/hit-test lane-rows lane-cue lane-view x0 y0 #{})
                          (merge {:x x0 :y y0} mods0) lane-cue lane-view)
           points))
 
@@ -215,6 +216,10 @@
       (is (= [#{:l1} 1.0] [(:clip-ids op) (:delta op)]))
       (is (not (contains? op :to-track))))))
 
+(deftest a-click-in-a-clips-body-selects-it-test
+  (is (= {:set-cursor {:beat 3.0 :snap? true :track-id :t1} :select {:ids [:a] :mode :replace}}
+         (gesture/finish (drag [150 95])))))
+
 (deftest lane-click-test
   (is (= {:set-cursor {:beat 1.0 :snap? true :track-id :t1}
           :lane-click {:track-id :t1 :take-id :k1 :beat 1.0}}
@@ -250,18 +255,16 @@
 
 (defn- env-view
   [selection]
-  (let [base (layout/with-envelope-row (layout/rows (:tracks env-cue) (:items env-cue)) env-cue
-                                       {:clip-id :c1 :effect-id :e1 :key :x-scale})
-        rows (layout/with-track-automation-rows
-               base env-cue {:automation-mode? true :shown-lanes {:t3 [[:e7 :hue]]} :folded-lanes #{}})]
+  (let [rows (layout/shown-rows env-cue {:open-clips {:t1 :c1} :open-effects #{:e1}
+                                         :automation-mode? true :shown-lanes {:t3 [[:e7 :hue]]} :folded-lanes #{}})]
     {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 600 :rows rows :selection selection
      :snap {:enabled? true :value 1.0}}))
 
-(def ^:private env-top 81.0)
+(def ^:private env-top 104.0)
 
 (defn- env-y [v] (+ env-top 3.0 (* 90.0 (- 1.0 (double v)))))
 
-(def ^:private t3-top (+ 36.0 45.0 97.0))
+(def ^:private t3-top (+ 36.0 45.0 23.0 97.0))
 
 (def ^:private curve-top (+ t3-top 45.0))
 
@@ -274,7 +277,7 @@
   (let [v (env-view selection)]
     (reduce (fn [g [x y & {:as mods}]]
               (gesture/update g (merge {:x x :y y} mods) env-cue v))
-            (gesture/start (layout/hit-test (:rows v) env-cue v x0 y0 selection) (merge {:x x0 :y y0} mods0) env-cue v)
+            (gesture/start (hits/hit-test (:rows v) env-cue v x0 y0 selection) (merge {:x x0 :y y0} mods0) env-cue v)
             points)))
 
 (def ^:private set-x-scale {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale})
@@ -284,8 +287,8 @@
 (deftest point-gestures-test
   (testing "a press in the grey part starts nothing"
     (is (nil? (env-drag #{} [100 (env-y 0.5)]))))
-  (testing "on a point, no move: remove it"
-    (is (= (assoc set-x-scale :edit :remove :index 1) (:op (gesture/finish (env-drag #{} [240 (env-y 0.7)]))))))
+  (testing "on a point, no move: select it"
+    (is (= {:select-point {:lane [:envelope :c1 :e1 :x-scale] :beat 12.0 :index 1}} (gesture/finish (env-drag #{} [240 (env-y 0.7)])))))
   (testing "on a point, dragged +40 px and -45 px: +2 beats, +0.5, snapped in show beats"
     (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0])
            (round-op (:op (gesture/finish (env-drag #{} [240 (env-y 0.7)] [262 (- (env-y 0.7) 20)] [280 (- (env-y 0.7) 45)])))))))
@@ -293,7 +296,8 @@
     (is (= (assoc set-x-scale :edit :add :point [2.0 0.625]) (round-op (:op (gesture/finish (env-drag #{} [196 (env-y 0.6175)])))))))
   (testing "an inline track envelope's point, without needing selection"
     (let [set-hue {:op :set-track-envelope :track-id :t3 :effect-instance-id :e7 :param-key :hue}]
-      (is (= (assoc set-hue :edit :remove :index 1) (:op (gesture/finish (env-drag #{} [240 (curve-y 1.0)])))))
+      (is (= {:select-point {:lane t3-lane :beat 12.0 :index 1}} (gesture/finish (env-drag #{} [240 (curve-y 1.0)]))))
+      (is (= (assoc set-hue :edit :remove :index 1) (:op (gesture/finish (env-drag #{} [240 (curve-y 1.0) :click-count 2])))))
       (is (= (assoc set-hue :edit :move :index 0 :point [5.0 0.5])
              (round-op (:op (gesture/finish (env-drag #{} [80 (curve-y 0.0)] [100 (curve-y 0.5)]))))))
       (testing "on its line: a click adds a point"
@@ -315,7 +319,7 @@
   (let [v (p3-view selection auto)]
     (reduce (fn [g [x y & {:as mods}]]
               (gesture/update g (merge {:x x :y y} mods0 mods) env-cue v))
-            (gesture/start (layout/hit-test (:rows v) env-cue v x0 y0 selection) (merge {:x x0 :y y0} mods0) env-cue v)
+            (gesture/start (hits/hit-test (:rows v) env-cue v x0 y0 selection) (merge {:x x0 :y y0} mods0) env-cue v)
             points)))
 
 (defn- p3 [& args] (gesture/finish (apply p3-drag args)))
@@ -333,7 +337,9 @@
 
 (deftest ableton-breakpoint-gestures-test
   (testing "point 1"
-    (is (= (assoc set-x-scale :edit :remove :index 1) (p3-op on-c1 [240 (env-y 0.7)])) "a click removes it")
+    (is (= {:select-point {:lane env-lane :beat 12.0 :index 1}} (p3 on-c1 [240 (env-y 0.7)])) "a click selects it")
+    (is (= {:op (assoc set-x-scale :edit :remove :index 1)} (p3 on-c1 [240 (env-y 0.7) :click-count 2])) "a double-click removes it")
+    (is (= {:lane env-lane :beat 14.0} (:select-point (p3 on-c1 [240 (env-y 0.7)] [280 (- (env-y 0.7) 45)]))) "a drag selects it where it lands")
     (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0]) (p3-op on-c1 [240 (env-y 0.7)] [280 (- (env-y 0.7) 45)])))
     (let [op (p3-op on-c1 [240 (env-y 0.7)] [340 (env-y 0.7)])]
       (is (= (assoc set-x-scale :edit :move :index 1 :point [9.0 0.7]) op))
@@ -368,8 +374,7 @@
         "a Shift-click extends it to there")
     (is (= (assoc set-x-scale :edit :add :point [2.0 0.9]) (p3-op on-c1 [200 (env-y 0.9) :click-count 2])) "a double-click adds a point")
     (is (= {:auto-click {:beat 10.0 :clear-selection? false}} (p3 on-c1 [200 (env-y 0.1)])) "a click: the cursor"))
-  (testing "a double-click on a point or the line does nothing: its first click acted"
-    (is (nil? (p3-drag on-c1 [240 (env-y 0.7) :click-count 2])))
+  (testing "a double-click on the line does nothing: its first click acted"
     (is (nil? (p3-drag on-c1 [200 line-10 :click-count 2]))))
   (testing "the grey part: nothing"
     (is (nil? (p3-drag on-c1 [100 (env-y 0.5)]))))
@@ -410,6 +415,38 @@
          (p3 {:selection #{}} [400 (curve-y 0.2) :alt? true] [440 (curve-y 0.2)])))
   (is (= {:auto-click {:beat 20.0 :clear-selection? false}} (p3 {:selection #{}} [400 (curve-y 0.2)]))))
 
+(deftest pose-gestures-test
+  (let [cue (assoc-in env-cue [:items 0 :effects 0]
+                      {:id :e1 :effect-id :scale :enabled? true :params {}
+                       :keyframe-modulator {:enabled? true :driver :time :time-unit :beats :loop-mode :once :edge-behavior :clamp :period 8.0
+                                            :keyframes (mapv (fn [p v] {:position p :params {:x-scale v}}) [0.0 0.5 1.0] [0.0 5.0 0.0])}})
+        run (fn [{:keys [param picks]} [x0 y0 & {:as mods0}] & points]
+              (let [v (assoc (env-view #{:c1}) :pose-picks {:e1 (or picks #{0})}
+                             :rows (layout/shown-rows cue {:open-clips {:t1 :c1} :open-effects #{:e1} :pose-params {:e1 param}}))]
+                (gesture/finish
+                 (reduce (fn [g [x y & {:as mods}]] (gesture/update g (merge {:x x :y y} mods) cue v))
+                         (gesture/start (hits/hit-test (:rows v) cue v x0 y0 #{:c1}) (merge {:x x0 :y y0} mods0) cue v)
+                         points))))
+        op {:op :edit-poses :clip-id :c1 :effect-instance-id :e1}
+        lane [:poses :c1 :e1]
+        y 124.0]
+    (is (= {:select-poses {:lane lane :idxs #{1} :edited 1 :beat 12.0 :toggle? false}} (run {} [240 y])))
+    (is (true? (get-in (run {} [240 y :shift? true]) [:select-poses :toggle?])))
+    (is (= {:edit-poses (assoc op :edit :move :idxs #{1} :by [1.0 0.0])} (run {} [240 y] [262 (- y 30)])) "snapped, and no value with none drawn")
+    (is (= {:edit-poses (assoc op :edit :move :idxs #{1 2} :by [-1.0 0.0])} (run {:picks #{1 2}} [240 y] [220 y])) "with those picked")
+    (is (= #{0} (get-in (run {:picks #{1 2}} [160 y] [180 y]) [:edit-poses :idxs])) "not one that isn't")
+    (is (= #{1 2} (get-in (run {:picks #{1 2}} [240 y :shift? true] [220 y :shift? true]) [:edit-poses :idxs])) "Shift too")
+    (is (= {:edit-poses (assoc op :edit :delete :idxs #{1})} (run {} [240 y :click-count 2])))
+    (is (= {:edit-poses (assoc op :edit :add :beat 2.0)} (run {} [201 y :click-count 2])))
+    (is (= {:focus-poses {:lane lane :beat 10.0}} (run {} [200 y])))
+    (is (= {:select-poses {:lane lane :idxs #{1 2} :edited 1}} (run {} [200 y] [320 y])))
+    (is (nil? (run {} [180 y] [220 y])) "a sweep over none")
+    (is (nil? (run {} [100 y])) "outside the clip")
+    (testing "a value drawn: the point moves it, the stem only the time"
+      (let [{:keys [edit-poses]} (run {:param :x-scale} [240 107.0] [240 152.0])]
+        (is (= [:x-scale 0.0 -0.5] [(:param-key edit-poses) (first (:by edit-poses)) (second (:by edit-poses))])))
+      (is (= [1.0 0.0] (get-in (run {:param :x-scale} [240 170.0] [260 120.0]) [:edit-poses :by]))))))
+
 (deftest no-move-onto-an-envelope-row-test
   (let [from [40 (+ t3-top 9.0)]]
     (is (= :t1 (:to-track (:op (gesture/finish (env-drag #{} from [40 54]))))) "onto a track: lands")
@@ -418,7 +455,7 @@
 
 (deftest a-point-drag-survives-its-row-going-test
   (let [v (env-view #{})
-        g (gesture/start (layout/hit-test (:rows v) env-cue v 240 (env-y 0.7) #{}) {:x 240 :y (env-y 0.7)} env-cue v)
+        g (gesture/start (hits/hit-test (:rows v) env-cue v 240 (env-y 0.7) #{}) {:x 240 :y (env-y 0.7)} env-cue v)
         gone (assoc v :rows (layout/rows (:tracks env-cue) (:items env-cue)))]
     (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0])
            (round-op (:op (gesture/update g {:x 280 :y (- (env-y 0.7) 45)} env-cue gone))))

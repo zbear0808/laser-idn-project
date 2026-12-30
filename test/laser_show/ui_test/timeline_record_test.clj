@@ -654,7 +654,7 @@
       (tr-tick! tr-auto-show-id 3.0 (rec (amount [[2.5 0.4]])))
       (ui/wait-for! #(= 1 (:n (first (runs))))))
     (testing "on a clip's open envelope row, the move is drawn inside the clip only, as it will be written"
-      (events/write-state! assoc-in [:ui :timeline-editor tr-auto-show-id :automation-edit] {:clip-id :c2 :effect-id tr-e1 :key :x-scale})
+      (events/write-state! update-in [:ui :timeline-editor tr-auto-show-id] assoc :open-clips {:t2 :c2} :open-effects #{tr-e1})
       (tr-tick! tr-auto-show-id 10.0 (rec {[tr-e1 :x-scale] [{:from 1.0 :points [[2.0 0.6] [10.0 0.7]] :open? true}]}))
       (ui/wait-for! #(= [:envelope :c2 tr-e1 :x-scale] (:lane (first (runs)))))
       (is (= [(x 4.0) (x 8.0)] (:clip (first (runs)))) "c2's span, [4, 8)"))))

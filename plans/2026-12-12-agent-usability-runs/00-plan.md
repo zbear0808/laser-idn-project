@@ -1,6 +1,6 @@
 # Agent usability runs: agents do user tasks in a simulated studio and report friction
 
-**Status:** Proposed (2026-12-12)   **Last verified against:** 80bead59
+**Status:** Superseded (2026-12-28) by `plans/2026-12-28-timeline-user-walks`   **Last verified against:** 80bead59
 **Depends on:** journey-tests/P1 (the simulated studio)   **Supersedes:** none   **Related findings:** 2026-12-03-ux-review 00 §1 (nine hand-run reviews), 09 (task list)
 Companion: `plans/2026-12-12-journey-tests/00-plan.md`.
 

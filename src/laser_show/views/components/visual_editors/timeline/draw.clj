@@ -9,7 +9,8 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.takes :as takes])
+            [laser-show.timeline.takes :as takes]
+            [laser-show.timeline.waves :as waves])
   (:import [javafx.scene.canvas GraphicsContext]
            [javafx.scene.paint Color]
            [javafx.scene.text TextAlignment]))
@@ -25,29 +26,40 @@
       (some-> (:preset-id clip) name)
       ""))
 
-(defn- clipped!
+(defn clip-bounds
+  "The rectangle to clip to for x, y, w, h: [x y w h] on whole pixels with nothing left
+   of or above the canvas, or nil when empty. JavaFX clips only such a rectangle
+   directly; for any other it blends a mask as large as the canvas at every draw."
+  [x y w h]
+  (let [x0 (max 0.0 (Math/rint (double x)))
+        y0 (max 0.0 (Math/rint (double y)))
+        x1 (Math/rint (+ (double x) (double w)))
+        y1 (Math/rint (+ (double y) (double h)))]
+    (when (and (< x0 x1) (< y0 y1))
+      [x0 y0 (- x1 x0) (- y1 y0)])))
+
+(defn clipped!
+  "Calls f, its drawing clipped to clip-bounds of x, y, w, h; not at all when that is nil."
   [^GraphicsContext gc x y w h f]
-  (when (> (double w) 0.0)
+  (when-let [[x y w h] (clip-bounds x y w h)]
     (.save gc)
-    (.beginPath gc)
-    (.rect gc x y w h)
-    (.clip gc)
-    (f)
-    (.restore gc)))
+    (try
+      (.beginPath gc)
+      (.rect gc x y w h)
+      (.clip gc)
+      (f)
+      (finally (.restore gc)))))
 
 (defn- draw-hatch!
   [^GraphicsContext gc x y w h]
-  (.save gc)
-  (.beginPath gc)
-  (.rect gc x y w h)
-  (.clip gc)
-  (.setStroke gc cc/tl-hatch)
-  (.setLineWidth gc 1.0)
-  (loop [i (- (double x) (double h))]
-    (when (< i (+ x w))
-      (.strokeLine gc i (+ y h) (+ i h) y)
-      (recur (+ i 6.0))))
-  (.restore gc))
+  (clipped! gc x y w h
+            (fn []
+              (.setStroke gc cc/tl-hatch)
+              (.setLineWidth gc 1.0)
+              (loop [i (- (double x) (double h))]
+                (when (< i (+ x w))
+                  (.strokeLine gc i (+ y h) (+ i h) y)
+                  (recur (+ i 6.0)))))))
 
 (defn- draw-outline!
   [^GraphicsContext gc x y w h {:keys [selected? hover?]}]
@@ -59,10 +71,19 @@
                (.setLineWidth gc 1.0)
                (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h)))))
 
+(defn- draw-disclosure!
+  [^GraphicsContext gc x y open?]
+  (let [x (double x)
+        y (double y)
+        [xs ys] (if open?
+                  [[(- x 3.5) (+ x 3.5) x] [(- y 2.0) (- y 2.0) (+ y 3.0)]]
+                  [[(- x 2.0) (- x 2.0) (+ x 3.0)] [(- y 3.5) (+ y 3.5) y]])]
+    (.fillPolygon gc (double-array xs) (double-array ys) 3)))
+
 (defn draw-clip!
-  "A clip's body, its title strip, its comp regions bright, its name; before
+  "A clip's body, its title strip with a ▸ that opens its effects, its comp regions bright, its name; before
    its origin hollow; over a fader's span as it records, its curve."
-  [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
+  [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions open?] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
         body (cc/with-alpha base (if dimmed? 0.25 0.55))
@@ -74,6 +95,8 @@
         title-h (double (min (double (:title-h layout/metrics)) (double h)))
         light-clip? (not (contains? takes/no-own-light-types (:type clip)))
         offset (takes/clip-offset clip)
+        disclosure-x (layout/disclosure-x view r clip)
+        label-x (if disclosure-x (+ (double disclosure-x) (double (:disclosure-px layout/metrics))) (+ x 6))
         hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
     (if light-clip?
       (do (.setFill gc title-fill)
@@ -108,22 +131,21 @@
     (when (> w 24)
       (let [label-y (if light-clip? (+ y title-h -3.0) (+ y (/ h 2.0) 4))
             label-bg (if light-clip? title-fill body)]
-        (.save gc)
-        (.beginPath gc)
-        (.rect gc (+ x 4) y (- w 8) h)
-        (.clip gc)
-        (.setFont gc cc/tl-font-clip)
-        (.setTextAlign gc TextAlignment/LEFT)
-        (.setFill gc (cond
-                       dimmed? cc/tl-text-muted
-                       (< (cc/luminance label-bg) 0.5) cc/tl-text-light
-                       :else cc/tl-text-dark))
-        (.fillText gc (clip-label clip) (+ x 6) label-y)
-        (when-let [n (not-empty (:effects clip))]
-          (.setFont gc cc/tl-font-small)
-          (.setTextAlign gc TextAlignment/RIGHT)
-          (.fillText gc (str "fx " (count n)) (+ x w -6) label-y))
-        (.restore gc)))
+        (clipped! gc (+ x 4) y (- w 8) h
+                  (fn []
+                    (.setFont gc cc/tl-font-clip)
+                    (.setTextAlign gc TextAlignment/LEFT)
+                    (.setFill gc (cond
+                                   dimmed? cc/tl-text-muted
+                                   (< (cc/luminance label-bg) 0.5) cc/tl-text-light
+                                   :else cc/tl-text-dark))
+                    (.fillText gc (clip-label clip) label-x label-y)
+                    (when disclosure-x
+                      (draw-disclosure! gc (+ (double disclosure-x) 5.0) (+ y (/ title-h 2.0)) open?))
+                    (when-let [n (not-empty (:effects clip))]
+                      (.setFont gc cc/tl-font-small)
+                      (.setTextAlign gc TextAlignment/RIGHT)
+                      (.fillText gc (str "fx " (count n)) (+ x w -6) label-y))))))
     (when audience?
       (.setFill gc cc/tl-record-mark)
       (.fillPolygon gc (double-array [(+ x w -10) (+ x w) (+ x w)]) (double-array [y y (+ y 10)]) 3))
@@ -390,6 +412,165 @@
           (doseq [[x py] (layout/envelope-points view row origin hidden)]
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
           (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
+
+(defn- draw-diamond!
+  [^GraphicsContext gc x y r picked?]
+  (let [x (double x) y (double y) r (double (if picked? (+ 1.5 (double r)) r))
+        xs (double-array [(- x r) x (+ x r) x])
+        ys (double-array [y (- y r) y (+ y r)])]
+    (.setFill gc (if picked? cc/tl-curve cc/tl-auto-point))
+    (.setStroke gc (if picked? cc/tl-auto-point cc/tl-curve))
+    (.setLineWidth gc 1.0)
+    (.fillPolygon gc xs ys 4)
+    (.strokePolygon gc xs ys 4)))
+
+(defn draw-pose-row!
+  "A clip effect's pose lane across width: lit over the clip, a stem and a diamond a pose,
+   joined in a line or on the curve of the parameter drawn, a dot where a loop repeats one,
+   those picked larger; swept [from to] (show beats, or nil) under them."
+  [^GraphicsContext gc view row picked swept width]
+  (let [y (double (layout/row-y view row))
+        h (double (:h row))
+        middle (+ y (/ h 2.0))
+        [ls le] (:lit row)
+        {again true once false} (group-by :again? (:marks row))
+        x-of (fn ^double [mark] (double (first (layout/pose-xy view row mark))))
+        near? (fn [mark] (<= -8.0 (x-of mark) (+ (double width) 8.0)))
+        x0 (max 0.0 (double (layout/beat->x view ls)))
+        x1 (min (double width) (double (layout/beat->x view le)))]
+    (draw-lane-back! gc view row width)
+    (when-let [[a b] swept]
+      (draw-selection-band! gc view row [(layout/beat->x view a) (layout/beat->x view b)]))
+    (draw-lane-edges! gc view row width)
+    (clipped! gc x0 y (- x1 x0) h
+              (fn []
+                (cond
+                  (:spec row) (draw-lane-curve! gc view row (:points row) width)
+                  (next (:marks row)) (do (.setStroke gc cc/tl-curve-dim)
+                                          (.setLineWidth gc 1.5)
+                                          (.strokeLine gc (x-of (first (:marks row))) middle (x-of (peek (:marks row))) middle)))
+                (.setFont gc cc/tl-font-small)
+                (.setTextAlign gc TextAlignment/LEFT)
+                (.setFill gc cc/tl-ghost-text)
+                (when (empty? (:marks row))
+                  (.fillText gc "Double-click to add a pose" (+ x0 8.0) (+ middle 4.0)))))
+    (.setFill gc cc/tl-curve)
+    (doseq [mark again :when (near? mark)
+            :let [[x py] (layout/pose-xy view row mark)]]
+      (.fillOval gc (- (double x) 2.5) (- (double py) 2.5) 5.0 5.0))
+    (doseq [{:keys [pose] :as mark} once :when (near? mark)
+            :let [[x py] (layout/pose-xy view row mark)
+                  picked? (contains? picked pose)]]
+      (.setStroke gc (if picked? cc/tl-auto-point cc/tl-grid-bar))
+      (.setLineWidth gc 1.0)
+      (.strokeLine gc (crisp x) y (crisp x) (+ y h))
+      (draw-diamond! gc x py 4.5 picked?))))
+
+(def ^:private ^:const most-waves-kept 128)
+
+(defonce ^:private waves-drawn
+  (atom {}))
+
+(defn- wave-points
+  [wave view origin bpm x0 x1]
+  (let [k [wave (:zoom view) (:scroll-beat view) origin bpm x0 x1]]
+    (or (get @waves-drawn k)
+        (let [value (waves/player wave bpm)
+              pts (into []
+                        (keep (fn [x]
+                                (let [x (min (double x) (double x1))]
+                                  (when-let [v (value (- (double (layout/x->beat view x)) (double origin)))]
+                                    [x v]))))
+                        (range x0 (+ (double x1) 2.0) 2.0))]
+          (swap! waves-drawn #(assoc (if (< (count %) (long most-waves-kept)) % {}) k pts))
+          pts))))
+
+(defn- draw-wave!
+  [^GraphicsContext gc view {:keys [lo hi band? spread?] :as wave} origin bpm y-of x0 x1]
+  (let [top (double (y-of hi))
+        bottom (double (y-of lo))
+        cycle (waves/cycle-beats wave bpm)
+        dense? (and cycle (< (* (double cycle) (double (:zoom view))) 8.0))]
+    (when (or band? spread? dense?)
+      (.setFill gc cc/tl-auto-selection)
+      (.fillRect gc x0 top (- (double x1) (double x0)) (max 1.0 (- bottom top))))
+    (when-not (or band? dense?)
+      (.setStroke gc cc/tl-curve)
+      (.setLineWidth gc 1.0)
+      (polyline! gc (mapv (fn [[x v]] [x (y-of v)]) (wave-points wave view origin bpm x0 x1))))))
+
+(defn draw-wave-row!
+  "A clip effect's wave lane across width at tempo bpm: what it plays over the clip, or a
+   band between its ends where that isn't known, and why."
+  [^GraphicsContext gc view row width bpm]
+  (let [y (double (layout/row-y view row))
+        h (double (:h row))
+        [ls le] (:lit row)
+        x0 (max 0.0 (double (layout/beat->x view ls)))
+        x1 (min (double width) (double (layout/beat->x view le)))
+        {:keys [note] :as wave} (:wave row)]
+    (draw-lane-back! gc view row width)
+    (draw-lane-edges! gc view row width)
+    (clipped! gc x0 y (- x1 x0) h
+              (fn []
+                (draw-wave! gc view wave (:origin row) bpm #(layout/value-y view row %) x0 x1)
+                (when note
+                  (.setFont gc cc/tl-font-small)
+                  (.setTextAlign gc TextAlignment/LEFT)
+                  (.setFill gc cc/tl-text-light)
+                  (.fillText gc note (+ x0 8.0) (+ y 13.0)))))))
+
+(defn draw-effect-row!
+  "A clip effect's row across width: a bar over the clip while the effect is on, its
+   curves, waves (at tempo bpm) and poses small in it, or only an outline while it is off."
+  [^GraphicsContext gc view row width bpm]
+  (let [y (double (layout/row-y view row))
+        h (double (:h row))
+        [ls le] (:lit row)
+        x0 (max -2.0 (double (layout/beat->x view ls)))
+        x1 (min (+ 2.0 (double width)) (double (layout/beat->x view le)))
+        ^Color base (if (:color row) (cc/color (:color row)) cc/tl-text-muted)
+        reach (double width)]
+    (.setFill gc cc/tl-take-lane)
+    (.fillRect gc 0 y width h)
+    (when (< x0 x1)
+      (when (:on? row)
+        (.setFill gc (cc/with-alpha base (if (:group? row) 0.16 0.32)))
+        (.fillRect gc x0 (+ y 3.0) (- x1 x0) (- h 6.0)))
+      (.setStroke gc (cc/with-alpha base (if (:on? row) 0.7 0.35)))
+      (.setLineWidth gc 1.0)
+      (.strokeRect gc (crisp x0) (crisp (+ y 3.0)) (- x1 x0 1.0) (- h 7.0))
+      (when (:on? row)
+        (let [from (max 0.0 x0)
+              to (min reach x1)]
+          (clipped! gc from y (- to from) h
+                    #(doseq [wave (:waves row)]
+                       (draw-wave! gc view wave (:origin row) bpm (fn [v] (layout/value-y view row v)) from to))))
+        (.setStroke gc cc/tl-curve)
+        (clipped! gc (max 0.0 x0) y (- (min reach x1) (max 0.0 x0)) h
+                  #(doseq [pts (:curves row)
+                           :let [[from to] (layout/points-across view (:origin row) pts 0.0 reach)]]
+                     (polyline! gc (held-line view row (:origin row) (subvec pts from to) 0.0 reach))))
+        (doseq [{own :beat} (:pose-marks row)
+                :let [x (double (layout/beat->x view (+ (double (:origin row)) (double own))))]
+                :when (<= (max 0.0 x0) x (min reach x1))]
+          (draw-diamond! gc x (+ y (/ h 2.0)) 3.0 false))))))
+
+(defn draw-selected-point!
+  "The selected point of a curve at canvas xy: larger, filled in the curve's colour."
+  [^GraphicsContext gc [x y]]
+  (.setFill gc cc/tl-curve)
+  (.setStroke gc cc/tl-auto-point)
+  (.setLineWidth gc 1.5)
+  (.fillRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0)
+  (.strokeRect gc (- (double x) 4.5) (- (double y) 4.5) 9.0 9.0))
+
+(defn draw-picked-point!
+  "Point i of automation row row as draw-selected-point! has it, on lanes height high."
+  [^GraphicsContext gc view row i height]
+  (let [[[_ y :as xy]] (layout/envelope-points view row (:origin row) [(nth (:points row) i)])]
+    (when (< (double (:ruler-h layout/metrics)) (double y) (double height))
+      (draw-selected-point! gc xy))))
 
 (defn draw-guide!
   "The thin line down the lanes, from top to height, at the beat of a

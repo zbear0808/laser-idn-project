@@ -132,7 +132,12 @@ same functions (`timeline/draw`), snapped and Shift-dragged by the same ones
 - Click the line, or double-click elsewhere: add. A new keyframe holds what
   plays there, and takes its segment's shape.
 - Alt-drag a segment up or down: Ease Out or Ease In; Alt-double-click: Linear.
-- Right-click: the menu. Delete, Backspace, Left, Right: the selected one.
+- Shift-click adds a keyframe to those selected or takes it out, a drag over empty
+  lane selects those it crosses, the shortcut key with A all. Interp, the menu's
+  shapes and Delete act on all of them; values and Left and Right on the one
+  clicked last (`:selected-keyframes`; the others are `:marked-keyframes`, by position).
+  Keyframes at one position are selected together.
+- Right-click: the menu.
 - The playhead shows only where the position is known: beats, from its cue's
   or clip's start, in a cue or a show.
 
@@ -162,11 +167,12 @@ Presses (`start`, and the canvas's `on-press`):
   release can comp.
 - On an automation lane (a clip envelope row's lit span, or anywhere on a
   track's, folder's or Master's lane), presses follow Ableton's
-  breakpoint editing; `:click-count` 2 is a double-click:
-  - on a point, a click removes it and a drag moves it, or every point of
-    the time selection when it is in it;
-  - on the line, a click adds a point and a drag moves the point it adds;
-    a double-click on a point or the line does nothing;
+  breakpoint editing, but for the click on a point; `:click-count` 2 is a double-click:
+  - on a point, a click selects it and puts the insert marker on it, a
+    double-click removes it, and a drag moves it, or every point of the time
+    selection when it is in it;
+  - on the line, a click adds a point and selects it, and a drag moves the
+    point it adds; a double-click there does nothing more;
   - near the line, or with Shift on it, a click selects its span in time
     and a drag moves it, or the time selection's block when the press is in
     it;
@@ -178,16 +184,66 @@ Presses (`start`, and the canvas's `on-press`):
   time take the time selection with them. Only an `:editable?` hit starts a
   lane gesture. A press on an envelope row's grey part does nothing, and no
   press on an envelope row selects a track.
-- The second press of a double-click whose first press added or removed a
-  point does nothing (drag-info's `:last-press-kind`).
+- A click in a clip's body puts the marker there and selects the clip; one on
+  the ▸ of its title opens its effects.
+- The second press of a double-click whose first press added a point, or in
+  draw mode removed one, does nothing (drag-info's `:last-press-kind`).
 - In draw mode (B) a drag on a lane draws: the pointer's samples, a stroke
   going back over itself overwriting what it crosses, thinned
   (`laser-show.animation.param-curves/thin`) into one `:draw` edit.
 
+A clip's effects (`laser-show.timeline.layout/with-clip-effect-rows`): the ▸ on
+its title, or adding automation on a card, opens them under its row, one clip a
+track (`:open-clips`). An effect has a row with what moves it drawn small, over
+its lanes while it is in `:open-effects`. A lane is there only because something
+moves the effect: poses, a curve with points, or a wave; with none it has no ▸.
+"+" on the row and "+ Automation" on the card (`add-automation`) list what could
+move it and doesn't (`laser-show.timeline.poses/addable`), and the curves no lane
+shows now. A new curve or pose starts with one point at the insert marker, at the
+value playing there, so nothing changes until it is edited. An effect group and a
+group clip's child are folders (`:folded-groups`). A press on a row's bar selects the clip and shows the
+effect's card. All of it is session state of the editor's view.
+
+A pose lane (`laser-show.timeline.poses`) is a clip effect's keyframes on the
+timeline, a diamond each, holding every value. It shows for an effect with
+keyframes over time in beats (`posed?`). "Add automation" offers one to an effect
+whose visual editor sets several values at once
+(`laser-show.animation.effects/posable?`). Tracks' and folders' effects have
+none: their beats don't wrap with the show's loop.
+
+- Click: pick the pose and its clip, so the card's editor edits it. Shift-click
+  adds or takes out one; a drag over empty lane picks those it crosses. Those
+  picked are the keyframe editor's own selection.
+- Drag: move those picked; one dropped on another takes its place. With one
+  value drawn (the lane header's list), its point
+  sets that value too, its stem only the time.
+- Double-click: add one, holding what plays there, or remove the one there. The
+  card's "+◆" adds one at the insert marker. Keyframes left switched off come
+  back with it.
+- Delete, the arrows, copy and paste act on those picked; the right-click menu
+  shapes them, loops the lane, or splits it into curves (one way).
+- A loop repeats as dots; a click on one picks the pose it repeats.
+- A pose's beat is its `:position` times the `:period`. An edit in the lane grows
+  the period when it must and moves no other pose; the card's Period, below the
+  editor, stretches them all.
+- A parameter's own curve wins over the poses, for that parameter.
+
+A wave lane (`laser-show.timeline.waves`) is a modulator that is on, unless a curve
+plays over it. One timed from the clip's start is drawn as it plays, its first
+point's when it spreads along the shape. What the show can't know ahead (a control,
+a press, a restart on a press) or that varies along the shape is a band between its
+ends, with why. Keyframes a pose lane can't show are a band too. It is for reading:
+a press shows the effect's card, its menu turns it off.
+
+A card shows an automated parameter's value at the insert marker
+(`laser-show.timeline.marker/values-at`). With its ◆ on and the show not playing,
+an edit there sets points at the marker; otherwise it overrides the curve
+(`docs/RECORDED_SHOWS.md` C-4.3).
+
 Lanes (`laser-show.timeline.layout/with-track-automation-rows`): Automation
 Mode (A) shows a lane under its track or folder for each effect parameter
 with points, effects in groups too, and one for each Master fader with
-points, last. "+", Automate and Show Master Lane show one with no points;
+points, last. "+", "+ Automation" and Show Master Lane show one with no points;
 "−" hides one, its points kept, until one of those shows it again
 (`:shown-lanes` and `:hidden-lanes` of the editor's view, session only).
 While a pass records, a fader's curve is drawn on its Master lane, or on the
@@ -199,9 +255,9 @@ with no range; a click on an automation lane's background clears its time
 selection and moves the cursor.
 
 Keys (the canvas's `on-key`): Space plays; Escape cancels a drag, else
-clears the time selection, else closes the open envelope, else clears the
-selection; the arrows nudge; Delete deletes the time selection's
-automation, else the selected clips; Enter comps a take's range; B alone
+clears the time selection, else clears the selection; after a press in a pose lane
+the arrows, Delete, C and V are for its poses; else the arrows nudge; Delete deletes the time selection's
+automation, else the selected point, else the selected clips; Enter comps a take's range; B alone
 switches draw mode. With the shortcut key, C and V copy and paste the time
 selection's automation, else the clips, D duplicates, U quantizes (with
 Shift, its settings), E splits, Up and Down swap the take, and A selects

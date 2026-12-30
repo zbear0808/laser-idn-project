@@ -227,4 +227,8 @@
                   ;; joined once and a still group's join kept, 276,499 and
                   ;; 259,530 (Linux x86-64, 2026-12-28)
                   :tick-layers 160587
-                  :tick-group-still 43362}}
+                  :tick-group-still 43362
+                  ;; One clip of 200 dragged a step, over 4 automation lanes of
+                  ;; 1,000 points (macOS arm64, 2026-12-28): 1,983,082 while
+                  ;; every lane's points were rebuilt to check them
+                  :clip-drag 1015076}}

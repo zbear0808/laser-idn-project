@@ -13,7 +13,10 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
+            [laser-show.timeline.marker :as marker]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.param-recording :as param-recording]
+            [laser-show.timeline.poses :as poses]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.library :as library]))
@@ -95,10 +98,18 @@
 
 (defn automated-params
   "#{[effect-id key]} show show-id automates (timeline.automation/
-   automated-keys): the dots of the device cards' Automate menus."
+   automated-keys)."
   [context show-id]
   (automation/automated-keys (fx/sub-val context get-in [:chains :shows show-id :items])
                              (fx/sub-val context get-in [:chains :shows show-id :tracks])))
+
+(defn unshown-curves
+  "#{[effect-id key]} of show-id's curves no lane shows now: hidden, or their clip, effect or
+   Automation Mode closed. What Add automation offers to show."
+  [context show-id]
+  (let [shown (into #{} (map #(subvec % (- (count %) 2)))
+                    (layout/shown-lanes (fx/sub-ctx context subs/show-cue show-id) (fx/sub-ctx context timeline-ui show-id)))]
+    (into #{} (remove shown) (fx/sub-ctx context automated-params show-id))))
 
 (defn overridden-params
   "#{[effect-id key]} show show-id has overridden by hand (C-4.3,
@@ -113,6 +124,39 @@
   (when (contains? (fx/sub-ctx context automated-params show-id) [effect-id k])
     (if (contains? (fx/sub-ctx context overridden-params show-id) [effect-id k]) :off :on)))
 
+(defn records-params?
+  "Does a hand edit of effect effect-id in show-id record now (param-recording/records?)?"
+  [context show-id effect-id]
+  (let [recording {:recording (fx/sub-val context :recording)}]
+    (boolean (and (param-recording/arm-on? recording)
+                  (= show-id (get-in recording [:recording :session :show-id]))
+                  (contains? (param-recording/recorded-effects (fx/sub-ctx context subs/show-cue show-id)) effect-id)))))
+
+(defn marker-edit
+  "What a card of effect effect-id in show-id edits at the insert marker: {:values
+   (marker/values-at), nil while its edits record, :beat (marker/place's) :write? is it in
+   :write-curves}."
+  [context show-id effect-id]
+  (let [cue (fx/sub-ctx context subs/show-cue show-id)
+        {:keys [cursor-beat write-curves]} (fx/sub-ctx context timeline-ui show-id)]
+    {:values (when-not (fx/sub-ctx context records-params? show-id effect-id) (marker/values-at cue effect-id cursor-beat))
+     :beat (:beat (marker/place cue effect-id cursor-beat))
+     :write? (contains? write-curves effect-id)}))
+
+(defn pose-picks
+  "{effect-id #{index}} of the poses show-id's selected clips' cards have selected, for the
+   pose lanes to draw."
+  [context show-id]
+  (let [cue (fx/sub-ctx context subs/show-cue show-id)
+        selection (:selection (fx/sub-ctx context timeline-ui show-id))
+        {:keys [selected-keyframes marked-keyframes]} (fx/sub-val context get-in [:ui :dialogs :timeline-cue-editor :effect-ui :items])]
+    (into {}
+          (comp (filter #(contains? selection (:id %)))
+                (mapcat automation/effects-in)
+                (filter poses/posed?)
+                (map (fn [fx] [(:id fx) (poses/picked fx (get selected-keyframes (:id fx)) (get marked-keyframes (:id fx)))])))
+          (:items cue))))
+
 (defn param-automation-readout
   "What a card's readout of effect-id's params in show-id draws from:
    {:cue :playing :play-key}, :playing the show's items that drive it
@@ -126,7 +170,7 @@
 
 (defn clip-row-shown?
   "Does the editor show a row for top-level clip clip-id of show show-id
-   (timeline.layout/clip-shown?): its Automate items are disabled while it
+   (timeline.layout/clip-shown?): nothing is added to it from its card while it
    is hidden. Worked out again only when the show changes."
   [context show-id clip-id]
   (let [show (fx/sub-ctx context subs/show-cue show-id)]
