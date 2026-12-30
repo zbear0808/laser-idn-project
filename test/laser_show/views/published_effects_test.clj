@@ -97,7 +97,7 @@
           steps (before-and-after
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
-                                                                  :active-preset-tab :geometric})
+                                                                  :active-preset-tab :geometric :active-effect-tab :shape})
                      (tg/with-cue [0 0] {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
                                          :effects [(scale e)]}]})
                      (harness/selected [:cue-chain 0 0] #{p})
