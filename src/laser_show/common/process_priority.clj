@@ -144,19 +144,21 @@
 (defonce ^:private !mac (atom nil))
 
 (defn- warn-once!
-  [{:keys [warned?]} t message]
-  (when (compare-and-set! warned? false true)
-    (log/warn t "macOS priority:" message)))
+  [{:keys [warned]} t message]
+  (let [[before _] (swap-vals! warned conj message)]
+    (when-not (contains? before message)
+      (log/log :warn t (str "macOS priority: " message)))))
 
 (defn- lift-ordinary-threads!
   [{:keys [each-thread! base-priority qos-tier lift!] :as mac}]
   (let [lifted (volatile! 0)]
     (try
-      (each-thread! (fn [port]
-                      (when (and (= THREAD_QOS_LEGACY (qos-tier port))
-                                 (= BASEPRI_DEFAULT (base-priority port))
-                                 (lift! port))
-                        (vswap! lifted inc))))
+      (when-not (each-thread! (fn [port]
+                                (when (and (= THREAD_QOS_LEGACY (qos-tier port))
+                                           (= BASEPRI_DEFAULT (base-priority port))
+                                           (lift! port))
+                                  (vswap! lifted inc))))
+        (warn-once! mac nil "the app's threads couldn't be listed; other programs can hold them up"))
       (catch Throwable t
         (warn-once! mac t "the app's threads couldn't all be raised; other programs can hold them up")))
     @lifted))
@@ -171,7 +173,7 @@
 
 (defn- raise-mac!
   []
-  (let [{:keys [this-thread base-priority] :as mac} (assoc (mac-api) :warned? (atom false))]
+  (let [{:keys [this-thread base-priority] :as mac} (assoc (mac-api) :warned (atom #{}))]
     (reset! !mac mac)
     (.start (worker/daemon-thread "process-priority" #(keep-lifting! mac)))
     (let [lifted (lift-ordinary-threads! mac)
@@ -214,11 +216,12 @@
 
 (defn give-way!
   "Leaves the calling thread behind the app's other ones, on macOS once raise! has run; else does
-   nothing. For work that can wait, such as the warm-up's senders. Never throws."
+   nothing. For work that can wait, such as the warm-up's senders. Never throws; a refusal is logged once."
   []
   (when-let [{:keys [this-thread lower!] :as mac} @!mac]
     (try
-      (lower! (this-thread))
+      (when-not (lower! (this-thread))
+        (warn-once! mac nil "a thread was refused a lower priority; the first seconds of output may be slow"))
       (catch Throwable t
         (warn-once! mac t "a thread couldn't be lowered; the first seconds of output may be slow"))))
   nil)

@@ -31,21 +31,51 @@
       (is (nil? (process-priority/raise!)) other)
       (is (nil? (process-priority/real-time!)) other))))
 
+(defn- fake-mac
+  [answers]
+  (let [priority (atom 31)]
+    (merge {:this-thread (constantly 1)
+            :base-priority (fn [_] @priority)
+            :qos-tier (constantly 4)
+            :lift! (fn [_] (reset! priority 46))
+            :lower! (constantly true)
+            :make-real-time! (fn [_] (reset! priority 97))
+            :each-thread! (fn [f] (f 1) true)}
+           answers)))
+
 (deftest a-refusal-by-macos-is-logged-once-and-throws-nothing-test
-  (doseq [[refusal answer] {"an error code" (constantly false)
-                            "a throw" (fn [_] (throw (IllegalStateException. "test: refused")))}
-          :let [logged (atom [])]]
-    (with-redefs [app-dirs/platform (constantly {:os :macos :arch :aarch64})
-                  process-priority/mac-api (constantly {:this-thread (constantly 1)
-                                                        :base-priority (constantly 31)
-                                                        :qos-tier (constantly 4)
-                                                        :lift! (constantly true)
-                                                        :make-real-time! answer
-                                                        :each-thread! (fn [f] (f 1))})
-                  log/log* (fn [_ level _ _] (swap! logged conj level))]
-      (process-priority/raise!)
-      (dotimes [_ 3] (process-priority/real-time!)))
-    (is (= [:info :warn] @logged) refusal)))
+  (let [refuses (constantly false)
+        throws (fn [_] (throw (IllegalStateException. "test: refused")))
+        raised [:info "macOS priority: 1 threads above ordinary programs, later ones as they start"]
+        real-time [:info "macOS priority: main-test is real-time"]
+        lasers "; other programs can hold up the lasers"
+        slow "; the first seconds of output may be slow"
+        app "; other programs can hold them up"
+        not-raised [:warn "macOS priority: this thread wasn't raised; other programs can hold up the app"]]
+    (doseq [[answers expected]
+            {{} [raised real-time]
+             {:make-real-time! refuses} [raised [:warn (str "macOS priority: a thread was refused the real-time class" lasers)]]
+             {:make-real-time! throws} [raised [:warn (str "macOS priority: a thread couldn't be made real-time" lasers)]]
+             {:lower! refuses} [raised [:warn (str "macOS priority: a thread was refused a lower priority" slow)] real-time]
+             {:lower! throws} [raised [:warn (str "macOS priority: a thread couldn't be lowered" slow)] real-time]
+             {:each-thread! refuses} [[:warn (str "macOS priority: the app's threads couldn't be listed" app)] not-raised real-time]
+             {:each-thread! throws} [[:warn (str "macOS priority: the app's threads couldn't all be raised" app)] not-raised real-time]}
+            :let [logged (atom [])
+                  thread (Thread/currentThread)
+                  thread-name (.getName thread)]]
+      (with-redefs [app-dirs/platform (constantly {:os :macos :arch :aarch64})
+                    process-priority/mac-api (constantly (fake-mac answers))
+                    log/log* (fn [_ level _ message] (swap! logged conj [level message]))]
+        (try
+          (.setName thread "main-test")
+          (process-priority/raise!)
+          (dotimes [_ 3] (process-priority/give-way!))
+          (dotimes [_ 3] (process-priority/real-time!))
+          (finally
+            (.setName thread thread-name)
+            (reset! !mac nil))))
+      (is (= expected (distinct @logged)) answers)
+      (is (every? #{1} (vals (frequencies (filter (comp #{:warn} first) @logged)))) answers))))
 
 (def ^:private dry-rig
   (assoc (domains/build-initial-state) :projectors {:p1 {:driver :test/dry :driver-config {}}}))
