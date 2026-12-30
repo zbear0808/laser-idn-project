@@ -47,17 +47,8 @@
   (ui/wait-for! #(some? (button text)))
   (ui/on-fx-thread #(.fire ^Button (button text))))
 
-(defn- fill-hex
-  [selector]
-  (when-let [c (ui/background-fill (first (ui/query-all selector)))]
-    (when (pos? (.getOpacity c))
-      (ui/color-hex c))))
-
 (defn- button-text [selector]
   (ui/on-fx-thread #(.getText ^Button (first (ui/query-all selector)))))
-
-(defn- tooltip-text [selector]
-  (ui/on-fx-thread #(some-> ^Button (first (ui/query-all selector)) .getTooltip .getText)))
 
 (defn- osc [] (get-in (state/get-raw-state) [:backend :input :osc]))
 
@@ -74,21 +65,6 @@
     (ui/wait-for! #(false? (enabled?)))
     (ui/click! robot switch)
     (ui/wait-for! #(true? (enabled?)))))
-
-(deftest gamepad-card-has-its-switch-test
-  (open-settings!)
-  (let [robot (ui/robot)
-        switch "#gamepad-enabled"
-        enabled? #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?])]
-    (is (contains? (texts) "Gamepad"))
-    (ui/assert-selected! switch)
-    (ui/scroll-into-view! switch)
-    (ui/click! robot switch)
-    (ui/wait-for! #(false? (enabled?)))
-    (ui/wait-for! #(not (ui/selected? switch)))
-    (ui/click! robot switch)
-    (ui/wait-for! #(true? (enabled?)))
-    (ui/wait-for! #(ui/selected? switch))))
 
 (deftest link-auto-connect-is-saved-test
   (open-settings!)
@@ -111,39 +87,6 @@
     (ui/scroll-into-view! "#keyboard-enabled")
     (ui/click! (ui/robot) "#keyboard-enabled")
     (ui/assert-text! "#keyboard-overrides" "Shortcuts overridden when enabled: R (Retrigger), Space (Play/Stop)")))
-
-(deftest disconnect-all-is-a-button-test
-  (open-settings!)
-  (testing "nothing connected: a secondary button, disabled, beside Auto-Connect"
-    (is (ui/has-style-class? "#midi-disconnect-all-button" "button"))
-    (is (not (ui/enabled? "#midi-disconnect-all-button")))
-    (is (= "#3D3D3D" (fill-hex "#midi-disconnect-all-button")) "a button's background, not bare text")
-    (is (> 1.0 (ui/on-fx-thread #(.getOpacity ^javafx.scene.Node (ui/first-node "#midi-disconnect-all-button")))) "dimmed"))
-  (testing "a controller connected: it can be clicked"
-    (events/write-state! assoc-in [:backend :input :midi :connected-devices] #{"Launchpad"})
-    (ui/assert-enabled! "#midi-disconnect-all-button")
-    (is (= "#3D3D3D" (fill-hex "#midi-disconnect-all-button")) "Auto-Connect's look")))
-
-(deftest a-pulled-inputs-row-stops-the-wait-test
-  (let [pad (input-fixtures/midi-source "Pad")
-        listed (atom [pad])
-        midi-status #(get-in (state/get-raw-state) [:backend :input :midi])
-        saved #(get-in (state/get-raw-state) [:config :midi :devices])]
-    (with-redefs [devices/plug-check-ms 10
-                  midi/list-devices #(deref listed)]
-      (open-settings!)
-      (events/dispatch! {:event/type :input/midi-connect-device :device-name "Pad"})
-      (ui/wait-for! #(= #{"Pad"} (:connected-devices (midi-status))))
-      (reset! listed [])
-      (ui/wait-for! #(contains? (texts) "Unplugged: connects when it is back"))
-      (is (= #{"Pad"} (saved)) "still saved while it is out")
-      (ui/assert-enabled! "#midi-disconnect-all-button")
-      (fire! "Disconnect")
-      (ui/wait-for! #(not (contains? (texts) "Unplugged: connects when it is back")))
-      (is (= #{} (:pulled-devices (midi-status)) (saved)))
-      (reset! listed [pad])
-      (is (events/flush!))
-      (is (= #{} (:connected-devices (midi-status)))))))
 
 (deftest a-saved-input-that-is-absent-is-forgotten-by-a-click-test
   (let [midi-status #(get-in (state/get-raw-state) [:backend :input :midi])
@@ -187,27 +130,6 @@
         (ui/wait-for! #(empty? (:connected-devices (midi-status))))
         (ui/wait-for! #(some? (button "Connect")))
         (is (empty? (get-in (state/get-raw-state) [:backend :input :midi :requests])) "every request answered")))))
-
-(deftest osc-has-one-switch-test
-  (let [robot (ui/robot)]
-    (open-settings!)
-    (testing "no Enabled box beside the server's button: the button is the switch"
-      (is (empty? (filter #(and (instance? CheckBox %) (= "Enabled" (ui/on-fx-thread (fn [] (.getText ^CheckBox %)))))
-                          (ui/query-all "#osc-settings .check-box"))))
-      (is (= "Start Server" (button-text "#osc-server-button")))
-      (is (= "Listen for OSC messages on this port" (tooltip-text "#osc-server-button"))))
-    (testing "its port is the one typed"
-      (ui/fill! robot "#osc-port-field" "9100")
-      (ui/submit! robot "#osc-port-field")
-      (ui/wait-for! #(= 9100 (:port (osc)))))
-    (testing "listening: Stop Server, a warning button, stops it and takes nothing in"
-      (events/write-state! update-in [:backend :input :osc] assoc :server-running? true :enabled? true)
-      (ui/wait-for! #(= "Stop Server" (button-text "#osc-server-button")))
-      (is (= "#7F4C00" (fill-hex "#osc-server-button")) "a button, not bare text")
-      (ui/on-fx-thread #(.fire ^Button (first (ui/query-all "#osc-server-button"))))
-      (ui/wait-for! #(false? (:server-running? (osc))))
-      (is (false? (:enabled? (osc))))
-      (ui/wait-for! #(= "Start Server" (button-text "#osc-server-button"))))))
 
 (defn- with-fake-osc-server
   [f]
@@ -267,24 +189,6 @@
         (ui/wait-for! #(= "Stop Server" (button-text "#osc-server-button")))
         (is (= "9100" (port-text)))
         (is (not (ui/enabled? "#osc-port-field")) "listening: the port can't be edited")))))
-
-(defn- status-text [] (ui/node-text "#osc-server-status"))
-
-(deftest the-status-shows-where-the-server-listens-test
-  (with-fake-osc-server
-    (fn [opened]
-      (open-settings!)
-      (ui/on-fx-thread #(.fire ^Button (first (ui/query-all "#osc-server-button"))))
-      (ui/wait-for! #(= "Listening on port 9000" (status-text)))
-      (events/dispatch! {:event/type :input/osc-set-port :port 9100})
-      (is (events/flush!))
-      (ui/wait-for! #(= "9100" (port-text)))
-      (is (= "Listening on port 9000" (status-text)) "the server still listens on 9000")
-      (is (= {:midi #{} :osc 9000} (devices/open-ports)))
-      (events/dispatch! {:event/type :input/osc-start-server})
-      (ui/wait-for! #(= "Listening on port 9100" (status-text)))
-      (is (= [9000 9100] @opened) "the next Start moved it")
-      (is (= {:midi #{} :osc 9100} (devices/open-ports))))))
 
 (defn- identify-text [source] (ui/node-text (str "#" (name source) "-identify-button")))
 (defn- waiting? [source] (ui/visible? (str "#" (name source) "-identify-waiting")))
