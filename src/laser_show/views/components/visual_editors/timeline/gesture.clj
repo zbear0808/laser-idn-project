@@ -521,6 +521,9 @@
       (= :scrub (:kind gesture))
       {:seek (:beat gesture)}
 
+      (and (= :end (:kind gesture)) (not (:moved? gesture)))
+      {:seek (:original gesture)}
+
       (= :range (:kind gesture))
       (cond
         (and (:moved? gesture) (:range gesture))

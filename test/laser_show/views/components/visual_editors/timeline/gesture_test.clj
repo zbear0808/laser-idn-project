@@ -146,7 +146,9 @@
   (testing "dragging the end marker sets the length"
     (let [v view
           g (gesture/update (gesture/start {:type :end :beat 6.0} {:x 300 :y 10} cue v) {:x 400 :y 10} cue v)]
-      (is (= {:op :set-length :beats 8.0 :snap? true} (:op (gesture/finish g)))))))
+      (is (= {:op :set-length :beats 8.0 :snap? true} (:op (gesture/finish g))))
+      (is (= {:seek 6.0} (gesture/finish (gesture/start {:type :end :beat 6.0} {:x 302 :y 10} cue v)))
+          "a click on it seeks to the end exactly"))))
 
 (deftest end-marker-drawn-into-the-loop-previews-it-trimmed-test
   (let [cue (assoc cue :timeline/length 8.0 :loop {:enabled? true :start 4.0 :duration 4.0})

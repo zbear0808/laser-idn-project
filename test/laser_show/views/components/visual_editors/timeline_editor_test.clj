@@ -108,8 +108,15 @@
 
 (deftest toolbar-buttons-send-their-events-test
   (let [cue (model/normalize-timeline-cue {:editor-type :timeline :items []})
-        tree (editor (desc/starter-state) cue)]
+        tree (editor (desc/starter-state) cue)
+        loopable (editor (desc/starter-state) (assoc cue :timeline/length 16.0))]
     (is (= {:event/type :timeline/add-track :show-id show-id}
            (:on-action (desc/by-id tree "timeline-add-track"))))
     (is (= {:event/type :timeline/toggle-loop :show-id show-id}
-           (:on-action (desc/by-id tree "timeline-loop-toggle"))))))
+           (:on-action (desc/by-id loopable "timeline-loop-toggle"))
+           (:on-action (desc/by-id loopable "timeline-loop"))))
+    (is (= [[true "Nothing to loop yet"] [true "Nothing to loop yet"]]
+           (map (fn [id] [(:disable (desc/by-id tree id)) (desc/tooltip tree id)]) ["timeline-loop-toggle" "timeline-loop"]))
+        "an empty show")
+    (is (= ["0.00" "16.00"] (map #(:text (desc/by-id loopable %)) ["timeline-loop-start" "timeline-loop-length"]))
+        "with no range yet, the one Loop would turn on")))

@@ -96,6 +96,12 @@
   [state cue-key]
   (editor-session-at state cue-key :soloed))
 
+(defn time-selection-at
+  "The time selected in the show at playback key k while the timeline
+   editor is open on it, else nil."
+  [state k]
+  (editor-session-at state k :time-selection))
+
 (defn play-opts
   "Session-only playback options ({:audition :soloed}) for playback key k."
   [state k]
@@ -481,7 +487,7 @@
 
 (defn visible-ids
   "The ids of state's shows the Shows table shows, in its order (its query,
-   scope and sort at the BPM), for the next, previous and selection handlers."
+   scope and sort at the BPM), for the next and selection handlers."
   [state]
   (let [{:keys [query scope] sort-spec :sort} (get-in state [:ui :shows])
         global-bpm (ex/bpm state)

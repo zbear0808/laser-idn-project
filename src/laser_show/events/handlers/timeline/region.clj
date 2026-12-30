@@ -264,8 +264,20 @@
 
 (defn handle-toggle-loop
   [{:keys [show-id state]}]
-  (let [enabled? (boolean (get-in state (conj (shows/show-path show-id) :loop :enabled?)))]
-    (tc/op-effects state show-id {:op :set-loop :enabled? (not enabled?)})))
+  (let [cue (shows/show-at state show-id)
+        whole (model/whole-loop cue)
+        selected (shows/time-selection-at state (shows/play-key show-id))]
+    (cond
+      (get-in cue [:loop :enabled?]) (tc/op-effects state show-id {:op :set-loop :enabled? false})
+      (nil? whole) {:state state}
+      (model/loop-brace cue) (tc/op-effects state show-id {:op :set-loop :enabled? true})
+      :else
+      (tc/op-effects state show-id
+                     (merge {:op :set-loop :enabled? true}
+                            (if (region/active-time-selection? selected)
+                              (let [start (double (:from selected))]
+                                {:start start :duration (- (double (:to selected)) start)})
+                              whole))))))
 
 (defn handle-loop-selection
   [{:keys [show-id state]}]
