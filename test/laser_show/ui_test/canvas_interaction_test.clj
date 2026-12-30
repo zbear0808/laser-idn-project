@@ -12,8 +12,7 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
-            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
+            [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline])
   (:import [javafx.animation AnimationTimer]
            [javafx.event Event EventHandler]
            [javafx.scene Node Scene]
@@ -51,6 +50,10 @@
    :id "scroll-canvas" :cursor "default" :width 200 :height 100 :value 3
    :render! (fn [_canvas _value _drag])})
 
+(defn- mouse
+  ^MouseEvent [type x y]
+  (MouseEvent. type x y x y MouseButton/PRIMARY 1 false false false false true false false true false false nil))
+
 (deftest keys-reach-the-canvas-and-the-wheel-its-parent-test
   (let [sent (atom [])
         passed-up (atom 0)]
@@ -58,29 +61,31 @@
       (with-canvas
         (assoc canvas-desc
                :on-key (fn [code _shift? value _drag]
-                         {:dispatch {:event/type :test/key :code code :value value}}))
+                         (if (= KeyCode/TAB code)
+                           {:drag-updates {:selected :next} :consumed? true}
+                           {:dispatch {:event/type :test/key :code code :value value}})))
         passed-up
         (fn [^Canvas canvas]
           (testing "its keys reach :on-key"
             (ui/on-fx-thread #(Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/LEFT false false false false)))
             (is (= [{:event/type :test/key :code KeyCode/LEFT :value 3}] (map #(dissoc % :history/coalesce-key) @sent))))
-          (testing "a plain arrow's edit joins the undo step of the one before; with Alt it is its own"
+          (testing "a plain arrow's edit joins the undo step of the one before, until Tab or a press; with Alt it is its own"
             (reset! sent [])
-            (ui/on-fx-thread #(doseq [alt? [false false true]]
-                                (Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/LEFT false false alt? false))))
-            (let [[a b with-alt] (map :history/coalesce-key @sent)]
-              (is (some? a))
-              (is (= a b))
-              (is (nil? with-alt))))
+            (let [key-event (fn [code shift? alt?] (KeyEvent. KeyEvent/KEY_PRESSED "" "" code shift? false alt? false))
+                  held [(key-event KeyCode/LEFT false false) (key-event KeyCode/LEFT true false)]]
+              (ui/on-fx-thread #(doseq [^Event e (concat held
+                                                         [(key-event KeyCode/TAB false false)] held
+                                                         [(mouse MouseEvent/MOUSE_PRESSED 5.0 5.0) (mouse MouseEvent/MOUSE_RELEASED 5.0 5.0)] held
+                                                         [(key-event KeyCode/LEFT false true)])]
+                                  (Event/fireEvent canvas e))))
+            (let [steps (partition-by identity (map :history/coalesce-key @sent))]
+              (is (= [2 2 2 1] (map count steps)) "held; after Tab; after a press; with Alt")
+              (is (= [true true true false] (map (comp some? first) steps)))))
           (testing "a wheel turn over it goes on to its parent"
             (reset! sent [])
             (ui/on-fx-thread #(Event/fireEvent canvas (wheel 150.0 100.0 -40.0)))
             (is (= 1 @passed-up))
             (is (= [] @sent))))))))
-
-(defn- mouse
-  ^MouseEvent [type x y]
-  (MouseEvent. type x y x y MouseButton/PRIMARY 1 false false false false true false false true false false nil))
 
 (defn- fire! [^Canvas canvas ^Event e]
   (ui/on-fx-thread #(Event/fireEvent canvas e)))
@@ -287,16 +292,14 @@
                  :when (= (.getWidth n) (.getHeight n))]
              n))))
 
-(defn- open-square-editor!
-  [effect-id params]
-  (events/write-state! tg/with-fx [0 0] {:active? true :items [{:type :effect :id dial-fx :effect-id effect-id :enabled? true
-                                                                :params params}]})
+(defn- open-dial!
+  []
+  (events/write-state! tg/with-fx [0 0] {:active? true :items [{:type :effect :id dial-fx :effect-id :rotation :enabled? true
+                                                                :params {:angle 0.0}}]})
   (events/write-state! assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{dial-fx} :last-selected-id dial-fx})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (the-dial)))
   (the-dial))
-
-(defn- open-dial! [] (open-square-editor! :rotation {:angle 0.0}))
 
 (defn- at-angle
   ^MouseEvent [^Canvas dial type degrees]
@@ -391,26 +394,6 @@
     (fire-on! dial (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/RIGHT false false false false))
     (ui/wait-for! #(< (Math/abs (- 91.0 (angle))) 1e-3))
     (is (< (Math/abs (- 91.0 (angle))) 1e-3) "90° dragged, then one step right: not the 1° the props would give")))
-
-(deftest a-held-arrow-key-is-one-undo-step-a-point-test
-  (let [^Canvas canvas (open-square-editor! :corner-pin {})
-        steps (fixtures/undo-depth)
-        hold! (fn [] (ui/on-fx-thread #(doseq [shift? [false true false true]]
-                                         (Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/RIGHT shift? false false false)))))
-        steps-are! (fn [n why]
-                     (is (events/flush!))
-                     (is (= (+ steps n) (fixtures/undo-depth)) why))
-        bounds {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0}
-        [x y] (@#'spatial-canvas/world-to-canvas 1.0 -1.0 (.getWidth canvas) (.getHeight canvas) bounds)]
-    (hold!)
-    (steps-are! 1 "the top left corner, held")
-    (fire-on! canvas (key-press KeyCode/TAB))
-    (hold!)
-    (steps-are! 2 "Tab's corner, within a second")
-    (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED x y)
-    (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED x y)
-    (hold!)
-    (steps-are! 3 "the corner clicked")))
 
 (deftest release-keeps-showing-the-dragged-value-test
   (let [draws (atom [])]
