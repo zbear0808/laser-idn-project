@@ -138,14 +138,17 @@
   (try
     (let [{:keys [stats-at-ms ^Future stats-job]} (:status runtime)
           due? (or (nil? stats-at-ms) (>= (- (double now-ms) (double stats-at-ms)) (double show-time/frame-stats-interval-ms)))
-          done? (and stats-job (.isDone stats-job))]
+          done? (and stats-job (.isDone stats-job))
+          stats (when done? (.get stats-job))]
+      (when done?
+        (output-errors/ok! [:frame-stats]))
       [(cond-> runtime
-         done? (update :status assoc :stats-job nil :frame-stats (.get stats-job))
+         done? (update :status assoc :stats-job nil :frame-stats stats)
          due? (assoc-in [:status :stats-at-ms] now-ms)
          (and due? (or done? (nil? stats-job))) (assoc-in [:status :stats-job] (submit-stats!)))
        due?])
     (catch Throwable e
-      (output-errors/report! [:show-clock-status] e)
+      (output-errors/report! [:frame-stats] e)
       [(assoc-in runtime [:status :stats-job] nil) false])))
 
 (defn- status-step
@@ -364,8 +367,8 @@
         (when log?
           (log/warn "Show clock: no tick until E-STOP is on or streaming stops")))
       (when tick?
-        (tick! (:nano-ns now) (:wall-ms now)))
-      (output-errors/ok! [:show-clock])
+        (tick! (:nano-ns now) (:wall-ms now))
+        (output-errors/ok! [:show-clock]))
       (catch Throwable t
         (output-errors/report! [:show-clock] t)))
     (cond-> (assoc now :waiting? waiting?)
