@@ -1,11 +1,13 @@
 # Tech debt sweep: building Phases 0 and 1
 
-**Status:** In progress (2026-12-30)   **Last verified against:** `a80a38161`
+**Status:** Done (2026-12-30)   **Last verified against:** `a80a38161`
 **Depends on:** none   **Supersedes:** none   **Related findings:** [00-overview.md](00-overview.md) § 3, by item number
 
 ## Start here
 
-The owner answered every decision ★ on 2026-12-30, so this goes to master without another ask. Six lanes build it in parallel from `tech-debt-sweep/integration`; one integrator merges, reviews and lands them. **Next is** the lanes in § 10.
+The owner answered every decision ★ on 2026-12-30, so this goes to master without another ask. Six lanes build it in parallel from `tech-debt-sweep/integration`; one integrator merges, reviews and lands them. **Built, reviewed and gated; it lands with this commit.** What's left over is § 11, for Phase 2's plan. As built: `as-built-<lane>.md`; reviews: `review-*.md`.
+
+1.11 (rekordbox) was fixed on master by another branch in the meantime, more completely: that version is kept, with one test row from here.
 
 Since the review, `timeline-walk-fixes` (item 1.0) and `deslop-repo` landed. Item 0.2 is dropped here: `test-audit-review` § 3 row 12 moves `region_test` into the sweep.
 

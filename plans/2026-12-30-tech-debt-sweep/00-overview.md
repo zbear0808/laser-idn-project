@@ -1,6 +1,6 @@
 # Tech debt sweep 2026-12-30: overview
 
-**Status:** Review (2026-12-30)   **Last verified against:** `120e3daba`
+**Status:** In progress (2026-12-30)   **Last verified against:** `120e3daba`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-22-improvement-review/`, `plans/2026-12-13-tech-debt-review/`, `plans/2026-12-04-tech-debt/`
 
 The owner asked for a tech debt analysis of each part of the codebase: jank, workarounds, inefficient architecture, code to reuse, and concepts built more than once. Ten read-only reviewers took one area each and two looked across the whole app. Five more tried to refute every High finding and the Med ones that lose work, change the light or weaken SHOW LOCK. Findings are cited as `NN #n`.
@@ -9,7 +9,7 @@ The owner asked for a tech debt analysis of each part of the codebase: jank, wor
 
 - **The app is in good shape.** All 12 reviews call their area sound or healthy, and none asks for a rewrite. The debt is in the editors and handlers around the core.
 - **One High finding stands: Cut removes clips you didn't select** (06 #1). The other seven Highs are real bugs, lowered to Med by the checks.
-- **The owner answered on 2026-12-30: all ★** (§ 5). **Next is** the plan for Phases 0 and 1.
+- **The owner answered on 2026-12-30: all ★** (§ 5). **Phases 0 and 1 are built** ([01-build-phase-0-1.md](01-build-phase-0-1.md)). **Next is** a plan for Phase 2, starting from that file's § 11.
 - **Land `origin/timeline-walk-fixes/integration` before the timeline work.** It already fixes the rename that sets off E-STOP (02 #1), and it moves the selection code that 01 #1 edits.
 - **`deslop-repo/*` is running** over `or` defaults, private fns, dead vars and finite checks. These reviews skipped those. Start the refactors here after it lands: they edit the same files.
 - **Limits.** No hardware, running app, Windows or Linux was used, and no speed was measured. The checkers were the same model as the reviewers (Claude Opus 5.6; a second model was throttled), so they may share blind spots. Findings without a verdict in § 1 rest on their reviewer alone.
