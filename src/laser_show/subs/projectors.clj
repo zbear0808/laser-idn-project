@@ -303,7 +303,7 @@
 
 (defn projector-effect-ui-state
   "projector-id's effect chain UI state: {:ui-modes {effect-id modes}}
-   (animation.chain-paths/ui-key). Its selection is list-ui-state's."
+   (animation.chain-paths/ui-key). Its selection is list-ui's."
   [context projector-id]
   (get-in (fx/sub-val context :ui)
           [:projector-effect-ui-state projector-id]

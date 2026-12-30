@@ -455,7 +455,7 @@
 
 (defn- list-sidebar
   [{:keys [fx/context items labels menus header-label header-action empty-text component-id]}]
-  (let [ui-state (item-tree/live-selection (fx/sub-ctx context subs/list-ui-state component-id) items)
+  (let [ui-state (subs/list-ui context component-id items)
         selection-count (count (:selected-ids ui-state))
         chain-depth (chains/nesting-depth items)
         can-create-group? (< chain-depth chains/max-nesting-depth)
