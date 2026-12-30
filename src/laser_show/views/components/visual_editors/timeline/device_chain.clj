@@ -281,6 +281,18 @@
                  "An effect group from a cue. Its effects have their own cards, after this row's."
                  "Unknown effect")})]}))
 
+(defn- fold-all-button
+  [show-id shown folded-cards]
+  (let [fold? (not (every? #(contains? folded-cards (:id %)) shown))]
+    {:fx/type :button
+     :id "timeline-device-fold-all"
+     :style-class ["button" "quiet" "compact"]
+     :focus-traversable false
+     :min-width :use-pref-size
+     :text (if fold? "Fold all" "Unfold all")
+     :tooltip {:fx/type :tooltip :text (if fold? "Fold every card here to a strip" "Unfold every card here")}
+     :on-action (fold-event show-id shown fold?)}))
+
 (def ^:private drop-before (PseudoClass/getPseudoClass "drop-before"))
 (def ^:private drop-after (PseudoClass/getPseudoClass "drop-after"))
 (def ^:private drop-target-class (PseudoClass/getPseudoClass "drop-target"))
@@ -365,11 +377,16 @@
                             (.setDropCompleted e (some? at))
                             (.consume e))))
      :children
-     [{:fx/type :label
-       :style-class "section-title"
-       :text (if (#{:clip :track} kind)
-               (str "EFFECTS · " (inspector/target-name target))
-               "EFFECTS")}
+     [{:fx/type :h-box
+       :alignment :center-left
+       :children (cond-> [{:fx/type :label
+                           :style-class "section-title"
+                           :max-width Double/MAX_VALUE
+                           :h-box/hgrow :always
+                           :text (if (#{:clip :track} kind)
+                                   (str "EFFECTS · " (inspector/target-name target))
+                                   "EFFECTS")}]
+                   (next cards) (conj (fold-all-button show-id (mapv :effect cards) folded-cards)))}
       (cond
         (not (#{:clip :track} kind))
         (hint (if (= :clips kind)

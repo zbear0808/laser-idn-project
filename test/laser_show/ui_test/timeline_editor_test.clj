@@ -667,7 +667,16 @@
           (ui/sync-fx!)
           (is (events/flush!))
           (ui/sync-fx!)
-          (is (not-any? folded-card? [0 1]) selector))))))
+          (is (not-any? folded-card? [0 1]) selector)))
+      (testing "Fold all, offered while any is open, then Unfold all"
+        (fold-toggled! 1 true)
+        (doseq [[text folded?] [["Fold all" true] ["Unfold all" false]]]
+          (ui/assert-text! "#timeline-device-fold-all" text)
+          (ui/click! robot "#timeline-device-fold-all")
+          (ui/wait-for! #(= [folded? folded?] (mapv folded-card? [0 1])))))
+      (testing "one card alone has no Fold all"
+        (ui/click! robot "#timeline-device-remove-1")
+        (ui/wait-for! #(nil? (ui/query "#timeline-device-fold-all")))))))
 
 (defn- canvas-width []
   (.getWidth ^javafx.scene.canvas.Canvas (ui/query "#timeline-canvas")))
