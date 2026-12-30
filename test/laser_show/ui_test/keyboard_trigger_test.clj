@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.keyboard-trigger-test
+(ns laser-show.ui-test.keyboard-trigger-test
   "Keyboard triggers through the mounted app: JavaFX focus and accelerators,
    the input router and mapper, and the actions the musician actually plays."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
@@ -108,7 +108,7 @@
     (is (nil? (cue [0 0])))
     (is (empty? @*key-edges*))))
 
-(deftest escape-always-stops-test
+(deftest ^:os-specific escape-always-stops-test
   (bind! :escape {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)
         dark? #(true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))]
@@ -172,7 +172,7 @@
                    #(ui/wait-for! (fn [] (and (some? (cue [1 0])) (not= already-playing (cue [1 0]))))))
       (ui/wait-for! #(nil? (cue [1 0]))))))
 
-(deftest escape-cancels-learn-test
+(deftest ^:os-specific escape-cancels-learn-test
   (let [robot (main-robot!)
         target {:type :trigger-cue :target (tg/ck 0 0)}]
     (events/dispatch! {:event/type :transport/play})
@@ -278,7 +278,7 @@
       (ui/wait-for! #(some? (cue [1 0])))
       (is (= [] (first-step))))))
 
-(deftest modal-windows-do-not-play-cues-test
+(deftest ^:os-specific modal-windows-do-not-play-cues-test
   (bind! :j {:type :trigger-cue :target (tg/ck 0 0)})
   (let [robot (ui/robot)]
     (doseq [[id data selector] [[:confirm {:title "Rename A1?"} "#confirm-title"]
@@ -295,7 +295,7 @@
         (is (nil? (cue [0 0])))
         (is (empty? @*key-edges*) "the modal's Escape worked and its J reached no trigger")))))
 
-(deftest command-modifier-is-reserved-but-shift-plays-the-bound-key-test
+(deftest ^:os-specific command-modifier-is-reserved-but-shift-plays-the-bound-key-test
   (let [robot (main-robot!)]
     (bind! :b {:type :zone-step})
     (ui/assert-visible! "#preview-panel")
