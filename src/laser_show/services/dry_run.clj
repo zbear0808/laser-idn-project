@@ -81,10 +81,9 @@
   (mapv #(keyword (str prefix "-" %)) (range 1 (inc (long n)))))
 
 (defn engines
-  "An unstarted engine for each of ids, sending through the dry session of its
-   kind in kinds (laser-kinds) what (provider-of id), a fn of a buffered
-   driver's request or nil, gives, at lead-ms; gives-way? as create-driver-engine's.
-   In no frame stats."
+  "An unstarted engine for each of ids, sending through the dry session of its kind in kinds (laser-kinds)
+   what (provider-of id), a fn of a buffered driver's request or nil, gives, at lead-ms; gives-way? as
+   create-driver-engine's. In no frame stats."
   [ids kinds provider-of {:keys [lead-ms gives-way?]}]
   (let [dry (into {} (map (fn [kind] [kind (update kind :driver dry-driver (atom false))])) (distinct kinds))
         made (mapv (fn [id kind]

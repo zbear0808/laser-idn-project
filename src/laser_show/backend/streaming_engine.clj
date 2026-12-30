@@ -116,10 +116,9 @@
        (timing/ms->nanos MAX_GAP_MS)))
 
 (defn create-driver-engine
-  "An unstarted engine sending frame-provider's frames through driver. opts:
-   :id, :fps (≥ MIN_FPS), :scan-rate (clamped, default stream/DEFAULT_SCAN_RATE),
-   :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a buffered driver's lead in ms),
-   :gives-way? (its thread can wait: process-priority/give-way! in place of real-time!)."
+  "An unstarted engine sending frame-provider's frames through driver. opts: :id, :fps (≥ MIN_FPS), :scan-rate
+   (clamped, default stream/DEFAULT_SCAN_RATE), :frame-signal (the show clock's ticks), :lead-ms-of (a no-arg fn: a
+   buffered driver's lead in ms), :gives-way? (its thread can wait: process-priority/give-way!, not real-time!)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal lead-ms-of gives-way?]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max (long fps) MIN_FPS)
