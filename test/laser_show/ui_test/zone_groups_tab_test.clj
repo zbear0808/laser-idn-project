@@ -42,7 +42,7 @@
 
 (defn- groups [id] (get-in (state/get-raw-state) [:projectors id :zone-groups]))
 
-(deftest ^:os-specific list-has-all-automatic-lasers-and-yours-test
+(deftest list-has-all-automatic-lasers-and-yours-test
   (let [robot (ui/robot)]
     (with-rig!)
     (ui/click! robot "#zones-tab")
@@ -81,7 +81,7 @@
       (ui/click! robot "#zone-group-projectors-link")
       (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab]))))))
 
-(deftest ^:os-specific custom-group-boxes-toggle-in-rig-order-test
+(deftest custom-group-boxes-toggle-in-rig-order-test
   (let [robot (ui/robot)]
     (with-rig!)
     (events/write-state! assoc-in [:rig :order] [:c :a :b])

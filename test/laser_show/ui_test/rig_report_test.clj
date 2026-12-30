@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.rig-report-test
+(ns laser-show.ui-test.rig-report-test
   "The rig file on screen: the Projectors
    tab's line about it and the read-only banner, and, after opening a show,
    the set-up question and the report. Each test has a temp folder of its
@@ -66,7 +66,7 @@
 (defn- open! [path]
   (events/dispatch! {:event/type :file/open-result :file-path path}))
 
-(deftest rig-status-line-says-saved-test
+(deftest ^:os-specific rig-status-line-says-saved-test
   (let [robot (ui/robot)]
     (start-with-rig!)
     (ui/click! robot "#projectors-tab")
@@ -91,7 +91,7 @@
       (ui/wait-for! 5000 #(true? (get-in (:doc (rig-store/read! (rig-path))) [:projectors :projector-10-0-0-5-1 :enabled?])))
       (is (false? (get-in (state/get-raw-state) [:project :dirty?]))))))
 
-(deftest read-only-rig-shows-a-banner-test
+(deftest ^:os-specific read-only-rig-shows-a-banner-test
   (let [robot (ui/robot)
         other-window (do (rig-store/write! (rig-path) rig-doc)
                          (rig-store/try-lock (rig-path)))]
@@ -104,7 +104,7 @@
       (finally
         (rig-store/release! other-window)))))
 
-(deftest open-on-an-empty-rig-asks-to-set-it-up-test
+(deftest ^:os-specific open-on-an-empty-rig-asks-to-set-it-up-test
   (let [robot (ui/robot)
         friday (show-zip! "friday.zip"
                           {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []})
@@ -167,7 +167,7 @@
       (ui/click! robot "#rig-report-link")
       (ui/assert-visible! "#rig-report-title"))))
 
-(deftest report-pin-to-repins-the-cues-test
+(deftest ^:os-specific report-pin-to-repins-the-cues-test
   (let [robot (ui/robot)
         show (show-zip! "beams.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
                                      :projector-10-0-0-9-1 (laser "SR Beam" "10.0.0.9")}
@@ -186,7 +186,7 @@
     (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "a show edit: unsaved")
     (is (= "Re-pin References" (get-in (state/get-raw-state) [:history :undo-stack 0 :description])))))
 
-(deftest forget-a-laser-from-its-card-test
+(deftest ^:os-specific forget-a-laser-from-its-card-test
   (let [robot (ui/robot)]
     (start-on-laser-l!)
     (events/dispatch! {:event/type :projectors/scan-complete

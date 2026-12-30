@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.timeline-automation-test
+(ns laser-show.ui-test.timeline-automation-test
   "Automation in the timeline editor: a clip effect's envelope row and the lanes of
    tracks, folders and the Master, shown and hidden, points added, dragged and removed,
    time selections moved, copied and deleted, the lane menu, and B's
@@ -116,7 +116,7 @@
     (ui/wait-for! #(nil? (ui/query x-scale-lane)))
     (is (some? (ui/query (str "#timeline-effect-row-" e1))) "the effect's own row stays")))
 
-(deftest a-clip-opens-to-its-effects-test
+(deftest ^:os-specific a-clip-opens-to-its-effects-test
   (let [robot (ui/robot)
         row-y #(+ 11.0 (layout/row-y canvas-view (some (fn [r] (when (= e1 (:node-id r)) r)) (shown-rows))))
         disclosure-x (+ 6.0 (canvas-x 8.0) 8.0)
@@ -182,7 +182,7 @@
     (events/dispatch! {:event/type :edit/undo})
     (ui/wait-for! #(= 2 (count (poses))))))
 
-(deftest add-automation-from-the-row-test
+(deftest ^:os-specific add-automation-from-the-row-test
   (let [robot (ui/robot)
         add (str "#timeline-effect-row-add-" e1)
         chevron (str "#timeline-effect-row-open-" e1)
@@ -328,7 +328,7 @@
     (ui/assert-text! lane-id "Track · Saturation · Amount")
     (ui/wait-for! #(ui/on-fx-thread (fn [] (.isDisable ^javafx.scene.Node (ui/query "#timeline-re-enable-automation")))))))
 
-(deftest draw-mode-draws-a-stroke-in-one-step-test
+(deftest ^:os-specific draw-mode-draws-a-stroke-in-one-step-test
   (let [robot (ui/robot)
         env #(get-in (first (:items (show))) [:effects 0 :automation :x-scale])]
     (open-automation-show!)
@@ -419,7 +419,7 @@
 
 (defn- folder-hue-pts [] (get-in (show) [:tracks 0 :effects 0 :automation :hue]))
 
-(deftest a-track-with-many-destinations-keeps-its-name-and-buttons-test
+(deftest ^:os-specific a-track-with-many-destinations-keeps-its-name-and-buttons-test
   (let [two (random-uuid)
         long-name (random-uuid)
         shown (fn [idx]
@@ -508,7 +508,7 @@
       (events/dispatch! {:event/type :edit/undo})
       (ui/wait-for! #(= pts (master-pts))))))
 
-(deftest master-lane-selection-copies-pastes-and-deletes-test
+(deftest ^:os-specific master-lane-selection-copies-pastes-and-deletes-test
   (let [robot (ui/robot)
         key! (fn [& codes] (apply ui/press! robot codes))]
     (open-master-show! [[0.0 0.5] [2.0 0.5] [3.0 0.9] [4.0 0.5] [16.0 0.5]])
@@ -534,7 +534,7 @@
     (is (some? (ui/fire-menu-item! "#timeline-track-header-0" {:id "timeline-track-show-master-slider-1"})))
     (ui/wait-for! #(some? (ui/query master-id)))))
 
-(deftest master-lane-simplifies-from-its-menu-test
+(deftest ^:os-specific master-lane-simplifies-from-its-menu-test
   (open-master-show! (mapv (fn [i] [(double i) (if (even? i) 0.5 0.505)]) (range 10)))
   (let [before (fixtures/undo-depth)]
     (fire-lane-menu-item! 4.0 (row-value-y :master 0.9) "timeline-auto-simplify")

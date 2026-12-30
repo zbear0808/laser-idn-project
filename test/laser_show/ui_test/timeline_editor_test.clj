@@ -269,7 +269,7 @@
     (ui/wait-for! #(= (inc before) (count (get-in (state/get-raw-state) items-path))))
     (:id (last (get-in (state/get-raw-state) items-path)))))
 
-(deftest ^:os-specific timeline-click-leaves-no-open-undo-transaction
+(deftest timeline-click-leaves-no-open-undo-transaction
   (let [robot (ui/robot)]
     (open-timeline!)
     (add-clip-at-zero!)
@@ -284,7 +284,7 @@
 (def ^:private first-track-y
   (+ 36 27 8))
 
-(deftest ^:os-specific timeline-drag-clip-commits-once
+(deftest timeline-drag-clip-commits-once
   (let [robot (ui/robot)]
     (open-timeline!)
     (let [id (add-clip-at-zero!)
@@ -354,7 +354,7 @@
    #(let [^javafx.scene.Node canvas (ui/query "#timeline-canvas")]
       (some-> canvas .getUserData :interaction deref :preview-value :cue))))
 
-(deftest ^:os-specific timeline-end-marker-drawn-in-trims-the-loop
+(deftest timeline-end-marker-drawn-in-trims-the-loop
   (let [robot (ui/robot)
         span (fn [cue] [(:timeline/length cue) (:loop cue)])
         committed #(span (get-in (state/get-raw-state) (show-path)))
@@ -436,7 +436,7 @@
       (ui/sync-fx!)
       (is (< (Math/abs (- target (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-hscroll")))) 1e-6)))))
 
-(deftest ^:os-specific timeline-long-show-reachable
+(deftest timeline-long-show-reachable
   (let [robot (ui/robot)
         items-path #(show-path :items)
         start 300.0]

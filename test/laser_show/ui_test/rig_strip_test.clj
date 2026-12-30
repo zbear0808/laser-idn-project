@@ -63,7 +63,7 @@
                         Slider (.getValue ^Slider node)
                         TextField (.getText ^TextField node)))))
 
-(deftest ^:os-specific scan-shows-a-card-per-output-in-ip-order-test
+(deftest scan-shows-a-card-per-output-in-ip-order-test
   (let [robot (ui/robot)]
     (events/dispatch! {:event/type :projectors/scan-complete
                        :devices [(device "10.0.0.10" "AA" 1) (device "10.0.0.9" "BB" 1 2) (device "10.0.0.2" "CC" 1)]})
@@ -190,7 +190,7 @@
       (is (events/flush!))
       (is (= [:a :b :c] (shown-order))))))
 
-(deftest ^:os-specific move-buttons-follow-the-ends-test
+(deftest move-buttons-follow-the-ends-test
   (let [robot (ui/robot)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
@@ -208,7 +208,7 @@
 
 (defn- mark [row id] (ui/node-text (str "#rig-cell-" row "-" (name id))))
 
-(deftest ^:os-specific rows-follow-the-order-test
+(deftest rows-follow-the-order-test
   (let [robot (ui/robot)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")

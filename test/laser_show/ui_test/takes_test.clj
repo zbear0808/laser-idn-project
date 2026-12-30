@@ -120,7 +120,7 @@
       (ui/click! robot button)
       (ui/wait-for! #(= {} (ui-state :audition))))))
 
-(deftest ^:os-specific drag-range-then-enter-comps-test
+(deftest drag-range-then-enter-comps-test
   (let [robot (ui/robot)]
     (setup-takes! true)
     (ui/focus! robot "#timeline-canvas")
@@ -143,7 +143,7 @@
     (ui/wait-for! #(= #{(item-id 1)} (main-sources)))
     (is (= (k 1) (:take-id (ui-state :range))) "the range moves to Take 2")))
 
-(deftest ^:os-specific click-a-lane-comps-into-the-main-range-test
+(deftest click-a-lane-comps-into-the-main-range-test
   (let [robot (ui/robot)]
     (setup-takes! true)
     (events/dispatch! {:event/type :timeline/select-range :show-id (:show @!ctx)
@@ -180,7 +180,7 @@
     (is (not-any? #(= (item-id 0) (:id %)) (items)))
     (is (not-any? #{(k 0)} (take-ids)))))
 
-(deftest ^:os-specific drag-clip-between-lanes-test
+(deftest drag-clip-between-lanes-test
   (let [robot (ui/robot)]
     (setup-takes! true)
     (let [dy (- (lane-y 1) (lane-y 0))]

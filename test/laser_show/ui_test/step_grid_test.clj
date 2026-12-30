@@ -171,7 +171,7 @@
       (ui/wait-for! #(= [A] (first (steps)))))
     (ui/wait-for! #(not (lit-cell? 1 0)))))
 
-(deftest ^:os-specific drag-paints-a-row-test
+(deftest drag-paints-a-row-test
   (grid-on-a1! {:rows [A B C] :steps (vec (repeat 9 []))})
   (open-grid! a1)
   (testing "a press on an unlit cell lights every cell the drag crosses"
@@ -288,7 +288,7 @@
         "five presses, five steps")
     (is (= [[A B] [A B] [A B] [A B] [A] [A] [] []] (steps)) "every no-release paint survived")))
 
-(deftest ^:os-specific keyboard-moves-and-toggles-test
+(deftest keyboard-moves-and-toggles-test
   (grid-on-a1! {:steps (vec (repeat 8 []))})
   (open-grid! a1)
   (ui/focus! (ui/robot) "#step-grid-body")
