@@ -9,7 +9,7 @@ A plan to port pstack's `blast-radius` skill (cursor/plugins, `pstack/skills/bla
 
 The skill asks one question no skill here asks: what does this change break outside its diff, and which one fact is it safe because of? It then proves that fact by running real code. The other review skills read the diff (correctness, structure, slop) or the tree (areas, lenses). This one reads what the diff reaches.
 
-**Tier.** Tier 1 by the planning guide: the change is a skill file, an index line in `AGENTS.md` and one sentence in the `integrate` skill, none of them on a tier-2 path, and no `src/` change. It is written in the template because the brief asks for six decisions and a worked example; § 5 and § 6 are n/a.
+**Tier.** Tier 1 by the planning guide: the change is a skill file and one sentence in the `integrate` skill, none of them on a tier-2 path, and no `src/` change. It is written in the template because the brief asks for six decisions and a worked example; § 5 and § 6 are n/a.
 
 **Read first:** pstack's skill (49 lines, quoted in § 1.1), § 3 (what it leans on), § 7.3 (the worked example on 983b488e), § 11 (the questions).
 
