@@ -21,8 +21,7 @@
   [!state threads]
   (swap! !state update :threads into
          (for [thread threads]
-           [thread {:tid thread :name (name thread)
-                    :role ({:watchdog :watchdog :clock :clock} thread :sender)}])))
+           [thread (@#'linux/newcomer thread ({:watchdog :watchdog :clock :clock} thread :sender) (name thread))])))
 
 (defn- fake-linux
   [answers]
@@ -204,8 +203,8 @@
 
 (defn- watching
   [linux]
-  (let [!seen (atom {:acted @(:!acted linux)})]
-    (fn [now] (reset! !seen (watch! linux @!seen now)))))
+  (let [!load (atom nil)]
+    (fn [now] (swap! !load #(watch! linux % now)))))
 
 (defn- wait-all!
   [linux threads]
@@ -304,6 +303,50 @@
            (swap! !state assoc :rest-until nil)
            (pass! acts (* 700 second-ns))
            (is (zero? (raised linux)) when-acts)))))))
+
+(deftest a-thread-the-handler-lowers-at-every-raise-is-given-up-on-test
+  (let [{:keys [!state !class !acted !dead !warned direct!] :as linux} (fake-linux {:kernel? true})
+        look! (watching linux)
+        !raises (atom 0)
+        acts (assoc linux :direct! (fn [tid priority]
+                                     (let [answer (direct! tid priority)]
+                                       (when (= :clock tid)
+                                         (swap! !raises inc)
+                                         (run-on! linux :clock 1 1)
+                                         (swap! !class dissoc :clock)
+                                         (swap! !acted inc))
+                                       answer)))]
+    (counting-warnings
+     (fn [_]
+       (sign-up !state (show 2))
+       (doseq [s (range 600)]
+         (pass! acts (* s second-ns))
+         (look! (* s second-ns)))
+       (is (= [3 0 1] [@!raises (raised linux) (count @!warned)]))
+       (swap! !dead conj :clock)
+       (pass! acts (* 601 second-ns))
+       (is (= 3 (raised linux)) "until it has ended")))))
+
+(deftest a-healthy-thread-is-never-given-up-on-test
+  (let [{:keys [!state !class !warned] :as linux} (fake-linux {:kernel? true})
+        look! (watching linux)
+        threads (rest (show 2))]
+    (sign-up !state (show 2))
+    (testing "one that hardly works, its class taken each minute for 10 hours"
+      (doseq [minute (range 600)
+              :let [now (* minute 60 second-ns)]]
+        (pass! linux now)
+        (doseq [s [1 2 3 4]]
+          (run! #(run-on! linux % 1/2 1) threads)
+          (look! (+ now (* s second-ns))))
+        (reset! !class {}))
+      (pass! linux (* 36000 second-ns))
+      (is (= [4 []] [(raised linux) @!warned])))
+    (testing "one given up on, when something else takes the class from it alone, leaves no mix"
+      (swap! !state assoc-in [:threads :laser-0 :runs] 3)
+      (swap! !class dissoc :laser-0)
+      (pass! linux (* 36001 second-ns))
+      (is (= [0 1] [(raised linux) (count @!warned)])))))
 
 (def ^:private !system @#'process-priority/!system)
 

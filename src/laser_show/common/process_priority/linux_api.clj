@@ -30,26 +30,32 @@
 
 (def ^:private ^:const SOFT_LIMIT_US 50000)
 (def ^:private ^:const HARD_LIMIT_US 200000)
-(def ^:private ^:const LEAST_HARD_LIMIT_US 100000)
+(def ^:private ^:const LEAST_HARD_LIMIT_US 200000)
 (def ^:private ^:const ANSWER_WITHIN_US 2000000)
 
 (def ^:private ^:const PAGE 4096)
 (def ^:private ^:const ACTED_AT 4096)
 (def ^:private ^:const LIMIT_AT 4104)
+(def ^:private ^:const NAP_AT 4120)
+(def ^:private ^:const NAP_NS 200000)
 
 (def ^:private handler-code
   (into []
         (mapcat rest)
         [["endbr64" 0xf3 0x0f 0x1e 0xfa]
          ["lock inc dword [ACTED_AT]" 0xf0 0xff 0x05 0xf5 0x0f 0x00 0x00]
+         ["mov eax, 35: nanosleep" 0xb8 0x23 0x00 0x00 0x00]
+         ["lea rdi, [NAP_AT]" 0x48 0x8d 0x3d 0x01 0x10 0x00 0x00]
+         ["xor esi, esi" 0x31 0xf6]
+         ["syscall" 0x0f 0x05]
          ["mov eax, 144: sched_setscheduler" 0xb8 0x90 0x00 0x00 0x00]
          ["xor edi, edi: this thread" 0x31 0xff]
          ["mov esi, SCHED_OTHER | SCHED_RESET_ON_FORK" 0xbe 0x00 0x00 0x00 0x40]
-         ["lea rdx, [ACTED_AT + 4]: priority 0" 0x48 0x8d 0x15 0xe6 0x0f 0x00 0x00]
+         ["lea rdx, [ACTED_AT + 4]: priority 0" 0x48 0x8d 0x15 0xd6 0x0f 0x00 0x00]
          ["syscall" 0x0f 0x05]
          ["mov eax, 160: setrlimit" 0xb8 0xa0 0x00 0x00 0x00]
          ["mov edi, RLIMIT_RTTIME" 0xbf 0x0f 0x00 0x00 0x00]
-         ["lea rsi, [LIMIT_AT]" 0x48 0x8d 0x35 0xd7 0x0f 0x00 0x00]
+         ["lea rsi, [LIMIT_AT]" 0x48 0x8d 0x35 0xc7 0x0f 0x00 0x00]
          ["syscall" 0x0f 0x05]
          ["ret" 0xc3]]))
 
@@ -70,6 +76,7 @@
     (when-not (= -1 (.address at))
       (let [pages (.reinterpret at (* 2 PAGE))]
         (.copyFrom pages (MemorySegment/ofArray (byte-array (map unchecked-byte handler-code))))
+        (.set pages ValueLayout/JAVA_LONG (+ NAP_AT 8) (long NAP_NS))
         (when (ok? (mprotect at PAGE (int (bit-or PROT_READ PROT_EXEC))))
           pages)))))
 

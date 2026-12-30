@@ -170,6 +170,27 @@
           {:outcome (if (zero? left) :lowered :never) :ms ms :left left :cores (cores)
            :ordinary-gap-ms @!longest})))))
 
+(defn- runs-on-whenever-raised
+  [seconds inherited]
+  (let [{:keys [real-time? guard-acted] :as api} (linux-api/api)
+        _ (when (= "inherited" inherited) (limit-alone!))
+        _ (start! api)
+        !stuck (atom {})
+        clock (ticking! :clock api !stuck)
+        tids (into [clock] (repeatedly 4 #(ticking! :sender api !stuck)))]
+    (if-not (raised? api tids)
+      {:outcome :refused :raw (raw-answer api)}
+      (let [!raises (atom 1)
+            until (+ (System/nanoTime) (timing/ms->nanos (* 1000 (parse-long seconds))))]
+        (swap! !stuck assoc clock (fn []
+                                    (loop [was? true]
+                                      (let [now? (real-time? clock)]
+                                        (when (and was? (not now?)) (LockSupport/parkNanos 1000000))
+                                        (when (and now? (not was?)) (swap! !raises inc))
+                                        (recur now?)))))
+        (timing/park-until until (constantly true))
+        {:outcome :lived :raises @!raises :handler-ran (guard-acted) :left (count (filterv real-time? tids))}))))
+
 (defn- ran-on
   [role guard]
   (let [{:keys [real-time?] :as api} (linux-api/api)
@@ -197,6 +218,7 @@
   (let [answer (case what
                  "signal" (signalled)
                  "overload" (overload)
+                 "forever" (runs-on-whenever-raised role guard)
                  "stuck" (ran-on role guard))]
     (println (pr-str (assoc answer :uptime-ms (.getUptime (ManagementFactory/getRuntimeMXBean)))))
     (flush)
