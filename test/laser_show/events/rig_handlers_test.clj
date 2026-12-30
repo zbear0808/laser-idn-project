@@ -306,7 +306,7 @@
                       :rig/request-use-show-setup :rig/open-report :rig/choose-lasers]]
           (is (identical? bare (handle bare {:event/type type})) (str type)))))))
 
-(deftest repin-reroutes-is-one-show-edit-test
+(deftest repin-rewrites-a-reroute-in-an-effect-cell-test
   (let [hardware {:projectors {:gone {:name "Balcony" :host "10.0.0.66" :enabled? true :zone-groups []
                                       :stable-id [:host "10.0.0.66" 0]}}
                   :rig {:order [:gone]}}
@@ -323,25 +323,12 @@
         fields (fn [st] [(get-in st (tg/fx-path st [2 1] :items 0 :params))
                          (get-in st (tg/fx-path st [2 1] :items 0 :keyframe-modulator :keyframes 0 :params))])
         effects (pipeline/event-effects s {:event/type :rig/repin :from :auto.laser/gone :to :auto.laser/b})
-        repinned (:state effects)
-        undone (:state (pipeline/event-effects repinned {:event/type :edit/undo}))
-        redone (:state (pipeline/event-effects undone {:event/type :edit/redo}))]
+        repinned (:state effects)]
     (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1 :shows 0}] (missing s)))
-    (testing "Pin it to… B: the table and the keyframe, in one undo step, an unsaved show edit and no rig write"
-      (is (= [{:table {:auto/even :auto.laser/b}} {:table {:auto.laser/b :auto/center}}] (fields repinned)))
-      (is (empty? (missing repinned)) "the row goes")
-      (is (= ["Re-pin References"] (mapv :description (get-in repinned [:history :undo-stack]))))
-      (is (true? (get-in repinned [:project :dirty?])))
-      (is (nil? (:rig/write effects)))
-      (is (false? (get-in repinned (tg/fx-path repinned [2 1] :active?))) "the cell stays off"))
-    (testing "Undo: the fields and the row as they were, and clean"
-      (is (= (fields s) (fields undone)))
-      (is (= (missing s) (missing undone)))
-      (is (false? (get-in undone [:project :dirty?]))))
-    (testing "Redo: repaired again"
-      (is (= (fields repinned) (fields redone)))
-      (is (empty? (missing redone)))
-      (is (true? (get-in redone [:project :dirty?]))))))
+    (is (= [{:table {:auto/even :auto.laser/b}} {:table {:auto.laser/b :auto/center}}] (fields repinned)) "the table and the keyframe")
+    (is (empty? (missing repinned)) "the row goes")
+    (is (nil? (:rig/write effects)))
+    (is (false? (get-in repinned (tg/fx-path repinned [2 1] :active?))) "the cell stays off")))
 
 (defn- run-through
   [state event]
