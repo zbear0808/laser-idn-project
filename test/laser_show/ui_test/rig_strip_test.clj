@@ -567,7 +567,7 @@
       (ui/wait-for! #(ui/window-showing? "Add Projector"))
       (ui/fill! robot "#add-projector-host-field" "127.0.0.1")
       (ui/fill! robot "#add-projector-port-field" (str (:port fake)))
-      (ui/wait-for! #(= (str (:port fake)) (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :port])))
+      (ui/wait-for! #(= (str (:port fake)) (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :driver-config :port])))
       (ui/click! robot "#add-projector-confirm-button")
       (let [added #(some (fn [[id p]] (when (= "127.0.0.1" (:host p)) id)) (:projectors (state/get-raw-state)))
             _ (ui/wait-for! added)

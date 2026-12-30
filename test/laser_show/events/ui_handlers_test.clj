@@ -98,8 +98,7 @@
 
 (deftest close-dialog-forgets-a-form-test
   (let [path [:ui :dialogs :add-projector-manual]
-        typed {:open? true :driver :lsps :name "Stage left" :host "10.0.0.9" :port "7300"
-               :driver-config {:host "127.0.0.1"}}
+        typed {:open? true :driver :lsps :name "Stage left" :driver-config {:host "127.0.0.1"}}
         typing (assoc-in base-state path typed)
         handle #(pipeline/run-event typing {:event/type % :dialog-id :add-projector-manual})]
     (is (= typed (get-in (handle :ui/open-dialog) path)) "Add Manual while already open keeps the draft")

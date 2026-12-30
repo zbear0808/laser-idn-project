@@ -11,16 +11,15 @@
             [laser-show.views.components.commit-field :as commit-field])
   (:import [javafx.scene.control TextField]))
 
-(defn- field-id [k]
-  (str "driver-field-" (name k)))
+(defn- field-id [ids k]
+  (get ids k (str "driver-field-" (name k))))
 
 (defn- text-of [v]
   (if (nil? v) "" (str v)))
 
 (defn- control
-  [{:keys [spec value mode event disable]}]
+  [{:keys [spec id value mode event disable]}]
   (let [{k :key type :type :keys [options hint]} spec
-        id (field-id k)
         with-value (fn [v] (assoc event :key k :value v))]
     (case type
       :choice {:fx/type applied-value/applied-control
@@ -77,17 +76,19 @@
 (defn grid-cells
   "One grid row per field spec from :start-row: its label, its control and any :errors
    problem under it, so a form's own rows line up. Each change dispatches :event with
-   :key and :value."
-  [{:keys [fields values errors mode event disable start-row key]}]
+   :key and :value. :ids {key id} names controls whose id isn't driver-field-<key>."
+  [{:keys [fields ids values errors mode event disable start-row key]}]
   (vec
    (mapcat (fn [row {k :key :keys [label] :as spec}]
-             (let [r (+ start-row (* 2 row))]
+             (let [r (+ start-row (* 2 row))
+                   id (field-id ids k)]
                (cond-> [(assoc (label-cell r (str label ":")) :fx/key [key k :label])
                         {:fx/type control
                          :fx/key [key k :control]
                          :grid-pane/row r
                          :grid-pane/column 1
                          :spec spec
+                         :id id
                          :value (get values k)
                          :mode mode
                          :event event
@@ -97,7 +98,7 @@
                         :fx/key [key k :error]
                         :grid-pane/row (inc r)
                         :grid-pane/column 1
-                        :id (str (field-id k) "-error")
+                        :id (str id "-error")
                         :text (get errors k)
                         :style-class ["label-error"]}))))
            (range)
