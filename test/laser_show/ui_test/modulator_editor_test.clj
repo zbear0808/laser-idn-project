@@ -944,7 +944,12 @@
             "released: a whole number on the slider, in its field and stored")
         (let [before (param-of :kpps)]
           (right-key! s)
-          (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one"))))))
+          (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one")
+          (testing "held, it is one undo step"
+            (let [steps (fixtures/undo-depth)]
+              (dotimes [_ 4] (right-key! s))
+              (is (ui/wait-for! #(= (+ 5 before) (param-of :kpps))))
+              (is (= steps (fixtures/undo-depth)) "all with the first press"))))))))
 
 (deftest spread-and-across-show-for-waves-test
   (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})

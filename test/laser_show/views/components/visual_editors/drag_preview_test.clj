@@ -18,7 +18,7 @@
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
             [laser-show.views.components.visual-editors.warp-canvas :as warp-canvas])
-  (:import [javafx.scene.input MouseButton]))
+  (:import [javafx.scene.input KeyCode MouseButton]))
 
 (def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000b2")
 
@@ -62,6 +62,27 @@
         (let [{:keys [preview-value dispatch]} (drag opts [240 140] [140 140])]
           (is (Double/isFinite (double preview-value)))
           (is (== preview-value (get-in (stored s dispatch) [:params :angle])))))))
+  (testing "rotate: a drag and a click keep the turn they start on, within -360° to 360°"
+    (doseq [[from to end-at] [[270.0 [[270.0 51.8] [280.0 90.0]] 280.0]
+                           [179.0 [[179.0 90.0] [181.0 90.0]] 181.0]
+                           [350.0 [[350.0 51.8] [20.0 90.0]] 360.0]
+                           [350.0 [[350.0 51.8] [20.0 90.0] [355.0 90.0]] 355.0]
+                           [300.0 [[330.0 90.0]] 330.0]
+                           [350.0 [[20.0 90.0]] 20.0]
+                           [270.0 [[272.0 51.8]] 270.0]]
+            :let [opts (opts-of rotate-canvas/rotate-canvas {:width 188 :height 188 :labels? true :angle from
+                                                             :on-angle-change (assoc address :event/type :chain/update-param)})
+                  [press & drags] (map (fn [[degrees r]]
+                                         (let [a (Math/toRadians degrees)]
+                                           [(+ 94.0 (* r (Math/cos a))) (- 94.0 (* r (Math/sin a)))]))
+                                       to)
+                  pressed ((:on-press opts) (first press) (second press) MouseButton/PRIMARY (:value opts) {})
+                  end (reduce (fn [acc [x y]]
+                                (let [r ((:on-drag opts) x y (:preview-value acc) (:info acc))]
+                                  (assoc r :info (merge (:info acc) (:drag-updates r)))))
+                              (assoc pressed :info (:drag-updates pressed))
+                              drags)]]
+      (is (< (abs (- end-at (:preview-value end))) 1e-3) (str from " " to))))
   (testing "scale, uniform: both axes, as stored, clamped where the handle passes the centre"
     (let [opts (opts-of scale-canvas/scale-canvas {:width 280 :height 280 :margin 30 :pick-radius 15
                                                    :x-scale 1.0 :y-scale 1.0 :uniform? true
@@ -109,6 +130,21 @@
         (let [{:keys [preview-value dispatch]} (drag opts [210.0 70.0] to)
               shown (first (filter #(= :max (:id %)) preview-value))]
           (is (= [(:x shown) (:y shown)] ((juxt :x-max :y-max) (:params (stored s dispatch)))) (str to))))))
+  (testing "corner pin over its whole range: its resting handles are whole, and the shape moves without changing size"
+    (let [bounds {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0}
+          at (fn [[x y]] (@#'spatial-canvas/world-to-canvas x y 116.0 116.0 bounds))
+          moved (fn [half to]
+                  (let [points [{:id :tl :x (- half) :y half} {:id :tr :x half :y half}
+                                {:id :br :x half :y (- half)} {:id :bl :x (- half) :y (- half)}]
+                        opts (opts-of spatial-canvas/spatial-canvas {:width 116.0 :height 116.0 :bounds bounds :points points
+                                                                     :polygon {:points [:tl :tr :br :bl]}
+                                                                     :on-point-drag {:event/type :chain/update-spatial-params}})]
+                    (mapcat (juxt :x :y) (:preview-value (drag opts (at [0.0 0.0]) (at to))))))
+          near? (fn [xs ys] (every? #(< (abs %) 1e-9) (map - xs ys)))]
+      (is (every? #(<= 11.0 % 105.0) (mapcat at [[-1.0 1.0] [1.0 1.0] [1.0 -1.0] [-1.0 -1.0]]))
+          "a handle under the pointer reaches 11 px")
+      (is (near? [-1.0 1.0 1.0 1.0 1.0 -1.0 -1.0 -1.0] (moved 1.0 [0.2 0.1])) "no room: it stays")
+      (is (near? [0.0 0.7 1.0 0.7 1.0 -0.3 0.0 -0.3] (moved 0.5 [0.8 0.2])) "to the right edge, and still up")))
   (testing "curve: point 1 dragged past point 2 in one event, a corner keeps its x"
     (let [points [[0.0 0.0] [0.3 0.3] [0.6 0.6] [1.0 1.0]]
           opts (opts-of curve-canvas/curve-canvas {:width 280 :height 280 :padding 25 :labels? true :color "#FF5555"
@@ -144,4 +180,12 @@
           info (merge {:dragging? true} (:drag-updates pressed))
           first-drag ((:on-drag opts) 110 10 0.0 info)
           second-drag ((:on-drag opts) 120 10 (:preview-value first-drag) (merge info (:drag-updates first-drag)))]
-      (is (== (* 2 (:preview-value first-drag)) (:preview-value second-drag))))))
+      (is (== (* 2 (:preview-value first-drag)) (:preview-value second-drag)))))
+  (testing "hue shift: the strip stays under the pointer, and the shift within -180° to 180°"
+    (doseq [[size strip] [[:compact 210.0] [:full 366.0]]
+            [from share degrees] [[0.0 0.25 -90.0] [-170.0 0.125 145.0] [90.0 1.0 90.0]]
+            :let [opts (opts-of hue-shift-canvas/hue-shift-canvas {:degrees from :gradient-key :hsv :size size
+                                                                   :on-degrees-change (assoc address :event/type :chain/update-param)})]]
+      (is (< (abs (- degrees (:preview-value (drag opts [0.0 10] [(* share strip) 10])))) 1e-9) (str size " " from " " share)))
+    (let [opts (opts-of hue-shift-canvas/hue-shift-canvas {:degrees 175.0 :gradient-key :hsv :on-degrees-change {}})]
+      (is (== -175.0 (get-in ((:on-key opts) KeyCode/RIGHT true 175.0 {}) [:dispatch :value])) "and by key"))))
