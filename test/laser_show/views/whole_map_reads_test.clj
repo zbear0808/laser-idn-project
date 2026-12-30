@@ -24,9 +24,9 @@
 
 (deftest a-cells-parameter-edit-draws-no-cell-test
   (let [cells {:fx/type :h-box
-               :children [{:fx/type grid-cell/grid-cell :col 7 :row 0}
-                          {:fx/type grid-cell/effects-cell :col 1 :row 0}
-                          {:fx/type grid-cell/effects-cell :col 1 :row 3}]}
+               :children [{:fx/type grid-cell/grid-cell :col 7 :row 0 :size [80 60] :font-size 12}
+                          {:fx/type grid-cell/effects-cell :col 1 :row 0 :size [80 60] :font-size 12}
+                          {:fx/type grid-cell/effects-cell :col 1 :row 3 :size [80 60] :font-size 12}]}
         ran (harness/each-render (tg/with-fx show [1 3] {:items [(reroute/instance)
                                                                  {:id :sc :effect-id :scale :params {:x-scale 1.0}}]})
                                  state/cache-factory cells

@@ -142,7 +142,11 @@
     (let [g (drag [100 10] [175 12])]
       (is (= :scrub (:kind g)))
       (is (= {:seek 3.5} (gesture/finish g)))
-      (is (= {:seek 2.0} (gesture/finish (drag [100 10]))) "a click seeks too")))
+      (is (= {:seek 2.0} (gesture/finish (drag [100 10]))) "a click seeks too")
+      (testing "off either edge, it stays on the beats in view, so the view doesn't turn a page under it"
+        (let [scrolled (assoc view :scroll-beat 8.0)]
+          (is (= {:seek 8.0} (gesture/finish (drag-in scrolled [100 10] [-300 10]))))
+          (is (= {:seek 27.98} (gesture/finish (drag-in scrolled [100 10] [4000 10]))))))))
   (testing "dragging the end marker sets the length"
     (let [v view
           g (gesture/update (gesture/start {:type :end :beat 6.0} {:x 300 :y 10} cue v) {:x 400 :y 10} cue v)]

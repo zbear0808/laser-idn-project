@@ -12,6 +12,7 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -36,7 +37,7 @@
    tick's one read (show-clock/tick!), and wall-ms, the tick's wall clock:
    {:projectors (each laser's safety zone) :projector-effects (each laser's
    calibration chain) :calibrating :brightness :identify {id until-ms}
-   :estop? :wall-ms}. The maps are state's own (the very
+   :estop? :wall-ms :lead-ms (this computer's)}. The maps are state's own (the very
    :projector-effects the routing's Decimate budgets come from,
    rig/routing-inputs), so a frame's chain, zone and budget are one state's.
    The test pattern's :brightness is clamped as the handler clamps it
@@ -52,6 +53,7 @@
      :brightness (some-> (cue-timing/finite brightness) test-pattern/clamp-brightness)
      :identify (get-in state [:projector-ui :identify])
      :estop? (boolean (get-in state [:vibe-runtime :estop?]))
+     :lead-ms (ex/computer-lead-ms state)
      :wall-ms wall-ms}))
 
 (defn- unknown-in
@@ -332,13 +334,15 @@
              nil)))))))
 
 (defn lead-ms-of
-  "A fn of no args: projector-id's lead in ms from the newest snapshot, read
-   live; where a rig file's :lead-ms enters the engine, so a missing or bad
-   value, or no snapshot yet, reads as fields/lead-ms's :default."
+  "A fn of no args: projector-id's lead in ms from the newest snapshot, read live: the laser's own
+   :lead-ms, else this computer's (engine-inputs), else, with no snapshot yet, fields/lead-ms's :default.
+   Where a rig file's :lead-ms enters the engine: a bad value is none."
   [projector-id]
   (fn []
-    (or (fields/clamp-lead-ms (get-in (show-time/latest) [:engine-inputs :projectors projector-id :lead-ms]))
-        (:default fields/lead-ms))))
+    (let [inputs (:engine-inputs (show-time/latest))]
+      (or (fields/clamp-lead-ms (get-in inputs [:projectors projector-id :lead-ms]))
+          (:lead-ms inputs)
+          (:default fields/lead-ms)))))
 
 (defn create-engine-for-projector
   "An unstarted streaming engine for projector, through its driver at

@@ -15,7 +15,6 @@
    [laser-show.animation.safety :as safety]
    [laser-show.idn.stream :as stream]
    [laser-show.output.driver :as driver]
-   [laser-show.output.fields :as fields]
    [laser-show.routing.refs :as refs]
    [laser-show.routing.rig :as rig]
    [laser-show.test-support.files :as test-files]
@@ -189,9 +188,8 @@
                                                   :state sample-state})
                       [:state :projectors :projector-10-0-0-6-1])]
     (doseq [p [added found]]
-      (is (= {:zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate stream/DEFAULT_SCAN_RATE
-              :lead-ms (:default fields/lead-ms)}
-             (select-keys p [:zone-groups :exclude-from-all? :tags :enabled? :scan-rate :lead-ms]))))
+      (is (= {:zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate stream/DEFAULT_SCAN_RATE}
+             (select-keys p [:zone-groups :exclude-from-all? :tags :enabled? :scan-rate :lead-ms])) "no lead of its own: it follows this computer's"))
     (is (= :all (first (rig/refs-for {:projectors {:p (assoc added :enabled? true)}} :p))) "and it plays All once it is on")))
 
 (deftest handle-projectors-add-effect-test
@@ -334,14 +332,14 @@
 
 (deftest lead-ms-clamps-test
   (doseq [[lead expected] [[40 40] [5 5] [250 250] [1 5] [1000 250] [12.6 13]
-                           [nil 30] ["40" 30] [##NaN 30] [##Inf 30]]]
+                           [nil nil] ["40" 30] [##NaN 30] [##Inf 30]]]
     (testing (pr-str lead)
       (let [event {:event/type :projectors/update-settings
                    :projector-id test-projector-id
                    :updates {:lead-ms lead :name "Renamed"}
                    :state (assoc-in state-with-projector [:projectors test-projector-id :lead-ms] 30)}
             projector (get-in (projector-handlers/handle event) [:state :projectors test-projector-id])]
-        (is (= expected (:lead-ms projector)) "clamped to 5-250 ms; a non-number is dropped")
+        (is (= expected (:lead-ms projector)) "clamped to 5-250 ms; nil follows this computer's, a non-number is dropped")
         (is (= "Renamed" (:name projector)))))))
 
 (def ^:private unit-l "0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9")
@@ -1323,7 +1321,7 @@
     (is (= {:name "Bridge" :driver :lsps
             :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400 :listen-replies? false}
             :stable-id [:manual :lsps id]
-            :zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate 25000 :lead-ms 30}
+            :zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate 25000}
            p)
         "a driver projector: no :host, :port or :output-config, the field defaults filled in")
     (is (= id (get-in result [:state :projector-ui :active-projector])) "selected")
@@ -1357,7 +1355,7 @@
     (testing (pr-str event)
       (is (= {:name "Stage left" :host "10.0.0.5" :port 7300 :service-id nil :service-name nil :unit-id nil
               :stable-id [:host "10.0.0.5" 0] :zone-groups [] :exclude-from-all? false :tags #{}
-              :enabled? false :scan-rate 25000 :lead-ms 30 :output-config {:color-bit-depth 8 :xy-bit-depth 16}}
+              :enabled? false :scan-rate 25000 :output-config {:color-bit-depth 8 :xy-bit-depth 16}}
              (second (only-projector (add-manual driver-state event))))
           "today's shape exactly: no :driver, no :driver-config")))
   (is (thrown? AssertionError (add-manual driver-state {:driver :idn :host " "})) "and still a host"))
@@ -1579,7 +1577,7 @@
     (is (= {:name "Nova NV-00123" :driver :acme/nova
             :driver-config {:serial "NV-00123" :output 0}
             :stable-id [:device :acme/nova "NV-00123" 0]
-            :zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate 30000 :lead-ms 30}
+            :zone-groups [] :exclude-from-all? false :tags #{} :enabled? false :scan-rate 30000}
            (get ps nova-id))
         "a found projector: off, the output's own config, its device identity, no :host")
     (is (= {:name "0x1A2B" :driver-config {:host "10.0.0.9"} :scan-rate 25000}

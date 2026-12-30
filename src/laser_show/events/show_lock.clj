@@ -48,7 +48,8 @@
     :step-grid/fill-step :step-grid/rotate :step-grid/start-from :step-grid/paste
     :step-grid/set-setting :target-steps/add :target-steps/remove
     :input/remove-trigger :input/clear-cell-triggers
-    :rekordbox-import/apply})
+    :rekordbox-import/apply
+    :lead-test/use :lead-test/use-default})
 
 (def ^:private chain-edit-namespaces
   #{"chain" "modulator" "keyframe"})

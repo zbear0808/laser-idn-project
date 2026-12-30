@@ -18,6 +18,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.jar-builder :as jar]
             [laser-show.output.lsps-receiver :as rx]
+            [laser-show.services.dry-run :as dry-run]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.services.warm-up :as warm-up]
             [laser-show.state.core :as state]
@@ -222,7 +223,7 @@
           [_ _ {:keys [addons drivers dir]}] (first dispatched)]
       (is (= [:load-all (addons-dir) [:loaded]] (first @order)) "the real folder's jars, first")
       (is (< (.indexOf steps :load-all) (.indexOf steps :open-output)) "before the output runtime opens")
-      (is (= [[:open-output [warm-up/cancel!]] [:warm-up true]] (filterv (comp #{:open-output :warm-up} first) @order))
+      (is (= [[:open-output [dry-run/cancel!]] [:warm-up true]] (filterv (comp #{:open-output :warm-up} first) @order))
           "the output runtime can end the warm-up before it starts, on the show that opened")
       (is (= :addons/loaded (second (first dispatched))) "the first event")
       (is (= [[:test/sample :loaded]] (mapv (juxt :id :state) addons)) "with the statuses")

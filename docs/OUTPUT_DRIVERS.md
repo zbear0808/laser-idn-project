@@ -54,7 +54,7 @@ A driver is a plain Clojure map. It is not a protocol and not a Java interface. 
 | `:open` | yes | `(fn [config ctx] session)`. Opens the device and returns your session, any value you like but not `nil`. `config` is the projector's driver settings (§1.3). `ctx` is `{:id projector-id :scan-rate pts-per-s :fps 60 :cancelled? f}`; `(f)` turns true once the projector is stopping (§1.4). It runs on the projector's own streaming thread, so it may block (DNS, USB, a native SDK). Throw if the device can't be opened: the exception's message becomes the projector's status (an `ex-info`'s message as it is, any other exception's after its class name), and the app tries again every second. `ex-data` with `:busy?` says another program has the device (§1.8) |
 | `:send-frame!` | yes | `(fn [session frame ctx] result)`. Sends one frame. `ctx` is `{:tick n :rendered-at-ns t :present-at-ns t :point-budget n}`: the show clock's tick the frame was drawn for (or `nil`), when it was drawn, when its first point should play, and the points the app asked for. A push driver gets `:point-budget nil` and `:present-at-ns` = `:rendered-at-ns`; a buffered one (§1.6a) gets the budget its queue asked for. `result` is `nil` or `{:transfers n :duration-us d}` (§1.5). Throw with `ex-data` `{:reopen? true}` when the session is dead and must be opened again (§1.8) |
 | `:close!` | yes | `(fn [session] _)`. Leaves the beam dark and releases everything |
-| `:open-dry` | no | `(fn [config ctx] session)`: a session like `:open`'s that reaches no device, for the warm-up at launch (§1.15) |
+| `:open-dry` | no | `(fn [config ctx] session)`: a session like `:open`'s that reaches no device, for the warm-up at launch and the buffer calibration (§1.15) |
 | `:ready?` | no | `(fn [session] bool)`, for device-paced DACs (§1.6). It may throw `{:reopen? true}` too. A driver can't have both `:ready?` and `:buffer-state` |
 | `:buffer-state` | no | `(fn [session now-ns] {:queued-points n :capacity-points n :scan-rate pts-per-s :measured? bool})`, for FIFO DACs (§1.6a): how many points the device still has queued. It returns at once from what the session knows, and may throw `{:reopen? true}` |
 | `:session-info` | no | `(fn [session] {:scan-rate pts-per-s :max-points-per-frame n :points-multiple n})`: what the opened device really runs at, asked once right after `:open` returns. Any key may be missing |
@@ -143,7 +143,7 @@ At 60 fps (16.7 ms a frame):
 
 ### 1.6a Buffered drivers (`:buffer-state`)
 
-A FIFO DAC (Ether Dream, Helios, Wi-Fi bridges) plays points from a queue. Give its driver a `:buffer-state`, and the app pulls instead of pushing: it keeps the queue about `:lead-ms` of points deep (the projector's Lead, 30 ms by default), and sends only what is missing.
+A FIFO DAC (Ether Dream, Helios, Wi-Fi bridges) plays points from a queue. Give its driver a `:buffer-state`, and the app pulls instead of pushing: it keeps the queue about `:lead-ms` of points deep (the projector's own Lead, else this computer's from Settings → Buffer, 30 ms by default), and sends only what is missing.
 
 - **Target.** `⌈scan-rate × lead-ms / 1000⌉` points. The scan rate is `:buffer-state`'s, else `:session-info`'s, else the projector's.
 - **Budget.** While the queue is under the target, the next frame asks for `target − queued` points, rounded up to a multiple of `:points-multiple`, then down when that passes the room left (`capacity − queued`) or the frame limit (the smaller of `:max-points-per-frame` in `:capabilities` and in `:session-info`). The frame provider repeats the whole frame until it has at least that many points, never more than the limit, before the safety zone; an empty frame stays empty.
@@ -405,11 +405,21 @@ A scan that finds the unit of a laser with such a host leaves the host and port 
 
 The driver looks the host up at `:open` and after a failed send. Its socket has `SO_BROADCAST` on. macOS doesn't fragment a packet to a broadcast address, so one larger than the network's MTU (about 1,470 bytes of data on Ethernet, near 200 points at 8-bit colour) fails there, and the card says "Frame too big". It does fragment one to a multicast or a unit's own address. A multicast packet stays on the local network (Java's default TTL, 1).
 
-### 1.15 The warm-up (`:open-dry`)
+### 1.15 The warm-up and the buffer calibration (`:open-dry`)
 
-The JVM runs slow code until it has compiled it, so without a warm-up the first seconds after Stream leave queues dry. At launch the app plays 60 cues, two ticks each, through real streaming engines into 96 **dry sessions** shared among the drivers of the lasers that are on (`services/warm_up.clj`; IDN's when none of them has an `:open-dry`). It runs in the background and ends by itself. Stream ends it at once, without waiting for its sessions to close.
+The JVM runs slow code until it has compiled it, so without a warm-up the first seconds after Stream leave queues dry. At launch the app plays 60 cues, two ticks each, through real streaming engines into 96 **dry sessions** shared among the drivers of the lasers that are on (`services/warm_up.clj`, over `services/dry_run.clj`; IDN's when none of them has an `:open-dry`). It runs in the background and ends by itself. Stream ends it at once, without waiting for its sessions to close.
 
 Measured on a Windows laptop with simulated FB4s and a 20 ms lead (2026-12-29): it takes 3.4 to 4.0 s. With 96 lasers, the first 5 s of a cold start left queues dry 20,756 times; after a warm-up that had played the cue, 0 (one run each); after one that hadn't, 3,993 to 6,565, all in the first second. So the open show's own cues are played first, and a show's cues past the 60th start cold. It makes no difference later in the show.
+
+The buffer calibration (`services/buffer_calibration.clj`, **Settings → Buffer → Test this computer**) opens one dry session per laser that is on, keeps each queue 60 ms deep for ten minutes after a minute of warm-up, and takes the most of it that any send used up. Your `:buffer-state` is what it reads, so a dry session's queue must drain as a real one's does. Stream ends it too, and neither starts while output is on. `start!` gives a promise of its `:outcome`:
+
+| `:outcome` | When | With it |
+|---|---|---|
+| `:measured` | it ran to its end | `:verdict` `:lead-ms` `:needs-ms` `:worst-ms` `:worst-at-ms` `:stalls` `:current-ms` (`output/lead_advice.clj`), `:lasers` played, how many were `:measured`, how many `:left-out` for want of an `:open-dry`, `:secs` |
+| `:no-queue` | no laser that is on has a driver that knows its queue | |
+| `:stopped` | Stream or `stop!` ended it: part of a test gives no number | |
+| `:streaming` | output was on, so it didn't start | |
+| `:failed` | it threw | `:message` |
 
 The app can warm its own code; only your driver can open a session that warms its encoder and socket code. Without `:open-dry` a driver is left out, and its first seconds stay cold. **The frames are lit**: a byte that reached a laser would make light nobody asked for.
 

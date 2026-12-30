@@ -263,6 +263,7 @@
          chase-inputs {:timecode timecode
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms
+                       :scrub (show-time/take-scrub!)
                        :faders (:faders inputs)
                        :live live
                        :input-values input-values}

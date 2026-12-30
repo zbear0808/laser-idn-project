@@ -444,12 +444,12 @@
 (defn update
   "Follow the pointer. Sets :moved? once past the drag threshold and :op to
    the edit releasing now would commit. Cmd/Ctrl held bypasses snapping on
-   clips and automation lanes alike."
+   clips and automation lanes alike. A scrub stays on the beats in view."
   [gesture {:keys [x shortcut?] :as pointer} _cue view]
   (when gesture
     (if (= :scrub (:kind gesture))
       (assoc gesture :pointer pointer :moved? true
-             :beat (max 0.0 (layout/x->beat view x)))
+             :beat (layout/x->beat view (Math/clamp (double x) 0.0 (max 0.0 (dec (double (:width view)))))))
     (let [moved (or (:moved? gesture) (moved? gesture pointer))
           delta (/ (- (double x) (double (get-in gesture [:origin :x]))) (double (:zoom view)))
           snap? (not shortcut?)

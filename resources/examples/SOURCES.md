@@ -10,6 +10,8 @@ Each folder is one page of the stock **BEYOND Workspace Version 5.8** that Pango
 ./.venv/bin/python -m beyond58.formats.cli convert-workspace-idn _temp/extracted-workspace-2193 OUT --base-shapes --target <this checkout>
 ```
 
+Ten more pages, and more cues on four of these eight, came later from another workspace (§ The keyboard workspace).
+
 Then `(laser-show.example-import/import! OUT)` (`dev/laser_show/example_import.clj`, in a `:dev` REPL) read each page's project, removed its cues' BEYOND zone targets and the zone groups made for them (a cue follows its column and the show, then All, as the default show's cues do), named each cue (`names`, below), and exported it with `export-example!`; `(laser-show.example-import/default-show!)` then wrote the default show's cues from them. The converter lays a 10-column BEYOND page out on the app's 8 columns in BEYOND's slot order (slot `row × 10 + col` goes to `[slot mod 8, slot div 8]`). Of the workspace's 78 pages and 2,785 populated cues, the converter wrote 145 cues on these eight pages; the other 2,640 use content it can't map (images, inline frames, text, unsupported playback settings). Every converted cue is an approximation: `--base-shapes` keeps a cue's base geometry, and the converter now keeps the waves, palettes and keys of a cue's layers and Shapes as well as its own (a palette as a spatial colour keyframe with Repeats and Scroll); it drops what it can't map (some wave kinds and settings, live controls). Checked natively in `proj-beyond-fb`, every fully converted layer or Shape list on these pages renders within 1e-5 of BEYOND. The converter's per-page `*.import-report.json` lists what each cue lost: `layer-effect` and `shape-effect` are effects still omitted.
 
 BEYOND's Bend surface warp used to come out as chords, so two cues were rewritten by hand as one line with one effect: Sheets 1's `[1 2]` (the default show's Bend) and Classic Statics' Cave `[0 4]`. The converter now writes the warp as a Bend itself, which the importer turns into the app's Warp, handle for handle (`bend->warp`; it draws the same line), and both new conversions are one line with Warp (Sheets 1's now with its palette too), so they ship as converted; the importer would keep the shipped cue at either cell (`bend-cues`) if a conversion weren't.
@@ -24,6 +26,41 @@ BEYOND's Bend surface warp used to come out as chords, so two cues were rewritte
 | `mixed-2` | Mixed 2 | 1 |
 | `classic-statics` | Classic Statics | 47 |
 | `abstracts-2` | Abstracts 2 | 2 |
+
+## The keyboard workspace
+
+The owner's `keyboardworkspace.BeyondWorkspace` (SHA-256 `d05b2810965d8e33b95780ad5dbc7c3b48c2db9e84b1f728368c7cd822a4098e`, added 2026-12-29) has 17 pages and 688 cues: eleven stock Atmospherics pages and six of the owner's own. `proj-beyond-fb` at `8c02cfb` converted 590 of them, on 16 pages:
+
+```bash
+./.venv/bin/python -m beyond58.formats.cli extract-workspace keyboardworkspace.BeyondWorkspace EXTRACTED
+./.venv/bin/python -m beyond58.formats.cli convert-workspace-idn EXTRACTED OUT --base-shapes --target <this checkout>
+```
+
+`(laser-show.example-import/add-keyboard! OUT)` then added the 446 that no example had, each once; the other 144 are the examples' own cues or copies of another cue on these pages. A cue counts as one an example had when the same converter draws the stock workspace's cue at that example's cell the same way. The cues already in an example weren't touched. The four examples that grew kept their cells: a page's new cues take the empty ones.
+
+| Folder | BEYOND page | Cues added |
+|---|---|---:|
+| `boxes-1` | Boxes 1 | 20 |
+| `waves-1` | Waves 1 | 28 |
+| `cones-1` | Cones 1 | 7 |
+| `fans-of-beams-1` | Fans of Beams 1 | 36 |
+| `sheets-2` | Sheets 2 | 28 |
+| `waves-2` | Waves 2 | 31 |
+| `boxes-2` | Boxes 2 | 27 |
+| `fans-of-beams-2` | Fans of Beams 2 | 30 |
+| `hot-beams-1` | Hot Beams 1 | 37 |
+| `hot-beams-2` | Hot Beams 2 | 37 |
+| `nice-lasers` | nice laser page | 48 |
+| `vox` | vox page | 45 |
+| `keyboard` | keyboard page | 40 |
+| `live-control` | live control page mar 2025 | 29 |
+| `auto-cues` | auto cues | 3 |
+
+Their names are in `laser-show.example-import/keyboard-names`. The stock pages' cues are named from their contact sheets, as below. The owner's own pages keep the owner's names, except placeholders (`Cue 35`, `25`), two spellings, and cues that shared a name on one page.
+
+Beams (BEYOND's Shape in beam mode), Parametric Images and stored frames play as ILDA clips, in the example's `ilda/<sha-256>.ild`: reading an example puts them in the ILDA store. A beam's place, colour and count are in its file; effects still move and colour it. Every cue is an approximation, and none was compared with BEYOND's output as a whole cue.
+
+The 82 cues with a Parametric Image are stand-ins drawn from its settings: one that follows a live channel stays at its saved value, random dots have places of their own, and on a few an effect is left out. `Fake Blackout` is a black beam, so it draws nothing. The 98 cues that didn't convert use what the converter can't map: key values that follow live channels, 3-D turns and twists, scrolling text, a clock. The converter's `cues.csv` names each one's reasons.
 
 ## Cue names
 
