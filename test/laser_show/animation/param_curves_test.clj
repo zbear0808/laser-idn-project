@@ -62,6 +62,8 @@
       (is (close? 0.2 (curves/value-at pts 0.0)))
       (is (close? 0.2 (curves/value-at pts 3.99)))
       (is (close? 0.8 (curves/value-at pts 4.0)))))
+  (testing "an unknown shape is straight"
+    (is (= 0.25 (curves/apply-curve 0.25 :bogus))))
   (testing "numeric curve tension bends midpoint above or below linear"
     (let [linear (curves/value-at [[0.0 0.0] [4.0 1.0]] 2.0)
           bow-up (curves/value-at [[0.0 0.0 0.8] [4.0 1.0]] 2.0)

@@ -1058,8 +1058,9 @@
                         :items [{:id :p :type :press :track-id :t :timeline/start 0.0 :timeline/duration 0.5}
                                 {:id :a :type :automation :track-id :t :timeline/start 0.0 :timeline/duration 4.0}
                                 {:id :b :type :blackout :track-id :t :timeline/start 0.0 :timeline/duration 1.0}
+                                {:id :n :type :note :track-id :t :timeline/start 0.0 :timeline/duration 1.0}
                                 {:id :f :type :fx :track-id :t :effects [] :timeline/start 0.0 :timeline/duration 4.0}]})]
-    (doseq [id [:p :a :b]]
+    (doseq [id [:p :a :b :n]]
       (is (identical? s0 (:state (run s0 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id id}))) (str id)))
     (is (= 1 (count (:effects (some #(when (= :f (:id %)) %)
                                     (:items (show-of (:state (run s0 {:event/type :timeline/add-effect-to-item
