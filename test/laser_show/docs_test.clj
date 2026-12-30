@@ -208,14 +208,14 @@
         (str "src/ and test/ point at no plan's section, row, invariant or decision: say what it says\n"
              (str/join "\n" problems)))))
 
-(deftest tests-cite-no-review-finding
-  (let [problems (for [file (files-under "test" #"\.(clj|cljc|edn)$")
+(deftest code-cites-no-review-finding
+  (let [problems (for [file (mapcat #(files-under % #"\.(clj|cljc|edn)$") ["src" "test"])
                        :when (not= "test/laser_show/docs_test.clj" file)
                        [i line] (map-indexed vector (str/split-lines (slurp file)))
                        :when (re-find review-pointer line)]
                    (str file ":" (inc i) ": " (str/trim line)))]
     (is (zero? (count problems))
-        (str "test/ points at no review's finding or plan's decision: say what it says\n"
+        (str "src/ and test/ point at no review's finding or plan's decision: say what it says\n"
              (str/join "\n" problems)))))
 
 (defn- safety-lane-doc-section
