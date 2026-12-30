@@ -29,7 +29,7 @@ BEYOND's Bend surface warp used to come out as chords, so two cues were rewritte
 
 ## The keyboard workspace
 
-The owner's `keyboardworkspace.BeyondWorkspace` (SHA-256 `d05b2810965d8e33b95780ad5dbc7c3b48c2db9e84b1f728368c7cd822a4098e`, added 2026-12-29) has 17 pages and 688 cues: eleven stock Atmospherics pages and six of the owner's own. `proj-beyond-fb`'s branch `keyboard-cues` converted 590 of them, on 16 pages:
+The owner's `keyboardworkspace.BeyondWorkspace` (SHA-256 `d05b2810965d8e33b95780ad5dbc7c3b48c2db9e84b1f728368c7cd822a4098e`, added 2026-12-29) has 17 pages and 688 cues: eleven stock Atmospherics pages and six of the owner's own. `proj-beyond-fb` at `8c02cfb` converted 590 of them, on 16 pages:
 
 ```bash
 ./.venv/bin/python -m beyond58.formats.cli extract-workspace keyboardworkspace.BeyondWorkspace EXTRACTED
