@@ -375,6 +375,8 @@
       (is (= [[0.0 0.55] [8.0 0.7]] (points-after op)) "own 9 clamps to the window's 8, over point 2, which goes")))
   (testing "segment 0 at beat 10, on the line"
     (is (= (assoc set-x-scale :edit :add :point [2.0 0.625]) (p3-op on-c1 [200 line-10])) "a click adds a point there")
+    (is (= (assoc set-x-scale :edit :add :point [1.75 0.615625]) (p3-op on-c1 [196 (env-y 0.6175)]))
+        "off the grid, it snaps, and stays on the line")
     (is (= (assoc set-x-scale :edit :add :point [2.0 0.825]) (p3-op on-c1 [200 line-10] [200 (- line-10 18)]))
         "a drag moves the point it adds"))
   (testing "near segment 0, or Shift on it"
@@ -387,6 +389,14 @@
     (let [op (rounded-by (:op (p3 on-c1 [200 line-10 :shift? true] [200 (- line-10 18)])))]
       (is (= (assoc set-x-scale :edit :move-span :span [0.0 4.0] :by [0.0 0.05]) op) "Shift: a quarter as far")
       (is (= [[0.0 0.6] [4.0 0.75] [8.0 0.55]] (points-after op)))))
+  (testing "Alt on segment 0 curves it"
+    (is (= [0.2 -0.2] (mapv (fn [dy] (let [op (p3-op on-c1 [200 line-10 :alt? true] [200 (- line-10 dy)])]
+                                       (is (= (assoc set-x-scale :edit :curve :segment 0) (dissoc op :tension)))
+                                       (/ (Math/round (* 1e6 (double (:tension op)))) 1e6)))
+                            [18 -18]))
+        "a drag up bends it up, one down, down")
+    (is (= (assoc set-x-scale :edit :curve :segment 0 :tension 0.0) (p3-op on-c1 [200 line-10 :alt? true :click-count 2]))
+        "a double-click straightens it"))
   (testing "in a time selection"
     (let [op (rounded-by (:op (p3 {:selection #{:c1} :auto {:lanes [env-lane] :start 9.0 :end 11.0}} [200 (- line-10 8)] [200 (- line-10 8 9)])))]
       (is (= (assoc set-x-scale :edit :move-span :span [1.0 3.0] :by [0.0 0.1] :edges? true) op)

@@ -55,7 +55,11 @@
 
 (deftest system-text-round-trip-test
   (doseq [clip [(clipboard/list-clip :cue-chain-items [item] 1)
-                (clipboard/list-clip :item-effects [effect] 2)
+                (clipboard/list-clip :item-effects
+                                     [(assoc effect :keyframe-modulator
+                                             (assoc kf/default-config :enabled? true :keyframes
+                                                    [{:position 0.5 :params {:x-scale 3.0} :interpolation :exp-decay}]))]
+                                     2)
                 (clipboard/cell-clip :cue-chain {:items [item] :target :auto/left} 3)
                 (clipboard/grid-clip {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} 4)]]
     (let [text (clipboard/->system-text clip)]
