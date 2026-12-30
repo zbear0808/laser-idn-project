@@ -1647,7 +1647,14 @@
     (is (= [[nil :exp-grow nil] [nil nil nil]] (mapv #(shapes (pipeline/run-event s0 (assoc shape :beat (+ start 1.5))) %) [:x-scale :y-scale])))
     (let [s1 (pipeline/run-event selected (assoc shape :beat (+ start 0.5) :lane y))]
       (is (= [[:exp-grow :exp-grow nil] [:exp-grow :exp-grow nil]] (mapv #(shapes s1 %) [:x-scale :y-scale])))
-      (is (= 1 (steps s1))))))
+      (is (= 1 (steps s1))))
+    (testing "Insert Sine: over the time selected, on its lane only"
+      (let [s1 (pipeline/run-event selected {:event/type :timeline/insert-shape :show-id u :lane x :shape :sine :cycles 1})
+            points (get-in (marker-fx s1) [:automation :x-scale])
+            at (fn [beat] (some (fn [[b v]] (when (< (abs (- beat (double b))) 1e-9) (/ (Math/round (* 1e6 (double v))) 1e6))) points))]
+        (is (= [0.5 1.0 0.5] (map at [0.5 1.0 1.5])))
+        (is (= pts (get-in (marker-fx s1) [:automation :y-scale])))
+        (is (= 1 (steps s1)))))))
 
 (deftest a-recorded-effect-is-not-overridden-test
   (let [recording (fn [s arm?] (-> s
@@ -1917,7 +1924,10 @@
         (is (= (pose-beats deleted) (pose-beats (pose-run deleted {:event/type :timeline/delete-poses}))) "a second Delete takes nothing, nor the clip")
         (is (= [[0.0 2.25 4.25] #{1 2}] [(pose-beats nudged) (pose-picks nudged)]))
         (is (= [[0.0 2.0 4.0 5.0 7.0] #{3 4} 1] [(pose-beats pasted) (pose-picks pasted) (steps pasted)]))
-        (is (= (show-of s0) (show-of (pose-run pasted {:event/type :edit/undo}))))))
+        (is (= (show-of s0) (show-of (pose-run pasted {:event/type :edit/undo}))))
+        (is (= (pose-beats pasted)
+               (pose-beats (pose-run picked {:event/type :timeline/copy-poses} {:event/type :timeline/paste-poses :lane pose-lane :beat (+ start 5.0)})))
+            "from the lane's menu: where it was asked for, not at the marker")))
     (testing "a time or automation selection from before is let go, so Delete means the pose"
       (let [s1 (pose-run (update-in opened [:ui :timeline-editor u] assoc :time-selection {:from 0.0 :to 2.0 :lanes [{:track pa-t1}]} :auto-selection {:lanes [] :start 0.0 :end 1.0}))]
         (doseq [e [(select 1) {:event/type :timeline/focus-poses :lane pose-lane :beat start} (op {:edit :add :beat 1.0})]]
