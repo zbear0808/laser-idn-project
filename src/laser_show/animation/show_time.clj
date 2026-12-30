@@ -1,10 +1,9 @@
 (ns laser-show.animation.show-time
-  "Show time: the global clock, every playing cue and the newest tick's
-   frames. The show clock thread is the only writer: 60 times a second it
-   steps !runtime from app state's intents, requests and presses
-   ([:playback]) and a ruler drag's scrub!, renders and publishes; engines
-   wait on frame-signal. What the clock learns goes back to app state as
-   events (step's :reports)."
+  "Show time: the global clock, every playing cue and the newest tick's frames. The show
+   clock thread alone writes it: 60 times a second it steps !runtime from app state's
+   intents, requests and presses ([:playback]) and a ruler drag's scrub!, renders and
+   publishes; engines wait on frame-signal. What the clock learns goes back to app state
+   as events (step's :reports)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.pulses :as pulses]
@@ -514,12 +513,9 @@
       runtime)))
 
 (defn step
-  "{:runtime r :reports [event …]}: show time one tick on at now-ms, from app
-   state and inputs' :timecode :djlink :faders :live :input-values :scrub. Pure:
-   no clock read, no random id; a run or follower that throws stays put. A
-   :scrub (take-scrub!) moves its show, playing or paused, but not while
-   recording, where each move would end the pass, nor to its end, which would
-   stop it."
+  "{:runtime r :reports [event …]}: show time one tick on at now-ms, from app state and
+   inputs' :timecode :djlink :faders :live :input-values :scrub (scrub!). Pure: no clock
+   read, no random id; a run or follower that throws stays put."
   [runtime state inputs now-ms]
   (let [bpm (ex/bpm state)
         rt (-> runtime
@@ -680,9 +676,9 @@
   (atom nil))
 
 (defn scrub!
-  "Ask the next tick to move the show at key k to beat, while a drag is on its
-   timeline's ruler: no event and no app state, so the UI doesn't render for
-   it. A newer request replaces one no tick has taken."
+  "Ask the next tick to move the show at key k to beat, for a drag on its ruler: no event,
+   so the UI doesn't render for it. The newest wins. Ignored while recording, where each
+   move would end a pass, and at the show's end, which would stop it."
   [k beat]
   (reset! !scrub {:key k :beat beat}))
 
@@ -693,10 +689,9 @@
     (first (reset-vals! !scrub nil))))
 
 (defn reset-runtime!
-  "Forget show time, the newest tick and a scrub! not taken (tests,
-   app/start-test!). Given app state (show-clock/start!), the requests already
-   in it count as applied and its presses as stamped, so restarting the clock
-   replays neither."
+  "Forget show time, the newest tick and a scrub! not taken (tests, app/start-test!).
+   Given app state (show-clock/start!), the requests already in it count as applied and
+   its presses as stamped, so restarting the clock replays neither."
   ([] (reset-runtime! nil))
   ([state]
    (reset! !runtime (assoc initial-runtime
