@@ -21,6 +21,7 @@
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.target-control :as target-control]
+            [laser-show.views.components.visual-editors.timeline.loop-range :as loop-range]
             [laser-show.views.components.visual-editors.timeline.notes :as notes]))
 
 (defn- op-event [show-id op]
@@ -352,14 +353,6 @@
 (defn- timeline-section [{:keys [show-id cue global-bpm]}]
   (let [enabled? (:enabled? (:loop cue))
         whole (model/whole-loop cue)
-        {:keys [start duration] :as loop-range} (if (model/loop-brace cue)
-                                                  (select-keys (:loop cue) [:start :duration])
-                                                  whole)
-        loop-event (fn [edit] (op-event show-id (merge {:op :set-loop} loop-range edit)))
-        loop-start-event (fn [new-start]
-                           (let [room (if whole (- (double (:duration whole)) (double new-start)) 0.0)]
-                             (loop-event (cond-> {:start new-start}
-                                           (>= room takes/min-clip-length) (assoc :duration (min (double duration) room))))))
         clips (remove :take-id (:items cue))
         take-count (reduce + 0 (map count (vals (model/takes-by-track (:tracks cue)))))
         explicit (:timeline/length cue)
@@ -428,14 +421,11 @@
       :disable (nil? whole)
       :tooltip {:fx/type :tooltip :text (if whole "Loop the show" "Nothing to loop yet")}
       :on-action {:event/type :timeline/toggle-loop :show-id show-id}}
-     {:fx/type :grid-pane
-      :hgap 8 :vgap 6
-      :children [(cell 0 0 (field-label "Loop start"))
-                 (cell 0 1 (beats-field {:id "timeline-loop-start" :value start :floor 0.0
-                                         :event-for loop-start-event}))
-                 (cell 1 0 (field-label "Loop length"))
-                 (cell 1 1 (beats-field {:id "timeline-loop-length" :value duration :floor takes/min-clip-length
-                                         :event-for #(loop-event {:duration %})}))]}
+     {:fx/type :h-box
+      :spacing 8
+      :alignment :center-left
+      :children [(field-label "Loop bars")
+                 {:fx/type loop-range/loop-range-field :id "timeline-loop-range" :show-id show-id}]}
      {:fx/type :label
       :text (str "Without a loop the timeline stops at its end. Lock the tempo for pre-recorded shows "
                  "so beats map to fixed times. Click or drag the ruler to move the cursor; Space plays from it.")

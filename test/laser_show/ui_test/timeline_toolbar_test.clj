@@ -14,8 +14,9 @@
             [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control ButtonBase CheckMenuItem Labeled Menu MenuButton MenuItem SeparatorMenuItem ToggleButton]
-           [javafx.scene.input MouseButton]
+           [javafx.scene.control ButtonBase CheckMenuItem Labeled Menu MenuButton MenuItem SeparatorMenuItem TextField ToggleButton]
+           [javafx.scene.input KeyCode MouseButton]
+           [javafx.scene.robot Robot]
            [javafx.scene.text Text]
            [javafx.stage Stage Window]
            [org.testfx.api FxRobotInterface]))
@@ -36,7 +37,7 @@
    "timeline-toolbar-add-folder" ["timeline-overflow-add-folder" "timeline-overflow-import-midi"]
    "timeline-toolbar-snap" ["timeline-overflow-snap"]
    "timeline-toolbar-quantize" ["timeline-overflow-quantize-menu"]
-   "timeline-toolbar-loop" ["timeline-overflow-loop"]
+   "timeline-toolbar-loop" ["timeline-overflow-loop" "timeline-overflow-loop-range"]
    "timeline-toolbar-follow" ["timeline-overflow-follow"]
    "timeline-toolbar-automation" ["timeline-overflow-automation-mode" "timeline-overflow-draw-mode"]
    "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
@@ -173,6 +174,38 @@
                                   (fn [] (first (.getValue ^javafx.scene.control.ComboBox
                                                            (in-editor "#timeline-snap-value")))))))))
     (ui/on-fx-thread #(.hide (overflow-button)))))
+
+(deftest loop-range-in-the-menu-test
+  (open-toolbar-editor-at! 580)
+  (let [robot (ui/robot)
+        ^Robot keyboard (ui/on-fx-thread #(Robot.))
+        loop-of #(get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :loop))
+        field "#timeline-overflow-loop-range-field"
+        open? #(ui/on-fx-thread (fn [] (.isShowing (overflow-button))))
+        press! (fn [& codes]
+                 (doseq [^KeyCode code codes]
+                   (ui/on-fx-thread #(do (.keyPress keyboard code) (.keyRelease keyboard code)))
+                   (ui/sync-fx!)))
+        in-field! (fn []
+                    (when-not (open?) (ui/click! robot "#timeline-overflow"))
+                    (ui/wait-for! #(ui/visible? field))
+                    (ui/on-fx-thread #(doto ^TextField (ui/query field) .requestFocus .selectAll)))]
+    (events/write-state! assoc-in (conj (shows/show-path (show-editor/dialog-show)) :timeline/length) 64.0)
+    (testing "typed in the open menu, Enter sets the range and leaves Loop on"
+      (in-field!)
+      (press! KeyCode/DIGIT9 KeyCode/MINUS KeyCode/DIGIT1 KeyCode/DIGIT2 KeyCode/ENTER)
+      (ui/wait-for! #(= {:enabled? true :start 32.0 :duration 16.0} (loop-of)))
+      (ui/assert-text! field "9–12"))
+    (testing "Escape closes the menu and drops what was half typed"
+      (in-field!)
+      (press! KeyCode/DIGIT2 KeyCode/MINUS KeyCode/DIGIT3)
+      (ui/assert-text! field "2-3")
+      (press! KeyCode/ESCAPE)
+      (ui/wait-for! #(not (open?)))
+      (is (events/flush!))
+      (is (= 32.0 (:start (loop-of))))
+      (in-field!)
+      (ui/assert-text! field "9–12"))))
 
 (defn- zoom-slider-width []
   (ui/on-fx-thread #(.getWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider"))))

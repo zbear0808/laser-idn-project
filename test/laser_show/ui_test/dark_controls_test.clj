@@ -280,7 +280,8 @@
     :own ["#set-color-picker" "#keyframe-param" "#keyframe-enabled" "#list-editor-effect-chain-0-0"]}
    {:window "Timeline Editor" :open {:event/type :shows/new-from-cue :col 0 :row 0}
     :own ["#timeline-canvas" "#timeline-tc-fps" "#timeline-tempo-lock-button"] :menus ["#timeline-quantize-menu"]
-    :boxes ["#timeline-length"] :not-added [:text :area :typing-spinner]}])
+    :boxes ["#timeline-length" "#timeline-loop-range"]
+    :menu-box ["#timeline-overflow" "#timeline-overflow-loop-range-field"] :not-added [:text :area :typing-spinner]}])
 
 (def ^:private dark-controls-effect #uuid "00000000-0000-0000-0000-0000000000e1")
 
@@ -318,7 +319,7 @@
                  (ui/on-fx-thread #(do (.toFront stage) (.requestFocus stage) (.requestFocus node)))
                  (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused stage) (identical? node (.getFocusOwner (.getScene stage))))))))]
     (events/write-state! dark-controls-lit-show)
-    (doseq [{:keys [window tab open own menus menu-bar boxes not-added]} dark-controls-focus-rows]
+    (doseq [{:keys [window tab open own menus menu-bar boxes menu-box not-added]} dark-controls-focus-rows]
       (when tab (events/dispatch! {:event/type :ui/set-active-tab :tab-id tab}))
       (when open (events/dispatch! open))
       (ui/wait-for! #(and (some? (ui/stage-titled window)) (every? (partial in-window (ui/stage-titled window)) (concat own menus))))
@@ -349,6 +350,18 @@
             (up!)
             (is (= [false false] (dark)) (str selector ": the first press leaves the box"))
             (goes-dark! (str selector ", left")))
+          (when-let [[menu box] menu-box]
+            (ui/set-size! stage 580 700)
+            (let [^MenuButton button (in-window stage menu)]
+              (ui/on-fx-thread #(.show button))
+              (ui/wait-for! #(ui/visible? box))
+              (ui/on-fx-thread #(.requestFocus ^Node (ui/query box)))
+              (lit!)
+              (down!)
+              (up!)
+              (is (= [false false] (dark)) (str box ": its open menu keeps the key"))
+              (is (not (ui/on-fx-thread #(.isShowing button))) box)
+              (goes-dark! (str box ", its menu closed"))))
           (when menu-bar
             (let [^MenuButton button (in-window stage menu-bar)
                   open? #(ui/on-fx-thread (fn [] (.isShowing button)))]

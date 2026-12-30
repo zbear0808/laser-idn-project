@@ -9,6 +9,7 @@
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.region :as region]
             [laser-show.timeline.timecode :as tc]))
 
 (set! *warn-on-reflection* true)
@@ -107,6 +108,16 @@
    editor is open on it, else nil."
   [state k]
   (editor-session-at state k :time-selection))
+
+(defn loop-range
+  "What Loop turns on in show id, [start end] in beats: the show's own range, else the
+   time-selection-at, else the whole show; nil for a show too short to loop."
+  [state id]
+  (let [show (show-at state id)]
+    (when-let [{:keys [start duration]} (model/whole-loop show)]
+      (or (model/loop-brace show)
+          (region/span-of show (time-selection-at state (play-key id)) nil)
+          [start (+ (double start) (double duration))]))))
 
 (defn play-opts
   "Session-only playback options ({:audition :soloed}) for playback key k."

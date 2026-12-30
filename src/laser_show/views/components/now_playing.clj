@@ -14,6 +14,7 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.gesture :as gesture]
+            [laser-show.views.components.loop-toggle :as loop-toggle]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.text :as text])
   (:import [javafx.application Platform]
@@ -23,14 +24,14 @@
            [javafx.scene.layout HBox Region]))
 
 (defn clock-texts
-  "The bar's elapsed and remaining time (\"loop\" for a looping show) at pos beats and
-   bpm, and its timecode from tc-start at fps (≈ unless the tempo is locked); a tc-start
-   that is no number counts from 0."
-  [pos {:keys [length bpm approx? tc-start fps loop?]}]
+  "The bar's elapsed and remaining time at pos beats and bpm (\"loop\" for a looping show,
+   with its :loop-bars), and its timecode from tc-start, nil for 0, at fps, ≈ unless the
+   tempo is locked."
+  [pos {:keys [length bpm approx? tc-start fps loop? loop-bars]}]
   (let [elapsed-s (tc/beats->seconds pos bpm)]
     [(tc/format-clock elapsed-s)
      (if loop?
-       "loop"
+       (if loop-bars (str "loop " loop-bars) "loop")
        (str "-" (tc/format-clock (tc/beats->seconds (max 0.0 (- (double length) pos)) bpm))))
      (str (when approx? "≈")
           (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) fps)))]))
@@ -91,7 +92,7 @@
           :alignment :center-left
           :spacing 6
           :max-width Double/MAX_VALUE
-          :user-data (select-keys np [:show-id :length :bpm :approx? :tc-start :fps :loop?])
+          :user-data (select-keys np [:show-id :length :bpm :approx? :tc-start :fps :loop? :loop-bars])
           :children [{:fx/type :label :id "now-playing-elapsed" :style-class "tl-readout"}
                      (assoc (seek-slider {:show-id show-id :length length :disable tc?})
                             :h-box/hgrow :always)
@@ -110,21 +111,6 @@
    :visible (boolean visible)
    :managed (boolean visible)
    :on-action on-action})
-
-(defn- loop-toggle
-  [{:keys [show-id loop? loopable?]} chase-tip]
-  {:fx/type :toggle-button
-   :id "now-playing-loop"
-   :style-class ["toggle-button" "quiet"]
-   :focus-traversable false
-   :graphic {:fx/type fa/icon :name :repeat :size 12}
-   :selected (boolean loop?)
-   :disable (boolean (or chase-tip (not loopable?)))
-   :tooltip {:fx/type :tooltip :text (cond chase-tip chase-tip
-                                           (not loopable?) "Nothing to loop yet"
-                                           loop? "Loop (on)"
-                                           :else "Loop (off)")}
-   :on-action {:event/type :timeline/toggle-loop :show-id show-id}})
 
 (defn now-playing-bar
   "The bar (show-subs/now-playing), \"Nothing playing\" with nothing to show, when ⏯ plays
@@ -177,7 +163,7 @@
                           :tooltip (if chased? chase-tip "Next show")
                           :disable chased?
                           :on-action {:event/type :shows/next}})
-            (loop-toggle np (when chased? chase-tip))]
+            {:fx/type loop-toggle/loop-toggle :id "now-playing-loop" :show-id show-id :blocked (when chased? chase-tip)}]
            (if (nil? np)
              [{:fx/type :label
                :id "now-playing-empty"
