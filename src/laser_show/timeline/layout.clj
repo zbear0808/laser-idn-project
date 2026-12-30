@@ -431,7 +431,8 @@
         (comp (remove #(contains? #{:envelope :effect :pose :wave} (:kind %))) (keep-indexed (fn [i r] (when (odd? i) (:id r)))))
         rows))
 
-(defn- content-height
+(defn content-height
+  "Height of all rows (content px)."
   [rows]
   (if-let [r (peek rows)] (+ (:y r) (:h r)) 0))
 
