@@ -3,6 +3,7 @@
    does, and that a drag's preview is what its event stores."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
             [laser-show.timeline.layout :as layout]
@@ -62,6 +63,22 @@
     (is (= {:event/type :move :keyframe b :new-position 0.75}
            (:dispatch (drag s (press s 210.0 middle) (x-of 3.0) (+ middle 20.0)))) "moved in time, no value")
     (is (= {:event/type :add :position 0.25} (:dispatch (press s (x-of 1.0) 50.0 :click-count 2))))))
+
+(deftest a-colour-lane-moves-swatches-and-never-a-value-test
+  (let [kf (fn [position r g b] {:position position :params {:red r :green g :blue b} :interpolation :linear})
+        frames [(kf 0.0 1.0 0.0 0.0) (kf 0.5 0.0 0.0 1.0)]
+        channels (mapv (effects/automatable-specs :set-color) [:red :green :blue])
+        config (assoc config :keyframes frames)
+        s {:config config :specs channels
+           :lane (keyframe-timeline/lane config {:color {:key :color :type :color :channels channels}} :color width)}
+        middle (second (keyframe-timeline/point-xy (:lane s) (second frames)))]
+    (is (keyframe-timeline/varies? frames :color))
+    (is (= "#0000FF · 50%" (:text (:hover-draw (keyframe-timeline/on-hover s (x-of 2.0) middle)))))
+    (is (= {:event/type :move :keyframe (second frames) :new-position 0.75}
+           (:dispatch (drag s (press s (x-of 2.0) middle) (x-of 3.0) (+ middle 20.0)))))
+    (let [added (press s (x-of 1.0) 50.0 :click-count 2)]
+      (is (= {:event/type :add :position 0.25} (:dispatch added)))
+      (is (= (kf/params-at config 0.25) (:params (nth (:preview-value added) 1))) "the colour that plays there"))))
 
 (deftest gesture-examples-test
   (let [s (shown)

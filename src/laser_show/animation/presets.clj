@@ -8,6 +8,7 @@
             [laser-show.animation.fonts :as fonts]
             [laser-show.animation.generators :as gen]
             [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.text :as text]
             [laser-show.common.util :as u]))
 
@@ -193,14 +194,12 @@
   [preset-id]
   (default-params-by-id preset-id))
 
-(def ^:private colour-keys [:red :green :blue])
-
 (defn look-params
   "Every param of preset-id's look look-id but its colour, which an item keeps
    when it takes the look; nil for a preset or a look there isn't."
   [preset-id look-id]
   (when-let [look (u/seek #(= look-id (:id %)) (:looks (presets-by-id preset-id)))]
-    (merge (apply dissoc (get-default-params preset-id) colour-keys) (:params look))))
+    (merge (apply dissoc (get-default-params preset-id) interpolation/colour-keys) (:params look))))
 
 (defn- run-generator [preset params timing-ctx]
   (if-let [timed (:timed-generator preset)]
