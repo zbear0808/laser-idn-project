@@ -1917,7 +1917,15 @@
     (is (= [0.0] (pose-beats s1)) "a marker before the clip: its start")
     (is (= #{pa-e1} (get-in s1 [:ui :timeline-editor u :open-effects])) "its lane opens")
     (is (= [[0.0 3.0] #{1}] [(pose-beats s2) (pose-picks s2)]))
-    (is (= [0.0 3.0] (pose-beats (pose-run s2 add))) "one there already: picked")))
+    (is (= [0.0 3.0] (pose-beats (pose-run s2 add))) "one there already: picked")
+    (testing "its card's Keyframes tick: once over the clip, whose 8 beats aren't the default 4; a track's loops them"
+      (let [ticked (pose-run s0 (assoc clip-fx :event/type :keyframe/toggle-enabled :enabled? true))
+            on-track (pose-run s0 {:event/type :keyframe/toggle-enabled :enabled? true :domain :timeline-tracks :entity-key [:show u]
+                                   :effect-path [0 :effects 0] :effect-instance-id pa-e7 :owner-id pa-t1})
+            settings (juxt :enabled? :loop-mode :period)]
+        (is (= [[0.0 8.0] #{0} 1] [(pose-beats ticked) (pose-picks ticked) (steps ticked)]))
+        (is (= [true :once 8.0] (settings (get-in (show-of ticked) [:items 0 :effects 0 :keyframe-modulator]))))
+        (is (= [true :loop 4.0] (settings (get-in (show-of on-track) [:tracks 0 :effects 0 :keyframe-modulator]))))))))
 
 (deftest a-wave-from-the-timeline-test
   (let [s0 (assoc (show-state (pa-show)) :history {:undo-stack [] :redo-stack [] :transaction nil})

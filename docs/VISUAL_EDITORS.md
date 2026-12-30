@@ -208,8 +208,10 @@ A pose lane (`laser-show.timeline.poses`) is a clip effect's keyframes on the
 timeline, a diamond each, holding every value. It shows for an effect with
 keyframes over time in beats (`posed?`). "Add automation" offers one to an effect
 whose visual editor sets several values at once
-(`laser-show.animation.effects/posable?`). Tracks' and folders' effects have
-none: their beats don't wrap with the show's loop.
+(`laser-show.animation.effects/posable?`). A card's Keyframes tick makes one on any
+clip effect: a pose at each end of the clip, both holding the effect's values, played
+once (`started`). Tracks' and folders' effects have none: their beats don't wrap
+with the show's loop, so there the tick makes keyframes that loop every 4 beats.
 
 - Click: pick the pose and its clip, so the card's editor edits it. Shift-click
   adds or takes out one; a drag over empty lane picks those it crosses. Those

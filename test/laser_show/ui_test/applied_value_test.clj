@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.applied-value-test
   "The applied-value adapter on each control it takes: a change sent once, the value
    that applies shown settle-ms after a refused one, nothing sent by showing it or a
-   render; on a spinner, every other control kind and a gesture/slider. Which views wrap
+   render; on a number-spinner, typed into too, every other control kind and a gesture/slider. Which views wrap
    which controls is applied-controls-test's."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -9,11 +9,12 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.applied-value :as applied-value]
-            [laser-show.views.components.gesture :as gesture])
+            [laser-show.views.components.gesture :as gesture]
+            [laser-show.views.components.number-spinner :as number-spinner])
   (:import [javafx.scene Node Scene]
            [javafx.scene.control CheckBox CheckMenuItem ChoiceBox ColorPicker ComboBox MenuButton MenuItem RadioMenuItem
             Slider Spinner TextInputControl ToggleButton]
-           [javafx.scene.input MouseEvent]
+           [javafx.scene.input KeyCode MouseEvent]
            [javafx.scene.layout StackPane]
            [javafx.scene.paint Color]
            [javafx.stage Stage]))
@@ -22,13 +23,14 @@
 (use-fixtures :each fixtures/with-app)
 
 (defn- spinner
-  [value factory]
-  {:fx/type applied-value/applied-control
-   :property :value
-   :address [:test :count]
-   :value value
-   :on-change (fn [v] {:event/type :test/set-count :value v})
-   :desc {:fx/type :spinner :id "applied-spinner" :pref-width 80 :value-factory factory}})
+  [address value limits]
+  (assoc limits
+         :fx/type number-spinner/number-spinner
+         :id "applied-spinner"
+         :address address
+         :value value
+         :pref-width 80
+         :on-change (fn [v] {:event/type :test/set-count :value v})))
 
 (def ^:private ui-b-witness
   {:fx/type applied-value/applied-control
@@ -44,20 +46,22 @@
     (ui/on-fx-thread #(.fire box))
     (ui/wait-for! #(not (ui/on-fx-thread (fn [] (.isSelected box)))))))
 
-(def ^:private whole {:fx/type :integer-spinner-value-factory :min 0 :max 10 :amount-to-step-by 1})
-(def ^:private halves {:fx/type :double-spinner-value-factory :min 0.0 :max 10.0 :amount-to-step-by 0.5})
+(def ^:private whole {:min 0 :max 10 :step 1 :whole? true})
+(def ^:private halves {:min 0.0 :max 10.0 :step 0.5 :whole? false})
+(def ^:private period {:min 0.25 :max 64.0 :step 0.25 :whole? false})
+
+(def ^:private spinner-editor "#applied-spinner .text-field")
 
 (deftest spinner-shows-the-applied-value-test
   (let [sent (atom [])
         steps #(mapv :value (filter (fn [e] (= :test/set-count (:event/type e))) @sent))
         attached (applied-value/attached-count)
         component (volatile! nil)
-        desc (fn [value factory] {:fx/type :h-box :children [(spinner value factory) ui-b-witness]})
-        render! (fn [value factory]
-                  (ui/on-fx-thread #(vswap! component (fn [c] (if c
-                                                                (fx/advance-component c (desc value factory))
-                                                                (fx/create-component (desc value factory))))))
-                  (ui/sync-fx!))]
+        render-at! (fn [address value limits]
+                     (let [desc {:fx/type :h-box :children [(spinner address value limits) ui-b-witness]}]
+                       (ui/on-fx-thread #(vswap! component (fn [c] (if c (fx/advance-component c desc) (fx/create-component desc))))))
+                     (ui/sync-fx!))
+        render! (partial render-at! [:test :count])]
     (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
       (render! 3 whole)
       (let [^Node root (fx/instance @component)
@@ -85,13 +89,54 @@
             (step! -1)
             (is (= [4 4 3] (steps)))
             (is (ui/wait-for! #(= 4 (shown)))))
-          (testing "a new value factory: steps are still sent, and the value that applies comes back as its number"
+          (testing "from whole numbers to decimals: steps are still sent, and the value that applies comes back as its number"
             (render! 4.0 halves)
             (is (= 4.0 (shown)))
             (step! 1)
             (is (= [4 4 3 4.5] (steps)))
             (is (ui/wait-for! #(= 4.0 (shown))))
             (is (instance? Double (shown))))
+          (let [robot (ui/robot)
+                leave! #(ui/focus! robot "#applied-witness")
+                enter! #(ui/press! robot KeyCode/ENTER)
+                text #(ui/node-text spinner-editor)]
+            (doseq [[value typed how commit! expected] [[4.0 "100" "Enter" enter! [64.0]]
+                                                        [4.0 "abc" "Enter" enter! []]
+                                                        [4.0 "0.5" "leaving" leave! [0.5]]
+                                                        [1.3333 "1.33" "leaving" leave! []]]]
+              (testing (str (pr-str typed) " over " value ", then " how)
+                (render! value period)
+                (let [before (text)]
+                  (reset! sent [])
+                  (ui/focus! robot "#applied-spinner")
+                  (ui/fill! robot spinner-editor typed)
+                  (commit!)
+                  (leave!)
+                  (is (= expected (steps)))
+                  (is (ui/wait-for! #(= before (text))) "what applies again: nothing here applies an edit"))))
+            (testing "arrows faster than the app renders lose no decimals and add no edit"
+              (render! 1.3333 period)
+              (reset! sent [])
+              (ui/on-fx-thread #(do (.increment node) (.increment node)))
+              (is (= [1.5833 1.8333] (steps)))
+              (is (ui/wait-for! #(= "1.33" (text)))))
+            (testing "half-typed text doesn't land on the next thing the spinner stands for"
+              (render! 4.0 period)
+              (reset! sent [])
+              (ui/focus! robot "#applied-spinner")
+              (ui/fill! robot spinner-editor "8")
+              (render-at! [:test :other] 4.0 period)
+              (is (= "4" (text)))
+              (leave!)
+              (is (= [] (steps))))
+            (testing "Undo is the app's, and the field's own while something is half typed"
+              (reset! sent [])
+              (ui/focus! robot "#applied-spinner")
+              (ui/press! robot KeyCode/SHORTCUT KeyCode/Z)
+              (is (= [{:event/type :edit/undo}] @sent))
+              (ui/fill! robot spinner-editor "8")
+              (ui/press! robot KeyCode/SHORTCUT KeyCode/Z)
+              (is (= [{:event/type :edit/undo}] @sent))))
           (finally
             (ui/on-fx-thread #(do (.close ^Stage stage)
                                   (fx/delete-component @component)))))
