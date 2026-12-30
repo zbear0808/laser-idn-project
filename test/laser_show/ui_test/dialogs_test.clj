@@ -418,7 +418,7 @@
     :name show-name
     :away (fn [robot stage] (focus-node! robot (in-stage stage "#timeline-readout")))}])
 
-(defn- sr-name-field!
+(defn- sr-untouched-name-field!
   [robot {:keys [prefix dialog-id title open]}]
   (open)
   (ui/wait-for! #(some? (ui/stage-titled title)))
@@ -428,8 +428,25 @@
     (ui/wait-for! #(some? (in-stage stage (str "#" prefix "-name-field"))))
     (let [^TextField field (in-stage stage (str "#" prefix "-name-field"))]
       (focus-node! robot field)
-      (ui/on-fx-thread #(.setText field "Closer"))
       [stage field])))
+
+(defn- sr-name-field!
+  [robot dialog]
+  (let [[_ ^TextField field :as opened] (sr-untouched-name-field! robot dialog)]
+    (ui/on-fx-thread #(.setText field "Closer"))
+    opened))
+
+(deftest enter-on-an-untouched-blank-name-changes-nothing-test
+  (let [robot (ui/robot)
+        cell #(tg/cue-at (state/get-raw-state) [5 3])
+        [stage _] (sr-untouched-name-field! robot (assoc (first sr-name-dialogs)
+                                                         :open #(events/dispatch! {:event/type :cue-chain/open-editor :col 5 :row 3})))
+        before (sr-undo-count)]
+    (ui/press! robot KeyCode/ENTER)
+    (ui/wait-for! #(nil? (in-stage stage "#cue-chain-name-field")))
+    (events/flush!)
+    (is (= {:items []} (cell)) "the cell stays empty")
+    (is (= before (sr-undo-count)) "no undo step")))
 
 (deftest enter-renames-a-chain-once-test
   (let [robot (ui/robot)
