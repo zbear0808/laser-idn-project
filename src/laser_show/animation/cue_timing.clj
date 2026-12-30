@@ -133,13 +133,12 @@
                 new-phase (glide-phase phase-offset' target' delta-beats (double resync-rate))
                 new-acc-beats (+ (double accumulated-beats) delta-beats)
                 new-acc-ms (+ (double accumulated-ms) delta-ms)]
-            (u/->map&
-             :accumulated-beats new-acc-beats
+            {:accumulated-beats new-acc-beats
              :accumulated-ms new-acc-ms
              :phase-offset new-phase
              :phase-offset-target target'
              :effective-beats (+ new-acc-beats new-phase)
-             :last-frame-time current-time-ms))))
+             :last-frame-time current-time-ms})))
       (assoc gc
              :last-frame-time current-time-ms
              :phase-offset phase-offset'

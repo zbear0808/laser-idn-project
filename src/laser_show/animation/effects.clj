@@ -707,16 +707,6 @@
       (op frame)
       frame)))
 
-(defmacro with-params
-  "Run body with each symbol of syms bound to the resolver
-   (make-param-resolver) of the param keyed by its name, from params in ctx."
-  [[params ctx :as args] syms & body]
-  (assert (= 2 (count args)) (str "effects/with-params: takes [params ctx], not " args))
-  (let [[p c] (repeatedly gensym)]
-    `(let [~p ~params ~c ~ctx
-           ~@(mapcat (fn [sym] [sym `(make-param-resolver ~(keyword (name sym)) ~p ~c)]) syms)]
-       ~@body)))
-
 (defmacro kernel
   "A PointKernel running body over the point at a[base], index idx, with :xy
    and :rgb bound to its channels and each resolver of :at to its value there

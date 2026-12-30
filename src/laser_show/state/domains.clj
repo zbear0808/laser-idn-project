@@ -1,10 +1,10 @@
 (ns laser-show.state.domains
-  "Every app state domain, declared with defstate: each gives its initial
-   map and a registry entry; (build-initial-state) is the whole state. The
-   single source of app state; writes come from event handlers."
+  "Every app state domain, declared with register-domain!, which takes its
+   initial map; (build-initial-state) is the whole state. The single source
+   of app state; writes come from event handlers."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
-            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
+            [laser-show.state.core :refer [register-domain! build-initial-state-from-domains]]
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.timecode :as tc]
             [laser-show.triggers.tap-tempo :as tap]))
@@ -18,14 +18,14 @@
   "A new zone group's description and colour, until its editor gives others."
   {:description "" :color "#808080"})
 
-(defstate timing
+(register-domain! :timing
   "Timing and BPM management for animation synchronization."
   {:bpm {:default default-bpm
          :doc "Beats per minute"}
    :tap {:default (tap/make)
          :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}})
 
-(defstate playback
+(register-domain! :playback
   "Playback: :active-cues {key intent}, a key a cue [:cue id] or a
    show [:show id]; :requests for the show clock. Where each cue is never
    reaches app state: views draw it from show-time/latest."
@@ -57,14 +57,14 @@
    :resync-rate {:default cue-timing/default-resync-rate
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
 
-(defstate trigger-runtime
+(register-domain! :trigger-runtime
   "Transient runtime state for active internal triggers."
   {:held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
                  :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}; and a While-held cue's grid pad, {:source :pad :id [col row]} (events/handlers/grid.clj). A While-held cue's or show's carries :at, its press (ms), and a cue's :run, the run it started (triggers.bindings/hold); held :max-hold-secs, it ends as if released (:trigger/expire, vibes.watchdog), and a cue some other press started since plays on. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected or pulled out (that input's keys only), MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off, a MIDI channel filter or OSC mapping changed, the main window's blur for the pads, :trigger/window-focus), and with every other on New and Open"}})
 
-(defstate recording
+(register-domain! :recording
   "Recording the vibe pads into a show (timeline.recording). Session only:
    never saved or undone; New and Open reset all but :settings."
   {:settings {:default {:count-in 1 :overdub? false :punch? false :automation-arm? false}
@@ -84,7 +84,7 @@
    :written {:default #{}
              :doc "#{[session pass]}: the passes the current session has written, so a report resent or late changes nothing"}})
 
-(defstate vibe-runtime
+(register-domain! :vibe-runtime
   "What vibe mode is doing (laser-show.vibes.engine, the :vibe/* events).
    Session only: not saved, not a document root (no undo, never unsaved),
    reset with the document (state.persistent/reset-session)."
@@ -119,7 +119,7 @@
    :problem {:default nil
              :doc "{:role :why} of the last press that had nothing to play ({:why :no-vibes} without vibes), or of a key held too long that the watchdog let go of (:why :stuck-key), until the next good one"}})
 
-(defstate grid
+(register-domain! :grid
   "The cue grid's selection, column targets, one-at-a-time columns and layout
    (state.grid); cue content is in [:chains :cue-chains] by id, and the grid's
    size follows from the layout (extractors/grid-size)."
@@ -134,7 +134,7 @@
    :one-at-a-time {:default #{}
                    :doc "#{col}: the columns that play one cue at a time: a grid press on a cue there lets go of the others there (timeline.playback/press-cue). Switching one on or off stops nothing. Positional, as :column-targets. Show content: undoable, unsaved, saved"}})
 
-(defstate ui
+(register-domain! :ui
   "UI interaction state including window, preview, and component references."
   {:clipboard {:default nil
                :doc "The clipboard: the last clip copied in this app ({:type :copied-at ...}, state/clipboard.clj), or one a paste read from the OS clipboard while this was nil. Written only in the :state copy and paste handlers return; not saved, not undone, kept across Open and New"}
@@ -208,13 +208,13 @@
    :browser {:default {:expanded #{} :listings {} :pending {} :request 0 :playing nil :live nil}
              :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped; :playing, the item playing on screen, and :live, the one playing on the lasers (its cue plays under timeline.shows/browser-key), each nil or {:key (services.audition/item-key) :name :request}, with :cue once it is read and, for :live, :restart, the transport's restart request when it was pressed"}})
 
-(defstate list-ui
+(register-domain! :list-ui
   "The hierarchical lists' UI state, {component-id {:selected-ids
    :last-selected-id :dragging-ids :drop-target-id :drop-position
    :renaming-id}}; the items live in :chains."
   {})
 
-(defstate project
+(register-domain! :project
   "Project file management state."
   {:current-file {:default nil
                   :doc "path to current project zip file"}
@@ -225,7 +225,7 @@
    :document-id {:default nil
                  :doc "The open show's identity: a random UUID the starter show gets at start (app/starter-state), replaced by each File > New and Open that goes ahead (state.persistent/begin-document, from reset-session); Save, Save As, Undo and a cancelled or failed Open keep it. Work that comes back later for a show checks it (events.helpers/for-document and same-document?: an OS clipboard paste, Save As's chooser; a learn's capture, handlers/input.clj), and so does Open's chooser (handlers/menu.clj discard-authorization). Session only: never saved, undone or compared for unsaved changes. nil in a bare state (unit tests)"}})
 
-(defstate config
+(register-domain! :config
   "Application configuration settings."
   {:window {:default {:width default-window-width :height default-window-height}
             :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Exit writes the size it has now ([:ui :window-size]) into settings.edn, which the next start opens at (app/start!, persistent/apply-settings). :panels, the side panels the user resized or hid, {panel-id {:size n :hidden? bool}} (state.panels; absent until one is). This machine's settings.edn, never a show's"}
@@ -271,18 +271,18 @@
                                 :max-hold-secs 60}}
            :doc "Vibe mode: cues grouped by feel (laser-show.vibes.library). :library {vibe-id vibe} in :order; new ids count from :next-id. :settings: a press shorter than :quick-tap-ms is a tap, a VIBE press of :lock-hold-ms or more locks, :hit-taps-tempo? (not while Link sync is on); :rotation, auto-advance (laser-show.vibes.rotation): :mode :auto or :off (the Perform tab's switch overrides it for the session), a vibe armed after :seconds, changing at a gap of :pause-beats; a role held :max-hold-secs or longer is let go of as a stuck key, and so is a While-held cue or show, but not an effect cell (laser-show.vibes.watchdog). Saved, undoable content"}})
 
-(defstate projectors
+(register-domain! :projectors
   "{projector-id config}: :name :driver :driver-config :host :port :unit-id :enabled?
    :output-config :scan-rate :lead-ms (its own, absent while it follows [:config :output]) :fit :zone-groups
    :exclude-from-all? :stable-id :tags :status. Calibration is in [:chains :projector-effects]."
   {})
 
-(defstate virtual-projectors
+(register-domain! :virtual-projectors
   "{uuid virtual projector}: :name :parent-projector-id :zone-groups :tags
    :enabled?; it takes its parent's calibration effects."
   {})
 
-(defstate projector-ui
+(register-domain! :projector-ui
   "UI state for projector management.
    
    Stores transient UI state separately from persisted projector data."
@@ -307,7 +307,7 @@
    :broadcast-address {:default "255.255.255.255"
                        :doc "Broadcast address for device discovery"}})
 
-(defstate zone-groups
+(register-domain! :zone-groups
   "{group-id {:id :name :description :color}}: your zone groups. All and
    the automatic groups are derived from the rig, never stored."
   {:graphics {:default {:id :graphics
@@ -321,14 +321,14 @@
                      :color "#E67E22"}
            :doc "Crowd Scanning: the Scans the audience switch's group, built in"}})
 
-(defstate zone-group-ui
+(register-domain! :zone-group-ui
   "UI state for zone group selection.
    
    Stores transient UI selection state separately from persisted zone group data."
   {:selected-group {:default nil
                     :doc "Currently selected zone group ID for editing"}})
 
-(defstate rig
+(register-domain! :rig
   "The rig: the projectors left to right and how the automatic groups fold
    over them (routing.rig). Saved in hardware.edn, undoable."
   {:order {:default []
@@ -338,7 +338,7 @@
    :split-width {:default 0.75
                  :doc "How wide each half is, 0.5-1.0 of the safe width, when one laser draws Left and Right"}})
 
-(defstate rig-ui
+(register-domain! :rig-ui
   "The rig strip's UI state (views/components/rig_strip.clj). Never saved,
    never undone."
   {:drop {:default nil
@@ -354,7 +354,7 @@
    :check-open? {:default false
                  :doc "Check rig's list is open above the cards (:rig/toggle-check)"}})
 
-(defstate chains
+(register-domain! :chains
   "Every chain, {:items [...] :active? bool}: :effect-chains by effect cell id
    (placed by [:grid :effects]), :cue-chains by cue id (placed by [:grid :cues]), :projector-effects by projector
    (calibration), :shows the timeline library {show-id show}."
@@ -367,7 +367,7 @@
    :shows {:default {}
            :doc "{show-id (uuid) show}: the timeline show library. A show is a timeline cue map with :editor-type :timeline and no :id. Show content: undoable, unsaved, saved in content.edn"}})
 
-(defstate backend
+(register-domain! :backend
   "Backend services state - streaming, output drivers, input, logging."
   {:streaming {:default {:running? false
                          :status nil
@@ -426,7 +426,7 @@
                       :simulated? false}
             :doc "The CDJ network connection, for the session: :state :offline, :starting, :online or :error, with :error (a sentence for Settings) and :warning (more than one network interface sees the players); :player-number, the one this app joined as (5 or up); :devices [{:number :name}] announced; :decks {player deck} (laser-show.djlink.decks: :model :loaded? :track (identity, nil when not identified) :bpm (the tempo it plays at) :playing? :on-air? :master? :started-at :caps {:precise? :metadata? :beats?}, plus :show-id); :driving, the player whose show plays (decks/driving); :mixer?, a mixer on the network. :session is the running connection's id, made by events/handlers/djlink.clj, which ignores what an earlier one reports; :simulated?, the simulated decks (laser-show.input.djlink-sim) feed it. Plain data: beat-link belongs to its owner (laser-show.input.djlink), which reports back as events; positions live in its runtime atom. Never saved or undone"}})
 
-(defstate history
+(register-domain! :history
   "Undo and redo history management.
    Stores stack of pre-action document snapshots and in-progress transactions.
    Transient domain (not saved to project files)."
@@ -437,7 +437,7 @@
    :transaction {:default nil
                  :doc "Active continuous interaction transaction ({:baseline-snapshot ... :label ... :source-id ...}) or nil"}})
 
-(defstate rig-file
+(register-domain! :rig-file
   "This machine's rig file: where
    it is and how saving it goes. Runtime: not a document root, never saved
    with a show, never reset by New or Open."
@@ -458,7 +458,7 @@
    :group-copy {:default {}
                 :doc "This window's copy of the definitions of the groups its lasers are in (rig-file/group-copy): kept to the rig and the show's groups after every event that changes them (handlers/rig_autosave.clj), Undo and Redo (history/restore-snapshot) and Open, whether or not the file can be written; what the next write of the file holds. Not a written file's acknowledgement"}})
 
-(defstate recent
+(register-domain! :recent
   "The shows opened or saved last (state.recent-file), which start reopens:
    where that file is, and what File > Open Recent lists. Runtime: not a
    document root, never saved with a show, never reset by New or Open."
@@ -467,7 +467,7 @@
    :shows {:default []
            :doc "recent.edn's shows as the File menu last read them (recent-file/shows): [{:file-path :there?} …], newest first"}})
 
-(defstate settings-file
+(register-domain! :settings-file
   "This machine's settings.edn (state.settings-file): where it is and why
    its last write failed. Runtime: not a document root, never saved with a
    show, never reset by New or Open."
@@ -517,6 +517,10 @@
    (an equal value rebuilt doesn't count)."
   [a b]
   (and (not (identical? a b)) (not= a b)))
+
+(def config-initial (:config (build-initial-state-from-domains)))
+(def ui-initial (:ui (build-initial-state-from-domains)))
+(def projector-ui-initial (:projector-ui (build-initial-state-from-domains)))
 
 (defn build-initial-state
   "The whole initial state from every registered domain, with :styles (a

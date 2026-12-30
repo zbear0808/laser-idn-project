@@ -1,5 +1,5 @@
 (ns laser-show.state.core
-  "App state: one cljfx context atom, the defstate macro, and the write
+  "App state: one cljfx context atom, the domain registry, and the write
    primitives only the event pipeline calls while an app runs (guard-writes!).
    Each init-state! starts an epoch, so an old app's event can't write the new
    app's context. Reads: get-raw-state with extractors, or laser-show.subs in
@@ -127,32 +127,15 @@
   (log/info "State initialized with" (count initial-state) "top-level keys"))
 
 (defn register-domain!
-  "Register a state domain's initial value. Called by defstate macro."
-  [domain-key initial-value]
-  (swap! *domain-registry assoc domain-key initial-value))
+  "Registers a state domain for build-initial-state-from-domains: its initial
+   map is each field's :default in field-specs, {field {:default v :doc \"…\"}}.
+   The docstring and each :doc are for the reader."
+  [domain-key _docstring field-specs]
+  (swap! *domain-registry assoc domain-key (update-vals field-specs :default)))
 
 (defn build-initial-state-from-domains
   []
   @*domain-registry)
-
-(defmacro defstate
-  "(defstate name \"doc\" {field {:default v :doc \"…\"}}): registers the
-   domain for build-initial-state-from-domains and defines name-initial, its
-   initial map. State reads and writes go as the namespace docstring says."
-  [domain-name docstring field-specs]
-  (let [domain-kw (keyword domain-name)
-        initial-var-name (symbol (str domain-name "-initial"))
-        
-        initial-value (update-vals field-specs :default)]
-    
-    `(do
-       (def ~initial-var-name
-         ~(str "Initial state for " domain-name " domain. " docstring)
-         ~initial-value)
-       
-       (register-domain! ~domain-kw ~initial-value)
-       
-       ~domain-kw)))
 
 (def ^:private timestamp-formatter
   (DateTimeFormatter/ofPattern "yyyy-MM-dd'T'HHmmss"))
