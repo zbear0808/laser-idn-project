@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.ilda-export-test
+(ns laser-show.ui-test.ilda-export-test
   "Export .ild from a grid cell's menu or a show's row: the dialog picks the laser,
    format and beats, and Export… writes where the Save chooser says (the events are
    ilda-handlers-test's, the file offline-render-test's)."
@@ -21,7 +21,7 @@
 (defn- export-dialog []
   (get-in (state/get-raw-state) [:ui :dialogs :ilda-export]))
 
-(deftest export-from-a-cell-menu-test
+(deftest ^:os-specific export-from-a-cell-menu-test
   (let [dir (test-files/temp-dir! "ilda-export-ui")
         chosen (str (File. dir "cell"))
         written (File. dir "cell.ild")
@@ -66,7 +66,7 @@
 
 (def ^:private intro-show #uuid "00000000-0000-4000-8000-0000000011de")
 
-(deftest export-from-a-show-row-menu-test
+(deftest ^:os-specific export-from-a-show-row-menu-test
   (events/write-state! #(-> %
                             (assoc :projectors (select-keys rig-shows/rig-projectors [:p1]))
                             (assoc-in [:chains :shows intro-show] {:editor-type :timeline :tracks [] :items [] :name "Intro"})))

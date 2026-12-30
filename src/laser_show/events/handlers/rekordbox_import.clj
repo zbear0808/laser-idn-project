@@ -2,8 +2,8 @@
   "File → Import from rekordbox…: pick a stick or XML, a playlist, a show per
    track and the sync, then apply as one undo step. UI state at [:ui :dialogs
    :rekordbox-import]; a read counts only while its :request-id is the
-   dialog's. :apply writes [:chains :shows] as the dialog previews it
-   (rekordbox.apply); the show lock refuses it."
+   dialog's. :apply writes [:chains :shows] (rekordbox.apply); the show lock
+   refuses it."
   (:require [clojure.string :as str]
             [laser-show.common.notice :as notice]
             [laser-show.rekordbox.apply :as rk-apply]
@@ -178,8 +178,7 @@
   (let [{:keys [open? rows timecode]} (dialog state)]
     (if-not (and open? (seq rows))
       {:state state}
-      (let [before (library-shows state)
-            result (rk-apply/apply-import before rows {:new-key-fn (fn [_] (random-uuid)) :timecode timecode})
+      (let [result (rk-apply/apply-import (library-shows state) rows {:new-key-fn (fn [_] (random-uuid)) :timecode timecode})
             refused (get-in result [:timecode :refused])
             chosen (into #{} (keep #(get-in % [:choice :show-id])) (:rows result))
             state' (-> state

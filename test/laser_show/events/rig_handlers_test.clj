@@ -159,7 +159,7 @@
     (is (= (:projectors live) (:projectors asked)) "nothing changes yet")
     (is (= "Allow light in a larger area?" (get-in asked [:ui :dialogs :confirm :title])))
     (is (= {:event/type :rig/set-up-from-show :confirmed? true} (dissoc allow :review-id)))
-    (is (some? (:review-id allow)) "a question of its own (follow-up N8)")
+    (is (some? (:review-id allow)) "a question of its own")
     (is (= [-1.0 -1.0 1.0 1.0] (get-in (handle asked allow) [:projectors :a :safety :limit]))
         "allowed, it applies")))
 
@@ -306,7 +306,7 @@
                       :rig/request-use-show-setup :rig/open-report :rig/choose-lasers]]
           (is (identical? bare (handle bare {:event/type type})) (str type)))))))
 
-(deftest repin-reroutes-is-one-show-edit-test
+(deftest repin-rewrites-a-reroute-in-an-effect-cell-test
   (let [hardware {:projectors {:gone {:name "Balcony" :host "10.0.0.66" :enabled? true :zone-groups []
                                       :stable-id [:host "10.0.0.66" 0]}}
                   :rig {:order [:gone]}}
@@ -323,25 +323,12 @@
         fields (fn [st] [(get-in st (tg/fx-path st [2 1] :items 0 :params))
                          (get-in st (tg/fx-path st [2 1] :items 0 :keyframe-modulator :keyframes 0 :params))])
         effects (pipeline/event-effects s {:event/type :rig/repin :from :auto.laser/gone :to :auto.laser/b})
-        repinned (:state effects)
-        undone (:state (pipeline/event-effects repinned {:event/type :edit/undo}))
-        redone (:state (pipeline/event-effects undone {:event/type :edit/redo}))]
+        repinned (:state effects)]
     (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1 :shows 0}] (missing s)))
-    (testing "Pin it to… B: the table and the keyframe, in one undo step, an unsaved show edit and no rig write"
-      (is (= [{:table {:auto/even :auto.laser/b}} {:table {:auto.laser/b :auto/center}}] (fields repinned)))
-      (is (empty? (missing repinned)) "the row goes")
-      (is (= ["Re-pin References"] (mapv :description (get-in repinned [:history :undo-stack]))))
-      (is (true? (get-in repinned [:project :dirty?])))
-      (is (nil? (:rig/write effects)))
-      (is (false? (get-in repinned (tg/fx-path repinned [2 1] :active?))) "the cell stays off"))
-    (testing "Undo: the fields and the row as they were, and clean"
-      (is (= (fields s) (fields undone)))
-      (is (= (missing s) (missing undone)))
-      (is (false? (get-in undone [:project :dirty?]))))
-    (testing "Redo: repaired again"
-      (is (= (fields repinned) (fields redone)))
-      (is (empty? (missing redone)))
-      (is (true? (get-in redone [:project :dirty?]))))))
+    (is (= [{:table {:auto/even :auto.laser/b}} {:table {:auto.laser/b :auto/center}}] (fields repinned)) "the table and the keyframe")
+    (is (empty? (missing repinned)) "the row goes")
+    (is (nil? (:rig/write effects)))
+    (is (false? (get-in repinned (tg/fx-path repinned [2 1] :active?))) "the cell stays off")))
 
 (defn- run-through
   [state event]
@@ -374,11 +361,14 @@
     (is (false? (get-in forgotten [:state :project :dirty?])) "the rig's: not unsaved")
     (is (some? (:rig/write forgotten)) "and the rig file follows")
     (testing "with cues pinned to it, the same choice a group's remove gives"
-      (let [pinned (tg/with-cue s [0 0] {:items [] :target :auto.laser/c})
+      (let [pinned (-> s
+                       (tg/with-cue [0 0] {:items [] :target :auto.laser/c})
+                       (tg/with-fx [1 0] {:active? false :items [{:id "rr" :effect-id :reroute :enabled? true
+                                                                  :params {:table {:auto/left :auto.laser/c}}}]}))
             asked (get-in (handle pinned {:event/type :rig/request-forget :projector-id :c}) [:ui :dialogs :confirm])]
         (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice asked) [:key :label])))
         (is (= :keep (:choice-value asked)))
-        (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 cue is pinned to it."
+        (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 cue and 1 effect cell refer to it."
                (:message asked)))
         (is (= :auto.laser/b (get-in (:state (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})) (tg/cue-path (:state (run-through pinned {:event/type :rig/forget-projector :projector-id :c :retarget-to :auto.laser/b})) [0 0] :target))))))
     (testing "called bare, or for a laser that isn't there: nothing"

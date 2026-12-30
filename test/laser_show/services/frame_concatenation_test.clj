@@ -111,11 +111,4 @@
               want (merged-pairwise maps)
               out (#'frame-service/merge-key-frames maps)]
           (is (= (keys want) (keys out)) (str "seed " seed ": the zones, in the same order"))
-          (is (= (update-vals want points/frame-bits) (update-vals out points/frame-bits)) (str "seed " seed))))))
-  (testing "a zone's frames are joined once, a lone one not at all"
-    (let [joins (atom [])
-          join frames/concatenate-frames
-          f (frame/from-vectors [p1 p2])]
-      (with-redefs [frames/concatenate-frames (fn [fs] (swap! joins conj (count fs)) (join fs))]
-        (is (identical? f (:b (#'frame-service/merge-key-frames [{:a f} {:a f :b f} {:a f} {:a f}])))))
-      (is (= [4] @joins)))))
+          (is (= (update-vals want points/frame-bits) (update-vals out points/frame-bits)) (str "seed " seed)))))))

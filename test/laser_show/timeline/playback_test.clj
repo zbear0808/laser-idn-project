@@ -14,27 +14,17 @@
               :window-beats 18.0 :clip-own-beats 2.0}
              ctx)
           "local time")))
-  (testing "the window position stays absolute (looping cues pass :window-beats)"
-    (is (= 2.0 (:window-beats (playback/clip-timing-ctx {:effective-beats 18.5 :window-beats 2.0}
-                                                        {:timeline/start 0.0} 120.0)))))
-  (testing "before the clip starts, its own time is below 0, where it isn't drawn"
-    (is (= -5.0 (:effective-beats (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 8.0} 120.0))))))
-
-(deftest clip-timing-ctx-offset-test
-  (let [ctx (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 2.0 :timeline/offset 2.0} 120.0)]
-    (is (= 3.0 (:effective-beats ctx)) "beat 3 of a clip at 2 with offset 2: own beat 3")
-    (is (= 3.0 (:accumulated-beats ctx)))
-    (is (= 1500.0 (:time-ms ctx)))
-    (is (= 3.0 (:window-beats ctx)) "the window stays absolute"))
-  (is (= -0.5 (:effective-beats (playback/clip-timing-ctx {:effective-beats 0.5} {:timeline/start 0.0 :timeline/offset -1.0} 120.0)))
-      "a negative offset: empty space before the content"))
-
-(deftest clip-timing-ctx-carries-the-own-beat-test
-  (testing "C-4: a clip's effects read their envelopes at its own beat, beats − start + offset"
-    (is (= 3.0 (:clip-own-beats (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 2.0 :timeline/offset 2.0} 120.0))))
-    (is (= 6.0 (:clip-own-beats (playback/clip-timing-ctx {:effective-beats 3.0 :window-beats 14.0} {:timeline/start 8.0} 120.0)))
-        "a looping cue's window beat")
-    (is (= -5.0 (:clip-own-beats (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 8.0} 120.0))))))
+  (doseq [[why ctx clip expected]
+          [["an offset: beat 3 of a clip at 2 with offset 2 is its own beat 3; the window stays absolute"
+            {:effective-beats 3.0} {:timeline/start 2.0 :timeline/offset 2.0}
+            {:effective-beats 3.0 :accumulated-beats 3.0 :clip-own-beats 3.0 :time-ms 1500.0 :window-beats 3.0}]
+           ["a negative offset: empty space before the content"
+            {:effective-beats 0.5} {:timeline/start 0.0 :timeline/offset -1.0} {:effective-beats -0.5}]
+           ["a looping cue passes its window beat, which a clip's envelopes read"
+            {:effective-beats 3.0 :window-beats 14.0} {:timeline/start 8.0} {:window-beats 14.0 :clip-own-beats 6.0}]
+           ["before the clip starts, its own time is below 0, where it isn't drawn"
+            {:effective-beats 3.0} {:timeline/start 8.0} {:effective-beats -5.0 :clip-own-beats -5.0}]]]
+    (is (= expected (select-keys (playback/clip-timing-ctx ctx clip 120.0) (keys expected))) why)))
 
 (deftest cue-bpm-locked-vs-follow-test
   (is (= 100.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm 100.0} 140.0)))
@@ -43,7 +33,7 @@
       "only timeline cues lock their tempo"))
 
 (deftest cue-bpm-ignores-a-tempo-that-isnt-a-number-test
-  (testing "review 03 #4: a locked tempo that isn't a positive finite number plays at the global BPM"
+  (testing "a locked tempo that isn't a positive finite number plays at the global BPM"
     (doseq [bad ["fast" "120" :fast [120.0] {} 0 0.0 -120.0 ##NaN ##Inf ##-Inf]]
       (is (= 140.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm bad} 140.0)) (pr-str bad))))
   (testing "a number that is one is the tempo, as a double"

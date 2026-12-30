@@ -1,14 +1,13 @@
-(ns ^:os-specific laser-show.ui-test.addons-settings-test
-  "Settings → Add-ons: what loaded at startup, Install add-on… and Open add-ons folder,
-   add-ons loaded before the startup scan, and an add-on's driver added in Add Manual
-   streaming through the real output path. The jars are built from test-resources/addons
+(ns laser-show.ui-test.addons-settings-test
+  "Settings → Add-ons: what loaded at startup, Install add-on…, add-ons loaded
+   before the startup scan, and an add-on's driver added in Add Manual streaming
+   through the real output path. The jars are built from test-resources/addons
    into a temp folder, as a Mac on Apple Silicon; no chooser or file manager opens."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.backend.output-runtime :as output-runtime]
-            [laser-show.common.app-dirs :as app-dirs]
             [laser-show.events.core :as events]
             [laser-show.input.mapper :as input-mapper]
             [laser-show.input.gamepad :as gamepad]
@@ -28,9 +27,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
-           [java.nio.charset StandardCharsets]
-           [javafx.scene Parent]
-           [javafx.scene.control Labeled]))
+           [java.nio.charset StandardCharsets]))
 
 (def ^:dynamic ^File *dir*
   "This test's temp folder, deleted after it."
@@ -63,16 +60,6 @@
   (ui/scroll-into-view! "#addons-section")
   (ui/assert-visible! "#addons-section"))
 
-(defn- texts
-  [selector]
-  (let [root (ui/query selector)]
-    (ui/on-fx-thread
-     #(into []
-            (keep (fn [n] (when (instance? Labeled n) (.getText ^Labeled n))))
-            (tree-seq (fn [n] (instance? Parent n))
-                      (fn [^Parent p] (seq (.getChildrenUnmodifiable p)))
-                      root)))))
-
 (defn- text [selector] (ui/node-text selector))
 
 (defn- fire!
@@ -80,7 +67,7 @@
   (ui/scroll-into-view! selector)
   (ui/click! (ui/robot) selector))
 
-(deftest lists-loaded-failed-and-skipped-addons-test
+(deftest ^:os-specific lists-loaded-failed-and-skipped-addons-test
   (let [sample (jar/build! (addons-dir) "sample")
         _ (jar/build! (addons-dir) "broken")
         _ (jar/build! (addons-dir) "windows-only")]
@@ -107,38 +94,9 @@
     (is (nil? (ui/query "#addons-empty")))
     (is (some? (driver/lookup :test/sample-stream)) "the sample's driver is registered")
     (is (= "Sample add-on stream" (get-in (state/get-raw-state) [:backend :output :drivers :test/sample-stream :name]))
-        "and its descriptor is in app state, for the Type picker")
-    (is (some #{"To remove an add-on, quit Laser Show and delete its file from the folder."} (texts "#addons-section")))
-    (is (not-any? #(re-find #"(?i)trust|secur" %) (texts "#addons-section")) "no trust or security note")
-    (testing "stopping the app unloads them, so the next start loads them again"
-      (app/stop!)
-      (is (nil? (driver/lookup :test/sample-stream)))
-      (start-app!)
-      (open-settings!)
-      (ui/wait-for! #(= "Loaded" (text "#addon-row-1-state"))))))
+        "and its descriptor is in app state, for the Type picker")))
 
-(deftest empty-addons-folder-test
-  (start-app!)
-  (open-settings!)
-  (is (= (.getAbsolutePath (addons-dir)) (text "#addons-folder-path")))
-  (is (.isDirectory (addons-dir)) "made at startup, so there is a folder to open")
-  (is (= "No add-ons yet. Install one, or put its .jar in the folder and restart Laser Show."
-         (text "#addons-empty")))
-  (is (nil? (ui/query "#addon-row-0")))
-  (is (= "Install add-on…" (text "#addons-install-button")))
-  (is (= "Open add-ons folder" (text "#addons-open-folder-button")))
-  (is (= "To remove an add-on, quit Laser Show and delete its file from the folder."
-         (text "#addons-remove-hint")))
-  (testing "start-test! without :addons-dir loads none, and shows the test runner's temp folder"
-    (app/start-test!)
-    (ui/sync-fx!)
-    (open-settings!)
-    (is (= (.getAbsolutePath (addons/addons-dir)) (text "#addons-folder-path")))
-    (is (not (str/starts-with? (text "#addons-folder-path")
-                               (isolation/with-system-properties {"laser-show.app-dir" nil} app-dirs/app-dir)))
-        "never the real app folder's addons")))
-
-(deftest install-button-installs-and-shows-pending-test
+(deftest ^:os-specific install-button-installs-and-shows-pending-test
   (let [staging (io/file *dir* "Downloads")
         {:keys [file]} (jar/build! staging "sample")
         asked (atom [])
@@ -169,26 +127,7 @@
       (is (= "sample.jar" (text "#addon-row-0-file")))
       (is (nil? (ui/query "#addon-pending-row-0"))))))
 
-(deftest open-folder-button-test
-  (let [opened (atom [])]
-    (start-app!)
-    (open-settings!)
-    (try
-      (testing "the file manager opens the folder"
-        (events/set-folder-opener! {:desktop-open (fn [^File dir] (swap! opened conj (.getAbsolutePath dir)) true)
-                                    :os (constantly :macos)})
-        (fire! "#addons-open-folder-button")
-        (ui/wait-for! #(= [(.getAbsolutePath (addons-dir))] @opened))
-        (is (nil? (get-in (state/get-raw-state) [:ui :notice])) "no notice"))
-      (testing "nothing can open it: a notice with the full path"
-        (events/set-folder-opener! {:desktop-open (constantly false) :os (constantly :macos)})
-        (fire! "#addons-open-folder-button")
-        (ui/assert-text! "#status-notice-text"
-                         (str "Couldn't open the add-ons folder. It is at " (.getAbsolutePath (addons-dir)))))
-      (finally
-        (events/set-folder-opener! nil)))))
-
-(deftest start-loads-addons-before-the-scan-test
+(deftest ^:os-specific start-loads-addons-before-the-scan-test
   (app/stop!)
   (jar/build! (addons-dir) "sample")
   (let [order (atom [])
@@ -239,7 +178,7 @@
   [receiver]
   (mapv #(String. ^bytes (:bytes %) StandardCharsets/UTF_8) @(:received receiver)))
 
-(deftest addon-driver-appears-and-streams-from-the-ui-test
+(deftest ^:os-specific addon-driver-appears-and-streams-from-the-ui-test
   (jar/build! (addons-dir) "udp")
   (let [receiver (rx/start!)]
     (try

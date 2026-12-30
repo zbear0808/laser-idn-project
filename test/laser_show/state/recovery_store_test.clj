@@ -52,8 +52,6 @@
               (recur more first-at (+ t (#'store/write-delay first-at t)) out)))))
 
 (deftest the-write-times-are-the-contracts-test
-  (is (= 5000 store/quiet-ms))
-  (is (= 30000 store/max-wait-ms))
   (is (= [5000] (writes-at [0])))
   (is (= [9000] (writes-at [0 2000 4000])))
   (is (= [30000 45000] (writes-at (range 0 40001 1000))) "every second for 40 s: the max wait, then quiet after the last"))

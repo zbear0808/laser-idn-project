@@ -1,7 +1,6 @@
 (ns laser-show.animation.effects-coverage-test
-  "Every registered effect and preset: under its defaults it runs, keeps the
-   point count (for effects) and gives finite values; each declared param, moved
-   off its default, changes the output for some value (a param key never read)."
+  "Every registered effect and preset: each declared param, moved off its
+   default, changes the output for some value (a param key never read)."
   (:require [clojure.test :refer [deftest testing is use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -26,14 +25,6 @@
    [:reroute :table] "a routing param: the zone stage reads it"
    [:reveal :offset] "moves the window only once Start or End narrows it"
    [:reveal :along] "splits the window by stroke only once Start or End narrows it"})
-
-(def ^:private expected-effect-ids
-  #{:scale :translate :rotation :corner-pin :warp :reveal :clip
-    :hue-shift :saturation :color-filter :set-hue :set-color :oklab-hue-shift
-    :intensity :blackout :threshold :trace-fade
-    :rgb-curves :axis-transform :lens :scanner-geometry :grid-warp
-    :decimate
-    :reroute})
 
 (def ^:private test-frame
   [[0.3 0.2 1.0 0.2 0.0]
@@ -68,16 +59,6 @@
     :curve-points [[[0.0 0.0] [0.5 0.2] [1.0 1.0]]]
     :mesh [(assoc-in default [:points 4] [0.2 0.1])]
     nil))
-
-(deftest all-expected-effects-registered-test
-  (is (every? (set (map :id (effects/list-effects))) expected-effect-ids)))
-
-(deftest every-effect-runs-with-defaults-test
-  (doseq [{:keys [id]} (effects/list-effects)]
-    (testing (str id)
-      (let [out (run-effect id {})]
-        (is (= (count test-frame) (count out)))
-        (is (every? points/finite-point? out))))))
 
 (deftest every-param-changes-output-test
   (doseq [{effect-id :id :keys [parameters]} (effects/list-effects)

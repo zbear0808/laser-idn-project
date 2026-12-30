@@ -1,6 +1,6 @@
 (ns laser-show.views.components.vibe-pads-test
   "A Perform pad says what its role plays by the cue's label, and renders
-   again only when that label changes (follow-up R3): not when the cue is
+   again only when that label changes: not when the cue is
    selected on the grid or one of its presets' parameters changes, which
    the grid cell's display data it read also held. Its menu's learn items.
    Mounted with views.harness."

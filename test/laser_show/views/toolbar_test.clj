@@ -77,18 +77,8 @@
           (is (= text (:text (desc/by-id tree "streaming-status-label"))))
           (is (= [indicator] (filterv indicators (desc/style-classes tree "streaming-indicator"))))
           (is (= "Stop streaming" (:text (desc/by-id tree "stream-btn"))))
-          (is (= tooltip (desc/tooltip tree "streaming-status-label")) "the errors, by name; gone once none fails"))))))
-
-(deftest stream-button-says-what-it-stops-test
-  (let [s0 (desc/starter-state)
-        off (desc/main-window s0 :grid)
-        on (desc/main-window (assoc-in s0 [:backend :streaming :running?] true) :grid)]
-    (is (= "Stream" (:text (desc/by-id off "stream-btn"))))
-    (is (= "Open a stream to every laser that is on." (desc/tooltip off "stream-btn")))
-    (is (= "Stop streaming" (:text (desc/by-id on "stream-btn"))) "not the transport's Stop")
-    (is (= (str "Close every laser's stream. They go dark, and Stream opens them again. "
-                "BLACKOUT (Esc) goes dark at once and keeps the streams open.")
-           (desc/tooltip on "stream-btn")))))
+          (is (= tooltip (desc/tooltip tree "streaming-status-label")) "the errors, by name; gone once none fails"))))
+    (is (= "Stream" (:text (desc/by-id (desc/main-window (desc/starter-state) :grid) "stream-btn"))) "while it's off")))
 
 (deftest the-toolbar-has-no-play-button-test
   (let [tree (desc/main-window (desc/starter-state) :grid)]

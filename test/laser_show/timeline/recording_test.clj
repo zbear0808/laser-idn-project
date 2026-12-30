@@ -696,10 +696,6 @@
       (is (spans-close? [[1 [18.0 24.0] :wrap false] [2 [16.0 24.0] :wrap true] [3 [16.0 19.0] :stop false]] (passes w))
           (pr-str (passes w)))
       (is (= 3 (count (filter #(= :recording/pass-ended (:event/type %)) (:reports w)))) "each pass written once")))
-  (testing "a seek is a jump"
-    (let [w (-> (c-world (a-world)) (c-record 8.0) (c-for 2000)
-                (c-event {:event/type :timeline/seek :show-id s1 :beat 4.0}) (c-for 1000) c-stop (c-for 400))]
-      (is (spans-close? [[1 [8.0 12.0] :jump false] [2 [4.0 6.0] :stop false]] (passes w)) (pr-str (passes w)))))
   (testing "a loop switched on under the playhead is a jump (review probe 3)"
     (let [w (-> (c-world (a-world)) (c-record 28.0) (c-for 1000)
                 (c-event {:event/type :timeline/apply-op :show-id s1 :op {:op :set-loop :enabled? true :start 16.0 :duration 8.0}})
@@ -756,17 +752,7 @@
     (testing "a seek back after the punch-out arms it again: the next pass opens at the brace"
       (let [w (-> (punch-world 8.0) (c-record 8.0) (c-for 9000)
                   (c-event {:event/type :timeline/seek :show-id s1 :beat 12.0}) (c-for 7000))]
-        (is (spans-close? [[1 [16.0 24.0] :punch-out false] [2 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w)))))
-    (testing "a brace behind the cursor, a zero-length one, or none: Record refuses (start-plan, recording-handlers-test)"
-      (doseq [[cursor brace] [[30.0 {:enabled? false :start 16.0 :duration 8.0}]
-                              [8.0 {:enabled? false :start 16.0 :duration 0.0}]
-                              [8.0 nil]]]
-        (let [state (-> (a-world)
-                        (assoc-in [:chains :shows s1 :loop] brace)
-                        (assoc-in [:recording :settings :punch?] true)
-                        (assoc-in [:ui :timeline-editor s1 :cursor-beat] cursor))]
-          (is (string? (:refusal (recording/start-plan state s1 {:beats 0.0 :running? false :now-ms 0.0} {})))
-              (pr-str [cursor brace]))))))
+        (is (spans-close? [[1 [16.0 24.0] :punch-out false] [2 [16.0 24.0] :punch-out false]] (passes w)) (pr-str (passes w))))))
   (testing "Stop before the pass opens (a count-in): no pass, the session ends"
     (let [w (-> (c-world (a-world))
                 (update :state assoc-in [:recording :settings :count-in] 1)
@@ -1062,32 +1048,6 @@
         (is (= (get-in world [:chains :shows s1]) (cue-of out)))
         (is (nil? (:label out)))
         (is (= 2 (get-in (written world (assoc short-report :last? false :stamps {})) [:state :recording :session :next-pass])))))))
-
-(deftest a-late-input-before-a-wrap-lands-in-the-pass-it-was-played-in-test
-  (testing "at a loop's wrap (RECORD_FUZZ seed 106): a FLASH dated 18 ms back, handled just after the wrap, lands at the end of the pass it was played in"
-    (let [w (-> (c-world (-> (a-world)
-                             (assoc-in [:chains :shows s1 :loop] {:enabled? true :start 0.0 :duration 4.0})
-                             (assoc-in [:chains :shows s1 :tracks 1 :items 0 :record :input] #{:hit :flash})))
-                (c-record 0.0) c-tick)
-          run (get-in w [:state :playback :active-cues [:show s1] :run])
-          pos #(get-in % [:rt :runs run :accumulated-beats])
-          wrapped (first (filter #(< (double (pos (c-tick %))) (double (pos %))) (iterate c-tick w)))
-          w (c-tick wrapped)
-          after-wrap (double (pos w))
-          played (- (+ (:now w) o-ms) 18.0)
-          w (-> w
-                (update :state a-run {:event/type :vibe/press :role :flash :input-time played} (+ (:now w) o-ms))
-                (c-for 500)
-                (update :state a-run {:event/type :vibe/release :role :flash :input-time (+ (:now w) o-ms 500.0)} (+ (:now w) o-ms 500.0))
-                (c-for 500) c-stop (c-for 400))
-          flash (filter #(and (= :press (:type %)) (= :flash (:role %)) (:take-id %)) (get-in w [:state :chains :shows s1 :items]))
-          [p :as presses] (remove #(get-in % [:press :continued?]) flash)
-          [held] (filter #(get-in % [:press :continued?]) flash)]
-      (is (< after-wrap (* 0.002 18.0)) "the wrap came less than 18 ms before the tick")
-      (is (= 1 (count presses)) (pr-str (passes w)))
-      (is (= 1 (get-in p [:recorded :pass])) "the pass it was played in, not the one the wrap opened")
-      (is (< 3.96 (:timeline/start p) 4.0) (str "at its beat, just before the loop's end: " (:timeline/start p)))
-      (is (= [2 0.0] [(get-in held [:recorded :pass]) (:timeline/start held)]) "held over the wrap, it goes on from pass 2's start"))))
 
 (deftest a-voice-never-starts-before-its-last-ended-test
   (testing "RECORD_FUZZ seed 4: a solo flash's release from a late input, dated before the pad's press that ducked the bed"

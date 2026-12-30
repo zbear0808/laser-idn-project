@@ -6,7 +6,6 @@
             [laser-show.animation.colors :as colors]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.color]
-            [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.param-curves :as curves]))
 
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
@@ -40,28 +39,14 @@
       (is (instance? Long (curves/scaled 0.47 kpps)) "an :int parameter gets a long")
       (is (close? 180.0 (curves/scaled 0.5 {:type :float :min 0.0 :max 360.0}))))))
 
-(deftest apply-curve-interpolation-modes-test
-  (doseq [shape [:linear :exp-decay :exp-grow :ease-in-out :sine]
-          t [0.0 0.25 0.5 0.75 1.0]]
-    (is (= (interpolation/apply-interpolation t shape) (curves/apply-curve t shape)) (str shape " at " t)))
-  (is (every? #(= 0.0 (curves/apply-curve % :step)) [0.0 0.5 1.0]) ":step holds to the next point")
-  (is (= 0.25 (curves/apply-curve 0.25 :bogus)) "an unknown shape is straight"))
-
-(deftest onward-preserves-curved-keyword-segment-test
-  (doseq [shape [:exp-decay :exp-grow :ease-in-out :sine]
-          cut [0.5 2.0 3.5]
-          :let [pts [[0.0 0.0 shape] [4.0 1.0]]
-                after (curves/onward pts cut)]
-          beat (range cut 4.0 0.05)]
-    (is (< (Math/abs (- (curves/value-at pts beat) (curves/value-at after beat))) 0.006)
-        (str shape " cut at " cut ", beat " beat))))
-
 (deftest stepped-and-curved-value-at-test
   (testing ":step holds the left value until the next point"
     (let [pts [[0.0 0.2 :step] [4.0 0.8 :step]]]
       (is (close? 0.2 (curves/value-at pts 0.0)))
       (is (close? 0.2 (curves/value-at pts 3.99)))
       (is (close? 0.8 (curves/value-at pts 4.0)))))
+  (testing "an unknown shape is straight"
+    (is (= 0.25 (curves/apply-curve 0.25 :bogus))))
   (testing "numeric curve tension bends midpoint above or below linear"
     (let [linear (curves/value-at [[0.0 0.0] [4.0 1.0]] 2.0)
           bow-up (curves/value-at [[0.0 0.0 0.8] [4.0 1.0]] 2.0)

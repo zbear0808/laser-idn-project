@@ -311,7 +311,7 @@
 
 (defn projector-effect-chain
   "Get the effects chain for a specific projector.
-   Depends on: that projector's chain only (follow-up N9)"
+   Depends on: that projector's chain only"
   [context projector-id]
   (fx/sub-val context get-in [:chains :projector-effects projector-id :items] []))
 
