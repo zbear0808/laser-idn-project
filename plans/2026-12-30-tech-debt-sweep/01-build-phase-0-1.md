@@ -76,11 +76,14 @@ Phases 2 and 3. Don't build the "full" version where a check named a smaller one
 ## 11. Follow-ups found while building
 
 - A laser's settings card has no Service field, so a hand-added laser's output number can only be set when it is added (`files`).
-- Holds left as they were: FLASH's release ends HIT's when both are on one cue; the first of two keys' releases ends a show or an effect cell; a Perform pad and a key on one role go to the last press (`holds`).
+- Holds left as they were: FLASH's or ACCENT's release ends HIT's when both are on one cue; the first of two keys' releases ends a show or an effect cell; a Perform pad and a key on one role go to the last press (`holds`).
 - `ui_test/{rig_strip,toolbar,streaming_status}_test.clj` still start the fake DAC on the OS's own ports, and `cue_chain_list_test.clj` builds its own mouse events (`tools`). Wait for the test audit's deletions.
 - "Configuration sent after 260 ms, limit 250" went red once in each of two lanes, with the machine busy: `renders-once-per-tick-test` (`files`) and `output-lifecycle-test` (`tools`). Look at it in the full run.
 - The other plain sliders (calibration brightness, quantize amount, zoom, seek) change nothing Undo keeps, and Split width already coalesces: nothing to fix.
-- Open question for the owner: should the editor stay open when Undo takes back the first preset of a slot opened empty? ★ Yes.
+- Open question for the owner: should the editor stay open when Undo takes back the first preset, name or trigger mode of a slot opened empty? ★ Yes.
+
+- A second window says its settings aren't saved only on the Projectors tab, not in Settings (`files`; D10's wording is met).
+- `events/core.clj` is at 1,001 lines; its file effects are the part to move out (tech-debt 04).
 
 ## 10. Lanes
 
