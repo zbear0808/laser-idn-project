@@ -28,7 +28,7 @@ cat debug-output/repl.pid
 Pick the platform alias for this machine: `mac-arm` (Apple Silicon Mac), `mac` (Intel Mac), `win` or `linux`.
 
 - Headless, with no windows (the default for agents): `clj -M:<platform>:dev:laser-show:repl:test-ui-headless`
-- Visible, when the owner wants to watch, with the same aliases as Calva's connect sequence in `.vscode/settings.json`: `clj -M:<platform>:dev:laser-show:repl`
+- Visible, when the owner wants to watch: `clj -M:<platform>:dev:laser-show:repl`
 
 Always point the JVM properties `laser-show.rig-file` and `laser-show.addons-dir` at a temp folder, as below, so nothing reaches the owner's `~/LaserShowProjects/rig.edn` or add-ons, even by a mistaken `start!`.
 
@@ -77,7 +77,7 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is eno
    clj -M:mac-arm:dev:test-ui-headless:probe debug-output/probe-zone-labels.clj
    ```
 
-   On Windows, in PowerShell, with the JDK `.vscode/settings.json` names (these lines haven't been run on Windows yet):
+   On Windows, in PowerShell, with your JDK's folder (these lines haven't been run on Windows yet):
 
    ```powershell
    $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-25.0.4.101-hotspot"
