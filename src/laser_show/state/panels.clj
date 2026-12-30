@@ -32,7 +32,9 @@
                       :rest-jumps? true}
    :timeline/detail {:title "detail panel" :unit :px :default 300.0 :min 160.0 :max 600.0 :leave 150.0
                      :rest-jumps? true}
-   :timeline/inspector {:unit :px :default 300.0 :min 240.0 :max 520.0 :leave 300.0}})
+   :timeline/inspector {:unit :px :default 300.0 :min 240.0 :max 520.0 :leave 300.0}
+   :timeline/preview {:title "preview" :unit :px :default 300.0 :min 180.0 :max 900.0 :leave 320.0
+                      :inside :timeline/detail}})
 
 (def places
   "The panels a shortcut or button hides, by the side they are on: each main tab's, by its
@@ -46,17 +48,18 @@
    :zones {:left :zones/groups :right :zones/details}
    :cue-chain-editor {:left :cue-chain/chain}
    :effect-chain-editor {:left :effect-chain/chain}
-   :timeline-cue-editor {:left :timeline/browser :bottom :timeline/detail}})
+   :timeline-cue-editor {:left :timeline/browser :bottom :timeline/detail :right :timeline/preview}})
 
 (defn key-slot
   "The side of place whose panel a key press shows or hides, or nil. A press is {:code
    :shortcut? :alt? :shift?}. The timeline editor's own keys come first: Shortcut+J there
-   consolidates, and Shortcut+Alt+B is the browser."
+   consolidates, and Shortcut+Alt+B is the browser, Shortcut+Alt+V the preview."
   [place {:keys [code shortcut? alt? shift?]}]
   (when (and shortcut? (not shift?))
     (if (= :timeline-cue-editor place)
       (cond (= :b code) :left
-            (and alt? (= :digit3 code)) :bottom)
+            (and alt? (= :digit3 code)) :bottom
+            (and alt? (= :v code)) :right)
       (cond (= :b code) (if alt? :right :left)
             (and (= :j code) (not alt?)) :bottom))))
 

@@ -518,6 +518,28 @@
       (tick! 1200)
       (ui/wait-for! #(= "1.1.1" (readout))))))
 
+(deftest preview-pane-draws-the-show-test
+  (let [robot (ui/robot)
+        pane #(str "#editor-preview-canvas-" %)
+        brightest (fn [argb] (max (bit-and argb 0xFF) (bit-and (bit-shift-right argb 8) 0xFF) (bit-and (bit-shift-right argb 16) 0xFF)))
+        lit #(count (filter (fn [argb] (> (brightest argb) 100)) (ui/node-pixels (pane %))))
+        message (fn [i] (ui/on-fx-thread #(.getAccessibleText ^javafx.scene.Node (ui/query (pane i)))))
+        left-edge (fn [i]
+                    (let [pixels (ui/node-pixels (pane i))]
+                      (apply max (map brightest (mapcat #(take 3 %) (partition (:width (meta pixels)) pixels))))))]
+    (open-timeline!)
+    (ui/wait-for! #(some? (ui/query (pane 0))))
+    (fixtures/with-clock
+      (fn [_]
+        (ui/wait-for! #(= "Nothing playing" (message 0)))
+        (ui/click! robot "#timeline-play")
+        (ui/wait-for! #(pos? (lit 0)))
+        (ui/wait-for! #(= "Nothing aimed at Left" (message 1)))
+        (is (< (left-edge 1) 50) "the words fit the small pane, clear of its edge")))
+    (testing "hidden, it has no canvas to draw"
+      (ui/click! robot "#timeline-panel-toggle-right")
+      (ui/wait-for! #(nil? (ui/query (pane 0)))))))
+
 (deftest timeline-ruler-time-mode-shows-timecode
   (let [robot (ui/robot)]
     (open-timeline!)
