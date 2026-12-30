@@ -6,9 +6,11 @@
    resources."
   (:require [clojure.java.io :as io]
             [clojure.tools.logging :as log]
+            [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.state.grid :as grid]
             [laser-show.state.core :as state]
             [laser-show.state.examples :as examples]
+            [laser-show.state.ilda-files :as ilda-files]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.serialization :as ser]))
 
@@ -53,25 +55,41 @@
 ;; it differs from what this build writes: export it again then.
 ")
 
+(defn- write-ilda!
+  [files to]
+  (let [refs (persistent/referenced-ilda files)
+        folder (io/file to "ilda")]
+    (run! io/delete-file (.listFiles folder))
+    (if (seq refs)
+      (vec (for [[sha data] (ilda-store/bytes-of (keys refs))
+                 :let [f (io/file to (ilda-files/zip-member sha))]]
+             (do (io/make-parents f)
+                 (io/copy data f)
+                 (str f))))
+      (do (io/delete-file folder true) []))))
+
 (defn- write!
   [state to file-header]
   (when (get-in state [:project :dirty?])
     (throw (ex-info "Save the show first: it has unsaved changes" {})))
+  (when-let [problem (persistent/save-problem (persistent/default-show-files state))]
+    (throw (ex-info problem {})))
   (let [files (persistent/default-show-files state)
         groups (keys (get-in files ["hardware.edn" :zone-groups]))]
     (log/warn "The show defines the groups" (vec (sort groups)) "- remove any that are this rig's own")
     (.mkdirs (io/file to))
-    (vec (for [[member data] (sort-by key files)
-               :let [f (io/file to member)]]
-           (do (spit f (str file-header (binding [*print-length* nil *print-level* nil *print-meta* false]
+    (into (write-ilda! files to)
+          (for [[member data] (sort-by key files)
+                :let [f (io/file to member)]]
+            (do (spit f (str file-header (binding [*print-length* nil *print-level* nil *print-meta* false]
                                           (ser/serialize data :pretty? true))))
-               (log/info "Wrote" (str f))
-               (str f))))))
+                (log/info "Wrote" (str f))
+                (str f))))))
 
 (defn export!
   "Write state's show (default the running app's) to dir as the default show
-   (persistent/default-show-files), refusing unsaved changes and logging the
-   custom groups it ships. Returns the paths written."
+   (persistent/default-show-files), with the ILDA files its clips name in
+   ilda/, refusing unsaved changes and logging the custom groups it ships. Returns the paths written."
   ([] (export! (state/get-raw-state) dir))
   ([state to] (write! state to header)))
 
