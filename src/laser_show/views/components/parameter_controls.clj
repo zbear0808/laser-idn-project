@@ -383,10 +383,7 @@
      :on-text-event (:on-text-event props)
      :label-width (:label-width props)}))
 
-(defn preset-param-rows
-  "A preset's param rows in order: its :color-group? :red :green :blue as one
-   param-color-picker (on-color-event), every other a param-control. Each is keyed by
-   its param, so a row shown or hidden above a control leaves it on its own param."
+(defn- preset-param-rows
   [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width]}]
   (vec
    (for [[param-key param-spec] params-map

@@ -341,9 +341,7 @@
             (remove (comp interpolation/channel :key))
             params))))
 
-(defn lane-param
-  "The parameter the lane shows of params, those a curve can draw: picked while it is
-   one of them, else the first; nil for none."
+(defn- lane-param
   [params picked]
   (:key (or (u/seek #(= picked (:key %)) params) (first params))))
 
