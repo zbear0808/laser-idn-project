@@ -18,6 +18,9 @@
 (def ^:private ^:const RUSAGE_BYTES 144)
 (def ^:private ^:const RU_NVCSW_AT 128)
 (def ^:private ^:const RAISED_WITHIN_MS 8000)
+(def ^:private ^:const ASKED_AGAIN_WITHIN_MS 30000)
+(def ^:private ^:const BUSY_SENDERS 12)
+(def ^:private ^:const MOST_CORES 8)
 
 (defn- libc-call
   [fn-name result args]
@@ -128,6 +131,12 @@
     (process-priority/raise!))
   (process-priority/real-time-after! (doto (promise) (deliver :done))))
 
+(defn- raised?
+  [{:keys [real-time?] :as api} tids]
+  (or (raised-within? real-time? tids RAISED_WITHIN_MS)
+      (and (some #{:granted} (vals (raw-answer api)))
+           (raised-within? real-time? tids ASKED_AGAIN_WITHIN_MS))))
+
 (defn- longest-gap-of-an-ordinary-thread
   [!going]
   (let [!longest (atom 0)]
@@ -143,11 +152,11 @@
 
 (defn- overload
   []
-  (let [{:keys [real-time? cores] :as api} (linux-api/api)
+  (let [{:keys [real-time? cores] :as api} (update (linux-api/api) :cores (fn [cores] #(min MOST_CORES (cores))))
         !busy (atom {})
         _ (start! api)
-        tids (vec (repeatedly (min 20 (* 4 (cores))) #(ticking! :sender api !busy)))]
-    (if-not (raised-within? real-time? tids RAISED_WITHIN_MS)
+        tids (vec (repeatedly BUSY_SENDERS #(ticking! :sender api !busy)))]
+    (if-not (raised? api tids)
       {:outcome :refused :raw (raw-answer api)}
       (let [!going (atom true)
             !longest (longest-gap-of-an-ordinary-thread !going)
@@ -174,7 +183,7 @@
           tids (into [clock] senders)
           stuck (if (= "clock" role) clock (first senders))
           ended (promise)]
-      (if-not (raised-within? real-time? tids RAISED_WITHIN_MS)
+      (if-not (raised? api tids)
         {:outcome :refused :raw (raw-answer api)}
         (do
           (swap! !stuck assoc stuck #(deliver ended (run-on-until-lowered api)))

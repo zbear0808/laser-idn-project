@@ -118,7 +118,7 @@ A thread that runs about 50 ms without a wait puts them all back to ordinary, wi
 - **96 lasers need the whole of this computer.** On 6 of its 8 threads they used over half, so the app put them back five times and was ordinary for three quarters of the run: little better than without. While they had the class there, the worst was 9.5 ms.
 - **Through RealtimeKit,** all but two of the 12 bursts of 8 ms or more fell while system76-scheduler had taken the class. It is usually back within a second. The two were 13.7 ms (FB4) and 8.0 ms (IDN).
 - **A stuck thread** with 24 busy programs beside it: the app lived in all 120 tries. Lowered after its last wait: RealtimeKit with both guards 49 to 54 ms, the watchdog alone 61 to 86; the group, no kernel limit, 53 to 81.
-- **Real-time threads wanting three times 2 cores:** put back after 1.0 to 1.4 s, five tries. Meanwhile an ordinary thread, as E-STOP's are, waited up to 0.65 s.
+- **Real-time threads wanting 6 to 9 cores of 2:** put back after 1.0 to 1.4 s, eight tries. Meanwhile an ordinary thread, as E-STOP's are, waited up to 0.7 s.
 - **A late tick's 0.1 ms** costs a clock on time nothing we could see: 3 and 10 ms ticks kept the same spacing with and without it.
 - **24 lasers through RealtimeKit:** refused, one warning, all ordinary for the whole run.
 - **Stream pressed 1 s into the warm-up,** ten starts at 4 and 16 lasers: all real-time within 0.3 to 1.4 s of the warm-up's end, and no guard acted.
