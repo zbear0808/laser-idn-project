@@ -427,7 +427,10 @@
         {:dispatch {:event/type :timeline/open-browser-search} :consumed? true}
 
         (and shortcut? (not shift?) (not alt?) (= key-code KeyCode/R))
-        (do ((:swap-state viewport) assoc :renaming-id (:selected-track-id value)) {:consumed? true})
+        (let [track-id (:selected-track-id value)]
+          (when (some #(= track-id (:id %)) (:rows value))
+            ((:swap-state viewport) assoc :renaming-id track-id))
+          {:consumed? true})
 
         (and shortcut? shift? (= key-code KeyCode/SPACE))
         (if-let [beat (show-time/cue-beats @show-time/!runtime (shows/play-key (:show-id value)))]

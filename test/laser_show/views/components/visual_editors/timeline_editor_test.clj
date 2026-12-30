@@ -119,6 +119,15 @@
             :used-and-unclaimed (set/difference used @#'timeline-editor/claimed-keys)})
         "a trigger learned on any other key plays")))
 
+(deftest the-rename-shortcut-opens-only-a-name-on-screen-test
+  (let [renaming (fn [rows]
+                   (let [!state (atom {})
+                         on-key (@#'timeline-editor/make-on-key {:swap-state (partial swap! !state)})]
+                     (is (:consumed? (on-key KeyCode/R false {:rows rows :selected-track-id :t} {:modifiers {:shortcut? true}})))
+                     (:renaming-id @!state)))]
+    (is (= :t (renaming [{:id :t}])))
+    (is (nil? (renaming [{:id :folder}])) "in a closed folder: no field waits for it to open")))
+
 (deftest track-menus-group-and-ungroup-test
   (let [tree (editor (desc/starter-state)
                      (model/normalize-timeline-cue {:editor-type :timeline :items []
