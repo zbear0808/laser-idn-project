@@ -1,6 +1,6 @@
 # Built: ui-editors
 
-**Status:** Done, not merged (2026-12-30)   **Branch:** `test-audit-review/ui-editors`, 15 commits on `73e58b915`, tests only
+**Status:** Done, not merged (2026-12-30)   **Branch:** `test-audit-review/ui-editors`, 15 commits and this note on `73e58b915`, tests only
 
 **Gone:** 69 tests, and 6 more cut down and renamed. UI tests 1,777 lines out, 204 in; unit tests 49 out, 259 in. Net 1,363 lines out of 48 files.
 **Tags:** 29 tests leave macOS's push run (`5ee93b9f4`).
@@ -43,4 +43,4 @@ Not seen red: `a-typed-period-…`, `trigger-editor-removes-…` and `the-browse
 - `projector_drivers_test`, `setup_dialogs_test` and `toolbar_test` are edited by `ui-setup` too.
 
 ## Run
-Warm JVM, other lanes busy. All green at the last code commit: the 28 UI namespaces touched that remain (345 tests), the 20 unit ones with `docs-test`, `comments-test` and `or-defaults-test` (291). kondo on `src test`: 0. Not run: the full suites, `^:timing`, sweeps. No `src/` change, no bug found.
+Warm JVM, other lanes busy. All green at the last code commit: the 26 UI namespaces touched that remain (345 tests), the 20 unit ones with `docs-test`, `comments-test` and `or-defaults-test` (291). kondo on `src test`: 0. Not run: the full suites, `^:timing`, sweeps. No `src/` change, no bug found.
