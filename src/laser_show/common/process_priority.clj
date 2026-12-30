@@ -2,15 +2,17 @@
   "This process's standing with the system's scheduler, so another program's
    burst of work, or a hidden window, doesn't hold up the lasers' frames:
    raise! for the whole app, once, real-time! for each thread that ticks or sends,
-   and give-way! for one that can wait. With no admin rights; Linux is left alone."
+   and give-way! for one that can wait. With no admin rights."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
+            [laser-show.common.process-priority.linux :as linux]
             [laser-show.common.process-priority.macos :as macos]
             [laser-show.common.process-priority.windows :as windows]))
 
 (def ^:private systems
   {:windows {:os-name "Windows" :system windows/system}
-   :macos {:os-name "macOS" :system macos/system}})
+   :macos {:os-name "macOS" :system macos/system}
+   :linux {:os-name "Linux" :system linux/system}})
 
 (defonce ^:private !system (atom nil))
 
@@ -29,9 +31,9 @@
     ((:raise! started))))
 
 (defn raise!
-  "Puts the whole app (E-STOP and the compiler too) above other programs: on Windows the process, its
-   timers exact with the window hidden, {:raised? :unthrottled?}; on macOS each thread, later ones as they
-   start, {:raised?}, and real-time! works from then on. nil elsewhere or when it can't. Logs which."
+  "Puts the whole app above other programs and logs how: on Windows the process, {:raised? :unthrottled?}; on
+   macOS each thread, later ones as they start, {:raised?}; on Linux nobody yet, nil. nil too when it can't.
+   real-time! works from then on."
   []
   (when-let [{:keys [os-name] :as found} (systems (:os (app-dirs/platform)))]
     (try
@@ -41,12 +43,20 @@
         nil))))
 
 (defn real-time!
-  "Puts the calling thread before every ordinary program's, on macOS once raise! has run; else does
-   nothing. For a thread that works a few ms each frame and then waits: after about 1 s of work
-   without a wait macOS drops it to the lowest priority for 2 s. Never throws; a refusal is logged once."
-  []
+  "Puts the calling thread, a :clock or a :sender by role, before every ordinary program's once raise! has run; on
+   Linux after real-time-after!'s promise, and all such threads or none. For one that waits after each few ms of
+   work: one that runs on loses it, on macOS after 1 s, on Linux with all the others after 50 to 70 ms. Never throws."
+  [role]
   (when-let [real-time! (:real-time! @!system)]
-    (real-time!))
+    (real-time! role))
+  nil)
+
+(defn real-time-after!
+  "On Linux, lets real-time!'s threads be raised once ended, a promise, is delivered: the warm-up's, whose
+   first frames run too long for it. Until this is called none is. Else does nothing."
+  [ended]
+  (when-let [real-time-after! (:real-time-after! @!system)]
+    (real-time-after! ended))
   nil)
 
 (defn give-way!

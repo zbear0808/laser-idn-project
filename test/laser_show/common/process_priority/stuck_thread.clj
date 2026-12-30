@@ -1,0 +1,130 @@
+(ns laser-show.common.process-priority.stuck-thread
+  "A JVM of its own for what may kill it: a real-time thread that runs on without a wait, and SIGXCPU
+   while Java code is compiled, collected and run.
+   Prints an EDN map last."
+  (:require [clojure.string :as str]
+            [laser-show.common.process-priority :as process-priority]
+            [laser-show.common.process-priority.ffi :as ffi]
+            [laser-show.common.process-priority.linux-api :as linux-api]
+            [laser-show.common.timing :as timing])
+  (:import [java.lang.foreign Arena Linker ValueLayout]
+           [java.lang.management ManagementFactory]
+           [java.nio.file Files Path]
+           [java.util.concurrent.locks LockSupport]))
+
+(def ^:private ^:const RLIMIT_RTTIME 15)
+(def ^:private ^:const SIGXCPU 24)
+(def ^:private ^:const RAISED_WITHIN_MS 8000)
+
+(defn- libc-call
+  [fn-name result args]
+  (ffi/native-call (.defaultLookup (Linker/nativeLinker)) fn-name result args))
+
+(defn- limits-now
+  []
+  (->> (str/split-lines (Files/readString (Path/of "/proc/self/limits" (make-array String 0))))
+       (some #(second (re-find #"^Max realtime timeout\s+(\d+\s+\d+)" %)))
+       (re-seq #"\d+")
+       (mapv parse-long)))
+
+(defn- signalled
+  []
+  (let [{:keys [guard! guard-acted]} (linux-api/api)
+        kill (libc-call "kill" ffi/int32 [ffi/int32 ffi/int32])
+        guarded? (guard!)
+        going? (atom true)
+        sums (doall (for [_ (range 4)]
+                      (future (loop [n 0]
+                                (if @going? (recur (+ n (count (vec (range 1000))))) n)))))]
+    (when guarded?
+      (dotimes [_ 2000]
+        (kill (int (.pid (java.lang.ProcessHandle/current))) (int SIGXCPU))
+        (LockSupport/parkNanos 200000)))
+    (reset! going? false)
+    {:guarded? guarded? :acted (guard-acted) :sums-ok? (every? #(zero? (mod @% 1000)) sums) :limits (limits-now)}))
+
+(defn- limit-without-a-handler!
+  []
+  (with-open [arena (Arena/ofConfined)]
+    (zero? (int ((libc-call "setrlimit" ffi/int32 [ffi/int32 ffi/pointer])
+                 (int RLIMIT_RTTIME) (.allocateFrom arena ValueLayout/JAVA_LONG (long-array [200000 200000])))))))
+
+(def ^:private guards
+  {"both" {}
+   "handler" {:cpu-ns (constantly 0)}
+   "watchdog" {:guard! limit-without-a-handler! :guard-acted (constantly 0)}})
+
+(defn- ticking!
+  [role {:keys [this-thread]} !stuck]
+  (let [tid (promise)]
+    (doto (Thread. ^Runnable (fn []
+                               (process-priority/real-time! role)
+                               (deliver tid (this-thread))
+                               (loop []
+                                 (LockSupport/parkNanos 16000000)
+                                 (when-let [run-on! (get @!stuck @tid)]
+                                   (swap! !stuck dissoc @tid)
+                                   (run-on!))
+                                 (recur)))
+                             (name role))
+      (.setDaemon true)
+      (.start))
+    @tid))
+
+(defn- raised-within?
+  [real-time? tids ms]
+  (let [deadline (+ (System/nanoTime) (timing/ms->nanos ms))
+        all? #(every? real-time? tids)]
+    (timing/park-until deadline (complement all?))
+    (all?)))
+
+(defn- raw-answer
+  [{:keys [this-thread direct! with-rtkit lower! guard!]}]
+  (let [tid (this-thread)
+        answer {:kernel (direct! tid 10)
+                :rtkit (when (guard!)
+                         (try (with-rtkit #(% tid 10))
+                              (catch IllegalArgumentException _ :no-rtkit)))}]
+    (lower! tid)
+    answer))
+
+(defn- ran-on
+  [role guard]
+  (let [{:keys [real-time?] :as api} (linux-api/api)
+        used (merge api (guards guard))
+        !stuck (atom {})]
+    (with-redefs [linux-api/api (constantly used)]
+      (process-priority/raise!))
+    (process-priority/real-time-after! (doto (promise) (deliver :done)))
+    (let [clock (ticking! :clock api !stuck)
+          senders (vec (repeatedly 4 #(ticking! :sender api !stuck)))
+          tids (into [clock] senders)
+          stuck (if (= "clock" role) clock (first senders))
+          ended (promise)]
+      (if-not (raised-within? real-time? tids RAISED_WITHIN_MS)
+        {:outcome :refused :raw (raw-answer api)}
+        (do
+          (swap! !stuck assoc stuck
+                 (fn []
+                   (let [began (System/nanoTime)
+                         ran-ms #(timing/nanos->ms (- (System/nanoTime) began))]
+                     (deliver ended (loop []
+                                      (cond
+                                        (not (real-time? stuck)) (let [ms (ran-ms)]
+                                                                   (while (< (ran-ms) 1000))
+                                                                   ms)
+                                        (< 3000 (ran-ms)) :never
+                                        :else (recur)))))))
+          (let [ms (deref ended 20000 :no-answer)
+                left (filterv real-time? tids)
+                again? (raised-within? real-time? tids 25000)]
+            {:outcome (if (number? ms) :lowered ms) :ms ms :left (count left) :again? again?}))))))
+
+(defn -main
+  [& [what role guard]]
+  (let [answer (case what
+                 "signal" (signalled)
+                 "stuck" (ran-on role guard))]
+    (println (pr-str (assoc answer :uptime-ms (.getUptime (ManagementFactory/getRuntimeMXBean)))))
+    (flush)
+    (.halt (Runtime/getRuntime) 0)))

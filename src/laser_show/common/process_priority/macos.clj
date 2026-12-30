@@ -35,7 +35,6 @@
 (defn- mac-api
   []
   (let [library (.defaultLookup (Linker/nativeLinker))
-        int64 ValueLayout/JAVA_LONG
         ok? #(zero? (int %))
         task (int-at (ints-at (.get (.find library "mach_task_self_")) 1) 0)
         pthread-self (ffi/native-call library "pthread_self" ffi/pointer [])
@@ -45,7 +44,7 @@
         policy-get (ffi/native-call library "thread_policy_get" ffi/int32 [ffi/int32 ffi/int32 ffi/pointer ffi/pointer ffi/pointer])
         task-threads (ffi/native-call library "task_threads" ffi/int32 [ffi/int32 ffi/pointer ffi/pointer])
         release-port (ffi/native-call library "mach_port_deallocate" ffi/int32 [ffi/int32 ffi/int32])
-        release-memory (ffi/native-call library "vm_deallocate" ffi/int32 [ffi/int32 int64 int64])
+        release-memory (ffi/native-call library "vm_deallocate" ffi/int32 [ffi/int32 ffi/int64 ffi/int64])
         timebase-info (ffi/native-call library "mach_timebase_info" ffi/int32 [ffi/pointer])
         ticks (with-open [arena (Arena/ofConfined)]
                 (let [timebase (.allocate arena 8 4)]
@@ -145,5 +144,5 @@
   [context]
   (let [mac (merge (mac-api) context)]
     {:raise! #(raise! mac)
-     :real-time! #(real-time! mac)
+     :real-time! (fn [_] (real-time! mac))
      :give-way! #(give-way! mac)}))

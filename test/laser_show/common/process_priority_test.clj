@@ -29,10 +29,10 @@
            (process-priority/raise!)))))
 
 (deftest raise-that-cannot-reach-the-system-starts-the-app-anyway-test
-  (doseq [other (disj #{:windows :macos} os)]
+  (doseq [other (disj #{:windows :macos :linux} os)]
     (with-redefs [app-dirs/platform (constantly {:os other :arch :x86-64})]
       (is (nil? (process-priority/raise!)) other)
-      (is (nil? (process-priority/real-time!)) other))))
+      (is (nil? (process-priority/real-time! :sender)) other))))
 
 (defn- fake-mac
   [answers]
@@ -76,7 +76,7 @@
           (.setName thread "main-test")
           (process-priority/raise!)
           (dotimes [_ 3] (process-priority/give-way!))
-          (dotimes [_ 3] (process-priority/real-time!))
+          (dotimes [_ 3] (process-priority/real-time! :sender))
           (finally
             (.setName thread thread-name)
             (reset! !system nil))))
@@ -111,15 +111,15 @@
 (deftest what-ticks-or-sends-asks-for-real-time-and-only-the-warm-up-gives-way-test
   (doseq [[run start! expected]
           [["a show" with-the-clock-and-a-laser
-            #{[:real-time "show-clock"] [:real-time "output-streaming-lit"]}]
+            #{[:clock "show-clock"] [:sender "output-streaming-lit"]}]
            ["the warm-up" (fn [f] (with-dry-driver #(do (warm-up/start! dry-rig) (f))))
             #{[:give-way "output-streaming-warm-up"]}]
            ["the buffer calibration" (fn [f] (with-dry-driver #(do (calibration/start! dry-rig {:warm-secs 1 :secs 1} (constantly nil)) (f))))
-            #{[:real-time "output-streaming-buffer-calibration"] [:real-time "buffer-calibration"]}]]
+            #{[:sender "output-streaming-buffer-calibration"] [:clock "buffer-calibration"]}]]
           :let [asked (atom #{})
-                asks (fn [what] #(swap! asked conj [what (str/replace (.getName (Thread/currentThread)) #"-\d+$" "")]))]]
-    (with-redefs [process-priority/real-time! (asks :real-time)
-                  process-priority/give-way! (asks :give-way)]
+                asks (fn [what] (swap! asked conj [what (str/replace (.getName (Thread/currentThread)) #"-\d+$" "")]))]]
+    (with-redefs [process-priority/real-time! asks
+                  process-priority/give-way! #(asks :give-way)]
       (start! #(wait/until (fn [] (= (count expected) (count @asked))) {:timeout-ms 10000})))
     (is (= expected @asked) run)))
 
@@ -159,7 +159,7 @@
           clamped? (< ordinary 31)
           [lifted lowered] (if clamped? [ordinary ordinary] [(+ ordinary 15) (dec ordinary)])
           raised (process-priority/raise!)
-          ours {:sender (on-one process-priority/real-time!)
+          ours {:sender (on-one #(process-priority/real-time! :sender))
                 :other (on-one (fn []))
                 :warm-up (on-one process-priority/give-way!)}
           threads (merge of-the-system ours {:untouched untouched})

@@ -298,7 +298,7 @@
   (gamepad/start! router/dispatch!
                   #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?] true))
 
-  (warm-up/start! (state/get-raw-state))
+  (process-priority/real-time-after! (warm-up/start! (state/get-raw-state)))
 
   (log/info "Laser Show application started, JavaFX" (System/getProperty "javafx.runtime.version"))
   @*app)

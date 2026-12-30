@@ -113,7 +113,7 @@
                                      {:lead-ms (:most-ms lead-advice/limits) :gives-way? false})
             result (dry-run/stream! engines going?
                                     #(let [cues (cycle (dry-run/cues state ids))]
-                                       (process-priority/real-time!)
+                                       (process-priority/real-time! :clock)
                                        (test-streaming! engines cues
                                                         (assoc times :current-ms (ex/computer-lead-ms state))
                                                         !tick going? (progress-reporter times on-progress))))

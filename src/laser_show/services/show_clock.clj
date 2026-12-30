@@ -396,7 +396,7 @@
       (show-time/reset-runtime! (state/get-raw-state))
       (let [running? (atom true)
             thread (worker/daemon-thread "show-clock" (fn []
-                                                       (process-priority/real-time!)
+                                                       (process-priority/real-time! :clock)
                                                        (run-clock running?)))]
         (reset! !loop {:thread thread :running? running?})
         (show-time/set-clock-running! true)
