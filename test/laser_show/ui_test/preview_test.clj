@@ -36,9 +36,12 @@
                                 [:ui :preview-zone-selector-open])))
     (ui/assert-visible! "#preview-zone-option-0-all")
     (ui/assert-text! "#preview-zone-option-0-master .label" "Master (everything)")
-    (ui/click! robot "#preview-zone-option-0-master")
+    (ui/assert-text! "#preview-zone-option-0-auto-left .label" "Left")
+    (ui/click! robot "#preview-zone-option-0-auto-left")
     (ui/wait-for! #(nil? (get-in (state/get-raw-state)
-                                 [:ui :preview-zone-selector-open])))))
+                                 [:ui :preview-zone-selector-open])))
+    (is (= {:target :auto/left} (get-in (state/get-raw-state) [:config :preview :grid-cells 0])))
+    (ui/assert-text! "#preview-zone-label-0 .label" "Left")))
 
 (def ^:private stretching-square
   {:target :all

@@ -151,7 +151,14 @@
       (ui/type! robot "#shows-search" "zzz")
       (ui/assert-text! "#shows-no-match-text" "No shows match 'zzz'")
       (ui/click! robot "#shows-clear-search")
-      (ui/wait-for! #(= 4 (count (item-ids)))))))
+      (ui/wait-for! #(= 4 (count (item-ids)))))
+    (testing "a scope's half-typed value finds nothing, marked as no value"
+      (ui/select! robot "#shows-scope" ":duration")
+      (ui/wait-for! #(= :duration (get-in (st) [:ui :shows :scope])))
+      (is (not (ui/has-style-class? "#shows-search" "text-field-invalid")))
+      (ui/type! robot "#shows-search" "5:")
+      (is (ui/wait-for! #(ui/has-style-class? "#shows-search" "text-field-invalid")))
+      (ui/assert-text! "#shows-count" "0 of 4 shows"))))
 
 (deftest search-keeps-typing-under-load-test
   (let [robot (ui/robot)

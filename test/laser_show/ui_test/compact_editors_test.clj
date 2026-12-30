@@ -220,10 +220,13 @@
           no-sideways? #(ui/on-fx-thread (fn [] (let [^ScrollPane sp (.lookup (card) ".scroll-pane-base")]
                                                    (<= (.getWidth (.getLayoutBounds (.getContent sp)))
                                                        (+ 0.5 (.getWidth (.getViewportBounds sp)))))))
-          r (settled fit-report #(and (within-width? %) (no-sideways?)))]
+          lane-in-view? (fn [{:keys [viewport]}]
+                          (<= (:y1 (ui/on-fx-thread #(bounds-in-scene (.lookup (card) "#keyframe-lane")))) (:y1 viewport)))
+          r (settled fit-report #(and (within-width? %) (no-sideways?) (lane-in-view? %)))]
       (shot! "rotation-keyframes")
       (is (within-width? r) (str "a canvas is wider than its card " r))
-      (is (no-sideways?) "the card scrolls sideways"))))
+      (is (no-sideways?) "the card scrolls sideways")
+      (is (lane-in-view? r) (str "the keyframe lane isn't all in view without scrolling " r)))))
 
 (deftest the-keyframe-lane-shows-in-its-card-without-scrolling-test
   (let [[show-id track-id] (open-show-with-track!)]
