@@ -669,8 +669,7 @@
    devices to the saved projectors by stable id, a host-only one upgrading to the
    unit's. A move that (keeps-host? id projector) is no notice: the caller leaves it."
   [projectors devices keeps-host?]
-  (let [projectors (or projectors {})
-        driver-devices (remove idn? devices)
+  (let [driver-devices (remove idn? devices)
         devices (into [] (comp (filter idn?)
                                (filter #(and (string? (:address %)) (not (str/blank? (:address %)))))
                                (distinct))

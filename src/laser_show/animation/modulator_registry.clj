@@ -15,8 +15,8 @@
    - :category  - Category keyword (:wave, :special, :external, :pulse, :internal)
    - :evaluator - Function (fn [config context] -> value) for evaluation
    - :params    - Vector of parameter definition maps
-   - :per-point?   - Boolean, true if requires per-point context (default false)
-   - :retrigger?   - Boolean, true if supports retriggering (default false)
+   - :per-point?   - Boolean, true if requires per-point context
+   - :retrigger?   - true if supports retriggering, else absent
    - :description  - Optional description string"}
   !modulators
   (atom {}))
@@ -49,14 +49,9 @@
 
 (defn register-modulator!
   "Register modulator {:id :name :icon|:icon-name :category :evaluator :params},
-   optional :icon-style (:solid) :per-point? :retrigger? :description, its
+   optional :per-point? :retrigger? :description, its
    param defaults cached in its metadata, which = doesn't see; returns it."
-  [{:keys [id name icon icon-name icon-style category evaluator params
-           per-point? retrigger?]
-    :or {per-point? false
-         retrigger? false
-         icon-style :solid}
-    :as modulator}]
+  [{:keys [id name icon icon-name category evaluator params] :as modulator}]
   (assert (keyword? id)
           (str "Modulator :id must be a keyword, got: " (type id)))
   (assert (string? name)
@@ -69,15 +64,10 @@
           (str "Modulator :evaluator must be a function, got: " (type evaluator)))
   (assert (vector? params)
           (str "Modulator :params must be a vector, got: " (type params)))
-  
-  (let [full-modulator (cond-> (assoc modulator
-                                      :per-point? per-point?
-                                      :retrigger? retrigger?)
-                         icon-style (assoc :icon-style icon-style))]
-    (swap! !modulators assoc id (vary-meta full-modulator assoc
-                                           ::defaults (param-defaults params)
-                                           ::knob-fields (param-knob-fields params)))
-    full-modulator))
+  (swap! !modulators assoc id (vary-meta modulator assoc
+                                         ::defaults (param-defaults params)
+                                         ::knob-fields (param-knob-fields params)))
+  modulator)
 
 (defn get-modulator
   "Get modulator info map by id, or nil if not found."
@@ -100,9 +90,9 @@
 
 (defn get-params
   "Get vector of parameter definitions for a modulator type.
-   Returns empty vector if modulator not found."
+   Returns nil if modulator not found."
   [id]
-  (or (:params (get @!modulators id)) []))
+  (:params (get @!modulators id)))
 
 (defn get-defaults
   "{key default} of a modulator type's parameters that have a default, as
