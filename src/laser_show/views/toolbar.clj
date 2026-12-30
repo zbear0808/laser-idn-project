@@ -9,12 +9,11 @@
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.dark-controls :as dark-controls]
             [clj-font-awesome.core :as fa]
             [cljfx-svg.core :as svg]
             [laser-show.common.util :as u]
-            [laser-show.vibes.engine :as engine]
-            [laser-show.views.components.text :as text])
-  (:import [javafx.scene.control ProgressBar]))
+            [laser-show.views.components.text :as text]))
 
 (defn- retrigger-button
   [_]
@@ -27,74 +26,6 @@
    :tooltip {:fx/type :tooltip :text "Retrigger · R"}
    :focus-traversable false
    :on-action {:event/type :transport/retrigger}})
-
-(defn- redraw-hold-bar!
-  [^ProgressBar bar _ held-at]
-  (.setProgress bar (if (number? held-at)
-                      (min 1.0 (/ (double (- (System/currentTimeMillis) (long held-at))) (double engine/clear-hold-ms)))
-                      0.0)))
-
-(defn- estop-button
-  [{:keys [fx/context]}]
-  (let [{:keys [on? held-at]} (fx/sub-ctx context subs/estop-control)
-        held? (some? held-at)
-        pointer {:event/type :vibe/pointer :role :estop}]
-    {:fx/type :v-box
-     :alignment :center
-     :children [{:fx/type :label
-                 :id "estop-btn"
-                 :text (if on? "E-STOP ON · hold 1 s" "E-STOP")
-                 :focus-traversable false
-                 :min-width :use-pref-size
-                 :max-height Double/MAX_VALUE
-                 :style-class (cond-> ["estop-btn"]
-                                on? (conj "estop-btn-on")
-                                held? (conj "estop-btn-held"))
-                 :tooltip {:fx/type :tooltip
-                           :text (if on?
-                                   "Hold for 1 s, then let go: E-STOP clears. Nothing comes back by itself; start what you want."
-                                   "E-STOP. Every laser dark now, test patterns too, and every cue stops. Nothing lights until you hold it for 1 s.")}
-                 :on-mouse-pressed pointer
-                 :on-mouse-released pointer
-                 :on-touch-pressed pointer
-                 :on-touch-released pointer}
-                {:fx/type clock-view/ext-clock-redraw
-                 :redraw! #'redraw-hold-bar!
-                 :every-ms 40
-                 :sample-every-interval? true
-                 :desc {:fx/type :progress-bar
-                        :id "estop-hold-bar"
-                        :style-class ["progress-bar" "estop-hold-bar"]
-                        :max-width Double/MAX_VALUE
-                        :focus-traversable false
-                        :mouse-transparent true
-                        :progress 0.0
-                        :user-data held-at
-                        :visible held?
-                        :managed held?}}]}))
-
-(defn- blackout-button
-  [{:keys [fx/context]}]
-  (let [pointer {:event/type :vibe/pointer :role :blackout}]
-    {:fx/type :label
-     :id "blackout-btn"
-     :text "BLACKOUT"
-     :focus-traversable false
-     :min-width :use-pref-size
-     :style-class (cond-> ["blackout-btn"]
-                    (fx/sub-ctx context subs/blackout-on?) (conj "blackout-btn-on"))
-     :tooltip {:fx/type :tooltip
-               :text "BLACKOUT · Esc. Every laser dark now, and again at each press. It stays dark until something starts: a cue, a vibe key or Space brings back what was playing with it."}
-     :on-mouse-pressed pointer
-     :on-touch-pressed pointer}))
-
-(defn- dark-controls
-  [_]
-  {:fx/type :h-box
-   :spacing 8
-   :alignment :center
-   :children [{:fx/type estop-button}
-              {:fx/type blackout-button}]})
 
 (def trigger-mode-options
   "Options for global trigger mode dropdown."
@@ -269,7 +200,7 @@
    :alignment :center-left
    :children [{:fx/type retrigger-button}
               {:fx/type :separator :orientation :vertical}
-              {:fx/type dark-controls}
+              {:fx/type dark-controls/dark-controls :id-prefix ""}
               {:fx/type :separator :orientation :vertical}
               {:fx/type trigger-mode-selector}
               {:fx/type :separator :orientation :vertical}

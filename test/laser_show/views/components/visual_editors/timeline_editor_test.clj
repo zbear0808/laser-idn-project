@@ -112,4 +112,11 @@
     (is (= {:event/type :timeline/add-track :show-id show-id}
            (:on-action (desc/by-id tree "timeline-add-track"))))
     (is (= {:event/type :timeline/toggle-loop :show-id show-id}
-           (:on-action (desc/by-id tree "timeline-loop-toggle"))))))
+           (:on-action (desc/by-id tree "timeline-loop-toggle"))))
+    (testing "E-STOP and BLACKOUT are the main window's, under ids of their own"
+      (let [events (juxt :on-mouse-pressed :on-mouse-released :on-touch-pressed :on-touch-released)
+            estop {:event/type :vibe/pointer :role :estop}
+            blackout {:event/type :vibe/pointer :role :blackout}]
+        (is (= [estop estop estop estop] (events (desc/by-id tree "timeline-estop-btn"))))
+        (is (= [blackout nil blackout nil] (events (desc/by-id tree "timeline-blackout-btn"))))
+        (is (nil? (desc/by-id tree "estop-btn")))))))

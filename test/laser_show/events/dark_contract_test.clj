@@ -19,8 +19,8 @@
             [laser-show.test-support.desc :as desc]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.rotation :as rotation]
-            [laser-show.views.components.title-bar :as title-bar]
-            [laser-show.views.toolbar :as toolbar])
+            [laser-show.views.components.dark-controls :as dark-controls]
+            [laser-show.views.components.title-bar :as title-bar])
   (:import [javafx.scene.input MouseButton MouseEvent]))
 
 (def ^:private dc-s1 #uuid "00000000-0000-0000-0000-0000000000d1")
@@ -234,11 +234,11 @@
 
 (defn- dc-estop-label
   [state]
-  (first (:children (#'toolbar/estop-button (dc-context state)))))
+  (first (:children (dark-controls/estop-button (assoc (dc-context state) :id-prefix "")))))
 
 (defn- dc-blackout-label
   [state]
-  (#'toolbar/blackout-button (dc-context state)))
+  (dark-controls/blackout-button (assoc (dc-context state) :id-prefix "")))
 
 (deftest r06-toolbar-estop-test
   (let [before (dc-vibe-world)
