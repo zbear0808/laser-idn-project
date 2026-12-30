@@ -545,7 +545,7 @@
   (let [lo (double lo)
         hi (double hi)
         len (- hi lo)
-        cyc (max 1 (long (or (cue-timing/finite cycles) 1)))]
+        cyc (long cycles)]
     (when (pos? len)
       (let [step (/ len (double cyc))]
         (case shape
