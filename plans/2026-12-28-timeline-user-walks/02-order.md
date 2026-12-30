@@ -49,7 +49,7 @@ Escape-blackout P1 goes first of all: today ▶ doesn't light a show after BLACK
 
 After each wave, walk its jobs again on one commit (`.agents/skills/ui-walk/walks.py start <run> <jobs>`, about $3 a job): B1, B2, B3, L1, L2 and P2 after wave 1; E1, E2 and E4 after wave 2; E5 and P1 after wave 3.
 
-Two more plans were asked for on 2026-12-29, `2026-12-29-detail-panel-clip` and `2026-12-29-effect-cards-fold`. They're written and in wave 2 above. **Open:** detail-panel-clip D1 to D3, and a go for effect-cards-fold. Edit-many-clips P1 puts its shared settings in detail-panel-clip's fold and looks ids up with `show-clip`, so a cue inside a clip counts.
+Two more plans were asked for on 2026-12-29, `2026-12-29-detail-panel-clip` and `2026-12-29-effect-cards-fold`. They're written and in wave 2 above. Wave 2 starts with what they don't hold up ([brief-wave2.md](brief-wave2.md)). **Open:** detail-panel-clip D1 to D3, and a go for effect-cards-fold. Edit-many-clips P1 puts its shared settings in detail-panel-clip's fold and looks ids up with `show-clip`, so a cue inside a clip counts.
 
 ## Wave 1: built, and walked again (2026-12-30, `f28b0a59a`)
 
