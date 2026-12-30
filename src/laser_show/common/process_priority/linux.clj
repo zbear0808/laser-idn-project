@@ -34,7 +34,7 @@
    :other [21000000000 300000000000]})
 
 (def ^:private nobody
-  {:threads {} :after nil :up? false :over? false
+  {:threads {} :after nil :up? false
    :strikes 0 :rest-until nil
    :asked [] :refused nil :held nil :untold-since nil})
 
@@ -48,8 +48,7 @@
   (run! (comp lower! :tid) (vals (:threads @!state))))
 
 (defn- give-up!
-  [{:keys [!state warn-once!] :as linux} t]
-  (swap! !state assoc :over? true)
+  [{:keys [warn-once!] :as linux} t]
   (try
     (lower-all! linux)
     (catch Throwable _))
@@ -233,28 +232,24 @@
                   (run! (comp lower! :tid) (vals seen)))
                 {:acted acted :marks seen :since (if a-second? now since) :used (if a-second? 0 used)}))))
 
-(defn- looked-after?
-  [{:keys [!state current?]}]
-  (and (current?) (not (:over? @!state))))
-
 (defn- run-watchdog!
-  [{:keys [this-thread lower!] :as linux}]
+  [{:keys [this-thread lower! current?] :as linux}]
   (try
     (lower! (this-thread))
     (loop [seen (unseen linux (System/nanoTime))]
       (LockSupport/parkNanos WATCH_NS)
-      (when (looked-after? linux)
+      (when (current?)
         (recur (watch! linux seen (System/nanoTime)))))
     (catch Throwable t
       (give-up! linux t))))
 
 (defn- run-manager!
-  [linux]
+  [{:keys [current?] :as linux}]
   (try
     (loop []
       (LockSupport/parkNanos PASS_NS)
       (timing/park-until (+ (System/nanoTime) GATHER_NS) (constantly true))
-      (when (looked-after? linux)
+      (when (current?)
         (pass! linux (System/nanoTime))
         (recur)))
     (lower-all! linux)

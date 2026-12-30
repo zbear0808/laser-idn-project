@@ -305,9 +305,7 @@
          (reset! !class {})
          (when (even? minute)
            (look! (+ now (* 80 ms))))
-         (run-on! linux :clock 600 40)
-         (when (even? minute)
-           (run-on! linux :clock 600 0)))
+         (run-on! linux :clock 600 (if (even? minute) 0 40)))
        (pass! linux (* 36000 second-ns))
        (is (= [4 0] [(raised linux) @!logged]) "the class taken each minute, the watchdog late every other time")))))
 
@@ -403,7 +401,7 @@
        (is (priorities-become? first-system []) "a system that is replaced leaves nobody raised")))))
 
 (deftest a-watchdog-or-manager-that-fails-leaves-none-real-time-test
-  (doseq [call [:cpu-ns :real-time?]]
+  (doseq [call [:cpu-ns :guard!]]
     (on-a-fake-linux
      (fn [{:keys [!api !warned start!]}]
        (let [!fails (atom false)
