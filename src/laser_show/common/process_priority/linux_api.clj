@@ -23,6 +23,7 @@
 (def ^:private ^:const MAP_PRIVATE_ANONYMOUS 0x22)
 (def ^:private ^:const ENOMEM -12)
 (def ^:private ^:const EBUSY -16)
+(def ^:private ^:const ETIMEDOUT -110)
 
 (def ^:private ^:const SOFT_LIMIT_US 50000)
 (def ^:private ^:const HARD_LIMIT_US 200000)
@@ -132,6 +133,7 @@
                                          types (long tid) (int priority)))]
                    (cond
                      (contains? #{ENOMEM EBUSY} answer) :full
+                     (= ETIMEDOUT answer) :no-answer
                      (and (nat-int? (long answer)) (real-time? tid)) :granted
                      :else :refused))))
             (finally
@@ -148,7 +150,7 @@
 
 (defn api
   "The calls, by tid (:cpu-ns and :alive? by Thread). :direct! and what :with-rtkit gives its fn ask for a tid and a
-   priority: :granted, :full or :refused. :waits is how often it has waited, nil once it has ended. :guard! sets
+   priority: :granted, :full, :no-answer or :refused. :waits is how often it has waited, nil once it has ended. :guard! sets
    SIGXCPU's handler and limits, true when both hold; :guard-acted counts the handler's runs. Throws off Linux."
   []
   (let [gettid (ffi/native-call (libc) "gettid" ffi/int32 [])

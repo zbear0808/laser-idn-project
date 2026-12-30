@@ -14,6 +14,9 @@
 
 (def ^:private ^:const RLIMIT_RTTIME 15)
 (def ^:private ^:const SIGXCPU 24)
+(def ^:private ^:const RUSAGE_THREAD 1)
+(def ^:private ^:const RUSAGE_BYTES 144)
+(def ^:private ^:const RU_NVCSW_AT 128)
 (def ^:private ^:const RAISED_WITHIN_MS 8000)
 
 (defn- libc-call
@@ -78,6 +81,31 @@
     (timing/park-until deadline (complement all?))
     (all?)))
 
+(defn- own-waits
+  []
+  (let [getrusage (libc-call "getrusage" ffi/int32 [ffi/int32 ffi/pointer])
+        usage (.allocate (Arena/ofAuto) RUSAGE_BYTES 8)]
+    (fn []
+      (getrusage (int RUSAGE_THREAD) usage)
+      (.get usage ValueLayout/JAVA_LONG RU_NVCSW_AT))))
+
+(defn- run-on-until-lowered
+  [{:keys [real-time? cpu-ns this-thread]}]
+  (let [me (this-thread)
+        waits (own-waits)
+        cpu-ms #(timing/nanos->ms (cpu-ns (Thread/currentThread)))
+        began (cpu-ms)]
+    (loop [waited (waits)
+           since began]
+      (let [now (cpu-ms)
+            waits-now (waits)]
+        (cond
+          (not (real-time? me)) (do (while (< (- (cpu-ms) now) 500))
+                                    {:since-a-wait-ms (- now since) :cpu-ms (- now began)})
+          (< 3000 (- now began)) :never
+          (= waited waits-now) (recur waited since)
+          :else (recur waits-now now))))))
+
 (defn- raw-answer
   [{:keys [this-thread direct! with-rtkit lower! guard!]}]
   (let [tid (this-thread)
@@ -90,7 +118,7 @@
 
 (defn- ran-on
   [role guard]
-  (let [{:keys [real-time? cpu-ns] :as api} (linux-api/api)
+  (let [{:keys [real-time?] :as api} (linux-api/api)
         used (merge api (guards guard))
         !stuck (atom {})]
     (with-redefs [linux-api/api (constantly used)]
@@ -104,21 +132,11 @@
       (if-not (raised-within? real-time? tids RAISED_WITHIN_MS)
         {:outcome :refused :raw (raw-answer api)}
         (do
-          (swap! !stuck assoc stuck
-                 (fn []
-                   (let [began (cpu-ns (Thread/currentThread))
-                         ran-ms #(timing/nanos->ms (- (cpu-ns (Thread/currentThread)) began))]
-                     (deliver ended (loop []
-                                      (cond
-                                        (not (real-time? stuck)) (let [ms (ran-ms)]
-                                                                   (while (< (ran-ms) 500))
-                                                                   ms)
-                                        (< 3000 (ran-ms)) :never
-                                        :else (recur)))))))
-          (let [ms (deref ended 20000 :no-answer)
+          (swap! !stuck assoc stuck #(deliver ended (run-on-until-lowered api)))
+          (let [ran (deref ended 20000 :no-answer)
                 left (filterv real-time? tids)
                 again? (raised-within? real-time? tids 25000)]
-            {:outcome (if (number? ms) :lowered ms) :cpu-ms ms :left (count left) :again? again?}))))))
+            {:outcome (if (map? ran) :lowered ran) :ran ran :left (count left) :again? again?}))))))
 
 (defn -main
   [& [what role guard]]

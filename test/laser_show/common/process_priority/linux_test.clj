@@ -139,6 +139,20 @@
         (pass! linux (* 901 second-ns))
         (is (= 16 (raised linux)))))))
 
+(deftest no-answer-from-realtimekit-is-asked-again-three-times-test
+  (let [{:keys [!state !class !asks !warned] :as linux} (fake-linux {})
+        silent (assoc linux :with-rtkit (fn [f] (f (fn [tid _] (swap! !asks conj tid) :no-answer))))]
+    (sign-up !state (show 2))
+    (pass! linux 0)
+    (reset! !class {})
+    (pass! silent (* 60 second-ns))
+    (is (= [0 5] [(raised linux) (count @!asks)]))
+    (pass! linux (* 61 second-ns))
+    (is (= [4 []] [(raised linux) @!warned]) "it was started again")
+    (reset! !class {})
+    (doseq [s (range 90 150)] (pass! silent (* s second-ns)))
+    (is (= [0 12 1] [(raised linux) (count @!asks) (count @!warned)]))))
+
 (defn- run-on!
   [{:keys [!cpu !waits]} thread cpu-ms waits]
   (swap! !cpu update thread (fnil + 0) (* cpu-ms ms))

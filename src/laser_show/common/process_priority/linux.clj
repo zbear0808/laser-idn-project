@@ -23,11 +23,12 @@
 (def ^:private ^:const REST_NS 10000000000)
 (def ^:private ^:const MOST_REST_DOUBLINGS 6)
 (def ^:private ^:const ASK_AGAIN_NS 300000000000)
+(def ^:private ^:const UNANSWERED_TRIES 3)
 
 (def ^:private nobody
   {:threads {} :after nil :up? false :over? false
    :trips 0 :rest-until nil :stuck {}
-   :asked [] :refused nil :held nil})
+   :asked [] :unanswered 0 :refused nil :held nil})
 
 (defn- lower-all!
   [{:keys [!state lower!]}]
@@ -103,6 +104,7 @@
 (def ^:private why-refused
   {:full "RealtimeKit has no room for them all"
    :refused "the system refused it"
+   :no-answer "RealtimeKit didn't answer"
    :unguarded "RealtimeKit's limit can't be guarded here"
    :no-rtkit "there is no libsystemd to ask RealtimeKit through"})
 
@@ -112,21 +114,23 @@
 
 (defn- raise-lost!
   [{:keys [!state warn-once! wake-watchdog!] :as linux} lost now]
-  (let [{:keys [trips threads held]} (swap! !state assoc :up? true)
+  (let [{:keys [trips threads held unanswered]} (swap! !state assoc :up? true)
         these (set (keys threads))
         _ (wake-watchdog!)
         {:keys [by answer]} (ask! linux lost now)]
     (cond
       (not= trips (:trips @!state)) (lower-all! linux)
-      (= :granted answer) (do (swap! !state assoc :held these :by by :refused nil)
+      (= :granted answer) (do (swap! !state assoc :held these :by by :refused nil :unanswered 0)
                               (when (not= held these)
                                 (log/info "Linux priority:" (dec (count these)) "threads and their watchdog are real-time;"
                                           (who-granted by))))
+      (= :later answer) (lower-all! linux)
+      (and (= :no-answer answer) (< (inc unanswered) UNANSWERED_TRIES)) (do (lower-all! linux)
+                                                                            (swap! !state update :unanswered inc))
       :else (do (lower-all! linux)
-                (when-not (= :later answer)
-                  (swap! !state assoc :refused {:threads these :full? (= :full answer) :at now})
-                  (warn-once! nil (str "the show clock and the lasers' threads stay ordinary: " (why-refused answer)
-                                       "; other programs can hold them up")))))))
+                (swap! !state assoc :unanswered 0 :refused {:threads these :full? (= :full answer) :at now})
+                (warn-once! nil (str "the show clock and the lasers' threads stay ordinary: " (why-refused answer)
+                                     "; other programs can hold them up"))))))
 
 (defn- pass!
   [{:keys [!state real-time? alive? guard!] :as linux} now]
