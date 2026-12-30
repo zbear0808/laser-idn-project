@@ -4,7 +4,7 @@
 
 14 commits on `test-audit-review/ui-live`, from `73e58b915`: 5 of rows and fixes, 9 of cuts and tags. No change to `src/`.
 
-**Totals:** 25 whole tests gone, 3 shrunk to what only they hold, parts of 8 more. 154 lines in, 628 out: **474 net**, across 16 files. No CI time measured.
+**Totals:** 25 whole tests gone, 3 shrunk to what only they hold, parts of 7 more. 154 lines in, 628 out: **474 net**, across 16 files. No CI time measured.
 
 ## Rows and fixes, each red once with `src/` broken, then put back
 
