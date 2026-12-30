@@ -82,6 +82,7 @@ Phases 2 and 3. Don't build the "full" version where a check named a smaller one
 - The other plain sliders (calibration brightness, quantize amount, zoom, seek) change nothing Undo keeps, and Split width already coalesces: nothing to fix.
 - Open question for the owner: should the editor stay open when Undo takes back the first preset, name or trigger mode of a slot opened empty? ★ Yes.
 
+- A key whose release was lost, then pressed again and really held, keeps its first press's hold limit, so it can go off early. It fails dark, and While-held keys do the same (`review-holds-2.md`).
 - A second window says its settings aren't saved only on the Projectors tab, not in Settings (`files`; D10's wording is met).
 - `events/core.clj` is at 1,001 lines; its file effects are the part to move out (tech-debt 04).
 
