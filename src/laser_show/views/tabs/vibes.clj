@@ -68,6 +68,7 @@
      :children [{:fx/type :label :style-class "section-title" :text "VIBES"}
                 {:fx/type :split-menu-button
                  :id "vibe-add"
+                 :focus-traversable false
                  :style-class ["split-menu-button" "primary"]
                  :text "New vibe"
                  :on-action {:event/type :vibe/add}

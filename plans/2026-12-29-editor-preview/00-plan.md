@@ -1,7 +1,9 @@
 # A picture inside the timeline editor
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #2; 2026-12-03-ux-review TS-6
+
+**The owner decided (2026-12-29):** D1 to D3 are ★.
 
 Tier 1: a view, a side panel and a render that is never sent. No saved show, wire format or safety code changes. Nothing is built; nothing here was run. **Next is** P1, once D1 and D2 are answered; D3 blocks only P2. Paths are under `src/laser_show/`; `timeline_editor.clj` is in `views/components/visual_editors/`.
 

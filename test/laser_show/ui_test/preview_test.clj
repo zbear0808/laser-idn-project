@@ -5,6 +5,8 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.test-support.grid :as tg]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.clock-view :as clock-view])
@@ -107,6 +109,27 @@
       (is (zero? (lit-in 0))))
     (testing "ticks again: the frame is back"
       (with-clock t0 (fn [_] (ui/wait-for! #(pos? (lit-in 0))))))))
+
+(deftest a-master-at-zero-says-so-test
+  (let [show-id (random-uuid)
+        track-id (random-uuid)
+        show (fn [level]
+               (model/normalize-timeline-cue
+                {:name "Faded" :editor-type :timeline :timeline/length 64.0 :target :all
+                 :tracks [{:id track-id :type :track :name "Track 1"}]
+                 :items [(assoc stretching-square :type :group :id (random-uuid) :name "Square" :enabled? true :track-id track-id
+                                :timeline/start 0.0 :timeline/duration 64.0)]
+                 :master {:automation {:slider-1 [[0.0 level]]}}}))]
+    (events/write-state! assoc-in (shows/show-path show-id) (show 1.0))
+    (events/dispatch! {:event/type :shows/play :show-id show-id})
+    (with-clock
+      (fn [_]
+        (ui/wait-for! #(pos? (lit-in 0)))
+        (events/write-state! assoc-in (shows/show-path show-id) (show 0.0))
+        (ui/wait-for! #(= "Master is at 0 %" (message 0)))
+        (is (zero? (lit-in 0)))
+        (events/write-state! assoc-in (shows/show-path show-id) (show 1.0))
+        (ui/wait-for! #(and (pos? (lit-in 0)) (= "Laser preview" (message 0))))))))
 
 (deftest preview-timers-stop-with-their-cells-test
   (let [robot (ui/robot)

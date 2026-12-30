@@ -31,8 +31,10 @@
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view]
             [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
-            [laser-show.views.components.visual-editors.timeline.viewport :as viewport])
-  (:import [javafx.scene.canvas Canvas GraphicsContext]
+            [laser-show.views.components.visual-editors.timeline.viewport :as viewport]
+            [laser-show.views.keys :as keys])
+  (:import [javafx.application Platform]
+           [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input DragEvent KeyCode]
            [javafx.scene.layout Region]
            [javafx.scene.text TextAlignment]))
@@ -176,7 +178,7 @@
                 (draw-time-selection! gc view r time-selection)))))))))
 
 (defn- draw-past-end!
-  [^GraphicsContext gc {:keys [view cue]} width height]
+  [^GraphicsContext gc {:keys [rows view cue]} width height]
   (when-let [end (layout/end-beat cue)]
     (let [x (layout/beat->x view end)]
       (when (< x width)
@@ -187,7 +189,14 @@
           (.setLineWidth gc 1.0)
           (.strokeLine gc (draw/crisp x) 0 (draw/crisp x) height)
           (.setFill gc cc/tl-end-marker)
-          (.fillRect gc (- (draw/crisp x) 3) 4 6 14))))))
+          (.fillRect gc (- (draw/crisp x) 3) 4 6 14))
+        (when (layout/clip-past-end? cue)
+          (let [text "Past the end: doesn't play"
+                [w h] (draw/label-size text)
+                under-rows (+ (:ruler-h m) (- (double (layout/content-height rows)) (double (:scroll-y view))))]
+            (draw/draw-label! gc text
+                              (min (+ (max 0.0 x) 8.0) (- width w))
+                              (min (+ under-rows 4.0) (- height h 4.0)))))))))
 
 (defn- draw-empty-state! [^GraphicsContext gc {:keys [rows view cue cursor-beat]} width height]
   (.setFont gc cc/tl-font-hint)
@@ -518,7 +527,8 @@
             :children
             [{:fx/type fx/ext-on-instance-lifecycle
               :on-created (fn [^javafx.scene.Node c]
-                            (javafx.application.Platform/runLater #(.requestFocus c)))
+                            (Platform/runLater #(do (keys/set-home! c)
+                                                    (.requestFocus c))))
               :desc
               {:fx/type ci/interactive-canvas
                :id "timeline-canvas"

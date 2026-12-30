@@ -108,6 +108,7 @@
   [_props]
   {:fx/type common/dialog-stage
    :dialog-id :quantize-settings
+   :own-escape? true
    :title "Quantize Settings"
    :resizable false
    :content {:fx/type quantize-settings-content}})

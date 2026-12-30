@@ -19,8 +19,8 @@
 
 (defn engages
   "What event, as dispatched, engages the latch for, from state now: :estop (E-STOP on, its button's
-   press), :blackout (a BLACKOUT press: a pad's or the toolbar's pointer, or an input bound to
-   BLACKOUT), :stream (Stop streaming), or nil. Pure."
+   press), :blackout (a BLACKOUT press: Escape's, the Transport menu's, a pad's, a toolbar
+   button's pointer, or an input bound to BLACKOUT), :stream (Stop streaming), or nil. Pure."
   [state {:keys [event/type] :as event}]
   (case type
     :vibe/estop-on :estop

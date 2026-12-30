@@ -95,6 +95,7 @@
   [_props]
   {:fx/type common/dialog-stage
    :dialog-id :ilda-export
+   :own-escape? true
    :title "Export ILDA File"
    :resizable false
    :content {:fx/type ilda-export-content}})

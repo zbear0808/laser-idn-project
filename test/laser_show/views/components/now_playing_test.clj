@@ -51,9 +51,28 @@
     (is (= "Strobe" (:text (desc/by-id chased "now-playing-title"))))
     (is (desc/visible? chased "now-playing-tc-chip"))
     (is (not (desc/visible? chased "now-playing-toggle")) "the TC chip stands in for ⏯")
-    (doseq [id ["now-playing-seek" "now-playing-prev" "now-playing-next" "now-playing-stop"]]
+    (doseq [id ["now-playing-seek" "now-playing-to-start" "now-playing-next" "now-playing-stop" "now-playing-loop"]]
       (is (disabled? chased id) (str id " is disabled")))
+    (is (= "Timecode drives this show" (desc/tooltip chased "now-playing-loop")))
     (is (not (disabled? chased "now-playing-edit")))))
+
+(deftest loop-and-back-to-start-test
+  (let [stopped (-> (desc/starter-state)
+                    (assoc-in [:chains :shows] {u a-show})
+                    (assoc-in [:ui :shows :manual] u))
+        playing (desc/run stopped {:event/type :shows/toggle-play})
+        looping (assoc-in playing [:chains :shows u :loop] {:enabled? true :start 32.0 :duration 16.0})
+        empty-show (assoc-in playing [:chains :shows u] (dissoc a-show :timeline/length))
+        loop-button #(desc/by-id (bar %) "now-playing-loop")]
+    (is (= {:event/type :timeline/toggle-loop :show-id u} (:on-action (loop-button playing))))
+    (is (= [false true] (map (comp :selected loop-button) [playing looping])))
+    (is (not (disabled? (bar stopped) "now-playing-loop")) "a stopped show can be looped before it plays")
+    (is (= [true "Nothing to loop yet"]
+           [(disabled? (bar empty-show) "now-playing-loop") (desc/tooltip (bar empty-show) "now-playing-loop")]))
+    (is (disabled? (bar (desc/starter-state)) "now-playing-loop") "with no show")
+    (is (= {:event/type :shows/seek :show-id u :beat 0.0} (:on-action (desc/by-id (bar playing) "now-playing-to-start"))))
+    (is (not (disabled? (bar playing) "now-playing-to-start")))
+    (is (disabled? (bar stopped) "now-playing-to-start") "a stopped show starts from 0 anyway")))
 
 (deftest held-chip-while-stopped-test
   (let [playing (desc/run (assoc-in (desc/starter-state) [:chains :shows] {u a-show})
@@ -62,6 +81,7 @@
     (is (= "One More Time" (:text (desc/by-id (bar playing) "now-playing-title"))))
     (is (not (desc/visible? (bar playing) "now-playing-held")))
     (is (desc/visible? (bar stopped) "now-playing-held"))
+    (is (= ["Pause" "Play"] (map #(desc/tooltip (bar %) "now-playing-toggle") [playing stopped])) "▶ while held")
     (is (= "Stopped: Space resumes it." (desc/tooltip (bar stopped) "now-playing-held")))
     (is (= "E-STOP holds it, and lets it go when E-STOP clears."
            (desc/tooltip (bar (assoc-in stopped [:vibe-runtime :estop?] true)) "now-playing-held")))

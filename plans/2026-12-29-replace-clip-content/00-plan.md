@@ -1,7 +1,9 @@
 # Replace what a clip draws
 
-**Status:** Proposed (2026-12-29)   **Last verified against:** 689221b04
+**Status:** Ready (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #9
+
+**The owner decided (2026-12-29):** D1 and D2 are A.
 
 Tier 1: one new op beside an existing one, two menu items, one drop rule. No new saved keys. Nothing is built. Next is phase 1, once D2 is answered. Paths are under `src/laser_show/`; `tl/` is `views/components/visual_editors/timeline/`.
 
