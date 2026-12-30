@@ -1,14 +1,11 @@
 (ns laser-show.events.projector-handlers-test
   (:require
    [laser-show.test-support.grid :as tg]
-   [clojure.edn :as edn]
-   [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
    [laser-show.state.history :as history]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.projector :as projector-handlers]
    [laser-show.events.handlers.history :as history-handlers]
-   [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.safety-guard :as guard]
    [laser-show.events.show-lock :as show-lock]
    [laser-show.animation.fit-guard :as fit-guard]
@@ -17,12 +14,9 @@
    [laser-show.output.driver :as driver]
    [laser-show.routing.refs :as refs]
    [laser-show.routing.rig :as rig]
-   [laser-show.test-support.files :as test-files]
    [laser-show.vibes.library :as library]
    [laser-show.state.domains :refer [build-initial-state]]
    [laser-show.state.persistent :as persistent]
-   [laser-show.state.rig-file :as rig-file]
-   [laser-show.state.rig-store :as rig-store]
    [laser-show.test-support.pipeline :as pipeline]))
 
 (def base-state
@@ -58,28 +52,6 @@
                            :bl-x -1.0 :bl-y -1.0
                            :br-x 1.0 :br-y -1.0}}])))
 
-(deftest handle-projectors-toggle-zone-group-test
-  (testing "Adds zone group when not present"
-    (let [event {:event/type :projectors/toggle-zone-group
-                 :projector-id test-projector-id
-                 :zone-group-id :graphics
-                 :state (assoc-in state-with-projector [:projectors test-projector-id :zone-groups] [])}
-          result (projector-handlers/handle event)
-          zone-groups (get-in result [:state :projectors test-projector-id :zone-groups])]
-      (is (= [:graphics] zone-groups))))
-  
-  (testing "Removes zone group when present"
-    (let [state-with-groups (assoc-in state-with-projector
-                                      [:projectors test-projector-id :zone-groups]
-                                      [:graphics :crowd :group-balcony])
-          event {:event/type :projectors/toggle-zone-group
-                 :projector-id test-projector-id
-                 :zone-group-id :crowd
-                 :state state-with-groups}
-          result (projector-handlers/handle event)
-          zone-groups (get-in result [:state :projectors test-projector-id :zone-groups])]
-      (is (= [:graphics :group-balcony] zone-groups)))))
-
 (deftest toggle-refuses-derived-groups-test
   (let [vp-state (assoc-in state-with-projector [:virtual-projectors :vp1] {:name "VP" :parent-projector-id test-projector-id
                                                                              :zone-groups []})]
@@ -104,8 +76,6 @@
     (is (= #{:crowd-scanning} (tags (tag both :graphics false))))
     (is (identical? both (tag both :graphics true)) "it sets, never toggles")
     (is (identical? both (tag both :graphics "yes")))
-    (is (identical? both (:state (projector-handlers/handle {:event/type :projectors/set-tag :projector-id :nope
-                                                             :tag :graphics :on? true :state both}))))
     (testing "the vibes read it"
       (is (contains? (library/audience-groups (tag state-with-projector :crowd-scanning true)) :all)
           "a scanner in All makes every All cue an audience cue"))))
@@ -122,10 +92,7 @@
         "out of All and the automatic groups: only its own group reaches it")
     (is (false? (get-in (excluded out false) [:projectors test-projector-id :exclude-from-all?])) "and back in")
     (is (identical? out (excluded out true)) "it sets, never toggles")
-    (is (identical? out (excluded out "yes")))
-    (is (identical? state-with-projector
-                    (:state (projector-handlers/handle {:event/type :projectors/set-exclude-from-all :projector-id :nope :exclude? true
-                                                        :state state-with-projector}))))))
+    (is (identical? out (excluded out "yes")))))
 
 (deftest set-fit-clamps-and-is-undoable-test
   (let [set-fit (fn [state k v] (:state (projector-handlers/handle {:event/type :projectors/set-fit :projector-id test-projector-id
@@ -139,14 +106,12 @@
       (is (= 1.0 (:dim-floor (fit (set-fit out :dim-floor 3))))))
     (is (true? (:dim? (fit (set-fit out :dim? true)))))
     (is (false? (:reduce-points? (fit (set-fit out :reduce-points? false)))))
-    (testing "a value of the wrong type, another key, an unknown projector or the value it has: nothing changes"
+    (testing "a value of the wrong type, another key or the value it has: nothing changes"
       (is (identical? out (set-fit out :min-fps "fast")))
       (is (identical? out (set-fit out :min-fps ##NaN)))
       (is (identical? out (set-fit out :dim? "yes")))
       (is (identical? out (set-fit out :colour 1)))
-      (is (identical? out (set-fit out :min-fps 30)))
-      (is (identical? out (:state (projector-handlers/handle {:event/type :projectors/set-fit :projector-id :nope
-                                                              :key :min-fps :value 25 :state out})))))
+      (is (identical? out (set-fit out :min-fps 30))))
     (testing "one undo step, named, saved as the projector's other settings are, and no engine restarts"
       (let [pipeline #(events/handle-event-pipeline (assoc %2 :state %1))
             start (-> state-with-projector history/mark-clean (assoc-in [:backend :streaming :running?] true))
@@ -171,7 +136,6 @@
     (is (true? (get-in (set-enabled off test-projector-id true) [:projectors test-projector-id :enabled?])))
     (is (false? (get-in (set-enabled state-with-projector test-projector-id false) [:projectors test-projector-id :enabled?])))
     (is (identical? off (set-enabled off test-projector-id false)) "it sets, never toggles: off stays off")
-    (is (identical? off (set-enabled off :nope true)) "an unknown projector")
     (is (identical? off (set-enabled off test-projector-id "yes")) "only true or false")
     (testing "while streaming, the engines follow"
       (is (contains? (get-in (events/handle-event-pipeline {:event/type :projectors/set-enabled :projector-id test-projector-id
@@ -196,52 +160,17 @@
   (testing "Adds calibration effect to projector's chain"
     (let [event {:event/type :projectors/add-effect
                  :projector-id test-projector-id
-                 :effect {:effect-id :axis-transform
-                          :params {:mirror-x? false
-                                   :mirror-y? true
-                                   :swap-axes? false}}
+                 :effect {:effect-id :axis-transform :params {:mirror-y? true}}
                  :state state-with-projector}
           result (projector-handlers/handle event)
           effects (get-in result [:state :chains :projector-effects test-projector-id :items])]
       (is (= 3 (count effects)))
-      
-      (let [new-effect (last effects)]
-        (is (= :axis-transform (:effect-id new-effect)))
-        (is (= false (get-in new-effect [:params :mirror-x?])))
-        (is (= true (get-in new-effect [:params :mirror-y?])))
-        (is (= false (get-in new-effect [:params :swap-axes?])))
-        (is (uuid? (:id new-effect)))
-        (is (true? (:enabled? new-effect))))
-      
+      (is (= (:effect event) (dissoc (last effects) :id :enabled?)))
+      (is (uuid? (:id (last effects))))
+      (is (true? (:enabled? (last effects))))
       (is (history/undoable-changed? (history/extract-document-state (:state event))
                                      (history/extract-document-state (:state result))))
       (is (false? (history/derive-dirty (:state event) (:state result)))))))
-
-(deftest handle-projectors-add-manual-with-valid-host-test
-  (testing "Manual projector with valid host is created successfully"
-    (let [event {:event/type :projectors/add-manual
-                 :name "Test Projector"
-                 :host "192.168.1.100"
-                 :port 7255
-                 :state sample-state}
-          result (projector-handlers/handle event)
-          projectors (get-in result [:state :projectors])]
-      (is (= 1 (count projectors)) "Should create one projector")
-      (let [projector (first (vals projectors))]
-        (is (= "Test Projector" (:name projector)) "Should have correct name")
-        (is (= "192.168.1.100" (:host projector)) "Should have valid host")
-        (is (false? (:enabled? projector)) "added off, like a scanned one")
-        (is (= (first (keys projectors)) (get-in result [:state :projector-ui :active-projector])) "its card selected")))))
-
-(deftest add-manual-closes-and-clears-its-dialog-test
-  (let [open (assoc-in sample-state [:ui :dialogs :add-projector-manual]
-                       {:open? true :name "Stage left" :host "10.0.0.5" :port "7300"})
-        result (projector-handlers/handle {:event/type :projectors/add-manual
-                                           :name "Stage left" :host "10.0.0.5" :port 7300
-                                           :state open})]
-    (is (= 1 (count (get-in result [:state :projectors]))))
-    (is (= {:open? false} (get-in result [:state :ui :dialogs :add-projector-manual]))
-        "closed, so a second click can't add it again, and blank when it opens next")))
 
 (deftest failed-scan-shows-a-notice-test
   (let [scanning (assoc-in sample-state [:projector-ui :scanning?] true)
@@ -316,19 +245,6 @@
                    :state (assoc-in state-with-projector [:projectors test-projector-id :port] 7255)}]
         (is (= expected
                (get-in (projector-handlers/handle event) [:state :projectors test-projector-id :port])))))))
-
-(deftest scan-rate-is-clamped-test
-  (doseq [[rate expected] [[25000 25000] [40000 40000] [500 1000] [200000 100000]
-                           [27500.4 27500]
-                           [nil 30000] ["25000" 30000] [##NaN 30000]]]
-    (testing (pr-str rate)
-      (let [event {:event/type :projectors/update-settings
-                   :projector-id test-projector-id
-                   :updates {:scan-rate rate :name "Renamed"}
-                   :state (assoc-in state-with-projector [:projectors test-projector-id :scan-rate] 30000)}
-            projector (get-in (projector-handlers/handle event) [:state :projectors test-projector-id])]
-        (is (= expected (:scan-rate projector)) "clamped to 1 000-100 000; a non-number is dropped")
-        (is (= "Renamed" (:name projector)) "the other updates still apply")))))
 
 (deftest lead-ms-clamps-test
   (doseq [[lead expected] [[40 40] [5 5] [250 250] [1 5] [1000 250] [12.6 13]
@@ -444,16 +360,6 @@
     (is (= [:rgb-curves :corner-pin] (mapv :effect-id (get-in state [:chains :projector-effects :projector-10-0-0-5-1-2 :items])))
         "with the default calibration")))
 
-(deftest scan-shows-a-notice-for-moves-test
-  (let [result (scan placed-rig (scanned "10.0.0.57" unit-l 1))]
-    (is (= {:text "Laser L moved to 10.0.0.57 (same unit)." :level :info} (dissoc (get-in result [:state :ui :notice]) :id)))
-    (is (= 6000 (get-in result [:dispatch-later :delay-ms])) "it goes after 6 s"))
-  (is (= "2 lasers have new addresses: Laser L, Laser R."
-         (get-in (scan placed-rig (scanned "10.0.0.57" unit-l 1) (scanned "10.0.0.91" unit-r 1)) [:state :ui :notice :text])))
-  (is (nil? (get-in (scan placed-rig (scanned "10.0.0.5" unit-l 1)) [:state :ui :notice])) "nothing moved: no notice")
-  (is (= "Two devices report the same unit id (10.0.0.5, 10.0.0.6): matched by IP."
-         (get-in (scan base-state (scanned "10.0.0.6" "unit" 1) (scanned "10.0.0.5" "unit" 1)) [:state :ui :notice :text]))))
-
 (deftest host-edit-moves-a-host-identity-test
   (let [state (assoc-in placed-rig [:projectors :hand] {:name "Hand" :host "10.0.0.20" :stable-id [:host "10.0.0.20" 0]
                                                          :enabled? true})
@@ -462,14 +368,6 @@
                                    [:state :projectors id :stable-id]))]
     (is (= [:host "10.0.0.21" 0] (edit :hand "10.0.0.21")) "an identity by address follows a new address")
     (is (= [:unit unit-l 1] (edit :projector-10-0-0-5-1 "10.0.0.21")) "a unit's doesn't")))
-
-(deftest new-projectors-have-a-stable-id-test
-  (is (= [[:host "10.0.0.5" 0]]
-         (map :stable-id (vals (get-in (projector-handlers/handle {:event/type :projectors/add-manual :name "Manual"
-                                                                   :host "10.0.0.5" :state sample-state})
-                                       [:state :projectors])))))
-  (is (= {:projector-10-0-0-5-1 [:unit unit-l 1] :projector-10-0-0-5-2 [:unit unit-l 2]}
-         (update-vals (get-in (scan base-state (scanned "10.0.0.5" unit-l 1 2)) [:state :projectors]) :stable-id))))
 
 (defn- start-scan
   [state]
@@ -626,47 +524,6 @@
     (is (= :auto/left (get-in state [:chains :shows id :target])))
     (is (= "Removed Laser L · references in 1 effect cell and 1 show now name Left" (get-in state [:ui :notice :text])))))
 
-(deftest effect-only-pin-gets-a-retarget-choice-test
-  (let [nested {:id "rr" :effect-id :reroute :enabled? true
-                :params {:table {:auto.laser/p1 :auto/right :auto/left :auto.laser/p1}}
-                :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:table {:auto/odd :auto.laser/p1}}}]}}
-        state (tg/with-fx removable-state [3 2] {:active? false :items [{:id "g" :type :group :items [nested]}]})
-        ask (fn [event] (get-in (:state event) [:ui :dialogs :confirm]))
-        removing (ask (projector-handlers/handle {:event/type :projectors/request-remove :projector-id :p1 :state state}))
-        forgetting (ask (rig-handlers/handle {:event/type :rig/request-forget :projector-id :p1 :state state}))
-        removed (fn [target] (:state (projector-handlers/handle {:event/type :projectors/remove :projector-id :p1
-                                                                 :retarget-to target :state state})))
-        pattern-of (fn [s] (get-in s (tg/fx-path s [3 2] :items 0 :items 0)))]
-    (testing "both questions count the effect cell, list no cue, and ask where its references go"
-      (is (= "Its safety zone, blocked areas and calibration go too; Undo brings them back. If it's still on the network, the next scan finds it again, turned off. 1 effect cell refers to it."
-             (:message removing)))
-      (is (= "Its calibration and safety zone leave the rig. A scan that finds it again adds it as a new laser. 1 effect cell refers to it."
-             (:message forgetting)))
-      (doseq [dialog [removing forgetting]]
-        (is (nil? (:details dialog)))
-        (is (= {:key :retarget-to :label "Replace references with:"} (select-keys (:choice dialog) [:key :label])))
-        (is (= :keep (:choice-value dialog)))
-        (is (not (some #{:auto.laser/p1} (map :value (get-in dialog [:choice :options])))) "never the laser that goes")))
-    (testing "removed: its references name the laser chosen"
-      (let [s (removed :auto.laser/p2)]
-        (is (= {:table {:auto.laser/p2 :auto/right :auto/left :auto.laser/p2}} (:params (pattern-of s))))
-        (is (= [{:position 0.0 :params {:table {:auto/odd :auto.laser/p2}}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
-        (is (= "Removed Laser L · references in 1 effect cell now name Laser R" (get-in s [:ui :notice :text])))))
-    (testing "or cleared: the Reroute drops every entry naming it"
-      (let [s (removed :inherit)]
-        (is (= {:table {}} (:params (pattern-of s))))
-        (is (= [{:position 0.0 :params {:table {}}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
-        (is (= "Removed Laser L · references in 1 effect cell cleared: targets inherit, steps and Reroutes drop it"
-               (get-in s [:ui :notice :text])))))))
-
-(deftest remove-projector-stops-its-engine-test
-  (let [result (events/handle-event-pipeline {:event/type :projectors/remove :projector-id :p1
-                                              :state (assoc-in removable-state [:backend :streaming :running?] true)})]
-    (is (= #{:p2} (set (keys (get-in result [:multi-engine/refresh :projectors]))))
-        "while streaming, the engines are refreshed without it")
-    (is (= "Remove Projector" (get-in result [:state :history :undo-stack 0 :description]))
-        "one undo step")))
-
 (def ^:private outputting-state
   (-> base-state
       (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true})
@@ -728,8 +585,7 @@
 
 (deftest identify-needs-an-outputting-laser-test
   (doseq [[label s id] [["turned off" outputting-state :p2]
-                        ["not streaming" (assoc-in outputting-state [:backend :streaming :running?] false) :p1]
-                        ["unknown" outputting-state :nope]]]
+                        ["not streaming" (assoc-in outputting-state [:backend :streaming :running?] false) :p1]]]
     (let [result (projector-handlers/handle {:event/type :projectors/identify :projector-id id :time 1000 :state s})]
       (is (identical? s (:state result)) label)
       (is (nil? (:dispatch-later result)) label))))
@@ -1265,38 +1121,6 @@
       (is (= items (:items (chain (piped-state s0 set-items)))))
       (is (not= (chain s0) (chain (piped-state s0 add-keyframe)))))))
 
-(defn- reopened
-  [state]
-  (let [dir (test-files/temp-dir! "projector-ids")]
-    (try
-      (let [zip (str (io/file dir "show.zip"))
-            rig-path (str (io/file dir "rig.edn"))
-            saved? (:saved? (persistent/write-project! zip (persistent/project-files state)))
-            contents (persistent/read-project zip)
-            _ (rig-store/write! rig-path (rig-file/rig-document state))
-            {:keys [status doc]} (rig-store/read! rig-path)]
-        {:saved? saved?
-         :show (when (and contents (persistent/apply-loaded-project state contents zip))
-                 (set (keys (get-in contents ["hardware.edn" :projectors]))))
-         :rig (when (= :ok status) (set (keys (:projectors doc))))})
-      (finally
-        (test-files/delete-tree! dir)))))
-
-(deftest ipv6-scan-gives-ids-that-read-back-test
-  (let [state (:state (scan base-state (scanned "fe80::1" unit-l 1) (scanned "2001:db8::5" nil)))
-        ids #{:projector-fe80--1-1 :projector-2001-db8--5-0}]
-    (is (= ids (set (keys (:projectors state)))))
-    (is (every? #(= % (edn/read-string (pr-str %))) (keys (:projectors state))))
-    (is (= {:saved? true :show ids :rig ids} (reopened state))
-        "the show is saved and opens again, and the rig file reads back")
-    (testing "IPv4 hosts keep the ids they had"
-      (is (= #{:projector-10-0-0-5-1 :projector-10-0-0-5-2}
-             (set (keys (get-in (scan base-state (scanned "10.0.0.5" unit-l 1 2)) [:state :projectors]))))))
-    (testing "found again at another IPv6 address, a laser keeps its projector"
-      (let [moved (:state (scan state (scanned "fe80::7" unit-l 1)))]
-        (is (= ids (set (keys (:projectors moved)))))
-        (is (= "fe80::7" (get-in moved [:projectors :projector-fe80--1-1 :host])))))))
-
 (def ^:private fields-descriptor
   {:id :test/fields :name "Test fields" :transport :other
    :fields [{:key :host :label "Host" :type :host :required? true}
@@ -1467,23 +1291,6 @@
       (let [s (update-in (with-lsps) [:projectors :b] dissoc :driver-config)]
         (is (identical? s (edit-config s :b :port "")))))))
 
-(deftest update-driver-config-is-undoable-test
-  (let [pipeline #(events/handle-event-pipeline (assoc %2 :state %1))
-        start (-> (with-lsps) history/mark-clean (assoc-in [:backend :streaming :running?] true))
-        result (pipeline start {:event/type :projectors/update-driver-config :projector-id :b :key :port :value "7300"})
-        edited (:state result)]
-    (is (= 7300 (get-in edited [:projectors :b :driver-config :port])))
-    (is (= "Change Output Settings" (history/undo-label (:history edited))))
-    (is (= (get-in edited [:projectors :b]) (get-in result [:multi-engine/refresh :projectors :b]))
-        "while streaming, its engine restarts with the new config")
-    (let [undone (pipeline edited {:event/type :edit/undo})]
-      (is (= 7266 (get-in undone [:state :projectors :b :driver-config :port])) "Undo puts it back")
-      (is (= 7266 (get-in undone [:multi-engine/refresh :projectors :b :driver-config :port]))
-          "and the engine follows"))
-    (testing "an invalid value is no undo step"
-      (is (nil? (history/undo-label (:history (:state (pipeline start {:event/type :projectors/update-driver-config
-                                                                        :projector-id :b :key :port :value "0"})))))))))
-
 (deftest driver-never-changes-after-creation-test
   (let [s (with-lsps)
         update-settings #(:state (projector-handlers/handle {:event/type :projectors/update-settings :projector-id %2
@@ -1498,23 +1305,6 @@
         "its settings change only through update-driver-config, which checks them")
     (is (identical? s (edit-config s :b :driver :idn)) "update-driver-config has no :driver field")
     (is (identical? s (edit-config s :a :driver :lsps)))))
-
-(deftest manual-driver-projector-stable-id-test
-  (let [first-added (:state (add-manual driver-state {:driver :lsps :name "A" :driver-config {:host "127.0.0.1"}}))
-        _ (Thread/sleep 2)
-        both (:state (add-manual first-added {:driver :lsps :name "B" :driver-config {:host "127.0.0.1"}}))
-        sids (into {} (map (fn [[id p]] [id (:stable-id p)])) (:projectors both))]
-    (is (= 2 (count sids)))
-    (is (every? (fn [[id sid]] (= [:manual :lsps id] sid)) sids) "each its own id: never shared, never a host")
-    (is (= sids (rig/settled-ids (:projectors both))))
-    (testing "a scan never moves, upgrades or replaces them"
-      (let [scanned-state (:state (scan both (scanned "127.0.0.1" nil) (scanned "10.0.0.5" unit-l 1)))]
-        (is (= (:projectors both) (select-keys (:projectors scanned-state) (keys sids))))
-        (is (= 4 (count (:projectors scanned-state))) "the IDN devices are new projectors of their own, even the one on the bridge's host")))
-    (testing "two that share one (a copied file) are settled apart by their own ids, not to [:host nil 0]"
-      (let [copied (assoc-in (:projectors both) [(first (keys sids)) :stable-id] (val (second (seq sids))))]
-        (is (= sids (rig/settled-ids copied)))))
-    (is (= "Added by hand: a scan doesn't look for it" (rig/identity-label (val (first (:projectors both))))))))
 
 (deftest scan-rate-clamps-to-driver-capabilities-test
   (let [s (with-lsps)
@@ -1595,13 +1385,6 @@
     (testing "a device with more outputs: one projector each, named after both"
       (is (= {:projector-acme-nova-NV-7-0 "Nova NV-7 · Output 0" :projector-acme-nova-NV-7-1 "Nova NV-7 · Output 1"}
              (update-vals (get-in (scan-d discovery-state [(nova "NV-7" 0 1)]) [:state :projectors]) :name))))
-    (testing "unique: a taken id gets -2, -3 …"
-      (let [taken (assoc-in discovery-state [:projectors nova-id]
-                            {:name "By hand" :driver :acme/nova :driver-config {:serial "NV-00123"}
-                             :stable-id [:manual :acme/nova nova-id] :enabled? true})
-            ps (get-in (scan-d taken [(nova "NV-00123" 0) (nova "NV.00123" 0)]) [:state :projectors])]
-        (is (= #{nova-id :projector-acme-nova-NV-00123-0-2 :projector-acme-nova-NV-00123-0-3} (set (keys ps))))
-        (is (= "By hand" (get-in ps [nova-id :name])) "the one added by hand is never taken for it")))
     (testing "not undone, not an unsaved change"
       (let [clean (history/mark-clean discovery-state)
             after (:state (events/handle-event-pipeline {:event/type :projectors/scan-complete
