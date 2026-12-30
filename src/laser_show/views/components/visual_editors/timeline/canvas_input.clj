@@ -592,7 +592,7 @@
       (and shortcut? shift? (= key-code KeyCode/C))
       {:dispatch {:event/type :timeline/copy-time :show-id show-id} :consumed? true}
 
-      (and shortcut? (not shift?) (= key-code KeyCode/V))
+      (and shortcut? (not (or shift? alt?)) (= key-code KeyCode/V))
       {:dispatch {:event/type (cond (shown-selection value) :timeline/paste-automation (pose-lane? value) :timeline/paste-poses :else :timeline/paste-region) :show-id show-id} :consumed? true}
 
       (and shortcut? shift? (= key-code KeyCode/V))

@@ -17,7 +17,7 @@
   [place slot]
   (case slot
     :left (shortcuts/shortcut-text :b)
-    :right (shortcuts/shortcut-text-with :b {:alt? true})
+    :right (shortcuts/shortcut-text-with (if (= :timeline-cue-editor place) :v :b) {:alt? true})
     :bottom (if (= :timeline-cue-editor place)
               (shortcuts/shortcut-text-with :3 {:alt? true})
               (shortcuts/shortcut-text :j))))
@@ -64,7 +64,7 @@
   "Shows or hides place's panel when the KeyEvent is its shortcut (panels/key-slot), and
    then returns true."
   [place ^KeyEvent e]
-  (when-let [slot (panels/key-slot place {:code (condp = (.getCode e) KeyCode/B :b KeyCode/J :j KeyCode/DIGIT3 :digit3 nil)
+  (when-let [slot (panels/key-slot place {:code (condp = (.getCode e) KeyCode/B :b KeyCode/J :j KeyCode/V :v KeyCode/DIGIT3 :digit3 nil)
                                           :shortcut? (.isShortcutDown e)
                                           :alt? (.isAltDown e)
                                           :shift? (.isShiftDown e)})]

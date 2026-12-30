@@ -20,6 +20,7 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.editor-preview :as editor-preview]
             [laser-show.views.components.side-panel :as side-panel]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
@@ -378,7 +379,11 @@
    :panel :timeline/inspector
    :side :left
    :desc (assoc inspector-props :fx/type inspector/inspector :target target)
-   :rest {:fx/type device-chain/device-chain :show-id show-id :target target}})
+   :rest {:fx/type side-panel/side-panel
+          :panel :timeline/preview
+          :side :right
+          :desc {:fx/type editor-preview/editor-preview :show-id show-id}
+          :rest {:fx/type device-chain/device-chain :show-id show-id :target target}}})
 
 (defn- selection-span-of
   [value]
