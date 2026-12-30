@@ -2,7 +2,7 @@
   "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
    radial), the keyframe lane and the parameter it shows, the selected keyframe's value
    and shape, and the driver's settings (period, unit, loop and restart, or repeats,
-   scroll, normalize and moves, with edge for both)."
+   scroll, normalize and moves, whose period and loop show while it moves, with edge for both)."
   (:require
    [cljfx.api :as fx]
    [laser-show.animation.chain-paths :as chain-paths]
@@ -168,19 +168,22 @@
   (labelled-choice nil "keyframe-time-unit" 90 [:beats :seconds] name
                    [on-settings-event :time-unit] time-unit (setting-change on-settings-event :time-unit)))
 
+(defn- loop-control
+  [on-settings-event loop-mode]
+  (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
+                   [on-settings-event :loop-mode] loop-mode (setting-change on-settings-event :loop-mode)))
+
 (defn- time-settings-row
   [{:keys [period time-unit loop-mode restart-on edge-behavior on-edge-behavior-change on-settings-event enabled? dims]}]
-  (let [{:keys [choices labels]} modulators/restart-on-param
-        setting (partial setting-change on-settings-event)]
+  (let [{:keys [choices labels]} modulators/restart-on-param]
     (assoc
      (settings-row
       dims "keyframe-panel-settings" (:settings-gap dims)
       [(period-control on-settings-event period)
        (time-unit-control on-settings-event time-unit)
-       (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
-                        [on-settings-event :loop-mode] loop-mode (setting :loop-mode))
+       (loop-control on-settings-event loop-mode)
        (labelled-choice "Restart on:" "keyframe-restart-on" 150 choices labels
-                        [on-settings-event :restart-on] restart-on (setting :restart-on))
+                        [on-settings-event :restart-on] restart-on (setting-change on-settings-event :restart-on))
        {:fx/type edge-behavior-dropdown
         :edge-behavior edge-behavior
         :enabled? enabled?
@@ -191,7 +194,7 @@
   {:still "Still" :forward "Forward" :back "Back"})
 
 (defn- spatial-driver-settings-row
-  [{:keys [driver edge-behavior normalize? repeats scroll moves period time-unit on-edge-behavior-change on-normalize-change
+  [{:keys [driver edge-behavior normalize? repeats scroll moves period time-unit loop-mode on-edge-behavior-change on-normalize-change
            on-settings-event enabled? dims]}]
   (let [moving? (contains? #{:forward :back} moves)]
     (assoc
@@ -213,7 +216,8 @@
                                  [on-settings-event :moves] (if moving? moves :still)
                                  (setting-change on-settings-event :moves))
                 (when moving? (period-control on-settings-event period))
-                (when (or moving? (not (zero? (double scroll)))) (time-unit-control on-settings-event time-unit))]))
+                (when (or moving? (not (zero? (double scroll)))) (time-unit-control on-settings-event time-unit))
+                (when moving? (loop-control on-settings-event loop-mode))]))
      :disable (not enabled?))))
 
 (defn- param-picker
@@ -335,6 +339,7 @@
                   :enabled? enabled?
                   :period (:period keyframe-modulator)
                   :time-unit (:time-unit keyframe-modulator)
+                  :loop-mode (:loop-mode keyframe-modulator)
                   :edge-behavior (:edge-behavior keyframe-modulator)
                   :on-edge-behavior-change (event :keyframe/set-edge-behavior)
                   :on-settings-event (event :keyframe/update-setting)}]
@@ -391,7 +396,6 @@
                                   :on-normalize-change (event :keyframe/set-normalize))
                            (assoc settings
                                   :fx/type time-settings-row
-                                  :loop-mode (:loop-mode keyframe-modulator)
                                   :restart-on (:restart-on keyframe-modulator :own)))])))}))
 
 (defn pose-line
