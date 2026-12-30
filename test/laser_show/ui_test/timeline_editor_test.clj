@@ -638,7 +638,15 @@
           (is (= (inc steps) (fixtures/undo-depth)))))
       (testing "and its x removes it"
         (ui/click! robot "#timeline-device-remove-0")
-        (ui/wait-for! #(empty? (clip-fx clip-id)))))
+        (ui/wait-for! #(empty? (clip-fx clip-id))))
+      (testing "with several clips selected, each gets it"
+        (let [other-id (some #(when (not= clip-id (:id %)) (:id %)) (get-in (state/get-raw-state) (conj (cue-path) :items)))]
+          (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [clip-id other-id] :mode :replace})
+          (ui/wait-for! #(= "Adds to 2 clips · or drag onto a clip or track" (ui/node-text "#timeline-browser-effect-hint")))
+          (ui/focus! robot "#timeline-browser-item-effect-scale")
+          (ui/press! robot KeyCode/ENTER)
+          (ui/wait-for! #(= [:scale :scale] (map (comp :effect-id last clip-fx) [clip-id other-id])))
+          (is (= "Add Effect to 2 Clips" (history/undo-label (:history (state/get-raw-state))))))))
     (testing "with a track selected, effects go to the track"
       (let [track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (conj (cue-path) :tracks))))]
         (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
@@ -647,6 +655,93 @@
         (click-bank-button! robot "Rotation")
         (ui/wait-for! #(= [:rotation] (mapv :effect-id (:effects (model/find-track (get-in (state/get-raw-state) (conj (cue-path) :tracks)) track-id)))))
         (is (= "Rotation" (ui/node-text "#timeline-device-name-0")))))))
+
+(defn- folded-card? [i] (ui/visible? (str ".tl-device-folded #timeline-device-fold-" i)))
+
+(defn- fold-toggled! [i folded?]
+  (ui/fire-double-click! (ui/query (str "#timeline-device-name-" i)))
+  (ui/wait-for! #(= folded? (folded-card? i))))
+
+(deftest effect-cards-fold-test
+  (let [^FxRobotInterface robot (ui/robot)
+        clip-fx (fn [id] (:effects (first (filter #(= id (:id %)) (get-in (state/get-raw-state) (show-path :items))))))
+        select! (fn [id] (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace}))
+        primary (into-array MouseButton [MouseButton/PRIMARY])]
+    (open-timeline!)
+    (let [clip-id (add-clip-at-zero!)
+          other-id (some #(when (not= clip-id (:id %)) (:id %)) (get-in (state/get-raw-state) (show-path :items)))]
+      (doseq [e [:scale :rotation]]
+        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id (sid) :item-id e :target-item-ids #{clip-id}}))
+      (ui/wait-for! #(= 2 (count (ui/query-all ".tl-device"))))
+      (let [steps (fixtures/undo-depth)]
+        (testing "a double-click on the header folds the card, and stays so through another selection"
+          (fold-toggled! 0 true)
+          (is (= [36.0 320.0] (mapv #(ui/on-fx-thread (fn [] (.getWidth ^javafx.scene.layout.Region %))) (ui/query-all ".tl-device"))))
+          (select! other-id)
+          (ui/wait-for! #(empty? (ui/query-all ".tl-device")))
+          (select! clip-id)
+          (ui/wait-for! #(folded-card? 0))
+          (is (= [36.0 "Scale"] [(ui/on-fx-thread #(.getWidth ^javafx.scene.layout.Region (first (ui/query-all ".tl-device")))) (ui/node-text "#timeline-device-name-0")])))
+        (testing "it's no undo step; its switch works folded, and is one"
+          (is (events/flush!))
+          (is (= steps (fixtures/undo-depth)))
+          (ui/click! robot "#timeline-device-enabled-0")
+          (ui/wait-for! #(false? (:enabled? (first (clip-fx clip-id)))))
+          (is (events/flush!))
+          (is (= [true (inc steps)] [(folded-card? 0) (fixtures/undo-depth)])))
+        (testing "its chevron opens it"
+          (ui/click! robot "#timeline-device-fold-0")
+          (ui/wait-for! #(not (folded-card? 0)))))
+      (testing "quick clicks on the header's buttons don't fold it, one that has just gone grey included"
+        (doseq [selector ["#timeline-device-right-0" "#timeline-device-left-0"]]
+          (.doubleClickOn robot (ui/query selector) primary)
+          (ui/sync-fx!)
+          (is (events/flush!))
+          (ui/sync-fx!)
+          (is (not-any? folded-card? [0 1]) selector)))
+      (testing "Fold all, offered while any is open, then Unfold all"
+        (fold-toggled! 1 true)
+        (doseq [[text folded?] [["Fold all" true] ["Unfold all" false]]]
+          (ui/assert-text! "#timeline-device-fold-all" text)
+          (ui/click! robot "#timeline-device-fold-all")
+          (ui/wait-for! #(= [folded? folded?] (mapv folded-card? [0 1])))))
+      (testing "one card alone has no Fold all"
+        (ui/click! robot "#timeline-device-remove-1")
+        (ui/wait-for! #(nil? (ui/query "#timeline-device-fold-all")))))))
+
+(deftest an-effect-on-several-clips-is-edited-once-test
+  (let [robot (ui/robot)
+        fxs (fn [] (mapv #(first (:effects %)) (get-in (state/get-raw-state) (show-path :items))))
+        angles (fn [] (mapv #(get-in % [:params :angle]) (fxs)))
+        steps (fn [] (events/flush!) (fixtures/undo-depth))]
+    (open-timeline!)
+    (add-clip-at-zero!)
+    (let [ids (mapv :id (get-in (state/get-raw-state) (show-path :items)))]
+      (is (= 2 (count ids)))
+      (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids ids :mode :replace})
+      (ui/wait-for! #(str/starts-with? (ui/node-text "#timeline-device-hint") "No effect is on all 2 clips"))
+      (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id (sid) :item-id :rotation :target-item-ids (set ids)})
+      (ui/wait-for! #(= ["EFFECTS · 2 clips" "Rotation"] (map ui/node-text ["#timeline-device-title" "#timeline-device-name-0"])))
+      (is (every? #(nil? (ui/query %)) ["#timeline-device-automate-0" "#timeline-device-write-0" "#timeline-device-right-0" "#keyframe-enabled"]))
+      (testing "a value typed once goes on both, in one step"
+        (let [before (steps)
+              was (angles)]
+          (events/dispatch! {:event/type :chain/set-ui-mode :domain :timeline-items :entity-key (play-key)
+                             :effect-instance-id (:id (first (fxs))) :owner-id (first ids) :mode :numeric})
+          (ui/fill! robot "#param-angle-field" "90")
+          (ui/submit! robot "#param-angle-field")
+          (ui/wait-for! #(= [90.0 90.0] (angles)))
+          (is (= (inc before) (steps)))
+          (events/dispatch! {:event/type :edit/undo})
+          (ui/wait-for! #(= was (angles)))))
+      (testing "set differently, it keeps its switch and ✕ only"
+        (events/write-state! assoc-in (show-path :items 1 :effects 0 :params :angle) 45.0)
+        (ui/wait-for! #(ui/visible? "#timeline-device-differs-0"))
+        (ui/click! robot "#timeline-device-enabled-0")
+        (ui/wait-for! #(= [false false] (mapv :enabled? (fxs))))
+        (ui/click! robot "#timeline-device-remove-0")
+        (ui/wait-for! #(= [nil nil] (fxs)))
+        (is (= "Remove Effect from 2 Clips" (history/undo-label (:history (state/get-raw-state)))))))))
 
 (defn- canvas-width []
   (.getWidth ^javafx.scene.canvas.Canvas (ui/query "#timeline-canvas")))

@@ -4,18 +4,14 @@
    make a note a clip or give a clip another look."
   (:require [clojure.string :as str]
             [laser-show.animation.presets :as presets]
-            [laser-show.common.text :as phrases]))
-
-(defn note?
-  "Is item a MIDI note placeholder?"
-  [item]
-  (= :note (:type item)))
+            [laser-show.common.text :as phrases]
+            [laser-show.timeline.takes :as takes]))
 
 (defn selected-notes
   "The note placeholders of cue whose ids are in ids."
   [cue ids]
   (let [ids (set ids)]
-    (filterv #(and (note? %) (contains? ids (:id %))) (:items cue))))
+    (filterv #(and (takes/note? %) (contains? ids (:id %))) (:items cue))))
 
 (defn note-text
   "A note's name, channel (from 1) and velocity: \"C4 · Ch 10 · Vel 100\",

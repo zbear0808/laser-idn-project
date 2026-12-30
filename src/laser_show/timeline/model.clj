@@ -888,24 +888,24 @@
     (update-items-by-id items ids #(if (some? t) (assoc % :target t) (dissoc % :target)))))
 
 (defn- update-effects
-  [cue {:keys [clip-id track-id]} f]
-  (let [g #(update % :effects (fn [fx] (f (vec fx))))]
+  [cue {:keys [clip-ids track-id]} f]
+  (let [g (fn [owner] (update owner :effects #(f (vec %) (:id owner))))]
     (cond
-      clip-id (update cue :items update-items-by-id #{clip-id} g)
+      clip-ids (update cue :items update-items-by-id clip-ids g)
       track-id (update-track cue track-id g)
       :else cue)))
 
 (defn- with-effect-enabled
-  [node id enabled?]
+  [node ids enabled?]
   (cond-> node
-    (seq (:effects node)) (update :effects update-items-by-id #{id} #(assoc % :enabled? enabled?))
-    (seq (:items node)) (update :items (partial mapv #(with-effect-enabled % id enabled?)))))
+    (seq (:effects node)) (update :effects update-items-by-id ids #(assoc % :enabled? enabled?))
+    (seq (:items node)) (update :items (partial mapv #(with-effect-enabled % ids enabled?)))))
 
 (defn- set-effect-enabled
-  [cue {:keys [clip-id track-id effect-instance-id enabled?]}]
-  (let [f #(with-effect-enabled % effect-instance-id (boolean enabled?))]
+  [cue {:keys [clip-ids track-id effect-instance-ids enabled?]}]
+  (let [f #(with-effect-enabled % effect-instance-ids (boolean enabled?))]
     (cond
-      clip-id (update cue :items update-items-by-id #{clip-id} f)
+      clip-ids (update cue :items update-items-by-id clip-ids f)
       track-id (update-track cue track-id f)
       :else cue)))
 
@@ -1247,14 +1247,15 @@
     :import-notes (import-notes cue o)
     :convert-notes (convert-notes cue o)
     :replace-content (replace-content cue o)
-    :add-effect (update-effects cue o #(insert-effect % (:index o)
-                                                      {:id (or (:effect-instance-id o) (random-uuid))
-                                                       :effect-id (:effect-id o)
-                                                       :params (:params o)
-                                                       :enabled? true}))
-    :remove-effect (update-effects cue o #(remove-ids % #{(:effect-instance-id o)}))
+    :add-effect (update-effects cue o (fn [effects owner-id]
+                                        (insert-effect effects (:index o)
+                                                       {:id (or (get (:new-ids o) owner-id) (random-uuid))
+                                                        :effect-id (:effect-id o)
+                                                        :params (:params o)
+                                                        :enabled? true})))
+    :remove-effect (update-effects cue o (fn [effects _] (remove-ids effects (:effect-instance-ids o))))
     :set-effect-enabled (set-effect-enabled cue o)
-    :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
+    :move-effect (update-effects cue o (fn [effects _] (move-effect effects (:effect-instance-id o) (:to o))))
     :set-clip-track (if (let [clip-tracks (clip-track-ids (:tracks cue))]
                           (and (contains? clip-tracks (:track-id o))
                                (contains? clip-tracks (:track-id (top-level-clip cue (:clip-id o))))))
@@ -1454,8 +1455,8 @@
     :convert-notes "Convert Notes to Clips"
     :replace-content (str "Replace " (n-clips (count (:contents o))))
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
-    :add-effect "Add Effect"
-    :remove-effect "Remove Effect"
+    :add-effect (str "Add Effect" (when (next clip-ids) (str " to " (n-clips (count clip-ids)))))
+    :remove-effect (str "Remove Effect" (when (next clip-ids) (str " from " (n-clips (count clip-ids)))))
     :set-effect-enabled "Toggle Effect"
     :move-effect "Move Effect"
     :set-clip-track "Move Clip to Track"

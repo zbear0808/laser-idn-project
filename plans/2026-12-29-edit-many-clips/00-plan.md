@@ -1,13 +1,13 @@
 # Edit many clips at once
 
-**Status:** In progress: phases 1, 2 and 5 built (2026-12-30), 1 and 5 not landed; 3 and 4 are lane B's   **Last verified against:** a6098c2b8
+**Status:** In progress: all five phases built (2026-12-30); 1, 3, 4 and 5 wait for the gate   **Last verified against:** a6098c2b8
 **Depends on:** none   **Supersedes:** none   **Related findings:** 2026-12-28-timeline-user-walks #1; 2026-12-03-ux-review TS-9 (a drag changes track only for one clip)
 
 **The owner decided (2026-12-29):** D1 is A.
 
 ## Start here
 
-Select several clips and set their colour, length, target and settings together; trim them together; put one effect on all and edit it once; drag them to other tracks together. Five phases, in order of use. Each ships alone; phase 4 needs phase 3. Phases 1, 2 and 5 are built (As built, at the end). **Next is phase 3**, then 4.
+Select several clips and set their colour, length, target and settings together; trim them together; put one effect on all and edit it once; drag them to other tracks together. Five phases, in order of use. Each ships alone; phase 4 needs phase 3. All five are built (As built, at the end). **Next is** the gate, then walks E2, P1 and E5.
 
 Tier 1 by its paths: no saved key, wire format, add-on API or safety file changes. It uses the full template because it has five phases. Paths are under `src/laser_show/`; `tl/` is `views/components/visual_editors/timeline/`.
 
@@ -227,3 +227,19 @@ Reply "★", or name the letter you'd rather have.
 - **What differed:** the gesture sends the track the dragged clip really lands on (NEW `model/landing-track`), not the one under the pointer, so the track selected afterwards is right when the others held it back.
 - **Master** (Linux's real-time priority, `4008c8f59`) changed nothing for either phase.
 - **Left:** the gate and a 200-seed walk; walk E2 again.
+
+**Phases 3 and 4** (2026-12-30, branch `timeline-panel/cards`). The faults were as written.
+- **Commits:** `55b268293` (which clips an edit changes is one function), `2a208bbe4` (phase 3), `61c2d75e8` (phase 4), and the deslop.
+- **Red first:** phase 3, 31 failures and an error in the unit tests, and the browser's hint in `timeline-effects-from-browser-show-in-detail-panel`. Phase 4, 16 failures and an error in `chain-helpers-test`, `model-test` and `effect-param-ui-test`: only the first clip changed, and with ◆ left on it got a point.
+- **Green, focused:** `region-test`, `model-test`, `takes-walk-test`, `recording-walk-test` (default seeds), `take-edits-test`, `shared-effects-test`, `drop-test`, `canvas-input-test`, `device-chain-test`, `effect-param-ui-test`, `child-context-retention-test`, `chain-helpers-test`, `chain-params-handlers-test`, `keyframe-handlers-test`, `history-handlers-test`, `live-edits-test`, `events.core-test`, `show-lock-test`, `timeline-handlers-test`, `notes-test`, `builtin-show-test`, `comments-test`, `or-defaults-test`; the TestFX namespaces named in `2026-12-29-effect-cards-fold`. kondo and reflection clean. The full suites and 200-seed walks haven't run.
+- **What differed:**
+  - `region/clips-to-edit` takes the type test and returns the ids that will change; the menu, the outline and the edit all use it. `takes/note?` and `takes/takes-effects?` are two of the tests.
+  - `shared-effects` is in a new `timeline/shared_effects.clj`: phase 1 was making `clip_settings.clj` on the other branch at the same time.
+  - The effect ops take `:clip-ids` everywhere, one clip's card included. `:add-effect` names the new effects by `:new-ids {owner-id effect-id}`; `:remove-effect` and `:set-effect-enabled` take `:effect-instance-ids`.
+  - A drop on the effects area with several clips selected adds at each clip's end, whatever card it is over: they don't share an order. With a time selection, a drop on a clip in it reaches every clip in it, as Replace does.
+  - An effect that is off on some clips has a dash in its switch and counts as set differently; one click on the switch makes them alike.
+  - Effect groups, and effects inside group clips, get no shared card.
+  - A folded card that can't be edited shows ≠. With no effect in common, the row says so.
+  - `effect-param-ui-test` renders the shared editor of every effect in three states and checks that each edit names the other clips.
+- **Master since:** `4008c8f59` (thread priority on Linux) came in at the end; it changes nothing here. The focused tests pass on that tree.
+- **Left:** walks P1 and E5 again.

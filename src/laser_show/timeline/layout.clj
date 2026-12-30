@@ -322,9 +322,7 @@
                                      {:depth depth :on? on? :open? open? :lanes? lanes? :effect fx :owner-id owner-id
                                       :waves (vals waves)
                                       :name (or (:name (effects/get-effect (:effect-id fx))) (some-> (:effect-id fx) name))
-                                      :curves (into [] (comp (filter (fn [[k pts]] (and (seq pts) (contains? specs k) (not (contains? (:automation-off fx) k)))))
-                                                             (map (fn [[k pts]] [(get specs k) pts])))
-                                                    (:automation fx))
+                                      :curves (mapv (fn [k] [(get specs k) (get-in fx [:automation k])]) (waves/playing-curves fx))
                                       :pose-marks (when posed? (poses/marks fx (automation/envelope-window clip)))})]
                  (cons row (when open?
                              (concat

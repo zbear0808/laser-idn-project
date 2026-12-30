@@ -102,9 +102,15 @@
   (is (nil? (drop/drop-target square {:type :header} opts))))
 
 (deftest effect-on-clip-targets-clip-test
-  (is (= {:event (assoc add-fx :target-item-id :a :select-target? true)
+  (is (= {:event (assoc add-fx :target-item-ids #{:a} :select-target? true)
           :preview {:highlight-clips #{:a}}}
-         (drop-at scale 150 81))))
+         (drop-at scale 150 81)))
+  (let [with (update cue :items conj (assoc clip-a :id :b) (assoc clip-a :id :n :type :note) (assoc clip-a :id :p :type :press))
+        drop-with (fn [selection] (drop/drop-target scale (hit 150 81) (assoc opts :cue with :selection selection)))]
+    (is (= {:event (assoc add-fx :target-item-ids #{:a :b}) :preview {:highlight-clips #{:a :b}}}
+           (drop-with #{:a :b :n :p}))
+        "one of several selected: each that takes an effect, and they stay selected")
+    (is (= (drop-at scale 150 81) (drop-with #{:b :n})) "outside the selection: it alone")))
 
 (deftest effect-on-lane-header-and-summary-targets-track-test
   (is (= {:event (assoc add-fx :target-track-id :t1 :select-target? true)
@@ -120,9 +126,9 @@
       "the summary bar on folder :f"))
 
 (deftest zone-effect-only-on-clips-test
-  (is (= (assoc add-fx :item-id :zone-reroute :target-item-id :a :select-target? true)
+  (is (= (assoc add-fx :item-id :zone-reroute :target-item-ids #{:a} :select-target? true)
          (:event (drop-at zone-fx 150 81))))
-  (is (= :a (get-in (drop-at (assoc zone-fx :category #{:zone :shape}) 150 81) [:event :target-item-id]))
+  (is (= #{:a} (get-in (drop-at (assoc zone-fx :category #{:zone :shape}) 150 81) [:event :target-item-ids]))
       "a category set containing :zone")
   (doseq [[what h] [["lane" (hit 400 81)]
                     ["summary bar" (hit 150 49)]
@@ -158,15 +164,18 @@
     (is (= 0 (drop/chain-insert-index spans 100)))
     (is (= 1 (drop/chain-insert-index spans 400)))
     (is (= 2 (drop/chain-insert-index spans 700)))
-    (is (= 0 (drop/chain-insert-index [] 50)) "no cards")))
+    (is (= 0 (drop/chain-insert-index [] 50)) "no cards"))
+  (is (= [1 2 3] (mapv #(drop/chain-insert-index [[0 36] [42 36] [84 320]] %) [50 70 300])) "folded cards are narrow"))
 
-(deftest chain-drop-needs-single-target-test
+(deftest chain-drop-test
   (let [on-chain (fn [target i] (drop/drop-target scale {:type :chain :target target :index i} opts))]
-    (is (= {:event (assoc add-fx :target-item-id :a :index 1)}
+    (is (= {:event (assoc add-fx :target-item-ids #{:a} :index 1)}
            (on-chain {:kind :clip :entity clip-a} (drop/chain-insert-index [[0 320] [326 320]] 400))))
     (is (= {:event (assoc add-fx :target-track-id :f :index 0)}
            (on-chain {:kind :track :entity {:id :f :type :group}} 0)))
-    (is (nil? (on-chain {:kind :clips :ids #{:a :b}} 0)))
+    (is (= {:event (assoc add-fx :target-item-ids #{:a})} (on-chain {:kind :clips :ids #{:a :gone}} 0))
+        "several clips: at the end of each that's there")
+    (is (nil? (on-chain {:kind :clips :ids #{:gone}} 0)))
     (is (nil? (on-chain {:kind :timeline} 0)))
     (is (nil? (on-chain {:kind :clip :entity clip-a} nil)) "needs an index")
     (is (nil? (drop/drop-target square {:type :chain :target {:kind :clip :entity clip-a} :index 0} opts))
@@ -208,9 +217,9 @@
 (deftest effect-drop-on-a-no-light-item-is-refused-test
   (doseq [[what x] [["a press" 150] ["a blackout" 550]]]
     (is (nil? (lane-drop scale x t2-y)) what))
-  (is (= :x (get-in (lane-drop scale 750 t2-y) [:event :target-item-id])) "an :fx item takes it")
+  (is (= #{:x} (get-in (lane-drop scale 750 t2-y) [:event :target-item-ids])) "an :fx item takes it")
   (is (nil? (lane-drop scale 400 k1-y)) "a lane row's background")
-  (is (= :la (get-in (lane-drop scale 50 k1-y) [:event :target-item-id])) "a lane item takes it"))
+  (is (= #{:la} (get-in (lane-drop scale 50 k1-y) [:event :target-item-ids])) "a lane item takes it"))
 
 (deftest preset-drop-carries-params-test
   (let [file {:sha "g" :name "GHOST.ild" :frames 916}

@@ -3,7 +3,8 @@
    editor (translate, corner pin, rotation, scale, warp, clip, RGB curves, reroute)
    with a visual/numeric mode toggle, sending events made from the templates it is
    given."
-  (:require [laser-show.animation.modulator-registry :as reg]
+  (:require [laser-show.animation.chain-paths :as chain-paths]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.warp :as warp]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
@@ -14,7 +15,7 @@
 
 (defn- effect-address
   [spatial-event-keys]
-  (select-keys spatial-event-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id]))
+  (select-keys spatial-event-keys chain-paths/address-keys))
 
 (defn- warp-reset
   [address keyframe-idx]

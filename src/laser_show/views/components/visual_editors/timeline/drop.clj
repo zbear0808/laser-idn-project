@@ -50,16 +50,13 @@
 (defn- content-target
   [payload {:keys [type row clip]} {:keys [show-id cue time-selection selection]}]
   (when (and (notes/becomes-clip? payload) (= :clip type) (:id clip) (not= :folder (:kind row)))
-    (when-let [changes? (cond (notes/note? clip) notes/note? (takes/makes-light? clip) takes/makes-light?)]
-      (let [edited (region/clips-to-edit cue time-selection selection (:id clip))]
-        {:event (if (notes/note? clip)
-                  (assoc (notes/convert-event show-id payload) :clip-id (:id clip))
-                  (notes/replace-event show-id (:id clip) payload))
-         :preview {:highlight-clips (into #{}
-                                          (comp (filter #(and (contains? edited (:id %)) (changes? %))) (map :id))
-                                          (:items cue))}}))))
+    (when-let [changes? (cond (takes/note? clip) takes/note? (takes/makes-light? clip) takes/makes-light?)]
+      {:event (if (takes/note? clip)
+                (assoc (notes/convert-event show-id payload) :clip-id (:id clip))
+                (notes/replace-event show-id (:id clip) payload))
+       :preview {:highlight-clips (region/clips-to-edit cue time-selection selection (:id clip) changes?)}})))
 
-(defn- effect-target [base payload hit]
+(defn- effect-target [base payload hit {:keys [cue time-selection selection]}]
   (let [{:keys [type row clip track-id index target]} hit
         zone? (effects/zone-effect? payload)
         on-track (fn [id] (when (and id (not zone?))
@@ -68,22 +65,28 @@
     (case type
       :clip (if (= :folder (:kind row))
               (on-track (:id row))
-              (when-let [id (when-not (contains? takes/no-own-light-types (:type clip)) (:id clip))]
-                {:event (assoc base :target-item-id id :select-target? true)
-                 :preview {:highlight-clips #{id}}}))
+              (when (takes/takes-effects? clip)
+                (when-let [ids (not-empty (region/clips-to-edit cue time-selection selection (:id clip) takes/takes-effects?))]
+                  {:event (cond-> (assoc base :target-item-ids ids)
+                            (not (or (next ids) (contains? selection (:id clip)))) (assoc :select-target? true))
+                   :preview {:highlight-clips ids}})))
       :lane (when-not (= :take (:kind row)) (on-track (:id row)))
       :header (on-track track-id)
-      :chain (let [{:keys [kind entity]} target
+      :chain (let [{:keys [kind entity ids]} target
                    id (:id entity)]
-               (when (and id (nat-int? index)
-                          (or (= :clip kind) (and (= :track kind) (not zone?))))
-                 {:event (assoc base (if (= :clip kind) :target-item-id :target-track-id) id :index index)}))
+               (cond
+                 (= :clips kind)
+                 (when-let [ids (not-empty (region/clips-to-edit cue nil ids nil takes/takes-effects?))]
+                   {:event (assoc base :target-item-ids ids)})
+
+                 (and id (nat-int? index) (or (= :clip kind) (and (= :track kind) (not zone?))))
+                 {:event (merge base {:index index} (if (= :clip kind) {:target-item-ids #{id}} {:target-track-id id}))}))
       nil)))
 
 (defn drop-target
-  "{:event :preview} of dropping payload on hit (hits/hit-test's with :beat, a header or
-   a chain position), or nil where it can't land; a preset or grid cue on a clip or a MIDI
-   note replaces what it draws, and under the last row starts a new track. Never throws."
+  "{:event :preview} of dropping payload on hit (hits/hit-test's with :beat, a header or a
+   chain position), or nil where it can't land: a look replaces what a clip or note draws, an
+   effect is added to it, and all of region/clips-to-edit change with it. Never throws."
   [payload hit {:keys [show-id] :as opts}]
   (try
     (when (and (valid-payload? payload) (map? hit))
@@ -94,7 +97,7 @@
                                        (contains? payload :params) (assoc :params (:params payload)))
                                      hit opts)
               :grid (preset-target (assoc base :event/type :timeline/add-grid-cue-to-track) hit opts)
-              :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit)))))
+              :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit opts)))))
     (catch Exception _ nil)))
 
 (defn chain-insert-index

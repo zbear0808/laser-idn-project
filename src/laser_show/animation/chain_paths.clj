@@ -30,6 +30,11 @@
      :domain domain
      :entity-key entity-key}))
 
+(def address-keys
+  "What an edit's event names its effect by; :shared-with holds {:owner-id
+   :effect-instance-id} of each other clip's effect the edit is for too."
+  [:domain :entity-key :effect-path :effect-instance-id :owner-id :shared-with])
+
 (defn ui-key
   "The key an effect's UI state (:ui-modes, :selected-keyframes, :marked-keyframes, :keyframe-params) is kept under at
    :ui-path: its :effect-instance-id, so it follows the effect through a reorder;

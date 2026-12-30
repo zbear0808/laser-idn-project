@@ -157,10 +157,12 @@
   [[0.0 1.0] [240.0 1.0] [256.0 0.0]])
 
 (defn- with-effects
-  [show owner effects envelope-op next-id]
+  [show {:keys [clip-id track-id] :as owner} effects envelope-op next-id]
   (reduce (fn [show {:keys [envelope] :as effect}]
             (let [effect-id (next-id :effect)
-                  added (model/apply-op show (merge owner {:op :add-effect :effect-instance-id effect-id}
+                  owner-id (if clip-id clip-id track-id)
+                  added (model/apply-op show (merge {:op :add-effect :new-ids {owner-id effect-id}}
+                                                    (if clip-id {:clip-ids #{clip-id}} owner)
                                                     (select-keys effect [:effect-id :params])))]
               (reduce-kv (fn [show param points]
                            (model/apply-op show (merge owner {:op envelope-op :effect-instance-id effect-id

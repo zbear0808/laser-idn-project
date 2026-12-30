@@ -313,12 +313,12 @@
    take lane's clip, and the edits every item has."
   [{:keys [show-id cue] :as value} hit ids]
   (let [{:keys [clip row]} hit
-        edited (region/clips-to-edit cue (:time-selection value) ids (:id clip))
-        lit (count (filter #(and (contains? edited (:id %)) (takes/makes-light? %)) (:items cue)))]
+        edited #(region/clips-to-edit cue (:time-selection value) ids (:id clip) %)
+        lit (count (edited takes/makes-light?))]
     (cond-> []
       (pos? lit)
       (into (replace-menu-items value (:id clip) lit))
-      (seq (notes/selected-notes cue edited))
+      (seq (edited takes/note?))
       (into (note-menu-items value (:id clip)))
       true
       (into [{:id :timeline-clip-cut
