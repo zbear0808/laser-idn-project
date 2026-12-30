@@ -124,7 +124,7 @@
                                   :-fx-padding 4}
         ".radio-button:hover > .radio" (fill (str text-muted ", " bg-field))
         ".radio-button:focus-visible > .radio" (fill (str focus-ring ", " bg-field))
-        ".radio-button:selected > .radio > .dot" {:-fx-background-color text-primary
+        ".radio-button:selected > .radio > .dot" {:-fx-background-color on-text
                                                   :-fx-background-insets 0}
 
         ".separator > .line" {:-fx-border-color bg-interactive

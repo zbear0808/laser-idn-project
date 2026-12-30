@@ -1,11 +1,11 @@
 ---
 name: test-pyramid
-description: Find tests that run the app's machinery (TestFX, start-test!, dispatch! and flush!, threads, clocks, sockets, temp files, wait-for! polling) to check what a pure fn computes, and src fns whose impurity is a small part of their logic, with deterministic scripts over the call graph and CI's test times; then judge each candidate (convert, shrink to wiring, delete as redundant, keep) by hand or with reviewer agents. Use when the user asks which slow or integration tests should be unit tests, why a suite is slow, where logic is only tested the long way, or for a test-pyramid or redundant-tests review.
+description: Find tests that run app machinery (TestFX, threads, sockets, waits) to check what a pure fn computes, and mostly-pure src fns, then judge each. Use when asked which slow or integration tests should be unit tests, why a suite is slow, or for a test-pyramid or redundant-tests review.
 ---
 
 # Test pyramid
 
-The scripts find candidates; they don't decide. They read clj-kondo's analysis and the var call graph (`scripts/callgraph.clj`), so they see calls, not assertions: every row is a lead to read, and the judging below is what makes it a finding. The pass is read-only: it writes a report, never code.
+The scripts find leads from clj-kondo's analysis and the var call graph: they see calls, not assertions, so the judging in § 4 is what makes a finding. Read-only: a report, never code.
 
 ## 1. Get the times
 
