@@ -3,7 +3,7 @@
 **Status:** In progress (2026-12-29)   **Last verified against:** 689221b04
 **Depends on:** none   **Supersedes:** none   **Related findings:** 01-report.md 1 to 9
 
-**Built and deleted:** escape-blackout, editor-keyboard-focus, time-commands-menu, keyframe-period and master-in-sight. Read one with `git show 8557297c1:plans/2026-12-29-<name>/00-plan.md`.
+**Built and deleted:** replace-clip-content (at `b58a449eb`), escape-blackout, editor-keyboard-focus, time-commands-menu, keyframe-period and master-in-sight. Read one with `git show 8557297c1:plans/2026-12-29-<name>/00-plan.md`.
 
 Everything in the plans was read in the code, not run. Each phase starts with its failing test.
 
@@ -49,7 +49,7 @@ Escape-blackout P1 goes first of all: today ▶ doesn't light a show after BLACK
 
 After each wave, walk its jobs again on one commit (`.agents/skills/ui-walk/walks.py start <run> <jobs>`, about $3 a job): B1, B2, B3, L1, L2 and P2 after wave 1; E1, E2 and E4 after wave 2; E5 and P1 after wave 3.
 
-Two more plans were asked for on 2026-12-29, `2026-12-29-detail-panel-clip` and `2026-12-29-effect-cards-fold`. They're written and in wave 2 above. **Open:** detail-panel-clip D1 to D3, and a go for effect-cards-fold. Edit-many-clips P1 puts its shared settings in detail-panel-clip's fold and looks ids up with `show-clip`, so a cue inside a clip counts.
+Two more plans were asked for on 2026-12-29, `2026-12-29-detail-panel-clip` and `2026-12-29-effect-cards-fold`. They're written and in wave 2 above. Wave 2 starts with what they don't hold up ([brief-wave2.md](brief-wave2.md)). **Open:** detail-panel-clip D1 to D3, and a go for effect-cards-fold. Edit-many-clips P1 puts its shared settings in detail-panel-clip's fold and looks ids up with `show-clip`, so a cue inside a clip counts.
 
 ## Wave 1: built, and walked again (2026-12-30, `f28b0a59a`)
 
@@ -72,6 +72,25 @@ What these walks met most is wave 2's: the editor covers the Preview (five of si
 - Loop pulls a show back that has passed the range (L2, twice; one walker used it on purpose). Its tooltip should say so: with loop-that-fits P2.
 - Perform's **Blank** vibe may leave a tried vibe's effects on (B1; not checked).
 - Two hits quantized onto one beat stack without a word (B2). The time menu doesn't say it acts on every track (L1).
+
+## Wave 2, first part: built, and walked (2026-12-30, `b58a449eb`)
+
+Replace-clip-content P1 and P2, edit-many-clips P2, editor-preview P1. Inputs on the second try:
+
+| Job | Run 1 | After wave 1 | Now | What's left in it |
+|---|---|---|---|---|
+| E4 Left and right answer each other | 37 | – | 33 | The panes show groups, not the rig's two lasers |
+| B3 A four-bar loop from nothing | 22 | 18 | 19 | No way to loop looks from the grid |
+| E1 32 bars from a bar sheet | 68 | – | 72 | Every new clip is one bar long: 14 stretches |
+
+The counts barely moved; what changed is what goes wrong. Nobody lost the Preview behind the editor (all three did before), and "Replace 16 Clips with" did E4's change of mind in one go. **New, for a later choice:**
+
+- **New clips one bar long** is now the biggest cost in E1. Filling the time selected, or the last length used, would answer it.
+- **The editor's panes can't be aimed from the editor,** and Left and Right say "Nothing aimed at" for a clip aimed at All or at one laser (E1, E4; also in the report).
+- "Replace with" lists the presets only; a grid look has to be picked in the browser first (B3).
+- A wave put on Scale swings from -5 to 5 (E1). A double-click in a number box leaves the minus sign (E1).
+- While looping, the lanes page past the loop's end (B3, three runs in a row).
+- Once, the editor opened with its title bar above the screen (E1; not checked, may be the rig's window manager).
 
 ## Where they meet
 

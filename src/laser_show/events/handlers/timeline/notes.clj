@@ -1,7 +1,7 @@
 (ns laser-show.events.handlers.timeline.notes
   "MIDI note placeholders: a .mid file's notes into a show, a folder of
    tracks as one undo step (a chooser, the :midi-file/read effect, then
-   :timeline/midi-loaded), and notes into clips where they are."
+   :timeline/midi-loaded), and what a note or a clip draws, replaced where it is."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.presets :as presets]
@@ -11,7 +11,9 @@
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.keyframe-curves :as keyframe-curves]
             [laser-show.timeline.playback :as playback]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.region :as region]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]))
 
 (defn handle-import-midi
   "Opens a chooser of MIDI files for the show."
@@ -63,26 +65,37 @@
     :grid (tc/grid-cue-content state id)
     nil))
 
+(defn- contents-for
+  [items content timing-keys bpm]
+  (into {}
+        (map (fn [item]
+               [(:id item) (keyframe-curves/item-converted (merge content (select-keys item timing-keys)) bpm)]))
+        items))
+
+(defn- give-content
+  [{:keys [show-id clip-id item state]} op takes-it? timing-keys]
+  (if-let [content (clip-content state item)]
+    (let [cue (shows/show-at state show-id)
+          ids (region/clips-to-edit cue (tc/view-get state show-id :time-selection)
+                                    (tc/view-get state show-id :selection) clip-id)
+          bpm (playback/cue-bpm cue (ex/bpm state))
+          made (contents-for (filter #(and (contains? ids (:id %)) (takes-it? %)) (:items cue)) content timing-keys bpm)
+          result (tc/op-effects state show-id {:op op :contents (update-vals made :item)})
+          text (keyframe-curves/notice-text (into #{} (mapcat :notes) (vals made)) bpm)]
+      (cond-> result
+        text (merge (notice/show-notice (:state result) text :info))))
+    {:state state}))
+
 (defn handle-convert-notes
   "Makes note placeholders clips of :item, a browser item (:kind :preset or
-   :grid): the selected ones, or only :clip-id when it names one outside the
-   selection. Keyframes become automation over the note's beats."
-  [{:keys [show-id clip-id item state]}]
-  (let [selection (tc/view-get state show-id :selection)
-        ids (if (or (nil? clip-id) (contains? selection clip-id)) selection #{clip-id})]
-    (if-let [content (clip-content state item)]
-      (let [cue (shows/show-at state show-id)
-            bpm (playback/cue-bpm cue (ex/bpm state))
-            made (into {}
-                       (comp (filter #(and (= :note (:type %)) (contains? ids (:id %))))
-                             (map (fn [note]
-                                    [(:id note)
-                                     (keyframe-curves/item-converted
-                                      (merge content (select-keys note [:timeline/start :timeline/duration]))
-                                      bpm)])))
-                       (:items cue))
-            result (tc/op-effects state show-id {:op :convert-notes :contents (update-vals made :item)})
-            text (keyframe-curves/notice-text (into #{} (mapcat :notes) (vals made)) bpm)]
-        (cond-> result
-          text (merge (notice/show-notice (:state result) text :info))))
-      {:state state})))
+   :grid): those of region/clips-to-edit. Keyframes become automation over
+   the note's beats."
+  [event]
+  (give-content event :convert-notes #(= :note (:type %)) [:timeline/start :timeline/duration]))
+
+(defn handle-replace-content
+  "Makes the clips of region/clips-to-edit draw :item, a browser item (:kind
+   :preset or :grid), each where it is with its own colour, target and effects."
+  [event]
+  (give-content event :replace-content takes/makes-light?
+                [:timeline/start :timeline/duration :timeline/offset]))

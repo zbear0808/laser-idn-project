@@ -1,11 +1,13 @@
 (ns laser-show.views.components.visual-editors.timeline.notes
-  "What the clip menu and the inspector share about MIDI note placeholders:
-   which of a selection are notes, their text, and the events that make them clips."
+  "What the clip menu, a drop and the inspector share about MIDI note placeholders and
+   what a clip draws: which of a selection are notes, their text, and the events that
+   make a note a clip or give a clip another look."
   (:require [clojure.string :as str]
             [laser-show.animation.presets :as presets]
             [laser-show.common.text :as phrases]))
 
-(defn- note?
+(defn note?
+  "Is item a MIDI note placeholder?"
   [item]
   (= :note (:type item)))
 
@@ -31,16 +33,21 @@
   [show-id item]
   {:event/type :timeline/convert-notes :show-id show-id :item (select-keys item [:kind :id :params])})
 
+(defn replace-event
+  "The event that makes the clips an edit of clip-id reaches draw item, a
+   preset or a grid cue of the browser."
+  [show-id clip-id item]
+  {:event/type :timeline/replace-content :show-id show-id :clip-id clip-id :item (select-keys item [:kind :id :params])})
+
 (defn becomes-clip?
-  "Can a note become browser item, a preset or a grid cue?"
+  "Can a note or a clip become browser item, a preset or a grid cue?"
   [item]
   (contains? #{:preset :grid} (:kind item)))
 
-(defn preset-events
-  "[preset-id name event] of each preset the selected notes can become; an
-   ILDA one needs a file, so it isn't here."
-  [show-id]
+(def preset-items
+  "The browser item of each preset a note or a clip can become; an ILDA one
+   needs a file, so it isn't here."
   (into []
         (comp (remove #(= :ilda (:category %)))
-              (map (fn [{:keys [id name]}] [id name (convert-event show-id {:kind :preset :id id})])))
+              (map (fn [{:keys [id name]}] {:kind :preset :id id :name name})))
         presets/all-presets))

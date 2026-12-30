@@ -234,17 +234,19 @@
 (deftest clip-menu-items-test
   (testing "a main-lane clip: no Copy to Main Lane"
     (let [items (input/clip-menu-items value (input/hit value (x-of 1.5) main-y) #{:m1})]
-      (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
+      (is (= [:timeline-clip-replace :timeline-clip-replace-to :separator
+              :timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
               :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split :timeline-clip-consolidate
               :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-time :separator :timeline-clip-delete]
              (item-ids items)))
-      (is (= (str "Cut (" (shortcuts/shortcut-text :x) ")") (:text (first items))))
-      (is (= (ev :timeline/split-region) (:event (nth items 8))))
-      (is (= (ev :timeline/consolidate) (:event (nth items 9))))
+      (is (= (str "Cut (" (shortcuts/shortcut-text :x) ")") (:text (item-of items :timeline-clip-cut))))
+      (is (= (ev :timeline/split-region) (:event (item-of items :timeline-clip-split))))
+      (is (= (ev :timeline/consolidate) (:event (item-of items :timeline-clip-consolidate))))
       (is (= (ev :timeline/delete-selection) (:event (peek items))))))
   (testing "a take lane's clip: Copy to Main Lane comps its extent"
     (let [items (input/clip-menu-items value (input/hit value (x-of 3.5) lane-y) [:c2])]
-      (is (= [:timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
+      (is (= [:timeline-clip-replace :timeline-clip-replace-to :separator
+              :timeline-clip-cut :timeline-clip-copy :timeline-clip-paste :timeline-clip-duplicate :separator
               :timeline-clip-quantize :timeline-clip-quantize-settings :separator :timeline-clip-split :timeline-clip-consolidate
               :timeline-clip-effects :timeline-clip-deactivate :timeline-clip-copy-to-main :timeline-clip-time :separator
               :timeline-clip-delete]
@@ -252,11 +254,40 @@
       (is (= (ev :timeline/apply-op :op {:op :comp :track-id :t1 :take-id :k1 :start 3.0 :end 4.0})
              (:event (item-of items :timeline-clip-copy-to-main)))))))
 
+(deftest clip-menu-replaces-the-clips-it-acts-on-test
+  (let [menu (fn [v selected ids] (input/clip-menu-items (assoc v :browser-selected selected) (input/hit v (x-of 1.5) main-y) ids))
+        replace-by (fn [item] (ev :timeline/replace-content :clip-id :m1 :item item))
+        cell #uuid "6f1c0000-0000-4000-8000-000000000003"
+        triangle {:kind :preset :id :triangle :name "Triangle"}
+        with-note (update-in value [:cue :items] conj {:id :n :type :note :track-id :t1 :timeline/start 6.0 :timeline/duration 1.0})
+        with-press (update-in value [:cue :items] conj {:id :p :type :press :track-id :t1 :timeline/start 6.0 :timeline/duration 1.0})
+        shown (juxt :text (comp boolean :disable?))]
+    (is (= ["Replace with Triangle" false (replace-by {:kind :preset :id :triangle})]
+           ((juxt :text :disable? :event) (first (menu value triangle #{:m1})))))
+    (is (= (replace-by {:kind :grid :id cell}) (:event (first (menu value {:kind :grid :id cell :name "Drop"} #{:m1})))))
+    (doseq [selected [nil {:kind :effect :id :scale :name "Scale"}]]
+      (is (= ["Replace with Browser Selection" true] (shown (first (menu value selected #{:m1}))))))
+    (let [presets (second (menu value nil #{:m1}))]
+      (is (= ["Replace with" false] (shown presets)))
+      (is (= (replace-by {:kind :preset :id :circle}) (:event (item-of (:items presets) "timeline-clip-replace-circle")))))
+    (testing "several: how many, by the selection or the time selected, notes and presses not counted"
+      (is (= ["Replace 2 Clips with Triangle" "Replace 2 Clips with"]
+             (mapv :text (take 2 (menu value triangle #{:m1 :c2})))))
+      (is (= "Replace 2 Clips with Triangle" (:text (first (menu with-press triangle #{:m1 :c2 :p})))))
+      (is (= "Replace 2 Clips with Triangle"
+             (:text (first (menu (assoc value :time-selection {:from 1.5 :to 3.5 :lanes [{:track :t1} {:track :t1 :take :k1}]})
+                                 triangle #{}))))))
+    (testing "with a note too: both"
+      (is (= [:timeline-clip-replace :timeline-clip-replace-to :separator :timeline-note-convert :timeline-note-convert-to :separator]
+             (take 6 (item-ids (menu with-note triangle #{:m1 :n}))))))
+    (testing "no clip among them: no Replace"
+      (is (nil? (item-of (input/clip-menu-items with-press {:clip {:id :p :type :press}} #{:p}) :timeline-clip-replace))))))
+
 (deftest note-menu-converts-to-the-browsers-item-or-a-preset-test
   (let [note-value (update-in value [:cue :items] (partial mapv #(cond-> % (= :m1 (:id %)) (assoc :type :note))))
         menu (fn [selected] (input/clip-menu-items (assoc note-value :browser-selected selected)
                                                    (input/hit note-value (x-of 1.5) main-y) #{:m1}))
-        convert (fn [item] (ev :timeline/convert-notes :item item))]
+        convert (fn [item] (ev :timeline/convert-notes :clip-id :m1 :item item))]
     (is (= [:timeline-note-convert :timeline-note-convert-to :separator :timeline-clip-cut]
            (take 4 (item-ids (menu nil)))))
     (is (:disable? (first (menu nil))))
@@ -275,11 +306,11 @@
     (let [r (input/on-context-menu (x-of 1.5) main-y value nil)]
       (is (= [(ev :timeline/select-items :ids [:m1] :mode :replace)] (:dispatch r)))
       (is (= :timeline-clip-menu (:menu-id r)))
-      (is (= (ev :timeline/split-region) (:event (nth (:menu r) 8))))))
+      (is (= (ev :timeline/split-region) (:event (item-of (:menu r) :timeline-clip-split))))))
   (testing "on a clip in the selection: the selection stays"
     (let [r (input/on-context-menu (x-of 1.5) main-y (value-with true {:selection #{:m1 :c2}}) nil)]
       (is (= [] (:dispatch r)))
-      (is (= (ev :timeline/split-region) (:event (nth (:menu r) 8))))))
+      (is (= (ev :timeline/split-region) (:event (item-of (:menu r) :timeline-clip-split))))))
   (testing "on a clip's title in the time selected: the time stays, and the menu acts on it"
     (let [r (input/on-context-menu (x-of 1.5) main-y (time-over 0.0 32.0) nil)]
       (is (= [] (:dispatch r)))
