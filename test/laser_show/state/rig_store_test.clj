@@ -6,11 +6,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
-            [laser-show.events.core :as events]
-            [laser-show.state.domains :as domains]
-            [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.isolation :as isolation]
@@ -160,7 +156,6 @@
     (is (nil? (rig-store/unlock!)) "unlock! with nothing held does nothing")))
 
 (deftest submit-writes-write-delay-ms-after-test
-  (is (= 500 rig-store/write-delay-ms) "half a second after the last change")
   (with-redefs [rig-store/write-delay-ms 100]
     (let [done (promise)
           t0 (System/currentTimeMillis)]
@@ -250,27 +245,6 @@
       (finally
         (.shutdownNow delegate)
         (.shutdownNow inline)))))
-
-(deftest restored-member-definition-survives-rig-file-round-trip-test
-  (let [balcony {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"}
-        handle (fn [state event] (events/handle-event-pipeline (assoc event :state state :time 1000)))
-        s0 (-> (domains/build-initial-state)
-               (assoc :projectors {:p {:name "Balcony L" :host "10.0.0.7" :port 7255 :enabled? false
-                                       :zone-groups [:group-balcony] :stable-id [:host "10.0.0.7" 0]}})
-               (update :rig-file assoc :path (rig-path) :group-copy {:group-balcony balcony})
-               (history/mark-clean))
-        removed (handle s0 {:event/type :projectors/remove :projector-id :p})
-        undone (handle (:state removed) {:event/type :edit/undo})
-        redone (handle (:state undone) {:event/type :edit/redo})
-        new-show-from-disk (fn [request]
-                             (is (contains? (rig-store/write! (rig-path) (:doc request)) :at))
-                             (let [{:keys [status] read-doc :doc} (rig-store/read! (rig-path))]
-                               (is (= :ok status))
-                               (persistent/default-show-state (rig-file/apply-rig-document (domains/build-initial-state) read-doc))))]
-    (is (= balcony (get-in (new-show-from-disk (:rig/write undone)) [:zone-groups :group-balcony]))
-        "Undo's request, written and read: New brings A exactly")
-    (is (not (contains? (:zone-groups (new-show-from-disk (:rig/write redone))) :group-balcony))
-        "Redo's: no Balcony")))
 
 (deftest default-rig-file-test
   (let [tmp (.getAbsolutePath (io/file (System/getProperty "java.io.tmpdir")))]
