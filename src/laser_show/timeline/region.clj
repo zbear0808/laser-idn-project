@@ -282,9 +282,8 @@
 
 (defn copy
   "A region clipboard map {:length l :rows [{:row n :track t :take k :items [...]}]
-   :envelopes (envelope-ranges/copy) :clips? (all regions of clips->regions)},
-   times relative to the selection's start; a main lane with only envelopes has
-   a row too. nil with nothing to copy."
+   :envelopes (envelope-ranges/copy) :clips? (all from clips->regions)}, times from the
+   first region's start; a main lane with only envelopes has a row too. nil: nothing there."
   [cue regions]
   (let [rs (filterv non-empty-region? regions)]
     (when-let [[s e] (region-span rs)]
