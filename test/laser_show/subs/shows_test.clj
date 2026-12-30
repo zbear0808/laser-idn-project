@@ -204,7 +204,7 @@
     (is (= {:show-id np-u :title "One More Time" :artist "Daft Punk"
             :source :manual :state :playing :held? false
             :length 656.0 :bpm 122.7 :approx? false
-            :tc-start 3600.0 :fps 25 :loop? false}
+            :tc-start 3600.0 :fps 25 :loop? false :loopable? true}
            (np np-u {ku {:run r}}))
         ":manual u with an intent: the whole shape")
     (is (= :paused (:state (np np-u {ku {:run r :paused? true}}))))

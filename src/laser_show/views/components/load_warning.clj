@@ -30,8 +30,7 @@
    \"−40% pts\", \"−12% bright\"; nil while it isn't streaming."
   [{:keys [load low?] :as l}]
   (when l
-    (let [{:keys [min-fps regions reduced-pct dim-pct no-room?]} load
-          regions (or regions 0)]
+    (let [{:keys [min-fps regions reduced-pct dim-pct no-room?]} load]
       (str/join " · " (cond-> []
                         low? (conj (str "min " min-fps " fps"))
                         (pos? regions) (conj (str "split · " (phrases/count-text regions "region" "regions")))

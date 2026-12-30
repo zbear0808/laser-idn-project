@@ -2,7 +2,8 @@
   "The timeline's top bar: too narrow, it tucks into » whose items do what the tucked
    controls do, all at one height; wide, nothing tucks. The show's name always shows and
    renames in place."
-  (:require [clojure.string :as str]
+  (:require [clojure.set :as set]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -121,8 +122,9 @@
       (is (:in-window? fit) (str (:id fit) " is outside the window")))
     (is (= 1 (count (set (map :height (mapv button-fit (toolbar-buttons))))))
         "the bar's buttons share one height"))
-  (testing "transport, record, the name and the panel toggles never tuck"
+  (testing "transport, record, E-STOP, BLACKOUT, the name and the panel toggles never tuck"
     (doseq [id ["#timeline-toolbar-title" "#timeline-toolbar-transport" "#timeline-record"
+                "#timeline-estop-btn" "#timeline-blackout-btn"
                 "#timeline-toolbar-panels"]]
       (is (ui/on-fx-thread #(shown-in-tree? (in-editor id))) id))))
 
@@ -172,13 +174,21 @@
                                                            (in-editor "#timeline-snap-value")))))))))
     (ui/on-fx-thread #(.hide (overflow-button)))))
 
+(defn- zoom-slider-width []
+  (ui/on-fx-thread #(.getWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider"))))
+
+(defn- zoom-slider-pref []
+  (ui/on-fx-thread #(.prefWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider") -1)))
+
 (deftest a-little-too-narrow-only-zoom-is-in-the-menu-test
-  (open-toolbar-editor-at! 1280)
-  (loop [width 1260]
-    (toolbar-size! width)
-    (ui/sync-fx!)
-    (when (and (empty? (tucked-units)) (> width 960))
-      (recur (- width 20))))
+  (open-toolbar-editor-at! 1600)
+  (let [gave-way? (loop [width 1580 gave-way? false]
+                    (toolbar-size! width)
+                    (ui/sync-fx!)
+                    (if (and (empty? (tucked-units)) (> width 960))
+                      (recur (- width 20) (or gave-way? (< (zoom-slider-width) (zoom-slider-pref))))
+                      gave-way?))]
+    (is (true? gave-way?) "the zoom slider gives way before anything tucks"))
   (is (= #{"timeline-toolbar-zoom"} (tucked-units)))
   (assert-overflow-holds-the-tucked!))
 
@@ -208,14 +218,14 @@
       (show-lock/lock! false))))
 
 (defn- inspector-toggle-right []
-  (nth (ui/scene-bounds (in-editor "#timeline-panel-toggle-bottom")) 2))
+  (nth (ui/scene-bounds (in-editor "#timeline-panel-toggle-right")) 2))
 
 (deftest timeline-toolbar-keeps-one-row-when-wide-test
-  (open-toolbar-editor-at! 1400)
+  (open-toolbar-editor-at! 1600)
   (events/write-state! assoc-in (conj (shows/show-path (show-editor/dialog-show)) :timeline/chase) :mtc)
-  (testing "at 1400 px, the MTC chip showing, the panel toggles end the bar at the right"
+  (testing "at 1600 px, the MTC chip showing, the panel toggles end the bar at the right"
     (ui/wait-for! #(some? (in-editor "#timeline-mtc-chip")))
-    (ui/wait-for! #(< (- 1400 40) (inspector-toggle-right) 1400)))
+    (ui/wait-for! #(< (- 1600 40) (inspector-toggle-right) 1600)))
   (testing "nothing tucks and » hides"
     (ui/wait-for! #(empty? (tucked-units)))
     (ui/wait-for! #(not (ui/on-fx-thread (fn [] (shown-in-tree? (overflow-button)))))))
@@ -223,12 +233,6 @@
     (ui/wait-for! #(= 1 (count (set (ui/on-fx-thread
                                      (fn [] (mapv (fn [^Node b] (Math/round (.getCenterY (.localToScene b (.getBoundsInLocal b)))))
                                                   (toolbar-buttons))))))))))
-
-(defn- zoom-slider-width []
-  (ui/on-fx-thread #(.getWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider"))))
-
-(defn- zoom-slider-pref []
-  (ui/on-fx-thread #(.prefWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider") -1)))
 
 (deftest timeline-chase-tooltips-name-the-timecode-source-test
   (open-toolbar-editor-at! 1400)
@@ -239,17 +243,26 @@
   (let [tip (fn [id] (ui/on-fx-thread #(some-> ^javafx.scene.control.Control (in-editor id) .getTooltip .getText)))
         ids ["#timeline-to-start" "#timeline-play" "#timeline-stop"]]
     (ui/wait-for! #(= "Following LTC (Settings → Timecode)" (tip "#timeline-play")))
-    (is (= (repeat 3 "Following LTC (Settings → Timecode)") (map tip ids)))))
+    (is (= (repeat 3 "Following LTC (Settings → Timecode)") (map tip ids)))
+    (testing "after BLACKOUT ▶ brings the light back, and only it"
+      (is (not (ui/enabled? "#timeline-play")))
+      (events/write-state! assoc-in [:vibe-runtime :blackout?] true)
+      (ui/wait-for! #(ui/enabled? "#timeline-play"))
+      (is (= "Play what BLACKOUT holds (Space)" (tip "#timeline-play")))
+      (is (not (or (ui/enabled? "#timeline-to-start") (ui/enabled? "#timeline-stop")))))))
 
 (deftest timeline-toolbar-fits-the-default-editor-test
   (show-editor/new-show-from-cue! 0 0)
   (ui/wait-for! show-editor/editor-shown?)
-  (testing "at the editor's default width the zoom slider gives way, and nothing tucks"
-    (ui/wait-for! #(= 1280.0 (ui/on-fx-thread (fn [] (.getWidth (toolbar-editor-stage))))))
-    (ui/wait-for! #(< (zoom-slider-width) (zoom-slider-pref)))
-    (ui/wait-for! #(empty? (tucked-units)))
-    (is (not (ui/on-fx-thread #(shown-in-tree? (overflow-button)))))
-    (assert-bar-fits! 1280)))
+  (ui/wait-for! #(= 1280.0 (ui/on-fx-thread (fn [] (.getWidth (toolbar-editor-stage))))))
+  (doseq [[estop? text] [[false "E-STOP"] [true "E-STOP ON · hold 1 s"]]]
+    (testing (str "at the editor's default width, the button reading " text ", only zoom, Bars | Time, the tempo and Automation Mode may tuck")
+      (events/write-state! assoc-in [:vibe-runtime :estop?] estop?)
+      (ui/wait-for! #(= text (.getText ^Labeled (in-editor "#timeline-estop-btn"))))
+      (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-zoom"))
+      (is (set/subset? (tucked-units) #{"timeline-toolbar-zoom" "timeline-toolbar-ruler" "timeline-toolbar-tempo" "timeline-toolbar-automation"}))
+      (assert-bar-fits! 1280)
+      (assert-overflow-holds-the-tucked!))))
 
 (defn- popup-item-node
   [text]

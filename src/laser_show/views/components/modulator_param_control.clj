@@ -33,9 +33,8 @@
   [item]
   (when item
     (if-let [icon-name (:icon-name item)]
-      (let [icon-style (or (:icon-style item) :solid)]
-        {:text (:name item)
-         :graphic {:fx/type fa/icon :name icon-name :style icon-style :size 12}})
+      {:text (:name item)
+       :graphic {:fx/type fa/icon :name icon-name :style (:icon-style item) :size 12}}
       {:text (str (:icon item) " " (:name item))})))
 
 (defn- shown-as-listed!
@@ -111,12 +110,10 @@
                                 :else "Follow a MIDI CC, OSC or Fader")}}})
 
 (defn- modulator-param-slider
-  [{:keys [param-def current-value on-change-event on-text-event knob-event]}]
+  [{:keys [param-def current-value on-change-event knob-event]}]
   (let [{:keys [key label min max type]} param-def
         is-int? (= :int type)
-        value (param-controls/static-value param-def current-value)
-        base-text-event (or on-text-event on-change-event)
-        text-event (assoc base-text-event :mod-text-field? true)]
+        value (param-controls/static-value param-def current-value)]
     (apply field-row label
            (filterv some?
             [(when knob-event (knob-toggle knob-event false mod/setting-categories))
@@ -141,7 +138,8 @@
                       (param-controls/int-text value)
                       (format "%.2f" (double value)))
               :pref-width 50
-              :event (assoc text-event
+              :event (assoc on-change-event
+                            :mod-text-field? true
                             :mod-param-key key
                             :mod-param-min min
                             :mod-param-max max)}]))))
@@ -312,7 +310,6 @@
                         :param-def param-def
                         :current-value current
                         :on-change-event on-param-change-event
-                        :on-text-event on-param-change-event
                         :knob-event knob-event}))
                     :fx/key (:key param-def)))))}))
 
@@ -490,10 +487,8 @@
 (defn modulatable-param-controls-list
   "param-controls-list with modulators: a control per parameter it shows
    (param-controls/shown-params), each label default-label-width wide."
-  [{:keys [params-map current-params on-change-event on-text-event on-color-event modulator-event-base]}]
-  (let [color-event (or on-color-event
-                        (when on-change-event
-                          (assoc on-change-event :event/type :chain/update-color-param)))]
+  [{:keys [params-map current-params on-change-event on-text-event modulator-event-base]}]
+  (let [color-event (assoc on-change-event :event/type :chain/update-color-param)]
     {:fx/type :v-box
      :spacing 6
      :children (vec

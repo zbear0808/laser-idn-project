@@ -12,12 +12,11 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn create-preset-instance
-  "A new instance of preset-id with its default params and no effects; opts
-   may give :params, :effects and :enabled?. It has no :target, so it goes
+  "A new enabled instance of preset-id with its default params and no effects; opts
+   may give :params and :effects. It has no :target, so it goes
    where its group, track, cue, column or show sends it."
   ([preset-id] (create-preset-instance preset-id {}))
-  ([preset-id {:keys [params effects enabled?]
-               :or {params {} effects [] enabled? true}}]
+  ([preset-id {:keys [params effects] :or {effects []}}]
    (let [default-params (presets/get-default-params preset-id)
          merged-params (merge default-params params)]
      {:type :preset
@@ -25,7 +24,7 @@
       :preset-id preset-id
       :params merged-params
       :effects effects
-      :enabled? enabled?})))
+      :enabled? true})))
 
 (defn timeline-cue?
   "Check whether a cue-chain map is configured as a timeline cue.

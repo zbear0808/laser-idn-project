@@ -255,7 +255,9 @@
           (events/flush!)
           (is (nil? (timing)) "still stopped")
           (ui/press! robot KeyCode/ESCAPE)
-          (ui/wait-for! #(nil? (in-stage stage ".dialog-name-field"))))))))
+          (ui/wait-for! #(nil? (in-stage stage ".dialog-name-field")))
+          (events/flush!)
+          (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "Escape ends the rename only"))))))
 
 (defn- default-button-focused?
   [^Stage stage]
@@ -439,8 +441,8 @@
     (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
     (events/flush!)
     (is (= "Opener" (name)))
-    (is (= before (sr-undo-count)) "no undo step")))
-
+    (is (= before (sr-undo-count)) "no undo step")
+    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "and no BLACKOUT")))
 
 (deftest a-chain-name-typed-then-clicked-away-is-kept-test
   (let [robot (ui/robot)]

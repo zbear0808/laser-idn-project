@@ -54,7 +54,7 @@
            :shown (marker/with-values cue effect-instance-id (marker/values-at cue effect-instance-id cursor-beat))
            :points? (and (contains? write-curves effect-instance-id)
                          (not (:enabled? (:keyframe-modulator effect)))
-                         (not (playback/running? (get-in state [:playback :active-cues (shows/play-key show-id)]))))})))))
+                         (not (playback/running? (shows/live-timing state show-id))))})))))
 
 (defn value-edit
   "The result of handler for event, a hand edit of an effect's parameter values. In a show it starts

@@ -30,6 +30,18 @@
                                    {:selected-keyframes {:e1 1} :marked-keyframes {:e1 #{0.5 1.0}}})))]
     (is (= {:e1 #{1 2}} (fx/sub-ctx ctx timeline-subs/pose-picks dialog-u1)))))
 
+(deftest a-recorded-clip-that-reaches-the-audience-is-marked-test
+  (let [recorded {:role :hit :voice :hit :allow-audience? false}
+        clip (fn [id more] (merge {:id id :target :crowd :timeline/start 0.0 :timeline/duration 2.0} more))
+        group {:type :group :items [{:type :preset :preset-id :circle}]}
+        circle {:type :preset :preset-id :circle}
+        items [(clip :played (assoc group :recorded recorded))
+               (clip :replaced (assoc circle :recorded recorded))
+               (clip :allowed (assoc circle :recorded (assoc recorded :allow-audience? true)))
+               (clip :elsewhere (assoc circle :recorded recorded :target :auto/left))
+               (clip :by-hand circle)]]
+    (is (= #{:played :replaced} (timeline-subs/audience-clip-ids base-state items)))))
+
 (deftest timeline-dialog-subs-ignore-playback-and-other-shows-test
   (let [ctx (context (assoc-in base-state [:chains :shows] {dialog-u1 {:editor-type :timeline :name "One" :items []}
                                                             dialog-u2 {:editor-type :timeline :items []}}))
@@ -56,14 +68,19 @@
   (let [ctx (context (-> base-state
                          (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []})
                          (tg/with-cue [0 0] {:editor-type :timeline :items []})
-                         (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run :r0 :timeline? true})))]
+                         (assoc-in [:playback :playing?] true)
+                         (assoc-in [:playback :active-cues (tg/ck 0 0)] {:run :r0 :timeline? true})))
+        transport (fn [playing? intent]
+                    (fx/sub-ctx (fx/swap-context ctx update :playback
+                                                 #(-> (assoc % :playing? playing?)
+                                                      (assoc-in [:active-cues (shows/play-key dialog-u1)] intent)))
+                                timeline-subs/timeline-transport dialog-u1))]
     (is (= :stopped (fx/sub-ctx ctx timeline-subs/timeline-transport dialog-u1)) "a grid cell's run isn't the show's")
-    (is (= :playing (fx/sub-ctx (fx/swap-context ctx assoc-in [:playback :active-cues (shows/play-key dialog-u1)]
-                                                 {:run :r1 :timeline? true})
-                                timeline-subs/timeline-transport dialog-u1)))
-    (is (= :paused (fx/sub-ctx (fx/swap-context ctx assoc-in [:playback :active-cues (shows/play-key dialog-u1)]
-                                                {:run :r1 :timeline? true :paused? true})
-                               timeline-subs/timeline-transport dialog-u1)))))
+    (is (= :playing (transport true {:run :r1 :timeline? true})))
+    (is (= :paused (transport true {:run :r1 :timeline? true :paused? true})))
+    (is (= [:held :held] [(transport false {:run :r1 :timeline? true})
+                          (transport false {:run :r1 :timeline? true :paused? true})])
+        "the transport stopped")))
 
 (deftest timecode-chip-names-the-source-test
   (let [chip #(fx/sub-ctx (context (assoc-in (domains/build-initial-state) [:backend :timecode] %)) timeline-subs/timecode-chip)]
@@ -87,7 +104,7 @@
     (is (= ["Intro Drop"] (mapv :name (timeline-subs/browser-search-items items :grid "drop"))))
     (is (= [] (timeline-subs/browser-search-items items :effects "circle")))))
 
-(deftest browser-items-omits-reroute-test
+(deftest browser-items-omits-what-a-clip-cant-take-test
   (let [ids (set (map :id (fx/sub-ctx (context base-state) timeline-subs/browser-items :effects "")))]
-    (is (contains? ids :scale))
-    (is (not (contains? ids :reroute)))))
+    (is (every? ids [:scale :corner-pin :decimate]))
+    (is (not-any? ids [:reroute :grid-warp :rgb-curves]))))

@@ -51,6 +51,15 @@
       (is (= :trim-start (:op op)))
       (is (< (Math/abs (- 0.78 (:to op))) 1e-9))
       (is (= 0.75 (:timeline/start (first (:items (model/apply-op cue op snap))))))))
+  (testing "an edge of a selected clip trims every selected one but presses; another's edge, it alone"
+    (let [both (update cue :items conj {:id :b :type :preset :preset-id :circle :track-id :t2 :timeline/start 8.0 :timeline/duration 2.0}
+                       {:id :p :type :press :track-id :t2 :timeline/start 12.0 :timeline/duration 0.5})
+          trimmed (fn [selection]
+                    (let [v (assoc view :selection selection)]
+                      (:op (gesture/finish (gesture/update (gesture/start (hit v 297 row1-y) {:x 297 :y row1-y} both v)
+                                                           {:x 347 :y row1-y} both v)))))]
+      (is (= {:op :trim-end :clip-ids #{:a :b} :anchor-id :a :to 7.0 :snap? true} (trimmed #{:a :b :p})))
+      (is (= #{:a} (:clip-ids (trimmed #{:b}))))))
   (testing "drag down into row 2 moves the clip to track :t2"
     (let [{:keys [op select-track]} (gesture/finish (drag [150 row1-y] [150 row2-y]))]
       (is (= :t2 (:to-track op)))
@@ -98,7 +107,9 @@
     (is (< (Math/abs (- 2.3 (:timeline/start moved))) 1e-9))))
 
 (deftest preview-equals-commit-test
-  (let [cue (assoc cue :loop {:enabled? true :start 0.0 :duration 8.0})
+  (let [cue (-> (assoc cue :loop {:enabled? true :start 0.0 :duration 8.0})
+                (update :items conj {:id :b :type :preset :preset-id :circle :track-id :t2 :timeline/start 1.0 :timeline/duration 1.0}))
+        view (assoc view :selection #{:a :b})
         loop-hit (hits/hit-test rows cue view 150 33 #{})]
     (is (= :loop (:type loop-hit)))
     (doseq [[h from to] [[(hit view 150 row1-y) [150 row1-y] [233 row2-y]]
@@ -150,7 +161,9 @@
   (testing "dragging the end marker sets the length"
     (let [v view
           g (gesture/update (gesture/start {:type :end :beat 6.0} {:x 300 :y 10} cue v) {:x 400 :y 10} cue v)]
-      (is (= {:op :set-length :beats 8.0 :snap? true} (:op (gesture/finish g)))))))
+      (is (= {:op :set-length :beats 8.0 :snap? true} (:op (gesture/finish g))))
+      (is (= {:seek 6.0} (gesture/finish (gesture/start {:type :end :beat 6.0} {:x 302 :y 10} cue v)))
+          "a click on it seeks to the end exactly"))))
 
 (deftest end-marker-drawn-into-the-loop-previews-it-trimmed-test
   (let [cue (assoc cue :timeline/length 8.0 :loop {:enabled? true :start 4.0 :duration 4.0})
@@ -221,8 +234,20 @@
       (is (not (contains? op :to-track))))))
 
 (deftest a-click-in-a-clips-body-selects-it-test
-  (is (= {:set-cursor {:beat 3.0 :snap? true :track-id :t1} :select {:ids [:a] :mode :replace}}
-         (gesture/finish (drag [150 95])))))
+  (let [body-y 95
+        click (fn [v mods] (gesture/finish (gesture/start (hit v 150 body-y) (merge {:x 150 :y body-y} mods) cue v)))
+        timed (assoc view :time-selection {:from 4.0 :to 8.0 :lanes [{:track :t1}]})]
+    (is (= {:set-cursor {:beat 3.0 :snap? true :track-id :t1} :select {:ids [:a] :mode :replace}} (click view {})))
+    (testing "as its title does: the shortcut key toggles it, Shift adds it, and the insert marker stays"
+      (is (= {:select {:ids [:a] :mode :toggle}} (click view {:shortcut? true}) (click timed {:shortcut? true})))
+      (is (= {:select {:ids [:a] :mode :add}} (click view {:shift? true}))))
+    (testing "with time selected Shift stretches that"
+      (is (= {:select-time {:from 3.0 :to 3.0 :lanes [{:track :t1}] :extend? true :snap? true}} (click timed {:shift? true}))))
+    (testing "a drag selects time, whatever is held"
+      (is (= [:select-time] (keys (gesture/finish (drag-in view [150 body-y] [250 body-y :shortcut? true]))))))
+    (testing "a take's clip names its lane, as its title does"
+      (is (= {:select {:ids [:l1] :mode :toggle} :clip-lane-click {:track-id :t1 :take-id :k1}}
+             (gesture/finish (lane-drag [350 (+ k1-y 16) :shortcut? true])))))))
 
 (deftest lane-click-test
   (is (= {:set-cursor {:beat 1.0 :snap? true :track-id :t1}

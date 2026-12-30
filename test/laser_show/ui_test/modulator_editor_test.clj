@@ -592,7 +592,17 @@
     (is (ui/wait-for! #(= [[4.25 :seconds :once] [4.25 "seconds" "once"]] [(stored) (shown)])))
     (is (= 3 (fixtures/undo-depth)) "each its own undo step")
     (dotimes [_ 3] (events/dispatch! {:event/type :edit/undo}))
-    (is (ui/wait-for! #(= [[4.0 :beats :loop] [4.0 "beats" "loop"]] [(stored) (shown)])) "undone, shown as stored")))
+    (is (ui/wait-for! #(= [[4.0 :beats :loop] [4.0 "beats" "loop"]] [(stored) (shown)])) "undone, shown as stored")
+    (testing "typed, then Undo from the same field"
+      (let [robot (ui/robot)
+            editor "#keyframe-period .text-field"]
+        (ui/focus! robot "#keyframe-period")
+        (ui/fill! robot editor "0.5")
+        (ui/press! robot KeyCode/ENTER)
+        (is (ui/wait-for! #(= [[0.5 :beats :loop] [0.5 "beats" "loop"]] [(stored) (shown)])))
+        (is (= 1 (fixtures/undo-depth)) "one step")
+        (ui/press! robot KeyCode/SHORTCUT KeyCode/Z)
+        (is (ui/wait-for! #(= [[4.0 :beats :loop] "4"] [(stored) (text-of editor)])))))))
 
 (deftest edge-choice-is-stored-test
   (open-keyframed! (update (three-keyframes (random-uuid) [0.2 0.5 0.9]) :keyframe-modulator
@@ -962,11 +972,12 @@
                                                                   {:position 1.0 :params {:amount 1.0}}]}}]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (is (ui/wait-for! #(= "Still" (ui/combo-text "#keyframe-moves"))) "a saved animation without Moves shows Still")
-  (is (nil? (ui/first-node "#keyframe-period")) "and no Period while it stays still")
+  (is (= [nil nil] (map ui/first-node ["#keyframe-period" "#keyframe-loop-mode"])) "and no Period or Loop while it stays still")
   (choose! "#keyframe-moves" :forward)
   (is (ui/wait-for! #(= :forward (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [0 0] :items 0 :keyframe-modulator :moves)))))
-  (is (ui/wait-for! #(and (= "Forward" (ui/combo-text "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))))
-      "moving, its Period and Unit show"))
+  (is (ui/wait-for! #(and (= "Forward" (ui/combo-text "#keyframe-moves")) (some? (ui/first-node "#keyframe-period"))
+                          (= "loop" (ui/combo-text "#keyframe-loop-mode"))))
+      "moving, its Period and Loop show"))
 
 (deftest repeats-and-scroll-show-for-a-spatial-driver-test
   (events/write-state! tg/with-fx [0 0]

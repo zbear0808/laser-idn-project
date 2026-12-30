@@ -569,10 +569,14 @@
   (let [robot (ui/robot)
         show-id (tr-open!)]
     (tr-add-tracks! show-id)
-    (ui/focus! robot "#timeline-canvas")
-    (.push ^org.testfx.api.FxRobot robot ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode [KeyCode/F9]))
-    (ui/sync-fx!)
-    (ui/wait-for! #(= show-id (get-in (tr-state) [:recording :session :show-id])))))
+    (ui/focus! robot "#timeline-length")
+    (ui/fill! robot "#timeline-length" "48")
+    (ui/press! robot KeyCode/F9)
+    (ui/wait-for! #(= show-id (get-in (tr-state) [:recording :session :show-id])))
+    (testing "the canvas takes the keyboard, the number half typed applied"
+      (let [canvas (ui/first-node "#timeline-canvas")]
+        (ui/wait-for! #(ui/on-fx-thread (fn [] (identical? canvas (.getFocusOwner (.getScene canvas)))))))
+      (ui/wait-for! #(= 48.0 (get-in (tr-state) (conj (shows/show-path show-id) :timeline/length)))))))
 
 (deftest capture-button-keeps-what-was-played-test
   (let [robot (ui/robot)

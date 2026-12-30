@@ -202,7 +202,7 @@
   (let [keyframes (:keyframes config)
         {:keys [idx on] :as at} (hit lane x y)
         segment (when (and at alt?) (kf/segment-index config (position-at lane x)))
-        double? (<= 2 (long (or click-count 1)))
+        double? (<= 2 (long click-count))
         {:keys [spec param-key view row]} lane]
     (when (= button MouseButton/PRIMARY)
       (cond

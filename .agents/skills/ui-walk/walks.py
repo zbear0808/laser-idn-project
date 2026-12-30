@@ -15,6 +15,7 @@ QUIET = int(os.environ.get("UI_WALK_QUIET", 60))         # seconds without a ben
 LIMIT = 3 * 3600                                         # a walk still going after this is stuck
 TYPICAL = {"minutes": 14, "dollars": 3.0}
 TIMED = os.environ.get("UI_WALK_TIMED", "latency_go.sh run_one.sh pull_probe.clj").split()
+LOCK = Path(os.environ.get("UI_WALK_LOCK", "~/bench/machine.lock")).expanduser()
 START_ENV = {"start": "UI_WALK_START", "lasers": "UI_WALK_LASERS", "inputs": "UI_WALK_INPUTS"}
 
 
@@ -55,13 +56,23 @@ def timed_run():
     return None
 
 
+def lock_holder():
+    """Who holds the machine's lock file ("name pid time"), or None: no file, or its process is gone."""
+    try:
+        words = LOCK.read_text().split()
+    except OSError:
+        return None
+    pid = next((w for w in words if w.isdigit()), None)
+    return " ".join(words[:2]) or str(LOCK) if pid is None or born(pid) else None
+
+
 class Quiet:
     """Has the machine been free of timed runs for QUIET seconds? A benchmark's runs have gaps between them."""
     def __init__(self):
         self.last, self.why = time.time(), "making sure no benchmark is running"
 
     def ok(self):
-        now = timed_run()
+        now = lock_holder() or timed_run()
         if now:
             self.last, self.why = time.time(), f"waiting for {now}"
         return not now and time.time() - self.last >= QUIET

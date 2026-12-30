@@ -177,4 +177,4 @@
    and offset list): apply-import with placeholder keys [::new n] for the
    shows it would create. nil rows: an empty preview."
   [shows rows timecode]
-  (apply-import (or shows {}) (or rows []) {:new-key-fn (fn [n] [::new n]) :timecode timecode}))
+  (apply-import shows rows {:new-key-fn (fn [n] [::new n]) :timecode timecode}))

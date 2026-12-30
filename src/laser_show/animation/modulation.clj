@@ -32,8 +32,7 @@
   [{:keys [input-values pulses
            x y point-index point-count
            accumulated-beats accumulated-ms phase-offset]
-    :or {input-values {}
-         accumulated-beats 0.0 accumulated-ms 0.0 phase-offset 0.0}}]
+    :or {accumulated-beats 0.0 accumulated-ms 0.0 phase-offset 0.0}}]
   (u/->map&
    input-values pulses x y point-index
    point-count accumulated-beats accumulated-ms phase-offset

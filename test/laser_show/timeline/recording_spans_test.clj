@@ -529,7 +529,7 @@
                   (assoc-in [:ui :timeline-editor sp-s1 :cursor-beat] cursor))
         w (sp-tick {:state state :rt show-time/initial-runtime :now 0.0 :ticks []})]
     (assoc w :state (:state (recording/start-plan (:state w) sp-s1 {:beats 0.0 :running? false :now-ms (+ (:now w) sp-o-ms)}
-                                                  {:input-time (+ (:now w) sp-o-ms)})))))
+                                                  {:input-time (+ (:now w) sp-o-ms) :t (+ (:now w) sp-o-ms)})))))
 
 (defn- sp-tap [w role] (-> w (sp-event {:event/type :vibe/press :role role}) (sp-for 100) (sp-event {:event/type :vibe/release :role role})))
 

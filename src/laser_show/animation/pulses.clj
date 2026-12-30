@@ -116,7 +116,7 @@
 
 (defn- join-source [live show]
   (assoc (select-keys (newer live show) [:beats :ms :held? :since-release])
-         :count (+ (long (or (:count live) 0)) (long (or (:count show) 0)))
+         :count (+ (long (:count live)) (long (:count show)))
          :recent (merge-recent (:recent live) (:recent show))))
 
 (defn join-views

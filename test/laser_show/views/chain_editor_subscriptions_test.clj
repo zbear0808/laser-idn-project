@@ -52,7 +52,7 @@
   [items]
   (-> (domains/build-initial-state)
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
-                                                   :active-preset-tab :geometric})
+                                                   :active-preset-tab :geometric :active-effect-tab :shape})
       (tg/with-cue [0 0] {:items items})
       (tg/with-cue [1 0] {:items [(preset :circle "Other")]})))
 
@@ -72,8 +72,7 @@
    :on-change-event :chain/set-items
    :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
    :header-label "CHAIN"
-   :empty-text "No effects"
-   :scrollable? false})
+   :empty-text "No effects"})
 
 (defn- row-nodes
   [root]
