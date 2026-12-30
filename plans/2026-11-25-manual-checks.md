@@ -35,6 +35,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H28 · An imported logo and NewStroke text](#h28--an-imported-logo-and-newstroke-text-p2) | An IDN DAC and a projector | ☐ |
 | P2 | [H29 · Reveal drawing a shape on](#h29--reveal-drawing-a-shape-on-p2) | An IDN DAC and a projector | ☐ |
 | P2 | [H33 · First Light on lasers](#h33--first-light-on-lasers-p2) | An IDN DAC and a projector, better two or more | ☐ |
+| P2 | [H36 · Real-time priority through the .deb on Linux](#h36--real-time-priority-through-the-deb-on-linux-p2) | A Pop!_OS and an Ubuntu desktop, with root | ☐ |
 | P3 | [H35 · Grid pictures on a real display](#h35--grid-pictures-on-a-real-display-p3) | A desktop with a GPU pipeline, a show with many rows of cues | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
@@ -432,6 +433,21 @@ Aim at a wall, with nobody in the beam. Set the laser's Lead to 5 and load the c
 With a show streaming, open the Grid tab on a show with many rows, scroll it, drag a cue's slider in its editor, and resize the window. Nothing stutters, and the preview stays smooth. On a high-DPI display the pictures are sharp enough to tell cues apart.
 
 **If not:** run with `-Djavafx.pulseLogger=true` and report the slow pulses.
+
+## H36 · Real-time priority through the .deb on Linux (P2)
+
+**Why:** the group's way needs root, so only the package's scripts were tested, in a container. Never seen: the grant after a login, more than 17 real-time lasers, a stuck thread with no kernel limit, and system76-scheduler leaving the app alone.
+
+On a Linux desktop, better Pop!_OS and a stock Ubuntu, with nobody in the beam:
+
+1. `sudo apt install ./<the deb>`: it says it added you to the group `lasershow`. Restart. `ulimit -Hr` in a terminal says 14.
+2. Start Laser Show from the menu and Stream. The log says `threads and their watchdog are real-time; the kernel allows it`, and `ps -eLo comm,cls,rtprio | grep -E 'show-clock|streaming|idn-str'` shows `RR` for each.
+3. On Pop!_OS, run that `ps` every 10 s for 5 minutes and switch windows meanwhile: always `RR`.
+4. With 40 or more IDN lasers set up (spare addresses on your own network do), the same, and the desktop stays usable.
+5. From a source checkout, in the same login, run `clj -M:linux:test -n laser-show.common.process-priority.linux-guard-test`: it passes, taking 30 s or more (a few seconds each means it was refused).
+6. `sudo gpasswd -d $USER lasershow`, restart: the log says RealtimeKit allowed it. `sudo apt remove lasershow`: `getent group lasershow` prints nothing, and both files that INSTALL.md names are gone.
+
+**If not:** keep the log and the output of `ps`. A computer that stops answering in step 4 or 5 is a fault of the watchdog: take yourself out of the group until it is fixed.
 
 ## Done since the follow-ups list
 

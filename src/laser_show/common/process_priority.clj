@@ -45,7 +45,7 @@
 (defn real-time!
   "Puts the calling thread, a :clock or a :sender by role, before every ordinary program's once raise! has run; on
    Linux after real-time-after!'s promise, and all such threads or none. For one that waits after each few ms of
-   work: one that runs on loses it, on macOS after 1 s, on Linux with all the others after 50 to 70 ms. Never throws."
+   work: one that runs on loses it, on macOS after 1 s, on Linux with all the others after 50 to 85 ms. Never throws."
   [role]
   (when-let [real-time! (:real-time! @!system)]
     (real-time! role))

@@ -64,3 +64,54 @@ Outside the bursts the worst were 15.9 ms (FB4) and 22 ms (IDN) with it.
 
 Stream pressed 1 s into the warm-up at 96 FB4s, five starts each: every laser was lit after 4.9 to 6.7 s, against 6.7 to 11.5 without. The compiler had 3.1 to 3.6 cores in the first 2 s, against 0.2.
 
+## Linux
+
+| Threads | Class | Priority |
+|---|---|---|
+| Our watchdog | real-time, round robin | 14 |
+| Show clock, the buffer calibration's tick thread | the same | 12 |
+| Streaming engines | the same | 10 |
+| The rest | ordinary | as the system has it |
+
+Audio servers sit above these (PipeWire asks for 20 or more).
+
+**Who grants it.** The kernel is asked first (`sched_setscheduler`). It says yes to members of the group `lasershow`, which the `.deb` makes ([what it grants, and how to undo it](../INSTALL.md#linux)). If it refuses, RealtimeKit is asked over D-Bus.
+
+| | The group | RealtimeKit |
+|---|---|---|
+| Needs | The `.deb`, a restart | Nothing on most desktops. Not over a remote login |
+| Lasers | No limit | About 17: it gives a user 25 threads, and PipeWire held 6 of them here |
+| A thread that never waits | Only our watchdog acts | The kernel **kills the whole app** after 200 ms, unless one of our two guards acts first |
+
+- **All or none.** With some threads real-time and some not, 96 lasers did worse than with none. So one refusal, or one laser too many, puts all of them back to ordinary, logged once. They are asked for again when the set of threads changes, not in a loop.
+- **After the warm-up,** whether it ended, was stopped by Stream or failed: a cold tick can run for 200 ms and more.
+- **The class can be taken away.** Pop!_OS's system76-scheduler sets every thread back to ordinary each minute and when another window comes to the front. The app looks once a second and asks again, at most 25 times in 21 s (RealtimeKit's rate); past that, all stay ordinary until it may ask. The `.deb` tells that scheduler to leave the app alone.
+
+### The guards
+
+A thread that runs about 50 ms without a wait puts them all back to ordinary, with a warning in the log. They are asked for again after 10 s (then 20, 40, up to 640), once every one of them has waited.
+
+- **The kernel's signal, for RealtimeKit only.** With a soft `RLIMIT_RTTIME` of 50 ms the kernel sends `SIGXCPU` to the thread that ran on, 150 ms before the kill. Our handler is 52 bytes of x86-64 machine code (`handler-code` in `linux_api.clj`): count, `sched_setscheduler` this thread to ordinary, `setrlimit` the soft limit back (the kernel moves it up a second each time), return.
+  - **Why no Java in it.** A signal lands between any two instructions: in compiled code, in the collector, with a lock held. An upcall assumes its thread is in native code, so from there it breaks the JVM. `sun.misc.Signal` is safe, since HotSpot's handler only posts a semaphore, but its Java part needs an ordinary thread to get the CPU, and no Java thread runs while the JVM waits for the stuck one to reach a safepoint. The study saw it take up to 147 of the 200 ms.
+  - **Why this is safe.** Two raw system calls, no lock, no memory but its own page, no `errno`; the kernel saves and restores every register. It needs no `SA_SIGINFO` (it reads nothing about the signal) and has `SA_RESTART`, so a system call it lands in goes on. HotSpot doesn't use `SIGXCPU`, so there is nothing to chain and `libjsig` has no part in it.
+  - If another library already handles `SIGXCPU`, on another kind of CPU, or if the limit can't be set, RealtimeKit isn't used. Each second the app checks that both still hold.
+- **The watchdog thread, both ways.** Every 20 ms it compares each thread's CPU time with how often it has waited (`voluntary_ctxt_switches`). It is Java, so a collection's pause can hold it up; with RealtimeKit it is the second guard.
+
+**Is it on?** The log has `Linux priority: <n> threads and their watchdog are real-time` once the lasers stream, and who allowed it; or a warning with why not. `ps -eLo comm,cls,rtprio | grep -E 'show-clock|streaming'` shows `RR`.
+
+**Measured:** Pop!_OS 24.04 (kernel 7.0, 4 cores, 8 threads), 2026-12-30, through RealtimeKit, simulated FB4s with a 20 ms lead and an IDN receiver on loopback, the same seeded bursts of other programs every 5-9 s. A benchmark, no real DAC. Worst in a burst, ms, median / max:
+
+| | Bursts | Without | With | With: bursts of 8 ms or more |
+|---|---|---|---|---|
+| FB4, 16 lasers: queue used | 68 each | 28 / 65 | 3.5 / 36 | 2 (62 without) |
+| IDN, 4 lasers: late by | 68, and 102 with | 21 / 79 | 2.9 / 21 | 8 (50 without) |
+
+- **All but two of those 10 bursts fell while the class was gone,** taken by system76-scheduler. Usually it is back within a second. In one IDN run RealtimeKit was killed as we asked, and the lasers stayed ordinary for its last minute; since then an unanswered ask is repeated. The two left were 13.7 ms (FB4) and 8.0 ms (IDN).
+- **A stuck thread,** 90 tries with 24 busy programs beside it: the app lived every time. With both guards it was lowered 49 to 56 ms after its last wait, with the watchdog alone 59 to 83.
+- **24 lasers through RealtimeKit:** refused, one warning, all ordinary for the whole run.
+- **Stream pressed 1 s into the warm-up,** ten starts at 4 and 16 lasers: all real-time within 0.3 to 1.4 s of the warm-up's end, and no guard acted.
+- **The watchdog costs** about 0.8 % of a core at 4 lasers (half of what it used at 10 ms a look).
+
+**RealtimeKit wears out.** Its daemon was killed after 1554 grants, by its own 200 ms limit as far as we can tell: it is real-time only while it answers, and that time seems to add up. D-Bus starts it again at the next ask. On Pop!_OS without the `.deb`, 17 threads a minute would get there in about an hour and a half.
+
+**Not measured:** the group's way (it needs root), so also more than 17 real-time lasers and what the kernel itself does to a thread that never waits; the exemption from system76-scheduler; a stock Ubuntu or Fedora.
