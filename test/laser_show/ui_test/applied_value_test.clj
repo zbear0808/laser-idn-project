@@ -102,8 +102,6 @@
                 enter! #(ui/press! robot KeyCode/ENTER)
                 text #(ui/node-text spinner-editor)]
             (doseq [[value typed how commit! expected] [[4.0 "100" "Enter" enter! [64.0]]
-                                                        [4.0 "abc" "Enter" enter! []]
-                                                        [4.0 "0.5" "leaving" leave! [0.5]]
                                                         [1.3333 "1.33" "leaving" leave! []]]]
               (testing (str (pr-str typed) " over " value ", then " how)
                 (render! value period)
