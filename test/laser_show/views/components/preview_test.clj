@@ -11,14 +11,16 @@
 (deftest empty-message-test
   (is (= "Nothing playing" (preview/empty-message {:stale? false :playing? false :target-name "Master"}))
       "no cue plays")
-  (is (= "Nothing aimed at Left" (preview/empty-message {:stale? false :playing? true :target-name "Left"}))
+  (is (= "Nothing aimed at Left" (preview/empty-message {:stale? false :playing? true :drawn? true :target-name "Left"}))
       "a cue plays, but not to this pane's target")
+  (is (= "Nothing here" (preview/empty-message {:stale? false :playing? true :drawn? false :target-name "Left"}))
+      "a show plays, but nothing in it draws now: a gap, or every track muted")
   (is (= "Show clock stalled" (preview/empty-message {:stale? true :playing? true :target-name "Left"})))
   (doseq [[message points? dark-ms why] [["Nothing aimed at Left" false 900 "no points: the Master isn't why"]
                                          [nil true 0 "a picture, or black for another cause"]
                                          [nil true 499 "a strobe drawn on the Master"]
                                          ["Master is at 0 %" true 500 "a fade held at 0"]]]
-    (is (= message (preview/empty-message {:stale? false :playing? true :target-name "Left" :points? points? :dark-ms dark-ms})) why)))
+    (is (= message (preview/empty-message {:stale? false :playing? true :drawn? true :target-name "Left" :points? points? :dark-ms dark-ms})) why)))
 
 (deftest master-dark-test
   (let [black (frame/from-vectors [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 0.0 0.0 0.0]])

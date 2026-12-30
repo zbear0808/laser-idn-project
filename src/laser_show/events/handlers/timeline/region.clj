@@ -213,12 +213,8 @@
 (defn handle-toggle-deactivate
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
-        sel (tc/view-get state show-id :selection)
-        rs (tc/effective-regions state show-id cue)
-        clip-ids (cond
-                   (seq sel) sel
-                   (seq rs) (region/clip-ids-in-regions cue rs)
-                   :else #{})]
+        clip-ids (region/clips-to-edit cue (tc/view-get state show-id :time-selection)
+                                       (tc/view-get state show-id :selection) nil)]
     (if (seq clip-ids)
       (let [clips (filterv #(contains? clip-ids (:id %)) (:items cue []))
             all-muted? (and (seq clips) (every? #(true? (:muted? %)) clips))]

@@ -14,6 +14,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.poses :as poses]
             [laser-show.timeline.region :as region]
+            [laser-show.timeline.takes :as takes]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.timeline.draw :as draw]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]
@@ -241,19 +242,28 @@
                                "default"))}
       (seq hover) (assoc :hover-draw hover))))
 
-(defn- note-menu-items
-  [{:keys [show-id browser-selected]}]
+(defn- content-menu-items
+  [browser-selected id text submenu-text event-of]
   (let [ready? (notes/becomes-clip? browser-selected)]
-    [{:id :timeline-note-convert
-      :text (str "Convert to " (if ready? (:name browser-selected) "Browser Selection"))
+    [{:id (keyword id)
+      :text (str text " " (if ready? (:name browser-selected) "Browser Selection"))
       :disable? (not ready?)
-      :event (notes/convert-event show-id browser-selected)}
-     {:id :timeline-note-convert-to
-      :text "Convert to Preset"
-      :items (mapv (fn [[id text event]]
-                     {:id (str "timeline-note-convert-" (name id)) :text text :event event})
-                   (notes/preset-events show-id))}
+      :event (event-of browser-selected)}
+     {:id (keyword (str id "-to"))
+      :text submenu-text
+      :items (mapv (fn [item] {:id (str id "-" (name (:id item))) :text (:name item) :event (event-of item)})
+                   notes/preset-items)}
      :separator]))
+
+(defn- note-menu-items
+  [{:keys [show-id browser-selected]} clip-id]
+  (content-menu-items browser-selected "timeline-note-convert" "Convert to" "Convert to Preset"
+                      #(assoc (notes/convert-event show-id %) :clip-id clip-id)))
+
+(defn- replace-menu-items
+  [{:keys [show-id browser-selected]} clip-id n]
+  (let [text (if (= 1 n) "Replace with" (str "Replace " n " Clips with"))]
+    (content-menu-items browser-selected "timeline-clip-replace" text text #(notes/replace-event show-id clip-id %))))
 
 (defn- span-text
   [[from to]]
@@ -289,12 +299,18 @@
      (item :timeline-time-select-loop "Select Loop" (shifted :l) :timeline/select-loop (nil? (model/loop-brace cue)))]))
 
 (defn clip-menu-items
-  "The clip menu's items for the clip in hit, acting on ids: Convert when a
-   MIDI note is among them, Cut, Copy, Paste, Duplicate, Quantize, Split,
-   Consolidate, Deactivate, Copy to Main Lane on a take lane's clip, the Time commands, and Delete."
+  "The clip menu's items for the clip in hit, acting on ids or the time selected: Replace when
+   a clip that makes light is among them, Convert when a MIDI note is, Copy to Main Lane on a
+   take lane's clip, and the edits every item has."
   [{:keys [show-id cue] :as value} hit ids]
-  (let [{:keys [clip row]} hit]
-    (cond-> (if (seq (notes/selected-notes cue ids)) (note-menu-items value) [])
+  (let [{:keys [clip row]} hit
+        edited (region/clips-to-edit cue (:time-selection value) ids (:id clip))
+        lit (count (filter #(and (contains? edited (:id %)) (takes/makes-light? %)) (:items cue)))]
+    (cond-> []
+      (pos? lit)
+      (into (replace-menu-items value (:id clip) lit))
+      (seq (notes/selected-notes cue edited))
+      (into (note-menu-items value (:id clip)))
       true
       (into [{:id :timeline-clip-cut
               :text (str "Cut (" (shortcuts/shortcut-text :x) ")")
@@ -592,7 +608,7 @@
       (and shortcut? shift? (= key-code KeyCode/C))
       {:dispatch {:event/type :timeline/copy-time :show-id show-id} :consumed? true}
 
-      (and shortcut? (not shift?) (= key-code KeyCode/V))
+      (and shortcut? (not (or shift? alt?)) (= key-code KeyCode/V))
       {:dispatch {:event/type (cond (shown-selection value) :timeline/paste-automation (pose-lane? value) :timeline/paste-poses :else :timeline/paste-region) :show-id show-id} :consumed? true}
 
       (and shortcut? shift? (= key-code KeyCode/V))

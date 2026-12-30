@@ -65,7 +65,15 @@
                 square (dd/drag-content :bank-item {:kind :preset :id :square :category :geometric})]
             (is (:completed? (ui/fire-drop! canvas square 50 (note-row-y))))
             (is (ui/wait-for! #(= [:square :note :note] (kinds))))
-            (is (= [a 0.0 2.0] ((juxt :id :timeline/start :timeline/duration) (first (midi-items)))))))
+            (is (= [a 0.0 2.0] ((juxt :id :timeline/start :timeline/duration) (first (midi-items)))))
+            (testing "and another dropped on the clip replaces it"
+              (is (:completed? (ui/fire-drop! canvas (dd/drag-content :bank-item {:kind :preset :id :triangle :category :geometric})
+                                              50 (note-row-y))))
+              (is (ui/wait-for! #(= [:triangle :note :note] (kinds))))
+              (is (= [a 0.0 2.0] ((juxt :id :timeline/start :timeline/duration) (first (midi-items)))))
+              (is (= "Replace Clip" (history/undo-label (:history (state/get-raw-state)))))
+              (events/dispatch! {:event/type :edit/undo})
+              (is (ui/wait-for! #(= [:square :note :note] (kinds)))))))
         (testing "the inspector converts to the browser's selection"
           (select-midi-items! [b])
           (ui/assert-text! "#timeline-note-text" "C2 · Ch 10 · Vel 100")

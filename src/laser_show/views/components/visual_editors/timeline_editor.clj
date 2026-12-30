@@ -20,6 +20,7 @@
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.editor-preview :as editor-preview]
             [laser-show.views.components.side-panel :as side-panel]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.timeline.browser :as browser]
@@ -223,10 +224,10 @@
           (when-let [r (row-by-id (:highlight-row preview))]
             (.setFill gc cc/tl-drop-lane)
             (.fillRect gc 0 (layout/row-y view r) width (:h r)))
-          (when-let [id (:highlight-clip preview)]
+          (when-let [ids (:highlight-clips preview)]
             (doseq [r rows
                     c (:clips r)
-                    :when (= id (:id c))
+                    :when (contains? ids (:id c))
                     :let [[x y w h] (layout/clip-rect view r c)]]
               (.setStroke gc cc/tl-drop-target)
               (.setLineWidth gc 2.0)
@@ -292,9 +293,7 @@
   (when-let [payload (dd/read-payload e :bank-item drop/valid-payload?)]
     (drop/drop-target payload
                       (assoc (input/hit value x y) :beat (layout/x->beat (:view value) x))
-                      {:show-id (:show-id value)
-                       :tracks (get-in value [:cue :tracks] [])
-                       :snap (:snap value)})))
+                      (select-keys value [:show-id :cue :snap :selection :time-selection]))))
 
 (defn- on-drop-over [x y e value _]
   (let [t (drop-at e value x y)]
@@ -378,7 +377,11 @@
    :panel :timeline/inspector
    :side :left
    :desc (assoc inspector-props :fx/type inspector/inspector :target target)
-   :rest {:fx/type device-chain/device-chain :show-id show-id :target target}})
+   :rest {:fx/type side-panel/side-panel
+          :panel :timeline/preview
+          :side :right
+          :desc {:fx/type editor-preview/editor-preview :show-id show-id}
+          :rest {:fx/type device-chain/device-chain :show-id show-id :target target}}})
 
 (defn- selection-span-of
   [value]
