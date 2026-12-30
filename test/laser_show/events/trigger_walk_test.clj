@@ -598,7 +598,7 @@
                bound (get-in before [:config :input :trigger-map k])
                activation (get-in before [:trigger-runtime :activations k])
                activation' (get-in after [:trigger-runtime :activations k])
-               played #(dissoc % :at :run)
+               played #(dissoc % :at :run :switched?)
                sent (:dispatch effects)]
            (cond
              (and held (c-still-held? before held))

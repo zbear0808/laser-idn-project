@@ -179,22 +179,24 @@
     {}
     path-specs))
 
-(defn- vibe-switches-off
+(defn- held-switches-off
   [state]
-  (let [{:keys [fx-on voices]} (:vibe-runtime state)]
+  (let [{:keys [fx-on voices]} (:vibe-runtime state)
+        by-key (keep (fn [{:keys [switched? target]}] (when switched? target))
+                     (vals (get-in state [:trigger-runtime :activations])))]
     (reduce (fn [s k]
               (cond-> s
                 (grid/chain s k)
                 (assoc-in (grid/path k :active?) false)))
             state
-            (concat fx-on (get-in voices [:flash :fx-on])))))
+            (concat fx-on (get-in voices [:flash :fx-on]) by-key))))
 
 (defn project-files
   "Build the {filename data} map written into the project zip from state.
-   Effect cells vibe mode switched on are written off (vibe-switches-off);
+   Effect cells vibe mode or a held key switched on are written off (held-switches-off);
    a cell holding nothing that nothing names isn't written (grid/prune-empty)."
   [state]
-  (let [state (grid/prune-empty (vibe-switches-off state))]
+  (let [state (grid/prune-empty (held-switches-off state))]
     (into {}
           (keep (fn [[file-key filename]]
                   (when-let [{:keys [paths]} (get persistent-state-mapping file-key)]

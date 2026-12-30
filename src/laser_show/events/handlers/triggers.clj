@@ -1,7 +1,8 @@
 (ns laser-show.events.handlers.triggers
   "Trigger inputs resolved and translated into the domain events (vibe roles → :vibe/*,
    the Zone step key → :zone-step/press). A press keeps what it played as its key's
-   activation in [:trigger-runtime :activations]; the key's release ends that. A source
+   activation in [:trigger-runtime :activations]; the key's release ends that, and leaves an
+   effect cell on that the press didn't switch on. A source
    that can't send releases any more, or whose channel filter or mappings changed, retires its
    keys' (:trigger/retire), the hold limit ends one (:trigger/expire); New and Open forget all."
   (:require [laser-show.common.notice :as notice]
@@ -15,7 +16,7 @@
             [laser-show.vibes.watchdog :as watchdog]))
 
 (defn- momentary-event
-  [{:keys [type target run]} input-event]
+  [{:keys [type target run switched?]} input-event]
   (when (vector? target)
     (let [press? (bindings/pressed? input-event)]
       (case type
@@ -23,7 +24,7 @@
                        (if press?
                          {:event/type :grid/activate-key :key target :run run}
                          {:event/type :grid/release-key :key target}))
-        :trigger-effect (when (grid/fx-key? target)
+        :trigger-effect (when (and (grid/fx-key? target) (or press? switched?))
                           {:event/type :effects/toggle-key
                            :key target
                            :fx/event press?})
@@ -106,6 +107,10 @@
        :dispatch (assoc event :source-trigger action :source-input input-event)}
       {:state next-state})))
 
+(defn- cell-on?
+  [state target]
+  (true? (:active? (grid/chain state target))))
+
 (defn- still-holds?
   [state {:keys [type role target behavior]}]
   (let [momentary? (= :momentary behavior)
@@ -113,7 +118,7 @@
     (case type
       :vibe (engine/holds? state role :input)
       :trigger-cue (and momentary? (grid/cue-key? target) (playing? target))
-      :trigger-effect (and momentary? (grid/fx-key? target) (true? (:active? (grid/chain state target))))
+      :trigger-effect (and momentary? (grid/fx-key? target) (cell-on? state target))
       :toggle-show (and momentary? (some? (shows/key-show-id target)) (playing? target))
       false)))
 
@@ -123,6 +128,12 @@
            (= :held (ex/trigger-mode state (grid/chain state target))))
     (assoc action :behavior :momentary)
     action))
+
+(defn- noting-switch
+  [state {:keys [type target] :as action}]
+  (cond-> action
+    (and (= :trigger-effect type) (bindings/while-held? action) (not (cell-on? state target)))
+    (assoc :switched? true)))
 
 (defn handle-input
   "A press plays what its key is bound to now, a :held cue as momentary, and keeps
@@ -144,7 +155,8 @@
       :else
       (let [action (some-> (bindings/configured-action state input-event)
                            (as-> configured (as-held state configured))
-                           (bindings/hold (timing/event-time trigger)))]
+                           (bindings/hold (timing/event-time trigger))
+                           (->> (noting-switch state)))]
         (run-action (cond
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)

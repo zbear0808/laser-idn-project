@@ -98,13 +98,14 @@
 
 (defn fx-owners
   "Who owns the effect cells that are on, kept with each undo step for
-   restore-fx; nil when nothing owns any."
+   restore-fx; nil when nothing owns any. A held key owns the cell its press
+   switched on."
   [state]
   (let [{:keys [fx-on current entered-at estop? voices held]} (:vibe-runtime state)
         flash (:flash voices)
         holds (into {}
-                    (keep (fn [[k {:keys [type target]}]]
-                            (when (and (= :trigger-effect type) (vector? target)) [k target])))
+                    (keep (fn [[k {:keys [type target switched?]}]]
+                            (when (and switched? (= :trigger-effect type) (vector? target)) [k target])))
                     (get-in state [:trigger-runtime :activations]))]
     (not-empty
      (cond-> {}
