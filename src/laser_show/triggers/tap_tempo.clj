@@ -37,10 +37,3 @@
                        (min (double max-bpm) (max (double min-bpm) (/ 60000.0 interval)))
                        (:bpm state))
                 :last-tap timestamp-ms))))))
-
-(defn beats-per-minute
-  "The tempo taps at timestamps give, one after another, or nil while they
-   make no interval."
-  ([timestamps] (beats-per-minute timestamps default-options))
-  ([timestamps options]
-   (:bpm (reduce #(tap %1 %2 options) (make) timestamps))))
