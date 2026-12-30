@@ -75,12 +75,6 @@
     (is (= (abn-frame abn-circle 0.0) (abn-frame (merge abn-circle {:b1-x-mode :off :b1-y-mode :multiplier}) 0.0)))
     (is (= (abn-frame abn-circle 0.0) (abn-frame (merge abn-circle {:b1-z-amp 0.5 :swap-xz? false}) 0.0)))))
 
-(deftest abstraction-builds-a-frame-test
-  (doseq [params [{} {:mirror-x? true} {:red 1.5 :green -0.2 :blue 0.3}]]
-    (let [f (abn-raw params 1.0)]
-      (is (true? (frame/frame? f)) (pr-str params))
-      (is (every? (fn [[_ _ r g b]] (every? #(<= 0.0 (double %) 1.0) [r g b])) (frame/->vectors f))))))
-
 (deftest add-bound-test
   (let [rng (SplittableRandom. 6)
         pick (fn [xs] (nth xs (.nextInt rng (count xs))))

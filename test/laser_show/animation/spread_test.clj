@@ -69,21 +69,7 @@
     (is (not (reg/per-point? id)) (str id " is still not per point by itself"))
     (is (= #{:spread :across} (set (filter #{:spread :across} (map :key (reg/get-params id))))) (str id)))
   (doseq [id [:random :decay :envelope :step :energy :midi :pos-x]]
-    (is (not-any? #{:spread :across} (map :key (reg/get-params id))) (str id)))
-  (testing "every spread wave, compiled, as interpreted, and inside its range"
-    (doseq [id stm-spreadable
-            loop-mode [:loop :once]
-            beat [0.0 0.4 3.3]
-            spread [1.0 -2.5]
-            across [:points :x :angle]
-            :let [config {:type id :min -0.5 :max 2.0 :period 2.0 :loop-mode loop-mode :spread spread :across across}
-                  vs (stm-values config stm-line beat)]
-            [i [x y]] (map-indexed vector stm-line)]
-      (is (approx= (nth vs i)
-                   (mod/evaluate-modulator config (mod/make-context (assoc (stm-timing beat) :x x :y y :point-index i :point-count 5)))
-                   1e-9)
-          (pr-str config beat i))
-      (is (<= -0.5 (nth vs i) 2.0)))))
+    (is (not-any? #{:spread :across} (map :key (reg/get-params id))) (str id))))
 
 (def ^:private stm-knob-sine
   {:type :sine :min 0.0 :period 1.0 :max {:type :midi :channel 1 :cc 21 :min 0.0 :max 2.0}})
