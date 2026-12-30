@@ -106,3 +106,12 @@ Reply "all ★", or name the ones you'd change.
 - Walk E1 and E4 again.
 
 **Master:** nothing had come in since `76e31d712` when P2 was done, so nothing changed for it.
+
+**P2's timing** (2026-12-30, the integrator; `332915ed5`; Linux, 8 cores, no other JVM, load 0.8 before it; headless, so software drawing). `redraw-panes!` on the FX thread while a stopped show's clip had a setting changed every 16 ms, after a warm-up of the same length, four panes:
+
+| Show, cursor at bar 27 | p50 | p95 | p99 | max |
+|---|---|---|---|---|
+| First Light (86 clips) | 1.1 ms | 2.5 ms | 3.1 ms | 3.2 ms |
+| 220 clips, 9 of them at the cursor | 1.4 ms | 3.1 ms | 3.9 ms | 5.2 ms |
+
+Under the 8 ms at p95, so `still` stays on the FX thread.
