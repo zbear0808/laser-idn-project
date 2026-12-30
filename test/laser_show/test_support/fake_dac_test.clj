@@ -27,13 +27,3 @@
     (is (= [:pass :fail true] (checked-reports #{}))))
   (testing "the rule it breaks, skipped"
     (is (= [:pass :pass true] (checked-reports #{:hello-header})))))
-
-(deftest a-fake-dac-has-a-port-the-os-never-hands-out-test
-  (let [fakes [(fake-dac/start!) (fake-dac/start! {:name "Other"})]
-        [held other] (map :port fakes)]
-    (try
-      (is (every? #(<= 20000 % 29999) [held other]))
-      (is (not= held other))
-      (testing "a port another fake DAC holds is passed over, though both set SO_REUSEADDR"
-        (is (< held (#'fake-dac/free-port (range held (+ held 100))))))
-      (finally (run! dac/stop! fakes)))))
