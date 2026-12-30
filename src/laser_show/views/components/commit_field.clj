@@ -28,17 +28,17 @@
 (def ^:private redo-keys
   (KeyCodeCombination. KeyCode/Z (into-array KeyCombination$Modifier [KeyCombination/SHORTCUT_DOWN KeyCombination/SHIFT_DOWN])))
 
-(defn- undo-filter
-  ^EventHandler []
+(defn undo-filter
+  "A key filter for a text field: ⌘Z / ⇧⌘Z are the app's Undo and Redo while
+   (unedited? field), and the field's own while something is half typed."
+  ^EventHandler [unedited?]
   (reify EventHandler
     (handle [_ e]
       (let [^KeyEvent e e
-            ^TextField field (.getSource e)
-            {:keys [text]} (.getUserData field)
             event (cond
                     (.match ^KeyCodeCombination redo-keys e) :edit/redo
                     (.match ^KeyCodeCombination undo-keys e) :edit/undo)]
-        (when (and event (= text (.getText field)))
+        (when (and event (unedited? (.getSource e)))
           (.consume e)
           (events/dispatch! {:event/type event}))))))
 
@@ -94,7 +94,8 @@
                                      (when-not focused?
                                        (when-let [f (:commit! (.getUserData field))]
                                          (f field))))))
-                   (.addEventFilter field KeyEvent/KEY_PRESSED (undo-filter)))
+                   (.addEventFilter field KeyEvent/KEY_PRESSED
+                                    (undo-filter (fn [^TextField field] (= (:text (.getUserData field)) (.getText field))))))
      :desc (cond-> {:fx/type :text-field
                     :id id
                     :text text

@@ -14,6 +14,7 @@
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
+   [laser-show.views.components.number-spinner :as number-spinner]
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
    [laser-show.views.components.visual-editors.sizing :as sizing]))
@@ -34,7 +35,7 @@
   [mode]
   (if mode (get (into {} interpolation/shape-names) mode (name mode)) ""))
 
-(defn- numeric-value-factory
+(defn- numeric-range
   [{:keys [type default min max]} stored-value]
   (let [kind (cond (#{:float :int} type) type
                    (and (nil? type) (number? default)) :float)
@@ -44,10 +45,8 @@
             hi (double (or (cue-timing/finite max) 9999.0))
             shown (clojure.core/max lo (clojure.core/min hi (double value)))]
         (if (= :int kind)
-          {:fx/type :integer-spinner-value-factory
-           :min (long lo) :max (long hi) :amount-to-step-by 1 :value (long shown)}
-          {:fx/type :double-spinner-value-factory
-           :min lo :max hi :amount-to-step-by 0.1 :value shown})))))
+          {:min (long lo) :max (long hi) :step 1 :whole? true :value (long shown)}
+          {:min lo :max hi :step 0.1 :whole? false :value shown})))))
 
 (defn- labelled-choice
   [label id width items text-fn address value on-change]
@@ -150,18 +149,15 @@
    :spacing 5
    :children [{:fx/type :label
                :text label}
-              {:fx/type applied-value/applied-control
-               :property :value
+              {:fx/type number-spinner/number-spinner
+               :id id
                :address [on-settings-event k]
                :value (double value)
-               :on-change (setting-change on-settings-event k)
-               :desc {:fx/type :spinner
-                      :id id
-                      :pref-width 80
-                      :value-factory {:fx/type :double-spinner-value-factory
-                                      :min min
-                                      :max max
-                                      :amount-to-step-by step}}}]})
+               :min min
+               :max max
+               :step step
+               :pref-width 80
+               :on-change (setting-change on-settings-event k)}]})
 
 (defn- period-control
   [on-settings-event period]
@@ -275,8 +271,8 @@
                                (< selected-idx (count keyframes)))
                       (nth keyframes selected-idx))
         many? (some? (next marked))
-        value-factory (when (and selected-kf param-key)
-                        (numeric-value-factory param-spec (get-in selected-kf [:params param-key])))]
+        value-range (when (and selected-kf param-key)
+                      (numeric-range param-spec (get-in selected-kf [:params param-key])))]
     (assoc
      (settings-row
       dims "keyframe-panel-actions" (:actions-gap dims)
@@ -290,20 +286,17 @@
                           :else "Click a keyframe to select it")
                   :style-class "label-secondary"}
                  
-                 (when value-factory
+                 (when value-range
                    {:fx/type :h-box
                     :alignment :center-left
                     :spacing 5
                     :children [{:fx/type :label :text "Value:"}
-                               {:fx/type applied-value/applied-control
-                                :property :value
-                                :address [on-update-param :value]
-                                :value (:value value-factory)
-                                :on-change (fn [v] (when (some? v) (assoc on-update-param :value v)))
-                                :desc {:fx/type :spinner
-                                       :id "keyframe-value"
-                                       :pref-width 80
-                                       :value-factory (dissoc value-factory :value)}}]})
+                               (assoc value-range
+                                      :fx/type number-spinner/number-spinner
+                                      :id "keyframe-value"
+                                      :address [on-update-param :value]
+                                      :pref-width 80
+                                      :on-change (fn [v] (assoc on-update-param :value v)))]})
                  
                  (when selected-kf (shape-choice "keyframe-interp" 125 keyframes marked on-set-interpolation))]))
      :disable (not enabled?))))

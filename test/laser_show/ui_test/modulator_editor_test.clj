@@ -592,7 +592,17 @@
     (is (ui/wait-for! #(= [[4.25 :seconds :once] [4.25 "seconds" "once"]] [(stored) (shown)])))
     (is (= 3 (fixtures/undo-depth)) "each its own undo step")
     (dotimes [_ 3] (events/dispatch! {:event/type :edit/undo}))
-    (is (ui/wait-for! #(= [[4.0 :beats :loop] [4.0 "beats" "loop"]] [(stored) (shown)])) "undone, shown as stored")))
+    (is (ui/wait-for! #(= [[4.0 :beats :loop] [4.0 "beats" "loop"]] [(stored) (shown)])) "undone, shown as stored")
+    (testing "typed, then Undo from the same field"
+      (let [robot (ui/robot)
+            editor "#keyframe-period .text-field"]
+        (ui/focus! robot "#keyframe-period")
+        (ui/fill! robot editor "0.5")
+        (ui/press! robot KeyCode/ENTER)
+        (is (ui/wait-for! #(= [[0.5 :beats :loop] [0.5 "beats" "loop"]] [(stored) (shown)])))
+        (is (= 1 (fixtures/undo-depth)) "one step")
+        (ui/press! robot KeyCode/SHORTCUT KeyCode/Z)
+        (is (ui/wait-for! #(= [[4.0 :beats :loop] "4"] [(stored) (text-of editor)])))))))
 
 (deftest edge-choice-is-stored-test
   (open-keyframed! (update (three-keyframes (random-uuid) [0.2 0.5 0.9]) :keyframe-modulator

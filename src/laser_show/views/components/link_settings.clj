@@ -6,6 +6,7 @@
             [cljfx.api :as fx]
             [laser-show.input.status :as input-status]
             [laser-show.subs.input :as input-subs]
+            [laser-show.views.components.number-spinner :as number-spinner]
             [laser-show.views.components.status-dot :as status-dot]))
 
 (defn- dual-status-row
@@ -88,16 +89,17 @@
    :children [{:fx/type :label
                :text "Latency compensation:"
                :style-class ["label" "text-secondary"]}
-              {:fx/type :spinner
-               :disable (boolean disabled?)
+              {:fx/type number-spinner/number-spinner
+               :id "link-latency"
+               :address :link-latency
+               :value latency-ms
+               :min (:lo input-status/link-latency-range)
+               :max (:hi input-status/link-latency-range)
+               :step 5
+               :whole? true
                :pref-width 100
-               :style-class ["spinner"]
-               :value-factory {:fx/type :integer-spinner-value-factory
-                               :min (:lo input-status/link-latency-range)
-                               :max (:hi input-status/link-latency-range)
-                               :value latency-ms
-                               :amount-to-step-by 5}
-               :on-value-changed {:event/type :timing/link-set-latency}}
+               :disable disabled?
+               :on-change (fn [ms] {:event/type :timing/link-set-latency :fx/event ms})}
               {:fx/type :label
                :text "ms"
                :style-class ["label" "text-muted"]}]})
