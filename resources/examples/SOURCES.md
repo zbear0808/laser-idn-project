@@ -29,14 +29,14 @@ BEYOND's Bend surface warp used to come out as chords, so two cues were rewritte
 
 ## The keyboard workspace
 
-The owner's `keyboardworkspace.BeyondWorkspace` (SHA-256 `d05b2810965d8e33b95780ad5dbc7c3b48c2db9e84b1f728368c7cd822a4098e`, added 2026-12-29) has 17 pages and 688 cues: eleven stock Atmospherics pages and six of the owner's own. `proj-beyond-fb`'s branch `keyboard-cues` converted 508 of them, on 16 pages:
+The owner's `keyboardworkspace.BeyondWorkspace` (SHA-256 `d05b2810965d8e33b95780ad5dbc7c3b48c2db9e84b1f728368c7cd822a4098e`, added 2026-12-29) has 17 pages and 688 cues: eleven stock Atmospherics pages and six of the owner's own. `proj-beyond-fb`'s branch `keyboard-cues` converted 590 of them, on 16 pages:
 
 ```bash
 ./.venv/bin/python -m beyond58.formats.cli extract-workspace keyboardworkspace.BeyondWorkspace EXTRACTED
 ./.venv/bin/python -m beyond58.formats.cli convert-workspace-idn EXTRACTED OUT --base-shapes --target <this checkout>
 ```
 
-`(laser-show.example-import/add-keyboard! OUT)` then added the 368 that no example had, each once; the other 140 are the examples' own cues or copies of another cue on these pages. A cue counts as one an example had when the same converter draws the stock workspace's cue at that example's cell the same way. The cues already in an example weren't touched. The four examples that grew kept their cells: a page's new cues take the empty ones.
+`(laser-show.example-import/add-keyboard! OUT)` then added the 446 that no example had, each once; the other 144 are the examples' own cues or copies of another cue on these pages. A cue counts as one an example had when the same converter draws the stock workspace's cue at that example's cell the same way. The cues already in an example weren't touched. The four examples that grew kept their cells: a page's new cues take the empty ones.
 
 | Folder | BEYOND page | Cues added |
 |---|---|---:|
@@ -44,23 +44,23 @@ The owner's `keyboardworkspace.BeyondWorkspace` (SHA-256 `d05b2810965d8e33b95780
 | `waves-1` | Waves 1 | 28 |
 | `cones-1` | Cones 1 | 7 |
 | `fans-of-beams-1` | Fans of Beams 1 | 36 |
-| `sheets-2` | Sheets 2 | 20 |
-| `waves-2` | Waves 2 | 28 |
-| `boxes-2` | Boxes 2 | 25 |
-| `fans-of-beams-2` | Fans of Beams 2 | 26 |
+| `sheets-2` | Sheets 2 | 28 |
+| `waves-2` | Waves 2 | 31 |
+| `boxes-2` | Boxes 2 | 27 |
+| `fans-of-beams-2` | Fans of Beams 2 | 30 |
 | `hot-beams-1` | Hot Beams 1 | 37 |
-| `hot-beams-2` | Hot Beams 2 | 14 |
+| `hot-beams-2` | Hot Beams 2 | 37 |
 | `nice-lasers` | nice laser page | 48 |
-| `vox` | vox page | 35 |
-| `keyboard` | keyboard page | 24 |
-| `live-control` | live control page mar 2025 | 17 |
+| `vox` | vox page | 45 |
+| `keyboard` | keyboard page | 40 |
+| `live-control` | live control page mar 2025 | 29 |
 | `auto-cues` | auto cues | 3 |
 
 Their names are in `laser-show.example-import/keyboard-names`. The stock pages' cues are named from their contact sheets, as below. The owner's own pages keep the owner's names, except placeholders (`Cue 35`, `25`), two spellings, and cues that shared a name on one page.
 
-Beams (BEYOND's Shape in beam mode) and stored frames play as ILDA clips, in the example's `ilda/<sha-256>.ild`: reading an example puts them in the ILDA store. A beam's place, colour and count are in its file; effects still move and colour it. Every cue is an approximation, and none was compared with BEYOND's output as a whole cue.
+Beams (BEYOND's Shape in beam mode), Parametric Images and stored frames play as ILDA clips, in the example's `ilda/<sha-256>.ild`: reading an example puts them in the ILDA store. A beam's place, colour and count are in its file; effects still move and colour it. Every cue is an approximation, and none was compared with BEYOND's output as a whole cue.
 
-The 180 cues that didn't convert use what the converter can't map: BEYOND's Parametric Image (82), key values that follow live channels, 3-D turns and twists, scrolling text, a clock. The converter's `cues.csv` names each one's reasons.
+The 82 cues with a Parametric Image are stand-ins drawn from its settings: one that follows a live channel stays at its saved value, random dots have places of their own, and on a few an effect is left out. `Fake Blackout` is a black beam, so it draws nothing. The 98 cues that didn't convert use what the converter can't map: key values that follow live channels, 3-D turns and twists, scrolling text, a clock. The converter's `cues.csv` names each one's reasons.
 
 ## Cue names
 

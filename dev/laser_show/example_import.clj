@@ -220,7 +220,9 @@
     [5 4] "Pink Yellow Ring" [6 4] "Low Yellow Fan" [7 4] "Rising Arch"}
    :sheets-2
    {[0 0] "Flashing Pair" [2 0] "Yellow Pair" [4 0] "Darting Dash" [5 0] "Four Dashes" [4 1] "Blue Yellow Turn"
-    [5 1] "Yellow Blinkers" [6 1] "Colour Shoal" [0 3] "Striped Pair" [1 3] "Turning Stripe"
+    [5 1] "Yellow Blinkers" [6 1] "Colour Shoal" [0 2] "Green Purple Baton" [1 2] "Blue Yellow Baton"
+    [2 2] "Fading Rainbow Baton" [3 2] "Red Purple Split" [4 2] "Cyan Blue Split" [5 2] "Fading Split"
+    [6 2] "Magenta Baton" [7 2] "Climbing Dash" [0 3] "Striped Pair" [1 3] "Turning Stripe"
     [3 3] "Bouncing Stripe" [4 3] "Tumbling Stripe" [5 3] "Pink Spark" [6 3] "Blue Scissors"
     [0 4] "Growing Turn" [1 4] "Orange and Purple" [2 4] "Pinwheel Burst" [3 4] "Rainbow Dash"
     [4 4] "Spinning Baton" [5 4] "Swinging Line" [6 4] "Fading Colours"}
@@ -231,21 +233,22 @@
     [2 2] "White Swing" [3 2] "Purple Swing" [5 2] "Red Sine" [6 2] "Green Loops" [7 2] "White Curve"
     [0 3] "Rough Blue Wave" [1 3] "Purple Flash Wave" [2 3] "Red White Blue" [3 3] "Red Green Sine"
     [4 3] "Pulsing Spikes" [5 3] "Hopping Zigzag" [6 3] "Crossing Curves" [7 3] "Striped Ripple"
-    [4 4] "Magenta Swell" [6 4] "Blue Steps"}
+    [2 4] "Curling Baton" [3 4] "Gold Zigzag" [4 4] "Magenta Swell" [5 4] "Red Dashes" [6 4] "Blue Steps"}
    :boxes-2
    {[0 0] "Rainbow Corners" [3 0] "Eight Petals" [7 0] "Triangle Pair" [0 1] "Exploding Square"
-    [1 1] "White Triangles" [2 1] "Crossing Triangle" [6 1] "Bouncing Star" [7 1] "Triangle Shower"
-    [2 2] "Folding Lines" [3 2] "Rising Square" [4 2] "Notched Hexagon" [5 2] "Drawn Corner"
-    [6 2] "Drawn Square" [7 2] "Green Corners" [0 3] "Shrinking Square" [1 3] "Growing Colours"
-    [3 3] "Green Pulse" [4 3] "Red Bracket" [5 3] "Red Triangles" [7 3] "Falling Triangle"
-    [0 4] "Blue Flash Squares" [1 4] "Spiky Triangle" [3 4] "Purple Triangle" [5 4] "Blue Triangle"
-    [7 4] "Colour Pentagon"}
+    [1 1] "White Triangles" [2 1] "Crossing Triangle" [3 1] "Three Tumbling Squares" [6 1] "Bouncing Star"
+    [7 1] "Triangle Shower" [2 2] "Folding Lines" [3 2] "Rising Square" [4 2] "Notched Hexagon"
+    [5 2] "Drawn Corner" [6 2] "Drawn Square" [7 2] "Green Corners" [0 3] "Shrinking Square"
+    [1 3] "Growing Colours" [3 3] "Green Pulse" [4 3] "Red Bracket" [5 3] "Red Triangles"
+    [7 3] "Falling Triangle" [0 4] "Blue Flash Squares" [1 4] "Spiky Triangle" [3 4] "Purple Triangle"
+    [5 4] "Blue Triangle" [6 4] "Drifting Square" [7 4] "Colour Pentagon"}
    :fans-of-beams-2
    {[0 0] "White Pair" [2 0] "Red and Blue Fans" [3 0] "Yellow and Blue" [4 0] "Beam Ellipse"
     [5 0] "Breathing Fan" [6 0] "Pulsing Fans" [7 0] "Turning Fan" [0 1] "Growing Dashes" [0 2] "Beam Helix"
     [1 2] "Blue Helix" [2 2] "Green Trail" [3 2] "Flying Fans" [4 2] "Flash Wave" [5 2] "Blue Comets"
-    [6 2] "Green Blue Fans" [7 2] "Red Sparks" [4 3] "Settling Wave" [5 3] "Orange Green Wave"
-    [6 3] "Rolling Wave" [0 4] "Lifting Fan" [1 4] "Blue Running Light" [2 4] "Colour Hops" [4 4] "Purple Baton"
+    [6 2] "Green Blue Fans" [7 2] "Red Sparks" [0 3] "Dot Wave" [1 3] "Spinning Dot Grid" [2 3] "Dot Grid"
+    [3 3] "Rippling Dot Grid" [4 3] "Settling Wave" [5 3] "Orange Green Wave" [6 3] "Rolling Wave"
+    [0 4] "Lifting Fan" [1 4] "Blue Running Light" [2 4] "Colour Hops" [4 4] "Purple Baton"
     [5 4] "Colour Blinds" [6 4] "Wiping Fan" [7 4] "Confetti"}
    :hot-beams-1
    {[0 0] "Red Burst" [1 0] "Four Spinning Beams" [2 0] "Yellow Corners" [3 0] "Blue Rollers"
@@ -258,8 +261,14 @@
     [3 4] "Red Pulse Corners" [4 4] "Blue Triangle Beams" [6 4] "Orange and Yellow" [7 4] "Corner Colours"}
    :hot-beams-2
    {[0 0] "Spiral Flower" [1 0] "White Flower" [2 0] "Red Spiral" [3 0] "Blue Hexagon Beams" [4 0] "Orange Star"
-    [5 0] "Purple Spiral" [7 0] "Rising Ring" [2 1] "Flower Burst" [3 1] "Star Burst" [4 1] "Purple Pop"
-    [6 1] "Beam Triangle" [0 4] "Starfield" [1 4] "Colour Pairs" [2 4] "Colour Rain"}
+    [5 0] "Purple Spiral" [6 0] "Shrinking Beam Ring" [7 0] "Rising Ring" [0 1] "Red Cyan Cluster"
+    [2 1] "Flower Burst" [3 1] "Star Burst" [4 1] "Purple Pop" [6 1] "Beam Triangle" [7 1] "Pulsing Four"
+    [0 2] "Orange Purple Loop" [1 2] "Four Hopping Beams" [3 2] "Fading Pair" [4 2] "Turning Four"
+    [5 2] "Rising Pair" [6 2] "Orbiting Pair" [7 2] "Red and White Fours" [0 3] "Fading Drifter"
+    [1 3] "Fading Jumper" [2 3] "Drifting Beam" [3 3] "Wandering Beam" [4 3] "High Low Beam"
+    [5 3] "Sliding Beam" [6 3] "Bouncing Beam" [7 3] "Fading Beam" [0 4] "Starfield" [1 4] "Colour Pairs"
+    [2 4] "Colour Rain" [3 4] "Random Beam" [4 4] "Random Beam 2" [5 4] "Five Random Beams"
+    [6 4] "Ten Random Beams" [7 4] "Rainbow Random Beams"}
    :nice-lasers
    {[0 0] "Slow Shape 1" [1 0] "Slow Shape 2" [2 0] "Slow Shape 3" [3 0] "Slow Shape 4" [4 0] "Abstract 1"
     [5 0] "Abstract 2" [6 0] "Abstract 3" [7 0] "Abstract 4" [2 1] "Slow Beam 1" [3 1] "Slow Beam 2"
@@ -272,31 +281,39 @@
     [2 6] "Sweep Left" [3 6] "Sweep Right" [4 6] "Open" [5 6] "Close" [6 6] "Piano Beam 1" [7 6] "Piano Beam 2"
     [0 7] "Piano Beam 3" [1 7] "Piano Beam 4"}
    :vox
-   {[0 0] "Beat Fork" [1 0] "Beat Split" [0 1] "Beat Slide" [1 1] "Beat Slam" [0 2] "Beat Boomin"
-    [1 2] "Beat Eyes" [2 2] "Beat Face" [3 2] "Beat Clap" [0 3] "Build Elevate" [1 3] "Build Twist"
-    [2 3] "Build Wings" [3 3] "Build Scan" [0 4] "Drop Cross" [1 4] "Drop Arc" [2 4] "Drop Stars"
-    [3 4] "Drop Star Chase 2" [4 4] "Drop Star Dance" [5 4] "Starfield Hit" [6 4] "Drop Stars White"
+   {[0 0] "Beat Fork" [1 0] "Beat Split" [0 1] "Beat Slide" [1 1] "Beat Slam" [2 1] "Beat Run"
+    [0 2] "Beat Boomin" [1 2] "Beat Eyes" [2 2] "Beat Face" [3 2] "Beat Clap" [0 3] "Build Elevate"
+    [1 3] "Build Twist" [2 3] "Build Wings" [3 3] "Build Scan" [4 3] "Build Energy" [0 4] "Drop Cross"
+    [1 4] "Drop Arc" [2 4] "Drop Stars" [3 4] "Drop Star Chase 2" [4 4] "Drop Star Dance" [5 4] "Starfield Hit"
+    [6 4] "Drop Stars White" [0 5] "Chaos Hit" [1 5] "Left Chaos Hit" [2 5] "Right Chaos Hit"
     [3 5] "Circular Hit" [4 5] "Geo Hit" [5 5] "Strobe" [6 5] "Shake" [7 5] "Starfield Hit Held"
-    [4 6] "Fan Left" [5 6] "Fan Middle Left" [6 6] "Fan Middle Right" [7 6] "Fan Right" [0 7] "Calm Waves"
-    [1 7] "Hypno Cones" [2 7] "Chill Sky" [4 7] "Surrounding Stars" [5 7] "Wild Wave" [6 7] "Calm Jelly"
-    [7 7] "Vibey Wave"}
+    [0 6] "Static 1" [1 6] "Static 2" [2 6] "Static 3" [3 6] "Static 4" [4 6] "Fan Left" [5 6] "Fan Middle Left"
+    [6 6] "Fan Middle Right" [7 6] "Fan Right" [0 7] "Calm Waves" [1 7] "Hypno Cones" [2 7] "Chill Sky"
+    [3 7] "Calm Stars" [4 7] "Surrounding Stars" [5 7] "Wild Wave" [6 7] "Calm Jelly" [7 7] "Vibey Wave"}
    :keyboard
-   {[0 0] "Beat Beam 3" [1 0] "Slow Shape 1" [1 1] "Hypno Cones" [5 1] "Beat Beam 2" [6 1] "Beat Sine"
-    [7 1] "Fast Beam 1" [1 2] "Beat Beam 3 Column" [2 2] "Beat Beam 4" [3 2] "Beat Boomin" [5 2] "Rainbow Chain"
-    [6 2] "Chill Sky" [1 4] "Beat Shape 2" [2 4] "Beat Shape 1" [4 4] "Red and White Sweep" [5 4] "Abstract 4"
-    [6 4] "Red Wings" [7 4] "Fast Beam 4" [1 5] "Up Row" [7 5] "Slow Beam" [1 6] "Centre Beam" [2 6] "Up Column"
-    [5 6] "Abstract 2" [6 6] "Beat Face" [3 7] "Shake"}
+   {[0 0] "Beat Beam 3" [1 0] "Slow Shape 1" [2 0] "Calm Stars" [1 1] "Hypno Cones" [3 1] "Sweep Up Line"
+    [5 1] "Beat Beam 2" [6 1] "Beat Sine" [7 1] "Fast Beam 1" [1 2] "Beat Beam 3 Column" [2 2] "Beat Beam 4"
+    [3 2] "Beat Boomin" [4 2] "Beat Beam" [5 2] "Rainbow Chain" [6 2] "Chill Sky" [6 3] "Sweep Left Line"
+    [7 3] "Sweep Down Line" [0 4] "Sweep Right Line" [1 4] "Beat Shape 2" [2 4] "Beat Shape 1" [3 4] "Red Baton"
+    [4 4] "Red and White Sweep" [5 4] "Abstract 4" [6 4] "Red Wings" [7 4] "Fast Beam 4" [1 5] "Sweep Up Beams"
+    [3 5] "Red Drifter" [4 5] "Red Drifter 2" [5 5] "Two White Drifters" [6 5] "Three White Drifters"
+    [7 5] "Slow Beam" [1 6] "Centre Beam" [2 6] "Sweep Left Beams" [3 6] "Sweep Down Beams"
+    [4 6] "Sweep Right Beams" [5 6] "Abstract 2" [6 6] "Beat Face" [0 7] "Beam Pair Left"
+    [1 7] "Beam Pair Middle" [2 7] "Beam Pair Right" [3 7] "Shake"}
    :live-control
-   {[4 0] "Beat Beam 2" [5 0] "Beat Beam 2 Fast" [6 0] "Beat Beam 2 Wide" [1 1] "Rainbow Fan"
+   {[4 0] "Beat Beam 2" [5 0] "Beat Beam 2 Fast" [6 0] "Beat Beam 2 Wide" [1 1] "Rainbow Fan" [5 1] "Notes 1"
     [6 1] "Hypno Cones" [7 1] "Fast Beam 1" [1 2] "Fast Beam 1 Double" [2 2] "Hypno Cones Held"
-    [4 2] "Beat Beam 3" [5 2] "Slow Shape 1" [2 3] "Drop Arc" [5 3] "Drop Cross" [5 4] "Beat Face"
-    [6 4] "Starfield Hit" [2 5] "Slow Shape 2" [0 6] "Fast Beam 4" [3 7] "Trip Lines"}
+    [4 2] "Beat Beam 3" [5 2] "Slow Shape 1" [7 2] "Notes 2" [2 3] "Drop Arc" [5 3] "Drop Cross"
+    [6 3] "Beat Beam" [1 4] "Notes 3" [5 4] "Beat Face" [6 4] "Starfield Hit" [2 5] "Slow Shape 2"
+    [3 5] "White Drifter" [4 5] "Fading Drifter" [5 5] "Two Drifters" [0 6] "Fast Beam 4" [5 6] "Notes 5"
+    [7 6] "Beam Pair Left" [0 7] "Beam Pair Middle" [1 7] "Beam Pair Right" [2 7] "Fake Blackout"
+    [3 7] "Trip Lines"}
    :auto-cues
    {[4 0] "Fan Waves Upward" [3 2] "Slow Shape 4" [7 2] "Drop Star Chase 2"}})
 
 (defn add-keyboard!
   "Add keyboard-names' cues to their examples from the converter's projects of keyboard-pages
-   in dir, beside the cues each example has, which stay as they are. Returns {id paths}."
+   in dir, beside the other cues each example has, which stay as they are. Returns {id paths}."
   [dir]
   (into {} (for [[id file] keyboard-pages
                  :let [{:keys [files reason]} (persistent/open-project (str (io/file dir (str file ".zip"))))
@@ -306,7 +323,7 @@
                                         [cell (named-cue cue-name (or (get new-cues cell)
                                                                       (throw (ex-info (str "No cue at " id " " cell) {:id id :cell cell}))))]))
                        contents (-> files
-                                    (assoc-in ["content.edn" :chains :cue-chains] (merge added (slot-cues (examples/read-example id))))
+                                    (assoc-in ["content.edn" :chains :cue-chains] (merge (slot-cues (examples/read-example id)) added))
                                     (update-in ["hardware.edn" :zone-groups] select-keys (keys (:zone-groups (domains/build-initial-state))))
                                     default-show/with-slot-ids)]]
              [id (default-show/export-example! id (persistent/default-show-state (domains/build-initial-state) contents))])))

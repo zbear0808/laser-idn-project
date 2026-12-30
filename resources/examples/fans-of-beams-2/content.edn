@@ -1442,6 +1442,114 @@
        :fps 30.0,
        :beats 4.0}}],
     :name "Flash Wave"},
+   #uuid "63756500-0000-0000-0000-000000000003"
+   {:items
+    [{:id #uuid "54bd03c3-6f6c-32c8-b78e-c39952ac0fe8",
+      :enabled? true,
+      :effects [],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "f8b4be6f-517d-3549-ae6d-aa3faeb8845a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "5a900232-0cc4-3898-b423-0202e15dedf0",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 45.0}}
+         {:id #uuid "f7c6cc3f-ef67-3289-a3f7-62de779e61e7",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:red 0.9165390954216116,
+           :green 0.0,
+           :blue 0.16757898163377194},
+          :keyframe-modulator
+          {:repeats 0.800000011920929,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.5,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params
+             {:red 0.9165390954216116,
+              :green 0.0,
+              :blue 0.16757898163377194}}
+            {:position 0.018656253814697266,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.12998437881469727,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.7960000028146973,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.7960000038146973,
+             :interpolation :linear,
+             :params {:red 1.0, :green 0.0, :blue 1.0}}
+            {:position 0.9073281288146973,
+             :interpolation :linear,
+             :params {:red 0.5019607843137255, :green 0.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:red 0.9165390954216116,
+              :green 0.0,
+              :blue 0.16757898163377194}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :pos-y}}
+         {:id #uuid "cfe15d07-4729-38e5-8a6e-012d0a386443",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :triangle,
+            :min 5.0,
+            :max -5.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "1886d967-afc9-35f7-9bac-0a92ef260914",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sawtooth,
+            :min 0.25,
+            :max -0.25,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "ab7e8f920b93b09e89444f430d2cd4cfd590d9f1c7daf938ef96721aa43666ce",
+          :name "8 x 8 dots.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Dot Wave"},
    #uuid "63756500-0000-0000-0000-000000000fa3"
    {:items
     [{:id #uuid "dd5e14fd-deff-39a9-9e18-71aa7dbaa964",
@@ -3445,6 +3553,70 @@
          :fps 30.0,
          :beats 4.0}}]}],
     :name "Orange Green Wave"},
+   #uuid "63756500-0000-0000-0000-0000000003eb"
+   {:items
+    [{:id #uuid "27db948f-2ebd-3c92-8f87-63a93a2e68f6",
+      :enabled? true,
+      :effects
+      [{:id #uuid "b4dacde6-e67b-3a76-8bc0-53bb16830ed7",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sawtooth,
+          :min 360.0,
+          :max 0.0,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "95b12daa-b19c-32a1-a9cd-be94d452070c",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x
+         {:type :sine,
+          :min 0.5,
+          :max -0.5,
+          :period 8.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true},
+         :y 0.0}}
+       {:id #uuid "ea1004bb-7849-3d71-aa69-15d50cb46cfa",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:angle
+         {:type :sine,
+          :min 90.0,
+          :max -90.0,
+          :period 32.0,
+          :phase 0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :ilda,
+      :params
+      {:file
+       {:sha
+        "a5efa2554ba78232c64d007f94a758abb8ed703582e7ca36e654d2c0376f7625",
+        :name "5 x 5 dots.ild",
+        :frames 1},
+       :playback :loop,
+       :timing :fps,
+       :fps 30.0,
+       :beats 4.0}}],
+    :name "Spinning Dot Grid"},
    #uuid "63756500-0000-0000-0000-00000000138c"
    {:items
     [{:id #uuid "bd836a90-2887-3be0-b1aa-0171f91b1543",
@@ -6873,6 +7045,56 @@
        :fps 30.0,
        :beats 4.0}}],
     :name "Rolling Wave"},
+   #uuid "63756500-0000-0000-0000-0000000007d3"
+   {:items
+    [{:id #uuid "91d5c534-1f70-307c-b191-2901eebaffb8",
+      :enabled? true,
+      :effects
+      [{:id #uuid "03fd1249-3d99-3dd1-a6a1-738761c6267a",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x
+         {:type :sine,
+          :min 0.05,
+          :max -0.05,
+          :period 2.0,
+          :phase 0.25,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true},
+         :y 0.0}}
+       {:id #uuid "930b4ef4-4240-31a1-a365-f534afd82ece",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x 0.0,
+         :y
+         {:type :sine,
+          :min 0.05,
+          :max -0.05,
+          :period 2.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}],
+      :type :preset,
+      :preset-id :ilda,
+      :params
+      {:file
+       {:sha
+        "26a5b85054e76f81566e8c76136b10be194101b45052cd6e7177c7533418389e",
+        :name "5 x 5 dots.ild",
+        :frames 1},
+       :playback :loop,
+       :timing :fps,
+       :fps 30.0,
+       :beats 4.0}}],
+    :name "Dot Grid"},
    #uuid "63756500-0000-0000-0000-000000001774"
    {:items
     [{:id #uuid "03ca8887-cfde-3433-98ac-55b9f3f767a5",
@@ -16715,6 +16937,75 @@
          :fps 30.0,
          :beats 4.0}}]}],
     :name "Flying Fans"},
+   #uuid "63756500-0000-0000-0000-000000000bbb"
+   {:items
+    [{:id #uuid "1a76e101-ef2e-33a5-9010-6a27875f7944",
+      :enabled? true,
+      :effects
+      [{:id #uuid "2aa1eb45-09d0-3b94-8963-7cc371de2be3",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0.0},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? false,
+         :scroll 1.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 0.0}}
+          {:position 0.19921875,
+           :interpolation :linear,
+           :params {:amount 0.0}}
+          {:position 0.400390625,
+           :interpolation :linear,
+           :params {:amount 0.996078431372549}}
+          {:position 0.599609375,
+           :interpolation :linear,
+           :params {:amount 0.996078431372549}}
+          {:position 0.80078125,
+           :interpolation :linear,
+           :params {:amount 0.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0.0}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :radial}}
+       {:id #uuid "d93a2e9b-f870-31e8-954f-b47be5bc5239",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x
+         {:type :triangle,
+          :min 0.02,
+          :max -0.02,
+          :period 1.0,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true},
+         :y 0.0}}],
+      :type :preset,
+      :preset-id :ilda,
+      :params
+      {:file
+       {:sha
+        "ab7e8f920b93b09e89444f430d2cd4cfd590d9f1c7daf938ef96721aa43666ce",
+        :name "8 x 8 dots.ild",
+        :frames 1},
+       :playback :loop,
+       :timing :fps,
+       :fps 30.0,
+       :beats 4.0}}],
+    :name "Rippling Dot Grid"},
    #uuid "63756500-0000-0000-0000-000000001b5c"
    {:items
     [{:id #uuid "9629e32a-8642-309e-bcb1-d0468603659a",

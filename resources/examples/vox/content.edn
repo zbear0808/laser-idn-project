@@ -470,6 +470,62 @@
            :fps 30.0,
            :beats 4.0}}]}]}],
     :name "Build Elevate"},
+   #uuid "63756500-0000-0000-0000-000000000fa3"
+   {:items
+    [{:id #uuid "988018c3-418a-3ad4-9a13-01e2ef24401f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f1917bd1-24f7-3ce2-85c6-a2177fefcbb5",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x
+         {:type :random,
+          :min -0.5,
+          :max 0.5,
+          :period 0.0625,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true},
+         :y 0.0}}
+       {:id #uuid "23a87a53-e50c-39a2-9ca9-dba2adae87c1",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x 0.0,
+         :y
+         {:type :random,
+          :min -0.5,
+          :max 0.5,
+          :period 0.0625,
+          :phase 0.0,
+          :loop-mode :loop,
+          :time-unit :beats,
+          :active? true}}}
+       {:id #uuid "fd75bbd4-037d-3149-a4a9-63e085ffaef7",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 1.0, :green 1.0, :blue 1.0}}],
+      :type :preset,
+      :preset-id :ilda,
+      :params
+      {:file
+       {:sha
+        "2e299f4c7344fbe5c864383474e55452b3ee3463b1c43eb11b51fd4145d0b2a7",
+        :name "Beam.ild",
+        :frames 1},
+       :playback :loop,
+       :timing :fps,
+       :fps 30.0,
+       :beats 4.0}}],
+    :name "Build Energy"},
    #uuid "63756500-0000-0000-0000-000000000004"
    {:items
     [{:id #uuid "adcb6d6f-2d0e-3355-b77a-ba11556ea019",
@@ -931,27 +987,489 @@
            :fps 30.0,
            :beats 4.0}}]}]}],
     :name "Drop Star Dance"},
+   #uuid "63756500-0000-0000-0000-000000000005"
+   {:items
+    [{:id #uuid "5b4cf86d-79b0-3fc9-a34f-56ca909fa794",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f963f460-4954-3529-a4ae-922aef677567",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.25098039215686274, :green 1.0, :blue 0.0}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "913dc064-e279-3a51-a940-5bb7138fefa4",
+        :enabled? true,
+        :effects
+        [{:id #uuid "559c0ff3-962a-339e-94c0-c6223c92b6ae",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :random,
+            :min -1.0,
+            :max -0.5,
+            :period 0.0625,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "a2472210-59f1-3307-8747-c426f56b763b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "50419c1f-a938-3f4c-96aa-68f4d7b24500",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :random,
+            :min -0.5,
+            :max 0.0,
+            :period 0.0625,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "4436ad0a-55ba-3bc4-9bd0-76af8f62919c",
+        :enabled? true,
+        :effects
+        [{:id #uuid "2c450b57-e82d-32c1-84a5-e641d51603b3",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :random,
+            :min 0.0,
+            :max 0.5,
+            :period 0.0625,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "957779ab-e338-3e44-a86c-f5f12f5a761f",
+        :enabled? true,
+        :effects
+        [{:id #uuid "1b627901-3fa2-3f0e-9a69-8bbb5fd8ec06",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :random,
+            :min 0.5,
+            :max 1.0,
+            :period 0.0625,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Chaos Hit",
+    :trigger-mode :held},
    #uuid "63756500-0000-0000-0000-000000000fa5"
    {:items
-    [{:id #uuid "f269fa9b-7519-3951-9b72-2062b16ef07c",
+    [{:id #uuid "ddf41002-a2db-332a-911a-87575a1d2679",
       :enabled? true,
-      :effects [],
-      :type :preset,
-      :preset-id :ilda,
-      :params
-      {:file
-       {:sha
-        "5f2dedc629e54a03b1e422c1611cb10a9d7c3ea0a0c5bc041033c4a01ccd8e3a",
-        :name "2 beams on a line.ild",
-        :frames 1},
-       :playback :loop,
-       :timing :fps,
-       :fps 30.0,
-       :beats 4.0}}
+      :effects
+      [{:id #uuid "074325b6-c05c-3459-8a77-49ba61308679",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 1.0},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0.0}}],
+         :edge-behavior :clamp,
+         :period 1.0,
+         :driver :time}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "fc44dcfb-b329-3097-bd33-b7f4ede6ab29",
+        :enabled? true,
+        :effects
+        [{:id #uuid "acd35710-ede2-3871-ab44-e350558c40aa",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :once,
+           :time-unit :seconds,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:x 0.0, :y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:x -0.75, :y 0.0}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}],
+        :type :group,
+        :collapsed? false,
+        :items
+        [{:id #uuid "3f7ba1b8-7371-373e-b91b-57e5bbdf632d",
+          :enabled? true,
+          :effects [],
+          :type :group,
+          :collapsed? false,
+          :items
+          [{:id #uuid "f141d864-45c0-30f2-93dd-ae71e00f4295",
+            :enabled? true,
+            :effects
+            [{:id #uuid "e724930a-b7f3-337c-a974-b8c7b53b9371",
+              :type :effect,
+              :effect-id :translate,
+              :enabled? true,
+              :clamp-after? false,
+              :params {:y -0.75, :x 0.0},
+              :keyframe-modulator
+              {:repeats 1.0,
+               :loop-mode :once,
+               :time-unit :seconds,
+               :enabled? true,
+               :normalize? true,
+               :scroll 0.0,
+               :keyframes
+               [{:position 0.0,
+                 :interpolation :linear,
+                 :params {:y -0.75, :x 0.0}}
+                {:position 1.0,
+                 :interpolation :linear,
+                 :params {:y 0.0, :x 0.0}}],
+               :edge-behavior :clamp,
+               :period 1.0,
+               :driver :time}}],
+            :type :group,
+            :collapsed? false,
+            :items
+            [{:id #uuid "98190232-563b-3e09-b80d-eb9c23171b5c",
+              :enabled? true,
+              :effects [],
+              :type :preset,
+              :preset-id :ilda,
+              :params
+              {:file
+               {:sha
+                "5f2dedc629e54a03b1e422c1611cb10a9d7c3ea0a0c5bc041033c4a01ccd8e3a",
+                :name "2 beams on a line.ild",
+                :frames 1},
+               :playback :loop,
+               :timing :fps,
+               :fps 30.0,
+               :beats 4.0}}]}
+           {:id #uuid "be00ef2f-f307-3fc1-bb8a-f7ed28855b02",
+            :enabled? true,
+            :effects
+            [{:id #uuid "5714b4d0-5d90-3a51-93a2-69473f6d7a9e",
+              :type :effect,
+              :effect-id :translate,
+              :enabled? true,
+              :clamp-after? false,
+              :params {:y -0.75, :x 0.0},
+              :keyframe-modulator
+              {:repeats 1.0,
+               :loop-mode :once,
+               :time-unit :seconds,
+               :enabled? true,
+               :normalize? true,
+               :scroll 0.0,
+               :keyframes
+               [{:position 0.0,
+                 :interpolation :linear,
+                 :params {:y -0.75, :x 0.0}}
+                {:position 1.0,
+                 :interpolation :linear,
+                 :params {:y 0.0, :x 0.0}}],
+               :edge-behavior :clamp,
+               :period 1.0,
+               :driver :time}}
+             {:id #uuid "f8b12a72-20c3-319e-ae65-a2681d1b0a8b",
+              :type :effect,
+              :effect-id :scale,
+              :enabled? true,
+              :clamp-after? false,
+              :params
+              {:x-scale 1.0,
+               :y-scale -1.0,
+               :uniform? false,
+               :smart? false}}],
+            :type :group,
+            :collapsed? false,
+            :items
+            [{:id #uuid "3183033f-6c84-332a-9ba1-bcc15d8fdf9a",
+              :enabled? true,
+              :effects [],
+              :type :preset,
+              :preset-id :ilda,
+              :params
+              {:file
+               {:sha
+                "5f2dedc629e54a03b1e422c1611cb10a9d7c3ea0a0c5bc041033c4a01ccd8e3a",
+                :name "2 beams on a line.ild",
+                :frames 1},
+               :playback :loop,
+               :timing :fps,
+               :fps 30.0,
+               :beats 4.0}}]}]}]}
+       {:id #uuid "cb36563b-8750-3033-9290-58dea3f989ef",
+        :enabled? true,
+        :effects
+        [{:id #uuid "9e083a94-4aaa-3e0e-aef1-bb97b80f6697",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :once,
+           :time-unit :seconds,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:x 0.0, :y 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:x -0.75, :y 0.0}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "66bf265e-ca8e-38f6-83fa-fd06d4fc90e9",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}],
+        :type :group,
+        :collapsed? false,
+        :items
+        [{:id #uuid "f04a56d8-63c1-332f-8059-3f199ee48f87",
+          :enabled? true,
+          :effects [],
+          :type :group,
+          :collapsed? false,
+          :items
+          [{:id #uuid "6998b522-4682-31c5-aa94-8f9369cd8d26",
+            :enabled? true,
+            :effects
+            [{:id #uuid "39b2ab06-c510-36eb-ad4f-8b2d988fdf88",
+              :type :effect,
+              :effect-id :translate,
+              :enabled? true,
+              :clamp-after? false,
+              :params {:y -0.75, :x 0.0},
+              :keyframe-modulator
+              {:repeats 1.0,
+               :loop-mode :once,
+               :time-unit :seconds,
+               :enabled? true,
+               :normalize? true,
+               :scroll 0.0,
+               :keyframes
+               [{:position 0.0,
+                 :interpolation :linear,
+                 :params {:y -0.75, :x 0.0}}
+                {:position 1.0,
+                 :interpolation :linear,
+                 :params {:y 0.0, :x 0.0}}],
+               :edge-behavior :clamp,
+               :period 1.0,
+               :driver :time}}],
+            :type :group,
+            :collapsed? false,
+            :items
+            [{:id #uuid "10ec186d-7023-3c96-991a-aad76832921b",
+              :enabled? true,
+              :effects [],
+              :type :preset,
+              :preset-id :ilda,
+              :params
+              {:file
+               {:sha
+                "5f2dedc629e54a03b1e422c1611cb10a9d7c3ea0a0c5bc041033c4a01ccd8e3a",
+                :name "2 beams on a line.ild",
+                :frames 1},
+               :playback :loop,
+               :timing :fps,
+               :fps 30.0,
+               :beats 4.0}}]}
+           {:id #uuid "dfdc66c8-4eac-3d09-bf0e-625ac4ed0e5b",
+            :enabled? true,
+            :effects
+            [{:id #uuid "1285d434-ec6e-3a32-9fb9-57923c621a74",
+              :type :effect,
+              :effect-id :translate,
+              :enabled? true,
+              :clamp-after? false,
+              :params {:y -0.75, :x 0.0},
+              :keyframe-modulator
+              {:repeats 1.0,
+               :loop-mode :once,
+               :time-unit :seconds,
+               :enabled? true,
+               :normalize? true,
+               :scroll 0.0,
+               :keyframes
+               [{:position 0.0,
+                 :interpolation :linear,
+                 :params {:y -0.75, :x 0.0}}
+                {:position 1.0,
+                 :interpolation :linear,
+                 :params {:y 0.0, :x 0.0}}],
+               :edge-behavior :clamp,
+               :period 1.0,
+               :driver :time}}
+             {:id #uuid "4fa84862-8a24-3703-9e96-af9686544093",
+              :type :effect,
+              :effect-id :scale,
+              :enabled? true,
+              :clamp-after? false,
+              :params
+              {:x-scale 1.0,
+               :y-scale -1.0,
+               :uniform? false,
+               :smart? false}}],
+            :type :group,
+            :collapsed? false,
+            :items
+            [{:id #uuid "bf055f95-26b1-3c5a-9d9c-c00c1c992d80",
+              :enabled? true,
+              :effects [],
+              :type :preset,
+              :preset-id :ilda,
+              :params
+              {:file
+               {:sha
+                "5f2dedc629e54a03b1e422c1611cb10a9d7c3ea0a0c5bc041033c4a01ccd8e3a",
+                :name "2 beams on a line.ild",
+                :frames 1},
+               :playback :loop,
+               :timing :fps,
+               :fps 30.0,
+               :beats 4.0}}]}]}]}]}
      {:id #uuid "ecd4f9ff-e579-3215-bc4c-7bbf8cfa40b6",
       :enabled? true,
       :effects
       [{:id #uuid "6eb54be6-0ab3-3134-bb39-e286a5dd3e33",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.1, :y-scale 0.1, :uniform? false, :smart? false},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params
+           {:x-scale 0.1,
+            :y-scale 0.1,
+            :uniform? false,
+            :smart? false}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params
+           {:x-scale 1.0,
+            :y-scale 1.0,
+            :uniform? false,
+            :smart? false}}],
+         :edge-behavior :clamp,
+         :period 1.0,
+         :driver :time}}
+       {:id #uuid "adff8ebd-a025-3bf8-9e98-c6a6ccb9b4aa",
         :type :effect,
         :effect-id :rotation,
         :enabled? true,
@@ -966,7 +1484,7 @@
           :loop-mode :loop,
           :time-unit :seconds,
           :active? true}}}
-       {:id #uuid "adff8ebd-a025-3bf8-9e98-c6a6ccb9b4aa",
+       {:id #uuid "505cc1f4-2f16-3d8b-8213-814063f69c00",
         :type :effect,
         :effect-id :set-color,
         :enabled? true,
@@ -997,7 +1515,30 @@
             :blue 5.019318294330333E-13}}],
          :edge-behavior :clamp,
          :period 4.0,
-         :driver :point-index}}],
+         :driver :point-index}}
+       {:id #uuid "cadba88d-a588-343d-bd67-631eac432517",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 1.0},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0.0}}],
+         :edge-behavior :clamp,
+         :period 1.0,
+         :driver :time}}],
       :type :preset,
       :preset-id :ilda,
       :params
@@ -1011,6 +1552,64 @@
        :fps 30.0,
        :beats 4.0}}],
     :name "Geo Hit",
+    :trigger-mode :held},
+   #uuid "63756500-0000-0000-0000-000000000006"
+   {:items
+    [{:id #uuid "ae0e4c56-d6dc-3bc5-adcd-b848d2e04bfe",
+      :enabled? true,
+      :effects
+      [{:id #uuid "ce7216f1-a93e-3bee-8701-e19103775463",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.25098039215686274, :green 1.0, :blue 0.0}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "e36f169d-6c15-32c3-a582-75a643e1f6c0",
+        :enabled? true,
+        :effects
+        [{:id #uuid "e2429d73-ec86-3c30-9edc-a2479a7b5d7c",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.75, :y 0.5}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "496d997f-3c14-398c-b605-c1fb313c1531",
+        :enabled? true,
+        :effects
+        [{:id #uuid "3c04cbb8-e769-379c-b8b8-7f08bcccfd40",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.25, :y -0.0999999985098384}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Static 1",
     :trigger-mode :held},
    #uuid "63756500-0000-0000-0000-000000000fa6"
    {:items
@@ -2691,6 +3290,84 @@
        :beats 4.0}}],
     :name "Strobe",
     :trigger-mode :held},
+   #uuid "63756500-0000-0000-0000-0000000003ed"
+   {:items
+    [{:id #uuid "4b94a3d9-ba12-302b-8182-d8791a880878",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f27cdf35-2622-306a-a336-17c95b77a35e",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.25098039215686274, :green 1.0, :blue 0.0}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "d729048b-abff-3232-89a0-5fe8b1b0a66c",
+        :enabled? true,
+        :effects
+        [{:id #uuid "6854d8ba-24d9-3d06-a061-65f9c76c9d7f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :random,
+            :min -1.0,
+            :max -0.5,
+            :period 0.0625,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "dbd49806-d970-3d81-994d-073261b2d251",
+        :enabled? true,
+        :effects
+        [{:id #uuid "35752f6a-5497-332e-addb-cdff10cd5a79",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :random,
+            :min -0.5,
+            :max 0.0,
+            :period 0.0625,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Left Chaos Hit",
+    :trigger-mode :held},
    #uuid "63756500-0000-0000-0000-00000000138e"
    {:items
     [{:id #uuid "272d87fb-1e41-3f60-af6c-05c529ce4745",
@@ -2727,6 +3404,85 @@
          :fps 30.0,
          :beats 4.0}}]}],
     :name "Fan Middle Left",
+    :trigger-mode :held},
+   #uuid "63756500-0000-0000-0000-0000000003ee"
+   {:items
+    [{:id #uuid "883910b4-9a24-3864-b053-15731528de55",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4224162c-7aa6-3251-8ae0-fbaa5730fcf7",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.25098039215686274, :green 1.0, :blue 0.0}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "eef7fb4d-9814-3506-b7c9-28c25f327674",
+        :enabled? true,
+        :effects
+        [{:id #uuid "cc43ec4e-41cb-329f-9ea8-35ec060a5e90",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.8399999785416731, :y -0.5799999809259315}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "c61adc12-5708-36be-9472-aaab372c7472",
+        :enabled? true,
+        :effects
+        [{:id #uuid "e6f7c28b-96fd-387a-bc39-11b8cc224baa",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.4489999942777795, :y 0.7289999871250038}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "bc1a5cf1-88dd-38f6-b48d-c32b5e2ddd04",
+        :enabled? true,
+        :effects
+        [{:id #uuid "6ba30723-e0dc-3862-851f-4183a4940bae",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.20599999856944487, :y -0.12999999880787072}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Static 2",
     :trigger-mode :held},
    #uuid "63756500-0000-0000-0000-00000000138f"
    {:items
@@ -2924,6 +3680,48 @@
          :fps 30.0,
          :beats 4.0}}]}],
     :name "Hypno Cones"},
+   #uuid "63756500-0000-0000-0000-0000000007d1"
+   {:items
+    [{:id #uuid "a06e6273-2086-3464-a154-6ac3d1eeb142",
+      :enabled? true,
+      :effects
+      [{:id #uuid "ca52826f-1ff0-375d-8e0c-d046bbd88e5a",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -1.0, :y 0.0},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:x -1.0, :y 0.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:x 1.0, :y 0.0}}],
+         :edge-behavior :clamp,
+         :period 1.0,
+         :driver :time}}],
+      :type :preset,
+      :preset-id :ilda,
+      :params
+      {:file
+       {:sha
+        "2e299f4c7344fbe5c864383474e55452b3ee3463b1c43eb11b51fd4145d0b2a7",
+        :name "Beam.ild",
+        :frames 1},
+       :playback :loop,
+       :timing :fps,
+       :fps 30.0,
+       :beats 4.0}}],
+    :name "Beat Run",
+    :trigger-mode :toggle},
    #uuid "63756500-0000-0000-0000-0000000007d2"
    {:items
     [{:id #uuid "db785fc2-72db-3e23-85fc-94ebc4470f79",
@@ -4045,6 +4843,84 @@
        :beats 4.0}}],
     :name "Shake",
     :trigger-mode :held},
+   #uuid "63756500-0000-0000-0000-0000000007d5"
+   {:items
+    [{:id #uuid "b75cc982-2116-336d-b131-95e5437a6296",
+      :enabled? true,
+      :effects
+      [{:id #uuid "1d0d7793-a894-3d04-8f63-5a955d5e91b2",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.25098039215686274, :green 1.0, :blue 0.0}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "6d10a4e6-f219-30ec-b1b7-7b220a089341",
+        :enabled? true,
+        :effects
+        [{:id #uuid "567e65eb-7949-36cc-90a6-cce99a129d76",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :random,
+            :min 1.0,
+            :max 0.5,
+            :period 0.0625,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "72ce734d-bd5f-33b7-b40a-37a83aacd20e",
+        :enabled? true,
+        :effects
+        [{:id #uuid "48ec963e-bda1-3dfe-b2e2-763cdd5926cb",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :random,
+            :min 0.5,
+            :max 0.0,
+            :period 0.0625,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Right Chaos Hit",
+    :trigger-mode :held},
    #uuid "63756500-0000-0000-0000-000000001776"
    {:items
     [{:id #uuid "e54798eb-fd20-3281-8226-a9c19302998d",
@@ -4081,6 +4957,85 @@
          :fps 30.0,
          :beats 4.0}}]}],
     :name "Fan Middle Right",
+    :trigger-mode :held},
+   #uuid "63756500-0000-0000-0000-0000000007d6"
+   {:items
+    [{:id #uuid "ba1e0491-730c-307c-ace1-9b76c8fd8c5f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "911d9e6f-3bc2-3aad-8925-aeb0dff004f7",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.25098039215686274, :green 1.0, :blue 0.0}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "a1e989c4-9c81-3dd2-97d3-78090a29b34b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "3e99e1ce-4a99-3c0e-9955-2b3d5a82ec63",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.45000001192129274, :y 0.11000000357638783}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "6f8cabd7-bc02-352e-a81f-c37725146175",
+        :enabled? true,
+        :effects
+        [{:id #uuid "df981cc1-6c7e-3b92-81d9-33c317737ab5",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.5799999809259315, :y 0.5}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "74ae1225-b91b-354d-9891-f8dc34580468",
+        :enabled? true,
+        :effects
+        [{:id #uuid "ffdd3e5c-ba1d-3670-af2c-d2cafc74560f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.20999999463541827, :y -0.5}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Static 3",
     :trigger-mode :held},
    #uuid "63756500-0000-0000-0000-000000001777"
    {:items
@@ -4991,6 +5946,67 @@
           :active? true}}}
        {:id #uuid "c51672c4-da32-3f2f-aedf-37a9aa712647",
         :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.0, :y-scale 0.0, :uniform? false, :smart? false},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params
+           {:x-scale 0.0,
+            :y-scale 0.0,
+            :uniform? false,
+            :smart? false}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params
+           {:x-scale 1.0,
+            :y-scale 1.0,
+            :uniform? false,
+            :smart? false}}],
+         :edge-behavior :clamp,
+         :period 0.5,
+         :driver :time}}
+       {:id #uuid "2536f5ff-f6a3-312d-9ea9-bc7d178ea59c",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0.0},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 0.0}}
+          {:position 0.0625,
+           :interpolation :linear,
+           :params {:amount 0.625}}
+          {:position 0.125,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 1.0}}],
+         :edge-behavior :clamp,
+         :period 0.5,
+         :driver :time}}
+       {:id #uuid "4e4eec23-1ad7-377f-98d8-b43be6510e4e",
+        :type :effect,
         :effect-id :set-color,
         :enabled? true,
         :clamp-after? false,
@@ -5017,7 +6033,30 @@
             :blue 0.9999999999990039}}],
          :edge-behavior :clamp,
          :period 4.0,
-         :driver :point-index}}],
+         :driver :point-index}}
+       {:id #uuid "8326b025-2acc-3929-9f26-3400e417f445",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 1.0},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0.0}}],
+         :edge-behavior :clamp,
+         :period 0.5,
+         :driver :time}}],
       :type :preset,
       :preset-id :circle,
       :params
@@ -5039,7 +6078,91 @@
           :phase 0.0,
           :loop-mode :loop,
           :time-unit :seconds,
-          :active? true}}}],
+          :active? true}}}
+       {:id #uuid "04266faa-4248-3c30-970c-3a8017db27f6",
+        :type :effect,
+        :effect-id :scale,
+        :enabled? true,
+        :clamp-after? false,
+        :params
+        {:x-scale 0.0, :y-scale 0.0, :uniform? false, :smart? false},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params
+           {:x-scale 0.0,
+            :y-scale 0.0,
+            :uniform? false,
+            :smart? false}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params
+           {:x-scale 1.0,
+            :y-scale 1.0,
+            :uniform? false,
+            :smart? false}}],
+         :edge-behavior :clamp,
+         :period 0.5,
+         :driver :time}}
+       {:id #uuid "ea4d4cec-69a5-3dc7-bde9-8e2c119515ad",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0.0},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 0.0}}
+          {:position 0.0625,
+           :interpolation :linear,
+           :params {:amount 0.625}}
+          {:position 0.125,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 1.0}}],
+         :edge-behavior :clamp,
+         :period 0.5,
+         :driver :time}}
+       {:id #uuid "afe56112-7f1e-3c0e-801b-18fa499e96ab",
+        :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 1.0},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :seconds,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 1.0}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 0.0}}],
+         :edge-behavior :clamp,
+         :period 0.5,
+         :driver :time}}],
       :type :preset,
       :preset-id :ilda,
       :params
@@ -5090,6 +6213,64 @@
          :fps 30.0,
          :beats 4.0}}]}],
     :name "Fan Right",
+    :trigger-mode :held},
+   #uuid "63756500-0000-0000-0000-000000000bbe"
+   {:items
+    [{:id #uuid "a8d2d8d4-8d1c-3bee-abb6-0fff3498a684",
+      :enabled? true,
+      :effects
+      [{:id #uuid "b2718a9b-ea48-3c70-afcc-881a79cc1ce1",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.25098039215686274, :green 1.0, :blue 0.0}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "886ff53e-a202-32c7-b2d8-f916d4212c32",
+        :enabled? true,
+        :effects
+        [{:id #uuid "d243f971-5b6f-3be2-a7d7-cc34c012b2b1",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.25, :y -0.0999999985098384}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "fe2a3820-1ca4-31c9-9315-64d93ff27764",
+        :enabled? true,
+        :effects
+        [{:id #uuid "8b15b07d-799e-370e-b22c-a3b6e1d20269",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.75, :y 0.5}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "43bd962a812c02e4648c2ad2269c12965216e87f40f9f7d772dffea31a432875",
+          :name "Beam.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Static 4",
     :trigger-mode :held},
    #uuid "63756500-0000-0000-0000-000000001b5f"
    {:items
@@ -5161,7 +6342,458 @@
        :timing :fps,
        :fps 30.0,
        :beats 4.0}}],
-    :name "Vibey Wave"}},
+    :name "Vibey Wave"},
+   #uuid "63756500-0000-0000-0000-000000000bbf"
+   {:items
+    [{:id #uuid "c15e9f65-9864-30b9-8af4-8deaa1f847fd",
+      :enabled? true,
+      :effects
+      [{:id #uuid "5bfe3959-01e4-3daf-88c7-f4e59d35d40d",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.19753767280588985},
+        :keyframe-modulator
+        {:repeats 2.549999952316284,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll -0.02500000037252903,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.19753767280588985}}
+          {:position 0.015625,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.19965312380074332}}
+          {:position 0.03125,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.1998458060718962}}
+          {:position 0.046875,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.19811386398374642}}
+          {:position 0.0625,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.1944739770853788}}
+          {:position 0.078125,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.18896119947738912}}
+          {:position 0.09375,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.1816286222217331}}
+          {:position 0.109375,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.17254686204577724}}
+          {:position 0.125,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.1618033812646111}}
+          {:position 0.140625,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.14950164547114117}}
+          {:position 0.15625,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.1357601271058716}}
+          {:position 0.171875,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.12071116450253778}}
+          {:position 0.1875,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.1044996873976099}}
+          {:position 0.203125,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.08728182117770303}}
+          {:position 0.21875,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.06922338330675785}}
+          {:position 0.234375,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.05049828641321821}}
+          {:position 0.25,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.0312868634163479}}
+          {:position 0.265625,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.011774130821638699}}
+          {:position 0.28125,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.007851993089277389}}
+          {:position 0.296875,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.0274024980144077}}
+          {:position 0.3125,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.04668910190393011}}
+          {:position 0.328125,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.06552606421925836}}
+          {:position 0.34375,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.08373197471596477}}
+          {:position 0.359375,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.10113150052360309}}
+          {:position 0.375,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.11755707469709736}}
+          {:position 0.390625,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.13285050997802464}}
+          {:position 0.40625,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.14686452222438748}}
+          {:position 0.421875,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.15946414883741503}}
+          {:position 0.4375,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.17052804852516731}}
+          {:position 0.453125,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.17994966988550853}}
+          {:position 0.46875,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.18763827755435636}}
+          {:position 0.484375,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.1935198260368394}}
+          {:position 0.5,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.19753767280588985}}
+          {:position 0.515625,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.19965312380074332}}
+          {:position 0.53125,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.1998458060718962}}
+          {:position 0.546875,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.19811386398374645}}
+          {:position 0.5625,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.1944739770853788}}
+          {:position 0.578125,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.1889611994773891}}
+          {:position 0.59375,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.18162862222173312}}
+          {:position 0.609375,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.1725468620457772}}
+          {:position 0.625,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.16180338126461102}}
+          {:position 0.640625,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.14950164547114117}}
+          {:position 0.65625,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.13576012710587157}}
+          {:position 0.671875,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.12071116450253785}}
+          {:position 0.6875,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.10449968739760987}}
+          {:position 0.703125,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.087281821177703}}
+          {:position 0.71875,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.06922338330675791}}
+          {:position 0.734375,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.050498286413218185}}
+          {:position 0.75,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.03128686341634779}}
+          {:position 0.765625,
+           :interpolation :linear,
+           :params {:x 0.0, :y 0.011774130821638674}}
+          {:position 0.78125,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.007851993089277356}}
+          {:position 0.796875,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.02740249801440769}}
+          {:position 0.8125,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.04668910190393011}}
+          {:position 0.828125,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.06552606421925837}}
+          {:position 0.84375,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.08373197471596476}}
+          {:position 0.859375,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.10113150052360308}}
+          {:position 0.875,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.11755707469709736}}
+          {:position 0.890625,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.13285050997802464}}
+          {:position 0.90625,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.14686452222438745}}
+          {:position 0.921875,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.15946414883741508}}
+          {:position 0.9375,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.17052804852516734}}
+          {:position 0.953125,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.17994966988550848}}
+          {:position 0.96875,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.1876382775543564}}
+          {:position 0.984375,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.1935198260368394}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:x 0.0, :y -0.19753767280588985}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :pos-x}}
+       {:id #uuid "c35d6898-02eb-3c3b-8ef8-907d1374015c",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:y 0.0, :x 0.0},
+        :keyframe-modulator
+        {:repeats 4.0,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll -0.02500000037252903,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.0}}
+          {:position 0.015625,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.019603428065912122}}
+          {:position 0.03125,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.03901806440322565}}
+          {:position 0.046875,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.058056935450892466}}
+          {:position 0.0625,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.07653668647301796}}
+          {:position 0.078125,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.09427934736519954}}
+          {:position 0.09375,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.11111404660392044}}
+          {:position 0.109375,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.12687865683272911}}
+          {:position 0.125,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.1414213562373095}}
+          {:position 0.140625,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.1546020906725474}}
+          {:position 0.15625,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.16629392246050906}}
+          {:position 0.171875,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.17638425286967102}}
+          {:position 0.1875,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.18477590650225736}}
+          {:position 0.203125,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.19138806714644177}}
+          {:position 0.21875,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.1961570560806461}}
+          {:position 0.234375,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.19903694533443939}}
+          {:position 0.25,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.2}}
+          {:position 0.265625,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.19903694533443939}}
+          {:position 0.28125,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.1961570560806461}}
+          {:position 0.296875,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.19138806714644177}}
+          {:position 0.3125,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.18477590650225736}}
+          {:position 0.328125,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.17638425286967102}}
+          {:position 0.34375,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.16629392246050903}}
+          {:position 0.359375,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.15460209067254743}}
+          {:position 0.375,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.14142135623730953}}
+          {:position 0.390625,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.12687865683272911}}
+          {:position 0.40625,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.11111404660392044}}
+          {:position 0.421875,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.09427934736519958}}
+          {:position 0.4375,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.07653668647301798}}
+          {:position 0.453125,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.05805693545089248}}
+          {:position 0.46875,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.03901806440322564}}
+          {:position 0.484375,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.019603428065912167}}
+          {:position 0.515625,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.01960342806591212}}
+          {:position 0.53125,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.03901806440322567}}
+          {:position 0.546875,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.058056935450892425}}
+          {:position 0.5625,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.07653668647301794}}
+          {:position 0.578125,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.09427934736519954}}
+          {:position 0.59375,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.11111404660392046}}
+          {:position 0.609375,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.12687865683272906}}
+          {:position 0.625,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.1414213562373095}}
+          {:position 0.640625,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.15460209067254735}}
+          {:position 0.65625,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.16629392246050906}}
+          {:position 0.671875,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.176384252869671}}
+          {:position 0.6875,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.1847759065022574}}
+          {:position 0.703125,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.19138806714644177}}
+          {:position 0.71875,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.19615705608064607}}
+          {:position 0.734375,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.19903694533443939}}
+          {:position 0.75,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.2}}
+          {:position 0.765625,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.19903694533443939}}
+          {:position 0.78125,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.1961570560806461}}
+          {:position 0.796875,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.1913880671464418}}
+          {:position 0.8125,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.18477590650225734}}
+          {:position 0.828125,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.17638425286967102}}
+          {:position 0.84375,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.1662939224605091}}
+          {:position 0.859375,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.15460209067254738}}
+          {:position 0.875,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.14142135623730953}}
+          {:position 0.890625,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.12687865683272906}}
+          {:position 0.90625,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.11111404660392044}}
+          {:position 0.921875,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.0942793473651996}}
+          {:position 0.9375,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.07653668647301792}}
+          {:position 0.953125,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.0580569354508925}}
+          {:position 0.96875,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.03901806440322575}}
+          {:position 0.984375,
+           :interpolation :linear,
+           :params {:y 0.0, :x -0.0196034280659121}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:y 0.0, :x 0.0}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :pos-y}}
+       {:id #uuid "5fe45075-ed7e-3911-8e96-f70ca381b5a1",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 0.0, :green 1.0, :blue 1.0}}],
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "7cb756f7-58cd-3219-8a97-b082e8b504be",
+        :enabled? true,
+        :effects [],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c519cad5ccae02a93bc161d23b3254c62aeb6b46371d9000e5d8804952185e65",
+          :name "5 x 5 dots.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Calm Stars"}},
   :shows {},
   :effect-chains {},
   :projector-effects {}}}

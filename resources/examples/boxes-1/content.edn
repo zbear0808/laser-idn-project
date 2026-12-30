@@ -7213,6 +7213,29 @@
          :driver :radial}}
        {:id #uuid "9395f173-ddae-32d4-b409-cdcfe0a879d6",
         :type :effect,
+        :effect-id :intensity,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:amount 0.1},
+        :keyframe-modulator
+        {:repeats 1.0,
+         :loop-mode :once,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :linear,
+           :params {:amount 0.1}}
+          {:position 1.0,
+           :interpolation :linear,
+           :params {:amount 1.0}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :time}}
+       {:id #uuid "aa0b0439-cd50-339c-b963-1e1e38023a27",
+        :type :effect,
         :effect-id :rotation,
         :enabled? true,
         :clamp-after? false,
