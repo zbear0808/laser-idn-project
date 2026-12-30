@@ -10,9 +10,13 @@
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.events.core :as events]
+            [laser-show.state.core :as state]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.inline-edit :as inline-edit]
             [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]
+            [laser-show.views.components.visual-editors.timeline.canvas-input :as canvas-input]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.panel-buttons :as panel-buttons]
             [laser-show.views.components.target-control :as target-control]
@@ -115,6 +119,13 @@
             (events/dispatch! {:event/type (if (.isShiftDown e) :timeline/continue-play :timeline/play-from-cursor)}))
    :f9 (fn [_] (events/dispatch! {:event/type :recording/toggle}))})
 
+(defn- escape-event
+  [state]
+  (let [show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])
+        view (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))]
+    (canvas-input/escape-event show-id (when-let [show (shows/show-at state show-id)]
+                                         (assoc view :rows (layout/shown-rows show view))))))
+
 (defn- handle-transport-key
   [^KeyEvent e]
   (let [shortcut? (or (.isShortcutDown e) (.isControlDown e))]
@@ -129,7 +140,7 @@
       (and (not shortcut?) (not (keys/typing-target? e)))
       (when (= KeyCode/ESCAPE (.getCode e))
         (.consume e)
-        (events/dispatch! {:event/type :timeline/escape-or-estop})))))
+        (events/dispatch! (escape-event (state/get-raw-state)))))))
 
 (defn- window-title
   [show]
@@ -152,6 +163,7 @@
      :title (window-title show)
      :window-keys window-keys
      :on-key-extra handle-transport-key
+     :own-escape? true
      :content {:fx/type fx/ext-on-instance-lifecycle
                :on-created (fn [node]
                              (Platform/runLater #(keys/take-focus-from-removed-owners! node)))

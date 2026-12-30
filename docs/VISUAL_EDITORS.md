@@ -255,7 +255,7 @@ with no range; a click on an automation lane's background clears its time
 selection and moves the cursor.
 
 Keys (the canvas's `on-key`): Space plays; Escape cancels a drag, else
-clears the time selection, else clears the selection; after a press in a pose lane
+clears the time selection, else clears the selection, else is BLACKOUT; after a press in a pose lane
 the arrows, Delete, C and V are for its poses; else the arrows nudge; Delete deletes the time selection's
 automation, else the selected point, else the selected clips; Enter comps a take's range; B alone
 switches draw mode. With the shortcut key, C and V copy and paste the time

@@ -53,7 +53,7 @@
                  :tooltip {:fx/type :tooltip
                            :text (if on?
                                    "Hold for 1 s, then let go: E-STOP clears. Nothing comes back by itself; start what you want."
-                                   "E-STOP · Esc. Every laser dark now, test patterns too, and every cue stops. Nothing lights until you hold it for 1 s.")}
+                                   "E-STOP. Every laser dark now, test patterns too, and every cue stops. Nothing lights until you hold it for 1 s.")}
                  :on-mouse-pressed pointer
                  :on-mouse-released pointer
                  :on-touch-pressed pointer
@@ -84,7 +84,7 @@
      :style-class (cond-> ["blackout-btn"]
                     (fx/sub-ctx context subs/blackout-on?) (conj "blackout-btn-on"))
      :tooltip {:fx/type :tooltip
-               :text "BLACKOUT. Every laser dark now, and again at each press. It stays dark until something starts: a cue, a vibe key or Space brings back what was playing with it."}
+               :text "BLACKOUT · Esc. Every laser dark now, and again at each press. It stays dark until something starts: a cue, a vibe key or Space brings back what was playing with it."}
      :on-mouse-pressed pointer
      :on-touch-pressed pointer}))
 
@@ -251,7 +251,7 @@
      :tooltip {:fx/type :tooltip
                :text (if running?
                        (str "Close every laser's stream. They go dark, and Stream opens them again. "
-                            "E-STOP (Esc) goes dark at once and keeps the streams open.")
+                            "BLACKOUT (Esc) goes dark at once and keeps the streams open.")
                        "Open a stream to every laser that is on.")}
      :graphic {:fx/type fa/icon
                :name :network-wired

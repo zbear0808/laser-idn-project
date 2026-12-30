@@ -1110,7 +1110,8 @@
           (ui/wait-for! #(= length (show :timeline/length)))
           (ui/assert-text! "#timeline-length" text)
           (is (events/flush!))
-          (is (= (cond-> steps (not= before length) inc) (fixtures/undo-depth))))))
+          (is (= (cond-> steps (not= before length) inc) (fixtures/undo-depth)))
+          (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))))))
     (testing "the frame rate combo: a pick applies as one undo step"
       (let [steps (fixtures/undo-depth)]
         (ui/select! robot "#timeline-tc-fps" "25")

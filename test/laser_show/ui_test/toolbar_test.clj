@@ -333,12 +333,12 @@
       (is (= items (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items))) "Delete doesn't clear the cell")
       (is (instance? TextInputControl (focus-owner))))))
 
-(deftest escape-in-the-bpm-field-turns-estop-on-test
+(deftest escape-in-the-bpm-field-turns-blackout-on-test
   (let [robot (ui/robot)]
     (ui/focus! robot "#bpm-input")
     (events/write-state! assoc-in [:playback :playing?] true)
     (ui/press! robot KeyCode/ESCAPE)
-    (ui/wait-for! #(and (not (playing?)) (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?]))))
+    (ui/wait-for! #(and (not (playing?)) (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))))
     (is (= "TextField#bpm-input" (focus-desc)) "the focus stays in the field")))
 
 (deftest a-click-off-the-bpm-field-applies-it-test

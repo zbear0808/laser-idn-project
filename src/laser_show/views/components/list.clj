@@ -13,6 +13,7 @@
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.state.clipboard :as clipboard]
+   [laser-show.state.core :as state]
    [laser-show.subs :as subs]
    [laser-show.views.components.list-dnd :as list-dnd]
    [laser-show.views.components.shortcuts :as shortcuts]
@@ -224,6 +225,7 @@
                          (finish-rename-in! (.getSource e)))
             :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
                               (when (= (.getCode e) javafx.scene.input.KeyCode/ESCAPE)
+                                (.consume e)
                                 (rename-done! (.getSource e))
                                 (cancel-rename-in! (.getSource e))))}}))
 
@@ -571,7 +573,8 @@
                          (= code javafx.scene.input.KeyCode/DELETE)
                          (do (send-selection! :list/delete-selected address) true)
 
-                         (= code javafx.scene.input.KeyCode/ESCAPE)
+                         (and (= code javafx.scene.input.KeyCode/ESCAPE)
+                              (seq (get-in (state/get-raw-state) [:list-ui component-id :selected-ids])))
                          (do (clear-selection! component-id) true)
 
                          :else false)]

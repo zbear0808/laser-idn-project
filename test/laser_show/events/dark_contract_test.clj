@@ -194,20 +194,27 @@
 
 (deftest r04-escape-test
   (let [playing (dc-playing-world)
-        stopped (dark-contract-run playing [dc-stop])]
-    (doseq [[label state] [["playing" playing] ["stopped" stopped] ["idle" (dark-contract-world)]]]
-      (is (= {:text "E-STOP" :accelerator [:escape] :disable false :on-action {:event/type :vibe/estop-on}}
-             (dc-escape-item state))
-          (str label ": a visible E-STOP"))
+        stopped (dark-contract-run playing [dc-stop])
+        blackout {:text "BLACKOUT" :accelerator [:escape] :on-action {:event/type :vibe/press :role :blackout}}
+        estop-item (fn [state] (select-keys (desc/by-id {:children (dc-menu state)} "transport-estop-item")
+                                            [:text :accelerator :disable :on-action]))]
+    (doseq [[label state] [["playing" playing] ["stopped" stopped] ["idle" (dark-contract-world)]
+                           ["after BLACKOUT" (dark-contract-run playing [(dc-press :blackout)])]]]
+      (is (= blackout (dc-escape-item state)) (str label ": a visible BLACKOUT, never greyed out"))
       (let [dark (dark-contract-run state [(:on-action (dc-escape-item state))])]
-        (is (dc-estop? dark) (str label ": E-STOP on (R6's press)"))
+        (is (dc-blackout? dark) (str label ": BLACKOUT on (R7's press)"))
+        (is (not (dc-estop? dark)) label)
         (is (= #{} (dc-lit dark)) label)
-        (is (= #{} (dc-held dark)) (str label ": every cue let go"))))
-    (testing "and never off"
-      (let [dark (dc-estop-world)]
-        (is (= {:text "E-STOP is on" :accelerator [:escape] :disable true :on-action {:event/type :vibe/estop-on}}
-               (dc-escape-item dark)))
-        (is (dc-estop? (dark-contract-run dark [{:event/type :vibe/estop-on}] 3000)))))))
+        (is (= (dc-intents state) (dc-held dark)) (str label ": every cue held"))))
+    (testing "E-STOP's item turns it on, has no key, and never turns it off"
+      (is (= {:text "E-STOP" :disable false :on-action {:event/type :vibe/estop-on}} (estop-item playing)))
+      (is (= {:text "E-STOP is on" :disable true :on-action {:event/type :vibe/estop-on}} (estop-item (dc-estop-world)))))
+    (testing "Escape during E-STOP leaves it on, and the playback as it was (R23)"
+      (let [dark (dc-estop-world)
+            s (dark-contract-run dark [(:on-action (dc-escape-item dark))] 3000)]
+        (is (= blackout (dc-escape-item dark)))
+        (is (dc-estop? s))
+        (is (= (:playback dark) (:playback s)))))))
 
 (deftest r05-escape-during-a-learn-test
   (is (= {:consume? true :emit nil :cancel-learn? true}

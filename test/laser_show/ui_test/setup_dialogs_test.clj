@@ -195,6 +195,7 @@
       (ui/press! robot KeyCode/ESCAPE)
       (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (is (not-any? #(= "10.0.0.9" (:host %)) (vals (:projectors (state/get-raw-state)))))
+      (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "and no BLACKOUT")
       (open-blank!))))
 
 (deftest create-zone-group-test
@@ -262,7 +263,8 @@
     (ui/press! robot KeyCode/ESCAPE)
     (ui/wait-for! #(not (ui/window-showing? "New Zone Group")))
     (is (events/flush!))
-    (is (= before (group-count)) "nothing created")))
+    (is (= before (group-count)) "nothing created")
+    (is (not (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?]))) "and no BLACKOUT")))
 
 (deftest click-a-projector-to-add-it-to-the-group-test
   (let [robot (ui/robot)

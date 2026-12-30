@@ -129,21 +129,6 @@
                   (update-in (tc/view-path show-id) dissoc :auto-point))})
     {:state state}))
 
-(defn- handle-escape-or-estop
-  [{:keys [show-id state]}]
-  (cond
-    (tc/view-get state show-id :auto-selection)
-    {:state (update-in state (tc/view-path show-id) dissoc :auto-selection)}
-
-    (or (seq (tc/view-get state show-id :selection))
-        (tc/view-get state show-id :time-selection)
-        (tc/view-get state show-id :range))
-    {:state (-> (tc/set-selection state show-id #{})
-                (update-in (tc/view-path show-id) dissoc :range :time-selection))}
-
-    :else
-    {:dispatch {:event/type :vibe/estop-on}}))
-
 (defn- leaf-at [cue track-id]
   (let [t (model/find-track (:tracks cue []) track-id)]
     (when (model/leaf-track? t) t)))
@@ -738,7 +723,6 @@
    :timeline/play-from-cursor (partial unless-chasing handle-play-from-cursor)
    :timeline/continue-play (partial unless-chasing handle-toggle-play)
    :timeline/toggle-play (partial unless-chasing handle-toggle-play)
-   :timeline/escape-or-estop handle-escape-or-estop
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
 

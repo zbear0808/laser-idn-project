@@ -433,6 +433,16 @@
   [value]
   (region/active-time-selection? (:time-selection value)))
 
+(defn escape-event
+  "What Escape sends in show-id's editor, showing value (its view and :rows):
+   the event that clears what is selected, or, with nothing selected, BLACKOUT's
+   press."
+  [show-id {:keys [selection time-selection range] :as value}]
+  (cond
+    (shown-selection value) {:event/type :timeline/clear-automation-selection :show-id show-id}
+    (or (seq selection) time-selection range) {:event/type :timeline/clear-selection :show-id show-id}
+    :else {:event/type :vibe/press :role :blackout}))
+
 (defn on-key
   "A key on the focused canvas: its dispatched event and whether consumed
    (transport, Escape, edit, grid, loop, track, and automation shortcuts)."
@@ -450,12 +460,9 @@
       {:dispatch {:event/type :timeline/set-cursor-beat :show-id show-id :beat 0.0} :consumed? true}
 
       (= key-code KeyCode/ESCAPE)
-      (cond
-        dragging? {:cancel-drag? true :consumed? true}
-        (shown-selection value) {:dispatch {:event/type :timeline/clear-automation-selection :show-id show-id} :consumed? true}
-        (or (seq selection) (:time-selection value) sel-range)
-        {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true}
-        :else {:dispatch {:event/type :vibe/estop-on} :consumed? true})
+      (if dragging?
+        {:cancel-drag? true :consumed? true}
+        {:dispatch (escape-event show-id value) :consumed? true})
 
       (and (= key-code KeyCode/B) (not (or shortcut? shift? alt?)))
       {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}
