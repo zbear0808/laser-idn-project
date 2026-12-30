@@ -1,13 +1,13 @@
 ---
 name: quality-review
-description: Read-only structural review of a branch's diff - files it pushes past 1,000 lines, checks and readers copied to several places, `or` defaults, functions that both decide and act, feature logic leaking into shared paths, hand-made finite checks, pass-throughs - with the repo's do-not-flag rules. Use when integrating a branch (one reviewer across all areas), when the user asks for a code quality or structure review, or as the `reviewer` agent's structure checklist.
+description: Read-only structural review of a branch's diff (size, copies, `or` defaults, decide-and-act tangles, leaking feature logic). Use when integrating a branch, when asked for a code quality or structure review, or as the reviewer agent's structure checklist.
 ---
 
 # Code quality review of a branch
 
-Adapted from cursor/plugins `thermo-nuclear-code-quality-review`. The `reviewer` agent's checklist asks whether the code is correct. This one asks whether the diff leaves each file it touches easier or harder to change next time. Run it across the whole diff, not by area: copies span areas.
+The `reviewer` agent's checklist asks whether the code is correct; this asks whether the diff leaves each file it touches easier or harder to change. Run it across the whole diff, not by area: copies span areas.
 
-The bar: would someone who knows this codebase want this shape on master? A structure finding is **should-fix**. It is never a blocker by itself unless it hides a bug, such as copies that disagree. A disagreement or copy that predates the diff is should-fix if the diff touched its lines or set out to remove it, and a plan item otherwise. A restructure that crosses lanes' files, or needs a plan, is a plan item, not a fix in the review. Say which checks don't fit the kind of diff (a pure move has no decide-and-act tangles) and skip them.
+A structure finding is **should-fix**. It is never a blocker by itself unless it hides a bug, such as copies that disagree. A disagreement or copy that predates the diff is should-fix if the diff touched its lines or set out to remove it, and a plan item otherwise. A restructure that crosses lanes' files, or needs a plan, is a plan item, not a fix in the review. Say which checks don't fit the kind of diff (a pure move has no decide-and-act tangles) and skip them.
 
 ## The diff
 
