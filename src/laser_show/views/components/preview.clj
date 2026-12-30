@@ -20,12 +20,13 @@
             [laser-show.views.components.zone-chips :as zone-chips]
             [laser-show.views.components.measured :as measured]
             [laser-show.views.components.text :as text])
-  (:import [javafx.scene Node]
+  (:import [javafx.geometry VPos]
+           [javafx.scene Node]
            [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.control Labeled]
            [javafx.scene.layout Pane]
            [javafx.scene.paint Color]
-           [javafx.scene.text Font]))
+           [javafx.scene.text Font Text TextAlignment]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -34,8 +35,17 @@
 
 (def ^:private message-color (Color/rgb 80 80 80))
 
-(def ^:private message-font
-  (delay (Font. "System" 14.0)))
+(def ^:private ^:const message-px 14.0)
+
+(def ^:private ^:const smallest-message-px 9.0)
+
+(defn- message-font
+  ^Font [^String text ^double width]
+  (let [font (Font. "System" message-px)
+        wide (.getWidth (.getLayoutBounds (doto (Text. text) (.setFont font))))]
+    (if (<= wide width)
+      font
+      (Font. "System" (max smallest-message-px (Math/floor (/ (* message-px width) wide)))))))
 
 (defn- draw-background
   [^GraphicsContext gc ^double width ^double height]
@@ -94,9 +104,12 @@
 
 (defn- draw-message
   [^GraphicsContext gc ^double width ^double height ^String text]
-  (.setFill gc message-color)
-  (.setFont gc @message-font)
-  (.fillText gc text (- (/ width 2) (* 4.0 (count text))) (/ height 2)))
+  (let [room (max 1.0 (- width 8.0))]
+    (.setFill gc message-color)
+    (.setFont gc (message-font text room))
+    (.setTextAlign gc TextAlignment/CENTER)
+    (.setTextBaseline gc VPos/CENTER)
+    (.fillText gc text (/ width 2.0) (/ height 2.0) room)))
 
 (defn- draw-preview
   [^Canvas canvas points message]
