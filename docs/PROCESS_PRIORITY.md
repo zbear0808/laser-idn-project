@@ -42,7 +42,7 @@ With throttling forced on, a typical refill used 15 ms instead of 4 and queues r
 
 - **Only threads at exactly 31 are lifted.** A real-time thread, one the system keeps low on purpose, and one with a class of its own (the UI thread of the app in front is at 47) stay as they are.
 - **A pass takes about 0.3 ms** over 230 threads (M1), and gives back the ports and the list macOS hands over. A new thread waits up to a second for its lift.
-- **The time constraint is 10 ms of work, due within 15, every 16.7.** A tick at 96 lasers is about 9 ms. Once a thread has used its work time, macOS lets every other real-time thread go first, so with less than a tick's length the end of a long tick would wait behind up to 96 senders. 15 stays inside the frame. It isn't a limit: a longer tick goes on.
+- **The time constraint is 10 ms of work, due within 15, every 16.7.** A tick at 96 lasers takes about 3 ms, and 9 or more at times. Once a thread has used its work time, macOS lets every other real-time thread go first, so with less than a tick's length the end of a long tick would wait behind up to 96 senders. 15 stays inside the frame. It isn't a limit: a longer tick goes on.
 - **A thread that never waits would keep a core,** so only the clock and the senders are real-time.
 - **It is safe from launch.** The compiler is lifted too, and the warm-up's 96 senders give way to it. Before they did, a Stream pressed during the warm-up sometimes left the compiler half a core for 5 s.
 

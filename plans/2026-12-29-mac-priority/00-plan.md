@@ -51,11 +51,11 @@ FB4 at 16 and IDN at 4 (2 × 5 min an arm), cold starts at 16 and 96, FB4 at 96,
 | Without give-way! | 5.8-8.4 | 0.4-3.1 | 10-938 |
 | **As built** | **4.9-6.7** | **3.1-3.6** | 6-109 |
 
-- **As built, the other presses:** 96 lasers at once (3 starts): lit by 5.8 s, worst 7-159 ms. After the warm-up (2): 5.0 s, 6 and 9 ms. 16 lasers at 1 s (2): 0.9 s, 72 and 48 ms. What is left over 20 ms is in one or a few lasers' first 3 s.
+- **As built, the other presses:** 96 lasers at once (3 starts): lit by 5.8 s, worst 7-159 ms. After the warm-up (2): 5.0 s, 6 and 9 ms. 16 lasers at 1 s (2): 0.9 s, 72 and 48 ms. What is left over 20 ms came in one to five lasers' first 3 s, but for one of 35 ms at 12.5 s.
 - **Before give-way!, 16 lasers, 60 s** (2 starts for each press): worst 5-28 ms and 0-2 episodes of 8 ms or more, against 17-23 ms and 5-66 as today. The 28 was at 0.9 s.
 - A cancelled or failed warm-up changes nothing, as `raise!` doesn't wait for it.
 
-**Bursts:** the same seeded ones as 09. Worst in each burst, ms, median / 90 % / max; no send ran dry with the fix.
+**Bursts:** the same seeded ones as 09. Worst in each burst, ms, median / 90 % / max; no FB4 queue ran dry with the fix.
 
 | | Bursts | As today | With the fix |
 |---|---|---|---|
@@ -72,7 +72,7 @@ FB4 at 16 and IDN at 4 (2 × 5 min an arm), cold starts at 16 and 96, FB4 at 96,
 **Leaks:** none. 15,000 passes over 230 threads (4 hours' worth): the thread's port count stays at 1, and memory regions are the same after 10,000 and 15,000. A pass takes 0.29 ms and makes 277 KB of garbage.
 **From outside (`ps -M`), 16 lasers:** 17 threads at 97, 59 at 46, one at 31 (just started).
 
-**Time constraint:** 10 ms of work due within 15, not 09's 5 and 10. Read in XNU's `sched_prim.c`: once a thread has used its work time its deadline is dropped, and other real-time threads go first. A 9 ms tick would lose its place. The two weren't compared side by side.
+**Time constraint:** 10 ms of work due within 15, not 09's 5 and 10. Read in XNU's `sched_prim.c`: once a thread has used its work time its deadline is dropped, and other real-time threads go first. A 9 ms tick would lose its place. (At 96 lasers with the fix, ticks took 3.1 ms median, 5.8 at 99 %, 14.8 at worst.) The two weren't compared side by side.
 
 **Tests:** `process-priority-test` (5), with the engine, stop, pull, output-runtime, warm-up, show-clock, comments, docs and or-defaults namespaces: 162 tests, 0 failures. Its planned engine and clock rows are one test there. kondo clean, reflection check passed. CI's step already runs it on macOS and Windows, so the workflow is unchanged.
 
