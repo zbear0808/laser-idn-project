@@ -78,6 +78,38 @@
       (update-in (view-path show-id) dissoc :auto-point)
       (prune-auto-selection show-id (shows/show-at state show-id))))
 
+(defn- drop-selections
+  [state show-id & ks]
+  (apply update-in state (view-path show-id) dissoc ks))
+
+(defn select-clips
+  "The clips ids selected, in place of the time and the automation selected."
+  [state show-id ids]
+  (-> (set-selection state show-id ids)
+      (drop-selections show-id :time-selection :auto-selection)))
+
+(defn select-time
+  "time-selection ({:from :to :lanes}) selected, in place of every other selection; with no
+   length it leaves the clips selected."
+  [state show-id time-selection]
+  (cond-> (-> (view-assoc state show-id :time-selection time-selection)
+              (drop-selections show-id :range :auto-selection))
+    (region/active-time-selection? time-selection) (set-selection show-id #{})))
+
+(defn select-range
+  "take-range ({:track-id :take-id :start :end}) selected, in place of every other selection."
+  [state show-id take-range]
+  (-> (view-assoc state show-id :range take-range)
+      (drop-selections show-id :time-selection :auto-selection)
+      (set-selection show-id #{})))
+
+(defn select-automation
+  "auto-selection ({:lanes :start :end}) selected, in place of the time or range selected. The
+   clips stay selected, so the card of the effect it automates stays open."
+  [state show-id auto-selection]
+  (-> (view-assoc state show-id :auto-selection auto-selection)
+      (drop-selections show-id :time-selection :range :auto-point)))
+
 (defn- prune-time-selection
   [state show-id cue]
   (if-let [sel (view-get state show-id :time-selection)]

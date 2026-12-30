@@ -108,14 +108,13 @@
                                             (disj sel id)
                                             (conj sel id)))
                                         current id-set))]
-    {:state (cond-> (-> (tc/set-selection state show-id new-selection)
-                        (update-in (tc/view-path show-id) dissoc :time-selection))
+    {:state (cond-> (tc/select-clips state show-id new-selection)
               (= :replace mode) (update-in (tc/view-path show-id) dissoc :range))}))
 
 (defn- handle-clear-selection
   [{:keys [show-id state]}]
-  {:state (-> (tc/set-selection state show-id #{})
-              (update-in (tc/view-path show-id) dissoc :range :time-selection))})
+  {:state (-> (tc/select-clips state show-id #{})
+              (update-in (tc/view-path show-id) dissoc :range))})
 
 (defn- handle-select-track
   [{:keys [show-id track-id state]}]
@@ -157,9 +156,7 @@
     (if (and track on-lane? (number? start) (number? end))
       (let [[a b] (sort [(snap-to start) (snap-to end)])]
         (if (>= (- (double b) (double a)) takes/min-clip-length)
-          {:state (-> state
-                      (tc/view-assoc show-id :range {:track-id track-id :take-id take-id :start a :end b})
-                      (tc/set-selection show-id #{}))}
+          {:state (tc/select-range state show-id {:track-id track-id :take-id take-id :start a :end b})}
           {:state state}))
       {:state state})))
 
@@ -374,7 +371,7 @@
             added (-> state
                       (assoc-in (shows/show-path show-id) norm)
                       (tc/view-assoc show-id :cursor-beat (+ at dur))
-                      (tc/set-selection show-id #{clip-id})
+                      (tc/select-clips show-id #{clip-id})
                       (tc/select-track-in-sidebar show-id dest-track)
                       (tc/prune-selection show-id norm))
             notice (keyframe-curves/notice-text notes bpm)]
@@ -403,7 +400,7 @@
       {:state state}
       {:state (-> new-state
                   (tc/view-assoc show-id :cursor-beat (model/clip-end clip))
-                  (tc/set-selection show-id #{clip-id})
+                  (tc/select-clips show-id #{clip-id})
                   (tc/select-track-in-sidebar show-id (:track-id clip)))
        :history/description "Add Clip"})))
 
@@ -457,9 +454,9 @@
                 (fn [s]
                   (if target-item-id
                     (let [clip (item-tree/find-by-id (get-in s (conj (shows/show-path show-id) :items) []) target-item-id)]
-                      (-> (tc/set-selection s show-id #{target-item-id})
+                      (-> (tc/select-clips s show-id #{target-item-id})
                           (tc/select-track-in-sidebar show-id (:track-id clip))))
-                    (-> (tc/set-selection s show-id #{})
+                    (-> (tc/select-clips s show-id #{})
                         (tc/select-track-in-sidebar show-id target-track-id)))))
         result))
     {:state state}))

@@ -108,9 +108,7 @@
           {:state state}
           (let [clean {:from (:from merged) :to (:to merged)
                        :lanes (mapv #(select-keys % [:track :take]) rs)}]
-            {:state (cond-> (-> (tc/view-assoc state show-id :time-selection clean)
-                                (update-in (tc/view-path show-id) dissoc :auto-selection))
-                      (< (:from clean) (:to clean)) (tc/set-selection show-id #{}))}))))))
+            {:state (tc/select-time state show-id clean)}))))))
 
 (defn handle-delete-selection
   [{:keys [show-id state]}]
@@ -169,8 +167,8 @@
             (when (seq lanes)
               {:state (-> s
                           (assoc-in (shows/show-path show-id) norm)
-                          (tc/set-selection show-id pasted-ids)
-                          (tc/view-assoc show-id :time-selection (when-not (:clips? region-data) {:from from :to to :lanes lanes}))
+                          (tc/select-clips show-id pasted-ids)
+                          (cond-> (not (:clips? region-data)) (tc/view-assoc show-id :time-selection {:from from :to to :lanes lanes}))
                           (tc/view-assoc show-id :cursor-beat to)
                           (tc/prune-selection show-id norm))
                :history/description "Paste"})))))))
@@ -187,7 +185,7 @@
           (let [norm (model/normalize-timeline-cue cue')]
             {:state (-> state
                         (assoc-in (shows/show-path show-id) norm)
-                        (tc/set-selection show-id (if (seq pasted-ids) pasted-ids #{}))
+                        (tc/select-clips show-id pasted-ids)
                         (cond-> (and (region/active-time-selection? ts) selection) (tc/view-assoc show-id :time-selection selection))
                         (tc/prune-selection show-id norm))
              :history/description "Duplicate"})))
@@ -260,7 +258,7 @@
           {:state state}
           {:state (-> state
                       (assoc-in (shows/show-path show-id) norm)
-                      (tc/set-selection show-id pasted-ids)
+                      (tc/select-clips show-id pasted-ids)
                       (tc/prune-selection show-id norm))
            :history/description "Duplicate"})))))
 
@@ -302,8 +300,7 @@
   (let [cue (shows/show-at state show-id)]
     (if-let [[s e] (model/loop-brace cue)]
       (let [lanes (mapv (fn [t] {:track t}) (region/lane-order (:tracks cue [])))]
-        {:state (-> (tc/view-assoc state show-id :time-selection {:from s :to e :lanes lanes})
-                    (tc/set-selection show-id #{}))})
+        {:state (tc/select-time state show-id {:from s :to e :lanes lanes})})
       {:state state})))
 
 (defn handle-nudge-selection

@@ -1359,16 +1359,33 @@
       (is (nil? (auto-sel cleared)))
       (is (seq (open-lanes cleared)) "the envelope stays open"))))
 
-(deftest one-time-selection-at-a-time-test
-  (let [view #(select-keys (get-in % [:ui :timeline-editor u]) [:auto-selection :time-selection])
-        select-time #(:state (run % {:event/type :timeline/select-time :from 1.0 :to 3.0 :lanes [{:track pa-t1}]}))
-        s0 (auto-sel-state)]
-    (is (= [:auto-selection] (keys (view (select-auto s0)))))
-    (is (= [:time-selection] (keys (view (select-time (select-auto s0))))) "time on a track replaces a lane's, so ⌘C copies the clips")
-    (is (= [:auto-selection] (keys (view (select-auto (select-time s0) :lanes [track-lane])))) "and a lane's replaces a track's")
-    (doseq [mode [:replace :add :toggle]]
-      (is (empty? (view (:state (run (select-time s0) {:event/type :timeline/select-items :ids [pa-c1] :mode mode}))))
-          (str "a clip selected with " mode ": Delete follows the clip, not the time selected before")))))
+(deftest one-current-selection-test
+  (let [live (fn [s] (into #{} (keep (fn [[k v]] (when (seq v) k)))
+                           (select-keys (get-in s [:ui :timeline-editor u]) [:selection :auto-selection :time-selection :range])))
+        do! (fn [s event] (:state (run s event)))
+        time {:event/type :timeline/select-time :from 1.0 :to 3.0 :lanes [{:track pa-t1}]}
+        range {:event/type :timeline/select-range :track-id pa-t1 :start 1.0 :end 3.0}
+        clip {:event/type :timeline/select-items :ids [pa-c2] :mode :replace}
+        s0 (-> (auto-sel-state)
+               (assoc-in [:ui :timeline-editor u :selection] #{pa-c1})
+               (update-in [:chains :shows u] model/apply-op {:op :set-loop :enabled? true :start 0.0 :duration 4.0}))]
+    (doseq [[label event expected]
+            [["a clip" clip #{:selection}]
+             ["a clip added" (assoc clip :mode :add) #{:selection}]
+             ["a clip toggled" (assoc clip :mode :toggle) #{:selection}]
+             ["a clip added to the show" {:event/type :timeline/add-preset-to-track :item-id :star :track-id pa-t1 :start 20.0} #{:selection}]
+             ["a clip's effect" {:event/type :timeline/reveal-effect :clip-id pa-c1 :node-id pa-e1} #{:selection}]
+             ["nothing" {:event/type :timeline/clear-selection} #{}]
+             ["time" time #{:time-selection}]
+             ["the loop" {:event/type :timeline/select-loop} #{:time-selection}]
+             ["a range for takes" range #{:range}]]
+            [before s] {"automation" (select-auto s0 :lanes [track-lane]) "time" (do! s0 time)}]
+      (is (= expected (live (do! s event))) (str label ", after " before)))
+    (is (= #{:time-selection} (live (-> s0 (do! range) (do! time)))) "time, after a range")
+    (doseq [event [time range]]
+      (is (= #{:auto-selection} (live (select-auto (do! s0 event) :lanes [track-lane]))) "automation, after time or a range"))
+    (is (= #{:auto-selection :selection} (live (select-auto s0)))
+        "automation keeps the clips, whose effects' card stays open")))
 
 (deftest move-automation-selection-test
   (let [s1 (select-auto (auto-sel-state))
@@ -1381,7 +1398,6 @@
 (deftest prune-drops-a-gone-lane-from-the-selection-test
   (let [s1 (select-auto (auto-sel-state) :lanes [env-lane track-lane])]
     (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1}))))) "its clip's effects closed")
-    (is (= [env-lane track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace}))))))
     (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7}})))))
         "removing the effect drops its track envelope lane")
     (let [only-env (select-auto (auto-sel-state))]
