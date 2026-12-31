@@ -468,10 +468,10 @@
 
 (defn- plays-unless-chasing
   [handler {:keys [show-id state] :as event}]
-  (cond
-    (not (playback/chases? (shows/show-at state show-id))) (handler event)
-    (ex/blackout? state) {:dispatch {:event/type :transport/play}}
-    :else {:state state}))
+  (let [show (shows/show-at state show-id)]
+    (if (playback/chases? show)
+      (h/play-following state show)
+      (handler event))))
 
 (defn- start-beat
   [state show-id from]
@@ -486,6 +486,10 @@
   [{:keys [show-id from state]}]
   {:state (playback/play-show state show-id {:from from :start-beat (start-beat state show-id from)})})
 
+(defn- play-by-hand
+  [{:keys [show-id] :as event}]
+  (handle-play (update event :state playback/take-hand show-id)))
+
 (defn- handle-stop
   [{:keys [show-id state]}]
   {:state (playback/stop-show state show-id)})
@@ -494,13 +498,13 @@
   [{:keys [show-id state] :as event}]
   (if (playback/running? (shows/live-timing state show-id))
     (handle-stop event)
-    (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat)))))
+    (play-by-hand (assoc event :from (tc/view-get state show-id :cursor-beat)))))
 
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]
   (if (playback/running? (shows/live-timing state show-id))
     {:state (playback/pause-show state show-id)}
-    (handle-play (dissoc event :from))))
+    (play-by-hand (dissoc event :from))))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]

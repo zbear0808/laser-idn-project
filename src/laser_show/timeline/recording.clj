@@ -232,9 +232,9 @@
          (layout/bar-beat-label (second brace)) ", or turn Punch off.")))
 
 (defn start-plan
-  "{:state} with a recording session made for show-id at clock, its intent
-   written, or {:refusal text}; opts {:input-time :t :session-id :run :quantize
-   :master-cell}. Record never lights the output."
+  "{:state} with a recording session made for show-id at clock, its intent written, or {:refusal text}; opts
+   {:input-time :t :session-id :run :quantize :master-cell}. A start or resume is Play by hand
+   (playback/take-hand). Record never lights the output."
   [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
   (let [show (shows/show-at state show-id)
         rts (when show (routes show (armed state show-id)))
@@ -283,6 +283,7 @@
                      :next-pass 1
                      :seq0 (long (get-in state [:recording :next-seq] 1))}
             session (assoc session :live (update-vals (:open session) :cell))
+            state (if (#{:stopped :paused} mode) (playback/take-hand state show-id) state)
             state' (case mode
                      :stopped (cond-> (update state :playback
                                               (fn [pb]

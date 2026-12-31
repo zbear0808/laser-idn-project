@@ -584,8 +584,14 @@
 
 (deftest chasing-timeline-ignores-transport-test
   (let [s0 (assoc-in (transport-state) [:chains :shows u :timeline/chase] :mtc)]
-    (doseq [t [:timeline/play :timeline/toggle-play :timeline/stop]]
-      (is (= s0 (:state (run s0 {:event/type t}))) (str t)))))
+    (doseq [t [:timeline/play :timeline/stop]]
+      (is (= s0 (:state (run s0 {:event/type t}))) (str t)))
+    (testing "a Play button says why"
+      (doseq [t [:timeline/play-from-cursor :timeline/continue-play :timeline/toggle-play]
+              :let [s (:state (run s0 {:event/type t}))]]
+        (is (= [(:playback s0) (get-in s0 [:ui :shows]) "Follows timecode. Set Sync to Off to play it by hand."]
+               [(:playback s) (get-in s [:ui :shows]) (get-in s [:ui :notice :text])])
+            (str t))))))
 
 (deftest seek-ignored-while-chasing-test
   (let [s0 (-> (transport-state)

@@ -96,33 +96,14 @@
                 (playback/start-show state show-id {}))}
     {:state state}))
 
-(defn- by-hand-refusal
-  [show]
-  (if (playback/chases-djlink? show)
-    "Follows the CDJs. Set Sync to Off to play it by hand."
-    "Follows timecode. Untick TC to play it by hand."))
-
 (defn- handle-play
   [{:keys [show-id state]}]
-  (let [show (shows/show-at state show-id)
-        manual (get-in state [:ui :shows :manual])
-        manual-k (when (some? manual) (shows/play-key manual))]
+  (let [show (shows/show-at state show-id)]
     (cond
-      (nil? show)
-      {:state state}
-
-      (playback/chases? show)
-      (notice/show-notice state (by-hand-refusal show) :info)
-
-      :else
-      {:state (cond-> state
-                (and (some? manual)
-                     (not= manual show-id)
-                     (not (:chasing? (get-in state [:playback :active-cues manual-k]))))
-                (playback/stop-show manual)
-
-                true (playback/start-show show-id {})
-                true (assoc-in [:ui :shows :manual] show-id))})))
+      (nil? show) {:state state}
+      (playback/chases? show) (h/refuse-by-hand state show)
+      :else {:state (-> (playback/take-hand state show-id)
+                        (playback/start-show show-id {}))})))
 
 (defn- handle-stop
   [{:keys [state]}]
@@ -481,10 +462,14 @@
 (defn- handle-toggle-play
   [{:keys [state] :as event}]
   (let [manual (get-in state [:ui :shows :manual])
+        show (shows/show-at state manual)
         timing (shows/live-timing state manual)]
     (cond
-      (and (some? manual) (not (by-hand? state manual)))
+      (and (some? manual) (nil? show))
       {:state state}
+
+      (playback/chases? show)
+      (h/play-following state show)
 
       (some? timing)
       {:state (if (playback/running? timing)

@@ -157,6 +157,15 @@
   [state id]
   (update state :playback cue-timing/deactivate-cue (shows/play-key id)))
 
+(defn take-hand
+  "state with show id the one played by hand ([:ui :shows :manual]), before it plays: the last one stops,
+   unless a chase source drives it."
+  [state id]
+  (let [hand (get-in state [:ui :shows :manual])]
+    (cond-> (assoc-in state [:ui :shows :manual] id)
+      (and (some? hand) (not= hand id) (not (:chasing? (show-intent state hand))))
+      (stop-show hand))))
+
 (defn source-version
   "The version of the cue at playback key k that follows a chase source
    ([:playback :chase-sources :cells k], 0 when no edit versioned it), or nil
