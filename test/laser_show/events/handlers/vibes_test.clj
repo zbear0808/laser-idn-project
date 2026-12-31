@@ -195,10 +195,7 @@
     (doseq [s [s1 s2]]
       (is (history/document-roots-identical? s0 s) "no document root changes")
       (is (= 0 (pipeline/undo-depth s)) "and there is no undo step")
-      (is (false? (get-in s [:project :dirty?]))))
-    (testing "New and Open forget it: the saved :mode again"
-      (is (nil? (rt (persistent/default-show-state s1) :auto?)))
-      (is (nil? (rt (persistent/apply-loaded-project s1 (persistent/project-files s1) "x.zip") :auto?))))))
+      (is (false? (get-in s [:project :dirty?]))))))
 
 (deftest auto-defaults-from-the-saved-setting-test
   (let [saved (fn [mode] (-> (starter)

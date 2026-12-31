@@ -42,7 +42,7 @@ The BPM field shows the loop: `subs/bpm` reads through the supplied context ([`t
 | effects pool (`events.effects.async`) | `:recent/read`, `:debug/save-state`, `:rekordbox/read`, `:ilda/read`, `:ilda/write`, `:midi-file/read`, `:export/write`, `:cell-file/read`, `:cell-file/write`, `:browser/list`, `:browser/read-item`, `:rig/flush`, `:addons/install`, `:projectors/scan`, `:projectors/check`, `:system/open-url`, `:system/open-folder` |
 | FX thread (`events.effects.async`) | `:fx/show-file-chooser`, `:clipboard/write`, `:clipboard/read`, `:window/set-fullscreen` |
 | timer thread (`events.effects.timers`) | `:dispatch-later`, `:history/gesture-alarm` |
-| the device's worker (`input.devices`, `input.link`, `input.djlink`) | `:input/midi-*`, `:input/osc-*`, `:input/ltc-*`; `:link/connect`; `:djlink/start`, `:djlink/stop` |
+| the device's worker (`input.devices`, `input.link`, `input.djlink`) | `:input/check-devices`, `:input/midi-*`, `:input/osc-*`, `:input/ltc-*`; `:link/connect`; `:djlink/start`, `:djlink/stop` |
 | the rig and recovery writers (`state.rig-store`, `state.recovery-store`) | `:rig/write`; `:recovery/write`, `:recovery/clear`, `:recovery/set-aside` |
 | the output runtime's thread | `:multi-engine/start`, `:multi-engine/refresh`, `:multi-engine/stop`; `:output/status` comes later, from the output-status thread |
 

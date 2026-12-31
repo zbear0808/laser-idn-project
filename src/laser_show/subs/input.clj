@@ -64,7 +64,7 @@
 (defn midi-saved-inputs
   "The names of the MIDI inputs saved to connect at start, a set."
   [context]
-  (input-status/saved-midi-inputs (fx/sub-val context get-in [:config :midi :devices])))
+  (fx/sub-val context get-in [:config :midi :devices]))
 
 (defn gamepad-enabled?
   "Is gamepad input on: the poller reads controllers only while it is.
@@ -150,9 +150,9 @@
   "Link's settings ([:config :link]), :sync-enabled?, whether Link is the
    tempo source chosen, and its connection's state ([:backend :link])."
   [context]
-  (merge {:sync-enabled? (= :link (fx/sub-val context get-in [:config :tempo-source]))}
-         (fx/sub-val context get-in [:config :link])
-         (fx/sub-val context ex/link-data)))
+  (merge (fx/sub-val context get-in [:config :link])
+         (fx/sub-val context ex/link-data)
+         {:sync-enabled? (= :link (fx/sub-val context get-in [:config :tempo-source]))}))
 
 (defn djlink-status
   "The CDJ network for Settings: [:config :djlink]'s :enabled? and

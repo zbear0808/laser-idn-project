@@ -413,27 +413,28 @@
 (deftest one-tempo-source-is-chosen-test
   (let [linked (assoc-in (link-on (clocked {})) [:backend :link :link-bpm] 126.0)
         sync! (fn [s setting on?] (:state (timing/handle {:event/type :timing/midi-clock-sync :setting setting :enabled? on? :state s})))
-        link-sync! (fn [s on?] (:state (timing/handle {:event/type :timing/link-set-sync-enabled :fx/event on? :state s})))
+        choose! (fn [s source on?] (:state (timing/handle {:event/type :timing/choose-tempo-source :source source :fx/event on? :state s})))
         from #(assoc-in linked [:config :tempo-source] %)]
-    (doseq [[was what after chosen in-effect] [[:midi-clock "Sync BPM from Link, on" #(link-sync! % true) :link [:link :manual]]
+    (doseq [[was what after chosen in-effect] [[:midi-clock "Sync BPM from Link, on" #(choose! % :link true) :link [:link :manual]]
                                                [:midi-clock "the toolbar's Link sync" #(:state (timing/handle {:event/type :timing/toggle-link-sync :state %}))
                                                 :link [:link :manual]]
-                                               [:link "Follow MIDI Clock, on" #(sync! % :clock-follow? true) :midi-clock [:midi-clock :midi-clock]]
-                                               [:midi-clock "Sync BPM from Link, off" #(link-sync! % false) :midi-clock [:midi-clock :midi-clock]]
-                                               [:link "Follow MIDI Clock, off" #(sync! % :clock-follow? false) :link [:link :manual]]
-                                               [:link "Sync BPM from Link, off" #(link-sync! % false) :manual [:manual :manual]]
-                                               [:midi-clock "Follow MIDI Clock, off" #(sync! % :clock-follow? false) :manual [:manual :manual]]]
+                                               [:link "Follow MIDI Clock, on" #(choose! % :midi-clock true) :midi-clock [:midi-clock :midi-clock]]
+                                               [:midi-clock "Sync BPM from Link, off" #(choose! % :link false) :midi-clock [:midi-clock :midi-clock]]
+                                               [:link "Follow MIDI Clock, off" #(choose! % :midi-clock false) :link [:link :manual]]
+                                               [:link "Sync BPM from Link, off" #(choose! % :link false) :manual [:manual :manual]]
+                                               [:midi-clock "Follow MIDI Clock, off" #(choose! % :midi-clock false) :manual [:manual :manual]]]
             :let [s (after (from was))]]
       (testing (str was ", then " what)
         (is (= chosen (get-in s [:config :tempo-source])))
         (is (= in-effect (mapv #(ex/tempo-source (assoc-in s [:backend :link :link-enabled?] %)) [true false])) "with Link on, and off")))
     (testing "Follow MIDI Clock takes the clock's tempo at once"
-      (let [s (sync! (assoc-in (clocked {}) [:backend :input :midi :clock] {:state :running :bpm 121.5}) :clock-follow? true)]
+      (let [s (choose! (assoc-in (clocked {}) [:backend :input :midi :clock] {:state :running :bpm 121.5}) :midi-clock true)]
         (is (= 121.5 (get-in s [:timing :bpm])))))
-    (testing "the transport switches leave the source alone, and an unknown setting changes nothing"
+    (testing "the transport switches leave the source alone, and an unknown setting or source changes nothing"
       (is (= :link (get-in (sync! linked :clock-transport? true) [:config :tempo-source])))
       (is (true? (get-in (sync! linked :mmc? true) [:config :midi :mmc?])))
-      (is (= {} (timing/handle {:event/type :timing/midi-clock-sync :setting :enabled? :enabled? false :state linked}))))))
+      (is (= {} (timing/handle {:event/type :timing/midi-clock-sync :setting :enabled? :enabled? false :state linked})))
+      (is (= {} (timing/handle {:event/type :timing/choose-tempo-source :source :mtc :fx/event true :state linked}))))))
 
 (deftest remote-transport-cannot-relight-estop-test
   (testing "while E-STOP holds the light off, Clock Start and Continue and MMC Play don't play"

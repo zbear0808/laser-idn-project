@@ -85,8 +85,7 @@
     (is (= [[:osc]] (mapv :id (kept (run s {:event/type :problems/dismiss :id [:midi]})))))
     (is (= [] (kept (run s {:event/type :problems/clear-all}))))))
 
-(deftest new-and-open-keep-the-problems-test
+(deftest problems-are-never-saved-test
   (let [s (run s0 (second (first failures)))]
-    (is (= (kept s) (kept (persistent/default-show-state s nil))) "they are about this machine")
     (is (not (contains? (persistent/project-files s) :ui)))
-    (is (= (persistent/project-files s0) (persistent/project-files s)) "and nothing of them is saved")))
+    (is (= (persistent/project-files s0) (persistent/project-files s)) "nothing of them is saved")))

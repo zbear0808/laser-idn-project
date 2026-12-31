@@ -46,9 +46,9 @@
 
 (deftest link-gamepad-and-keyboard-switches-are-saved-test
   (doseq [[event path value] [[{:event/type :timing/link-set-auto-connect :fx/event false} [:link :auto-connect?] false]
-                              [{:event/type :timing/link-set-sync-enabled :fx/event true} [:tempo-source] :link]
+                              [{:event/type :timing/choose-tempo-source :source :link :fx/event true} [:tempo-source] :link]
                               [{:event/type :timing/toggle-link-sync} [:tempo-source] :link]
-                              [{:event/type :timing/midi-clock-sync :setting :clock-follow? :enabled? true} [:tempo-source] :midi-clock]
+                              [{:event/type :timing/choose-tempo-source :source :midi-clock :fx/event true} [:tempo-source] :midi-clock]
                               [{:event/type :timing/link-set-beat-sync :fx/event false} [:link :beat-sync?] false]
                               [{:event/type :timing/link-set-latency :fx/event 40} [:link :latency-ms] 40]
                               [{:event/type :input/gamepad-disable} [:gamepad :enabled?] false]

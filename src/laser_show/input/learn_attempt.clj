@@ -44,7 +44,7 @@
   [state source]
   (case source
     :midi (let [m (status/midi-state state)]
-            (and (status/midi-enabled? m) (boolean (seq (:connected-devices m)))))
+            (and (true? (:enabled? m)) (boolean (seq (:connected-devices m)))))
     :osc (let [o (status/osc-state state)]
            (and (true? (:enabled? o)) (true? (:server-running? o))))
     false))

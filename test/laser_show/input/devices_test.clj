@@ -17,7 +17,8 @@
             [laser-show.input.status :as status]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.walk :as walk])
+            [laser-show.test-support.walk :as walk]
+            [overtone.midi])
   (:import [java.net BindException]
            [java.util.concurrent CountDownLatch]
            [javax.sound.midi MidiDevice ShortMessage]))
@@ -195,7 +196,8 @@
   (let [listings (atom 0)
         results (atom [])]
     (with-redefs [devices/plug-check-ms 10
-                  midi/list-devices #(do (swap! listings inc) (deref listed))]
+                  midi/list-devices #(do (swap! listings inc)
+                                         (or @listed (throw (ex-info "no MIDI system (a test's fake)" {}))))]
       (f {:submit! (fn [request] (devices/submit! request #(swap! results conj %)))
           :results results
           :listings listings
@@ -228,10 +230,11 @@
          (reset! listed [pad keyboard])
          (is (eventually? #(= 2 (count (reports)))))
          (is (= (report [] #{"Pad" "Keys"} ["Pad" "Keys"]) (last (reports)))))
-       (testing "a listing that failed says nothing about them"
+       (testing "listings that fail say nothing about them"
          (reset! listed nil)
          (is (checked-again?))
-         (is (= #{"Pad" "Keys"} (open))))
+         (is (= #{"Pad" "Keys"} (open)))
+         (is (= 2 (count (reports)))))
        (testing "Pad pulled: closed, and said once"
          (reset! listed [keyboard])
          (is (eventually? #(= 3 (count (reports)))))
@@ -269,6 +272,37 @@
 (defn- warnings-of
   [re]
   (count (filter (fn [{:keys [level message]}] (and (= :warn level) (re-find re message))) (log-test/the-log))))
+
+(deftest a-midi-list-that-fails-is-logged-once-and-requests-are-answered-test
+  (let [listed (atom nil)
+        listings (atom 0)
+        results (atom [])
+        submit! (fn [request] (devices/submit! request #(swap! results conj %)))
+        checked-again? #(let [n @listings] (eventually? (fn [] (<= (+ n 3) @listings))))
+        failures #(count (filter (comp #{:warn :error} :level) (log-test/the-log)))]
+    (log-test/with-log
+      (with-redefs [devices/plug-check-ms 10
+                    overtone.midi/midi-sources #(do (swap! listings inc)
+                                                    (or @listed (throw (ex-info "no MIDI system (a test's fake)" {}))))]
+        (name-devices! {:midi {:devices #{"Pad"}}})
+        (submit! {:op :check})
+        (is (checked-again?))
+        (is (= 1 (failures)))
+        (testing "Refresh and Connect get their answer, and say why in the log"
+          (submit! {:op :midi/list :request-id 1})
+          (submit! {:op :midi/connect :request-id 2 :device-name "Pad"})
+          (is (eventually? #(= 2 (count @results))))
+          (is (= [{:event/type :input/midi-listed :request-id 1 :available-devices []}
+                  {:event/type :input/midi-connected :request-id 2 :connected-devices #{} :error "MIDI input Pad not found"}]
+                 @results))
+          (is (= 3 (failures))))
+        (testing "once it works again, the next failure is news"
+          (reset! listed [(input-fixtures/midi-source "Pad")])
+          (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))
+          (is (checked-again?))
+          (reset! listed nil)
+          (is (checked-again?))
+          (is (= 4 (failures))))))))
 
 (deftest an-input-that-wont-open-is-logged-once-test
   (let [pad (input-fixtures/midi-source "Pad")
@@ -560,6 +594,45 @@
              (Thread/sleep 60)
              (is (nil? (devices/open-ltc)))
              (is (= :none (level)) "a line closed on purpose isn't lost"))))))))
+
+(deftest an-ltc-input-that-stops-at-once-is-told-once-and-tried-less-often-test
+  (fake-lines
+   (fn [log _]
+     (let [results (atom [])
+           usb {:device "USB Audio" :channel 0}
+           heard {:synced? true :heard-ns 5 :anchor-ns 5 :anchor-seconds 61.5 :fps 25}
+           listings (atom 0)
+           list-inputs ltc/list-inputs
+           steady? (atom false)
+           stay-open (CountDownLatch. 1)
+           reports #(mapv :ltc @results)]
+       (log-test/with-log
+         (with-redefs [devices/plug-check-ms 10
+                       ltc/list-inputs #(do (swap! listings inc) (list-inputs))
+                       ltc/read-loop! (fn [_ on-chunk _]
+                                        (if @steady?
+                                          (do (dotimes [_ 300] (on-chunk (short-array 512) 256 (System/nanoTime)))
+                                              (.await stay-open))
+                                          (throw (ex-info "stopped (a test's fake)" {}))))]
+           (name-devices! {:timecode {:source :ltc :ltc usb}})
+           (devices/submit! {:op :check} (submitted results))
+           (is (eventually? #(seq (:opened @log))))
+           (swap! @#'ltc/!state merge heard)
+           (Thread/sleep 600)
+           (let [opens (count (:opened @log))]
+             (is (<= 3 opens 12) "it keeps trying, less and less often: every 10 ms would be about 50"))
+           (is (= [usb {:device nil :channel 0 :error "The audio input USB Audio opens, but stops at once"}] (reports)))
+           (is (= 1 (warnings-of #"stops at once")))
+           (is (= heard (select-keys (ltc/decoder) (keys heard))) "each try keeps the position a show freewheels on")
+           (testing "it reads on: said once"
+             (reset! steady? true)
+             (is (eventually? #(= 3 (count @results))))
+             (is (= usb (last (reports))))
+             (Thread/sleep 60)
+             (is (= 3 (count @results))))
+           (.countDown stay-open)))
+       (devices/release! 1000)
+       (ltc/reset-decoder!)))))
 
 (defn- line-walk-failure
   [steps]

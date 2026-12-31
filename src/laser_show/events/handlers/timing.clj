@@ -164,10 +164,9 @@
 
 (defn- handle-timing-midi-clock-sync
   [{:keys [state setting enabled?]}]
-  (cond
-    (= :clock-follow? setting) {:state (with-tempo-source state :midi-clock (boolean enabled?))}
-    (clock-switches setting) {:state (assoc-in state [:config :midi setting] (boolean enabled?))}
-    :else {}))
+  (if (clock-switches setting)
+    {:state (assoc-in state [:config :midi setting] (boolean enabled?))}
+    {}))
 
 (defn- handle-timing-toggle-link-sync
   [{:keys [state]}]
@@ -276,9 +275,11 @@
                          (link/link-on link-state))]
     {:state (with-link-settings state new-link-state)}))
 
-(defn- handle-timing-link-set-sync-enabled
-  [{:keys [state fx/event]}]
-  {:state (with-tempo-source state :link (boolean event))})
+(defn- handle-timing-choose-tempo-source
+  [{:keys [state source fx/event]}]
+  (if (#{:link :midi-clock} source)
+    {:state (with-tempo-source state source (boolean event))}
+    {}))
 
 (defn- handle-timing-link-set-beat-sync
   [{:keys [state fx/event]}]
@@ -354,7 +355,7 @@
     :timing/align-to-link-beat (handle-timing-align-to-link-beat event)
     
     :timing/link-toggle (handle-timing-link-toggle event)
-    :timing/link-set-sync-enabled (handle-timing-link-set-sync-enabled event)
+    :timing/choose-tempo-source (handle-timing-choose-tempo-source event)
     :timing/link-set-beat-sync (handle-timing-link-set-beat-sync event)
     :timing/link-set-auto-connect (handle-timing-link-set-auto-connect event)
     :timing/link-set-latency (handle-timing-link-set-latency event)

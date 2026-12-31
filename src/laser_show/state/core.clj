@@ -140,10 +140,9 @@
   on-open)
 
 (defn register-domain!
-  "Registers a state domain: field-specs is {field {:default v :doc \"…\"}}, and :on-open
-   what New and Open do to it: :reset (its default), :keep, :document (state.domains/document-paths
-   says) or :by-field. A field's own :on-open wins, a vector there naming the keys of its map that
-   stay. Throws when one is missing or unknown."
+  "Registers a state domain of field-specs {field {:default :doc}}. :on-open, what New and Open do (else
+   it throws): :reset, :keep, :document (domains/document-paths says) or :by-field; a field's own wins,
+   and may be a vector, the keys of its map that stay."
   [domain-key _docstring {:keys [on-open]} field-specs]
   (checked-on-open domain-key nil on-open #{:reset :keep :document :by-field})
   (let [fields (into {}

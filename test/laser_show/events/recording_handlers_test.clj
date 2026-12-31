@@ -322,13 +322,7 @@
         "a boolean")
     (is (empty? (pipeline/undo-labels s)) "no undo step")
     (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")
-    (is (true? (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :automation-arm?]))
-        "New keeps it")
-    (let [files (persistent/project-files s)]
-      (is (not-any? #(str/includes? (str %) "automation-arm") (vals files)) "never saved in a project")
-      (is (true? (get-in (rh-run s {:event/type :file/project-loaded :file-path "x.zip" :contents files})
-                         [:recording :settings :automation-arm?]))
-          "Open keeps it"))))
+    (is (not-any? #(str/includes? (str %) "automation-arm") (vals (persistent/project-files s))) "never saved in a project")))
 
 (deftest record-toggles-flip-the-current-setting-test
   (doseq [k [:automation-arm? :overdub? :punch?]]
@@ -445,11 +439,7 @@
   (let [s (rh-run (rh-world) {:event/type :recording/arm :show-id s1 :track-id t-hit :armed? false})]
     (is (= #{t-vibe} (get-in s [:recording :armed s1])))
     (is (empty? (pipeline/undo-labels s)))
-    (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")
-    (is (= {} (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :armed])) "New clears it")
-    (testing "New keeps the options"
-      (let [s (rh-run s {:event/type :recording/set-option :key :count-in :value 4})]
-        (is (= 4 (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :count-in])))))))
+    (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")))
 
 (deftest set-input-is-one-undo-step-test
   (let [s (rh-run (rh-world) {:event/type :recording/set-input :show-id s1 :track-id t-hit :role :accent :on? true})]

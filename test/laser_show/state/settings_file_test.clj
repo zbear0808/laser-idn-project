@@ -122,6 +122,17 @@
                           [{:enabled? nil :devices ["Pad" 7] :channel-filter "1"} {:enabled? "true" :port 70000 :address-mappings "x"}]
                           [{:channel-filter [##Inf]} {:port "9000"}]]]
         (is (= (select-keys (sf-live {}) [:midi :osc]) (select-keys (sf-live {:midi midi :osc osc}) [:midi :osc])) (pr-str midi osc))))
+    (testing "MIDI Clock's switches and inputs, and the CDJ network's switch"
+      (let [read (fn [doc] (select-keys (sf-live doc) [:midi :djlink :timecode]))]
+        (doseq [bad ["yes" 1 nil]]
+          (is (= (read {}) (read {:midi {:clock-transport? bad :mmc? bad} :djlink {:enabled? bad}})) (pr-str bad)))
+        (is (= (read {}) (read {:midi {:clock-input 5} :timecode {:mtc-input [:x]}})))
+        (is (= {:clock-transport? true :mmc? true :clock-input "Drum machine"}
+               (select-keys (:midi (read {:midi {:clock-transport? true :mmc? true :clock-input "Drum machine"}}))
+                            [:clock-transport? :mmc? :clock-input])))))
+    (testing "a key the app doesn't know is dropped"
+      (doseq [device [:midi :osc :gamepad :keyboard :link :djlink :timecode]]
+        (is (= (sf-live {}) (sf-live {device {:sync-enabled? false}})) (str device))))
     (testing "MIDI's and OSC's: a channel list is a set, and a mapping that isn't one is dropped, the others kept"
       (is (= #{1 2} (get-in (sf-live {:midi {:channel-filter [1 2]}}) [:midi :channel-filter])))
       (is (= {:enabled? true :port 9100 :address-mappings {"/fader1" {:type :control-change :control 1}}}

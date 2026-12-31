@@ -4,9 +4,12 @@
    calls these on its worker thread. App state holds plain data only."
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
+            [overtone.osc.peer :as peer]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.types :as t]
-            [laser-show.input.events :as input-events]))
+            [laser-show.input.events :as input-events])
+  (:import [java.net DatagramSocket]
+           [java.nio.channels DatagramChannel]))
 
 (def default-mappings
   "Default OSC address mappings for common controllers like TouchOSC.
@@ -171,11 +174,37 @@
   (log/info "OSC server stopped")
   server)
 
+(defn- check-free!
+  [port]
+  (.close (DatagramSocket. (int port))))
+
+(def ^:private listen-join-ms 1000)
+
+(defn- abandon!
+  [{:keys [running? ^DatagramChannel chan ^Thread listen-thread]}]
+  (try
+    (dosync (ref-set running? false))
+    (peer/bind-chan! chan 0)
+    (.join listen-thread (long listen-join-ms))
+    (finally (.close chan))))
+
+(defn- bound-server!
+  [port]
+  (check-free! port)
+  (let [server (peer/peer true true)]
+    (try
+      (peer/bind-chan! (:chan server) port)
+      server
+      (catch Exception e
+        (abandon! server)
+        (throw e)))))
+
 (defn open-server!
   "An OSC server on port with one listener for every message, handler.
-   Returns it; throws when the port won't open."
+   Returns it; throws when the port won't open, leaving no socket and no
+   listening thread: osc-clj's own osc-server leaves both."
   [port handler]
-  (let [server (o/osc-server port)]
+  (let [server (bound-server! port)]
     (try
       (o/osc-listen server handler listener-key)
       (catch Exception e

@@ -28,14 +28,7 @@
   (merge (get-in state (osc-path))
          (select-keys (get-in state [:config :osc]) [:enabled? :port :address-mappings])))
 
-(defn midi-enabled?
-  "Is MIDI input on in midi-state's map? On until a switch says otherwise."
-  [midi-state]
-  (:enabled? midi-state true))
-
-(defn saved-midi-inputs
-  "The names in saved, [:config :midi :devices], as a set: the inputs to
-   keep connected. Empty when it isn't a list of names."
+(defn- midi-names
   [saved]
   (if (and (coll? saved) (every? string? saved)) (set saved) #{}))
 
@@ -63,7 +56,7 @@
   (let [{:keys [available-devices connected-devices]} (get-in state (midi-path))]
     (if (nil? available-devices)
       #{}
-      (into #{} (remove (set connected-devices)) (saved-midi-inputs (get-in state [:config :midi :devices]))))))
+      (into #{} (remove (set connected-devices)) (get-in state [:config :midi :devices])))))
 
 (defn with-ltc-line
   "state with what the device worker says of the LTC line: :open, the
@@ -108,8 +101,8 @@
   "What config ([:config]) says should be open: {:midi #{input name} :osc
    port or nil :ltc {:device :channel} or nil}."
   [{:keys [midi osc timecode]}]
-  {:midi (saved-midi-inputs (:devices midi))
-   :osc (when (and (true? (:enabled? osc)) (port? (:port osc))) (:port osc))
+  {:midi (:devices midi)
+   :osc (when (:enabled? osc) (:port osc))
    :ltc (when (= :ltc (:source timecode)) (saved-ltc-line timecode))})
 
 (defn- channel?
@@ -137,23 +130,29 @@
   (or (nil? saved) (and (coll? saved) (every? channel? saved))))
 
 (def ^:private switches
-  [[:midi :enabled?] [:osc :enabled?] [:gamepad :enabled?] [:keyboard :enabled?]
-   [:link :auto-connect?] [:link :beat-sync?]])
+  [[:midi :enabled?] [:midi :clock-transport?] [:midi :mmc?] [:osc :enabled?] [:gamepad :enabled?]
+   [:keyboard :enabled?] [:djlink :enabled?] [:link :auto-connect?] [:link :beat-sync?]])
+
+(def ^:private setting-maps [:midi :osc :gamepad :keyboard :link :djlink :timecode])
 
 (def ^:private tempo-sources #{:manual :link :midi-clock})
 
 (defn clean-settings
-  "config ([:config]) with each input setting Settings couldn't have made at its value in
-   defaults, an OSC mapping that isn't one dropped, and Link's latency in its range."
+  "config ([:config]) with each input setting Settings couldn't have made at its value in defaults, and
+   without the keys defaults doesn't have. Its readers trust it, but clean the MMC device ID, LTC's line
+   and channel, the timecode's offset and freewheel and the CDJ latency themselves."
   [config defaults]
   (let [checked (fn [config path valid?]
                   (cond-> config
                     (not (valid? (get-in config path))) (assoc-in path (get-in defaults path))))]
-    (-> (reduce #(checked %1 %2 boolean?) config switches)
+    (-> (reduce #(update %1 %2 select-keys (keys (get defaults %2))) config setting-maps)
+        (as-> known (reduce #(checked %1 %2 boolean?) known switches))
         (checked [:tempo-source] tempo-sources)
-        (update-in [:midi :devices] saved-midi-inputs)
+        (update-in [:midi :devices] midi-names)
         (checked [:midi :channel-filter] channel-filter?)
         (update-in [:midi :channel-filter] #(some-> % set))
+        (checked [:midi :clock-input] input-choice?)
+        (checked [:timecode :mtc-input] input-choice?)
         (checked [:osc :port] port?)
         (checked [:osc :address-mappings] map?)
         (update-in [:osc :address-mappings] #(into {} (filter mapping?) %))

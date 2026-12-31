@@ -1,10 +1,8 @@
 (ns laser-show.events.handlers.timecode
   "The timecode settings ([:config :timecode], this machine's settings.edn):
-   the source (MTC, LTC or Art-Net), offset, freewheel, LTC's audio input and
-   channel, MTC's MIDI input. The LTC line is the device worker's: requests
-   carry a :request-id and only the latest's answer counts. The worker's own
-   checks (:input/devices-checked) open the saved line at start, or once it
-   is back."
+   the source (MTC, LTC or Art-Net), offset, freewheel, LTC's audio input and channel, MTC's MIDI input.
+   The LTC line is the device worker's: requests carry a :request-id and only the latest's answer counts.
+   The worker's own checks (:input/devices-checked) open the saved line at start, or once it is back."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
             [laser-show.input.status :as status]

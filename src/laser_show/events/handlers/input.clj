@@ -1,11 +1,9 @@
 (ns laser-show.events.handlers.input
   "Input device events (MIDI, OSC, gamepad, keyboard) and learning: one
-   learn attempt at a time in [:ui :input-learn]. A device action is a request
-   to input.devices with an id; only the latest's result counts. Settings writes
-   [:config :midi|:osc|:gamepad|:keyboard] (settings.edn's). The worker opens
-   what they name whenever it can, and says what changed in
-   :input/devices-checked, which writes no setting; :input/sync, at start, asks
-   for the first check."
+   learn attempt at a time in [:ui :input-learn]. A device action is a request to input.devices with an
+   id; only the latest's result counts. Settings writes [:config :midi|:osc|:gamepad|:keyboard]. The
+   worker opens what they name whenever it can, and says what changed in :input/devices-checked, which
+   writes no setting; :input/sync, at start, asks for the first check."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.input.store :as store]
@@ -65,13 +63,9 @@
   [state {:keys [connected-devices]}]
   (assoc-in state (status/midi-path :connected-devices) (set connected-devices)))
 
-(defn- saved-inputs
-  [state]
-  (status/saved-midi-inputs (get-in state [:config :midi :devices])))
-
 (defn- with-saved-inputs
   [state {:keys [connected-devices]}]
-  (assoc-in state [:config :midi :devices] (into (saved-inputs state) connected-devices)))
+  (update-in state [:config :midi :devices] into connected-devices))
 
 (defn- midi-answer
   [state error event]
@@ -92,7 +86,7 @@
 (defn- handle-midi-disconnect-device
   [{:keys [state device-name]}]
   (let [[state id] (h/input-request state :midi :connections)]
-    {:state (assoc-in state [:config :midi :devices] (disj (saved-inputs state) device-name))
+    {:state (update-in state [:config :midi :devices] disj device-name)
      :input/midi-disconnect {:request-id id :device-name device-name}}))
 
 (defn- handle-midi-disconnect-all

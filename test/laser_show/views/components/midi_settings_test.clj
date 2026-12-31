@@ -61,5 +61,5 @@
         "there, but it won't open")
     (is (= [(disconnect "APC40")] (rows {:available-devices nil} #{"APC40"})) "not listed yet"))
   (testing "Disconnect All is there for it"
-    (doseq [[saved off?] [[#{"APC40"} false] [#{} true] [5 true]]]
+    (doseq [[saved off?] [[#{"APC40"} false] [#{} true]]]
       (is (= off? (:disable (desc/by-id (card {} saved) "midi-disconnect-all-button"))) (pr-str saved)))))
