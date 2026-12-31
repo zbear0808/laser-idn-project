@@ -338,6 +338,15 @@
                  ["BLACKOUT, then another: the first doesn't come back" [(table u) blackout (space v)]
                   [[#{u} u 1] [#{u} u 1] [#{v} v 2]]]]]
           (is (= expected (walked events)) what))))
+    (testing "Undo takes the show played by hand away: ⏯ plays the first there is, as with none"
+      (let [created (pipeline/run-event (history/mark-clean (play-state)) {:event/type :shows/create})
+            id (first (get-in created [:ui :shows :selected]))
+            played (pipeline/run-event created {:event/type :timeline/play-from-cursor :show-id id})
+            undone (pipeline/run-event played {:event/type :edit/undo})
+            again (pipeline/run-event undone {:event/type :shows/toggle-play})]
+        (is (= [id #{id}] ((juxt manual playing-shows-of) played)))
+        (is (nil? (shows/show-at undone id)))
+        (is (= [u #{u}] ((juxt manual playing-shows-of) again)))))
     (testing "each start counts one \"any cue start\"; a resume none, nor a start under E-STOP"
       (let [toggled #(:state (handle % {:event/type :shows/toggle-play}))]
         (is (= [1 2 2 2] (map cue-starts (rest (reductions (fn [s f] (f s)) (play-state)

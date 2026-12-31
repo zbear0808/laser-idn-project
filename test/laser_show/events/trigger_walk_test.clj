@@ -3,7 +3,7 @@
    I-2 no activation outlives its source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds;
    I-4 an unbound input changes only :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
    on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned; I-7 no activation of a While-held cue or show, or of HIT,
-   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue or show another key or a held role still holds. TRIGGER_FUZZ_SEED(S)."
+   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue or show another key is down on, whatever started it, or a held role still holds. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -88,6 +88,9 @@
 (def ^:private c-held-cues
   [[0 1] [1 1] [3 1] [4 1]])
 
+(def ^:private c-restarting
+  [4 1])
+
 (def ^:private c-held-fx [[1 3]])
 
 (def ^:private c-one-at-a-time #{0 3})
@@ -127,7 +130,7 @@
         (assoc-in [:config :vibes :settings :max-hold-secs] (quot c-hold-limit-ms 1000))
         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0) (tg/ck 0 1)])
         (assoc-in [:config :vibes :library :vibe-1 :accent :cells] [(tg/ck 4 1)])
-        (tg/with-cues (zipmap (conj c-held-cues [2 1]) (repeat c-shape)))
+        (tg/with-cues (assoc (zipmap (conj c-held-cues [2 1]) (repeat c-shape)) c-restarting (assoc c-shape :trigger-mode :retrigger)))
         (tg/with-fx [1 3] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
         (tg/with-fx [2 3] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
         (assoc-in [:chains :shows c-show-id] (assoc (model/convert-to-timeline c-shape {}) :name "Walk"))
@@ -442,12 +445,14 @@
   [world {:keys [grid cell]}]
   (let [[col row] cell
         on? (if (= :fx grid) c-fx-on? c-playing?)
+        run-of #(when (= :cue grid) (get-in % [:playback :active-cues (tg/k cell) :run]))
         was-on? (on? (:state world) cell)
+        was (run-of (:state world))
         world (c-handle world (if (= :fx grid)
                                 {:event/type :effects/toggle-cell :col col :row row}
                                 {:event/type :grid/trigger-cell :col col :row row}))]
     (cond-> world
-      (and (not was-on?) (on? (:state world) cell)) (update :clicked conj [grid (if (= :fx grid) (tg/fxk cell) (tg/k cell))]))))
+      (and (on? (:state world) cell) (or (not was-on?) (not= was (run-of (:state world))))) (update :clicked conj [grid (if (= :fx grid) (tg/fxk cell) (tg/k cell))]))))
 
 (defn- c-pad-holds?
   [state role]
@@ -680,23 +685,24 @@
         (not (identical? (get-in before [:trigger-runtime :activations]) (get-in after [:trigger-runtime :activations])))
         (conj "I-4: an unbound input changed the activations")))))
 
-(defn- c-held-runs
+(defn- c-holds
   [state]
-  (concat (for [{:keys [type target run]} (vals (get-in state [:trigger-runtime :activations])) :when (contains? #{:trigger-cue :toggle-show} type)]
-            [target run])
+  (concat (for [[k {:keys [target] :as action}] (get-in state [:trigger-runtime :activations]) :when (bindings/while-held? action)]
+            {:key k :cell target})
           (for [role [:hit :accent :flash]
                 :let [{:keys [cell run]} (get-in state [:vibe-runtime :voices role])]
                 :when (get-in state [:vibe-runtime :held role])]
-            [cell run])))
+            {:role role :cell cell :run run})))
 
 (defn- c-releases
   [trace]
   (for [{:keys [event before effects]} trace
         :let [after (:state effects)]
         :when (and after (contains? #{:grid/release-key :timeline/release :vibe/release} (:event/type event)))
-        :let [held-after (set (c-held-runs after))]
-        [cell run :as hold] (distinct (c-held-runs before))
-        :when (and run (= run (get-in before [:playback :active-cues cell :run])) (contains? held-after hold))]
+        :let [held-after (set (c-holds after))]
+        {:keys [cell run] :as hold} (c-holds before)
+        :let [plays (get-in before [:playback :active-cues cell :run])]
+        :when (and plays (or (nil? run) (= run plays)) (contains? held-after hold))]
     {:event event :cell cell :on? (c-playing? after cell)}))
 
 (defn- c-check-releases
