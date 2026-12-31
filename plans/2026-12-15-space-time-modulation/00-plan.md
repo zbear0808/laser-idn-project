@@ -1,7 +1,7 @@
 # Space-time modulation: waves that travel along a shape, Reveal, knobs on a modulator's settings, a delay per laser
 
-**Status:** In progress: S1–S4 landed (S1 `f206ddb9`, S2 `347ec31a`, S3 `8876005e`, S4 `b2778f0b`, deslop `ebc57bf6`); S5 open and unblocked (target-steps P1 is on master, `3ef376a3`)   **Last verified against:** 5ad5a88d
-**Depends on:** none (target-steps P1, which S5 followed, is on master: `3ef376a3`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4 (`plans/2026-12-15-beyond-gaps/00-overview.md`); live-performance-ux research 01 ideas 6–7 ("spread across lasers", `plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md@5257d6b5:225-231`)
+**Status:** In progress: S1–S4 landed (S1 `f206ddb9`, S2 `347ec31a`, S3 `8876005e`, S4 `b2778f0b`, deslop `ebc57bf6`); S5 approved and unblocked, S6 and S7 proposed (2026-12-30)   **Last verified against:** 475e97221 for S5 to S7 (§1.8 on), 5ad5a88d for the rest
+**Depends on:** none (target-steps P1, which S5 followed, is on master: `3ef376a3`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4 (`plans/2026-12-15-beyond-gaps/00-overview.md`); live-performance-ux research 01 ideas 6–7 ("spread across lasers", `plans/2026-11-21-live-performance-ux/research/01-laser-and-lighting-software.md@5257d6b5:225-231`); `2026-12-30-beyond-tutorials` A1, B1, B4, B6
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. The contract is [`01-contract.md`](01-contract.md).
 
@@ -16,7 +16,9 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 - **S2, Spread.** The seven waves that have a Phase get two NEW settings: **Spread** (how many cycles the wave is shifted across the shape) and **Across** (Points, X, Y, Radius, Angle). With Spread 1 across Points, a Sine on Translate Y is a wave running along a line. Spatial keyframes get **Moves** (Still, Forward, Back), so a drawn profile scrolls along the shape.
 - **S3, knobs on a modulator's settings.** Min, Max, Phase and Spread can each follow a MIDI CC, an OSC value or a Fader. A knob then sets how far a modulated parameter swings, where the wave sits, or how wide it spreads.
 - **S4, a cue Speed** (Q6 ★): a grid cue's own clock runs 0.25× to 4×, set by a number or a knob. This is "how fast", and it stays smooth while you turn the knob.
-- **S5, Laser delay** (Q7 ★): a preset or group item plays on each laser it reaches a set number of beats after the one before. It lands after target-steps P1, which changes the same render functions.
+- **S5, Laser delay** (Q7 ★): a preset or group item plays on each laser it reaches a set number of beats after the one before.
+- **S6, Laser delay on an effect in an effects cell** (Q9, NEW 2026-12-30): one cell makes its move ripple over whatever plays.
+- **S7, a HIT ripples too** (Q10, NEW 2026-12-30): what follows a press is delayed per laser as well.
 
 **Already reproducible (this narrows the gap):**
 - A **hue chase along a path** works today. Set Hue's Hue follows Point Index 0–360 (`animation/effects/color.clj:81-103`, `animation/modulator_evaluators.clj:232-246`), then Hue Shift follows a Sawtooth (`color.clj:13-35`): the rainbow rotates along the path.
@@ -27,7 +29,22 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 
 **Landed:** S1 Reveal f206ddb9; S2 Spread, Across and Moves 347ec31a; S3 knobs 8876005e; S4 cue Speed b2778f0b; deslop ebc57bf6. As built, with the deviations (draw-on needs a Sawtooth's Min 1 and Max 0; Moves isn't filled on open, it reads as Still): [`as-built-s1-s4.md`](as-built-s1-s4.md).
 
-**Next is** S5 (Laser delay): target-steps P1 is on master (`3ef376a3`); its offline render should pass `:input-values` to `show-time/step` so a Speed knob reads in an export. Read §1.5, then §7.6.
+**Next is** S5. The owner approved it on 2026-12-15 (Q7 ★) and it still holds, so nothing is left to decide for it. Q9 to Q12 (§11) are about what comes after. Build it after `timeline-panel/integration` lands, which changes `services/offline_render.clj` and `services/editor_picture.clj`. Read §1.8, then §7.6. The Speed knob in an export, once listed here, is done.
+
+**How many inputs a ripple takes** (four lasers, one moving item in the cue; hovering is free, a typed value with its Enter is one):
+
+| | BEYOND | Here today | After S5 | After S6 |
+|---|---|---|---|---|
+| A1, this cue, while it plays | 2 | 25 to 31 | **3**: Alt-click the cell, click Laser delay, type | 3 |
+| B1, a move that ripples over any cue | 4, with the effect made and open | 25 to 31 for every cue | 3 for every cue | **2**, with the effect made and open; then 1 press for any cue |
+
+A cue with several items takes one more click to pick the item. To ripple them together, group them first and set the group.
+
+**What the redesign of 2026-12-30 changed in S5**, each for a fault found in the old text:
+1. The preset and chain memos landed after the plan. They keep one entry a slot a tick, so a second render would miss them. Each render gets its own slots (§4).
+2. Lasers now pick their pictures from one shared fan-out (`compose/cue-pictures`), so that is where a laser's own render is chosen, not in `projector-frame`.
+3. **A Reroute would have killed the ripple.** It moves pictures after the render, so an item on Left rerouted to Right reached no laser the old rule had counted. The order is now counted where the picture lands.
+4. The Master preview would have shown the first laser only, so setting a delay would have looked like it did nothing. It now shows every laser's version together. The other panes a new project opens with (Left, Right, Center) keep showing the picture with no delay, so set a pane to each laser to see the row.
 
 ## 1. Current behaviour (file:line at 113fbdec)
 
@@ -72,6 +89,25 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 - Waves are by far its most common effect: 4,465 in one workspace, 1,994 distinct (`laser-idn-import-probes.md`, census table). The converter has no mapping for general wave and colour effects (`laser-idn-conversion-fidelity.md:27`).
 - What a `TlxWaveEffect`'s 48-byte Start, Finish, Period and Phase hold is **unverified**: the probes doc asks for a one-setting fixture first. So this plan doesn't claim BEYOND's waves spread per point.
 
+### 1.8 Where S5 stands at HEAD (475e97221; replaces §1.5's line numbers)
+- **Render:** `render-cue` (`services/show_clock.clj:47-57`) and offline `render` (`services/offline_render.clj:61-81`) call `generate-frames-by-zone` (`services/frame_service.clj:493-505`), which calls `render-frames` (`:507-575`). It works out the playing items, their targets' fallback and the target step, renders each item (`render-item-tree-by-zone`, `:298-341`), then runs the zone stage (Reroutes, `run-zone-stage` `:393`), a replayed look, and the effects grid (`apply-global-effects-once`, `:359`).
+- **Memos:** `preset-memo` (`:140`) keys by cell, item, preset and params, `chain-memo` (`:192`) by cell, item and place. A slot met twice in one tick is worked out again, never shared, because `merge-pictures` treats one frame object as one picture (`routing/compose.clj:132-144`).
+- **Compose:** `cue-pictures` (`compose.clj:146-152`) fans each cue's `:zone-frames` out to every laser once a tick. `frame-service/laser-frames` (`:607`), the engines and `cue-warnings` (`compose.clj:311`) all read it. `projector-frame` (`:232`) no longer resolves keys itself.
+- **The clock a modulator reads:** `mod/make-context` (`animation/modulation.clj:32-43`) works `:effective-beats` out again from `:accumulated-beats` and `:phase-offset`, so a shift has to move those, as `playback/clip-timing-ctx` does (`timeline/playback.clj:52-69`).
+- **Presses have a clock of their own.** `pulses/view` (`animation/pulses.clj:92`) gives each press's age, the same for every cue. Envelope, Step and Energy read only that. So does any wave that restarts on HIT, since `pulses/rebase` (`:140`) replaces the cue's beats with it. **S5 alone leaves all of these in step on every laser.** S7 is for them.
+- **A setting that may be a knob:** `show-time/cue-speed` (`animation/show_time.clj:228-239`) reads a number or a knob in a range. `knob-number-control` (`views/components/modulator_param_control.clj:508`) draws one, and `handle-cue-chain-set-speed` (`events/handlers/cue_chain.clj:155-194`) edits one. Laser delay is the second user of all three.
+- **An effects cell** acts on every cue alike: `global-effects` (`frame_service.clj:53-62`) flattens the lit cells into one chain, run at the global clock.
+
+**What the tutorials report got wrong, or left out:**
+- "About 26" is a little low. With the shortest way (Alt-click; copy, paste three times; right-click each item and pick its laser; then for each copy the item, its effect, the Phase field and a number) one wave costs 25. A circle, with a Phase on X and on Y, costs 31. Neither counts finding a Phase that sits behind **Numeric**.
+- It works only for a move made by a wave with a Phase. A keyframed move, an abstract that turns by itself, scrolling text and an ILDA animation can't be offset at all today. S5 does all of them, since it delays the item's clock and not one setting.
+- A1's 2 inputs and B1's 4 are two different BEYOND features: a shift on the cue (or a master one for every cue, `8bq1NaAyW8M` 0:00), and a shift on one effect that then works over any cue (`6kggJbbt4ds` 0:42). S5 is the first. The report calls S5 the answer to both, but the second needs S6.
+- BEYOND counts lasers in the order the zones were picked. Here it is the rig's order, left to right, as Q7 says.
+
+**B4 and B6:**
+- **B4** (a move that differs per laser over whatever plays): S5 gives nothing, since it is set inside a cue. S6 gives half: a zoom or a swing that runs across the row, from one press. A mirrored pair, one side swinging the other way, stays impossible over any look. That needs an effect that acts on some lasers only, which no plan has.
+- **B6** (a fader for each laser): nothing. A delay moves *when* a laser draws, never how bright it is.
+
 ## 2. Root cause
 
 - **A modulator's value has one input.** A resolver is either a constant for the frame (time read once) or a compiled function of the point (no time). The compile contract `(fn [config point-count])` has no context to read time from, and the wave evaluators have no position term. So "phase = time − spread × place" can't be written.
@@ -96,9 +132,13 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 | `:modulator/toggle`, `:set-type`, `:update-param` and `field-target` (`events/handlers/modulator.clj:23-141`) | S3's knob edits: the same events with NEW `:mod-field` |
 | `modulator-param-slider`, `modulator-choices` (`modulator_param_control.clj:39-47`, `:83-114`) | The ∿ on a setting's row; the knob's type choices, filtered to External |
 | `advance-run` (`show_time.clj:201-209`) | S4 scales the cue's tempo there, so its clock integrates the speed |
-| `rig/resolve-ref` (`rig.clj:426-430`), routing `:outputs` `:index` (`rig.clj:401-424`), `targets/cue-refs`'s walk (`targets.clj:185-200`) | S5: the lasers an item reaches, in rig order |
-| `compose/projector-frame`, `cue-plan`, `cue-points` (`compose.clj:139-202`) | S5: read a laser's own frames when the cue has them |
-| `effects_pin_test` (`test/laser_show/animation/effects_pin_test.clj:152`), `rig-shows-test` golden (`test/laser_show/routing/rig_shows_test.clj:92`) | The pins: no Spread, no knob and no delay render exactly as today |
+| `rig/resolve-ref` (`rig.clj:460-464`), routing `:outputs` `:index` (`:434-458`), `targets/resolve-item` and `inherited` (`targets.clj:108-127`) | S5: the lasers an item reaches, in rig order |
+| `run-zone-stage` (`frame_service.clj:393`) | S5: run on one key to learn where a Reroute sends it |
+| `compose/fan-out` and `cue-pictures` (`compose.clj:100-152`) | S5: a laser takes its pictures from its own render |
+| `cue-speed`, `knob-number-control`, the Speed handler (§1.8) | S5: the same number-or-knob, with its range and default passed in |
+| `playback/clip-timing-ctx` (`timeline/playback.clj:52-69`) | The pattern for a moved clock with an unmoved window |
+| `pulses/with-any` (`pulses.clj:83`) | S7: `:any` made again from delayed presses |
+| `effects_pin_test` (`test/laser_show/animation/effects_pin_test.clj:152`), `rig-shows-test` golden (`test/laser_show/routing/rig_shows_test.clj:102`) | The pins: no Spread, no knob and no delay render exactly as today |
 
 ## 4. Changes per namespace
 
@@ -144,16 +184,37 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 - `laser-show.events.handlers.cue-chain`: NEW `:cue-chain/set-speed` (beside `set-target`, `:117-121`).
 - `laser-show.views.dialogs.cue-chain-editor`: a Speed field in the cue's footer (`#cue-speed`), with S3's ∿ for a knob.
 
-### S5, Laser delay (Q7 ★ A; after target-steps P1)
+### S5, Laser delay on an item (Q7 ★ A)
+- `laser-show.animation.modulation` (existing): NEW `number-or-knob ^double [v input-values lo hi default]`, taken out of `show-time/cue-speed`, which then calls it. No behaviour change for Speed.
+- `laser-show.routing.zone-remap` `routing-ctx` (`:50-56`): also carries `:routing`, which the order needs.
+- `laser-show.routing.rig`: NEW `lasers-of [routing target]` → the lasers a target reaches, each once, by `:index` (one excluded from All has none, and comes last in the routing's order).
 - `laser-show.services.frame-service`:
-  - NEW `cue-frames [cue-chain timing-ctx render-ctx]` → `{:zone-frames f :by-laser {pid f}}`. It renders once as today. When an item in the cue has a nonzero `:laser-delay`, it renders again once per distinct set of shifts and keeps, for each laser, the render made for it. A cue without a delay returns `{:zone-frames f}` and renders once.
-  - `render-item-tree-by-zone` (`:167-202`) shifts a delayed item's timing context back by its laser's shift (NEW private `laser-shifted [ctx beats bpm]`, clamped at 0) after its `active-at?` check, so the item's window and the cue's target step read the unshifted beat.
-  - `zone-ctx` (`:84-89`) carries the routing's `:refs` and `:outputs` `:index`, which the shifts need.
-  - `preview-data` and `ref-frames` (`:437-487`) keep reading `:zone-frames`: the master view shows the first laser's timing.
-- `laser-show.services.show-clock`: `render-cue` (`:39-49`) and `laser-show.services.offline-render` `render` (`:55-75`) call `cue-frames` and keep `:by-laser` on the cue.
-- `laser-show.routing.compose`: NEW `frames-for [cue pid]` (`(get (:by-laser cue) pid (:zone-frames cue))`). `projector-frame`, `split-sides?` and `cue-warnings` read it (`:114-120`, `:178-194`, `:232-255`).
-- `laser-show.events.handlers.cue-chain`: NEW `:cue-chain/set-item-laser-delay` (as `set-item-target`, `:123-130`). It addresses its cue as that handler does when S5 starts: `[col row]` today, the cue id once grid-addressing lands.
-- `laser-show.views.dialogs.cue-chain-editor`: a "Laser delay" field under the item's target chip (`middle-section`, `:113-135`; `#item-laser-delay`), with S3's ∿ for a knob.
+  - `render-frames` (`:507-575`) splits in two. NEW private `cue-setup` holds what doesn't depend on the laser: playing items, track targets, fallback, target step, stage effects. NEW private `draw [setup shifts]` is the rest. The step is worked out once, so no laser can be on another step.
+  - NEW private `laser-shifts [setup]` → `{pid {item-id beats}}`, nil when no playing item has a delay. An item's lasers are those its target reaches **after** the Reroutes: `run-zone-stage` on that one key gives the landing key. A group's are those of all its playing children. The k-th laser gets k × delay, never more than the beats the item has played, so lasers still waiting share one render; a negative delay counts from the last.
+  - NEW `cue-frames [cue-chain timing-ctx render-ctx]` → `{:zone-frames f}`, plus `:late [{:pids #{pid …} :zone-frames f} …]` when a delay is on. `:zone-frames` is the render with no shift, always. Each distinct set of shifts renders once more, for the lasers that have it. `generate-frames-by-zone` stays as the render with no shift.
+  - `render-item-tree-by-zone` (`:298`) moves the clock of a delayed item, or group, by its shift after its `active-at?` check. NEW private `laser-shifted [timing-ctx beats]`: beats and ms (`:accumulated-ms` and `:time-ms`) less the shift, held at 0; `:phase-offset` 0; `:window-beats` as it was. A delay inside a delayed group adds to it.
+  - Each late render's memo slots take the place of its set of shifts in the list beside the cell, so its shapes and still chains are kept from tick to tick and no frame object is shared between slots.
+  - `preview-data` (`:618`): `:points`, the Master view, joins every render's frames. A group's pane keeps the render with no shift. A laser's pane already shows what that laser draws.
+- `laser-show.routing.compose`:
+  - `cue-pictures` (`:146`): for each `:late` entry, its lasers' pictures come from a fan-out of its own frames. **A laser with nothing in its own render gets nothing**, never the first laser's picture.
+  - `cue-warnings` (`:311`): the heaviest item is read from the worst laser's own render.
+- `laser-show.services.show-clock` `render-cue` and `laser-show.services.offline-render` `render`: merge `cue-frames` into the cue's map. `record-render!` (`show_clock.clj:74`) counts the late frames' points too.
+- `laser-show.events.handlers.cue-chain`: NEW `:cue-chain/set-item-laser-delay`. The Speed helpers (`:155-182`) take their range and default as arguments and serve both.
+- `laser-show.views.dialogs.cue-chain-editor` `middle-section` (`:122-187`): `knob-number-control` beside the item's target chip, for a preset and for a group: "Laser delay" (`#item-laser-delay`), in beats. `knob-number-control` gains a tooltip: "Each laser plays this item so many beats after the one before it. Below 0 starts from the last laser."
+- `README.md:72` (the grid): one sentence.
+
+### S6, Laser delay on an effect in an effects cell (Q9; after S5)
+- The key goes on the **effect**, not the cell. A copy, a paste and a recorded look carry it, and a cell can hold a rippling zoom and a still colour. BEYOND keeps it there too.
+- `laser-show.services.frame-service`:
+  - `laser-shifts` also gives each laser its shift for each lit effect with a delay. The order is the laser's place among all enabled lasers, the same for every cue, so cues that play together ripple together.
+  - `draw` splits once more, into content and grid. Lasers that differ only in the grid's effects share one content render; only the grid's chain runs again.
+  - `apply-global-effects-once` (`:359`) and `apply-show-look` (`:466`) run the chain in stretches of effects with the same shift, in order, each at its own shifted clock. No delay means one stretch, as today. Masters stay last (`faders/masters-last`).
+- `laser-show.events.handlers.chain.params`: NEW `:chain/set-laser-delay`, addressed by the effect's own id, as `:chain/set-clamp-after` is (`chain/core.clj:122`).
+- `laser-show.views.dialogs.effect-chain-editor` `parameter-editor` (`:37-58`): the same control above the effect's parameters (`#effect-laser-delay`). Not shown for a Reroute, nor in the cue editor, where the item's own delay does it.
+
+### S7, a HIT ripples (Q10; after S5, before or after S6)
+- `laser-show.animation.pulses`: NEW `delayed [view beats ms-per-beat]`: the presses as a laser `beats` behind sees them. A press younger than that hasn't come yet, so the one before it (from `:recent`) counts as the newest, and `:count` drops by as many. `:any` is made again.
+- `laser-shifted` in frame-service passes `:pulses` through it. Nothing else changes.
 
 ## 5. State placement
 
@@ -164,8 +225,9 @@ Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `pl
 | a keyframe animation's `:moves` (NEW) | document, on `:keyframe-modulator` | `:keyframe/update-setting` (`keyframe.clj:289`) | yes |
 | a knob field: `:min`, `:max`, `:phase` or `:spread` holding an External config (NEW shape) | document, inside its param | `:modulator/toggle`, `:set-type`, `:update-param` with `:mod-field` | yes ("Toggle Modulation", `history.clj:219`; the others as today) |
 | a grid cue's `:speed`, a number or a knob (NEW) | document, on `[:chains :cue-chains [col row]]` | `:cue-chain/set-speed` | yes, "Change Cue Speed" |
-| an item's `:laser-delay`, beats, a number or a knob (NEW) | document, on the item | `:cue-chain/set-item-laser-delay` | yes, "Change Laser Delay" |
-| a rendered cue's `:by-laser {pid frames}` (NEW) | runtime: the tick snapshot, 60 Hz | the show clock thread (`render-cue`), offline render | no |
+| an item's `:laser-delay`, beats, a number or a knob (NEW, S5) | document, on the item | `:cue-chain/set-item-laser-delay` | yes, "Change Laser Delay" |
+| an effect's `:laser-delay` in an effects cell, the same (NEW, S6) | document, on the effect instance | `:chain/set-laser-delay` | yes, "Change Laser Delay" |
+| a rendered cue's `:late [{:pids :zone-frames}]` (NEW, S5) | runtime: the tick snapshot, 60 Hz | the show clock thread (`render-cue`), offline render | no |
 
 Nothing here is UI state. The editors read the params through the subscriptions they already use (`subs/modulator-descriptors`, the chain subs).
 
@@ -177,9 +239,12 @@ Nothing here is UI state. The editors read the params through the subscriptions 
 | `:keyframe/update-setting {:setting-key :moves}` | exists (`keyframe.clj:289-292`) | `spatial-driver-settings-row` (`keyframe_modulator_panel.clj:205`) | yes |
 | `:modulator/toggle`, `:set-type`, `:update-param` with NEW `:mod-field k` | exist, extended | the knob row of `modulator-param-slider` | yes; `{}` for a field that isn't `:knob?` or a type that isn't External |
 | `:cue-chain/set-speed {:col :row :value}` | NEW | the cue footer's Speed field | yes; reads finite, clamps 0.25..4 |
-| `:cue-chain/set-item-laser-delay {:col :row :item-id :value}` | NEW | the item's Laser delay field | yes; reads finite, clamps −4..4, 0 removes the key |
+| `:cue-chain/set-item-laser-delay {:col :row :item-id}` with `:text`, or the knob keys Speed's event has | NEW (S5) | the item's Laser delay field | yes; reads finite, clamps −4..4, 0 removes the key; `{}` for an item that is gone |
+| `:chain/set-laser-delay {:domain :effect-chains :entity-key :effect-instance-id}`, the same | NEW (S6) | the effect's Laser delay field | yes; the same rules |
 
 No new effect keys. The show lock already blocks every `:modulator/*` event (`events/show_lock.clj:50-51`). The two new cue-chain events join `blocked-events` (`show_lock.clj:15-48`, beside `:cue-chain/set-item-target` at `:38`) and `event-descriptions` (`history.clj:205-230`). `history-labels-name-real-events-test` (`test/laser_show/events/history_handlers_test.clj:319`) and `blocked-events-name-real-events-test` (`test/laser_show/events/show_lock_test.clj:285`) hold that.
+
+At HEAD those are `show_lock.clj:20-59` (Speed at `:40`) and `history.clj:225-227`. The show lock refuses S5's event, as it refuses Speed. It doesn't refuse S6's, since other edits of an effect stay free under the lock. Turning a knob that a delay follows is playing, not editing, and is never refused.
 
 ## 7. Data examples and invariants
 
@@ -236,19 +301,48 @@ Invariants: depth 1. Knobs resolve once a frame, never per point. A config with 
 `:speed 2.0`: the cue's beats and its seconds both advance two for every one of the global clock's. `:speed {:type :midi :cc 22 :min 0.25 :max 4.0}` at 0.5 gives 2.125. Turning it changes how fast the beats advance from that tick on, so nothing jumps. A timeline cue keeps its tempo. `##NaN` gives 1.0. A cue sped up drifts off the beat and stays off it at 1.0 until it is retriggered or the tempo is tapped (`cue-timing/align-cue-timing-phase`, `cue_timing.clj:103-110`).
 
 ### 7.6 Laser delay (S5)
-The three-laser fixture rig: L1, L2, L3 in All; under Left, L2 is the split middle with its left half. A circle under a Rotation on a 4-beat sine, `:laser-delay 1.0`.
+The three-laser fixture rig: L1, L2, L3 in All; under Left, L1 whole and L2, the split middle, with its left half. A circle under a Rotation on a 4-beat sine, `:laser-delay 1.0`.
 
 | Case | What each laser draws |
 |---|---|
 | cue beat 2.0, item on All | L1 at beat 2.0, L2 at 1.0, L3 at 0.0 |
-| cue beat 0.5 | L1 0.5, L2 and L3 at 0.0 (held until their delay passes) |
-| `:laser-delay −1.0` | L3 at 2.0, L2 1.0, L1 0.0 (counts from the last laser) |
+| cue beat 0.5 | L1 0.5, L2 and L3 at 0.0: they stand still until their turn, and share one render |
+| `:laser-delay −1.0`, beat 2.0 | L3 at 2.0, L2 1.0, L1 0.0 |
 | item on Left | L1 at 2.0 whole, L2 at 1.0 on its left half (the keys don't change) |
-| a second, undelayed item on All | the same on every laser |
-| the cue on target steps Left/Right | each laser's step is the cue's unshifted step |
-| no item delayed | one render, no `:by-laser`: as today |
+| item on Left, a Reroute from Left to Right, beat 2.0 | L2 at 2.0 on its right half, L3 at 1.0, L1 nothing |
+| a second item on All with no delay | the same on every laser |
+| the cue on target steps Left/Right | every laser is on the cue's own step; the order starts again within each step's lasers |
+| steps that light one laser each (Chase) | no ripple: each is the first of one |
+| a group with 1.0 holding an item with 0.5, both on All, beat 4.0 | L1 at 4.0, L2 at 2.5, L3 at 1.0 |
+| the cue at Speed 2 | the delay is in the cue's own beats, so it takes half the time |
+| L2 switched off | L1 first, L3 second: no gap |
+| `##NaN`, `"x"`, `{:type :sine}` | no delay |
+| no item delayed | one render, no `:late`: as today |
 
-Invariants: the delay changes when an item plays, never where. Every laser's frames come from a render of the same cue with the same keys, so audience gating, warnings' keys and the safety stage see nothing new. Lasers with the same shifts share a render. A laser no delayed item reaches reads the first render. A delay inside a delayed group adds to it.
+Invariants: a delay changes when an item plays, never where. A laser only ever draws pictures whose key reaches it in this tick's routing. A laser whose own render is empty is dark. `:zone-frames` is what the cue would draw with no delay. Lasers with the same shifts share a render.
+
+### 7.7 Laser delay on an effect (S6)
+Two effects cells are on: a Scale on a 4-beat sine with `:laser-delay 1.0`, and a Hue Shift with none. Two cues play: one on All, one on Even (L2).
+
+| Global beat 6.0 | Scale read at | Hue Shift read at |
+|---|---|---|
+| L1 | 6.0 | 6.0 |
+| L2, both cues | 5.0 | 6.0 |
+| L3 | 4.0 | 6.0 |
+
+Each cue's content renders once. The Master cell stays last, after any delayed effect.
+
+### 7.8 Presses, delayed (S7)
+HIT pressed at beats 10 and 12, now 12.5: `{:hit {:count 2 :beats 0.5 :recent [0.5 2.5]}}`.
+
+| Laser's delay | It sees |
+|---|---|
+| 0 | the view itself (`identical?`) |
+| 0.25 | count 2, age 0.25 |
+| 1.0 | count 1, age 1.5: the second HIT hasn't reached it |
+| 3.0 | no HIT yet |
+
+A key held for longer than the delay is held on every laser, and each lets go in its turn. When a newer press hides an older one's release, the older one counts as a tap.
 
 ## 8. Tests (named test vars and fixtures)
 
@@ -281,11 +375,30 @@ Pins first (rule 12 b): `laser-show.animation.effects-pin-test/effects-as-record
 - `laser-show.animation.show-time-test` (NEW): `cue-speed-scales-its-clock-test`, `cue-speed-follows-a-knob-smoothly-test` (beats per tick step, no jump), `a-timeline-cue-ignores-speed-test`, `a-bad-speed-reads-as-one-test`.
 - `laser-show.events.cue-chain-handlers-test` NEW `set-speed-clamps-and-reads-finite-test`. UI: NEW `laser-show.ui-test.cue-speed-test/speed-field-sets-the-cue-speed-test`. open-sweep fixture gains `:speed`.
 
-**S5**
-- `laser-show.services.frame-service-test` (NEW): `laser-delay-renders-each-laser-later-test`, `laser-delay-keeps-the-middle-lasers-half-test`, `an-undelayed-cue-renders-once-test`, `a-delay-never-moves-the-target-step-test`, `a-negative-delay-counts-from-the-last-laser-test`, `a-delay-holds-at-the-cue-start-test`, `lasers-with-the-same-shifts-share-a-render-test`.
-- `laser-show.routing.compose-test`: NEW `by-laser-frames-are-the-lasers-own-test`; `composition-invariants-test` (`:393`) runs cues with `:by-laser` too.
-- `cue-chain-handlers-test` NEW `set-item-laser-delay-test`. UI: NEW `laser-show.ui-test.laser-delay-test/item-delay-field-sets-the-delay-test`. open-sweep fixture gains `:laser-delay`.
-- Scorecard: NEW `:tick-laser-delay` (four lasers, one delayed item).
+**S5.** One table, and one check that each caller is connected.
+- `laser-show.services.frame-service-test` NEW `laser-delay-renders-each-laser-later-test`: §7.6's rows, on what each laser composes. NEW `a-cue-without-a-delay-renders-once-test`: it counts the renders, and a delayed cue's too, one for each distinct shift. `preset-memo-returns-the-same-frame-until-params-change-test` (`:335`) gains a delayed cue: its late renders keep their shapes from tick to tick. `preview-projector-frames-are-what-the-engine-composes-test` (`:503`) gains one too, with every render in the Master view.
+- `laser-show.routing.compose-test/composition-invariants-test` (`:365`): random cues carry `:late`; a laser draws only from its own entry, and only keys that reach it. NEW `a-late-laser-with-nothing-is-dark-test`: the one row that would light a laser wrongly.
+- `cue-warnings-name-the-heaviest-item-test` (`:437`) gains a late laser.
+- `laser-show.animation.show-time-test`: Speed's rows pass unchanged through `number-or-knob`.
+- `laser-show.events.cue-chain-handlers-test/set-speed-clamps-and-reads-finite-test` (`:481`) becomes a table over both settings.
+- `laser-show.services.show-clock-test` and `laser-show.services.offline-render-test`: one assertion each that a second laser is late.
+- UI: `laser-show.ui-test.cue-speed-test` types a delay in the same open editor and reads it in the item. A shared control in an existing window needs no namespace of its own.
+- `open-sweep-test/every-saved-number-made-bad-keeps-the-clock-running-test` (`:87`): `base-state`'s cue `[0 1]` gains `:laser-delay` as a number, and an item with it as a knob.
+- `blocked-events` and the undo label: held by `routing-contract-test/named-events-are-routed-branches-test` (`:168`), which reads both lists.
+- Scorecard: NEW `:tick-laser-delay` (four lasers, one delayed item). `:tick` and `:tick-stress-10` stay in their bands.
+
+**S6**
+- `frame-service-test` NEW `an-effects-cell-delay-ripples-over-every-cue-test` (§7.7, and that content renders once). `a-master-cell-runs-last-test` (`:851`) gains a delayed cell. `show-look-runs-between-the-zone-stage-and-the-grid-test` (`:819`) gains a look with a delay.
+- `laser-show.events.chain-params-handlers-test`: rows for the new event. UI: one assertion that the field writes.
+- open-sweep: the effects cell at `[1 3]` gains `:laser-delay`.
+
+**S7**
+- `laser-show.animation.pulses-test` NEW `delayed-view-test` (§7.8). `frame-service-test`'s S5 table gains one Envelope row and one wave that restarts on HIT.
+
+**The walk card** (none exists; the integrator adds it to `.agents/skills/ui-walk/jobs/beyond/` as the next free number when S5 lands):
+> `lasers: One, Two, Three, Four`. There are four lasers in a row. Start a look that moves, on all four. Make the same move run down the row, each laser a beat after the one before. Then make it run the other way. Do the same to a second look.
+
+Second try: **3** inputs a look after S5, and 2 to turn it round. After S6, walk it again with "any look you start next must do it too": 1 press a look.
 
 **Contact sheets** (`laser-show.test-support.contact-sheet/cue-sheet!`, into `debug-output/`), each named in the phase's as-built note with what changed:
 - S1: `bg4-s1-starter-before.png` and `-after.png` (a starter cue, unchanged); `bg4-s1-reveal.png` (a circle with End on a Sawtooth over 4 beats, and Text "HELLO" by frame and by stroke).
@@ -293,7 +406,9 @@ Pins first (rule 12 b): `laser-show.animation.effects-pin-test/effects-as-record
 - S3: `bg4-s3-knob-0.25.png` and `-0.75.png` (one cue, the CC at each value).
 - S5: `bg4-s5-before.png` and `-after.png` on the three-laser fixture, `:stages [:render :sent]`: one row per laser.
 
-**Speed.** The spread wave and the delay add work on the 60 Hz show clock thread. A spread wave costs one cosine per point per parameter. A delayed cue renders up to once per laser it reaches. Both are **unverified**: each phase quotes its new scorecard metric (`clj -M:<platform>:test scorecard`), and S5 quotes a timing probe that names the machine and its load. The integrator runs them, not a lane.
+**Speed.** The spread wave and the delay add work on the 60 Hz show clock thread. A spread wave costs one cosine per point per parameter. A delayed cue renders up to once per laser it reaches. Both are **unverified**. The integrator runs them, not a lane.
+
+**S5's cost, before it lands.** An old measurement gives the size: a tick of 200 items took 8.2 ms (`plans/2026-12-19-tick-cost-review/01-render-generators.md:9`, before its fixes), so about 0.04 ms an item. By that, one delayed item on four lasers adds about 0.1 ms to a 16.7 ms tick, and on 200 lasers about 8 ms, which is too much with a second cue. The integrator times `tick!` at 4, 10, 50 and 200 lasers with four delayed cues, names the machine and its load, and records it here. If 50 lasers go over 8 ms, S5 doesn't land until items without a delay are shared between the renders.
 
 ## 9. Out of scope / alternatives considered
 
@@ -303,6 +418,13 @@ Pins first (rule 12 b): `laser-show.animation.effects-pin-test/effects-as-record
 - **Across: Length** (distance along the drawn path) for Spread. It needs the whole frame in the resolver. Reveal measures length inside itself, so write-on doesn't need it. Later, if waves on uneven point spacing look wrong.
 - **A per-point Period knob** (Q6 A, B) and any modulator as a knob (Q5 B): see §11.
 - **Per-laser copies keyed by each laser's own ref** (`:auto.laser/<id>`). Cheaper than a render per laser, but L2, which Left gives only its left half, would draw the whole picture. Rejected for `:by-laser` renders, which keep every key.
+- **One delay for the whole cue, in the footer beside Speed.** The footer has no room left at the window's smallest size (S4 made Speed compact for that), and an item's delay lets one part ripple while another stays. A group gives the whole-cue version.
+- **`:late` as metadata on the frames** (as `:target-step` is). No caller would change, but a map rebuilt anywhere would drop it silently.
+- **A delay on the effects cell** instead of its effects (S6). A recorded look keeps effects, not cells, so it would replay in step.
+- **Starting the late lasers dark, or as if they had been moving already.** The approved rule holds them at the item's first moment. Change it only if a walk or a real rig says so.
+- **Effects on some lasers only** (B4's mirrored pair) and **a brightness for each laser** (B6). Neither is a delay. No plan has them.
+- **Live sliders for size and position** (`2026-12-30-live-sliders`): they also add effects around `global-effects`. They stay in step on every laser. Whichever lands second keeps the Masters last.
+- **The hidden ∿ and a wave's first range:** `2026-12-30-beat-motion`.
 - **A per-laser stage in compose** (Q7 C).
 - **Reveal drops the hidden points** (Q2 B).
 - **Spread on Random and the presses** (Q3 B, C).
@@ -317,9 +439,11 @@ Pins first (rule 12 b): `laser-show.animation.effects-pin-test/effects-as-record
 | S2 Spread, Moves | `space-time-modulation/s2` | `modulators.clj`, `modulator_evaluators.clj`, `modulation.clj`, `keyframes.clj`, `effects.clj` `make-param-resolver`, the two editors | `modulation-test`, `keyframes-test`, `registry-property-test`, `effects-pin-test`, `ui-test.modulator-editor-test` | S1 (or beside it) |
 | S3 Knobs | `space-time-modulation/s3` | the same modulation files, `events/handlers/modulator.clj`, `modulator_param_control.clj` | `modulator-handlers-test`, `modulation-test`, `registry-property-test`, `ui-test.modulator-editor-test` | S2 |
 | S4 Speed | `space-time-modulation/s4` | `show_time.clj` `advance-run`/`step`, `show_clock.clj` inputs, `cue_chain.clj`, the cue footer | `show-time-test`, `cue-chain-handlers-test`, `ui-test.cue-speed-test` | S3 |
-| S5 Laser delay | `space-time-modulation/s5` | `frame_service.clj` `cue-frames` and `render-item-tree-by-zone`, `compose.clj`, `show_clock.clj` `render-cue`, `offline_render.clj`, the item field | `frame-service-test`, `compose-test`, `rig-shows-test`, `ui-test.laser-delay-test` | target-steps P1 on master; S3 for its knob |
+| S5 Laser delay | `space-time-modulation/s5` | `frame_service.clj` (`render-frames`, `render-item-tree-by-zone`, `preview-data`), `compose.clj` `cue-pictures` and `cue-warnings`, `rig.clj` `lasers-of`, `show_clock.clj` `render-cue`, `offline_render.clj` `render`, the Speed handler and control, the item field | `frame-service-test`, `compose-test`, `rig-shows-test`, `show-time-test`, `cue-chain-handlers-test`, `ui-test.cue-speed-test` | `timeline-panel/integration` |
+| S6 on an effect | `space-time-modulation/s6` | `frame_service.clj` (the grid part), the chain params handler, `effect_chain_editor.clj` | `frame-service-test`, the chain handler tests | S5, Q9 |
+| S7 a HIT ripples | `space-time-modulation/s7` | `pulses.clj` `delayed`, `laser-shifted` | `pulses-test`, `frame-service-test` | S5, Q10 |
 
-S1 and S2 can run as two lanes. S2 to S4 share the modulation files, so one agent runs them in order. S5 can start once target-steps P1 is on master. Each lane that adds a scorecard metric names its helper uniquely, since `scorecard_test.clj`'s `count-metrics` takes one row from each.
+S1 and S2 can run as two lanes. S2 to S4 share the modulation files, so one agent runs them in order. S5, S6 and S7 share `frame_service.clj`, so one agent runs them in order. Each lane that adds a scorecard metric names its helper uniquely, since `scorecard_test.clj`'s `count-metrics` takes one row from each.
 
 ## 11. Questions for the owner
 
@@ -331,5 +455,12 @@ S1 and S2 can run as two lanes. S2 to S4 share the modulation files, so one agen
 - **Q6 · A knob for how fast.** A wave's phase is the cue's beats ÷ Period, so turning a Period knob rescales every beat already played. · A: Period follows a knob, recomputed each frame. Cheap, but while you turn it the wave races or jumps (at beat 64, going from Period 1 to 0.9 moves it 7 cycles), then settles. · B: Period follows a knob smoothly: each parameter carries the phase it reached from tick to tick. About a phase: new state on each cue run, threaded through the render and the offline render. · ★ **C: a cue Speed** (grid cues, 0.25× to 4×, a number or a knob through S3). It's smooth because the cue's clock already adds each tick's beats. Everything in the cue speeds up together, its steps too. About half a phase. · D: none now. *Blocks S4.*
 - **Q7 · An offset per laser (BEYOND's MultiEffect).** ★ **A: a Laser delay on a preset or group item.** Each laser it reaches draws it that many beats after the one before, counted in rig order among the lasers the item reaches. Negative counts from the last laser. A knob can set it (S3). The cost is that a cue with a delayed item renders once per distinct delay, up to once per laser, every tick (measured in S5). · B: "Lasers" as an Across choice on Spread, so one parameter is offset per laser and the rest of the item stays in step. Same per-laser renders, set per modulator. · C: a per-laser stage after routing: only a cue's own last effects run per laser. Cheap, but it can't delay a preset's motion or keyframes. *Blocks S5.*
 - **Q8 · Names.** ★ **Reveal** (Start, End, Offset, Along: Whole frame or Each stroke), because Trim already names cutting a clip in a show. ★ **Spread** and **Across** (Points, X, Y, Radius, Angle). ★ **Moves**. ★ **Laser delay**. ★ **Speed**. · Or: Trim or Write-on; Phase spread; Travel; Time shift; Rate. *Blocks the labels only.*
+
+**Q1 to Q8 are answered: all ★ (2026-12-15).** Open since 2026-12-30:
+
+- **Q9 · A ripple over whatever is playing.** S5 sets the ripple inside one cue. BEYOND can also keep it in an effect, so one button makes any look zoom or swing down the row. ★ **A: build it next (S6).** An effect in an effects cell gets its own Laser delay: 2 inputs once, then one press over any cue. About a phase, after S5. · B: only in cues. Nothing more to build, but every cue is set by hand, 3 inputs each. *Blocks S6.*
+- **Q10 · Should a HIT ripple too?** A flash or a jump that follows HIT, ACCENT or FLASH doesn't use the cue's own time, so after S5 it still happens on every laser at once, even with a Laser delay set. ★ **A: yes, it runs down the row like everything else in that item (S7).** Otherwise the setting seems broken on those looks. Items without a delay still hit together. About a third of a phase. · B: no, a press always lands on all lasers at once, and the field's help says so. *Blocks S7.*
+- **Q11 · One slider that makes everything ripple.** BEYOND's Master tab has one, for every cue at once: 2 inputs. ★ **A: not now.** S5 is 3 inputs for a cue and can follow a fader you teach it, and S6 covers any look. Look at it again once `2026-12-30-live-sliders` has a place on screen for such sliders. · B: yes, as a slider there. About half a phase after both plans, and every playing cue is then drawn once for each laser. *Blocks nothing.*
+- **Q12 · From the middle out.** Laser delay runs left to right, or right to left below 0. BEYOND teaches the mirrored kind too, where pairs move together from the middle. ★ **A: leave it out.** Two copies of the item do it: Left with −1, Right with 1, about 13 inputs. · B: add a small choice beside the field: along the row, or from the middle. About a quarter of a phase, and one more setting to read. *Blocks nothing; it can follow S5.*
 
 Reply all ★, or name the ids you'd change.

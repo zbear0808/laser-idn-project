@@ -5,7 +5,7 @@
 
 ## Start here
 
-The owner asked (2026-12-30) for a script that fetches every official BEYOND tutorial, so that they can tell our blind agents what to try, and show what is much easier in BEYOND. The script is the `beyond-tutorials` skill. Five agents read the 120 lessons that teach something a user of this app would want, and compared 115 jobs. From those come 14 walk cards, `.agents/skills/ui-walk/jobs/beyond/`. **No card has been walked. Next is** the owner's choice in §5.
+The owner asked (2026-12-30) for a script that fetches every official BEYOND tutorial, so that they can tell our blind agents what to try, and show what is much easier in BEYOND. The script is the `beyond-tutorials` skill. Five agents read the 120 lessons that teach something a user of this app would want, and compared 115 jobs. From those come 14 walk cards, `.agents/skills/ui-walk/jobs/beyond/`. The six biggest gaps have a plan each: **[06-order.md](06-order.md) has their questions and build order.** The planners traced our side again, and their corrected counts are in the tables below. **No card has been walked. Next is** the owner's answers there, and the choice in §5.
 
 BEYOND's inputs were counted from the videos' pictures where a report says so, else from the narration. Ours were read in the code: nothing was run. Both can be wrong by a few, and only a walk shows whether a person finds the way at all.
 
@@ -27,10 +27,10 @@ Ranked by how often the job comes up and how much more it costs here.
 | # | What | BEYOND | Here | Jobs | Tracked |
 |---|---|---|---|---|---|
 | 1 | **Change everything that's playing, by hand.** Sliders for size, position, brightness and colour stand beside the grid. Here Perform's Intensity looks like a slider and is a progress bar | 1 drag | 3 for brightness, 5 for size | A3, B14, C16 | The meter only: ux-review 09 |
-| 2 | **Make lasers differ while one look plays:** a ripple from laser to laser, a mirrored pair, a fader each | 2 to 4 for a ripple | about 26, for every cue | A1, B1, B4, B6 | The ripple only: space-time-modulation S5, not blocked |
+| 2 | **Make lasers differ while one look plays:** a ripple from laser to laser, a mirrored pair, a fader each | 2 to 4 for a ripple | 25 to 31, for every cue; a keyframed move can't | A1, B1, B4, B6 | The ripple only: space-time-modulation S5, not blocked |
 | 3 | **Make a size or a position move with the beat.** Scale and Translate open on a picture with no ∿; it is behind **Numeric**, and then runs from −5 to 5 | 4 to 6 | 10 | C1, C2, C10, C15, E2 | The range: BL-12. The hiding: no |
-| 4 | **Keep what is playing as one cue** | 3 | 10 to 23, losing each cue's target | A22, B7, E18 | No. beyond-gaps §2 calls it covered |
-| 5 | **Play the grid like an instrument:** keys on the cells from the start, show while held, one look at a time, back to the last look | 0 or 1, for all cues | 3 or 4 for each cue; the last two can't | A5, A6, A7, A9 | No |
+| 4 | **Keep what is playing as one cue** | 3 | 8 to 23, losing targets, speed and timing | A22, B7, E18 | No. beyond-gaps §2 calls it covered |
+| 5 | **Play the grid like an instrument:** keys on the cells from the start, show while held, one look at a time, back to the last look | 0 or 1, for all cues | 3 or 4 for each cue; one look at a time takes 2 a change, with a dark gap; back can't | A5, A6, A7, A9 | No |
 | 6 | **Fade a clip in and out** with a handle in each corner | 2 a clip | about 8 a clip, and a full-height curve goes to 300 % | D1 | No |
 | 7 | **Copies round a centre, and shapes made of separate beams** | 3 to 7 | 19 to 29, again for another number | C3, E1, E8 | No |
 | 8 | **Change a thing once that is used in many places:** a look, a colour, an aim point | 1 to 6 | once for each place | B9, C5, D2, D12 | D2, D12 in part: edit-many-clips |
@@ -63,9 +63,9 @@ Compare a walk's **second** try with these. They're for the reader of the walk: 
 | V2 | One ring breathes on the beat | 6 | 10 | C1 |
 | V3 | A wave runs along a line | 6 on a line that exists | 11, or 5 through Abstract | C2 |
 | V4 | Six triangles in a ring, then eight | 7, then 1 | 27, then nearly all again | C3 |
-| V5 | Keep this pair as one look | 3 | 10 to 15 | A22, B7 |
+| V5 | Keep this pair as one look | 3 | 8 to 10 | A22, B7 |
 | V6 | Move a look between lasers as it plays | 1 a move, once set up | 4 a move, once set up | B5 |
-| V7 | Eight looks on eight keys, while held | 1 | about 56 | A5, A9 |
+| V7 | Eight looks on eight keys, while held | 1 | about 35 | A5, A9 |
 | V8 | Four looks that fade in and out | 2 a look | about 8 a look | D1 |
 | V9 | Two shows in turn, for ever | 9 | can't, but as one long show | A14 |
 | V10 | Write the song's parts on the timeline | 5 and a key each | can't as marks | D3 |
@@ -92,4 +92,4 @@ A walk is about $3 and 14 minutes, two at a time, and replaying the claims adds 
 - **What wasn't read:** 101 of the 221, chosen by title: lighting consoles and DMX, the Universe panels and PangoScript, 3D modelling, other makers' visualisers, Pangolin's own hardware, licences and adverts. The QuickShow lessons were left out too.
 - **Old lessons:** some date from 2012 to 2016. The reports give each one's year.
 - **No words:** 15 or so lessons are music over a recording, two of them on timelines and abstracts. They were read from pictures.
-- **Our side** was read by one agent an area. Two areas gave different counts for the same job (A22, B7), since they started from different cues.
+- **Our side** was read by one agent an area, and traced again only for the six gaps that have plans. There, most counts held; three were too high. Two areas gave different counts for the same job (A22, B7), since they started from different cues.

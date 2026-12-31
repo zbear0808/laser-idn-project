@@ -1,6 +1,6 @@
 # Space-time modulation: contract
 
-**Status:** Ready (owner: all ★, 2026-12-15)   **Last verified against:** 113fbdec
+**Status:** Ready: C-1 to C-6 (owner: all ★, 2026-12-15); C-7 and C-8 wait for Q9 and Q10   **Last verified against:** 475e97221 for C-6 to C-8, 113fbdec for the rest
 **Depends on:** none (the phases' edges are in `00-plan.md`)   **Supersedes:** none   **Related findings:** beyond-gaps BG-4
 
 What a saved show holds after each phase, and the pins that keep today's output where nothing new is set. No version or migration (AGENTS.md § No Users Yet). If file-format-versions has landed when a phase starts, its rule for added keys applies. Every number below enters from a file, so its one reader reads it with `cue-timing/finite` or `finite-in` (`animation/cue_timing.clj:37-64`), and `laser-show.services.open-sweep-test` sweeps it.
@@ -85,12 +85,39 @@ What a saved show holds after each phase, and the pins that keep today's output 
 {:id #uuid "…" :type :group :laser-delay {:type :macro :slot :slider-2 :min 0.0 :max 2.0 :default 0.0} :items [...]}
 ```
 
-- Beats, −4..4, or a knob (C-4's rule). Absent, 0 or bad: off. A handler that would write 0 removes the key instead.
-- On a preset or group item, in a grid cue (a clip carries it only when copied whole from one).
-- Positive: the k-th laser the item reaches, in rig order, plays it k × delay beats late. Negative: counted from the last laser. Time is held at 0 until a laser's delay has passed.
-- Only the item's content clock shifts. Its window (`model/active-at?`), the cue's target or target step, and every frame key are read unshifted.
-- Runtime only, never saved: a rendered cue's `:by-laser {pid {frame-key frame}}`, for the lasers whose render differs from the first.
-- Pins:
-  - `laser-show.routing.rig-shows-test/rig-shows-route-as-recorded-test` (`test/laser_show/routing/rig_shows_test.clj:92`, golden `rig_shows/golden.edn`): every cue without a delay composes as recorded.
-  - `laser-show.routing.compose-test/composition-invariants-test` (`test/laser_show/routing/compose_test.clj:393`): it holds with `:by-laser` cues too.
-  - The safety stage sees the same keys and so the same places. No light can reach a new place, so there is no safety change (AGENTS.md § Safety Stage).
+- Beats of the item's own clock, −4..4, or a knob: a MIDI CC, an OSC value or a Fader (`mod/knob?`, as a cue's Speed; not a wave, which C-4's settings may follow since). Absent, 0 or bad: off. A handler that would write 0 removes the key instead. ∿ starts a knob over 0..2.
+- On a preset or group item, in a grid cue. A clip carries it only when copied whole from one, and then plays it.
+- Positive: the k-th laser (from 0) the item reaches, in rig order, plays it k × delay beats late. Negative: counted from the last laser. The item's time is held at 0 until its laser's turn.
+- "Reaches" is after the Reroutes, and only lasers that are on.
+- Only the item's own clock shifts. Its window (`model/active-at?`), the cue's target or target step, and every frame key are read unshifted.
+- Until C-8, presses reach every laser at once.
+- Runtime only, never saved. A rendered cue:
+
+```clojure
+{:cell k :run r
+ :zone-frames {:all f0}
+ :late [{:pids #{:l2} :zone-frames {:all f1}}
+        {:pids #{:l3} :zone-frames {:all f2}}]}
+```
+
+- `:zone-frames` is the render with no shift. `:late` is absent when no laser is late. A laser is in at most one entry, and one in none reads `:zone-frames`. A laser in an entry reads that entry **only**: an empty one is a dark laser.
+- **Safety:** each laser's pictures still come through this tick's routing, and still pass its fit guard, calibration, safety zone and sanitizer. No laser is lit in a place it couldn't be, and no brightness goes up. A late laser holds a still picture until its turn, as any still cue does. E-STOP and BLACKOUT darken the output after this, so they stop every laser at once, with no delay. No safety-stage file changes (AGENTS.md § Safety Stage).
+- Pins, which stay as lasting tests:
+  - `laser-show.routing.rig-shows-test/rig-shows-route-as-recorded-test` (`test/laser_show/routing/rig_shows_test.clj:102`, golden `rig_shows/golden.edn`): every cue without a delay composes as recorded.
+  - `laser-show.routing.compose-test/composition-invariants-test` (`test/laser_show/routing/compose_test.clj:365`): it holds with `:late` too.
+
+## C-7 An effect's Laser delay in an effects cell (S6, if Q9 is A)
+
+```clojure
+{:active? true
+ :items [{:id #uuid "…" :effect-id :scale :laser-delay 1.0 :params {...}}
+         {:id #uuid "…" :effect-id :hue-shift :params {...}}]}
+```
+
+- The same values and rules as C-6. The clock is the global one.
+- The order is the laser's place among all lasers that are on, whatever the cues reach.
+- Read on effects in an effects cell and in a recorded look. Ignored on an item's or a track's effect, a projector's calibration and a Reroute.
+
+## C-8 Presses under a Laser delay (S7, if Q10 is A)
+
+- Nothing is saved. A shifted clock's `:pulses` are `pulses/delayed` by the same beats, at the cue's tempo (`00-plan.md` §7.8).
