@@ -1443,7 +1443,6 @@
                                                                 :curve "Curve Automation"
                                                                 :shape "Shape Automation"
                                                                 :insert-shape "Insert Shape"
-                                                                :scale-span "Transform Automation"
                                                                 :simplify "Simplify Automation"
                                                                 :clear "Clear Automation"
                                                                 :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
