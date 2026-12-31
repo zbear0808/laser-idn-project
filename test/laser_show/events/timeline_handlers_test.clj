@@ -1145,6 +1145,12 @@
       (let [r (run s {:event/type :timeline/update-clip-param :clip-ids #{:b :a :sq :gone} :param-key :radius :fx/event 0.4})]
         (is (= {:a 0.4 :b 0.4 :sq nil :ghost nil :other 0.1} (by-clip (:state r) (comp :radius :params))))
         (is (= "Edit 2 Clips" (:history/description r)))))
+    (testing "a whole number stays one, and a slider let go where it was is no edit"
+      (let [points (fn [s v] (run s {:event/type :timeline/update-clip-param :clip-ids #{:a :b} :param-key :num-points :fx/event v}))
+            r (:state (points s 63.6))
+            value (get-in (by-clip r :params) [:a :num-points])]
+        (is (= [64 true] [value (int? value)]))
+        (is (identical? r (:state (points r 64.0))))))
     (testing "a colour reaches the clips that have one"
       (let [r (run s {:event/type :timeline/update-clip-color :clip-ids #{:a :sq :ghost :gone} :color [1.0 0.0 0.0]})]
         (is (= {:a 1.0 :b nil :sq 1.0 :ghost nil :other nil} (by-clip (:state r) (comp :red :params))))

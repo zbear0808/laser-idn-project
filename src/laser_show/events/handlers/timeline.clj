@@ -416,7 +416,7 @@
   (if (contains? event :text)
     (phrases/parse-number-text text (:min event) (:max event) (:is-int? event))
     (let [value (params/param-value spec (h/first-some (:fx/event event) (:value event)))]
-      (if (params/numeric-spec? spec) (cue-timing/finite value) value))))
+      (when (or (not (params/numeric-spec? spec)) (cue-timing/finite value)) value))))
 
 (defn- clips-taking
   [clips param-key spec]
