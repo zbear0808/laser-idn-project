@@ -1,0 +1,3 @@
+---- MODULE DarkLatchWake ----
+EXTENDS DarkLatch
+====
