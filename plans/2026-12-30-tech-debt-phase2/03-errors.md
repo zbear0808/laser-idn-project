@@ -116,11 +116,11 @@ No key is added, renamed or removed. P4 changes which event the card's Host and 
 
 `(files/failure op file-name t)` is an ex-info's own message when it has one, else `"Couldn't read x.ild: <reason>."` or `"Couldn't write …"`.
 
-**P3, `(files/replace! path write! {:keys [before-move!]})`:**
+**P3, `(files/replace! path write! {:keys [no-atomic-move before-move!]})`:**
 1. Makes the folder, then a new `.<name>.<uuid>.tmp` beside `path`.
 2. `(write! out)` with a buffered `OutputStream`; then flush, force to disk, close.
 3. `(before-move! temp)`, when given. A throw here refuses the write.
-4. Moves in one step; a plain replace only on `AtomicMoveNotSupportedException`.
+4. Moves in one step. On `AtomicMoveNotSupportedException`, `:no-atomic-move` decides, and every caller gives it: `:replace` is a plain replace, `:refuse` throws an `ex-info` that says so. Only the show file (`write-project!`) refuses; its recovery copy (`write-recovery-zip!`) replaces.
 5. On any throw, `path` is as it was, the temp file is deleted (a failed delete is logged, never thrown) and the throw goes on.
 
 **P4, the Service field:**
@@ -144,7 +144,7 @@ No key is added, renamed or removed. P4 changes which event the card's Host and 
 | P3 | "Couldn't write out.ild: /…/.out.ild.118.part." | "Couldn't write out.ild: no permission to write out.ild." |
 | P3 | Settings, cue files, add-ons and Open: a path as the reason | The reason in words |
 | P3 | An export into a folder deleted meanwhile fails | The folder is made |
-| P3 | A show can't be saved where atomic moves aren't supported | It is saved with a plain replace, as the rig already is |
+| P3 | A show can't be saved where atomic moves aren't supported, and the reason is the system's | Still refused, never a plain replace: "its disk can't replace a file in one step, so it wasn't saved, and the old file is untouched" |
 | P4 | Service only when adding | On the card. Port is as wide as Host |
 | P5 | Only the Projectors tab says settings aren't saved | Settings says so too |
 

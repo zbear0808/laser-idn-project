@@ -15,6 +15,7 @@
             [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.keyframes :as kf]
             [laser-show.common.app-dirs :as app-dirs]
+            [laser-show.common.files :as files]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.common.util :as u]
             [laser-show.input.status :as input-status]
@@ -26,9 +27,7 @@
             [laser-show.state.serialization :as ser]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.library :as library]
-            [laser-show.vibes.refs :as refs])
-  (:import [java.nio.file CopyOption Files Path StandardCopyOption]
-           [java.nio.file.attribute FileAttribute]))
+            [laser-show.vibes.refs :as refs]))
 
 (def default-projects-dir
   "The folder the Open and Save As choosers start in (app-dirs/shows-dir)."
@@ -499,15 +498,6 @@
       (str "its clips play " (str/join ", " missing)
            ", not read in this session; import " (if (next missing) "them" "it") " again, or delete those clips"))))
 
-(defn- staging-file
-  ^Path [^Path target]
-  (Files/createFile (.resolveSibling target (str (.getFileName target) "." (random-uuid) ".tmp"))
-                    (make-array FileAttribute 0)))
-
-(defn- publish-project!
-  [^Path staged ^Path target]
-  (Files/move staged target (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE])))
-
 (defn- nan?
   [x]
   (and (double? x) (Double/isNaN x)))
@@ -516,14 +506,14 @@
   [data]
   (cwalk/postwalk #(if (nan? %) ::nan %) data))
 
-(defn write-project!
-  "Write files (project-files) to zip-path, never half: staged beside it, read
-   back equal (a NaN equal to a NaN), then moved on in one step. {:saved? true}, else {:saved? false
-   :reason} (logged once, in the notice's words) with zip-path as it was."
-  [zip-path files]
-  (let [staged (volatile! nil)
-        show-name (.getName (io/file zip-path))
-        refuse (fn [why]
+(defn- check-read-back!
+  [files staged]
+  (when (not= (comparable files) (comparable (read-project (str staged))))
+    (throw (ex-info "what was written didn't read back the same, so the old file was kept" {}))))
+
+(defn- write-zip!
+  [zip-path files no-atomic-move]
+  (let [refuse (fn [why]
                  (log/error "Not saving" zip-path "-" why)
                  {:saved? false :reason why})]
     (try
@@ -535,24 +525,28 @@
         (refuse (save-problem files))
 
         :else
-        (let [target (.toAbsolutePath (.toPath (io/file zip-path)))
-              binaries (ilda-store/bytes-of (keys (referenced-ilda files)))]
-          (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
-          (vreset! staged (staging-file target))
-          (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member))
-          (if (not= (comparable files) (comparable (read-project (str @staged))))
-            (refuse "what was written didn't read back the same, so the old file was kept")
-            (do (publish-project! @staged target)
-                {:saved? true}))))
+        (let [binaries (ilda-store/bytes-of (keys (referenced-ilda files)))]
+          (files/replace! zip-path
+                          #(ser/save-to-zip! % files (update-keys binaries ilda-files/zip-member))
+                          {:no-atomic-move no-atomic-move
+                           :before-move! #(check-read-back! files %)})
+          {:saved? true}))
       (catch Exception e
         (log/error e "Could not save project" zip-path)
-        {:saved? false :reason (u/file-error-text e show-name)})
-      (finally
-        (when-let [^Path p @staged]
-          (try
-            (Files/deleteIfExists p)
-            (catch Exception e
-              (log/error "Could not remove the temporary file" (str p) "-" (ex-message e)))))))))
+        {:saved? false :reason (files/reason :write (.getName (io/file zip-path)) e)}))))
+
+(defn write-project!
+  "Write files (project-files) to zip-path, never half: read back equal (a NaN equal to a NaN), then moved on in
+   one step, refused where the file system can't. {:saved? true}, else {:saved? false :reason} (logged once, in
+   the notice's words) with zip-path as it was."
+  [zip-path files]
+  (write-zip! zip-path files :refuse))
+
+(defn write-recovery-zip!
+  "write-project! for the recovery copy, which is replaced in more than one
+   step where the file system can't do it in one."
+  [zip-path files]
+  (write-zip! zip-path files :replace))
 
 (defn get-default-project-filename
   "A default project file name, with no folder: project-yyyy-MM-dd-HHmmss.zip."

@@ -30,7 +30,8 @@
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]
-            [clojure.java.io :as io])
+            [clojure.java.io :as io]
+            [laser-show.common.files :as files])
   (:import [clojure.lang ExceptionInfo]
            [java.io File IOException]
            [java.nio.file AtomicMoveNotSupportedException Files]
@@ -658,7 +659,8 @@
   (let [^File dir (test-files/temp-dir! "checked-open")
         zip-of! (fn [file-name files]
                   (let [path (str (io/file dir file-name))]
-                    (ser/save-to-zip! path files {})
+                    (with-open [out (io/output-stream path)]
+                      (ser/save-to-zip! out files {}))
                     path))]
     (try
       (testing "the six rig shows"
@@ -711,12 +713,14 @@
         (testing "a member left out"
           (is (false? (:saved? (persistent/write-project! path (dissoc newer "hardware.edn")))))
           (kept? "without hardware.edn"))
-        (testing "the move onto A.zip fails"
+        (testing "a file system that can't move a file in one step: refused, never a plain replace"
           (let [moves (atom 0)]
-            (with-redefs-fn {#'persistent/publish-project! (fn [& _]
+            (with-redefs-fn {#'files/move-atomically! (fn [& _]
                                                              (swap! moves inc)
                                                              (throw (AtomicMoveNotSupportedException. "A.zip.tmp" "A.zip" "can't replace it in one step")))}
-              #(is (false? (:saved? (persistent/write-project! path newer)))))
+              #(is (= {:saved? false
+                       :reason "its disk can't replace a file in one step, so it wasn't saved, and the old file is untouched"}
+                      (persistent/write-project! path newer))))
             (is (= 1 @moves) "written and read back: it got as far as the move"))
           (kept? "the move failed"))
         (testing "Save As to a new file, refused: there is still no file"
@@ -738,17 +742,17 @@
         newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
         staged #(first (remove #{"A.zip"} (names-in dir)))
         calls (atom [])
-        force! @#'ser/force-to-disk!
-        publish! @#'persistent/publish-project!]
+        force! @#'files/force-to-disk!
+        publish! @#'files/move-atomically!]
     (try
       (is (:saved? (persistent/write-project! path good)))
       (testing "the whole zip is forced, then moved"
-        (with-redefs-fn {#'ser/force-to-disk! (fn [out]
+        (with-redefs-fn {#'files/force-to-disk! (fn [out]
                                                 (swap! calls conj [:force (persistent/read-project (str (io/file dir (staged))))])
                                                 (force! out))
-                         #'persistent/publish-project! (fn [from to]
-                                                         (swap! calls conj [:move])
-                                                         (publish! from to))}
+                         #'files/move-atomically! (fn [from to]
+                                                      (swap! calls conj [:move])
+                                                      (publish! from to))}
           #(is (= {:saved? true} (persistent/write-project! path newer))))
         (is (= [[:force newer] [:move]] @calls)))
       (finally
@@ -775,13 +779,13 @@
             (is (= {:saved? false :reason "No space left on device"} (persistent/write-project! path newer))))
           (kept? "disk full"))
         (testing "a disk that can't be forced"
-          (with-redefs-fn {#'ser/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
+          (with-redefs-fn {#'files/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
             #(is (= {:saved? false :reason "Input/output error"} (persistent/write-project! path newer))))
           (kept? "not forced"))
         (testing "a zip that doesn't read back as the show"
           (let [save-to-zip! ser/save-to-zip!]
-            (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
-                                             (apply save-to-zip! zip-path (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
+            (with-redefs [ser/save-to-zip! (fn [out files & opts]
+                                             (apply save-to-zip! out (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
               (is (= {:saved? false :reason "what was written didn't read back the same, so the old file was kept"}
                      (persistent/write-project! path newer)))))
           (kept? "read back as another show")))

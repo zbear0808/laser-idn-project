@@ -9,8 +9,7 @@
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
-            [laser-show.common.util :as u]
-            [laser-show.state.rig-store :as rig-store]
+            [laser-show.common.files :as files]
             [laser-show.state.serialization :as ser]))
 
 (def max-projects
@@ -63,18 +62,15 @@
     (into [p] (comp (remove #{p}) (take (dec max-projects))) projects)))
 
 (defn write!
-  "Writes projects to path through a temp file of its own (<name>.<uuid>.tmp,
-   so two windows never share one; rig-store/write-text!). {:at ms}, or
-   {:error message} with path as it was."
+  "Writes projects to path (files/replace!). {:at ms}, or {:error reason} with
+   path as it was."
   [path projects]
-  (let [file (io/file path)
-        tmp (io/file (str path "." (random-uuid) ".tmp"))]
-    (try
-      (rig-store/write-text! file tmp (str header (ser/serialize {:projects projects} :pretty? true)) (constantly nil))
-      {:at (System/currentTimeMillis)}
-      (catch Exception e
-        (log/warn "Could not write" (str path) "-" (ex-message e))
-        {:error (u/error-text e)}))))
+  (try
+    (files/replace! path (files/text-writer (str header (ser/serialize {:projects projects} :pretty? true))) {:no-atomic-move :replace})
+    {:at (System/currentTimeMillis)}
+    (catch Exception e
+      (log/warn "Could not write" (str path) "-" (ex-message e))
+      {:error (files/reason :write (.getName (io/file path)) e)})))
 
 (defn remember!
   "Put file-path first in recent.edn at path. The result of write!."

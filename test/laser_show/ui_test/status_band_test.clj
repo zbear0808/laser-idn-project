@@ -11,7 +11,8 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(def ^:private lost {:state :error :error "java.net.UnknownHostException: balcony-laser.invalid"})
+(def ^:private lost {:state :error :error "java.net.UnknownHostException: balcony-laser.invalid"
+                     :cause {:class "java.net.UnknownHostException" :message "balcony-laser.invalid"}})
 (def ^:private sends {:state :streaming :fps 60.0})
 
 (defn- rig!

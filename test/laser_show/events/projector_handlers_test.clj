@@ -1296,12 +1296,43 @@
                 (is (= expected (get (config after id) k)))))))))
     (testing "an unset optional field goes, so its default applies"
       (is (= {:host "h"} (config (edit-config (edit-config s :t :port "7400") :t :port "") :t))))
-    (testing "a key no field has, an IDN projector, an unknown one, a driver that isn't installed: nothing"
+    (testing "an IDN projector's fields are its own keys"
+      (is (= {:port 7300} (select-keys (get-in (edit-config s :a :port "7300") [:projectors :a]) [:port :driver-config])))
+      (is (= "10.0.0.5" (get-in (edit-config s :a :host "  ") [:projectors :a :host]))))
+    (testing "a key no field has, an unknown projector, a driver that isn't installed: nothing"
       (is (identical? s (edit-config s :b :colour "red")))
-      (is (identical? s (edit-config s :a :port "7300")))
       (is (identical? s (edit-config s :nope :port "7300")))
       (let [missing (assoc-in s [:projectors :b :driver] :acme/nova)]
         (is (identical? missing (edit-config missing :b :port "7300")) "its settings are kept as they are (OD-10)")))))
+
+(deftest a-lasers-service-can-be-changed-test
+  (let [on-rig (assoc-in placed-rig [:backend :output] (get-in driver-state [:backend :output]))
+        id :projector-10-0-0-5-1
+        by-host (-> on-rig
+                    (update-in [:projectors id] dissoc :unit-id)
+                    (assoc-in [:projectors id :stable-id] [:host "10.0.0.5" 1]))
+        edit (fn [state typed]
+               (projector-handlers/handle {:event/type :projectors/update-driver-config :projector-id id
+                                           :key :service-id :value typed :state state}))
+        shown #((juxt :service-id :stable-id) (get-in % [:projectors id]))]
+    (doseq [[typed service of-unit of-host] [["2" 2 [:unit unit-l 2] [:host "10.0.0.5" 2]]
+                                             ["0" 0 [:unit unit-l 0] [:host "10.0.0.5" 0]]
+                                             [" " nil [:host "10.0.0.5" 0] [:host "10.0.0.5" 0]]]]
+      (testing (pr-str typed)
+        (is (= [service of-unit] (shown (:state (edit on-rig typed)))))
+        (is (= [service of-host] (shown (:state (edit by-host typed)))))
+        (is (= [id] (map :projector-id (:projectors/check (edit on-rig typed)))) "whether it has that output is asked again")
+        (is (nil? (get-in (edit (assoc-in on-rig [:projectors id :service-name] "Head 1") typed)
+                          [:state :projectors id :service-name]))
+            "the scan's name was the old output's")))
+    (doseq [typed ["300" "x" "1"]]
+      (is (= {:state on-rig} (edit on-rig typed)) typed))
+    (testing "the next scan finds it, with no second card"
+      (doseq [[typed output] [["2" 2] [" " 1]]
+              state [on-rig by-host]
+              :let [found (:state (scan (:state (edit state typed)) (scanned "10.0.0.5" unit-l output)))]]
+        (is (= (set (keys (:projectors on-rig))) (set (keys (:projectors found)))) (pr-str typed))
+        (is (= [:unit unit-l output] (get-in found [:projectors id :stable-id])) (pr-str typed))))))
 
 (deftest update-driver-config-replaces-settings-that-arent-a-map-test
   (testing "lane B review: a :driver-config that isn't a map (a hand-edited rig file's) reads as none, so a field edit writes a fresh map"

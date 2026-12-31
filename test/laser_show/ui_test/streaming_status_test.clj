@@ -84,7 +84,7 @@
             (assoc-in [:backend :streaming :status]
                       {:engines 5 :wanted 5 :pending? false
                        :projectors {:a {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true}
-                                    :b {:state :error :error "Output driver :acme/nova is not installed"}
+                                    :b {:state :error :kind :not-installed :driver :acme/nova :error "Output driver :acme/nova is not installed"}
                                     :c {:state :streaming :fps 60.7}
                                     :d {:state :streaming :fps 60.4}
                                     :e {:state :error :kind :stuck :error "The output driver is not responding"}}}))))

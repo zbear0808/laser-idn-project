@@ -172,11 +172,11 @@
       (ui/wait-for! #(some? (ui/query "#driver-field-max-packet-bytes")))
       (is (= 1 (count (set (map left-x ["#projector-name-field" "#projector-driver-label" "#driver-field-host"
                                         "#driver-field-port" "#driver-field-max-packet-bytes" "#projector-scan-rate-field"]))))))
-    (testing "IDN: Name, Type, Host, Port and the scan rate in one column"
+    (testing "IDN: Name, Type, Host, Port, Service and the scan rate in one column"
       (events/dispatch! {:event/type :projectors/select-projector :projector-id :idn})
       (ui/wait-for! #(some? (ui/query "#projector-host-field")))
       (is (= 1 (count (set (map left-x ["#projector-name-field" "#projector-driver-label" "#projector-host-field"
-                                        "#projector-port-field" "#projector-scan-rate-field"]))))))))
+                                        "#projector-port-field" "#projector-service-field" "#projector-scan-rate-field"]))))))))
 
 (deftest ^:os-specific undo-shortcut-in-a-committed-field-undoes-the-edit-test
   (let [robot (ui/robot)

@@ -173,7 +173,7 @@
       [:idn (idn-config projector)]
 
       (nil? driver)
-      (throw (ex-info (str "Output driver " id " is not installed") {:driver id}))
+      (throw (ex-info (str "Output driver " id " is not installed") {:kind :not-installed :driver id}))
 
       (not (or (nil? driver-config) (map? driver-config)))
       (throw (ex-info (str "Output driver " id "'s settings must be a map, not " (pr-str driver-config)) {:driver id}))

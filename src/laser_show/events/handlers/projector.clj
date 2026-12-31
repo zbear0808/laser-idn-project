@@ -382,6 +382,24 @@
     (assoc updates :lead-ms lead)
     (dissoc updates :lead-ms)))
 
+(defn- field-of
+  [descriptor k]
+  (u/seek #(= k (:key %)) (:fields descriptor)))
+
+(defn- service?
+  [descriptor service-id]
+  (or (nil? service-id)
+      (when-let [spec (field-of descriptor :service-id)]
+        (fields/whole-in-range spec service-id))))
+
+(defn- follow-service
+  [{:keys [host service-id] :as p}]
+  (let [[kind unit] (or (:stable-id p) (rig/stable-id p))]
+    (-> (dissoc p :service-name)
+        (assoc :stable-id (if (and (= :unit kind) (some? service-id))
+                            [:unit unit service-id]
+                            [:host host (rig/output-number service-id)])))))
+
 (defn- handle-projectors-update-settings
   [{:keys [projector-id updates state]}]
   (let [descriptor (descriptor-of state (rig/driver-id (get-in state [:projectors projector-id])))
@@ -391,6 +409,9 @@
 
                   (and (contains? updates :port) (not (fields/whole-in-range fields/port (:port updates))))
                   (dissoc :port)
+
+                  (and (contains? updates :service-id) (not (service? descriptor (:service-id updates))))
+                  (dissoc :service-id)
 
                   (contains? updates :scan-rate)
                   (clamp-scan-rate-update descriptor)
@@ -407,8 +428,9 @@
                           p)))]
     (if-let [p (get-in state [:projectors projector-id])]
       (let [p' (follow-host (with-updates p))
+            p' (if (= (:service-id p) (:service-id p')) p' (follow-service p'))
             result {:state (assoc-in state [:projectors projector-id] p')}]
-        (if (= (select-keys p [:host :port]) (select-keys p' [:host :port]))
+        (if (apply = (map (juxt :host :port :service-id) [p p']))
           result
           (h/with-checks result [projector-id] nil)))
       {:state state})))
@@ -465,15 +487,22 @@
 (defn- handle-projectors-update-driver-config
   [{:keys [projector-id key value state]}]
   (let [p (get-in state [:projectors projector-id])
-        id (rig/driver-id p)
-        spec (u/seek #(= key (:key %)) (:fields (descriptor-of state id)))
-        {:keys [ok] :as result} (when (and p (not= :idn id) spec) (driver/coerce-field spec value))
+        spec (field-of (descriptor-of state (rig/driver-id p)) key)
+        {:keys [ok] :as result} (when (and p spec) (driver/coerce-field spec value))
         stored (:driver-config p)
         config (driver/stored-config p)
         new-config (if (some? ok) (assoc config key ok) (dissoc config key))]
-    (if (and result (not (contains? result :error))
-             (or (not= config new-config) (and (some? stored) (not (map? stored)))))
+    (cond
+      (or (nil? result) (contains? result :error))
+      {:state state}
+
+      (rig/idn? p)
+      (handle-projectors-update-settings {:projector-id projector-id :updates {key ok} :state state})
+
+      (or (not= config new-config) (and (some? stored) (not (map? stored))))
       {:state (assoc-in state [:projectors projector-id :driver-config] new-config)}
+
+      :else
       {:state state})))
 
 (defn- handle-projectors-set-enabled

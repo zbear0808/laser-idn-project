@@ -5,7 +5,8 @@
    [:engine id], [:provider id], [:effect id], [:render cell], [:show-clock] …
    Only the next success of what a key names clears it."
   (:require [clojure.string :as str]
-            [clojure.tools.logging :as log]))
+            [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -39,20 +40,40 @@
     (instance? clojure.lang.ExceptionInfo e) (.getMessage ^Throwable e)
     :else (str (.getName (class e)) ": " (.getMessage ^Throwable e))))
 
+(def ^:private ^:const MAX_CAUSES 10)
+
+(defn- network-cause
+  [e]
+  (->> (iterate ex-cause e)
+       (take-while some?)
+       (take MAX_CAUSES)
+       (u/seek #(str/starts-with? (.getName (class %)) "java.net."))))
+
+(defn failure
+  "A failure as a projector's status has it: {:message}, with :cause {:class
+   :message} when a java.net exception is in e's chain (at most 10 deep): the
+   first one, whose own message says which failure of the network it is."
+  [e]
+  (let [cause (when-not (string? e) (network-cause e))]
+    (cond-> {:message (message e)}
+      cause (assoc :cause {:class (.getName (class cause)) :message (str (ex-message cause))}))))
+
 (defn- record
-  [entry ^long now message]
+  [entry ^long now {:keys [message] :as failure}]
   (if (nil? entry)
-    {:message message :count 1 :first-ms now :last-ms now
-     :logged-ms now :logged-count 1 :logged-message message :log :stack}
-    (let [count' (inc (long (:count entry)))
+    (assoc failure
+           :count 1 :first-ms now :last-ms now
+           :logged-ms now :logged-count 1 :logged-message message :log :stack)
+    (let [entry (merge (dissoc entry :cause) failure)
+          count' (inc (long (:count entry)))
           since-logged (- now (long (:logged-ms entry)))]
       (if (>= since-logged LOG_INTERVAL_MS)
-        (assoc entry :message message :count count' :last-ms now
+        (assoc entry :count count' :last-ms now
                :logged-ms now :logged-count count' :logged-message message
                :log (if (= message (:logged-message entry)) :count :stack)
                :since-log (- count' (long (:logged-count entry)))
                :log-interval-ms since-logged)
-        (assoc entry :message message :count count' :last-ms now :log nil)))))
+        (assoc entry :count count' :last-ms now :log nil)))))
 
 (defn report!
   "Record a failure of key: a Throwable, or a message string. Logs at most
@@ -60,8 +81,8 @@
   [key e]
   (when *reporting?*
     (let [now (long (now-ms))
-          message (message e)
-          entry (get (swap! errors update key record now message) key)]
+          {:keys [message] :as failure} (failure e)
+          entry (get (swap! errors update key record now failure) key)]
       (case (:log entry)
         :stack (if (string? e)
                  (log/warn (str "Output error " (pr-str key) ":") message)
@@ -103,9 +124,10 @@
   @errors)
 
 (defn snapshot
-  "{key {:message :count :first-ms :last-ms :logged-ms}} of every failing key."
+  "{key {:message :cause :count :first-ms :last-ms :logged-ms}} of every failing
+   key, :message and :cause as failure gives them."
   []
-  (update-vals @errors #(select-keys % [:message :count :first-ms :last-ms :logged-ms])))
+  (update-vals @errors #(select-keys % [:message :cause :count :first-ms :last-ms :logged-ms])))
 
 (defn clear!
   "Forget every error without logging (for tests)."

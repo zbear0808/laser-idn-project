@@ -2,19 +2,17 @@
   "ILDA files (.ild) on disk: one the user imports (read-file; an .svg is drawn
    into a one-frame .ild, svg-imported), a test pattern the app ships
    (read-resource), those a show's zip carries (zip-member, read-members),
-   each indexed into the ILDA store (admit!) and at most max-bytes; and the
-   one an export writes whole or not at all (write-file!)."
+   each indexed into the ILDA store (admit!) and at most max-bytes."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.svg :as svg]
-            [laser-show.common.util :as u]
+            [laser-show.common.files :as files]
             [laser-show.state.serialization :as ser])
-  (:import [java.io BufferedOutputStream File OutputStream]
-           [java.nio.file CopyOption Files OpenOption Path StandardCopyOption]
-           [java.nio.file.attribute FileAttribute]))
+  (:import [java.io File]
+           [java.nio.file Files]))
 
 (set! *warn-on-reflection* true)
 
@@ -50,38 +48,6 @@
   [^String path]
   (.getName (File. path)))
 
-(defn write-file!
-  "Writes path from (write-pieces write!), the pieces through a temp file
-   beside it that replaces path only once all are written: a throw is thrown
-   again, path as it was, no temp left. Returns path."
-  [^String path write-pieces]
-  (let [target (.toPath (File. path))
-        ^Path folder (or (.getParent (.toAbsolutePath target)) (.toAbsolutePath (.toPath (File. "."))))
-        temp (Files/createTempFile folder (str "." (file-name path) ".") ".part" (make-array FileAttribute 0))]
-    (try
-      (with-open [out (BufferedOutputStream. (Files/newOutputStream temp (make-array OpenOption 0)))]
-        (write-pieces (fn [^bytes piece] (.write ^OutputStream out piece))))
-      (Files/move temp target (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING StandardCopyOption/ATOMIC_MOVE]))
-      path
-      (catch Throwable t
-        (Files/deleteIfExists temp)
-        (throw t)))))
-
-(defn write-failure
-  "What a write of the file at path that threw t gives back: {:error text},
-   the text a notice shows: an ex-info's own sentence (an export's
-   refusal), else what failed."
-  [path ^Throwable t]
-  {:error (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
-            (ex-message t)
-            (str "Couldn't write " (file-name path) ": " (u/error-text t) "."))})
-
-(defn read-failure
-  "What a read of the file or test pattern named file-name that threw t
-   gives back: {:error text}, the text a notice shows."
-  [file-name t]
-  {:error (str "Couldn't read " file-name ": " (u/error-text t) ".")})
-
 (defn svg-imported
   "Admits the SVG file-name, its bytes data, as the .ild of the one frame
    svg/frame-of draws of it (ILDA format 5, named by the file's stem):
@@ -115,7 +81,7 @@
         :else (imported file-name (Files/readAllBytes (.toPath file))))
       (catch Exception e
         (log/warn e "Couldn't read the ILDA file at" path)
-        (read-failure file-name e)))))
+        {:error (files/failure :read file-name e)}))))
 
 (defn source-name
   "The name a read of the ILDA file at path, or of the test pattern
@@ -135,7 +101,7 @@
         (imported file-name (with-open [in (io/input-stream url)] (.readAllBytes in)))
         (catch Exception e
           (log/warn e "Couldn't read the ILDA test pattern" resource)
-          (read-failure file-name e)))
+          {:error (files/failure :read file-name e)}))
       {:error (str "This build has no " file-name ".")})
     {:error (str resource " isn't a test pattern this app ships.")}))
 

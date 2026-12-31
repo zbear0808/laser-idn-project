@@ -76,8 +76,8 @@
               [:streaming "Streaming to 2 of 2"] []]
              ["B failed before it was registered" (sample 1 2 false {:a starting :b failed})
               [:error "0 of 2 streaming · 1 starting · 1 error"] ["Laser R: open failed"]]
-             ["both failed, with no engine" (sample 0 2 false {:b failed :a (assoc failed :error "No host")})
-              [:error "0 of 2 streaming · 2 errors"] ["Laser L has no host address" "Laser R: open failed"]]
+             ["both failed, with no engine" (sample 0 2 false {:b failed :a (assoc failed :error "E-stop active")})
+              [:error "0 of 2 streaming · 2 errors"] ["Laser L: E-stop active" "Laser R: open failed"]]
              ["recovered: the errors go" (sample 2 2 false {:a streams :b streams})
               [:streaming "Streaming to 2 of 2"] []]
              ["two of three still start" (sample 3 3 false {:a streams :b starting :c starting})

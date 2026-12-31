@@ -194,7 +194,7 @@
   ;; Its cljfx.dev vars come from the io.github.cljfx/dev jar, which kondo doesn't read.
   laser-show.dev-renderer {:linters {:unresolved-var {:exclude [cljfx.dev]}}}
   ui-code {:linters {:discouraged-java-method {javafx.application.Platform {runLater {:level :off}}}
-                     :discouraged-namespace {device-io {:level :error :message "Views don't touch devices or sockets: dispatch an event; its effect does the I/O (events/core.clj)"}}}}
+                     :discouraged-namespace {device-io {:level :error :message "Views don't touch devices or sockets: dispatch an event; its effect does the I/O (events/effects/)"}}}}
   core-code {:linters {:discouraged-namespace {ui-layer {:level :error :message "Only views, css, subs and app require UI code: move the helper to common/ or a pure dir"}}}}
   handler-free {:linters {:discouraged-namespace {handler-layer {:level :error :message "Handler namespaces aren't libraries: move the pure fn to the domain namespace that owns its data (animation, routing, timeline, vibes, triggers, input), and have the handler call it"}
                                                   event-helpers {:level :error :message "events.helpers is the handlers' toolkit: take the pure fn from common/ (notice, text, timing) or the domain namespace that owns its data"}}}}

@@ -120,6 +120,14 @@
               (cell-file/write! :cue (str dir) {:name "Logo" :items [(ilda-item ghost)]})))
        (is (empty? (names dir)) "nothing written")))))
 
+(deftest a-folder-that-isnt-one-says-why-test
+  (in-temp
+   (fn [^File dir]
+     (spit (io/file dir "Club") "a file")
+     (let [{:keys [error]} (cell-file/write! :effect (str (io/file dir "Club" "New")) {:name "Red" :items [red]})]
+       (is (str/starts-with? error "Couldn't save Red in New: "))
+       (is (not (str/includes? error ".tmp")) "the system's reason, not a temp file's path")))))
+
 (deftest refuses-missing-ild-test
   (in-temp
    (fn [^File dir]

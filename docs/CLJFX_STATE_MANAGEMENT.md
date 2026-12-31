@@ -46,7 +46,7 @@ The BPM field shows the loop: `subs/bpm` reads through the supplied context ([`t
 | the rig and recovery writers (`state.rig-store`, `state.recovery-store`) | `:rig/write`; `:recovery/write`, `:recovery/clear`, `:recovery/set-aside` |
 | the output runtime's thread | `:multi-engine/start`, `:multi-engine/refresh`, `:multi-engine/stop`; `:output/status` comes later, from the output-status thread |
 
-An effect off the event thread sends its reply through the dispatch fn it was given, which queues it behind the current event. Its payload and reply are in its fn (`effect-…` in `events/core.clj`, or `events/effects/timers.clj`), and for a device's worker in the namespace the table names; the reply is usually an event the payload names (`:on-result`, `:on-failed`, `:then`).
+An effect off the event thread sends its reply through the dispatch fn it was given, which queues it behind the current event. Its payload and reply are in its fn (`effect-…` in `events/core.clj`, or in `files.clj` or `timers.clj` in `events/effects/`), and for a device's worker in the namespace the table names; the reply is usually an event the payload names (`:on-result`, `:on-failed`, `:then`).
 
 Nothing on the event thread may block waiting for an event it dispatched: that event only runs after the current one.
 
