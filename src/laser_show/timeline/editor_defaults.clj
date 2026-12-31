@@ -19,7 +19,7 @@
 (def default-view
   "A show's editor view before it is touched ([:ui :timeline-editor id]).
    Unset: :auto-point, the point picked in a lane, {:lane :beat :index}, or {:lane :picked?} in
-   a pose lane, whose picks are the card's selected keyframes."
+   a pose lane, whose picks are the card's selected keyframes; :cursor-led? (common/move-cursor)."
   {:selection #{}
    :cursor-beat 0.0
    :shown-lanes {}
@@ -28,6 +28,7 @@
    :open-clips {}
    :open-effects #{}
    :folded-groups #{}
+   :folded-cards #{}
    :write-curves #{}
    :pose-params {}
    :soloed #{}

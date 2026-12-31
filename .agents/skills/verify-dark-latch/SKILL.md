@@ -112,7 +112,7 @@ clj -M:mac-arm -i .agents/skills/verify-dark-latch/latch_replay.clj -m latch-rep
 
 **Fixes checked in the model, not made.** With all three, every invariant of `DarkLatch.tla` holds at four presses: (1) the clear and Stream write their stamp to `[:vibe-runtime :latch-gen]`, and only a tick releases (FL2, FL3); (2) one lock around the engage or stamp and the queue (FL1); (3) a tick releases nothing while streaming is off (FL4). FL6 needs its own: a start from outside that came before a BLACKOUT is dropped.
 
-Sync: `2a70d30a` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
+Sync: `98e320d2f` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/dark_latch.clj`, `src/laser_show/events/latching.clj`,
   `src/laser_show/vibes/engine.clj` (press and release of E-STOP and BLACKOUT, estop-on), `src/laser_show/events/handlers/vibes.clj` (release), `src/laser_show/events/handlers/connection.clj`,

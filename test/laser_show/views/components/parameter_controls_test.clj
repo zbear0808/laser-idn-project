@@ -1,6 +1,7 @@
 (ns laser-show.views.components.parameter-controls-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.presets :as presets]
+            [laser-show.test-support.desc :as desc]
             [laser-show.views.components.parameter-controls :as param-controls]))
 
 (defn- pc-views-slider-shows
@@ -47,6 +48,19 @@
                                                {:type :sine :active? false :value ##NaN}))))
   (testing "not a number: the default"
     (is (= [1.0 "1.00"] (pc-views-slider-shows {:type :float :default 1.0} "x")))))
+
+(deftest a-value-several-items-differ-in-shows-as-mixed-test
+  (let [described (fn [f spec v] (desc/descs (f {:param-key :k :param-spec spec :current-value v :mixed? true
+                                                 :on-change-event {:event/type :e} :on-text-event {:event/type :e}
+                                                 :label-width 80})))
+        shown (fn [id descs] (some #(when (= id (:id %)) %) descs))]
+    (let [descs (described #'param-controls/param-slider {:type :float :min 0.0 :max 1.0 :default 0.2} 0.5)]
+      (is (= "Mixed" (:text (shown "param-k-field" descs))))
+      (is (some #(= 0.5 (:value %)) descs) "its slider is at the first one's"))
+    (let [descs (described #'param-controls/param-choice {:type :choice :choices [:a :b] :default :a} :b)]
+      (is (= "Mixed" (:prompt-text (shown "param-k-choice" descs))))
+      (is (not-any? #(= :b (:value %)) descs)))
+    (is (true? (:indeterminate (shown "param-k-check" (described #'param-controls/param-checkbox {:type :boolean} true)))))))
 
 (deftest an-int-slider-past-the-int-range-doesnt-throw-test
   (is (= [3e9 "3000000000"] (pc-views-slider-shows {:type :int :default 1} 3e9)))

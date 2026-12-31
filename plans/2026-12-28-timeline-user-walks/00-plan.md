@@ -1,13 +1,13 @@
 # Timeline user walks: blind agents do real jobs in the timeline editor
 
-**Status:** In progress (2026-12-29)   **Last verified against:** ef5f93918
+**Status:** Review (2026-12-30): walked, reported, and its findings built   **Last verified against:** ef5f93918
 **Depends on:** none   **Supersedes:** plans/2026-12-12-agent-usability-runs   **Related findings:** 2026-12-03-ux-review 03 (TS-1 to TS-20) and 09
 
 ## Start here
 
 Fourteen agents each get one job a laser operator would really do with the timeline, and a mouse, a keyboard and a screen to do it with. They have no way to read the code. We collect the jobs that took more work than they should, replay the worst ones to be sure, and hand you a ranked list.
 
-A probe on this machine showed the setup works (§1). P1 is built: `.agents/skills/ui-walk/`. Its check passed: an agent dragged a clip, played, undid and sent timed keys through the tools, and could not read a file. The owner took every ★ in §8 (2026-12-29), with one change: the walks use Opus 5.6 (`us.anthropic.claude-opus-5-6` on Bedrock). P2 to P4 are done: read [01-report.md](01-report.md). The owner chose findings 1 to 9 (2026-12-29): each gets its own plan, briefed in [brief-plans.md](brief-plans.md). The nine plans are written; [02-order.md](02-order.md) has their questions, build order and overlaps. Wave 1 is built and on master; its five finished plans are deleted (git keeps them). **Next is** wave 2, once the owner has answered detail-panel-clip's D1 to D3 and said go to effect-cards-fold.
+A probe on this machine showed the setup works (§1). P1 is built: `.agents/skills/ui-walk/`. Its check passed: an agent dragged a clip, played, undid and sent timed keys through the tools, and could not read a file. The owner took every ★ in §8 (2026-12-29), with one change: the walks use Opus 5.6 (`us.anthropic.claude-opus-5-6` on Bedrock). The report is [01-report.md](01-report.md); what was built from it, the walks since and what is left are in [02-order.md](02-order.md). **Next is** the owner's choice from that list.
 
 ## 1. What the probe showed
 

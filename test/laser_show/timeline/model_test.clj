@@ -78,15 +78,15 @@
              :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]
              :items [{:id :c :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]}
         track-target (model/apply-op cue {:op :set-track-target :id :f :target [:auto/right :auto/left]})
-        clip-target (model/apply-op track-target {:op :set-clip-target :id :c :target :graphics})]
+        clip-target (model/apply-op track-target {:op :set-clip-target :clip-ids #{:c} :target :graphics})]
     (is (= [:auto/left :auto/right] (get-in track-target [:tracks 0 :target])) "in normal form")
     (is (= :graphics (get-in clip-target [:items 0 :target])))
-    (is (not (contains? (get-in (model/apply-op clip-target {:op :set-clip-target :id :c :target nil}) [:items 0]) :target))
+    (is (not (contains? (get-in (model/apply-op clip-target {:op :set-clip-target :clip-ids #{:c} :target nil}) [:items 0]) :target))
         "nil: it inherits")
     (is (not (contains? (get-in (model/apply-op track-target {:op :set-track-target :id :f :target []}) [:tracks 0]) :target)))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-target :id :nope :target :graphics})) "an unknown id: no change")
+    (is (identical? cue (model/apply-op cue {:op :set-clip-target :clip-ids #{:nope} :target :graphics})) "an unknown id: no change")
     (is (= ["Change Clip Target" "Change Track Target"]
-           [(model/op-label {:op :set-clip-target}) (model/op-label {:op :set-track-target})]))
+           [(model/op-label {:op :set-clip-target :clip-ids #{:c}}) (model/op-label {:op :set-track-target})]))
     (is (every? model/op-types [:set-clip-target :set-track-target]))
     (testing "a new track or folder takes a target"
       (is (= :auto/center (:target (model/create-track {:target :auto/center}))))
@@ -417,8 +417,8 @@
     (testing "a NaN or an infinity under a key timing-keys doesn't name: refused too"
       (doseq [op [{:op :set-tempo :bpm 128.0 :at ##NaN}
                   {:op :set-length :beats 8.0 :snap? false :grid ##Inf}
-                  {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :n :index ##NaN}
-                  {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :n :index ##-Inf}
+                  {:op :add-effect :clip-ids #{:a} :effect-id :scale :params {} :new-ids {:a :n} :index ##NaN}
+                  {:op :add-effect :clip-ids #{:a} :effect-id :scale :params {} :new-ids {:a :n} :index ##-Inf}
                   {:op :set-tc-fps :fps ##Inf}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "an op with no number where it needs one, or text: refused"
@@ -592,10 +592,10 @@
 (deftest effect-ops-target-clips-tracks-and-folders-test
   (let [c (op-cue (clip :a 0.0 4.0 :t1))
         add (fn [cue target id] (model/apply-op cue (merge target {:op :add-effect :effect-id :scale :params {}
-                                                                  :effect-instance-id id}) q))
+                                                                  :new-ids (zipmap [:a :t1 :t2 :f] (repeat id))}) q))
         fx-ids (fn [effects] (mapv :id effects))]
     (testing "add to a clip, a track and a folder"
-      (let [r (-> c (add {:clip-id :a} :e1) (add {:track-id :t1} :e2) (add {:track-id :f} :e3))]
+      (let [r (-> c (add {:clip-ids #{:a}} :e1) (add {:track-id :t1} :e2) (add {:track-id :f} :e3))]
         (is (= [:e1] (fx-ids (get-in (by-id r) [:a :effects]))))
         (is (= [:e2] (fx-ids (:effects (model/find-track (:tracks r) :t1)))))
         (is (= [:e3] (fx-ids (:effects (model/find-track (:tracks r) :f)))))
@@ -610,32 +610,42 @@
         (is (= [:z :x :y] (fx-ids (t2 (op {:op :move-effect :effect-instance-id :z :to 0})))))
         (is (= [:y :z :x] (fx-ids (t2 (op {:op :move-effect :effect-instance-id :x :to 99})))) "clamped"))
       (testing "enable and remove"
-        (is (= [true false true] (mapv :enabled? (t2 (op {:op :set-effect-enabled :effect-instance-id :y :enabled? false})))))
-        (is (= [:x :z] (fx-ids (t2 (op {:op :remove-effect :effect-instance-id :y}))))))
+        (is (= [true false true] (mapv :enabled? (t2 (op {:op :set-effect-enabled :effect-instance-ids #{:y} :enabled? false})))))
+        (is (= [:x :z] (fx-ids (t2 (op {:op :remove-effect :effect-instance-ids #{:y}}))))))
+      (testing "on several clips, each its own"
+        (let [two (-> (op-cue (clip :a 0.0 4.0 :t1) (clip :b 4.0 4.0 :t1))
+                      (model/apply-op {:op :add-effect :clip-ids #{:a :b} :effect-id :scale :params {} :new-ids {:a :x :b :y}} q))
+              both {:clip-ids #{:a :b} :effect-instance-ids #{:x :y}}]
+          (is (= [[:x] [:y]] (map (comp fx-ids :effects) (:items two))))
+          (is (= [false false] (map (comp :enabled? first :effects)
+                                    (:items (model/apply-op two (assoc both :op :set-effect-enabled :enabled? false) q)))))
+          (is (= [[] []] (map (comp fx-ids :effects) (:items (model/apply-op two (assoc both :op :remove-effect) q)))))
+          (is (= "Remove Effect from 2 Clips" (model/op-label (assoc both :op :remove-effect))))))
       (testing "an unknown target changes nothing"
         (is (= r (model/apply-op r {:op :add-effect :track-id :nope :effect-id :scale :params {}} q)))))))
 
 (deftest add-effect-at-index-test
   (let [c (-> (op-cue (clip :a 0.0 4.0 :t1))
-              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :x} q)
-              (model/apply-op {:op :add-effect :clip-id :a :effect-id :scale :params {} :effect-instance-id :y} q))
+              (model/apply-op {:op :add-effect :clip-ids #{:a} :effect-id :scale :params {} :new-ids {:a :x}} q)
+              (model/apply-op {:op :add-effect :clip-ids #{:a} :effect-id :scale :params {} :new-ids {:a :y}} q))
         add (fn [target index]
-              (model/apply-op c (cond-> (merge target {:op :add-effect :effect-id :rotation :params {} :effect-instance-id :n})
+              (model/apply-op c (cond-> (merge target {:op :add-effect :effect-id :rotation :params {} :new-ids {:a :n}})
                                   (some? index) (assoc :index index))
                               q))
         clip-fx #(mapv :id (get-in (by-id %) [:a :effects]))]
-    (is (= [:n :x :y] (clip-fx (add {:clip-id :a} 0))))
-    (is (= [:x :n :y] (clip-fx (add {:clip-id :a} 1))) "middle")
-    (is (= [:x :y :n] (clip-fx (add {:clip-id :a} 99))) "past the end clamps")
-    (is (= [:n :x :y] (clip-fx (add {:clip-id :a} -3))) "negative clamps")
-    (is (= [:x :y :n] (clip-fx (add {:clip-id :a} nil))) "no index appends")
+    (is (= [:n :x :y] (clip-fx (add {:clip-ids #{:a}} 0))))
+    (is (= [:x :n :y] (clip-fx (add {:clip-ids #{:a}} 1))) "middle")
+    (is (= [:x :y :n] (clip-fx (add {:clip-ids #{:a}} 99))) "past the end clamps")
+    (is (= [:n :x :y] (clip-fx (add {:clip-ids #{:a}} -3))) "negative clamps")
+    (is (= [:x :y :n] (clip-fx (add {:clip-ids #{:a}} nil))) "no index appends")
     (testing "on a folder"
       (let [f (-> c
-                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :params {} :effect-instance-id :fx1} q)
-                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :params {} :effect-instance-id :fx0 :index 0} q))]
+                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :params {} :new-ids {:f :fx1}} q)
+                  (model/apply-op {:op :add-effect :track-id :f :effect-id :scale :params {} :new-ids {:f :fx0} :index 0} q))]
         (is (= [:fx0 :fx1] (mapv :id (:effects (model/find-track (:tracks f) :f)))))
         (is (model/track-group? (model/find-track (:tracks f) :f)))))
-    (is (= "Add Effect" (model/op-label {:op :add-effect :index 1})))))
+    (is (= ["Add Effect" "Add Effect" "Add Effect to 6 Clips"]
+           (map #(model/op-label {:op :add-effect :index 1 :clip-ids %}) [nil #{:a} (set (range 6))])))))
 
 (deftest anchor-ms-bad-value-test
   (doseq [[stored read] [[120 120.0] [nil 0.0] [##NaN 0.0] [##-Inf 0.0] ["x" 0.0]]]
@@ -1105,6 +1115,33 @@
         (is (= [0.0 8.0] (span :f1)) "its start on the grid already, its end 8.1 to 8.0")
         (is (= [8.0 8.0] [(first (span :c1)) (first (span :f4))]) "the vibe change and the cell it switched on")))))
 
+(deftest move-several-across-tracks-test
+  (let [tracks [{:id :t1 :type :track} {:id :f :type :group :collapsed? true :items [{:id :t2 :type :track} {:id :t3 :type :track}]}
+                {:id :t4 :type :track} {:id :t5 :type :track}]
+        show (fn [& clips] (model/normalize-timeline-cue {:editor-type :timeline :tracks tracks :items (vec clips)}))
+        two (show (clip :a 0.0 4.0 :t1) (clip :b 8.0 4.0 :t3))
+        at (fn [cue id] ((juxt :track-id :timeline/start) (get (by-id cue) id)))
+        drag (fn [cue ids anchor to delta]
+               (let [cue' (model/apply-op cue {:op :move-clips :clip-ids ids :anchor-id anchor :delta delta :to-track to} q)]
+                 (is (= to (model/landing-track cue ids anchor to) (:track-id (get (by-id cue') anchor))) "where the dragged one lands")
+                 cue'))]
+    (testing "every clip moves as many tracks as the dragged one, a closed folder's among them"
+      (let [moved (drag two #{:a :b} :a :t2 1.0)]
+        (is (= [[:t2 1.0] [:t4 9.0]] (map #(at moved %) [:a :b])))
+        (is (= two (drag moved #{:a :b} :b :t3 -1.0)) "and back")))
+    (testing "held where the lowest or the highest still fits"
+      (doseq [[from anchor to a b] [[:t1 :a :t5 :t3 :t5] [:t2 :b :t1 :t1 :t3]]
+              :let [cue (show (clip :a 0.0 4.0 from) (clip :b 8.0 4.0 (if (= :t1 from) :t3 :t4)))
+                    moved (model/apply-op cue {:op :move-clips :clip-ids #{:a :b} :anchor-id anchor :delta 0.0 :to-track to} q)]]
+        (is (= [a b] (map (comp first #(at moved %)) [:a :b])) (pr-str from to))
+        (is (= (first (at moved anchor)) (model/landing-track cue #{:a :b} anchor to)))))
+    (testing "a recorded press goes with its clip; a folder is no place to land"
+      (let [hit {:session :s :pass 1}
+            cue (show (assoc (clip :a 0.0 4.0 :t1) :recorded (assoc hit :role :hit)) (clip :b 8.0 4.0 :t3)
+                      {:id :p :type :press :role :hit :recorded hit :track-id :t1 :timeline/start 0.0 :timeline/duration 0.5})]
+        (is (= [[:t2 0.0] [:t4 8.0] [:t2 0.0]] (map #(at (drag cue #{:a :b} :a :t2 0.0) %) [:a :b :p])))
+        (is (= cue (model/apply-op cue {:op :move-clips :clip-ids #{:a :b} :anchor-id :a :delta 0.0 :to-track :f} q)))))))
+
 (deftest an-fx-item-keeps-its-track-when-its-press-changes-track-test
   (let [cue (model/normalize-timeline-cue (update (fx-fixture) :tracks conj {:id :t-other :type :track}))
         at (fn [c id] (some #(when (= id (:id %)) ((juxt :track-id :timeline/start) %)) (:items c)))]
@@ -1183,12 +1220,12 @@
 
 (deftest set-clip-param-test
   (let [cue (op-cue (clip :a 0.0 4.0 :t1) {:id :fx1 :type :fx :timeline/start 0.0 :timeline/duration 2.0 :track-id :t1})]
-    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-params :clip-id :a :params {:radius 0.25}} q)
+    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-params :clip-ids #{:a} :params {:radius 0.25}} q)
                         [:items 0 :params :radius])))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :gone :params {:radius 0.25}} q)))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :fx1 :params {:radius 0.25}} q))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-ids #{:gone} :params {:radius 0.25}} q)))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-ids #{:fx1} :params {:radius 0.25}} q))
         "a clip with no preset has no params")
-    (is (= "Edit Clip" (model/op-label {:op :set-clip-params})))))
+    (is (= "Edit Clip" (model/op-label {:op :set-clip-params :clip-ids #{:a}})))))
 
 (def ^:private pa-t1 #uuid "00000000-0000-4000-8000-0000000d0001")
 (def ^:private pa-f #uuid "00000000-0000-4000-8000-0000000d000f")
@@ -1264,7 +1301,7 @@
           (is (nil? (get-in (set-env added :clear) (conj path :automation))))
           (is (= [pa-c1 pa-e1] ((juxt (comp :id :clip) (comp :id :effect)) (automation/envelope-of added pa-c1 pa-e1 :x-scale)))
               "found with the top-level clip, whose beats it plays on"))
-        (is (false? (get-in (model/apply-op cue {:op :set-effect-enabled :clip-id pa-c1 :effect-instance-id pa-e1 :enabled? false})
+        (is (false? (get-in (model/apply-op cue {:op :set-effect-enabled :clip-ids #{pa-c1} :effect-instance-ids #{pa-e1} :enabled? false})
                             (conj path :enabled?))))))))
 
 (deftest edit-automation-is-one-step-test

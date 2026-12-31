@@ -50,7 +50,7 @@
   [state show-id {[_ clip-id e] :lane}]
   (if (= #{clip-id} (tc/view-get state show-id :selection))
     state
-    (:state (ta/handle-reveal-effect {:state state :show-id show-id :clip-id clip-id :node-id e}))))
+    (ta/reveal state show-id clip-id e)))
 
 (defn- marker-on
   [state show-id {:keys [origin clip effect]} idx]

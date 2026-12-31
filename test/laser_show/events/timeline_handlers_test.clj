@@ -103,13 +103,13 @@
                         :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]
                         :items [{:id :c :type :preset :preset-id :circle :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]})
         r1 (run s0 {:event/type :timeline/set-track-target :track-id :f :target :auto/center})
-        r2 (run (:state r1) {:event/type :timeline/set-clip-target :item-id :c :target [:graphics :auto/left]})
+        r2 (run (:state r1) {:event/type :timeline/set-clip-target :clip-ids #{:c} :target [:graphics :auto/left]})
         cue #(show-of (:state %))]
     (is (= :auto/center (get-in (cue r1) [:tracks 0 :target])))
     (is (= "Change Track Target" (:history/description r1)))
     (is (= [:graphics :auto/left] (get-in (cue r2) [:items 0 :target])))
     (is (= "Change Clip Target" (:history/description r2)))
-    (let [r3 (run (:state r2) {:event/type :timeline/set-clip-target :item-id :c :target nil})]
+    (let [r3 (run (:state r2) {:event/type :timeline/set-clip-target :clip-ids #{:c} :target nil})]
       (is (not (contains? (get-in (cue r3) [:items 0]) :target)) "nil: it inherits again"))))
 
 (deftest set-cue-target-test
@@ -225,7 +225,7 @@
                                  :timeline/start 0.0 :timeline/duration 4.0
                                  :effects [{:id :e0 :effect-id :scale :params {} :enabled? true}]}]})
         op (fn [on] {:event/type :timeline/set-effect-enabled :fx/event on
-                     :op {:op :set-effect-enabled :clip-id :c1 :effect-instance-id :e0}})]
+                     :op {:op :set-effect-enabled :clip-ids #{:c1} :effect-instance-ids #{:e0}}})]
     (testing "the card's check box set to the value it shows: no edit, no undo step"
       (let [res (run s0 (op true))]
         (is (identical? s0 (:state res)))
@@ -337,7 +337,19 @@
         (let [bad (at (assoc bars-64 :loop {:enabled? true :start ##NaN :duration 4.0}))
               off (pipe bad {:event/type :timeline/toggle-loop})]
           (is (false? (:enabled? (loop-of off))) "an unreadable range that is on goes off")
-          (is (= {:enabled? true :start 0.0 :duration 256.0} (toggled off)) "and then covers the show"))))
+          (is (= {:enabled? true :start 0.0 :duration 256.0} (toggled off)) "and then covers the show"))
+        (testing "what Loop says it would turn on is what it turns on, fitted into the show"
+          (let [selected (fn [from to] (assoc-in (editor (at bars-64)) [:ui :timeline-editor u :time-selection]
+                                                 {:from from :to to :lanes [{:track :t}]}))
+                saved (fn [show start duration] (at (assoc show :loop {:enabled? false :start start :duration duration})))]
+            (doseq [[says s beats] [["time selected past the end" (selected 300.0 316.0) [240.0 256.0]]
+                                    ["time selected across it" (selected 240.0 272.0) [240.0 256.0]]
+                                    ["a range saved before the show was cut" (saved bars-1-4 32.0 16.0) [0.0 16.0]]
+                                    ["a range inside it" (saved bars-64 32.0 16.0) [32.0 48.0]]
+                                    ["an unreadable one, time selected" (assoc-in (selected 300.0 304.0) (conj (shows/show-path u) :loop)
+                                                                                  {:enabled? false :start ##NaN :duration 4.0})
+                                     [252.0 256.0]]]]
+              (is (= beats (shows/loop-range s u) (model/loop-brace {:loop (toggled s)})) says))))))
     (testing "the first Loop on a 2-beat show"
       (let [s (pipe (at {:editor-type :timeline :tracks [{:id :t :type :track}] :items [] :timeline/length 2.0})
                     {:event/type :timeline/toggle-loop})]
@@ -419,9 +431,9 @@
    {:event/type :timeline/add-track}
    {:event/type :timeline/add-folder}
    {:event/type :timeline/set-track-target :track-id :t1 :target :auto/left}
-   {:event/type :timeline/set-clip-target :item-id :c1 :target :graphics}
+   {:event/type :timeline/set-clip-target :clip-ids #{:c1} :target :graphics}
    {:event/type :timeline/add-preset-to-track :item-id :square :track-id :t1 :start 8.25}
-   {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id :c1 :index 1 :select-target? true}
+   {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-ids #{:c1} :index 1 :select-target? true}
    {:event/type :timeline/play :from 3.0}
    {:event/type :timeline/toggle-play}
    {:event/type :timeline/stop}
@@ -669,7 +681,7 @@
                                                          extra)))))]
     (is (= [{:effect-id :scale :params (effects/get-default-params :scale) :enabled? true}]
            (mapv #(dissoc % :id) (get-in (run-add {:target-track-id :t}) [:tracks 0 :effects]))))
-    (is (= :scale (get-in (run-add {:target-item-id :a}) [:items 0 :effects 0 :effect-id])))
+    (is (= :scale (get-in (run-add {:target-item-ids #{:a}}) [:items 0 :effects 0 :effect-id])))
     (is (= (show-of (transport-state)) (run-add {})) "no target")
     (is (= (show-of (transport-state)) (run-add {:target-track-id :t :item-id :no-such-effect}))
         "an id no effect has")))
@@ -702,7 +714,7 @@
 
 (deftest add-effect-with-index-and-select-target-test
   (testing "a clip: inserted at :index, the clip and its track get selected"
-    (let [s (add-effect (drop-state) {:target-item-id :a :index 1 :select-target? true})
+    (let [s (add-effect (drop-state) {:target-item-ids #{:a} :index 1 :select-target? true})
           fx (get-in (show-of s) [:items 0 :effects])]
       (is (= [:scale :rotation :scale] (mapv :effect-id fx)))
       (is (= [:e0 :e1] [(:id (fx 0)) (:id (fx 2))]))
@@ -715,13 +727,21 @@
       (is (= #{} (selection-of s)))
       (is (= #{:f} (sidebar-of s)))))
   (testing "a click (no :select-target?) leaves the selection alone"
-    (let [s (add-effect (drop-state) {:target-item-id :a})]
+    (let [s (add-effect (drop-state) {:target-item-ids #{:a}})]
       (is (= 3 (count (get-in (show-of s) [:items 0 :effects]))))
       (is (= #{} (selection-of s)))
       (is (= #{:t2} (sidebar-of s)))))
   (testing "an unknown target changes nothing, not even the selection"
     (let [s0 (drop-state)]
-      (is (identical? s0 (add-effect s0 {:target-item-id :nope :select-target? true}))))))
+      (is (identical? s0 (add-effect s0 {:target-item-ids #{:nope} :select-target? true})))))
+  (testing "several clips: a copy each with an id of its own, one undo step; one that's gone is left out"
+    (let [s0 (update-in (drop-state) [:chains :shows u :items] conj {:id :b :type :preset :preset-id :square :track-id :t2 :timeline/start 0.0 :timeline/duration 2.0}
+                        {:id :c :type :preset :preset-id :square :track-id :t2 :timeline/start 4.0 :timeline/duration 2.0})
+          r (run s0 {:event/type :timeline/add-effect-to-item :item-id :rotation :target-item-ids #{:a :b :gone}})
+          fxs (mapcat :effects (:items (show-of (:state r))))]
+      (is (= [[:scale :scale :rotation] [:rotation] []] (mapv #(mapv :effect-id (:effects %)) (:items (show-of (:state r))))))
+      (is (= 4 (count (set (map :id fxs)))))
+      (is (= "Add Effect to 2 Clips" (:history/description r))))))
 
 (def ^:private drop-view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 400})
 
@@ -1026,11 +1046,14 @@
                                 {:id :n :type :note :track-id :t :timeline/start 0.0 :timeline/duration 1.0}
                                 {:id :f :type :fx :track-id :t :effects [] :timeline/start 0.0 :timeline/duration 4.0}]})]
     (doseq [id [:p :a :b :n]]
-      (is (identical? s0 (:state (run s0 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id id}))) (str id)))
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-ids #{id}}))) (str id)))
     (is (= 1 (count (:effects (some #(when (= :f (:id %)) %)
                                     (:items (show-of (:state (run s0 {:event/type :timeline/add-effect-to-item
-                                                                       :item-id :scale :target-item-id :f}))))))))
-        "an :fx item takes it")))
+                                                                       :item-id :scale :target-item-ids #{:f}}))))))))
+        "an :fx item takes it")
+    (is (= [:f] (keep #(when (seq (:effects %)) (:id %)) (:items (show-of (:state (run s0 {:event/type :timeline/add-effect-to-item :item-id :scale
+                                                                                     :target-item-ids #{:p :a :b :f}}))))))
+        "with others selected, it alone")))
 
 (def ^:private ghost-file {:sha "g" :name "GHOST.ild" :frames 916})
 
@@ -1059,37 +1082,84 @@
 (deftest update-clip-param-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
         id (:id (ilda-clip-of s))
-        edit (fn [s ev] (run s (merge {:event/type :timeline/update-clip-param :clip-id id} ev)))
+        edit (fn [s ev] (run s (merge {:event/type :timeline/update-clip-param :clip-ids #{id}} ev)))
         r (edit s {:param-key :timing :fx/event :beats})]
     (is (= :beats (get-in (ilda-clip-of (:state r)) [:params :timing])))
     (is (= "Edit Clip" (:history/description r)))
     (testing "a typed number, read as its field reads it"
       (is (= 12.5 (get-in (ilda-clip-of (:state (edit s {:param-key :fps :text "12.5" :min 1.0 :max 120.0 :is-int? false})))
                           [:params :fps]))))
+    (testing "a preset inside a grid cue's clip, and it alone"
+      (let [inner (fn [id] {:id id :type :preset :preset-id :circle :params {:radius 0.5}})
+            grouped (show-state (model/normalize-timeline-cue
+                                 {:editor-type :timeline :tracks [{:id :t1 :type :track}]
+                                  :items [{:id :g :type :group :track-id :t1 :timeline/start 0.0 :timeline/duration 4.0
+                                           :items [(inner :in) (inner :beside)]}]}))
+            r (run grouped {:event/type :timeline/update-clip-param :clip-ids #{:in} :param-key :radius :fx/event 0.3})]
+        (is (= [0.3 0.5] (mapv (comp :radius :params) (:items (first (:items (show-of (:state r))))))))
+        (is (= "Edit Clip" (:history/description r)))))
     (testing "nothing for text that isn't a number, the file, a key the preset hasn't, or a clip that's gone"
       (doseq [ev [{:param-key :fps :text "fast" :min 1.0 :max 120.0 :is-int? false}
                   {:param-key :file :fx/event {:sha "x"}}
                   {:param-key :radius :fx/event 0.4}
-                  {:param-key :timing :fx/event :beats :clip-id (random-uuid)}]]
+                  {:param-key :timing :fx/event :beats :clip-ids #{(random-uuid)}}]]
         (is (identical? s (:state (edit s ev))) (pr-str ev))))))
+
+(def ^:private several-clips
+  (model/normalize-timeline-cue
+   {:editor-type :timeline
+    :tracks [{:id :t1 :type :track}]
+    :items (vec (map-indexed (fn [i [id preset params]]
+                               {:id id :type :preset :preset-id preset :params params :track-id :t1
+                                :timeline/start (* 4.0 (double i)) :timeline/duration 4.0})
+                             [[:a :circle {:radius 0.5}] [:b :circle {:radius 0.2}] [:sq :square {:size 0.3}]
+                              [:ghost :ilda {:file ghost-file}] [:other :circle {:radius 0.1}]]))}))
+
+(defn- by-clip [s f] (into {} (map (juxt :id f)) (:items (show-of s))))
+
+(deftest one-edit-of-several-clips-test
+  (let [s (show-state several-clips)]
+    (testing "a setting reaches the clips that have the first one's, and no other"
+      (let [r (run s {:event/type :timeline/update-clip-param :clip-ids #{:b :a :sq :gone} :param-key :radius :fx/event 0.4})]
+        (is (= {:a 0.4 :b 0.4 :sq nil :ghost nil :other 0.1} (by-clip (:state r) (comp :radius :params))))
+        (is (= "Edit 2 Clips" (:history/description r)))))
+    (testing "a whole number stays one, and a slider let go where it was is no edit"
+      (let [points (fn [s v] (run s {:event/type :timeline/update-clip-param :clip-ids #{:a :b} :param-key :num-points :fx/event v}))
+            r (:state (points s 63.6))
+            value (get-in (by-clip r :params) [:a :num-points])]
+        (is (= [64 true] [value (int? value)]))
+        (is (identical? r (:state (points r 64.0))))))
+    (testing "a colour reaches the clips that have one"
+      (let [r (run s {:event/type :timeline/update-clip-color :clip-ids #{:a :sq :ghost :gone} :color [1.0 0.0 0.0]})]
+        (is (= {:a 1.0 :b nil :sq 1.0 :ghost nil :other nil} (by-clip (:state r) (comp :red :params))))
+        (is (= "Edit 2 Clips" (:history/description r)))))
+    (testing "a target reaches all"
+      (let [r (run s {:event/type :timeline/set-clip-target :clip-ids #{:a :ghost :gone} :target :graphics})]
+        (is (= {:a :graphics :b nil :sq nil :ghost :graphics :other nil} (by-clip (:state r) :target)))
+        (is (= "Change Target of 2 Clips" (:history/description r)))))
+    (testing "a bad value changes none"
+      (doseq [ev [{:event/type :timeline/update-clip-param :param-key :radius :fx/event ##NaN}
+                  {:event/type :timeline/update-clip-param :param-key :radius :text "wide" :min 0.0 :max 1.0 :is-int? false}
+                  {:event/type :timeline/update-clip-color :color [##Inf 0.0 0.0]}]]
+        (is (identical? s (:state (run s (assoc ev :clip-ids #{:a :b})))) (pr-str ev))))))
 
 (deftest update-clip-color-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :circle}))
         clip (ilda-clip-of s)
-        r (run s {:event/type :timeline/update-clip-color :clip-id (:id clip) :color [1.0 0.5 2.0]})]
+        r (run s {:event/type :timeline/update-clip-color :clip-ids #{(:id clip)} :color [1.0 0.5 2.0]})]
     (is (= {:red 1.0 :green 0.5 :blue 1.0} (select-keys (:params (ilda-clip-of (:state r))) [:red :green :blue]))
         "a pick sets all three, clamped, as one step")
     (is (= "Edit Clip" (:history/description r)))
-    (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id (:id clip) :color [##NaN 0.0 0.0]}))))
+    (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-ids #{(:id clip)} :color [##NaN 0.0 0.0]}))))
     (testing "a preset without a colour takes none"
       (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
             id (:id (ilda-clip-of s))]
-        (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))))))))
+        (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-ids #{id} :color [1.0 0.0 0.0]}))))))))
 
 (deftest apply-clip-look-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :abstract}))
         id (:id (ilda-clip-of s))
-        s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))
+        s (:state (run s {:event/type :timeline/update-clip-color :clip-ids #{id} :color [1.0 0.0 0.0]}))
         look (fn [s look-id clip-id] (run s {:event/type :timeline/apply-clip-look :clip-id clip-id :look-id look-id}))
         r (look s :star id)]
     (is (= (assoc (presets/look-params :abstract :star) :red 1.0 :green 0.0 :blue 0.0)
@@ -1103,7 +1173,7 @@
 (deftest update-clip-text-test
   (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :text}))
         clip (ilda-clip-of s)
-        edit (fn [v] (run s {:event/type :timeline/update-clip-param :clip-id (:id clip) :param-key :text :value v}))
+        edit (fn [v] (run s {:event/type :timeline/update-clip-param :clip-ids #{(:id clip)} :param-key :text :value v}))
         r (edit "DROP")]
     (is (= "LASER" (get-in clip [:params :text])) "a new Text clip starts with the default")
     (is (= "DROP" (get-in (ilda-clip-of (:state r)) [:params :text])))
@@ -1203,7 +1273,12 @@
       (let [reveal {:event/type :timeline/reveal-effect :clip-id pa-c1 :node-id pa-e1}
             s2 (run-1 reveal)]
         (is (= [#{pa-c1} {:effect-id pa-e1 :n 1}] [(view s2 :selection) (view s2 :revealed)]))
-        (is (= 2 (:n (view (:state (run s2 reveal)) :revealed))))))
+        (is (= 2 (:n (view (:state (run s2 reveal)) :revealed))))
+        (testing "and opens it when it's folded, no other"
+          (let [folded (:state (run s1 {:event/type :timeline/fold-cards :effect-ids [pa-e1 nil pa-e7] :fold? true}))]
+            (is (= #{pa-e1 pa-e7} (view folded :folded-cards)))
+            (is (= #{pa-e7} (view (:state (run folded reveal)) :folded-cards)))
+            (is (= #{pa-e1} (view (:state (run folded {:event/type :timeline/fold-cards :effect-ids [pa-e7] :fold? false})) :folded-cards)))))))
     (is (= #{lane} (open-lanes (run-1 {:event/type :timeline/apply-op :op {:op :split-clips :clip-ids #{pa-c1} :at 12.0}})))
         "split: c1 is the left half")))
 
@@ -1212,7 +1287,7 @@
         deleted (:state (run s1 {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))]
     (is (= {} (get-in deleted [:ui :timeline-editor u :open-clips])))
     (is (empty? (open-lanes (:state (run s1 {:event/type :timeline/apply-op
-                                             :op {:op :remove-effect :clip-id pa-c1 :effect-instance-id pa-e1}}))))
+                                             :op {:op :remove-effect :clip-ids #{pa-c1} :effect-instance-ids #{pa-e1}}}))))
         "its effect removed")))
 
 (deftest automate-track-param-adds-or-selects-test
@@ -1348,7 +1423,7 @@
 (deftest prune-drops-a-gone-lane-from-the-selection-test
   (let [s1 (select-auto (auto-sel-state) :lanes [env-lane track-lane])]
     (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1}))))) "its clip's effects closed")
-    (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7}})))))
+    (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :remove-effect :track-id pa-t1 :effect-instance-ids #{pa-e7}}})))))
         "removing the effect drops its track envelope lane")
     (let [only-env (select-auto (auto-sel-state))]
       (is (nil? (auto-sel (:state (run only-env {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))))
@@ -1863,6 +1938,14 @@
     (is (false? (get-in s2 [:config :window :panels :timeline/browser :hidden?])))
     (is (pos? (get-in s2 [:ui :timeline-prefs :add-panel :search-focus-n])))))
 
+(deftest the-cursor-leads-until-a-clip-is-selected-test
+  (let [led #(boolean (get-in % [:ui :timeline-editor u :cursor-led?]))
+        s0 (show-state (pa-show))
+        select {:event/type :timeline/select-items :ids [pa-c1] :mode :replace}]
+    (doseq [move [{:event/type :timeline/seek :beat 5.0} {:event/type :timeline/set-cursor-beat :beat 5.0}]]
+      (let [moved (:state (run (:state (run s0 select)) move))]
+        (is (= [false true false] (mapv led [s0 moved (:state (run moved select))])) (str (:event/type move)))))))
+
 (deftest set-cursor-beat-respects-snap-false-test
   (let [s0 (show-state (pa-show))
         s1 (:state (run s0 {:event/type :timeline/set-cursor-beat :beat 1.13 :snap? false}))]
@@ -1930,6 +2013,8 @@
     (testing "a click selects the clip too, so its card edits the pose, and puts the marker there"
       (let [s1 (pose-run opened (select 1))]
         (is (= [#{1} #{pa-c1} (+ start 2.0)] [(pose-picks s1) (view s1 :selection) (view s1 :cursor-beat)]))
+        (is (= #{pa-e1} (view (pose-run opened {:event/type :timeline/fold-cards :effect-ids [pa-e1] :fold? true} (select 1)) :folded-cards))
+            "its card stays folded")
         (is (= (show-of s0) (show-of s1)))
         (is (= 9.0 (get-in (show-of (pose-run s1 (merge clip-fx {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :x-scale :value 9.0})))
                            [:items 0 :effects 0 :keyframe-modulator :keyframes 1 :params :x-scale])))

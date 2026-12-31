@@ -1,7 +1,7 @@
 (ns laser-show.state.panels
   "The side panels a user resizes and hides: each one's default size and limits, where it
-   sits in its window, its layout, and what a drag of its edge does. What the user changed
-   is {panel-id {:size n :hidden? bool}}, at [:config :window :panels]. Pure."
+   sits in its window, its layout, and what a drag of its edge does; and the parts that only
+   fold, which have no size. What the user changed is {panel-id {:size n :hidden? bool}}, at [:config :window :panels]. Pure."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (def ^:const edge-px
@@ -13,9 +13,9 @@
   8.0)
 
 (def specs
-  "Each panel's :title, none for one that can't be hidden; its size, limits and the :leave
-   its neighbour keeps, px, or with :unit :fraction a share of both; the panel it is :inside;
-   and whether its neighbour, slow to draw, gets its final size as a slide starts."
+  "Each panel's :title (none: can't be hidden), size, limits and the :leave its neighbour
+   keeps, px or with :unit :fraction shares (no :unit: it only folds); the panel it is
+   :inside; and whether its slow neighbour gets its final size as a slide starts."
   {:main/preview {:title "preview" :unit :fraction :default 0.35 :min 160.0 :max 4000.0 :leave 560.0}
    :main/files {:title "file browser" :unit :px :default 230.0 :min 180.0 :max 520.0 :leave 320.0 :hidden? true}
    :projectors/inspector {:title "inspector" :unit :px :default 430.0 :min 120.0 :max 2000.0 :leave 0.0}
@@ -33,6 +33,7 @@
    :timeline/detail {:title "detail panel" :unit :px :default 300.0 :min 160.0 :max 600.0 :leave 150.0
                      :rest-jumps? true}
    :timeline/inspector {:unit :px :default 300.0 :min 240.0 :max 520.0 :leave 300.0}
+   :timeline/preset {:title "preset settings" :hidden? true}
    :timeline/preview {:title "preview" :unit :px :default 300.0 :min 180.0 :max 900.0 :leave 320.0
                       :inside :timeline/detail}})
 

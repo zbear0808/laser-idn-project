@@ -7,10 +7,12 @@
             [cljfx.lifecycle :as lifecycle]
             [cljfx.mutator :as mutator]
             [cljfx.prop :as prop]
+            [laser-show.common.text :as phrases]
             [laser-show.events.core :as events]
             [laser-show.services.audition :as audition]
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
+            [laser-show.timeline.region :as region]
             [laser-show.views.components.audition-view :as audition-view]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.shortcuts :as shortcuts]
@@ -29,28 +31,32 @@
    {:id :text :label "Text"}
    {:id :grid :label "Grid"}])
 
+(defn- effect-goes
+  [cue {:keys [kind entity ids] :as target}]
+  (case kind
+    :clip {:to {:target-item-ids #{(:id entity)}} :name (inspector/target-name target)}
+    :track {:to {:target-track-id (:id entity)} :name (inspector/target-name target)}
+    :clips (when-let [ids (not-empty (region/effect-takers cue ids))]
+             {:to {:target-item-ids ids} :name (phrases/count-text (count ids) "clip" "clips")})
+    nil))
+
 (defn- add-event
-  [show-id insert-track-id target {:keys [kind id params]}]
-  (let [{target-kind :kind entity :entity} target
-        effect-target? (#{:clip :track} target-kind)]
-    (case kind
-      :preset (when insert-track-id
-                (cond-> {:event/type :timeline/add-preset-to-track
-                         :show-id show-id
-                         :track-id insert-track-id
-                         :item-id id}
-                  (map? params) (assoc :params params)))
-      :effect (cond-> {:event/type :timeline/add-effect-to-item
+  [show-id insert-track-id effect-to {:keys [kind id params]}]
+  (case kind
+    :preset (when insert-track-id
+              (cond-> {:event/type :timeline/add-preset-to-track
                        :show-id show-id
+                       :track-id insert-track-id
                        :item-id id}
-                (= :clip target-kind) (assoc :target-item-id (:id entity))
-                (and effect-target? (= :track target-kind)) (assoc :target-track-id (:id entity)))
-      :grid (when insert-track-id
-              {:event/type :timeline/add-grid-cue-to-track
-               :show-id show-id
-               :track-id insert-track-id
-               :item-id id})
-      nil)))
+                (map? params) (assoc :params params)))
+    :effect (when effect-to
+              (assoc effect-to :event/type :timeline/add-effect-to-item :show-id show-id :item-id id))
+    :grid (when insert-track-id
+            {:event/type :timeline/add-grid-cue-to-track
+             :show-id show-id
+             :track-id insert-track-id
+             :item-id id})
+    nil))
 
 (defn- drag-payload
   [{:keys [kind id category params]}]
@@ -77,8 +83,8 @@
         (.consume e)))))
 
 (defn- result-row
-  [{:keys [show-id insert-track-id target item selected-id playing-key live-key outputting?]}]
-  (let [ev (add-event show-id insert-track-id target item)
+  [{:keys [show-id insert-track-id effect-to item selected-id playing-key live-key outputting?]}]
+  (let [ev (add-event show-id insert-track-id effect-to item)
         add! #(when ev (events/dispatch! ev))
         payload (drag-payload item)
         row-id (item-dom-id item)
@@ -134,8 +140,7 @@
         {:keys [playing live]} (fx/sub-ctx context subs/browser)
         live-key (fx/sub-ctx context subs/browser-live-key)
         outputting? (true? (fx/sub-val context get-in [:backend :streaming :running?]))
-        {:keys [kind]} target
-        effect-target? (#{:clip :track} kind)]
+        {effect-to :to effect-name :name} (effect-goes (fx/sub-ctx context subs/show-cue show-id) target)]
     {:fx/type :v-box
      :id "timeline-browser"
      :style-class "tl-browser"
@@ -169,8 +174,8 @@
                    :id "timeline-browser-effect-hint"
                    :style-class "hint"
                    :wrap-text true
-                   :text (if effect-target?
-                           (str "Adds to " (inspector/target-name target) " · or drag onto a clip or track")
+                   :text (if effect-to
+                           (str "Adds to " effect-name " · or drag onto a clip or track")
                            "Drag onto a clip, track or folder, or select one first")}]}
                 {:fx/type :h-box
                  :v-box/vgrow :always
@@ -210,7 +215,7 @@
                                                         :fx/key (item-dom-id item)
                                                         :show-id show-id
                                                         :insert-track-id insert-track-id
-                                                        :target target
+                                                        :effect-to effect-to
                                                         :item item
                                                         :selected-id selected-id
                                                         :playing-key (:key playing)

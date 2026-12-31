@@ -11,6 +11,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.test-support.desc :as desc]
             [laser-show.test-support.grid :as tg]
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
@@ -233,3 +234,22 @@
       (is (= {:x-min -1.0 :x-max 1.0 :y-min -1.0 :y-max 1.0} (:params (stored-effect dragged))))
       (is (= {:x-max 0.25 :y-max 0.75} (get-in (stored-effect dragged) [:keyframe-modulator :keyframes 1 :params])))
       (is (= :outside (get-in (stored-effect chosen) [:keyframe-modulator :keyframes 1 :params :mode]))))))
+
+(deftest every-edit-of-a-shared-card-names-the-other-clips-effects-test
+  (let [ctx (desc/context (desc/starter-state))
+        others [{:owner-id :b :effect-instance-id :fx-b}]
+        edits (fn [effect ui-mode]
+                (filter #(some-> % :event/type namespace #{"chain" "modulator" "keyframe"})
+                        (desc/descs (with-redefs [ci/live-readout (constantly nil)] (desc/render ctx (param-editor/effect-parameter-editor
+                                                      {:domain :timeline-items :entity-key [:show fx-id] :item-path [0] :effect-path [0]
+                                                       :owner-id :a :effect effect :effect-def (effects/get-effect (:effect-id effect))
+                                                       :effect-ui {:ui-modes {fx-id ui-mode}} :shared-with others}))))))]
+    (doseq [{:keys [id]} (remove #(= :calibration (:category %)) (effects/list-effects))
+            :let [params (effects/get-default-params id)
+                  number (first (keys (effects/number-specs id)))]
+            [why effect mode] [["visual" params :visual] ["numeric" params :numeric]
+                               ["modulated" (cond-> params number (assoc number {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})) :visual]]
+            :let [found (edits {:id fx-id :effect-id id :enabled? true :params effect} mode)]]
+      (is (= [] (remove #(= others (:shared-with %)) found)) (str id ", " why))
+      (is (not-any? #(= "keyframe" (namespace (:event/type %))) found) (str id ", " why)))
+    (is (seq (edits {:id fx-id :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}} :numeric)))))

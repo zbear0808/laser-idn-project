@@ -10,6 +10,7 @@
            [javafx.event EventHandler]
            [javafx.scene.control TextField]
            [javafx.scene.input KeyCode KeyCombination KeyCombination$Modifier KeyCodeCombination KeyEvent]
+           [javafx.stage PopupWindow]
            [javafx.util Duration]))
 
 (defn parse-whole
@@ -75,8 +76,8 @@
 
 (defn commit-field
   "A text field that applies what was typed on Enter or focus loss: (on-commit typed) is the event, or
-   nil to show :text again, as a refused event does too. ⌘Z / ⇧⌘Z are the app's Undo and Redo. In a
-   window with a home (keys/home) Enter and Escape go there, Escape with :text put back."
+   nil to show :text again, as a refused one does. ⌘Z / ⇧⌘Z are the app's Undo and Redo. Escape puts
+   :text back in a menu or a window with a home (keys/home), where it and Enter go home."
   [{:keys [id text on-commit pref-width min-width disable style-class prompt-text]
     :or {style-class ["text-input" "text-field"]}}]
   (let [commit! (fn [^TextField field]
@@ -106,10 +107,12 @@
                     :user-data {:commit! commit! :text text}
                     :on-key-pressed (fn [^KeyEvent e]
                                       (let [^TextField field (.getSource e)]
-                                        (when (and (= KeyCode/ESCAPE (.getCode e)) (keys/home field))
-                                          (.consume e)
-                                          (.setText field text)
-                                          (keys/go-home! field))))
+                                        (when (= KeyCode/ESCAPE (.getCode e))
+                                          (cond
+                                            (keys/home field) (do (.consume e)
+                                                                  (.setText field text)
+                                                                  (keys/go-home! field))
+                                            (instance? PopupWindow (.getWindow (.getScene field))) (.setText field text)))))
                     :on-action (fn [^javafx.event.ActionEvent e]
                                  (let [^TextField field (.getSource e)]
                                    (if (and (.isFocused field) (keys/home field))

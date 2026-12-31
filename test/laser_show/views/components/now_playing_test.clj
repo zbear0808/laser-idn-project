@@ -18,6 +18,8 @@
     (is (= "-00:00" (second (now-playing/clock-texts 80.0 np))) "never less than nothing left"))
   (testing "a show that loops has no end"
     (is (= ["00:01" "loop" "00:00:01:00"] (now-playing/clock-texts 2.0 (assoc np :loop? true)))))
+    (is (= "loop 9–12" (second (now-playing/clock-texts 2.0 (assoc np :loop? true :loop-bars "9–12"))))
+        "one that loops a part says which")
   (testing "the timecode counts from the show's start, ≈ while the tempo isn't locked"
     (is (= "00:00:11:00" (peek (now-playing/clock-texts 2.0 (assoc np :tc-start 10.0)))))
     (is (= "00:00:01:00" (peek (now-playing/clock-texts 2.0 (assoc np :tc-start nil))))
@@ -81,6 +83,8 @@
         loop-button #(desc/by-id (bar %) "now-playing-loop")]
     (is (= {:event/type :timeline/toggle-loop :show-id u} (:on-action (loop-button playing))))
     (is (= [false true] (map (comp :selected loop-button) [playing looping])))
+    (is (= ["Loop bars 1–16 (off)" "Loop bars 9–12 (on)"]
+           (map #(desc/tooltip (bar %) "now-playing-loop") [playing looping])))
     (is (not (disabled? (bar stopped) "now-playing-loop")) "a stopped show can be looped before it plays")
     (is (= [true "Nothing to loop yet"]
            [(disabled? (bar empty-show) "now-playing-loop") (desc/tooltip (bar empty-show) "now-playing-loop")]))
