@@ -93,7 +93,8 @@
    :style-class ["button" "large"]
    :focus-traversable false
    :tooltip {:fx/type :tooltip :text "Tap to set BPM"}
-   :on-action {:event/type :timing/tap-tempo}})
+   :on-mouse-pressed {:event/type :timing/tap-pointer}
+   :on-touch-pressed {:event/type :timing/tap-pointer}})
 
 (defn- beat-square
   [{:keys [index downbeat?]}]

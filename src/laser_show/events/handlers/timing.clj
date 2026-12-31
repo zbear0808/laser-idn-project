@@ -12,6 +12,7 @@
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
             [laser-show.input.midi-clock :as midi-clock]
+            [laser-show.input.pointer :as pointer]
             [laser-show.input.status :as status]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.state.extractors :as ex]
@@ -52,6 +53,12 @@
                           (assoc-in [:timing :tap] taps')
                           (request :align))
                 (and (next (:taps taps')) (:bpm taps')) (assoc-in [:timing :bpm] (:bpm taps'))))}))
+
+(defn- handle-timing-tap-pointer
+  [{:keys [fx/event state] :as e}]
+  (if (= :press (pointer/action event))
+    (handle-timing-tap-tempo e)
+    {:state state}))
 
 (defn- handle-transport-play
   [{:keys [state]}]
@@ -340,6 +347,7 @@
   (case type
     :timing/set-bpm (handle-timing-set-bpm event)
     :timing/tap-tempo (handle-timing-tap-tempo event)
+    :timing/tap-pointer (handle-timing-tap-pointer event)
     
     :transport/play (handle-transport-play event)
     :transport/stop (handle-transport-stop event)

@@ -259,7 +259,7 @@
 (deftest space-plays-after-clicking-tap-test
   (let [robot (ui/robot)
         taps #(count (get-in (state/get-raw-state) [:timing :tap :taps]))]
-    (ui/click! robot "#tap-tempo-btn")
+    (ui/mouse-click! robot "#tap-tempo-btn")
     (ui/wait-for! #(= 1 (taps)))
     (is (not= "Button#tap-tempo-btn" (focus-desc)) "TAP doesn't take the focus")
     (space-toggles-play! robot "a click on TAP")

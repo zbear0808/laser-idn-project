@@ -11,7 +11,8 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
-            [laser-show.triggers.tap-tempo :as tap]))
+            [laser-show.triggers.tap-tempo :as tap])
+  (:import [javafx.scene.input MouseButton MouseEvent]))
 
 (deftest timing-set-bpm-test
   (testing "Set BPM updates state"
@@ -54,6 +55,16 @@
 
 (defn- tap [state t]
   (:state (timing/handle {:event/type :timing/tap-tempo :state state :time t})))
+
+(deftest tap-pointer-taps-on-primary-press-test
+  (let [mouse (fn [type button] (MouseEvent. type 1.0 1.0 1.0 1.0 button 1 false false false false
+                                             true false false false false true nil))
+        state {:timing {:bpm 90.0 :tap (tap/make)} :playback {}}
+        handle #(:state (timing/handle {:event/type :timing/tap-pointer :fx/event %1 :state %2 :time %3}))
+        s1 (handle (mouse MouseEvent/MOUSE_PRESSED MouseButton/PRIMARY) state 1000)]
+    (is (= [1000] (get-in s1 [:timing :tap :taps])))
+    (is (identical? s1 (handle (mouse MouseEvent/MOUSE_RELEASED MouseButton/PRIMARY) s1 1100)))
+    (is (identical? s1 (handle (mouse MouseEvent/MOUSE_PRESSED MouseButton/SECONDARY) s1 1200)))))
 
 (deftest bounced-tap-requests-no-align-test
   (let [s1 (tap {:timing {:tap (tap/make)} :playback {}} 2000)

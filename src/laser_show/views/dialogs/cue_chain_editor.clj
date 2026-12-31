@@ -211,7 +211,7 @@
     {:fx/type :v-box
      :spacing 0
      :style-class "dialog-content"
-     :pref-width 1120
+     :pref-width 800
      :pref-height 760
      :children [{:fx/type :h-box
                  :alignment :center-left
@@ -343,7 +343,7 @@
     {:fx/type common/dialog-stage
      :dialog-id :cue-chain-editor
      :title (common/window-title "Cue Chain Editor" chain-name col row)
-     :min-width 960
+     :min-width 800
      :min-height 640
      :on-key-extra #(panel-buttons/on-key :cue-chain-editor %)
      :content {:fx/type cue-chain-editor-content}}))
