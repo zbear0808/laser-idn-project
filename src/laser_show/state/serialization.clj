@@ -1,10 +1,11 @@
 (ns laser-show.state.serialization
-  "EDN text and the project zip: serialize (the clipboard, the rig and
-   recent files), deserialize (the clipboard), save-to-zip!, load-from-zip,
+  "EDN text and the project zip: serialize, deserialize (the clipboard),
+   write-file! (the rig, settings and recent files), save-to-zip!, load-from-zip,
    member-bytes and read-edn-member (projects)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
+            [clojure.tools.logging :as log]
             [laser-show.common.files :as files]
             [laser-show.common.util :as u])
   (:import [java.util.zip CRC32 Deflater ZipEntry ZipFile ZipOutputStream]
@@ -20,6 +21,17 @@
     (if pretty?
       (with-out-str (pprint/pprint data))
       (pr-str data))))
+
+(defn write-file!
+  "Writes header, then doc as pretty EDN, to path (files/replace! with opts). {:at ms}, or {:error reason}
+   (logged) with path as it was."
+  [path header doc opts]
+  (try
+    (files/replace! path (files/text-writer (str header (serialize doc :pretty? true))) opts)
+    {:at (System/currentTimeMillis)}
+    (catch Exception e
+      (log/error e "Could not write" (str path))
+      {:error (files/reason :write (.getName (io/file path)) e)})))
 
 (defn deserialize
   "The first EDN form in edn-str, ::eof for none; throws on text that
