@@ -32,16 +32,13 @@
 
 (defn preset-param-editor
   "The selected preset's parameters: up to max-grown-rows rows in full, a longer list or
-   one beside its figure scrolled. Edits name the item by :id and the cue by :cell, so a
+   one beside its figure scrolled. Edits name the item by :id and the cue by :cue-key, so a
    handler finds the item where it is then, and does nothing once it is gone."
-  [{:keys [cell preset-instance]}]
+  [{:keys [cue-key preset-instance]}]
   (let [preset-id (:preset-id preset-instance)
         preset-def (presets/presets-by-id preset-id)
         current-params (:params preset-instance {})
-        [col row] (if (and (vector? cell) (= 2 (count cell)))
-                    cell
-                    [0 0])
-        item {:col col :row row :item-id (:id preset-instance)}
+        item {:cue-key cue-key :item-id (:id preset-instance)}
         on-change-event (assoc item :event/type :cue-chain/update-preset-param)
         on-text-event (assoc item :event/type :cue-chain/update-preset-param-from-text)
         on-color-event (assoc item :event/type :cue-chain/update-preset-color)

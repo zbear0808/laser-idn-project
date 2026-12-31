@@ -478,8 +478,7 @@
 (deftest a-modulators-retrigger-restarts-its-own-cue-test
   (let [a (tg/ck 0 0) b (tg/ck 1 0)
         retrigger (fn [domain entity-key]
-                    {:event/type :modulator/retrigger :domain domain :entity-key entity-key
-                     :effect-instance-id (random-uuid) :param-key :amount})
+                    {:event/type :modulator/retrigger :domain domain :entity-key entity-key :param-key :amount})
         play! (fn []
                 (init! {[0 0] circle [1 0] circle} {tl (timeline {})})
                 (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
@@ -1701,8 +1700,7 @@
           _ (is (cs-close? [23.75 (+ 6000.0 11750.0)] (cs-clip rt)))]
       (is (cs-close? [8.0 8000.0] (cs-clip (cs-on rt 250.0))))))
   (testing "Retrigger, then the show's own restart: from its top"
-    (doseq [event [{:event/type :modulator/retrigger :domain :timeline-items :entity-key TL
-                    :effect-instance-id (random-uuid) :param-key :amount}
+    (doseq [event [{:event/type :modulator/retrigger :domain :timeline-items :entity-key TL :param-key :amount}
                    {:event/type :transport/retrigger}]]
       (let [rt (cs-on (cs-play! {} 0.0) 6000.0)
             _ (cs-tempo! 60.0)

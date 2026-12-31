@@ -71,24 +71,11 @@
         :else (assoc-in result (into [:state] path) edited)))
     (with-automation-override event (handler event))))
 
-(defn- cell-gone?
-  [state {:keys [domain metadata-path]}]
-  (and (contains? #{:cue-chains :effect-chains} domain)
-       (nil? (get-in state metadata-path))))
-
 (defn- handle-chain-event
   [{:keys [event/type domain entity-key state] :as event}] 
   (log/trace "chain/handle ENTER - type:" type "domain:" domain "entity-key:" entity-key)
   (let [config (chain-paths/chain-config domain entity-key)]
     (case type
-      :chain/set-items
-      (do
-        (log/trace "chain/set-items - items count:" (count (:items event))
-                   "items-path:" (:items-path config))
-        (if (cell-gone? state config)
-          {}
-          {:state (assoc-in state (:items-path config) (:items event))}))
-      
       :chain/set-ui-mode
       {:state (params/handle-set-ui-mode state config (chain-paths/ui-key event) (:mode event))}
       
@@ -137,9 +124,8 @@
         {}))))
 
 (defn handle
-  "Handles a :chain/* event on its :domain and :entity-key's chain, while their owner is there (for-owner);
-   :chain/set-items makes a laser's first chain, none for a gone cell. In a show a value edit is value-edit's,
-   and any other overrides the automated params it changes."
+  "Handles a :chain/* event on its :domain and :entity-key's chain, while their owner is there (for-owner).
+   In a show a value edit is value-edit's, and any other overrides the automated params it changes."
   [event]
   (let [handler (partial chain-helpers/for-owner handle-chain-event)]
     (if (contains? value-edits (:event/type event))

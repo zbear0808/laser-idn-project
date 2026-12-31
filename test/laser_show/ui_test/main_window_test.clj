@@ -6,6 +6,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.event Event]
@@ -166,13 +167,15 @@
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
     (let [editor (ui/stage-titled "Cue Chain Editor")
-          root (scene-root editor)]
+          root (scene-root editor)
+          circle (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items 0 :id))
+          effect-row (fixtures/list-selector (tg/cue-list 0 0 circle) ".chain-item")]
       (ui/set-size! editor 960 640)
       (testing "with an effect of the circle selected, its parameters below take their room"
         (ui/wait-for! #(some? (labeled-with-text root "Scale")))
         (ui/click-node! robot (labeled-with-text root "Scale"))
-        (ui/wait-for! #(seq (ui/on-fx-thread (fn [] (.lookupAll root "#list-editor-item-effects-0-0 .chain-item")))))
-        (ui/click-node! robot (first (ui/on-fx-thread #(vec (.lookupAll root "#list-editor-item-effects-0-0 .chain-item")))))
+        (ui/wait-for! #(seq (ui/on-fx-thread (fn [] (.lookupAll root effect-row)))))
+        (ui/click-node! robot (first (ui/on-fx-thread #(vec (.lookupAll root effect-row)))))
         (ui/wait-for! #(some? (ui/on-fx-thread (fn [] (.lookup root ".scale-uniform-checkbox"))))))
       (testing "and the circle's three parameters still show, none scrolled away"
         (let [params (ui/on-fx-thread #(.getParent ^Node (labeled-with-text root "PRESET: Circle")))

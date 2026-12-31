@@ -239,7 +239,7 @@
      :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :trigger-editor :data {:col 0 :row 0 :cell-mode :cue}})
      :about "Controls: the learned controls of cue A1"}
     {:file "dialog-unsaved-confirm" :shot :dialog :dialog-id :unsaved-confirm
-     :setup #(do (dispatch! {:event/type :cue-chain/set-name :col 2 :row 0 :name "Dirty"})
+     :setup #(do (dispatch! {:event/type :cue-chain/set-name :cue-key (a1) :name "Dirty"})
                  (dispatch! {:event/type :file/new-project}))
      :about "Unsaved changes, after File > New"}
     {:file "dialog-rig-report" :shot :dialog :dialog-id :rig-report
@@ -254,7 +254,7 @@
     {:file "dialog-confirm" :shot :dialog :dialog-id :confirm
      :setup #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                   {:open? true :title "Remove Intro?" :message "It goes from the grid."
-                                   :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Gone"}})
+                                   :confirm-event {:event/type :cue-chain/set-name :cue-key (a1) :name "Gone"}})
      :about "The shared confirmation, asking to remove a cue"}
     {:file "dialog-rekordbox-import" :shot :dialog :dialog-id :rekordbox-import
      :setup #(dispatch! {:event/type :rekordbox-import/open})

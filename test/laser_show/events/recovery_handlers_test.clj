@@ -19,9 +19,10 @@
   (-> (domains/build-initial-state)
       (assoc-in [:rig-file :path] rig-path)
       (assoc-in [:project :current-file] "/s/a.zip")
+      (tg/with-cue [2 0] {:items [] :name "Third"})
       (history/mark-clean)))
 
-(def ^:private rec-edit {:event/type :cue-chain/set-name :col 2 :row 0 :name "Edited"})
+(def ^:private rec-edit {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name "Edited"})
 
 (defn- rec-dirty [] (pipeline/run-event (rec-clean) rec-edit))
 

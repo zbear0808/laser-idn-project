@@ -28,19 +28,17 @@
 
 (defn- editor-cue
   [context]
-  (let [{:keys [cue col row] :as dialog-data} (fx/sub-ctx context subs/dialog-data :cue-chain-editor)
-        k (if (uuid? cue) (grid/cue-key cue) (fx/sub-ctx context subs/cue-key-at col row))
-        [col row] (or (some->> k (fx/sub-ctx context subs/key-slot)) [col row])]
-    (assoc dialog-data :key k :col col :row row)))
+  (let [{:keys [cue-key] :as dialog-data} (fx/sub-ctx context subs/dialog-data :cue-chain-editor)
+        [col row] (fx/sub-ctx context subs/key-slot cue-key)]
+    (assoc dialog-data :col col :row row)))
 
 (defn- effect-bank-tabs
-  [{:keys [col row item-id active-effect-tab]}]
+  [{:keys [cue-key item-id active-effect-tab]}]
   {:fx/type effect-bank/effect-bank
    :active-tab active-effect-tab
    :on-tab-change {:event/type :cue-chain/set-effect-tab}
    :item-event-template {:event/type :cue-chain/add-effect-from-bank
-                         :col col
-                         :row row
+                         :cue-key cue-key
                          :owner-id item-id}
    :scope :item})
 
@@ -94,16 +92,16 @@
   (routing-label menu-ctx (list-view/group-name group) group))
 
 (defn- item-menu-target
-  [context col row item-id]
-  (let [items (:items (fx/sub-ctx context subs/cue-cell-chain col row))]
+  [context cue-key item-id]
+  (let [items (:items (fx/sub-ctx context subs/cue-chain-of cue-key))]
     (when-let [item-path (chains/find-path-by-id items item-id)]
       (let [item (get-in items item-path)]
         {:own (:target item) :group? (chains/group? item)}))))
 
 (defn- item-target-menu
-  [{:keys [fx/context col row item-id]}]
-  (let [{:keys [own group?] :as target} (fx/sub-ctx context item-menu-target col row item-id)
-        explain (fx/sub-ctx context routing-subs/target-explain (fx/sub-ctx context subs/cue-key-at col row))]
+  [{:keys [fx/context cue-key item-id]}]
+  (let [{:keys [own group?] :as target} (fx/sub-ctx context item-menu-target cue-key item-id)
+        explain (fx/sub-ctx context routing-subs/target-explain cue-key)]
     {:fx/type :context-menu
      :items (if target
               (let [rows (target-control/menu-model (assoc (target-control/menu-context context)
@@ -113,17 +111,16 @@
                 [{:fx/type :menu
                   :text "Target"
                   :items (target-control/menu-items rows {:event/type :cue-chain/set-item-target
-                                                          :col col
-                                                          :row row
+                                                          :cue-key cue-key
                                                           :item-id item-id})}])
               [])}))
 
 (defn- cue-chain-context-menu
-  [col row item-or-group]
-  {:fx/type item-target-menu :col col :row row :item-id (:id item-or-group)})
+  [cue-key item-or-group]
+  {:fx/type item-target-menu :cue-key cue-key :item-id (:id item-or-group)})
 
 (defn- middle-section
-  [{:keys [fx/context col row cue-key active-preset-tab selected-item]}]
+  [{:keys [fx/context cue-key active-preset-tab selected-item]}]
   (let [is-preset? (and selected-item (= :preset (:type selected-item)))
         is-group? (and selected-item (chains/group? selected-item))
         explain (fx/sub-ctx context routing-subs/target-explain cue-key)
@@ -134,7 +131,7 @@
                        :scope scope
                        :own (:target selected-item)
                        :inherited (get-in explain [:item-inherits (:id selected-item)])
-                       :on-set {:event/type :cue-chain/set-item-target :col col :row row :item-id (:id selected-item)}
+                       :on-set {:event/type :cue-chain/set-item-target :cue-key cue-key :item-id (:id selected-item)}
                        :tooltip (if (= :group scope)
                                   "Where the group's content goes, unless an item in it sets its own"
                                   "Where this preset goes")})]
@@ -143,7 +140,7 @@
      :children (filterv
                 some?
                 [{:fx/type preset-bank/preset-bank
-                  :item-event-template {:event/type :cue-chain/add-preset :col col :row row}
+                  :item-event-template {:event/type :cue-chain/add-preset :cue-key cue-key}
                   :import-disabled? false
                   :active-tab active-preset-tab
                   :on-tab-change {:event/type :cue-chain/set-preset-tab}}
@@ -157,7 +154,7 @@
                                 :children [(item-target :item)]}
                                {:fx/type preset-param-editor/preset-param-editor
                                 :v-box/vgrow :always
-                                :cell [col row]
+                                :cue-key cue-key
                                 :preset-instance selected-item}]}
                    (when is-group?
                      {:fx/type :v-box
@@ -192,16 +189,16 @@
 (defn- cue-chain-editor-content
   [{:keys [fx/context]}]
   (let [dialog-data (editor-cue context)
-        {:keys [col row active-preset-tab active-effect-tab] cue-key :key} dialog-data
-        cue-id (grid/key-id cue-key)
-
+        {:keys [col row active-preset-tab active-effect-tab cue-key]} dialog-data
+        cue-list {:domain :cue-chains :entity-key (grid/key-id cue-key)}
         cue-chain (fx/sub-ctx context subs/cue-chain-of cue-key)
-        {:keys [selected-ids]} (subs/list-ui context [:cue-chain col row] (:items cue-chain))
+        {:keys [selected-ids]} (subs/list-ui context cue-list (:items cue-chain))
         [first-selected-path selected-item] (chains/sole-selected (:items cue-chain) selected-ids)
         first-selected-id (:id selected-item)
         has-item? (boolean selected-item)
         item-effects (:effects selected-item [])
-        selected-effect-ids (:selected-ids (subs/list-ui context [:item-effects col row] item-effects))
+        effects-list (when has-item? (assoc cue-list :owner-id first-selected-id))
+        selected-effect-ids (:selected-ids (subs/list-ui context effects-list item-effects))
 
         label-ctx {:names (fx/sub-ctx context routing-subs/names-ctx)
                    :explain (fx/sub-ctx context routing-subs/target-explain cue-key)}
@@ -225,8 +222,7 @@
                              :placeholder default-name
                              :editing? editing-name?
                              :on-commit {:event/type :cue-chain/set-name
-                                         :col col
-                                         :row row}}
+                                         :cue-key cue-key}}
                             {:fx/type :region :h-box/hgrow :always}
                             {:fx/type panel-buttons/panel-button
                              :id "cue-chain-panel-toggle-left"
@@ -242,29 +238,23 @@
                         :side :top
                         :desc {:fx/type list-view/list-editor
                                :items (:items cue-chain)
-                               :component-id [:cue-chain col row]
+                               :list cue-list
                                :item-id-key :preset-id
                                :item-registry-fn presets/presets-by-id
                                :fallback-label "Unknown Preset"
                                :get-item-label [cue-chain-item-label label-ctx]
                                :get-item-name cue-chain-item-name
                                :get-group-label [cue-chain-group-label label-ctx]
-                               :get-context-menu [cue-chain-context-menu col row]
-                               :on-change-event :chain/set-items
-                               :on-change-params {:domain :cue-chains :entity-key cue-id}
-                               :items-path (grid/path cue-key :items)
+                               :get-context-menu [cue-chain-context-menu cue-key]
                                :header-label "CUE CHAIN"
                                :empty-text "No presets\nAdd from bank →"}
                         :rest (if has-item?
                                 {:fx/type list-view/list-editor
                                  :items item-effects
-                                 :component-id [:item-effects col row]
+                                 :list effects-list
                                  :item-id-key :effect-id
                                  :item-registry-fn [get effect-descriptors]
                                  :fallback-label "Unknown Effect"
-                                 :on-change-event :cue-chain/set-item-effects
-                                 :on-change-params {:col col :row row :item-id first-selected-id}
-                                 :items-path {:domain :cue-chains :entity-key cue-id :owner-id first-selected-id}
                                  :header-label "ITEM EFFECTS"
                                  :empty-text "No effects\nAdd from bank →"}
                                 {:fx/type :v-box
@@ -277,13 +267,13 @@
                         :spacing 0
                         :children (filterv some?
                                            [{:fx/type middle-section
-                                             :col col :row row :cue-key cue-key
+                                             :cue-key cue-key
                                              :active-preset-tab active-preset-tab
                                              :selected-item selected-item}
 
                                             (when has-item?
                                               {:fx/type effect-bank-tabs
-                                               :col col :row row
+                                               :cue-key cue-key
                                                :item-id first-selected-id
                                                :active-effect-tab active-effect-tab})
 
@@ -310,13 +300,12 @@
                              :own (:target cue-chain)
                              :inherited (targets/cue-fallback nil (fx/sub-ctx context routing-subs/column-target col)
                                                               (fx/sub-ctx context routing-subs/default-target) col)
-                             :on-set {:event/type :cue-chain/set-target :col col :row row}
+                             :on-set {:event/type :cue-chain/set-target :cue-key cue-key}
                              :tooltip cue-target-tooltip}
                             {:fx/type reroute-editor/reroute-field
                              :cue-key cue-key}
                             {:fx/type common/trigger-mode-dropdown
-                             :col col
-                             :row row
+                             :cue-key cue-key
                              :trigger-mode (:trigger-mode cue-chain)}
                             {:fx/type mod-param/knob-number-control
                              :owner :cue
@@ -324,7 +313,7 @@
                              :label "Speed"
                              :value (:speed cue-chain)
                              :param-spec {:min 0.25 :max 4.0 :default 1.0}
-                             :event {:event/type :cue-chain/set-speed :col col :row row}}
+                             :event {:event/type :cue-chain/set-speed :cue-key cue-key}}
                             (assoc (common/controls-button col row :cue)
                                    :id "cue-chain-triggers"
                                    :tooltip {:fx/type :tooltip
@@ -348,7 +337,7 @@
 
 (defn cue-chain-editor-dialog
   [{:keys [fx/context]}]
-  (let [{:keys [col row] cue-key :key} (editor-cue context)
+  (let [{:keys [col row cue-key]} (editor-cue context)
         chain-name (:name (fx/sub-ctx context subs/cue-chain-of cue-key))]
     {:fx/type common/dialog-stage
      :dialog-id :cue-chain-editor

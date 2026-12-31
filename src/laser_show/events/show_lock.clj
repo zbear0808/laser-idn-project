@@ -6,7 +6,6 @@
    only when it changes a Reroute there. Inside it only timing/wrap-dark."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.safety :as safety]
-            [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.common.notice :as notice]
@@ -55,23 +54,16 @@
 (def ^:private chain-edit-namespaces
   #{"chain" "modulator" "keyframe"})
 
-(def ^:private instance-addressed
-  #{:modulator/toggle :modulator/update-param :modulator/set-type :modulator/update-static-value
-    :chain/update-color-param :keyframe/update-color-param})
-
 (defn- reroute-edit?
-  [{:keys [event/type domain entity-key effect-path state] :as event}]
+  [{:keys [event/type domain entity-key effect-path state]}]
   (boolean
    (and (keyword? type)
         (contains? chain-edit-namespaces (namespace type))
         (case domain
           :cue-reroutes true
-          :effect-chains (let [path (if (contains? instance-addressed type)
-                                      (chain-helpers/resolve-effect-instance-path state event)
-                                      effect-path)]
-                           (and (sequential? path)
-                                (contains? reroute/zone-stage-ids
-                                           (:effect-id (get-in state (into [:chains :effect-chains entity-key :items] path))))))
+          :effect-chains (and (sequential? effect-path)
+                              (contains? reroute/zone-stage-ids
+                                         (:effect-id (get-in state (into [:chains :effect-chains entity-key :items] effect-path)))))
           false))))
 
 (defn- reroutes-in
@@ -84,9 +76,9 @@
           (get-in state [:chains :effect-chains]))))
 
 (defn- changes-a-reroute?
-  [handler {:keys [event/type domain state] :as event}]
+  [handler {:keys [event/type state] address :list :as event}]
   (when (or (= :effect-chain/add-effect-from-bank type)
-            (and (= :chain/set-items type) (= :effect-chains domain)))
+            (and (keyword? type) (= "list" (namespace type)) (= :effect-chains (:domain address))))
     (let [after (:state (handler event))]
       (and (some? after) (not= (reroutes-in after) (reroutes-in state))))))
 

@@ -228,7 +228,7 @@
                                        {:id #uuid "00000000-0000-0000-0000-0000000000a2" :effect-id :axis-transform :enabled? true
                                         :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
                             (assoc-in [:chains :projector-effects :b :items] [])
-                            (assoc-in [:list-ui [:projector-effects :a]]
+                            (assoc-in [:list-ui (tg/laser-list :a)]
                                       {:selected-ids #{#uuid "00000000-0000-0000-0000-0000000000a2"}
                                        :last-selected-id #uuid "00000000-0000-0000-0000-0000000000a2"}))))
 

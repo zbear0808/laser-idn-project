@@ -148,14 +148,13 @@
                                               [:red :green :blue])))]
         (events/write-state! #(-> %
                                   (tg/with-fx [0 0] {:active? false :items [(set-color a) (set-color b)]})
-                                  (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
+                                  (assoc-in [:list-ui (tg/fx-list 0 0)] {:selected-ids #{a} :last-selected-id a})))
         (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
         (ui/wait-for! #(some? (picker)))
         (when keyframes
           (fixtures/select-keyframe! a 1)
           (is (ui/wait-for! #(= "Selected: Keyframe 2 @ 100%" (ui/node-text ".keyframe-panel-actions .label-secondary")))))
-        (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 0 0)
-                                                 :items [(set-color b) (set-color a)]})
+        (ui/on-fx-thread #(do (fixtures/drop-before! (tg/fx-list 0 0) b a)
                               (ui/pick-color! (picker) Color/RED)))
         (is (ui/wait-for! #(= {:red 1.0 :green 0.0 :blue 0.0} (colour-of a))) "A's colour, A now second")
         (is (= [b a] (mapv :id (items))))

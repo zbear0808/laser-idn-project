@@ -19,7 +19,8 @@
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.starter :as starter]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.drag-drop-cell :as dd])
+            [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.list :as list-view])
   (:import [javafx.scene Scene]
            [javafx.scene.input Clipboard ClipboardContent DataFormat]
            [org.testfx.util WaitForAsyncUtils]))
@@ -208,10 +209,16 @@
             (app/stop!)
             (report-unmount-errors! report @tested)))))))
 
-(defn set-cue-items!
-  "Dispatch the edit that gives cue [0 0]'s chain these items."
-  [items]
-  (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key (tg/cid 0 0) :items items}))
+(defn list-selector
+  "The selector of the list address names, or of what selector finds in it."
+  ([address] (str "#" (list-view/list-id address)))
+  ([address selector] (str (list-selector address) " " selector)))
+
+(defn drop-before!
+  "Dispatch the drop of item id before item target-id in the list address names."
+  [address id target-id]
+  (events/dispatch! {:event/type :list/perform-drop :list address
+                     :dragging-ids #{id} :target-id target-id :drop-position :before}))
 
 (defn drivers-loaded!
   "Dispatch the add-on load's end with every registered driver and no

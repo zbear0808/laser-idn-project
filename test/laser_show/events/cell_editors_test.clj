@@ -6,12 +6,12 @@
             [laser-show.test-support.pipeline :as pipeline]))
 
 (def ^:private grids
-  [{:grid :cues :dialog :cue-chain-editor :id-key :cue :open :cue-chain/open-editor
+  [{:grid :cues :dialog :cue-chain-editor :id-key :cue-key :open :cue-chain/open-editor
     :move :grid/move-cell :clear :grid/clear-cell :paste :grid/paste-cell
     :add {:event/type :cue-chain/add-preset :item-id :circle} :rename :cue-chain/set-name
     :clip {:type :cue-chain :data {:items [{:type :preset :preset-id :circle}]} :copied-at 1}
     :place #(tg/set-cues %1 (update-vals %2 (fn [id] {:items [{:id id :type :preset :preset-id :circle}]})))}
-   {:grid :effects :dialog :effect-chain-editor :id-key :cell :open :effect-chain/open-editor
+   {:grid :effects :dialog :effect-chain-editor :id-key :cell-key :open :effect-chain/open-editor
     :move :effects/move-cell :clear :effects/clear-cell :paste :effects/paste-cell
     :add {:event/type :effect-chain/add-effect-from-bank :item-id :scale} :rename :effect-chain/set-name
     :clip {:type :effects-cell :data {:items [{:effect-id :scale :enabled? true :params {}}]} :copied-at 1}
@@ -23,8 +23,9 @@
                 clear {:event/type clear :col 0 :row 0}
                 paste {:event/type paste :col 0 :row 0}
                 open {:event/type open :col 0 :row 0}
-                add (assoc add :col 0 :row 0)
-                rename {:event/type rename :col 0 :row 0 :name "Mine"}
+                in-editor (fn [event] (fn [state] (assoc event id-key (get-in state [:ui :dialogs dialog id-key]))))
+                add (in-editor add)
+                rename (in-editor {:event/type rename :name "Mine"})
                 undo {:event/type :edit/undo}
                 redo {:event/type :edit/redo}
                 both {[0 0] (random-uuid) [1 0] (random-uuid)}]
@@ -45,9 +46,9 @@
            ["a slot opened empty, filled and cleared" {} [open add clear] false nil]
            ["a slot filled, then opened again" {} [open add open undo] false nil]]]
     (testing (str grid ": " why)
-      (let [after (reduce pipeline/run-event
+      (let [after (reduce #(pipeline/run-event %1 (if (fn? %2) (%2 %1) %2))
                           (-> (domains/build-initial-state) (assoc-in [:ui :clipboard] clip) (place cells))
                           events)
             editor (get-in after [:ui :dialogs dialog])]
         (is (= [open? slot]
-               [(:open? editor) (grid/slot-in (grid/layout after grid) (id-key editor))]))))))
+               [(:open? editor) (grid/slot-of after (id-key editor))]))))))

@@ -296,7 +296,7 @@
   []
   (events/write-state! tg/with-fx [0 0] {:active? true :items [{:type :effect :id dial-fx :effect-id :rotation :enabled? true
                                                                 :params {:angle 0.0}}]})
-  (events/write-state! assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{dial-fx} :last-selected-id dial-fx})
+  (events/write-state! assoc-in [:list-ui (tg/fx-list 0 0)] {:selected-ids #{dial-fx} :last-selected-id dial-fx})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (the-dial)))
   (the-dial))

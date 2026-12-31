@@ -195,9 +195,9 @@
                                                   :params {:radius 0.5 :num-points 64}
                                                   :effects [{:id fx-id :effect-id (:id effect) :enabled? true
                                                              :params (effects/get-default-params (:id effect))}]}]})
-                              (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{item-id} :last-selected-id item-id})))
+                              (assoc-in [:list-ui (tg/cue-list 0 0)] {:selected-ids #{item-id} :last-selected-id item-id})))
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-    (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id fx-id :mode :single})
+    (events/dispatch! {:event/type :list/select-item :list (tg/cue-list 0 0 item-id) :item-id fx-id :mode :single})
     (ui/wait-for! #(some-> (window-root "Cue Chain") host-editor))))
 
 (deftest compact-keyframes-fit-the-card-width-test
@@ -293,7 +293,7 @@
                                                       :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
                               (assoc-in [:projector-ui :active-projector] :a)
                               (assoc-in [:chains :projector-effects :a :items] [fx])
-                              (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{(:id fx)} :last-selected-id (:id fx)})))
+                              (assoc-in [:list-ui (tg/laser-list :a)] {:selected-ids #{(:id fx)} :last-selected-id (:id fx)})))
     (events/dispatch! {:event/type :ui/set-active-tab :tab-id :projectors})
     (let [column #(some-> (ui/main-window) .getScene .getRoot (.lookup "#projector-column-right"))]
       (ui/wait-for! #(some-> (column) host-editor))

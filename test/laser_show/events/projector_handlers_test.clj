@@ -409,7 +409,7 @@
       (assoc-in [:chains :projector-effects :p1 :items] [{:id (random-uuid) :effect-id :rgb-curves :params {}}])
       (assoc-in [:chains :projector-effects :p2 :items] [])
       (assoc-in [:ui :projector-effect-ui-state :p1] {:active-curve-channel :r})
-      (assoc-in [:list-ui [:projector-effects :p1]] {:selected-ids #{}})
+      (assoc-in [:list-ui (tg/laser-list :p1)] {:selected-ids #{}})
       (assoc-in [:virtual-projectors :vp1] {:name "VP" :parent-projector-id :p1})
       (assoc-in [:virtual-projectors :vp2] {:name "VP2" :parent-projector-id :p2})
       (assoc-in [:projector-ui :active-projector] :p1)
@@ -435,7 +435,7 @@
     (is (some? (get-in state [:projectors :p2])) "the other projector stays")
     (is (not (contains? (get-in state [:chains :projector-effects]) :p1)))
     (is (not (contains? (get-in state [:ui :projector-effect-ui-state]) :p1)))
-    (is (not (contains? (:list-ui state) [:projector-effects :p1])))
+    (is (not (contains? (:list-ui state) (tg/laser-list :p1))))
     (is (= #{:vp2} (set (keys (:virtual-projectors state)))) "its virtual projectors go with it")
     (is (nil? (get-in state [:projector-ui :active-projector])))
     (is (nil? (get-in state [:projector-ui :calibrating-projector-id])))
@@ -1124,16 +1124,15 @@
   (let [s0 (history/mark-clean state-with-projector)
         removed (piped-state s0 {:event/type :projectors/remove :projector-id test-projector-id})
         at {:domain :projector-effects :entity-key test-projector-id}
-        items [{:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :rgb-curves :enabled? true :params {}}]
-        set-items (merge at {:event/type :chain/set-items :items items})
+        add-group {:event/type :list/create-empty-group :list at}
         add-keyframe (merge at {:event/type :keyframe/add :effect-path [1] :position 0.5})
         chain #(get-in % [:chains :projector-effects test-projector-id])]
     (is (not (contains? (get-in removed [:chains :projector-effects]) test-projector-id)))
-    (doseq [event [set-items add-keyframe]]
+    (doseq [event [add-group add-keyframe]]
       (is (nil? (:state (events/handle-event-pipeline (assoc event :state removed :time 2000))))
           (str (:event/type event) ": nothing to commit, so no orphan chain and no undo step")))
     (testing "a projector that is there still takes them"
-      (is (= items (:items (chain (piped-state s0 set-items)))))
+      (is (not= (chain s0) (chain (piped-state s0 add-group))))
       (is (not= (chain s0) (chain (piped-state s0 add-keyframe)))))))
 
 (def ^:private fields-descriptor

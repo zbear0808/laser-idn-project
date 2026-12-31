@@ -466,7 +466,7 @@
         view (layout/clamp-view (:view state) content-beats content-height)
         follow? (:follow? state true)
         viewport {:swap-state swap-state :content-beats content-beats :content-height content-height}
-        tracks-ui (fx/sub-ctx context subs/list-ui-state [:timeline-tracks show-id])
+        tracks-ui (fx/sub-ctx context subs/list-ui-state {:domain :timeline-tracks :entity-key (shows/play-key show-id)})
         selected-track-id (let [id (first (:selected-ids tracks-ui))]
                             (when (and id (model/find-track tracks id)) id))
         insert-track-id (model/insert-track tracks selected-track-id)

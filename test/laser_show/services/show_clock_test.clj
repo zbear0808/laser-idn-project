@@ -734,7 +734,7 @@
     (ticks! 2)
     (is (some? (cue-warnings)))
     (is (not (contains? (get (cue-warnings) (tg/ck 0 0)) :item)) "its editor is closed: no item counts")
-    (state/swap-state! assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :cue (tg/cid 0 0)})
+    (state/swap-state! assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :cue-key (tg/ck 0 0)})
     (ticks! 20 50000000)
     (is (= {:id :big :points 2000} (get-in (cue-warnings) [(tg/ck 0 0) :item])) "open: the circle's 2,000 points")
     (testing "the timeline editor's show too, played under its key"

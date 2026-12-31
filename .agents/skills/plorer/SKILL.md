@@ -160,8 +160,9 @@ For test mode. Use the input that really triggers the change (Enter, selection, 
 (wait-for #(get (state [:chains :cue-chains]) [2 1]))
 
 ;; Read the items of the editor's cue chain.
+(def cue-list {:domain :cue-chains :entity-key (get (state [:grid :cues]) [2 1])})
 (mapv #(text-of (p/one % javafx.scene.control.Label))
-      (p/all dlg "#list-editor-cue-chain-2-1" ".chain-item"))  ; => ["Circle [All]"]
+      (p/all dlg (str "#" (laser-show.views.components.list/list-id cue-list)) ".chain-item"))  ; => ["Circle [All]"]
 
 ;; Drag a slider thumb, here the editor's first slider. Mouse drags work;
 ;; drag-and-drop doesn't, see Gotchas.
