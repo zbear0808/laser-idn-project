@@ -190,6 +190,15 @@
     [state (grid-key grid id)]
     (put state grid slot (:empty (get grids grid)))))
 
+(defn put-empty
+  "state with an empty cell of key k, as ensure-at makes one, at the free slot
+   of its grid."
+  [state k slot]
+  (let [grid (key-grid k)]
+    (-> state
+        (assoc-in (path k) (:empty (get grids grid)))
+        (place grid slot (key-id k)))))
+
 (defn delete
   "state without the cell at slot of grid: its chain, its slot, the bindings
    to it, every vibe's and the engine's names of it, and its run."
@@ -217,7 +226,8 @@
         (place grid to id))
     state))
 
-(defn- empty-chain?
+(defn empty-chain?
+  "Does chain hold nothing: no items and no name?"
   [chain]
   (and (map? chain)
        (empty? (:items chain))
