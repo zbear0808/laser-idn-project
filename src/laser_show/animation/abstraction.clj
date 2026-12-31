@@ -221,6 +221,10 @@
 
 (deftype Generator [^long wave ^double per ^double start ^double amp ^double ofs ^long mode ^double fixed])
 
+(def ^:private banks
+  (mapv (fn [[x y z pinch] blank] {:drawn [x y z] :pinch pinch :blank blank})
+        (partition 4 slots) blank-keys))
+
 (deftype Layer [^objects drawn ^Generator pinch ^long blank])
 
 (defn- wave
@@ -255,10 +259,11 @@
   ^objects [params ^double seconds]
   (let [axes-drawn (if (flag? params :use-z?) 3 2)]
     (object-array
-     (map (fn [bank-slots blank-key]
-            (let [made (mapv #(generator params % seconds) bank-slots)]
-              (Layer. (object-array (take axes-drawn made)) (peek made) (choice-index params blank-key blanks))))
-          (partition 4 slots) blank-keys))))
+     (mapv (fn [{:keys [drawn pinch blank]}]
+             (Layer. (object-array (mapv #(generator params % seconds) (subvec drawn 0 axes-drawn)))
+                     (generator params pinch seconds)
+                     (choice-index params blank blanks)))
+           banks))))
 
 (defn- unit-wave
   ^double [^Generator g ^double s]
