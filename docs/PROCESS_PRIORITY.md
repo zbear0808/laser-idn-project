@@ -140,4 +140,6 @@ With the group and no limit nothing kills the app. The count still runs, so a th
 
 **RealtimeKit wears out.** Its daemon was killed after 1554 grants, by its own 200 ms limit as far as we can tell: it is real-time only while it answers, and that time seems to add up. D-Bus starts it again at the next ask. On Pop!_OS without the `.deb`, 17 threads a minute would get there in about an hour and a half.
 
-**Not measured:** the group after a real login, the installed app under the exemption, E-STOP itself at 96 lasers, and a stock Ubuntu or Fedora.
+**Each release build checks it:** the installed app must say in its log that it goes before other programs, on Windows, both Macs and Ubuntu, there through the `.deb`'s group after a new login (`scripts/launcher-smoke`).
+
+**Not measured:** a desktop login, the installed app under the exemption, E-STOP itself at 96 lasers, and Fedora.
