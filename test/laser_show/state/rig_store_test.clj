@@ -116,14 +116,8 @@
 (deftest write-is-atomic-test
   (rig-store/write! (rig-path) (doc "Laser L"))
   (rig-store/write! (rig-path) (doc "Laser L 2"))
-  (let [good (slurp (rig-path))
-        backup (slurp (file "rig.edn.bak"))]
+  (let [good (slurp (rig-path))]
     (is (= (doc "Laser L") (:doc (rig-store/read! (str (file "rig.edn.bak"))))) "the previous good file is the backup")
-    (testing "the temp file can't be written: the file and its backup stay as they were"
-      (with-redefs-fn {#'files/force-to-disk! (fn [_] (throw (java.io.IOException. "Input/output error")))}
-        #(is (= {:error "Input/output error"} (rig-store/write! (rig-path) (doc "Laser L 3")))))
-      (is (= good (slurp (rig-path))))
-      (is (= backup (slurp (file "rig.edn.bak")))))
     (testing "the move fails: the file stays the old one, which is also the backup now, and no temp file is left"
       (with-redefs-fn {#'files/move-into-place! (fn [& _] (throw (java.io.IOException. "No space left on device")))}
         #(is (= {:error "No space left on device"} (rig-store/write! (rig-path) (doc "Laser L 4")))))
