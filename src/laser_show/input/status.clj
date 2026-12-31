@@ -97,13 +97,14 @@
   [port]
   (and (int? port) (<= 1 port 65535)))
 
-(defn wanted-devices
-  "What config ([:config]) says should be open: {:midi #{input name} :osc
-   port or nil :ltc {:device :channel} or nil}."
-  [{:keys [midi osc timecode]}]
-  {:midi (:devices midi)
-   :osc (when (:enabled? osc) (:port osc))
-   :ltc (when (= :ltc (:source timecode)) (saved-ltc-line timecode))})
+(defn wanted-device
+  "What config ([:config]) says should be open of kind: :midi, the set of
+   input names; :osc, its port or nil; :ltc, {:device :channel} or nil."
+  [{:keys [midi osc timecode]} kind]
+  (case kind
+    :midi (:devices midi)
+    :osc (when (:enabled? osc) (:port osc))
+    :ltc (when (= :ltc (:source timecode)) (saved-ltc-line timecode))))
 
 (defn- channel?
   [c]
@@ -153,6 +154,7 @@
         (update-in [:midi :channel-filter] #(some-> % set))
         (checked [:midi :clock-input] input-choice?)
         (checked [:timecode :mtc-input] input-choice?)
+        (checked [:timecode :ltc] map?)
         (checked [:osc :port] port?)
         (checked [:osc :address-mappings] map?)
         (update-in [:osc :address-mappings] #(into {} (filter mapping?) %))

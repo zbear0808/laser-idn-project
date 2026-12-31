@@ -1,7 +1,7 @@
 (ns laser-show.input.devices
   "Owns the MIDI inputs, the OSC server and the LTC audio line, and reports their status as events through
    the asking effect's dispatch fn. One worker thread (input-devices) runs submit!'s requests one at a
-   time, and every plug-check-ms opens what [:config] names and isn't open (input.status/wanted-devices);
+   time, and every plug-check-ms opens what [:config] names and isn't open (input.status/wanted-device);
    only a request, or an input that went, closes one. The registry holds what is open, and whoever takes
    an entry out closes it. release! closes all and drops requests until open!."
   (:require [clojure.string :as str]
@@ -22,10 +22,12 @@
    the open MIDI inputs are still there."
   3000)
 
+(def ^:private no-tries {:line nil :short-runs 0})
+
 (def ^:private nothing-open
   {:midi {} :osc nil :ltc nil
    :failed {:midi #{} :osc #{} :ltc #{} :check #{}}
-   :ltc-tries nil
+   :ltc-tries no-tries
    :midi-told? false :checking? false})
 
 (defonce ^{:private true}
@@ -215,7 +217,7 @@
       (log/warn "LTC reader thread for" device "did not end within" join-ms "ms"))))
 
 (defn- ltc-reader
-  [line {:keys [device channel]} running? chunks quiet?]
+  [line {:keys [device channel]} running? !frames]
   (let [{:keys [channels sample-rate]} line]
     (worker/daemon-thread "ltc-capture"
                           (fn []
@@ -223,21 +225,30 @@
                               (ltc/read-loop! line
                                               (fn [samples frames end-ns]
                                                 (ltc/on-chunk! samples frames channels channel sample-rate end-ns)
-                                                (swap! chunks inc))
+                                                (swap! !frames + frames))
                                               running?)
                               (catch Throwable t
-                                (when (and @running? (not quiet?))
+                                (when @running?
                                   (log/warn t "LTC input" device "stopped reading")))
                               (finally
                                 (if @running? (ltc/lost!) (ltc/silent!))))))))
 
-(def ^:private steady-chunks 200)
+(def ^:private good-run-s 30)
 
-(def ^:private most-passes-waited 10)
+(def ^:private most-short-runs 2)
 
-(defn- steady?
-  [{:keys [chunks]}]
-  (<= (long steady-chunks) (long @chunks)))
+(defn- short-run?
+  [{:keys [line !frames]}]
+  (< (long @!frames) (* (long good-run-s) (long (:sample-rate line)))))
+
+(defn- keeps-stopping?
+  [ltc-line]
+  (let [{:keys [line short-runs]} (:ltc-tries @!registry)]
+    (and (= ltc-line line) (<= (long most-short-runs) (long short-runs)))))
+
+(defn- on-line
+  [{:keys [line] :as tries} ltc-line]
+  (if (= ltc-line line) tries {:line ltc-line :short-runs 0}))
 
 (defn- live-ltc
   []
@@ -246,20 +257,19 @@
       (select-keys open [:device :channel]))))
 
 (defn- start-reader!
-  [line {:keys [device channel] :as ltc-line} quiet? generation]
+  [line {:keys [device channel] :as ltc-line} generation]
   (let [running? (atom true)
-        chunks (atom 0)
-        thread (ltc-reader line ltc-line running? chunks quiet?)]
+        !frames (atom 0)
+        thread (ltc-reader line ltc-line running? !frames)]
     (if (= ltc-line (:line (:ltc-tries @!registry)))
       (ltc/reopened!)
       (ltc/reset-decoder!))
     (if (keep! generation #(-> %
-                               (assoc :ltc {:line line :thread thread :running? running? :chunks chunks
+                               (assoc :ltc {:line line :thread thread :running? running? :!frames !frames
                                             :device device :channel channel})
-                               (assoc-in [:ltc-tries :line] ltc-line)))
+                               (update :ltc-tries on-line ltc-line)))
       (do (.start ^Thread thread)
-          (when-not quiet?
-            (log/info "Reading LTC from" device "channel" (inc (long channel)))))
+          (log/info "Reading LTC from" device "channel" (inc (long channel))))
       (ltc/close-line! line))
     nil))
 
@@ -267,31 +277,18 @@
   [{:keys [device channel]}]
   (let [{:keys [channels] :as listed} (u/seek #(= device (:name %)) (ltc/list-inputs))]
     (cond
-      (nil? listed) (str "The audio input " device " isn't there")
+      (nil? listed) (str "The audio input " device " isn't there: it opens when it is back")
       (<= (long channels) (long channel)) (str "The audio input " device " has no channel " (inc (long channel))))))
 
-(defn- because
-  [ltc-line kind text]
-  {[ltc-line kind] {:error text :why text}})
-
 (defn- open-line!
-  [{:keys [device] :as ltc-line} quiet? generation]
+  [{:keys [device] :as ltc-line} generation]
   (try
     (if-let [text (not-there ltc-line)]
-      (because ltc-line :absent text)
-      (start-reader! (ltc/open-line! device) ltc-line quiet? generation))
+      {[ltc-line :absent] {:error text :why text}}
+      (start-reader! (ltc/open-line! device) ltc-line generation))
     (catch Exception e
       (let [text (str "Could not open the audio input " device)]
-        {[ltc-line :refused] {:error text :why (str text ": " (ex-message e))}}))))
-
-(defn- ended
-  [{:keys [device] :as ltc-line}]
-  (try
-    (if-let [text (not-there ltc-line)]
-      (because ltc-line :absent text)
-      (because ltc-line :ended (str "The audio input " device " opens, but stops at once")))
-    (catch Exception e
-      (because ltc-line :ended (str "The audio input " device " stopped: " (ex-message e))))))
+        {[ltc-line :refused] {:error (str text ": trying again") :why (str text ": " (ex-message e))}}))))
 
 (defn- close-ltc!
   [join-ms]
@@ -301,71 +298,37 @@
 (defn- open-ltc!
   [request generation]
   (let [ltc-line (update (select-keys request [:device :channel]) :channel status/ltc-channel)]
+    (keep! generation #(assoc-in % [:ltc-tries :short-runs] 0))
     (when-not (= ltc-line (live-ltc))
       (close-ltc! ltc-join-ms)
-      (keep! generation #(assoc % :ltc-tries (when (= ltc-line (:line (:ltc-tries %))) {:line ltc-line})))
-      (let [failures (open-line! ltc-line false generation)]
+      (let [failures (open-line! ltc-line generation)]
         (settle! generation :ltc #{} failures)
         (:error (first (vals failures)))))))
 
-(defn- wait-longer
-  [{:keys [fails] :as tries}]
-  (let [fails (inc (long (or fails 0)))]
-    (assoc tries :fails fails :wait (min (long most-passes-waited) (bit-shift-left 1 (min fails 10))))))
-
-(defn- ltc-failed
-  [ltc-line dead failures generation]
-  (when (or (settle! generation :ltc #{} failures) (and dead (steady? dead)))
-    {:device nil :channel (:channel ltc-line) :error (:error (first (vals failures)))}))
-
-(defn- ltc-works
-  [ltc-line generation]
-  (settle! generation :ltc #{} nil)
-  ltc-line)
-
-(defn- try-ltc!
-  [ltc-line dead generation]
-  (let [again? (contains? (failed :ltc) [ltc-line :ended])
-        failures (open-line! ltc-line again? generation)]
-    (cond
-      failures (ltc-failed ltc-line dead failures generation)
-      again? nil
-      :else (ltc-works ltc-line generation))))
-
-(defn- check-live-ltc!
-  [live generation]
-  (when (and (steady? (:ltc @!registry)) (seq (failed :ltc)))
-    (keep! generation #(update % :ltc-tries dissoc :fails :wait))
-    (log/info "LTC input" (:device live) "reads again")
-    (ltc-works live generation)))
-
-(defn- check-dead-ltc!
-  [ltc-line generation]
-  (let [dead (take-ltc!)
-        wait (long (get-in @!registry [:ltc-tries :wait] 0))]
+(defn- take-dead-ltc!
+  [generation]
+  (when-let [dead (take-ltc!)]
     (stop-ltc! dead ltc-join-ms)
-    (cond
-      (nil? ltc-line)
-      (do (settle! generation :ltc #{} nil)
-          (when dead {:device nil :channel (:channel dead)}))
+    (keep! generation #(update-in % [:ltc-tries :short-runs] (if (short-run? dead) inc (constantly 0))))
+    dead))
 
-      (and dead (not (steady? dead)) (= ltc-line (select-keys dead [:device :channel])))
-      (let [failures (ended ltc-line)]
-        (when (contains? failures [ltc-line :ended])
-          (keep! generation #(update % :ltc-tries wait-longer)))
-        (ltc-failed ltc-line dead failures generation))
-
-      (pos? wait)
-      (do (keep! generation #(assoc-in % [:ltc-tries :wait] (dec wait)))
-          nil)
-
-      :else (try-ltc! ltc-line dead generation))))
+(defn- try-line!
+  [{:keys [device] :as ltc-line} generation]
+  (if (keeps-stopping? ltc-line)
+    (let [text (str "The audio input " device " keeps stopping: press Refresh")]
+      {[ltc-line :stopping] {:error text :why text}})
+    (open-line! ltc-line generation)))
 
 (defn- check-ltc!
-  [ltc-line generation]
-  (if-let [live (live-ltc)]
-    (check-live-ltc! live generation)
-    (check-dead-ltc! ltc-line generation)))
+  [{:keys [channel] :as ltc-line} generation]
+  (when-not (live-ltc)
+    (let [dead (take-dead-ltc! generation)
+          failures (when ltc-line (try-line! ltc-line generation))
+          news? (settle! generation :ltc #{} failures)]
+      (cond
+        (nil? ltc-line) (when dead {:device nil :channel (:channel dead)})
+        (nil? failures) ltc-line
+        (or dead news?) {:device nil :channel channel :error (:error (first (vals failures)))}))))
 
 (defn- checked
   [generation kind check]
@@ -380,10 +343,12 @@
 
 (defn- check-devices!
   [dispatch generation]
-  (let [{:keys [midi osc ltc]} (status/wanted-devices (:config (state/get-raw-state)))
-        report (u/filter-vals {:midi (checked generation :midi #(check-midi! midi generation))
-                               :osc (checked generation :osc #(check-server! osc generation))
-                               :ltc (checked generation :ltc #(check-ltc! ltc generation))}
+  (let [config (:config (state/get-raw-state))
+        check-kind (fn [kind check!]
+                     (checked generation kind #(check! (status/wanted-device config kind) generation)))
+        report (u/filter-vals {:midi (check-kind :midi check-midi!)
+                               :osc (check-kind :osc check-server!)
+                               :ltc (check-kind :ltc check-ltc!)}
                               some?)]
     (when (and (seq report) (worker/current? !runtime generation))
       (dispatch (assoc report :event/type :input/devices-checked)))))
@@ -428,7 +393,7 @@
                         (merge {:device nil :channel (:channel request)} (open-ltc))
                         error))
     :ltc/close (do (close-ltc! ltc-join-ms)
-                   (keep! generation #(assoc % :ltc-tries nil))
+                   (keep! generation #(assoc % :ltc-tries no-tries))
                    (settle! generation :ltc #{} nil)
                    (result :timecode/ltc-closed request {} nil))))
 

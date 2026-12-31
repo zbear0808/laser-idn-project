@@ -470,7 +470,7 @@
   [f & {:keys [failing]}]
   (let [log (atom {:opened [] :closed [] :chunks 0 :threads #{}})
         latches (atom {})
-        unplugged (atom #{})]
+        unplugged (atom {})]
     (with-redefs [ltc/list-inputs (constantly [{:name "USB Audio" :channels 2} {:name "Built-in" :channels 1}])
                   ltc/open-line! (fn [device]
                                    (when (contains? (set failing) device)
@@ -488,11 +488,17 @@
                                        (when (and @running? (not (contains? @unplugged line))
                                                   (not (.await latch 10 java.util.concurrent.TimeUnit/MILLISECONDS)))
                                          (recur))))
-                                   (when (contains? @unplugged line) (throw (ex-info "unplugged" {:device (:device l)}))))
+                                   (when-let [more-chunks (get @unplugged line)]
+                                     (dotimes [_ more-chunks] (on-chunk (short-array 512) 256 (System/nanoTime)))
+                                     (throw (ex-info "unplugged" {:device (:device l)}))))
                   ltc/close-line! (fn [{:keys [line device]}]
                                     (swap! log update :closed conj device)
                                     (some-> ^CountDownLatch (get @latches line) .countDown))]
-      (f log #(swap! unplugged into (keys @latches))))))
+      (f log (fn unplug!
+               ([] (unplug! 0))
+               ([more-chunks] (swap! unplugged #(merge (zipmap (keys @latches) (repeat more-chunks)) %))))))))
+
+(def ^:private half-a-minute-of-chunks 5700)
 
 (defn- ltc-threads-alive
   []
@@ -546,9 +552,9 @@
          (devices/submit! {:op :ltc/open :request-id 3 :device "USB Audio" :channel 2} (submitted results))
          (is (eventually? #(= 3 (count @results)))))
        (is (= [{:event/type :timecode/ltc-opened :request-id 1 :device nil :channel 0
-                :error "Could not open the audio input Built-in"}
+                :error "Could not open the audio input Built-in: trying again"}
                {:event/type :timecode/ltc-opened :request-id 2 :device nil :channel 0
-                :error "The audio input Gone isn't there"}
+                :error "The audio input Gone isn't there: it opens when it is back"}
                {:event/type :timecode/ltc-opened :request-id 3 :device nil :channel 2
                 :error "The audio input USB Audio has no channel 3"}]
               @results))
@@ -575,7 +581,7 @@
            (reset! there? false)
            (unplug!)
            (is (eventually? #(= 2 (count @results))))
-           (is (= {:event/type :input/devices-checked :ltc {:device nil :channel 0 :error "The audio input USB Audio isn't there"}}
+           (is (= {:event/type :input/devices-checked :ltc {:device nil :channel 0 :error "The audio input USB Audio isn't there: it opens when it is back"}}
                   (last @results)))
            (let [n @listings] (is (eventually? #(<= (+ n 3) @listings))))
            (is (= :lost (level)) "the reader's own end says the input is lost, and looking for it doesn't change that")
@@ -595,89 +601,173 @@
              (is (nil? (devices/open-ltc)))
              (is (= :none (level)) "a line closed on purpose isn't lost"))))))))
 
-(deftest an-ltc-input-that-stops-at-once-is-told-once-and-tried-less-often-test
-  (fake-lines
-   (fn [log _]
-     (let [results (atom [])
-           usb {:device "USB Audio" :channel 0}
-           heard {:synced? true :heard-ns 5 :anchor-ns 5 :anchor-seconds 61.5 :fps 25}
-           listings (atom 0)
-           list-inputs ltc/list-inputs
-           steady? (atom false)
-           stay-open (CountDownLatch. 1)
-           reports #(mapv :ltc @results)]
-       (log-test/with-log
-         (with-redefs [devices/plug-check-ms 10
-                       ltc/list-inputs #(do (swap! listings inc) (list-inputs))
-                       ltc/read-loop! (fn [_ on-chunk _]
-                                        (if @steady?
-                                          (do (dotimes [_ 300] (on-chunk (short-array 512) 256 (System/nanoTime)))
-                                              (.await stay-open))
-                                          (throw (ex-info "stopped (a test's fake)" {}))))]
-           (name-devices! {:timecode {:source :ltc :ltc usb}})
-           (devices/submit! {:op :check} (submitted results))
-           (is (eventually? #(seq (:opened @log))))
-           (swap! @#'ltc/!state merge heard)
-           (Thread/sleep 600)
-           (let [opens (count (:opened @log))]
-             (is (<= 3 opens 12) "it keeps trying, less and less often: every 10 ms would be about 50"))
-           (is (= [usb {:device nil :channel 0 :error "The audio input USB Audio opens, but stops at once"}] (reports)))
-           (is (= 1 (warnings-of #"stops at once")))
-           (is (= heard (select-keys (ltc/decoder) (keys heard))) "each try keeps the position a show freewheels on")
-           (testing "it reads on: said once"
-             (reset! steady? true)
-             (is (eventually? #(= 3 (count @results))))
-             (is (= usb (last (reports))))
-             (Thread/sleep 60)
-             (is (= 3 (count @results))))
-           (.countDown stay-open)))
-       (devices/release! 1000)
-       (ltc/reset-decoder!)))))
+(deftest an-ltc-input-that-keeps-stopping-waits-for-refresh-test
+  (doseq [[why more-chunks] [["at once" 0] ["after a second and a half" 300]]]
+    (testing (str "its reader dies " why)
+      (fake-lines
+       (fn [log unplug!]
+         (let [results (atom [])
+               usb {:device "USB Audio" :channel 0}
+               given-up {:device nil :channel 0 :error "The audio input USB Audio keeps stopping: press Refresh"}
+               heard {:synced? true :heard-ns 5 :anchor-ns 5 :anchor-seconds 61.5 :fps 25}
+               refresh! #(devices/submit! (merge usb {:op :ltc/open :request-id %}) (submitted results))
+               told #(mapv (fn [report] (or (:ltc report) (select-keys report [:device :channel :error]))) @results)
+               opens #(count (:opened @log))
+               told-warnings #(warnings-of #"keeps stopping")
+               dies! (fn [more-chunks n]
+                       (is (eventually? #(= 1 (ltc-threads-alive))))
+                       (unplug! more-chunks)
+                       (is (eventually? #(= n (count @results)))))]
+           (log-test/with-log
+             (with-redefs [devices/plug-check-ms 10
+                           ltc/on-chunk! (fn [& _])]
+               (name-devices! {:timecode {:source :ltc :ltc usb}})
+               (devices/submit! {:op :check} (submitted results))
+               (is (eventually? #(= 1 (count @results))))
+               (swap! @#'ltc/!state merge heard)
+               (dies! more-chunks 2)
+               (dies! more-chunks 3)
+               (is (= [usb usb given-up] (told)) "tried once more by itself, then not")
+               (Thread/sleep 100)
+               (is (= [2 3 1] [(opens) (count @results) (told-warnings)]) "no more tries, and said once")
+               (is (= heard (select-keys (ltc/decoder) (keys heard))) "the position a show freewheels on is kept")
+               (testing "Refresh tries at once, and what it comes to is told"
+                 (refresh! 1)
+                 (is (eventually? #(= 4 (count @results))))
+                 (is (= [usb 3] [(last (told)) (opens)]))
+                 (dies! more-chunks 5)
+                 (dies! more-chunks 6)
+                 (is (= [given-up 4 2] [(last (told)) (opens) (told-warnings)])))
+               (testing "Refresh while a reader that will die is alive: its deaths are told too"
+                 (refresh! 2)
+                 (is (eventually? #(= 7 (count @results))))
+                 (dies! more-chunks 8)
+                 (is (eventually? #(= 1 (ltc-threads-alive))))
+                 (refresh! 3)
+                 (is (eventually? #(= 9 (count @results))))
+                 (dies! more-chunks 10)
+                 (dies! more-chunks 11)
+                 (is (= [given-up 7 3] [(last (told)) (opens) (told-warnings)])))
+               (testing "good running between: it comes back by itself, time after time"
+                 (refresh! 4)
+                 (is (eventually? #(= 12 (count @results))))
+                 (dotimes [i 4]
+                   (dies! half-a-minute-of-chunks (+ 13 i))
+                   (is (= usb (last (told)))))
+                 (dies! more-chunks 17)
+                 (is (= [usb 13] [(last (told)) (opens)]) "one short run after them is not two in a row"))))
+           (devices/release! 1000)
+           (devices/open!)
+           (ltc/reset-decoder!)))))))
+
+(deftest one-devices-failure-leaves-the-others-open-test
+  (with-fake-server
+    (fn [opened _]
+      (with-redefs [midi/list-devices (constantly [(input-fixtures/midi-source "Pad")])]
+        (events/write-state! update :config
+                             #(-> %
+                                  (assoc-in [:midi :devices] #{"Pad"})
+                                  (update :osc assoc :enabled? true :port 9000)
+                                  (assoc :timecode {:source :ltc :ltc '("USB" 0 1)})))
+        (log-test/with-log
+          (devices/submit! {:op :check} (constantly nil))
+          (is (eventually? #(= {:midi #{"Pad"} :osc 9000} (devices/open-ports))))
+          (is (= [9000] @opened))
+          (is (eventually? #(= 1 (warnings-of #"Checking the ltc input failed")))))))))
+
+(def ^:private walk-inputs {"USB Audio" 2 "Built-in" 1})
+
+(defn- opens?
+  [[device channel]]
+  (< channel (get walk-inputs device 0)))
+
+(defn- walk-check
+  [{:keys [live? line shorts died] :as model} wanted]
+  (if live?
+    model
+    (let [shorts (case died :short (inc shorts) :long 0 shorts)
+          model (assoc model :died nil :shorts shorts)]
+      (cond
+        (not (and wanted (opens? wanted))) model
+        (not= wanted line) {:live? true :line wanted :shorts 0 :died nil}
+        :else (assoc model :live? (< shorts 2))))))
+
+(defn- walk-request
+  [{:keys [line]} wanted]
+  (if (opens? wanted)
+    {:live? true :line wanted :shorts 0 :died nil}
+    {:live? false :line line :shorts 0 :died nil}))
+
+(defn- walk-died
+  [model how]
+  (cond-> model (:live? model) (assoc :live? false :died how)))
+
+(def ^:private walk-start {:live? false :line nil :shorts 0 :died nil})
 
 (defn- line-walk-failure
   [steps]
   (fake-lines
    (fn [log unplug!]
-     (let [results (atom [])
-           submitted-n (atom 0)
-           submit! (fn [request] (when (devices/submit! request (submitted results)) (swap! submitted-n inc)))
-           settled? #(eventually? (fn [] (= @submitted-n (count @results))))
-           last-open (atom nil)
-           failure (reduce
-                    (fn [_ [i [kind device channel]]]
-                      (case kind
-                        :list (submit! {:op :ltc/list :request-id i})
-                        :open (do (reset! last-open [device channel])
-                                  (submit! {:op :ltc/open :request-id i :device device :channel channel}))
-                        :unplug (do (unplug!) (eventually? #(zero? (ltc-threads-alive))))
-                        :refresh (when-let [[device channel] @last-open]
-                                   (submit! {:op :ltc/open :request-id i :device device :channel channel}))
-                        :check (do (name-devices! {:timecode {:source (if device :ltc :mtc) :ltc {:device device :channel channel}}})
-                                   (devices/submit! {:op :check} (submitted (atom [])))
-                                   (submit! {:op :ltc/list :request-id i}))
-                        :close (submit! {:op :ltc/close :request-id i})
-                        :release (do (devices/release! 1000) (reset! submitted-n (count @results)) (devices/open!)))
+     (with-redefs [devices/plug-check-ms 600000
+                   ltc/on-chunk! (fn [& _])]
+       (let [results (atom [])
+             submitted-n (atom 0)
+             submit! (fn [request] (when (devices/submit! request (submitted results)) (swap! submitted-n inc)))
+             settled? #(eventually? (fn [] (= @submitted-n (count @results))))
+             last-open (atom nil)
+             check! (fn [i [device channel]]
+                      (name-devices! {:timecode {:source (if device :ltc :mtc) :ltc {:device device :channel channel}}})
+                      (devices/submit! {:op :check} (constantly nil))
+                      (submit! {:op :ltc/list :request-id i}))
+             dies! (fn [more-chunks]
+                     (unplug! more-chunks)
+                     (eventually? #(zero? (ltc-threads-alive))))
+             step (fn [model [i [kind device channel]]]
+                    (let [wanted (when device [device channel])
+                          model (case kind
+                                  :list (do (submit! {:op :ltc/list :request-id i}) model)
+                                  :open (do (reset! last-open wanted)
+                                            (submit! {:op :ltc/open :request-id i :device device :channel channel})
+                                            (walk-request model wanted))
+                                  :refresh (if-let [[device channel :as wanted] @last-open]
+                                             (do (submit! {:op :ltc/open :request-id i :device device :channel channel})
+                                                 (walk-request model wanted))
+                                             model)
+                                  :unplug (do (dies! 0) (walk-died model :short))
+                                  :dies-short (do (dies! 300)
+                                                  (check! i (:line model))
+                                                  (walk-check (walk-died model :short) (:line model)))
+                                  :dies-long (do (dies! half-a-minute-of-chunks)
+                                                 (check! i (:line model))
+                                                 (walk-check (walk-died model :long) (:line model)))
+                                  :check (do (check! i wanted) (walk-check model wanted))
+                                  :close (do (submit! {:op :ltc/close :request-id i}) walk-start)
+                                  :release (do (devices/release! 1000)
+                                               (reset! submitted-n (count @results))
+                                               (devices/open!)
+                                               walk-start))]
                       (settled?)
                       (let [{:keys [opened closed]} @log
                             open (- (count opened) (count closed))]
                         (cond
                           (not (<= 0 open 1)) (reduced {:step i :why "more than one line open"})
-                          (and (= :refresh kind) (some? (devices/open-ltc)) (not (eventually? #(= 1 (ltc-threads-alive)))))
-                          (reduced {:step i :why "a refresh after an unplug left no live reader"}))))
-                    nil
-                    (map-indexed vector steps))]
-       (devices/release! 1000)
-       (devices/open!)
-       (let [{:keys [opened closed]} @log]
-         (or failure
-             (when (not= (frequencies opened) (frequencies closed)) {:why "a line not closed once"})
-             (when-not (eventually? #(zero? (ltc-threads-alive))) {:why "a reader thread not joined"})))))
+                          (not (eventually? #(= (if (:live? model) 1 0) (ltc-threads-alive))))
+                          (reduced {:step i :why (str "expected " (if (:live? model) "a" "no") " live reader")})
+                          :else model))))
+             failure (reduce step walk-start (map-indexed vector steps))]
+         (devices/release! 1000)
+         (devices/open!)
+         (let [{:keys [opened closed]} @log]
+           (cond
+             (:why failure) failure
+             (not= (frequencies opened) (frequencies closed)) {:why "a line not closed once"}
+             (not (eventually? #(zero? (ltc-threads-alive)))) {:why "a reader thread not joined"})))))
    :failing #{"Gone"}))
 
 (deftest ltc-lifecycle-walk-test
   (doseq [seed (walk/seeds "LTC_LINE_FUZZ" (range 1 6))]
     (let [rng (java.util.SplittableRandom. (long seed))
-          steps (vec (repeatedly 25 #(case (.nextInt rng 8)
+          steps (vec (repeatedly 25 #(case (.nextInt rng 11)
                                        0 [:list]
                                        1 [:open (["USB Audio" "Built-in" "Gone"] (.nextInt rng 3)) (.nextInt rng 2)]
                                        2 [:open "USB Audio" 0]
@@ -685,7 +775,9 @@
                                        4 [:refresh]
                                        5 [:close]
                                        6 [:release]
-                                       7 [:check (["USB Audio" "Built-in" "Gone" nil] (.nextInt rng 4)) (.nextInt rng 2)])))
+                                       (7 8) [:dies-short]
+                                       9 [:dies-long]
+                                       10 [:check (["USB Audio" "Built-in" "Gone" nil] (.nextInt rng 4)) (.nextInt rng 2)])))
           failure (line-walk-failure steps)]
       (is (nil? failure)
           (when failure
