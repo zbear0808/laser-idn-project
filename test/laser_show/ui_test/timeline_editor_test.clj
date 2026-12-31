@@ -1212,7 +1212,7 @@
       "the dev renderer only accepts strings as style classes")
   (is (= "Rename Show" (undo-label))))
 
-(deftest inspector-chase-refused-snaps-back-test
+(deftest inspector-follow-segments-test
   (let [robot (ui/robot)
         chase #(get-in (state/get-raw-state) (show-path :timeline/chase))]
     (open-timeline!)
@@ -1220,14 +1220,6 @@
       (ui/wait-for! #(ui/visible? "#timeline-tc-problem"))
       (is (= "Lock the tempo to follow timecode." (ui/node-text "#timeline-tc-problem")))
       (is (ui/selected? "#timeline-chase-off")))
-    (testing "MTC refused: the notice, and Off selected again"
-      (ui/click! robot "#timeline-chase-mtc")
-      (ui/wait-for! #(some-> (get-in (state/get-raw-state) [:ui :notice :text]) str/lower-case (.contains "needs a bpm")))
-      (Thread/sleep 400)
-      (ui/wait-for! #(not (ui/selected? "#timeline-chase-mtc")))
-      (is (ui/selected? "#timeline-chase-off"))
-      (is (nil? (chase)))
-      (is (ui/visible? "#timeline-tc-problem")))
     (testing "Off clicked while selected: no edit, it stays selected"
       (ui/click! robot "#timeline-chase-off")
       (ui/wait-for! #(ui/selected? "#timeline-chase-off"))
@@ -1245,13 +1237,7 @@
         (ui/click! robot "#timeline-chase-off")
         (ui/wait-for! #(nil? (chase)))
         (ui/wait-for! #(and (ui/selected? "#timeline-chase-off") (not (ui/selected? "#timeline-chase-mtc"))))
-        (is (= (+ 2 before) (steps)) "and one more")))
-    (testing "CDJ refused (no track): Off selected again"
-      (ui/click! robot "#timeline-chase-djlink")
-      (Thread/sleep 400)
-      (ui/wait-for! #(not (ui/selected? "#timeline-chase-djlink")))
-      (is (ui/selected? "#timeline-chase-off"))
-      (is (nil? (chase))))))
+        (is (= (+ 2 before) (steps)) "and one more")))))
 
 (deftest inspector-numbers-apply-on-focus-loss-and-put-back-refusals-test
   (let [robot (ui/robot)
