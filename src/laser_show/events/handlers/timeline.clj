@@ -9,6 +9,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
+            [laser-show.animation.param-specs :as param-specs]
             [laser-show.animation.presets :as presets]
             [laser-show.common.notice :as notice]
             [laser-show.common.text :as phrases]
@@ -420,12 +421,12 @@
 
 (defn- clips-taking
   [clips param-key spec]
-  (into #{} (comp (filter #(= spec (params/item-param-spec % param-key))) (map :id)) clips))
+  (into #{} (comp (filter #(= spec (param-specs/item-param-spec % param-key))) (map :id)) clips))
 
 (defn- handle-update-clip-param
   [{:keys [show-id clip-ids param-key state] :as event}]
   (let [clips (tc/show-clips state show-id clip-ids)
-        spec (params/item-param-spec (first clips) param-key)
+        spec (param-specs/item-param-spec (first clips) param-key)
         value (when (and (some? spec) (contains? clip-param-types (:type spec :float)))
                 (clip-param-value spec event))]
     (tc/set-clip-params state show-id (clips-taking clips param-key spec) (when (some? value) {param-key value}))))
@@ -433,7 +434,7 @@
 (defn- handle-update-clip-color
   [{:keys [show-id clip-ids state] :as event}]
   (tc/set-clip-params state show-id
-                      (into #{} (comp (filter #(:color-group? (params/item-param-spec % :red))) (map :id))
+                      (into #{} (comp (filter param-specs/has-color?) (map :id))
                             (tc/show-clips state show-id clip-ids))
                       (when-let [[r g b] (params/color-value event)]
                         {:red r :green g :blue b})))
