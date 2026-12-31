@@ -219,7 +219,7 @@ On macOS and on Windows, with a controller connected in **Settings → MIDI Conf
 5. Play fast notes and send MIDI Clock for a minute: no note is late or lost, and the BPM is steady.
 6. Known limits, to note rather than fix: pull and replug within 3 s, and see whether the pad still plays; with two controllers of the same name, pull the connected one (its name stays listed, so nothing is let go of before 60 s).
 7. Quit, pull the pad, and start the app: Settings says "Unplugged: connects when it is back" and the status band's list names it. Plug it in: within about 6 s it is connected, and the pad plays the cue.
-8. With **Settings → Timecode** on SMPTE LTC from a USB audio interface, unplug the interface: the signal reads "Input lost: opens when it is back". Plug it back: it reads the signal again by itself.
+8. With **Settings → Timecode** on SMPTE LTC from a USB audio interface, unplug the interface: the signal reads "Input lost", and below it "… isn't there: it opens when it is back". After over 30 s of signal, plug it back: it reads the signal again by itself. Then pull it twice, each within 30 s of its coming back: it says "keeps stopping: press Refresh", and Refresh opens it.
 
 **If not:** in step 1, a cue that goes off only at 60 s means the OS or Java keeps the pulled input listed: the 60 s limit is then the only guard on that OS. Note which, and look at `check-midi!` in `input/devices.clj`. In step 5, raise `plug-check-ms` there. In step 8, if other requests (Refresh, Start Server) wait while the interface is out, listing the audio inputs is slow there: give LTC a longer interval than `plug-check-ms`.
 

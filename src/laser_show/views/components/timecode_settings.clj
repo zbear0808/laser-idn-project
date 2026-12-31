@@ -14,7 +14,7 @@
   {:mtc "MIDI timecode (MTC)" :ltc "SMPTE LTC (audio input)" :artnet "Art-Net timecode"})
 
 (def ^:private level-names
-  {:none "No signal" :low "Signal low" :ok "Signal OK" :clip "Signal too loud" :lost "Input lost: opens when it is back"})
+  {:none "No signal" :low "Signal low" :ok "Signal OK" :clip "Signal too loud" :lost "Input lost"})
 
 (def ^:private state-names
   {:running "Running" :freewheel "Freewheeling" :stopped "Stopped"})
@@ -107,10 +107,7 @@
                      :on-change (fn [item] {:event/type :timecode/set-ltc-channel :channel (:channel item)})}
                     {:fx/type :label
                      :id "timecode-ltc-level"
-                     :text (cond
-                             (or open (= :lost level)) (level-names level (level-names :none))
-                             device "Not open: trying again"
-                             :else "Not open")
+                     :text (if (or open (= :lost level)) (level-names level (level-names :none)) "Not open")
                      :style-class ["label" (case level :ok "text-success" (:clip :lost) "text-danger" :low "text-warning" "text-muted")]})
                (when error
                  {:fx/type :label

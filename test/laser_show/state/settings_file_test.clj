@@ -127,6 +127,8 @@
         (doseq [bad ["yes" 1 nil]]
           (is (= (read {}) (read {:midi {:clock-transport? bad :mmc? bad} :djlink {:enabled? bad}})) (pr-str bad)))
         (is (= (read {}) (read {:midi {:clock-input 5} :timecode {:mtc-input [:x]}})))
+        (doseq [bad ['("USB" 0 1) ["USB"] "USB" 5 nil]]
+          (is (= (read {}) (read {:timecode {:ltc bad}})) (pr-str bad)))
         (is (= {:clock-transport? true :mmc? true :clock-input "Drum machine"}
                (select-keys (:midi (read {:midi {:clock-transport? true :mmc? true :clock-input "Drum machine"}}))
                             [:clock-transport? :mmc? :clock-input])))))
