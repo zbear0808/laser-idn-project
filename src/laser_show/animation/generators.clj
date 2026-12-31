@@ -7,8 +7,7 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel :as k]
             [laser-show.animation.types :as t]
-            [laser-show.common.util :as u])
-  (:import [clojure.lang IFn$LOO]))
+            [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -43,7 +42,7 @@
 (defmacro ^:private trace
   [[s params n] body]
   (let [[bld r g b] (repeatedly gensym)
-        add (fn [r g b] (k/ending-in-point body (fn [x y] `(.addClamped ~bld ~x ~y ~r ~g ~b))))]
+        add (fn [r g b] (k/ending-in body 2 (fn [x y] `(.addClamped ~bld ~x ~y ~r ~g ~b))))]
     `(let [params# ~params
            n# (long ~n)
            last-point# (double (dec n#))
@@ -63,20 +62,13 @@
         [(* radius (Math/cos angle)) (* radius (Math/sin angle))]))))
 
 (defn- line-frame
-  [{:keys [num-points start end red green blue]}]
+  [{:keys [num-points start end] :as params}]
   (let [[x1 y1] start
         [x2 y2] end
-        r (colour red) g (colour green) b (colour blue)
-        x1' (double x1) y1' (double y1)
-        x2' (double x2) y2' (double y2)
-        num-pts (at-most num-points max-points)
-        num-segments (double (dec num-pts))
-        bld (frame/builder (inc num-pts))]
-    (.addClamped bld x1' y1' 0.0 0.0 0.0)
-    (dotimes [i num-pts]
-      (let [t (/ (double i) num-segments)]
-        (.addClamped bld (lerp x1' x2' t) (lerp y1' y2' t) r g b)))
-    (.build bld)))
+        x1 (double x1) y1 (double y1)
+        x2 (double x2) y2 (double y2)]
+    (trace [s params (at-most num-points max-points)]
+      [(lerp x1 x2 s) (lerp y1 y2 s)])))
 
 (defn- corners-frame
   [corners num-points red green blue]
@@ -155,18 +147,11 @@
 (defn wave-frame
   "A sine wave frame, starting with a blanked point where the wave starts, of
    params :amplitude, :frequency, :num-points (at least 2) and :red :green :blue."
-  [{:keys [amplitude frequency num-points red green blue]}]
-  (let [r (colour red) g (colour green) b (colour blue)
-        amplitude' (double amplitude)
-        frequency' (double frequency)
-        num-pts (max 2 (at-most num-points max-points))
-        divisor (double (dec num-pts))
-        bld (frame/builder (inc num-pts))]
-    (.addClamped bld -0.5 0.0 0.0 0.0 0.0)
-    (dotimes [i num-pts]
-      (let [t (/ (double i) divisor)]
-        (.addClamped bld (- t 0.5) (* amplitude' (Math/sin (* TWO-PI frequency' t))) r g b)))
-    (.build bld)))
+  [{:keys [amplitude frequency num-points] :as params}]
+  (let [amplitude (double amplitude)
+        frequency (double frequency)]
+    (trace [s params (max 2 (at-most num-points max-points))]
+      [(- s 0.5) (* amplitude (Math/sin (* TWO-PI frequency s)))])))
 
 (defn beam-fan-frame
   "A horizontal fan of :num-points beams, snaking left to right and back, each
@@ -276,23 +261,10 @@
         beats (cue-timing/finite-or (:effective-beats timing-ctx) 0.0)
         p (u/mod-double (+ (abstract-number params :phase) (* (abstract-number params :phase-speed) beats)) 1.0)
         q (u/mod-double (+ (abstract-number params :phase-2) (* (abstract-number params :phase-2-speed) beats)) 1.0)
-        r (abstract-colour params :red)
-        g (abstract-colour params :green)
-        b (abstract-colour params :blue)
-        segments (double (dec n))
-        xy (double-array 2)
-        xy! (fn [^long i ^doubles out]
-              (let [s (/ (double i) segments)
-                    k (* size (Math/exp (- (* decay s))))]
-                (aset out 0 (* k (+ (* one-mix (Math/sin (* TWO-PI fx s)))
-                                    (* mix (Math/sin (* TWO-PI (+ (* fx2 s) q)))))))
-                (aset out 1 (* k (+ (* one-mix (Math/sin (* TWO-PI (+ (* fy s) p))))
-                                    (* mix (Math/sin (* TWO-PI (+ (* fy2 s) q p)))))))
-                nil))
-        bld (frame/builder (inc (max 0 n)))]
-    (.invokePrim ^IFn$LOO xy! 0 xy)
-    (.addClamped bld (aget xy 0) (aget xy 1) 0.0 0.0 0.0)
-    (dotimes [i n]
-      (.invokePrim ^IFn$LOO xy! i xy)
-      (.addClamped bld (aget xy 0) (aget xy 1) r g b))
-    (.build bld)))
+        colours (into {} (map (fn [k] [k (abstract-colour params k)])) [:red :green :blue])]
+    (trace [s colours n]
+      (let [k (* size (Math/exp (- (* decay s))))]
+        [(* k (+ (* one-mix (Math/sin (* TWO-PI fx s)))
+                 (* mix (Math/sin (* TWO-PI (+ (* fx2 s) q))))))
+         (* k (+ (* one-mix (Math/sin (* TWO-PI (+ (* fy s) p))))
+                 (* mix (Math/sin (* TWO-PI (+ (* fy2 s) q p))))))]))))

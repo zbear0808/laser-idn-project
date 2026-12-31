@@ -5,6 +5,7 @@
    kernel reads a param at a point with at, unboxed."
   (:require
    [laser-show.animation.chains :as chains]
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.frame :as frame]
    [laser-show.animation.kernel :as k]
    [laser-show.animation.kernel-run :as kr]
@@ -782,7 +783,28 @@
   (assert (every? #{:at :clamp?} (keys opts)) (str "effects/xy-kernel: unknown option in " opts))
   (let [[a base idx] (repeatedly gensym)]
     `(kernel [~a ~base ~idx] {:xy [~x ~y] :at ~(vec at-syms)}
-       ~(k/ending-in-point body (fn [to-x to-y] `(k/set-xy! ~a ~base ~to-x ~to-y ~clamp?))))))
+       ~(k/ending-in body 2 (fn [to-x to-y] `(k/set-xy! ~a ~base ~to-x ~to-y ~clamp?))))))
+
+(defmacro rgb-kernel
+  "A PointKernel giving each point r g b the colour [r g b] body ends in,
+   clamped to 0..1 as t/clamp-unit; :at and :lit-only? as kernel has them.
+   body becomes the write, as xy-kernel's does."
+  [rgb opts body]
+  (assert (every? #{:at :lit-only?} (keys opts)) (str "effects/rgb-kernel: unknown option in " opts))
+  (let [[a base idx] (repeatedly gensym)]
+    `(kernel [~a ~base ~idx] ~(assoc opts :rgb rgb)
+       ~(k/ending-in body 3 (fn [to-r to-g to-b] `(k/set-rgb! ~a ~base ~to-r ~to-g ~to-b))))))
+
+(def blank-lit-kernel
+  "A PointKernel putting out each lit point where it is."
+  (kernel [a base _] {:lit-only? true}
+    (k/zero-rgb! a base)))
+
+(defn declared-number
+  "Param k of params as its spec in specs, an effect's :parameters, declares
+   it (cue-timing/finite-in-spec)."
+  ^double [specs params k]
+  (cue-timing/finite-in-spec (get params k) (u/seek #(= k (:key %)) specs)))
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames

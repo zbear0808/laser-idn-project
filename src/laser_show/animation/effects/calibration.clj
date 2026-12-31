@@ -5,7 +5,6 @@
    Grid Warp)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
-            [laser-show.animation.kernel :as k]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.warp :as warp]
             [laser-show.common.util :as u]))
@@ -45,8 +44,8 @@
         (effects/resolve-params-global params ctx)]
     (when-not (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
       (let [[r-lut g-lut b-lut] (channel-luts [r-points g-points b-points])]
-        (effects/kernel [a base _] {:rgb [r g b] :lit-only? true}
-          (k/set-rgb! a base (curve-value r-lut r) (curve-value g-lut g) (curve-value b-lut b)))))))
+        (effects/rgb-kernel [r g b] {:lit-only? true}
+          [(curve-value r-lut r) (curve-value g-lut g) (curve-value b-lut b)])))))
 
 (effects/register-effect!
  {:id :rgb-curves
@@ -64,10 +63,10 @@
   (let [clamp? (effects/clamp-after? ctx)
         {:keys [mirror-x? mirror-y? swap-axes?]} (effects/resolve-params-global params ctx)]
     (if (or mirror-x? mirror-y? swap-axes?)
-      (effects/kernel [a base _] {:xy [x y]}
+      (effects/xy-kernel [x y] {:clamp? clamp?}
         (let [x (if mirror-x? (- x) x)
               y (if mirror-y? (- y) y)]
-          (k/set-xy! a base (if swap-axes? y x) (if swap-axes? x y) clamp?)))
+          [(if swap-axes? y x) (if swap-axes? x y)]))
       (effects/xy-at-rest clamp?))))
 
 (effects/register-effect!

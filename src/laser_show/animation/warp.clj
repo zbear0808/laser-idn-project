@@ -37,17 +37,21 @@
     (move! io)
     [(aget io 0) (aget io 1)]))
 
+(defn- move-to!
+  ^doubles [^doubles io ^double x ^double y]
+  (aset io 0 x)
+  (aset io 1 y)
+  io)
+
 (defn lens!
   "Moves io's x, y by f(r²) / max(f(1), f(2)), f(s) = 1 + k·s: a pincushion
    pre-warp for k > 0 (the corners stay), a barrel one for k < 0 (the edge
    midpoints stay). The divisor keeps the field inside -1..1."
   [^double k ^doubles io]
-  (let [x (aget io 0) y (aget io 1)
-        f (+ 1.0 (* k (+ (* x x) (* y y))))
-        s (/ f (Math/max (+ 1.0 k) (+ 1.0 (* 2.0 k))))]
-    (aset io 0 (* x s))
-    (aset io 1 (* y s))
-    io))
+  (k/with-doubles [[x y] io]
+    (let [f (+ 1.0 (* k (+ (* x x) (* y y))))
+          s (/ f (Math/max (+ 1.0 k) (+ 1.0 (* 2.0 k))))]
+      (move-to! io (* x s) (* y s)))))
 
 (defn lens-xy
   "[x' y'], lens! of k at x, y."
@@ -63,11 +67,12 @@
    order, all read from the input point: x' = x + px·x·y² + bx·y² +
    lx·x·(1 − x²) + sx·y, and y' with the axes swapped."
   [^doubles t ^doubles io]
-  (let [x (aget io 0) y (aget io 1)
-        xx (* x x) yy (* y y)]
-    (aset io 0 (+ x (* (aget t 0) x yy) (* (aget t 2) yy) (* (aget t 4) x (- 1.0 xx)) (* (aget t 6) y)))
-    (aset io 1 (+ y (* (aget t 1) y xx) (* (aget t 3) xx) (* (aget t 5) y (- 1.0 yy)) (* (aget t 7) x)))
-    io))
+  (k/with-doubles [[px py bx by lx ly sx sy] t
+                   [x y] io]
+    (let [xx (* x x) yy (* y y)]
+      (move-to! io
+                (+ x (* px x yy) (* bx yy) (* lx x (- 1.0 xx)) (* sx y))
+                (+ y (* py y xx) (* by xx) (* ly y (- 1.0 yy)) (* sy x))))))
 
 (def ^:const max-step
   "The longest gap a warp leaves between two points of a lit line."
@@ -149,13 +154,12 @@
   "Do the corners of c, a corner-array, make a strictly convex quad, either
    way round? A corner that isn't finite makes none."
   [^doubles c]
-  (let [dx (aget c 0) dy (aget c 1) cx (aget c 2) cy (aget c 3)
-        ax (aget c 4) ay (aget c 5) bx (aget c 6) by (aget c 7)]
-    (and (loop [k 0] (or (= k 8) (and (Double/isFinite (aget c k)) (recur (inc k)))))
-         (let [t0 (turn ax ay bx by cx cy)
-               t1 (turn bx by cx cy dx dy)
-               t2 (turn cx cy dx dy ax ay)
-               t3 (turn dx dy ax ay bx by)]
+  (k/with-doubles [[tl-x tl-y tr-x tr-y bl-x bl-y br-x br-y] c]
+    (and (loop [i 0] (or (= i 8) (and (Double/isFinite (aget c i)) (recur (inc i)))))
+         (let [t0 (turn bl-x bl-y br-x br-y tr-x tr-y)
+               t1 (turn br-x br-y tr-x tr-y tl-x tl-y)
+               t2 (turn tr-x tr-y tl-x tl-y bl-x bl-y)
+               t3 (turn tl-x tl-y bl-x bl-y br-x br-y)]
            (or (and (> t0 0.0) (> t1 0.0) (> t2 0.0) (> t3 0.0))
                (and (< t0 0.0) (< t1 0.0) (< t2 0.0) (< t3 0.0)))))))
 
@@ -171,40 +175,37 @@
    unit square (u = (x + 1)/2, v = (y + 1)/2) to the corners of c, a
    corner-array; returns h."
   [^doubles c ^doubles h]
-  (let [x0 (aget c 4) y0 (aget c 5) x1 (aget c 6) y1 (aget c 7)
-        x2 (aget c 2) y2 (aget c 3) x3 (aget c 0) y3 (aget c 1)
-        dx1 (- x1 x2) dy1 (- y1 y2)
-        dx2 (- x3 x2) dy2 (- y3 y2)
-        dx3 (- (+ (- x0 x1) x2) x3) dy3 (- (+ (- y0 y1) y2) y3)
-        den (- (* dx1 dy2) (* dx2 dy1))
-        g (/ (- (* dx3 dy2) (* dx2 dy3)) den)
-        hh (/ (- (* dx1 dy3) (* dx3 dy1)) den)]
-    (aset h 0 (+ (- x1 x0) (* g x1)))
-    (aset h 1 (+ (- x3 x0) (* hh x3)))
-    (aset h 2 x0)
-    (aset h 3 (+ (- y1 y0) (* g y1)))
-    (aset h 4 (+ (- y3 y0) (* hh y3)))
-    (aset h 5 y0)
-    (aset h 6 g)
-    (aset h 7 hh)
-    h))
+  (k/with-doubles [[tl-x tl-y tr-x tr-y bl-x bl-y br-x br-y] c]
+    (let [dx1 (- br-x tr-x) dy1 (- br-y tr-y)
+          dx2 (- tl-x tr-x) dy2 (- tl-y tr-y)
+          dx3 (- (+ (- bl-x br-x) tr-x) tl-x) dy3 (- (+ (- bl-y br-y) tr-y) tl-y)
+          den (- (* dx1 dy2) (* dx2 dy1))
+          wu (/ (- (* dx3 dy2) (* dx2 dy3)) den)
+          wv (/ (- (* dx1 dy3) (* dx3 dy1)) den)]
+      (aset h 0 (+ (- br-x bl-x) (* wu br-x)))
+      (aset h 1 (+ (- tl-x bl-x) (* wv tl-x)))
+      (aset h 2 bl-x)
+      (aset h 3 (+ (- br-y bl-y) (* wu br-y)))
+      (aset h 4 (+ (- tl-y bl-y) (* wv tl-y)))
+      (aset h 5 bl-y)
+      (aset h 6 wu)
+      (aset h 7 wv)
+      h)))
 
 (defn apply-bilinear!
   "Moves io's x, y by the blend of c's corners, c a corner-array."
   [^doubles c ^doubles io]
-  (let [u (/ (+ (aget io 0) 1.0) 2.0)
-        v (/ (+ (aget io 1) 1.0) 2.0)
-        one-minus-u (- 1.0 u)
-        one-minus-v (- 1.0 v)]
-    (aset io 0 (+ (* one-minus-u one-minus-v (aget c 4))
-                  (* u one-minus-v (aget c 6))
-                  (* one-minus-u v (aget c 0))
-                  (* u v (aget c 2))))
-    (aset io 1 (+ (* one-minus-u one-minus-v (aget c 5))
-                  (* u one-minus-v (aget c 7))
-                  (* one-minus-u v (aget c 1))
-                  (* u v (aget c 3))))
-    io))
+  (k/with-doubles [[tl-x tl-y tr-x tr-y bl-x bl-y br-x br-y] c
+                   [x y] io]
+    (let [u (/ (+ x 1.0) 2.0)
+          v (/ (+ y 1.0) 2.0)
+          bl (* (- 1.0 u) (- 1.0 v))
+          br (* u (- 1.0 v))
+          tl (* (- 1.0 u) v)
+          tr (* u v)]
+      (move-to! io
+                (+ (* bl bl-x) (* br br-x) (* tl tl-x) (* tr tr-x))
+                (+ (* bl bl-y) (* br br-y) (* tl tl-y) (* tr tr-y))))))
 
 (def ^:private ^:const min-w
   1e-6)
@@ -214,14 +215,16 @@
    the homography has no finite image (c folds, or w, its divisor, is under
    min-w: the point is at or past its horizon), by apply-bilinear! of c."
   [^doubles c ^doubles h ^doubles io]
-  (let [u (/ (+ (aget io 0) 1.0) 2.0)
-        v (/ (+ (aget io 1) 1.0) 2.0)
-        w (+ (* (aget h 6) u) (* (aget h 7) v) 1.0)
-        x (/ (+ (* (aget h 0) u) (* (aget h 1) v) (aget h 2)) w)
-        y (/ (+ (* (aget h 3) u) (* (aget h 4) v) (aget h 5)) w)]
-    (if (and (> w min-w) (Double/isFinite x) (Double/isFinite y))
-      (do (aset io 0 x) (aset io 1 y) io)
-      (apply-bilinear! c io))))
+  (k/with-doubles [[xu xv x0 yu yv y0 wu wv] h
+                   [from-x from-y] io]
+    (let [u (/ (+ from-x 1.0) 2.0)
+          v (/ (+ from-y 1.0) 2.0)
+          w (+ (* wu u) (* wv v) 1.0)
+          x (/ (+ (* xu u) (* xv v) x0) w)
+          y (/ (+ (* yu u) (* yv v) y0) w)]
+      (if (and (> w min-w) (Double/isFinite x) (Double/isFinite y))
+        (move-to! io x y)
+        (apply-bilinear! c io)))))
 
 (defn quad-map
   "The field's corners to corners {:tl-x … :br-y}: when convex, the homography

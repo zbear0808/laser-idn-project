@@ -236,6 +236,7 @@
            laser-show.animation.colors/let-linear-of-oklab clojure.core/let
            laser-show.animation.colors/let-rgb-of-oklab clojure.core/let
            laser-show.animation.colors/let-oklch clojure.core/let
+           laser-show.animation.kernel/with-doubles clojure.core/let
            laser-show.animation.colors/let-oklab-of-oklch clojure.core/let}
 
  :hooks
@@ -243,4 +244,5 @@
   {laser-show.animation.frame/do-points hooks.laser-show.animation.frame/do-points
    laser-show.animation.effects/kernel hooks.laser-show.animation.effects/kernel
    laser-show.animation.effects/xy-kernel hooks.laser-show.animation.effects/xy-kernel
+   laser-show.animation.effects/rgb-kernel hooks.laser-show.animation.effects/xy-kernel
    laser-show.animation.generators/trace hooks.laser-show.animation.generators/trace}}}

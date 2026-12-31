@@ -5,6 +5,7 @@
    and gains mirror copies, drawn as x, y; times are clock seconds."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frame :as frame]
+            [laser-show.animation.kernel :as k]
             [laser-show.animation.types :as t]
             [laser-show.common.util :as u]))
 
@@ -215,9 +216,16 @@
                           pinch-keys)]]
             hidden))))
 
-(def ^:private ^:const stride 7)
+(def ^:private ^:const full-scale
+  32767.0)
 
-(def ^:private ^:const tail (* stride 12))
+(deftype Generator [^long wave ^double per ^double start ^double amp ^double ofs ^long mode ^double fixed])
+
+(def ^:private banks
+  (mapv (fn [[x y z pinch] blank] {:drawn [x y z] :pinch pinch :blank blank})
+        (partition 4 slots) blank-keys))
+
+(deftype Layer [^objects drawn ^Generator pinch ^long blank])
 
 (defn- wave
   ^double [^long w ^double u ^double s]
@@ -235,66 +243,65 @@
             (if (<= q 0.75) -1.0 (- (* 8.0 (- q 0.75)) 1.0))))
       (if (< q 0.5) -1.0 1.0))))
 
-(defn- generators
-  ^doubles [params ^double seconds]
-  (let [g (double-array (+ tail 4))]
-    (dotimes [bank 3]
-      (aset g (+ tail bank) (double (choice-index params (blank-keys bank) blanks))))
-    (aset g (+ tail 3) (if (flag? params :use-z?) 3.0 2.0))
-    (dotimes [slot (count slots)]
-      (let [{:keys [mode per phase speed amp ofs] wave-key :wave} (slots slot)
-            w (choice-index params wave-key waves)
-            per' (number params per)
-            u0 (+ (number params phase) (* (number params speed) seconds))
-            ofs' (number params ofs)
-            base (* stride slot)]
-        (aset g base (double w))
-        (aset g (+ base 1) per')
-        (aset g (+ base 2) u0)
-        (aset g (+ base 3) (number params amp))
-        (aset g (+ base 4) ofs')
-        (aset g (+ base 5) (if mode (double (choice-index params mode modes)) 1.0))
-        (aset g (+ base 6) (if (zero? w)
-                             (Math/sin (* two-pi (+ u0 per')))
-                             (+ (* 32767.0 ofs') (wave w (+ u0 per') 1.0))))))
-    g))
+(defn- generator
+  [params {:keys [mode per phase speed amp ofs] wave-key :wave} ^double seconds]
+  (let [w (choice-index params wave-key waves)
+        per (number params per)
+        start (+ (number params phase) (* (number params speed) seconds))
+        ofs (number params ofs)]
+    (Generator. w per start (number params amp) ofs
+                (if mode (choice-index params mode modes) 1)
+                (if (zero? w)
+                  (Math/sin (* two-pi (+ start per)))
+                  (+ (* full-scale ofs) (wave w (+ start per) 1.0))))))
+
+(defn- layers
+  ^objects [params ^double seconds]
+  (let [axes-drawn (if (flag? params :use-z?) 3 2)]
+    (object-array
+     (mapv (fn [{:keys [drawn pinch blank]}]
+             (Layer. (object-array (mapv #(generator params % seconds) (subvec drawn 0 axes-drawn)))
+                     (generator params pinch seconds)
+                     (choice-index params blank blanks)))
+           banks))))
 
 (defn- unit-wave
-  ^double [^doubles g ^long base ^double s]
-  (wave (long (aget g base)) (+ (aget g (+ base 2)) (* (aget g (+ base 1)) s)) s))
+  ^double [^Generator g ^double s]
+  (wave (.-wave g) (+ (.-start g) (* (.-per g) s)) s))
 
 (defn- value
-  ^double [^doubles g ^long base ^double s]
-  (let [amp (aget g (+ base 3))
-        ofs (aget g (+ base 4))]
-    (if (and (zero? amp) (zero? ofs))
-      0.0
-      (+ ofs (* amp (unit-wave g base s))))))
+  ^double [^Generator g ^double s]
+  (if (and (zero? (.-amp g)) (zero? (.-ofs g)))
+    0.0
+    (+ (.-ofs g) (* (.-amp g) (unit-wave g s)))))
 
-(defn- run-banks!
-  [^doubles g ^doubles acc ^doubles prev ^double s]
-  (aset acc 0 0.0)
-  (aset acc 1 0.0)
-  (aset acc 2 0.0)
-  (loop [b 0 dark? false]
-    (if (< b 3)
-      (let [m (* stride (+ (* b 4) 3))
-            k (- 1.0 (+ (aget g (+ m 3)) (value g m s)))
-            p (aget prev b)
-            bl (aget g (+ tail b))
-            dark? (or dark? (and (== bl 1) (> k p)) (and (== bl 2) (< k p)))]
-        (aset prev b k)
-        (dotimes [a (long (aget g (+ tail 3)))]
-          (let [base (* stride (+ (* b 4) a))
-                mode (long (aget g (+ base 5)))
-                v (aget acc a)]
-            (aset acc a (case mode
-                          1 (+ v (* (value g base s) k))
-                          2 (* v (aget g (+ base 6)))
-                          3 (* v (+ (* 32767.0 (aget g (+ base 4))) (unit-wave g base s)) k)
-                          4 (* v k)
-                          v))))
-        (recur (inc b) dark?))
+(defn- joined
+  ^double [^Generator g ^double before ^double pinch ^double s]
+  (case (.-mode g)
+    1 (+ before (* (value g s) pinch))
+    2 (* before (.-fixed g))
+    3 (* before (+ (* full-scale (.-ofs g)) (unit-wave g s)) pinch)
+    4 (* before pinch)
+    before))
+
+(defn- run-layers!
+  [^objects layers ^doubles xyz ^doubles last-pinches ^double s]
+  (java.util.Arrays/fill xyz 0.0)
+  (loop [i 0 dark? false]
+    (if (< i (alength layers))
+      (let [^Layer layer (aget layers i)
+            ^objects drawn (.-drawn layer)
+            ^Generator pinch-by (.-pinch layer)
+            pinch (- 1.0 (+ (.-amp pinch-by) (value pinch-by s)))
+            before (aget last-pinches i)
+            dark-here? (case (.-blank layer)
+                         1 (> pinch before)
+                         2 (< pinch before)
+                         false)]
+        (aset last-pinches i pinch)
+        (dotimes [axis (alength drawn)]
+          (aset xyz axis (joined (aget drawn axis) (aget xyz axis) pinch s)))
+        (recur (inc i) (or dark? dark-here?)))
       dark?)))
 
 (def ^:private rotation-keys
@@ -340,24 +347,25 @@
   [params timing-ctx]
   (let [seconds (/ (cue-timing/finite-or (:time-ms timing-ctx) 0.0) 1000.0)
         n (long (Math/rint (number params :num-points)))
-        g (generators params seconds)
-        acc (double-array 3)
-        prev (double-array 3)
+        layers (layers params seconds)
+        xyz (double-array 3)
+        last-pinches (double-array 3)
         xs (double-array n)
         ys (double-array n)
         zs (double-array n)
         lit (boolean-array n)
-        ^doubles m (rotation params seconds)
+        turned (rotation params seconds)
         rgb (double-array (for [k [:red :green :blue]] (t/clamp-unit (cue-timing/finite-in (get params k) 0.0 1.0 1.0))))
         dark (double-array 3)
         copies (into [0] (keep-indexed (fn [i [k]] (when (flag? params k) (inc (long i))))) mirror-flags)]
-    (dotimes [i n]
-      (let [dark? (run-banks! g acc prev (/ (double i) (double n)))
-            x (aget acc 0) y (aget acc 1) z (aget acc 2)]
-        (aset xs i (+ (* (aget m 0) x) (* (aget m 1) y) (* (aget m 2) z)))
-        (aset ys i (+ (* (aget m 3) x) (* (aget m 4) y) (* (aget m 5) z)))
-        (aset zs i (+ (* (aget m 6) x) (* (aget m 7) y) (* (aget m 8) z)))
-        (aset lit i (not dark?))))
+    (k/with-doubles [[xx xy xz yx yy yz zx zy zz] turned]
+      (dotimes [i n]
+        (let [dark? (run-layers! layers xyz last-pinches (/ (double i) (double n)))]
+          (k/with-doubles [[x y z] xyz]
+            (aset xs i (+ (* xx x) (* xy y) (* xz z)))
+            (aset ys i (+ (* yx x) (* yy y) (* yz z)))
+            (aset zs i (+ (* zx x) (* zy y) (* zz z))))
+          (aset lit i (not dark?)))))
     (if (= [0] copies)
       (let [bld (frame/builder (inc n))]
         (.addClamped bld (aget xs 0) (aget ys 0) 0.0 0.0 0.0)
