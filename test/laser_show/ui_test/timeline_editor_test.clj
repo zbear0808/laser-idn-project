@@ -59,7 +59,7 @@
 
 (defn- tracks-list-id
   ([] (tracks-list-id (sid)))
-  ([id] [:timeline-tracks id]))
+  ([id] {:domain :timeline-tracks :entity-key (shows/play-key id)}))
 
 (def ^:private dialog-show show-editor/dialog-show)
 
@@ -903,8 +903,8 @@
         (is (= (map :id before) (map :id (tracks))) "no reorder")
         (is (= (inc undo-before) (fixtures/undo-depth)))))
     (testing "a list drag (the app's format, MOVE) still reorders the tracks"
-      (events/dispatch! {:event/type :list/start-drag :component-id (tracks-list-id)
-                         :item-id moved :items-path (show-path :tracks)})
+      (events/dispatch! {:event/type :list/start-drag :list (tracks-list-id)
+                         :item-id moved})
       (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id) :dragging-ids])))
       (is (:completed? (ui/fire-drop! (ui/query "#timeline-track-header-0")
                                       (list-dnd/drag-content (tracks-list-id) moved)
@@ -925,8 +925,8 @@
       (ui/wait-for! #(= 2 (count (tracks-of other))))
       (is (identical? pane (column)) "the same column shows the other show's tracks")
       (let [[t1 t2] (map :id (tracks-of other))]
-        (events/dispatch! {:event/type :list/start-drag :component-id (tracks-list-id other)
-                           :item-id t1 :items-path (conj (shows/show-path other) :tracks)})
+        (events/dispatch! {:event/type :list/start-drag :list (tracks-list-id other)
+                           :item-id t1})
         (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tracks-list-id other) :dragging-ids])))
         (is (:completed? (ui/fire-drop! pane
                                         (list-dnd/drag-content (tracks-list-id other) t1)

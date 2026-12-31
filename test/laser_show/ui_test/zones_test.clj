@@ -84,7 +84,7 @@
   (let [^Node card (some #(when (str/starts-with? (str (ui/on-fx-thread (fn [] (some-> ^Labeled (.lookup ^Node % ".chain-item-name") .getText))))
                                                   name)
                             %)
-                         (ui/query-all "#list-editor-cue-chain-0-0 .chain-item"))]
+                         (ui/query-all (fixtures/list-selector (tg/cue-list 0 0) ".chain-item")))]
     (ui/on-fx-thread
      #(some (fn [i] (when (and (instance? Menu i) (= "Target" (.getText ^Menu i))) (vec (.getItems ^Menu i))))
             (some-> ^Control (.getParent card) .getContextMenu .getItems)))))
@@ -94,10 +94,7 @@
   (events/dispatch! {:event/type :cue-chain/add-preset :cue-key (tg/ck 0 0) :item-id :square})
   (ui/wait-for! #(= 2 (count (:items (cue 0 0)))))
   (let [[circle square] (:items (cue 0 0))]
-    (events/dispatch! {:event/type :list/perform-drop :component-id [:cue-chain 0 0]
-                       :dragging-ids #{(:id square)} :target-id (:id circle) :drop-position :before
-                       :items-path [:chains :cue-chains (tg/cid 0 0) :items]
-                       :on-change-event :chain/set-items :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
+    (fixtures/drop-before! (tg/cue-list 0 0) (:id square) (:id circle))
     (ui/wait-for! #(= (mapv :id [square circle]) (mapv :id (:items (cue 0 0)))))
     (ui/wait-for! #(some (fn [i] (= "   Right" (ui/on-fx-thread (fn [] (.getText ^MenuItem i)))))
                          (row-target-items "Circle")))

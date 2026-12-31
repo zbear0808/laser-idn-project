@@ -76,9 +76,9 @@
           (get-in state [:chains :effect-chains]))))
 
 (defn- changes-a-reroute?
-  [handler {:keys [event/type domain state] :as event}]
+  [handler {:keys [event/type state] address :list :as event}]
   (when (or (= :effect-chain/add-effect-from-bank type)
-            (and (= :chain/set-items type) (= :effect-chains domain)))
+            (and (keyword? type) (= "list" (namespace type)) (= :effect-chains (:domain address))))
     (let [after (:state (handler event))]
       (and (some? after) (not= (reroutes-in after) (reroutes-in state))))))
 

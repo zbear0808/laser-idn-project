@@ -12,15 +12,9 @@
            [javafx.scene.layout Pane]
            [javafx.util Pair]))
 
-(def ^:private component-id [:cue-chain 0 0])
+(def ^:private address (tg/cue-list 0 0))
 
-(def ^:private address
-  {:component-id component-id
-   :items-path [:chains :cue-chains (tg/cid 0 0) :items]
-   :on-change-event :chain/set-items
-   :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
-
-(defn- dragging [ids] {:list-ui {component-id {:dragging-ids ids}}})
+(defn- dragging [ids] {:list-ui {address {:dragging-ids ids}}})
 
 (defn- e-drag-event
   [type node content]
@@ -73,7 +67,7 @@
   (let [target (random-uuid)
         row (doto (Pane.) (list-dnd/setup-drag-target! target false (constantly address)))]
     (is (= {:drops [] :completed? false}
-           (drop-on row (list-dnd/drag-content component-id target) (dragging #{target}))))))
+           (drop-on row (list-dnd/drag-content address target) (dragging #{target}))))))
 
 (deftest a-text-drag-from-another-app-is-refused-test
   (let [row (doto (Pane.) (list-dnd/setup-drag-target! (random-uuid) false (constantly address)))
@@ -86,12 +80,12 @@
             "dropped on it anyway: nothing moves, and the drop says so")))
     (testing "a list drag that moves nothing doesn't complete either"
       (is (= {:drops [] :completed? false}
-             (drop-on background (list-dnd/drag-content component-id (random-uuid)) (dragging nil)))))))
+             (drop-on background (list-dnd/drag-content address (random-uuid)) (dragging nil)))))))
 
 (deftest a-drag-from-another-list-is-refused-test
   (let [row (doto (Pane.) (list-dnd/setup-drag-target! (random-uuid) false (constantly address)))
         background (doto (Pane.) (list-dnd/setup-container-drop-target! (constantly address)))
-        elsewhere (list-dnd/drag-content [:effect-chain 0 0] (random-uuid))
+        elsewhere (list-dnd/drag-content (tg/fx-list 0 0) (random-uuid))
         left-over (dragging #{(random-uuid)})]
     (doseq [[what node] [["a row" row] ["the background" background]]]
       (testing what
@@ -101,4 +95,4 @@
     (testing "a row of a selected group dragged in this list: the group goes, though the ids don't hold the row"
       (let [group (random-uuid)]
         (is (= {:drops [[group]] :completed? true}
-               (drop-on row (list-dnd/drag-content component-id (random-uuid)) (dragging #{group}))))))))
+               (drop-on row (list-dnd/drag-content address (random-uuid)) (dragging #{group}))))))))

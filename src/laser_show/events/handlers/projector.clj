@@ -600,7 +600,7 @@
                       (update :projectors dissoc projector-id)
                       (update-in [:chains :projector-effects] dissoc projector-id)
                       (update-in [:ui :projector-effect-ui-state] dissoc projector-id)
-                      (update :list-ui dissoc [:projector-effects projector-id])
+                      (update :list-ui dissoc {:domain :projector-effects :entity-key projector-id})
                       (update :virtual-projectors (fnil u/remove-vals {}) #(= projector-id (:parent-projector-id %)))
                       (update-in [:rig :order] #(u/removev #{projector-id} %))
                       (update-in [:rig-ui :reach] dissoc projector-id)

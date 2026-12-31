@@ -6,7 +6,8 @@
             [clojure.test :refer [deftest testing is]]
             [laser-show.animation.keyframes :as kf]
             [laser-show.routing.targets :as targets]
-            [laser-show.state.clipboard :as clipboard]))
+            [laser-show.state.clipboard :as clipboard]
+            [laser-show.test-support.grid :as tg]))
 
 (def ^:private item
   {:id #uuid "00000000-0000-0000-0000-000000000001" :type :preset :preset-id :circle
@@ -84,14 +85,13 @@
     (is (nil? (clipboard/<-system-text (str "{" (apply str (repeat 5000000 " "))))))))
 
 (deftest list-type-test
-  (testing "each list's type comes from its component id"
-    (is (= :cue-chain-items (clipboard/list-type [:cue-chain 0 0])))
-    (is (= :item-effects (clipboard/list-type [:item-effects 2 1])))
-    (is (= :item-effects (clipboard/list-type [:effect-chain 0 3])))
-    (is (= :item-effects (clipboard/list-type [:projector-effects :p1]))))
-  (testing "any other list has none"
-    (doseq [id [[:timeline-tracks #uuid "00000000-0000-0000-0000-0000000005b1"] :timeline-tracks [:something 0 0] nil []]]
-      (is (nil? (clipboard/list-type id)) (pr-str id)))))
+  (doseq [[address type] [[(tg/cue-list 0 0) :cue-chain-items]
+                          [(tg/cue-list 2 1 :item) :item-effects]
+                          [(tg/fx-list 0 3) :item-effects]
+                          [(tg/laser-list :p1) :item-effects]
+                          [{:domain :timeline-tracks :entity-key [:show #uuid "00000000-0000-0000-0000-0000000005b1"]} nil]
+                          [nil nil]]]
+    (is (= type (clipboard/list-type address)) (pr-str address))))
 
 (deftest accepts-strict-types-and-conversions-test
   (let [cue-items (clipboard/list-clip :cue-chain-items [item] 1)

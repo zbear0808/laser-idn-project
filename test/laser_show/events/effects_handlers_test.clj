@@ -118,15 +118,14 @@
               (effects-handlers/handle (merge {:event/type :effect-chain/add-effect-from-bank :cell-key (tg/fk 2 1) :state there} event)))]
     (try
       (effects/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
-      (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
+      (let [{:keys [state]} (add {:item-id :scale :item scale})
             [added & more] (get-in state (tg/fx-path state [2 1] :items))]
         (is (= :scale (:effect-id added)))
         (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false :smart? false} (:params added))
             "the definition registered when the click is handled, not one the event carries")
         (is (nil? more))
         (is (uuid? (:id added)))
-        (is (= {:event/type :list/select-item :component-id [:effect-chain 2 1] :item-id (:id added) :mode :single}
-               dispatch)))
+        (is (= #{(:id added)} (get-in state [:list-ui (tg/fx-list 2 1) :selected-ids])) "selected"))
       (finally
         (effects/register-effect! scale)))
     (is (= {:state there} (add {:item-id :no-such-effect})) "an id no effect has: nothing")

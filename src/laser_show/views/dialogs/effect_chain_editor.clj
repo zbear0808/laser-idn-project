@@ -58,7 +58,8 @@
         {:keys [col row active-bank-tab cell-key]} dialog-data
         cell-data (fx/sub-ctx context subs/fx-chain-of cell-key)
         effect-chain (:items cell-data [])
-        {:keys [selected-ids]} (subs/list-ui context [:effect-chain col row] effect-chain)
+        cell-list {:domain :effect-chains :entity-key (grid/key-id cell-key)}
+        {:keys [selected-ids]} (subs/list-ui context cell-list effect-chain)
         active? (:active? cell-data false)
         [first-selected-path selected-effect] (chains/sole-selected effect-chain selected-ids)
         effect-descriptors (fx/sub-ctx context subs/effect-descriptors)
@@ -93,13 +94,10 @@
                 :side :left
                 :desc {:fx/type list-view/list-editor
                        :items effect-chain
-                       :component-id [:effect-chain col row]
-                       :items-path (grid/path cell-key :items)
+                       :list cell-list
                        :item-id-key :effect-id
                        :item-registry-fn [get effect-descriptors]
                        :fallback-label "Unknown Effect"
-                       :on-change-event :chain/set-items
-                       :on-change-params {:domain :effect-chains :entity-key (grid/key-id cell-key)}
                        :header-label "CHAIN"
                        :empty-text "No effects\nAdd from bank →"}
                 :rest {:fx/type :v-box

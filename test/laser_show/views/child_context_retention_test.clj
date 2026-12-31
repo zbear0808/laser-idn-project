@@ -64,7 +64,7 @@
     (testing "its effect selected and not, by turns, so the list renders its rows each time"
       (is (= {:reachable 1 :shows "1 selected"}
              (mounted state lru-512 effects-editor
-                      (for [i (range 201)] #(harness/selected % [:effect-chain 0 0] (if (even? i) #{u} #{})))
+                      (for [i (range 201)] #(harness/selected % (tg/fx-list 0 0) (if (even? i) #{u} #{})))
                       (fn [{:keys [ctx root]}]
                         {:reachable (harness/reachable-cache-atoms ctx)
                          :shows (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)})))))))
@@ -77,8 +77,8 @@
       (tg/with-cue [0 0] {:items [{:id g :type :group :name "Group" :collapsed? false :enabled? true
                           :items [{:id p :type :preset :preset-id :circle :enabled? true
                                    :effects [(intensity e)]}]}]})
-      (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{p} :last-selected-id p :renaming-id p})
-      (harness/selected [:item-effects 0 0] #{e})))
+      (assoc-in [:list-ui (tg/cue-list 0 0)] {:selected-ids #{p} :last-selected-id p :renaming-id p})
+      (harness/selected (tg/cue-list 0 0 p) #{e})))
 
 (defn- keyframed-hue
   [id]
@@ -95,7 +95,7 @@
       (assoc-in [:chains :projector-effects :p1 :items]
                 [{:id c :type :effect :effect-id :axis-transform :enabled? true
                   :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
-      (harness/selected [:projector-effects :p1] #{c})))
+      (harness/selected (tg/laser-list :p1) #{c})))
 
 (def ^:private show-id #uuid "6f1c0000-0000-4000-8000-000000000001")
 
@@ -110,8 +110,8 @@
       (assoc-in [:ui :timeline-editor show-id :selection] #{clip})))
 
 (defn- address-on
-  [root id]
-  (::list-view/address (.getUserData ^Node (node-by-id root id))))
+  [root address]
+  (::list-view/address (.getUserData ^Node (node-by-id root (list-view/list-id address)))))
 
 (deftest outgoing-props-are-context-free-test
   (testing "the Cue Chain Editor: a preset in an open group, selected and being renamed, its effect selected"
@@ -130,7 +130,7 @@
                       :item-effect (given ctx @#'cue-editor/item-effect-parameter-editor)
                       :editors (given ctx param-editor/effect-parameter-editor)
                       :panels (given ctx keyframe-panel/keyframe-modulator-panel)
-                      :addresses (mapv #(address-on root %) ["list-editor-cue-chain-0-0" "list-editor-item-effects-0-0"])}))]
+                      :addresses (mapv #(address-on root %) [(tg/cue-list 0 0) (tg/cue-list 0 0 p)])}))]
       (testing "every branch is there"
         (is (= #{[g 0] [p 1] [e 0]} (set (map (juxt (comp :id :item) :depth) rows)))
             "the group's row, its preset's inside it, and the preset's effect's in the item's list")
@@ -143,14 +143,14 @@
         (is (seq item-effect))
         (is (= #{:cue-chains} (set (map :domain editors))))
         (is (seq panels))
-        (is (= [[:cue-chain 0 0] [:item-effects 0 0]] (map :component-id addresses)) "each list's command address, on its node"))
+        (is (= [(tg/cue-list 0 0) (tg/cue-list 0 0 p)] addresses) "each list's address, on its node"))
       (is (= none found))
       (is (zero? (count (contexts-in addresses true))) "the addresses hold no context")))
 
   (testing "the Effects editor, its effect custom (Set Hue's slider) and keyframed, selected"
     (let [k (random-uuid)
           {:keys [found wrappers editors renderers sliders panels actions address]}
-          (mounted (harness/selected (effects-editor-state [(keyframed-hue k)]) [:effect-chain 0 0] #{k})
+          (mounted (harness/selected (effects-editor-state [(keyframed-hue k)]) (tg/fx-list 0 0) #{k})
                    unbounded effects-editor [unrelated]
                    (fn [{:keys [ctx root]}]
                      {:found (with-context ctx)
@@ -160,7 +160,7 @@
                       :sliders (given ctx custom-renderers/hue-visual-editor)
                       :panels (given ctx keyframe-panel/keyframe-modulator-panel)
                       :actions (given ctx @#'keyframe-panel/actions-row)
-                      :address (address-on root "list-editor-effect-chain-0-0")}))]
+                      :address (address-on root (tg/fx-list 0 0))}))]
       (testing "every branch is there"
         (is (seq wrappers))
         (is (= #{[0]} (set (map :effect-path editors))))
@@ -168,7 +168,7 @@
         (is (seq sliders))
         (is (= #{true} (set (map (comp :enabled? :keyframe-modulator) panels))))
         (is (= #{:hue} (set (map :param-key actions))))
-        (is (= [:effect-chain 0 0] (:component-id address))))
+        (is (= (tg/fx-list 0 0) address)))
       (is (= none found))
       (is (zero? (count (contexts-in address true))) "the address holds no context")))
 
@@ -176,7 +176,7 @@
     (let [rr (random-uuid)
           {:keys [found visuals]}
           (mounted (harness/selected (effects-editor-state [(assoc (reroute/instance) :id rr)])
-                             [:effect-chain 0 0] #{rr})
+                             (tg/fx-list 0 0) #{rr})
                    unbounded effects-editor [unrelated]
                    (fn [{:keys [ctx]}]
                      {:found (with-context ctx)
@@ -201,7 +201,7 @@
         (is (= #{"projector-column-left" "projector-column-middle" "projector-column-right"} (set (keys columns))))
         (is (every? (types "projector-column-middle") [@#'projectors-tab/calibration-controls @#'projectors-tab/projector-effects-sidebar]))
         (is (contains? (types "projector-column-right") safety-editor/safety-section))
-        (is (= #{[:projector-effects :p1]} (set (map :component-id lists))))
+        (is (= #{(tg/laser-list :p1)} (set (map :list lists))))
         (is (= #{"safety-canvas"} (set (map :id canvases)))))
       (testing "both renders of the inspector give the test pattern controls the projector, and only that; they still show its change"
         (is (= [#{:fx/type :projector-id}] (map (comp set keys) calibration-descs)))
@@ -250,13 +250,10 @@
     (let [u (random-uuid)
           desc {:fx/type list-view/list-editor
                 :items [(intensity u)]
-                :component-id [:effect-chain 0 0]
-                :items-path [:chains :effect-chains (tg/fid 0 0) :items]
+                :list (tg/fx-list 0 0)
                 :item-id-key :effect-id
                 :item-registry-fn effects/get-effect
                 :fallback-label "Unknown Effect"
-                :on-change-event :chain/set-items
-                :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
                 :header-label "CHAIN"
                 :empty-text "No effects"}
           state (assoc-in (effects-editor-state [(intensity u)]) [:ui :clipboard]
@@ -265,7 +262,7 @@
               {:selection "1 selected" :paste-disabled? false}
               {:selection "1 selected" :paste-disabled? true}]
              (each-render state lru-512 desc
-                          [#(harness/selected % [:effect-chain 0 0] #{u})
+                          [#(harness/selected % (tg/fx-list 0 0) #{u})
                            #(assoc-in % [:ui :clipboard] {:type :cue-chain-items :copied-at 1
                                                           :items [{:id (random-uuid) :type :preset :preset-id :circle}]})]
                           (fn [{:keys [root]}]

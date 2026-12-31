@@ -282,20 +282,6 @@
         {:state (update-in state [:recording :armed show-id] (fnil (if on? conj disj) #{}) tid)})
       {:state state})))
 
-(defn- handle-update-tracks
-  [{:keys [show-id items state]}]
-  (let [path (shows/show-path show-id)
-        old-tracks (get-in state (conj path :tracks) [])
-        new-tracks (vec items)
-        removed (reduce disj (model/leaf-track-ids old-tracks) (model/leaf-track-ids new-tracks))
-        orphan-ids (into #{}
-                         (comp (filter #(contains? removed (:track-id %))) (map :id))
-                         (get-in state (conj path :items) []))]
-    {:state (cond-> (assoc-in state (conj path :tracks) new-tracks)
-              (seq orphan-ids)
-              (-> (update-in (conj path :items) item-tree/remove-by-ids orphan-ids)
-                  (tc/set-selection show-id (reduce disj (tc/view-get state show-id :selection) orphan-ids))))}))
-
 (defn- handle-set-track-target
   [{:keys [show-id track-id target state]}]
   (tc/op-effects state show-id {:op :set-track-target :id track-id :target target}))
@@ -718,7 +704,6 @@
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
 
-   :timeline/update-tracks handle-update-tracks
    :timeline/add-track handle-add-track
    :timeline/add-folder handle-add-folder
    :timeline/set-track-target handle-set-track-target

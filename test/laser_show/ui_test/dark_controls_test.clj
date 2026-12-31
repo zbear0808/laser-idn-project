@@ -195,7 +195,7 @@
     :menus ["#projector-add-effect-menu" "#safety-copy-menu"]}
    {:window "Laser Show" :tab :settings :own ["#keyboard-enabled" "#midi-clock-input"]}
    {:window "Effects Chain" :open {:event/type :effect-chain/open-editor :col 0 :row 0}
-    :own ["#set-color-picker" "#keyframe-param" "#keyframe-enabled" "#list-editor-effect-chain-0-0"]}
+    :own ["#set-color-picker" "#keyframe-param" "#keyframe-enabled" (fixtures/list-selector (tg/fx-list 0 0))]}
    {:window "Timeline Editor" :open {:event/type :shows/new-from-cue :col 0 :row 0}
     :own ["#timeline-canvas" "#timeline-tc-fps" "#timeline-tempo-lock-button"] :menus ["#timeline-quantize-menu"]
     :boxes ["#timeline-length"] :not-added [:text :area :typing-spinner]}])
@@ -243,8 +243,8 @@
       (let [stage (ui/stage-titled window)]
         (testing (str window (some->> tab name (str ", ")))
           (doseq [selector own]
-            (when (= selector "#list-editor-effect-chain-0-0")
-              (events/write-state! assoc-in [:list-ui [:effect-chain 0 0]] {}))
+            (when (= selector (fixtures/list-selector (tg/fx-list 0 0)))
+              (events/write-state! assoc-in [:list-ui (tg/fx-list 0 0)] {}))
             (focus! stage (in-window stage selector))
             (goes-dark! selector))
           (doseq [selector menus
@@ -285,7 +285,7 @@
               (ui/press! robot KeyCode/F10)
               (goes-dark! "the menu bar chosen with F10")))
           (when (= :projectors tab)
-            (let [chosen [:list-ui [:projector-effects :a] :selected-ids]]
+            (let [chosen [:list-ui (tg/laser-list :a) :selected-ids]]
               (events/write-state! assoc-in chosen #{dark-controls-effect})
               (focus! stage (in-window stage "#list-editor-projector-effects-a"))
               (ui/press! robot KeyCode/F10)

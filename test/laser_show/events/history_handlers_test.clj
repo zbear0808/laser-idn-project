@@ -138,28 +138,39 @@
         (is (true? (get-in s [:project :dirty?])))))))
 
 (deftest list-operation-labels-test
-  (let [component-id [:cue-chain 0 0]
+  (let [address (tg/cue-list 0 0)
+        square {:id #uuid "11111111-1111-1111-1111-111111111112" :type :preset :preset-id :square}
+        group {:id #uuid "11111111-1111-1111-1111-111111111113" :type :group :items []}
         base (-> (test-state)
-                 (assoc-in [:list-ui component-id :selected-ids] #{item-id}))
-        list-event (fn [type & {:as extra}]
-                     (merge {:event/type type
-                             :component-id component-id
-                             :items-path [:chains :cue-chains (tg/cid 0 0) :items]
-                             :item-id item-id
-                             :on-change-event :chain/set-items
-                             :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}}
-                            extra))
-        label-after #(history/undo-label (:history (pipeline/run-event base %)))]
-    (is (= "Delete Item(s)" (label-after (list-event :list/delete-selected))))
-    (is (= "Group Items" (label-after (list-event :list/group-selected))))
-    (is (= "Rename Item" (label-after (list-event :list/commit-rename :new-name "x"))))
-    (is (= "Enable/Disable Item" (label-after (list-event :list/set-enabled :enabled? false))))
+                 (tg/update-cue-in [0 0] [:items] conj square group)
+                 (assoc-in [:list-ui address] {:selected-ids #{item-id} :last-selected-id item-id})
+                 (assoc-in [:ui :clipboard] {:type :cue-chain-items :items [{:type :preset :preset-id :star}] :copied-at 1}))
+        after (fn [type more] (:state (pipeline/event-effects base (merge {:event/type type :list address} more))))
+        items-of #(get-in % (tg/cue-path % [0 0] :items))
+        shape (fn [s] (mapv #(cond (:items %) (mapv :preset-id (:items %)) (false? (:enabled? %)) :off :else (or (:name %) (:preset-id %))) (items-of s)))
+        selected (fn [s] (let [ids (get-in s [:list-ui address :selected-ids])]
+                           (into #{} (keep-indexed (fn [i item] (when (contains? ids (:id item)) i))) (items-of s))))]
+    (is (= [[:test-preset :square []] #{0}] [(shape base) (selected base)]))
+    (doseq [[label type more items selection]
+            [["Delete Item(s)" :list/delete-selected {} [:square []] #{}]
+             ["Cut Item(s)" :list/cut-selected {} [:square []] #{}]
+             ["Paste Item(s)" :list/paste-items {} [:test-preset :star :square []] #{1}]
+             ["Reorder Items" :list/perform-drop {:dragging-ids #{item-id} :target-id :root-end :drop-position :append}
+              [:square [] :test-preset] #{2}]
+             ["Group Items" :list/group-selected {} [[:test-preset] :square []] #{0}]
+             ["Add Group" :list/create-empty-group {} [:test-preset :square [] []] #{3}]
+             ["Ungroup" :list/ungroup {:item-id (:id group)} [:test-preset :square] #{}]
+             ["Rename Item" :list/commit-rename {:item-id item-id :new-name "x"} ["x" :square []] #{0}]
+             ["Enable/Disable Item" :list/set-enabled {:item-id item-id :enabled? false} [:off :square []] #{0}]]]
+      (testing label
+        (let [s (after type more)]
+          (is (= [items selection] [(shape s) (selected s)]) "items and selection in the one turn")
+          (is (= [label] (pipeline/undo-labels s)) "one step")
+          (is (= [:test-preset :square []] (shape (pipeline/run-event s {:event/type :edit/undo})))))))
     (testing "collapse is view state: no undo step"
-      (let [grouped (pipeline/run-event base (list-event :list/group-selected))
-            group-id (:id (first (get-in grouped (tg/cue-path grouped [0 0] :items))))
-            collapsed (pipeline/run-event grouped (list-event :list/toggle-collapse :item-id group-id))]
-        (is (true? (get-in collapsed (tg/cue-path collapsed [0 0] :items 0 :collapsed?))))
-        (is (= (pipeline/undo-depth grouped) (pipeline/undo-depth collapsed)))))))
+      (let [collapsed (after :list/toggle-collapse {:item-id (:id group)})]
+        (is (true? (:collapsed? (peek (items-of collapsed)))))
+        (is (= 0 (pipeline/undo-depth collapsed)))))))
 
 (deftest coalesced-events-form-one-undo-step-test
   (let [nudge (assoc edit-size :history/coalesce-key [:nudge])
@@ -458,7 +469,8 @@
         (is (= [tree nil [[2 1]]] [(cell undone [2 1]) (cell undone [3 1]) (fx undone)]) "Undo puts both back")
         (is (false? (get-in undone [:project :dirty?])) "the saved show again")
         (testing "; its source emptied before the drop, it moves nothing"
-          (let [emptied (pipeline/run-event s0 {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 2 1) :items []})
+          (let [emptied (reduce pipeline/run-event s0 [{:event/type :list/select-all :list (tg/fx-list 2 1)}
+                                                       {:event/type :list/delete-selected :list (tg/fx-list 2 1)}])
                 dropped (pipeline/run-event emptied move)]
             (is (= [] (:items (cell emptied [2 1]))))
             (is (= (kept emptied) (kept dropped)))
@@ -656,9 +668,8 @@
 
 (deftest folder-collapse-is-not-undoable-test
   (let [s0 (timeline-state)
-        tracks (get-in s0 [:chains :shows timeline-u :tracks])
-        s1 (pipeline/run-event s0 {:event/type :timeline/update-tracks :show-id timeline-u
-                    :items (assoc-in tracks [0 :collapsed?] true)})]
+        s1 (pipeline/run-event s0 {:event/type :timeline/apply-op :show-id timeline-u
+                                   :op {:op :set-collapsed :track-id :f :collapsed? true}})]
     (is (true? (get-in s1 [:chains :shows timeline-u :tracks 0 :collapsed?])))
     (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))))

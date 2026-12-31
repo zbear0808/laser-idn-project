@@ -190,15 +190,15 @@
   [{:keys [fx/context]}]
   (let [dialog-data (editor-cue context)
         {:keys [col row active-preset-tab active-effect-tab cue-key]} dialog-data
-        cue-id (grid/key-id cue-key)
-
+        cue-list {:domain :cue-chains :entity-key (grid/key-id cue-key)}
         cue-chain (fx/sub-ctx context subs/cue-chain-of cue-key)
-        {:keys [selected-ids]} (subs/list-ui context [:cue-chain col row] (:items cue-chain))
+        {:keys [selected-ids]} (subs/list-ui context cue-list (:items cue-chain))
         [first-selected-path selected-item] (chains/sole-selected (:items cue-chain) selected-ids)
         first-selected-id (:id selected-item)
         has-item? (boolean selected-item)
         item-effects (:effects selected-item [])
-        selected-effect-ids (:selected-ids (subs/list-ui context [:item-effects col row] item-effects))
+        effects-list (when has-item? (assoc cue-list :owner-id first-selected-id))
+        selected-effect-ids (:selected-ids (subs/list-ui context effects-list item-effects))
 
         label-ctx {:names (fx/sub-ctx context routing-subs/names-ctx)
                    :explain (fx/sub-ctx context routing-subs/target-explain cue-key)}
@@ -238,7 +238,7 @@
                         :side :top
                         :desc {:fx/type list-view/list-editor
                                :items (:items cue-chain)
-                               :component-id [:cue-chain col row]
+                               :list cue-list
                                :item-id-key :preset-id
                                :item-registry-fn presets/presets-by-id
                                :fallback-label "Unknown Preset"
@@ -246,21 +246,15 @@
                                :get-item-name cue-chain-item-name
                                :get-group-label [cue-chain-group-label label-ctx]
                                :get-context-menu [cue-chain-context-menu cue-key]
-                               :on-change-event :chain/set-items
-                               :on-change-params {:domain :cue-chains :entity-key cue-id}
-                               :items-path (grid/path cue-key :items)
                                :header-label "CUE CHAIN"
                                :empty-text "No presets\nAdd from bank →"}
                         :rest (if has-item?
                                 {:fx/type list-view/list-editor
                                  :items item-effects
-                                 :component-id [:item-effects col row]
+                                 :list effects-list
                                  :item-id-key :effect-id
                                  :item-registry-fn [get effect-descriptors]
                                  :fallback-label "Unknown Effect"
-                                 :on-change-event :cue-chain/set-item-effects
-                                 :on-change-params {:cue-key cue-key :item-id first-selected-id}
-                                 :items-path {:domain :cue-chains :entity-key cue-id :owner-id first-selected-id}
                                  :header-label "ITEM EFFECTS"
                                  :empty-text "No effects\nAdd from bank →"}
                                 {:fx/type :v-box

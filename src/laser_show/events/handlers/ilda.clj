@@ -1,10 +1,9 @@
 (ns laser-show.events.handlers.ilda
-  "ILDA import and export. :ilda/import (a chooser of .ild and .svg files) or
-   :ilda/import-built-in reads a file (:ilda/read effect) and :ilda/imported
-   adds an :ilda preset by the bank's own add event, with a warning for an
-   SVG's notes. :ilda/export… opens the dialog, a Save chooser,
-   and renders and writes the file (:ilda/write effect). Neither edits the show.
-   An import whose show New or Open replaced meanwhile does nothing ({})."
+  "ILDA import and export, neither an edit itself. :ilda/import (a chooser of .ild and .svg
+   files) or :ilda/import-built-in reads a file (:ilda/read) and :ilda/imported adds an :ilda
+   preset by the bank's own add event, warning of an SVG's notes; it does nothing ({}) once
+   New or Open replaced the show. :ilda/export… opens the dialog, a Save chooser, and renders
+   and writes the file (:ilda/write)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]

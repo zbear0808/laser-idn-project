@@ -142,8 +142,7 @@
                                    {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}))
             s1 (routed two-keys (note :note-on))
             s2 (routed s1 (note :note-on 61))
-            emptied (:state (handlers/handle-event {:event/type :chain/set-items :domain :cue-chains
-                                                    :entity-key (tg/cid 0 0) :items [] :state s2}))
+            emptied (tg/assoc-cue-in s2 [0 0] [:items] [])
             let-go (routed emptied (note :note-off))
             let-go-again (routed let-go (note :note-off 61))]
         (is (every? uuid? [(run s1) (run s2)]))

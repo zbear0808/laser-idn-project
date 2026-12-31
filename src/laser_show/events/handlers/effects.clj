@@ -1,14 +1,14 @@
 (ns laser-show.events.handlers.effects
-  "Effects grid cell events (:effects/*): toggle (a click never switches a Master off,
-   its editor's Active box does), clear, copy, paste, move, a tap reaction in an empty
-   cell, and effect files (state.cell-file), loaded off. state.grid places a cell.
-   Its editor (:effect-chain/*) opens by slot and edits the cell :cell-key names, doing
-   nothing ({}) once it is gone; effect-level edits are :chain/* events with
-   {:domain :effect-chains} and its id."
+  "Effects grid cell events (:effects/*): toggle (a click never switches a Master off, its
+   editor's Active box does), clear, copy, paste, move, a tap reaction in an empty cell, and
+   effect files (state.cell-file), loaded off. Its editor (:effect-chain/*) opens by slot and
+   edits the cell :cell-key names, doing nothing ({}) once it is gone; effect-level edits are
+   :chain/* events with {:domain :effect-chains} and its id."
  (:require [laser-show.animation.chains :as chains]
            [laser-show.animation.effects :as effects]
            [laser-show.common.notice :as notice]
            [laser-show.common.timing :as timing]
+           [laser-show.events.handlers.list :as list-handlers]
            [laser-show.events.helpers :as h]
            [laser-show.state.clipboard :as clipboard]
            [laser-show.state.domains :as domains]
@@ -133,18 +133,21 @@
     (and (map? cell) (grid/slot? [col row])) {:state (loaded state col row cell)}
     :else {:state state}))
 
+(defn- cell-list
+  [cell-key]
+  {:domain :effect-chains :entity-key (grid/key-id cell-key)})
+
 (defn- handle-effect-chain-open-editor
   [{:keys [col row state]}]
-  (let [[state k] (grid/ensure-at state :effects [col row])]
-    {:state (update-in state [:ui :dialogs :effect-chain-editor] merge
-                       {:open? true
-                        :cell-key k
-                        :opened-empty? (grid/empty-chain? (grid/chain state k))
-                        :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])
-                        :editing-name? false})
-     :dispatch {:event/type :list/auto-select-single-item
-                :component-id [:effect-chain col row]
-                :items-path (grid/path k :items)}}))
+  (let [[state k] (grid/ensure-at state :effects [col row])
+        [item & more] (:items (grid/chain state k))]
+    {:state (cond-> (update-in state [:ui :dialogs :effect-chain-editor] merge
+                                    {:open? true
+                                     :cell-key k
+                                     :opened-empty? (grid/empty-chain? (grid/chain state k))
+                                     :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])
+                                     :editing-name? false})
+              (and item (nil? more)) (list-handlers/select-only (cell-list k) (:id item)))}))
 
 (defn- cell-of
   [state cell-key]
@@ -167,11 +170,9 @@
       :else
       (let [new-effect (chains/ensure-item-fields {:effect-id item-id
                                                    :params params-map})]
-        {:state (update-in state (grid/path cell-key :items) (fnil conj []) new-effect)
-         :dispatch {:event/type :list/select-item
-                    :component-id (into [:effect-chain] (grid/slot-of state cell-key))
-                    :item-id (:id new-effect)
-                    :mode :single}}))))
+        {:state (-> state
+                    (update-in (grid/path cell-key :items) (fnil conj []) new-effect)
+                    (list-handlers/select-only (cell-list cell-key) (:id new-effect)))}))))
 
 (defn handle
   "Handles an :effects/* event; effect-level edits are :chain/* events."

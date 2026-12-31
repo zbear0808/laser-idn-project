@@ -1,7 +1,7 @@
 (ns laser-show.events.handlers.chain.helpers
   "Chain event helpers with no other chain sub-module dependency: a handler
    run only while its owner is there (for-owner), where an effect instance or
-   an owner's effects are now, and the pipeline step that finds an edit's
+   a list's items are now, and the pipeline step that finds an edit's
    effect by its instance. Where each chain lives: animation.chain-paths."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chain-paths :as chain-paths]
@@ -14,8 +14,7 @@
 
 (defn for-owner
   "(handler event), or {} once the projector of a :projector-effects chain is
-   gone, so a late event makes no orphan chain. Of a gone cue or effect cell,
-   :chain/set-items makes none (chain.core)."
+   gone, so a late event makes no orphan chain."
   [handler {:keys [event/type domain entity-key state] :as event}]
   (if (missing-owner? state domain entity-key)
     (do (log/debug "Ignoring" type "for a projector that is gone:" entity-key)
@@ -47,17 +46,28 @@
                   (when-let [effect-path (chains/find-path-by-id (vec effects) effect-instance-id)]
                     (into (conj owner-path :effects) effect-path)))))))))))
 
-(defn owner-effects-path
-  "The path to the :effects of the owner {:domain :entity-key :owner-id}
-   names (a cue item or group, a clip, a track or folder) found by id now; nil
-   for another domain or an owner that is gone."
-  [state {:keys [domain entity-key owner-id]}]
-  (when (and (contains? owned-domains domain) (some? entity-key) (some? owner-id))
-    (let [items-path (:items-path (chain-paths/chain-config domain entity-key))
-          items (get-in state items-path)]
-      (when (sequential? items)
-        (when-let [owner-path (chains/find-path-by-id (vec items) owner-id)]
-          (-> items-path (into owner-path) (conj :effects)))))))
+(def ^:private list-domains
+  #{:cue-chains :effect-chains :projector-effects :timeline-tracks})
+
+(defn- there?
+  [state domain {:keys [metadata-path entity-key]}]
+  (if (= :projector-effects domain)
+    (contains? (:projectors state) entity-key)
+    (and (some? metadata-path) (some? (get-in state metadata-path)))))
+
+(defn list-items-path
+  "Where the items are of the list {:domain :entity-key} names (a show's tracks by its play
+   key), or with :owner-id that item's :effects, found by id now. nil once any of them is
+   gone, and for a domain with no list; a laser with no calibration yet has one."
+  [state {:keys [domain entity-key owner-id] :as address}]
+  (when (contains? list-domains domain)
+    (let [{:keys [items-path] :as config} (chain-paths/chain-config domain entity-key)]
+      (when (there? state domain config)
+        (if (contains? address :owner-id)
+          (when (and (contains? owned-domains domain) (some? owner-id))
+            (when-let [owner-path (chains/find-path-by-id (vec (get-in state items-path)) owner-id)]
+              (-> items-path (into owner-path) (conj :effects))))
+          items-path)))))
 
 (def ^:private instance-namespaces
   #{"chain" "keyframe" "modulator"})

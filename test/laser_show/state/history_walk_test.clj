@@ -76,6 +76,19 @@
                     :when (= :preset (:type item))]
                 [cell i item])))
 
+(defn- lists
+  [state]
+  (for [[domain grid cells] [[:cue-chains :cues (cue-cells state)] [:effect-chains :effects (effect-cells state)]]
+        cell cells
+        :let [id (grid-layout/id-at state grid cell)
+              items (filterv :id (get-in state [:chains domain id :items]))]
+        :when (seq items)]
+    {:list {:domain domain :entity-key id} :ids (mapv :id items)}))
+
+(defn- selected-list
+  [rng state]
+  (:list (one-of rng (filter #(seq (get-in state [:list-ui (:list %) :selected-ids])) (lists state)))))
+
 (defn- edit-events
   []
   (let [cell-event (fn [type] (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))]
@@ -104,6 +117,11 @@
      (fn [rng state] (when-let [cell (one-of rng (effect-cells state))]
                        {:event/type :effect-chain/add-effect-from-bank :cell-key (tg/fx-key-at state cell)
                         :item-id (one-of rng [:scale :rotation :hue-shift :intensity])}))
+     (fn [rng state] (when-let [address (selected-list rng state)]
+                       {:event/type (one-of rng [:list/delete-selected :list/group-selected]) :list address}))
+     (fn [rng state] (when-let [{:keys [list ids]} (one-of rng (lists state))]
+                       {:event/type :list/perform-drop :list list :dragging-ids #{(one-of rng ids)} :target-id (one-of rng ids)
+                        :drop-position (one-of rng [:before :after])}))
      (fn [^SplittableRandom rng state] (when-let [p (one-of rng (projector-ids state))]
                                          {:event/type :projectors/set-enabled :projector-id p :enabled? (.nextBoolean rng)}))
      (fn [rng state] (when-let [p (one-of rng (projector-ids state))]
@@ -170,7 +188,9 @@
 
 (defn- ui-events
   []
-  [(fn [rng _] {:event/type :ui/set-active-tab :tab-id (one-of rng [:grid :effects :projectors :shows])})
+  [(fn [rng state] (when-let [{:keys [list ids]} (one-of rng (lists state))]
+                     {:event/type :list/select-item :list list :item-id (one-of rng ids) :mode (one-of rng [:single :ctrl])}))
+   (fn [rng _] {:event/type :ui/set-active-tab :tab-id (one-of rng [:grid :effects :projectors :shows])})
    (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))] {:event/type :grid/trigger-cell :col c :row r}))
    (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))] {:event/type :grid/copy-cell :col c :row r}))
    (fn [rng _] {:event/type (one-of rng [:transport/play :transport/stop :transport/retrigger])})

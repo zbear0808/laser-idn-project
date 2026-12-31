@@ -6,6 +6,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.status.words :as words]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.rig-strip :as rig-strip]
             [laser-show.views.tabs.projectors]))
 
@@ -137,7 +138,7 @@
                  (assoc-in [:chains :projector-effects :a :items]
                            [{:id id :effect-id :axis-transform :enabled? true
                              :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
-                 (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})
+                 (assoc-in [:list-ui (tg/laser-list :a)] {:selected-ids #{id} :last-selected-id id})
                  (desc/main-window :projectors))
         mirror-x (desc/by-id tree "param-mirror-x-check")
         clamp (desc/by-id tree (str "clamp-after-transform-" id))]

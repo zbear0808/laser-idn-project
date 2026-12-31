@@ -85,7 +85,7 @@
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :cell-key (tg/fk 0 0) :active-bank-tab :shape :editing-name? false})
                      (tg/with-fx [0 0] {:items [(scale u)]})
-                     (harness/selected [:effect-chain 0 0] #{u}))
+                     (harness/selected (tg/fx-list 0 0) #{u}))
                  {:fx/type @#'effect-editor/effect-chain-editor-content}
                  :scale "Size" numeric-with-width)]
       (is (= [#{"Scale"} #{"Size"}] (map :rows steps)))
@@ -100,8 +100,8 @@
                                                                   :active-preset-tab :geometric :active-effect-tab :shape})
                      (tg/with-cue [0 0] {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
                                          :effects [(scale e)]}]})
-                     (harness/selected [:cue-chain 0 0] #{p})
-                     (harness/selected [:item-effects 0 0] #{e}))
+                     (harness/selected (tg/cue-list 0 0) #{p})
+                     (harness/selected (tg/cue-list 0 0 p) #{e}))
                  {:fx/type @#'cue-editor/cue-chain-editor-content}
                  :scale "Size" numeric-with-width)]
       (is (= [#{"Circle [All]" "Scale"} #{"Circle [All]" "Size"}] (map :rows steps)) "the cue's row, then its effect's")
@@ -143,7 +143,7 @@
                      (assoc-in [:chains :projector-effects :p1 :items]
                                [{:id c :type :effect :effect-id :axis-transform :enabled? true
                                  :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
-                     (harness/selected [:projector-effects :p1] #{c}))
+                     (harness/selected (tg/laser-list :p1) #{c}))
                  {:fx/type @#'projectors-tab/projector-config-panel}
                  :axis-transform "Mirror")
           offered (fn [step name] (boolean (some #{name} (get-in step [:by-id "projector-add-effect-menu"]))))]

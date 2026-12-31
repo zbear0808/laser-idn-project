@@ -21,7 +21,7 @@
         half {:id :down :effect-id :scale :enabled? true :params {:x-scale 0.5}}
         result-x #(frame/x (effects/apply-effect-chain (frame/from-vectors [[0.75 0.0 1.0 0.0 0.0]]) {:effects (items)}) 0)
         select! (fn [id] (events/dispatch! {:event/type :list/select-item :item-id id :mode :single
-                                             :component-id [:effect-chain 0 3] :items-path items-path}))
+                                             :list (tg/fx-list 0 3)}))
         pane "#transform-advanced-up"
         box "#clamp-after-transform-up"]
     (events/write-state! assoc-in items-path [first-scale half {:id :brightness :effect-id :intensity}])

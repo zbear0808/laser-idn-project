@@ -46,14 +46,14 @@
   5000000)
 
 (defn list-type
-  "The clipboard type of the list component-id: a cue list
-   :cue-chain-items, an effect list :item-effects; nil for any other."
-  [component-id]
-  (when (vector? component-id)
-    (case (first component-id)
-      :cue-chain :cue-chain-items
-      (:item-effects :effect-chain :projector-effects) :item-effects
-      nil)))
+  "The clipboard type of the list an address names (a :list/* event's :list):
+   a cue's items :cue-chain-items, a list of effects :item-effects; nil for any
+   other."
+  [{:keys [domain] :as address}]
+  (case domain
+    :cue-chains (if (contains? address :owner-id) :item-effects :cue-chain-items)
+    (:effect-chains :projector-effects) :item-effects
+    nil))
 
 (defn list-clip
   "The clip a list copy of items makes at now (ms): effects for

@@ -355,7 +355,7 @@
                 (update-in [:chains :shows] dissoc id)
                 (update-in [:playback :chase-stopped] dissoc k)
                 (update-in [:ui :timeline-editor] dissoc id)
-                (update :list-ui dissoc [:timeline-tracks id])
+                (update :list-ui dissoc {:domain :timeline-tracks :entity-key k})
                 (update-in [:ui :shows :selected] (fnil disj #{}) id))
       (contains? (get-in state [:playback :active-cues]) k)
       (update :playback cue-timing/deactivate-cue k)

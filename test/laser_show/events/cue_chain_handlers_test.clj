@@ -11,7 +11,6 @@
    [laser-show.state.history :as history]
    [laser-show.events.handlers.cue-chain :as cue-chain]
    [laser-show.events.handlers.chain.core :as chain]
-   [laser-show.events.handlers.list :as list-handlers]
    [laser-show.state.domains :refer [build-initial-state]]
    [laser-show.test-support.pipeline :as pipeline]))
 
@@ -118,11 +117,8 @@
                  :state sample-state-with-item}
           result (cue-chain/handle event)
           items (get-in (:state result) (tg/cue-path (:state result) [0 0] :items))
-          dispatch-result (when-let [dispatch-event (:dispatch result)]
-                            (list-handlers/handle (assoc dispatch-event :state (:state result))))
-          final-state (if dispatch-result (:state dispatch-result) (:state result))
           new-item-id (:id (second items))
-          selected-ids (get-in final-state [:list-ui [:cue-chain 0 0] :selected-ids])]
+          selected-ids (get-in (:state result) [:list-ui (tg/cue-list 0 0) :selected-ids])]
       (is (= 2 (count items)))
       (is (= :circle (:preset-id (first items))))
       (is (= :wave (:preset-id (second items))))
@@ -137,42 +133,19 @@
                                        event)))]
     (try
       (effects/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
-      (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
+      (let [{:keys [state]} (add {:item-id :scale :item scale})
             [added & more] (get-in state (tg/cue-path state [0 0] :items 0 :effects))]
         (is (= :scale (:effect-id added)))
         (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false :smart? false} (:params added))
             "the definition registered when the click is handled, not one the event carries")
         (is (nil? more))
-        (is (= {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id (:id added) :mode :single}
-               dispatch)))
+        (is (= #{(:id added)} (get-in state [:list-ui (tg/cue-list 0 0 :circle) :selected-ids])) "selected"))
       (finally
         (effects/register-effect! scale)))
     (is (= {:state state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")))
 
 (def ^:private with-effect
   (tg/assoc-cue-in sample-state-with-effect [0 0] [:items 0 :id] :circle))
-
-(deftest handle-set-item-effects
-  (testing "Setting item effects replaces the effects array"
-    (let [new-effects [{:id (java.util.UUID/randomUUID) :effect-id :rotate :enabled? true :params {}}]
-          event {:event/type :cue-chain/set-item-effects :cue-key (tg/ck 0 0)
-                 :item-id :circle
-                 :items new-effects
-                 :state with-effect}
-          result (cue-chain/handle event)]
-      (is (= 1 (count (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects)))))
-      (is (= :rotate (:effect-id (first (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects))))))
-      (is (history/derive-dirty (:state event) (:state result))))))
-
-(deftest handle-set-item-effects-empty
-  (testing "Setting empty effects array clears effects"
-    (let [event {:event/type :cue-chain/set-item-effects :cue-key (tg/ck 0 0)
-                 :item-id :circle
-                 :items []
-                 :state with-effect}
-          result (cue-chain/handle event)]
-      (is (empty? (get-in (:state result) (tg/cue-path (:state result) [0 0] :items 0 :effects))))
-      (is (history/derive-dirty (:state event) (:state result))))))
 
 (deftest an-edit-of-a-cue-that-is-gone-does-nothing-test
   (doseq [[type more] [[:cue-chain/add-preset {:item-id :circle}]
@@ -330,62 +303,34 @@
   (let [items (get-in state (tg/cue-path state [0 0] :items))]
     (some #(when (= item-id (:id %)) (mapv :id (:effects %))) (tree-seq map? #(concat (:items %)) {:items items}))))
 
-(defn- item-effects-event
-  [type item-id & {:as more}]
-  (merge {:event/type type :component-id [:item-effects 0 0]
-          :items-path {:domain :cue-chains :entity-key (tg/cid 0 0) :owner-id item-id}
-          :on-change-event :cue-chain/set-item-effects
-          :on-change-params {:cue-key (tg/ck 0 0) :item-id item-id}}
-         more))
-
 (deftest item-effects-find-their-item-test
   (let [reordered (tg/update-cue-in with-item-effects [0 0] [:items] (fn [[c s p]] [s p c]))
-        set-effects (fn [state item-id items & {:as more}]
-                      (cue-chain/handle (merge {:event/type :cue-chain/set-item-effects :cue-key (tg/ck 0 0) :item-id item-id
-                                                :items items :state state}
-                                               more)))
         add (fn [state owner-id & {:as more}]
               (cue-chain/handle (merge {:event/type :cue-chain/add-effect-from-bank :cue-key (tg/ck 0 0) :owner-id owner-id
                                         :item-id :rotation :state state}
                                        more)))]
-    (testing "the list's change: the effects of its own item, a group's, an item's in a group"
-      (is (= [:fx-b :fx-a] (effects-of (:state (set-effects with-item-effects :circle [fx-b fx-a])) :circle)))
-      (is (= [:fx-c] (effects-of (:state (set-effects with-item-effects :pair [fx-c])) :pair)))
-      (is (= [:fx-c] (effects-of (:state (set-effects with-item-effects :star [fx-c])) :star))))
-    (testing "the bank's add: on its own item, the new effect selected"
-      (let [{:keys [state dispatch]} (add with-item-effects :star)
+    (testing "the bank's add: on its own item, one in a group, the new effect selected"
+      (let [{:keys [state]} (add with-item-effects :star)
             [added] (get-in state (tg/cue-path state [0 0] :items 2 :items 0 :effects))]
         (is (= :rotation (:effect-id added)))
-        (is (= {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id (:id added) :mode :single}
-               dispatch))))
-    (testing "made before a reorder, handled after it: its own item, where it is now; the others as they were"
-      (let [changed (:state (set-effects reordered :circle [fx-b fx-a]))
-            added (:state (add reordered :circle))]
-        (is (= [:fx-b :fx-a] (effects-of changed :circle)) "Circle's, now last")
-        (is (= [:fx-a :fx-b] (pop (effects-of added :circle))) "Circle's, and one more")
-        (is (= :rotation (:effect-id (peek (get-in added (tg/cue-path added [0 0] :items 2 :effects))))))
-        (doseq [s [changed added]]
-          (is (= [:fx-c] (effects-of s :square)) "Square's, now first, as they were")
-          (is (= [] (effects-of s :star))))))
+        (is (= #{(:id added)} (get-in state [:list-ui (tg/cue-list 0 0 :star) :selected-ids])))))
     (testing "an item that is gone, another cue's or none: nothing ({})"
       (let [deleted (tg/update-cue-in with-item-effects [0 0] [:items] (comp vec rest))]
-        (is (= {} (set-effects deleted :circle [fx-b fx-a])) "Circle deleted, Square in its place")
-        (is (= {} (add deleted :circle)))
-        (is (= {} (set-effects with-item-effects :circle [] :cue-key (tg/ck 1 0))) "another cell")
+        (is (= {} (add deleted :circle)) "Circle deleted, Square in its place")
         (is (= {} (add with-item-effects :circle :cue-key (tg/ck 1 0))))
-        (is (= {} (set-effects with-item-effects nil [])) "no item named")
         (is (= {} (add with-item-effects nil)))))
     (testing "through the pipeline, as the editor sends them, behind a reorder: one undo step each"
-      (let [s0 (assoc-in reordered [:list-ui [:item-effects 0 0]] {:selected-ids #{:fx-a} :last-selected-id :fx-a})
-            dropped (pipeline/run-event s0 (item-effects-event :list/perform-drop :circle :dragging-ids #{:fx-a} :target-id :fx-b
-                                                :drop-position :after))
-            deleted (pipeline/run-event s0 (item-effects-event :list/delete-selected :circle))
+      (let [circles (tg/cue-list 0 0 :circle)
+            s0 (assoc-in reordered [:list-ui circles] {:selected-ids #{:fx-a} :last-selected-id :fx-a})
+            dropped (pipeline/run-event s0 {:event/type :list/perform-drop :list circles :dragging-ids #{:fx-a} :target-id :fx-b
+                                            :drop-position :after})
+            deleted (pipeline/run-event s0 {:event/type :list/delete-selected :list circles})
             added (pipeline/run-event s0 {:event/type :cue-chain/add-effect-from-bank :cue-key (tg/ck 0 0) :owner-id :circle :item-id :rotation})]
         (is (= [:fx-b :fx-a] (effects-of dropped :circle)))
         (is (= "Reorder Items" (history/undo-label (:history dropped))))
         (is (= [:fx-b] (effects-of deleted :circle)))
         (is (= "Delete Item(s)" (history/undo-label (:history deleted))))
-        (is (= 3 (count (effects-of added :circle))))
+        (is (= [:fx-a :fx-b] (pop (effects-of added :circle))) "Circle's, and one more")
         (is (= "Add Effect" (history/undo-label (:history added))))
         (doseq [s [dropped deleted added]]
           (is (= 1 (count (get-in s [:history :undo-stack]))) "one undo step")

@@ -1,11 +1,10 @@
 (ns laser-show.views.components.list-dnd
-  "Drag and drop for the list. Each setup takes address, a fn giving the list's command
-   address (or nil), called when an event comes, since a later render can give the node
-   to another list. A drag carries its list and item in the app's private format and
+  "Drag and drop for the list. Each setup takes address, a fn giving the list's address
+   (chain.helpers/list-items-path) or nil, called when an event comes, since a later
+   render can give the node to another list. A drag carries its list and item in the app's private format and
    only its own list takes it; a drop that moves nothing says so (setDropCompleted
    false)."
   (:require
-   [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.state.core :as state]
    [laser-show.views.components.drag-drop-cell :as dd])
@@ -17,53 +16,43 @@
   :list-item)
 
 (defn- payload
-  [component-id item-id]
-  {:component-id component-id :item-id item-id})
+  [list-address item-id]
+  {:list list-address :item-id item-id})
 
 (defn drag-content
-  "What a list drag of item-id in list component-id puts on its dragboard,
+  "What a drag of item-id in the list list-address names puts on its dragboard,
    under the app's private format, not text another app could take."
-  ^ClipboardContent [component-id item-id]
-  (dd/drag-content drag-type (payload component-id item-id)))
+  ^ClipboardContent [list-address item-id]
+  (dd/drag-content drag-type (payload list-address item-id)))
 
 (defn- list-drag?
   [^DragEvent e]
   (dd/has-payload? (.getDragboard e) drag-type))
 
 (defn- own-dragging
-  [^DragEvent e component-id ui-state]
-  (let [{from :component-id} (dd/read-payload e drag-type #(contains? % :component-id))
-        dragging-ids (:dragging-ids ui-state)]
-    (when (and (some? from) (= component-id from) (seq dragging-ids))
-      dragging-ids)))
-
-(defn- get-ui-state
-  [component-id]
-  (get-in (state/get-raw-state) [:list-ui component-id]))
-
-(defn- start-drag!
-  [component-id item-id items-path]
-  (events/dispatch! (u/->map& component-id item-id items-path
-                              :event/type :list/start-drag)))
+  [^DragEvent e list-address]
+  (let [{from :list} (dd/read-payload e drag-type #(contains? % :list))]
+    (when (and (some? from) (= list-address from))
+      (not-empty (get-in (state/get-raw-state) [:list-ui list-address :dragging-ids])))))
 
 (defn- update-drop-target!
-  [component-id target-id drop-position]
-  (events/dispatch! (u/->map& component-id target-id drop-position
-                              :event/type :list/update-drop-target)))
+  [list-address target-id drop-position]
+  (events/dispatch! {:event/type :list/update-drop-target
+                     :list list-address
+                     :target-id target-id
+                     :drop-position drop-position}))
 
-(defn- handle-drop!
-  [{:keys [component-id on-change-event on-change-params items-path]} dragging-ids target-id drop-position]
-  (when-let [dragging-ids (seq dragging-ids)]
-    (events/dispatch!
-     (u/->map& component-id dragging-ids target-id drop-position
-               on-change-event on-change-params items-path
-               :event/type :list/perform-drop))
-    true))
+(defn- drop!
+  [list-address dragging-ids target-id drop-position]
+  (events/dispatch! {:event/type :list/perform-drop
+                     :list list-address
+                     :dragging-ids dragging-ids
+                     :target-id target-id
+                     :drop-position drop-position}))
 
 (defn- clear-drag-state!
-  [component-id]
-  (events/dispatch! {:event/type :list/clear-drag
-                     :component-id component-id}))
+  [list-address]
+  (events/dispatch! {:event/type :list/clear-drag :list list-address}))
 
 (defn- on-fx-event
   [f]
@@ -104,11 +93,11 @@
     (.setOnDragDetected node
                         (on-fx-event
                          (fn [^MouseEvent event]
-                           (when-let [{:keys [component-id items-path]} (address)]
-                             (when (dd/start-drag! node drag-type (payload component-id item-id)
+                           (when-let [list-address (address)]
+                             (when (dd/start-drag! node drag-type (payload list-address item-id)
                                                    [TransferMode/MOVE])
-                               (reset! dragging-in component-id)
-                               (start-drag! component-id item-id items-path)
+                               (reset! dragging-in list-address)
+                               (events/dispatch! {:event/type :list/start-drag :list list-address :item-id item-id})
                                (.add (.getStyleClass node) "chain-item-dragging"))
                              (.consume event)))))
     (.setOnDragDone node
@@ -119,18 +108,18 @@
                        (when-let [old-target @current-drop-target-node]
                          (clear-drop-indicator-classes! old-target))
                        (reset! current-drop-target-node nil)
-                       (when-let [component-id @dragging-in]
+                       (when-let [list-address @dragging-in]
                          (reset! dragging-in nil)
-                         (clear-drag-state! component-id))
+                         (clear-drag-state! list-address))
                        (.consume event))))))
 
 (defn- item-drop-target
   [event address target-id]
   (when (list-drag? event)
-    (when-let [{:keys [component-id]} (address)]
-      (when-let [dragging-ids (own-dragging event component-id (get-ui-state component-id))]
+    (when-let [list-address (address)]
+      (when-let [dragging-ids (own-dragging event list-address)]
         (when-not (contains? dragging-ids target-id)
-          component-id)))))
+          list-address)))))
 
 (defn- drop-position
   [y height group?]
@@ -150,18 +139,18 @@
     (.setOnDragOver node
                     (on-fx-event
                      (fn [^DragEvent event]
-                       (when-let [component-id (item-drop-target event address target-id)]
+                       (when-let [list-address (item-drop-target event address target-id)]
                          (.acceptTransferModes event (into-array TransferMode [TransferMode/MOVE]))
                          (let [new-pos (drop-position (.getY event) (.getHeight (.getBoundsInLocal node)) group?)]
                            (when (not= @drop-position-atom new-pos)
                              (reset! drop-position-atom new-pos)
                              (set-drop-indicator-class! node new-pos group?)
-                             (update-drop-target! component-id target-id new-pos))))
+                             (update-drop-target! list-address target-id new-pos))))
                        (.consume event))))
     (.setOnDragEntered node
                        (on-fx-event
                         (fn [^DragEvent event]
-                          (when-let [component-id (item-drop-target event address target-id)]
+                          (when-let [list-address (item-drop-target event address target-id)]
                             (when-let [old-target @current-drop-target-node]
                               (when (not= old-target node)
                                 (clear-drop-indicator-classes! old-target)))
@@ -169,7 +158,7 @@
                             (let [initial-pos (if group? :into :before)]
                               (reset! drop-position-atom initial-pos)
                               (set-drop-indicator-class! node initial-pos group?)
-                              (update-drop-target! component-id target-id initial-pos)))
+                              (update-drop-target! list-address target-id initial-pos)))
                           (.consume event))))
     (.setOnDragExited node
                       (on-fx-event
@@ -180,8 +169,8 @@
                        (on-fx-event
                         (fn [^DragEvent event]
                           (when (list-drag? event)
-                            (when-let [{:keys [component-id] :as addr} (address)]
-                              (let [dragging-ids (own-dragging event component-id (get-ui-state component-id))]
+                            (when-let [list-address (address)]
+                              (let [dragging-ids (own-dragging event list-address)]
                                 (if (or (nil? dragging-ids) (contains? dragging-ids target-id))
                                   (do
                                     (clear-drop-indicator-classes! node)
@@ -191,9 +180,9 @@
                                   (let [drop-pos @drop-position-atom]
                                     (clear-drop-indicator-classes! node)
                                     (reset! current-drop-target-node nil)
-                                    (let [moved? (handle-drop! addr dragging-ids target-id drop-pos)]
-                                      (clear-drag-state! component-id)
-                                      (.setDropCompleted event (boolean moved?)))
+                                    (drop! list-address dragging-ids target-id drop-pos)
+                                    (clear-drag-state! list-address)
+                                    (.setDropCompleted event true)
                                     (.consume event)))))))))))
 
 (defn setup-container-drop-target!
@@ -204,26 +193,26 @@
                   (on-fx-event
                    (fn [^DragEvent event]
                      (when (list-drag? event)
-                       (when-let [{:keys [component-id]} (address)]
-                         (when (own-dragging event component-id (get-ui-state component-id))
+                       (when-let [list-address (address)]
+                         (when (own-dragging event list-address)
                            (.acceptTransferModes event (into-array TransferMode [TransferMode/MOVE]))
                            (when-let [old-target @current-drop-target-node]
                              (clear-drop-indicator-classes! old-target)
                              (reset! current-drop-target-node nil))
-                           (update-drop-target! component-id :root-end :append))))
+                           (update-drop-target! list-address :root-end :append))))
                      (.consume event))))
   (.setOnDragDropped node
                      (on-fx-event
                       (fn [^DragEvent event]
                         (when (list-drag? event)
-                          (when-let [{:keys [component-id] :as addr} (address)]
+                          (when-let [list-address (address)]
                             (when-let [old-target @current-drop-target-node]
                               (clear-drop-indicator-classes! old-target)
                               (reset! current-drop-target-node nil))
-                            (let [dragging-ids (own-dragging event component-id (get-ui-state component-id))
-                                  moved? (handle-drop! addr dragging-ids :root-end :append)]
-                              (clear-drag-state! component-id)
-                              (.setDropCompleted event (boolean moved?)))
+                            (let [dragging-ids (own-dragging event list-address)]
+                              (when dragging-ids (drop! list-address dragging-ids :root-end :append))
+                              (clear-drag-state! list-address)
+                              (.setDropCompleted event (some? dragging-ids)))
                             (.consume event))))))
   (.setOnDragDone node
                   (on-fx-event
@@ -231,6 +220,6 @@
                      (when-let [old-target @current-drop-target-node]
                        (clear-drop-indicator-classes! old-target)
                        (reset! current-drop-target-node nil))
-                     (when-let [{:keys [component-id]} (address)]
-                       (clear-drag-state! component-id))
+                     (when-let [list-address (address)]
+                       (clear-drag-state! list-address))
                      (.consume event)))))

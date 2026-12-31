@@ -204,8 +204,8 @@
              :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped; :playing, the item playing on screen, and :live, the one playing on the lasers (its cue plays under timeline.shows/browser-key), each nil or {:key (services.audition/item-key) :name :request}, with :cue once it is read and, for :live, :restart, the transport's restart request when it was pressed"}})
 
 (register-domain! :list-ui
-  "The hierarchical lists' UI state, {component-id {:selected-ids
-   :last-selected-id :dragging-ids :drop-target-id :drop-position
+  "The hierarchical lists' UI state by list address (chain.helpers/list-items-path),
+   {address {:selected-ids :last-selected-id :dragging-ids :drop-target-id :drop-position
    :renaming-id}}; the items live in :chains."
   {})
 

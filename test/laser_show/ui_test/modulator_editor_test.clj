@@ -78,11 +78,10 @@
         amount-of (fn [id] (some #(when (= id (:id %)) (get-in % [:params :amount])) (cell-items)))]
     (events/write-state! #(-> %
                               (tg/with-fx [0 0] {:active? false :items [(intensity a) (intensity b)]})
-                              (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
+                              (assoc-in [:list-ui (tg/fx-list 0 0)] {:selected-ids #{a} :last-selected-id a})))
     (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node "#modulate-amount")))
-    (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 0 0)
-                                             :items [(intensity b) (intensity a)]})
+    (ui/on-fx-thread #(do (fixtures/drop-before! (tg/fx-list 0 0) b a)
                           (.fire ^ToggleButton (ui/first-node "#modulate-amount"))))
     (is (ui/wait-for! #(reg/active-modulator? (amount-of a))) "A's Amount is modulated, A now second")
     (is (= [b a] (mapv :id (cell-items))))
@@ -460,7 +459,7 @@
 
 (deftest each-effect-and-each-editor-keeps-its-own-selected-keyframe-test
   (let [[a b c p] (repeatedly random-uuid)
-        show-effect! (fn [id] (events/dispatch! {:event/type :list/select-item :component-id [:effect-chain 0 0]
+        show-effect! (fn [id] (events/dispatch! {:event/type :list/select-item :list (tg/fx-list 0 0)
                                                  :item-id id :mode :single}))
         close! (fn [dialog]
                  (events/dispatch! {:event/type :ui/close-dialog :dialog-id dialog})
@@ -469,7 +468,7 @@
                               (tg/with-fx [0 0] {:active? false :items [(three-keyframes a [0.1 0.2 0.3]) (three-keyframes b [0.4 0.5 0.6])]})
                               (tg/with-cue [0 0] {:items [{:id p :type :preset :preset-id :circle :enabled? true
                                                            :effects [(three-keyframes c [0.7 0.8 0.9])]}]})
-                              (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
+                              (assoc-in [:list-ui (tg/fx-list 0 0)] {:selected-ids #{a} :last-selected-id a})))
     (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/first-node kf-actions)))
     (testing "two effects of one chain"
@@ -484,7 +483,7 @@
     (testing "a cue's effect, in the Cue Chain Editor"
       (close! :effect-chain-editor)
       (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-      (ui/click! (ui/robot) "#list-editor-item-effects-0-0 .chain-item")
+      (ui/click! (ui/robot) (fixtures/list-selector (tg/cue-list 0 0 p) ".chain-item"))
       (is (shows-keyframe? 1 0 "0.70"))
       (lane/select! 0.5)
       (is (shows-keyframe? 2 50 "0.80")))
@@ -775,18 +774,19 @@
 
 (deftest retrigger-says-and-restarts-what-the-editor-edits-test
   (let [wave {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0}
+        p (random-uuid)
         playback (fn [] (:playback (state/get-raw-state)))
         seek (fn [slot] (get-in (playback) [:active-cues (tg/ck (first slot) (second slot)) :seek]))]
     (testing "a cue's own effect: that cue"
       (events/write-state! #(-> %
-                                (tg/with-cue [0 0] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
+                                (tg/with-cue [0 0] {:items [{:id p :type :preset :preset-id :circle :enabled? true
                                                              :effects [{:id (random-uuid) :effect-id :intensity :enabled? true
                                                                         :params {:amount wave}}]}]})
                                 (tg/with-cue [1 0] {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})))
       (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
       (events/dispatch! {:event/type :grid/trigger-cell :col 1 :row 0})
       (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-      (ui/click! (ui/robot) "#list-editor-item-effects-0-0 .chain-item")
+      (ui/click! (ui/robot) (fixtures/list-selector (tg/cue-list 0 0 p) ".chain-item"))
       (is (ui/wait-for! #(= "⟲ Retrigger" (retrigger-button))))
       (ui/click! (ui/robot) "#retrigger-amount")
       (is (ui/wait-for! #(some? (seek [0 0]))) "its own cue restarts")

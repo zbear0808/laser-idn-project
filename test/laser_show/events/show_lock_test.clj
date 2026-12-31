@@ -725,25 +725,17 @@
         (let [s (run (lock s0) event)]
           (is (= (history/extract-document-state s0) (history/extract-document-state s)) "locked, nothing changes")
           (is (some? (get-in s [:ui :show-lock-notice])) "and the notice says so"))))
-    (testing "a cue's whole list of Reroutes: its own notice"
-      (let [s (run (lock s0) {:event/type :chain/set-items :domain :cue-reroutes :entity-key (tg/ck 0 0) :items []})]
-        (is (= (lock s0) (without-notices s)) "locked, only the notice")
-        (is (= {:text "Reroute edit refused" :event :chain/set-items} (get-in s [:ui :show-lock-notice])))))
     (testing "a cell's items: refused when a Reroute, stored or running, is another"
       (let [in-group {:id :in-group :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/even}}}
             scale {:id :scale :effect-id :scale :enabled? true :params {}}
             group {:id :g :type :group :enabled? true :collapsed? false :items [in-group]}
             items [rr scale group]
-            list-id [:effect-chain 4 2]
-            address {:component-id list-id
-                     :items-path [:chains :effect-chains (tg/fid 4 2) :items]
-                     :on-change-event :chain/set-items
-                     :on-change-params {:domain :effect-chains :entity-key (tg/fid 4 2)}}
+            address (tg/fx-list 4 2)
             s1 (-> (starter)
                    (tg/with-fx [4 2] {:active? true :items items})
                    (assoc-in [:ui :clipboard] {:type :item-effects :effects [rr] :copied-at 1})
                    (history/mark-clean))
-            on-list (fn [type & {:as more}] (merge {:event/type type} address more))
+            on-list (fn [type & {:as more}] (merge {:event/type type :list address} more))
             enable (fn [id enabled?] (on-list :list/set-enabled :item-id id :enabled? enabled?))
             add (fn [id] {:event/type :effect-chain/add-effect-from-bank :cell-key (tg/fk 4 2) :item-id id})]
         (doseq [[what selected event refused?] [["delete a Reroute" :rr (on-list :list/delete-selected) true]
@@ -759,10 +751,13 @@
                                                 ["switch another effect off" :rr (enable :scale false) false]
                                                 ["add another from the bank" :rr (add :scale) false]]]
           (testing what
-            (let [locked (lock (assoc-in s1 [:list-ui list-id] {:selected-ids #{selected} :last-selected-id selected}))
+            (let [locked (lock (assoc-in s1 [:list-ui address] {:selected-ids #{selected} :last-selected-id selected}))
                   s (run locked event)]
               (is (= (when refused? "Reroute edit refused") (get-in s [:ui :show-lock-notice :text])))
-              (is (= refused? (= (:chains s1) (:chains s)))))))))
+              (is (= refused? (= (:chains s1) (:chains s))))
+              (when refused?
+                (is (= locked (without-notices s)) "only the notice: the selection and the clipboard stay")
+                (is (= #{:state :dispatch-later} (set (keys (handle locked event)))))))))))
     (testing "switching a Reroute cell on is a performer's"
       (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) (tg/fx-path (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [4 2] :active?)))))))
 

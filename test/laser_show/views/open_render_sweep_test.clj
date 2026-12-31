@@ -8,6 +8,7 @@
             [laser-show.state.grid :as grid]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.open-sweep :as sweep]
             [laser-show.views.harness :as harness]
             [laser-show.views.root :as root]))
@@ -66,12 +67,12 @@
       :effect-chains (effect-cell-screens state path)
       :shows (show-screens state path)
       :projector-effects [(assoc (tab :projectors) :laser id
-                                 :selected {[:projector-effects id] (held-id state path 5)})]
+                                 :selected {(tg/laser-list id) (held-id state path 5)})]
       (mapv tab [:grid :vibes :perform :shows :effects :projectors :zones :settings]))))
 
 (defn- on-screen
   [state {:keys [events selected clip show-id laser]}]
-  (cond-> (reduce-kv (fn [s component-id id] (cond-> s (some? id) (harness/selected component-id #{id})))
+  (cond-> (reduce-kv (fn [s address id] (cond-> s (some? id) (harness/selected address #{id})))
                      (apply desc/run state events)
                      selected)
     clip (assoc-in [:ui :timeline-editor show-id :selection] #{clip})

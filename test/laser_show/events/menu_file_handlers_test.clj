@@ -861,10 +861,7 @@
 
 (deftest parked-paste-from-a-replaced-document-does-nothing-test
   (let [show (assoc-in document-state [:project :document-id] (random-uuid))
-        parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :component-id [:cue-chain 0 0]
-                                                      :items-path [:chains :cue-chains (tg/cid 0 0) :items]
-                                                      :on-change-event :chain/set-items
-                                                      :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
+        parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :list (tg/cue-list 0 0)
                                                       :state show})
                        [:clipboard/read :then])
         clip {:type :cue-chain-items :copied-at 5 :items [{:id (random-uuid) :type :preset :preset-id :triangle :effects []}]}]

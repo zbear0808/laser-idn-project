@@ -68,7 +68,7 @@
     (is (= after (model/normalize-timeline-cue after)))
     (is (= (:items show) (take (count (:items show)) (:items after))) "nothing there before changes")
     (is (nil? (:timeline/tempo-bpm after)) "the show's tempo is its own")
-    (is (= #{(:id folder)} (get-in result [:state :list-ui [:timeline-tracks show-id] :selected-ids])))
+    (is (= #{(:id folder)} (get-in result [:state :list-ui {:domain :timeline-tracks :entity-key [:show show-id]} :selected-ids])))
     (is (= "Import MIDI Notes" (:history/description result)))
     (is (= [:info "Imported 2 notes on 2 tracks from song.MID."]
            ((juxt :level :text) (get-in result [:state :ui :notice]))))))
