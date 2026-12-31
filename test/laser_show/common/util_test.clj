@@ -110,3 +110,15 @@
   (is (= "Strobe" (u/cell-name "Strobe" 7 3)))
   (is (= "D8" (u/cell-name nil 7 3)) "no name: the grid's label")
   (is (= "A1" (u/cell-name "" 0 0)) "an empty name too"))
+
+(deftest error-text-test
+  (is (= "disk full" (u/error-text (java.io.IOException. "disk full"))) "its message")
+  (is (= "NoSuchFileException" (u/error-text (java.nio.file.NoSuchFileException. nil)))
+      "without one, its class's simple name")
+  (is (= "ExceptionInfo" (u/error-text (ex-info "" {}))) "an empty message counts as none")
+  (is (= "BindException" (u/error-text (java.net.BindException.)))))
+
+(deftest maps-or-nil?-test
+  (is (every? u/maps-or-nil? [nil [] () [{}] [{:a 1} {:b 2}] (list {:a 1})]))
+  (is (not-any? u/maps-or-nil? [{} #{{:a 1}} [:a] [{} nil] "x" {:items []}])
+      "a map, a set, or a sequence with anything but maps is none"))
