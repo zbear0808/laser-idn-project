@@ -69,7 +69,7 @@ The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projecto
 
 ### Grid
 
-The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, right-click or Alt-click (⌥ on a Mac) it to edit, and drag it to move it. A new project starts with 32 cues converted from BEYOND's stock workspace (statics, moving shapes, rings and lines, a row each), and **File > Open Example** opens a whole converted BEYOND page (`resources/examples/SOURCES.md`). Column headers can give every cue in a column a default target.
+The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, right-click or Alt-click (⌥ on a Mac) it to edit, and drag it to move it. A new project starts with 32 cues converted from BEYOND's stock workspace (statics, moving shapes, rings and lines, a row each), and **File > Open Example** opens a whole converted BEYOND page (`resources/examples/SOURCES.md`). Its **Split Across Zones** examples send each cue's repeated parts to zones of their own: Left and Right, or Zone 1 to Zone 8 once you add lasers to those groups. Column headers can give every cue in a column a default target.
 
 **Browser** (the header's toggle or Ctrl+B, on the Effects tab too) lists cue files, effect files (✦), `.ild` files and shows from **This Project** (the saved show's folder), **Places** (folders you pin with **+**) and the examples: each example show's cues, and BEYOND's stock QuickFX effects, a folder per bank (`resources/examples/effects/SOURCES.md`). Drag a cue file or an `.ild` onto a cue cell, an effect file onto an effects cell, or a cell onto a folder to save it there as a plain EDN file (or use its menu's **Save to Project Folder**).
 

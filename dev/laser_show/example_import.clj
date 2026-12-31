@@ -4,6 +4,7 @@
    add-keyboard! adds the keyboard workspace's cues, and default-show! writes the default
    show's cues from them. Dev only."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [laser-show.animation.warp :as warp]
             [laser-show.default-show :as default-show]
             [laser-show.state.domains :as domains]
@@ -325,6 +326,99 @@
                        contents (-> files
                                     (assoc-in ["content.edn" :chains :cue-chains] (merge (slot-cues (examples/read-example id)) added))
                                     (update-in ["hardware.edn" :zone-groups] select-keys (keys (:zone-groups (domains/build-initial-state))))
+                                    default-show/with-slot-ids)]]
+             [id (default-show/export-example! id (persistent/default-show-state (domains/build-initial-state) contents))])))
+
+(def split-pages
+  "The converter's --split copies project for each of examples/split-examples (SOURCES.md
+   § Split across zones), {id workspace-folder/file-name-without-.zip}."
+  {:split-sheets-1 "Stock workspace (split)/000-Sheets 1"
+   :split-sheets-2 "Stock workspace (split)/001-Sheets 2"
+   :split-waves-1 "Stock workspace (split)/002-Waves 1"
+   :split-waves-2 "Stock workspace (split)/003-Waves 2"
+   :split-cones-1 "Stock workspace (split)/004-Cones 1"
+   :split-cones-2 "Stock workspace (split)/005-Cones 2"
+   :split-boxes-1 "Stock workspace (split)/006-Boxes 1"
+   :split-boxes-2 "Stock workspace (split)/007-Boxes 2"
+   :split-fans-of-beams-1 "Stock workspace (split)/008-Fans of Beams 1"
+   :split-fans-of-beams-2 "Stock workspace (split)/009-Fans of Beams 2"
+   :split-hot-beams-1 "Stock workspace (split)/010-Hot Beams 1"
+   :split-hot-beams-2 "Stock workspace (split)/011-Hot Beams 2"
+   :split-keys-2 "Stock workspace (split)/013-Keys 2"
+   :split-keys-3 "Stock workspace (split)/014-Keys 3"
+   :split-mixed-1 "Stock workspace (split)/015-Mixed 1"
+   :split-mixed-2 "Stock workspace (split)/016-Mixed 2"
+   :split-classic-statics "Stock workspace (split)/018-Classic Statics"
+   :split-simples "Stock workspace (split)/020-Simples"
+   :split-simples-texture "Stock workspace (split)/021-Simples Texture"
+   :split-simples-lined-points "Stock workspace (split)/022-Simples Lined Points"
+   :split-simples-point "Stock workspace (split)/023-Simples Point"
+   :split-waves-bcp-1 "Stock workspace (split)/024-Waves BCP 1"
+   :split-sheets-bcp-1 "Stock workspace (split)/025-Sheets BCP 1"
+   :split-sheets-bcp-2 "Stock workspace (split)/026-Sheets BCP 2"
+   :split-sheets-bcp-3 "Stock workspace (split)/027-Sheets BCP 3"
+   :split-waves-bcp-2 "Stock workspace (split)/028-Waves BCP 2"
+   :split-spokes-bcp-1 "Stock workspace (split)/033-Spokes BCP 1"
+   :split-spokes-bcp-2 "Stock workspace (split)/034-Spokes BCP 2"
+   :split-points-bcp-1 "Stock workspace (split)/036-Points BCP 1"
+   :split-points-bcp-2 "Stock workspace (split)/037-Points BCP 2"
+   :split-points-bcp-3 "Stock workspace (split)/038-Points BCP 3"
+   :split-mixed-3-bcp "Stock workspace (split)/039-Mixed 3 _BCP_"
+   :split-brush-beams "Stock workspace (split)/040-Brush Beams"
+   :split-brush-beams-2 "Stock workspace (split)/041-Brush Beams 2"
+   :split-brush-gobos "Stock workspace (split)/042-Brush Gobos"
+   :split-bckgrnds-3 "Stock workspace (split)/059-Bckgrnds 3"
+   :split-abstracts-2 "Stock workspace (split)/062-Abstracts 2"
+   :split-abstracts-3 "Stock workspace (split)/063-Abstracts 3"
+   :split-brush-abstracts-1 "Stock workspace (split)/072-Brush Abstracts 1"
+   :split-brush-abstracts-2 "Stock workspace (split)/073-Brush Abstracts 2"
+   :split-brush-abstracts-3 "Stock workspace (split)/074-Brush Abstracts 3"
+   :split-brush-abstracts-bonus "Stock workspace (split)/075-Brush Abstracts Bonus"
+   :split-nice-lasers "Keyboard workspace (split)/002-nice laser page"
+   :split-vox "Keyboard workspace (split)/003-vox page"
+   :split-keyboard "Keyboard workspace (split)/000-keyboard page"
+   :split-live-control "Keyboard workspace (split)/001-live control page mar 2025"
+   :split-auto-cues "Keyboard workspace (split)/005-auto cues"})
+
+(def ^:private split-name #"(.+) \(split \d+\)")
+
+(defn- split-refs
+  [cue]
+  (into #{} (filter #(and (keyword? %) (or (#{:auto/left :auto/right} %) (str/starts-with? (name %) "beyond-zone-"))))
+        (keep :target (:items cue))))
+
+(defn- split-cues
+  [cues named]
+  (let [free (fn [taken n] (first (remove taken (cons n (map #(str n " " %) (iterate inc 2))))))]
+    (:cues
+     (reduce (fn [{:keys [taken] :as acc} [cell cue]]
+               (let [refs (split-refs cue)
+                     [_ beyonds] (re-matches split-name (:name cue))
+                     n (free taken (or (get named cell) (str/replace beyonds #"\s+" " ")))]
+                 (-> acc
+                     (update :taken conj n)
+                     (assoc-in [:cues cell]
+                               (-> cue
+                                   (assoc :name n)
+                                   (update :items (partial mapv #(if (refs (:target %)) % (dissoc % :target)))))))))
+             {:taken #{} :cues {}}
+             (sort-by (fn [[[col row]]] [row col])
+                      (filter (fn [[_ cue]] (re-matches split-name (str (:name cue)))) cues))))))
+
+(defn add-split!
+  "Export each of examples/split-examples from its split-pages project in dir: only the cues
+   split, under their unsplit example's names, else BEYOND's. Returns {id paths}."
+  [dir]
+  (into {} (for [{:keys [id]} examples/split-examples
+                 :let [{:keys [files reason]} (persistent/open-project (str (io/file dir (str (split-pages id) ".zip"))))
+                       _ (when reason (throw (ex-info (str id ": " reason) {:id id})))
+                       whole (keyword (str/replace-first (name id) "split-" ""))
+                       named (when (examples/example whole) (update-vals (slot-cues (examples/read-example whole)) :name))
+                       cues (split-cues (slot-cues files) named)
+                       groups (into (set (keys (:zone-groups (domains/build-initial-state)))) (mapcat split-refs) (vals cues))
+                       contents (-> files
+                                    (assoc-in ["content.edn" :chains :cue-chains] cues)
+                                    (update-in ["hardware.edn" :zone-groups] select-keys groups)
                                     default-show/with-slot-ids)]]
              [id (default-show/export-example! id (persistent/default-show-state (domains/build-initial-state) contents))])))
 

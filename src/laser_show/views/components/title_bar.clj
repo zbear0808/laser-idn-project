@@ -77,7 +77,12 @@
      {:fx/type :menu
       :id "menu-open-example"
       :text "Open Example"
-      :items (mapv example-item examples/examples)}
+      :items (conj (mapv example-item examples/examples)
+                   {:fx/type :separator-menu-item}
+                   {:fx/type :menu
+                    :id "menu-open-split-example"
+                    :text "Split Across Zones"
+                    :items (mapv example-item examples/split-examples)})}
 
      {:fx/type :separator-menu-item}
      

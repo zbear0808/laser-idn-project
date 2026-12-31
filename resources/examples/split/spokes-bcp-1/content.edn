@@ -1,0 +1,1646 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {#uuid "63756500-0000-0000-0000-000000000fa2"
+   {:items
+    [{:id #uuid "e0c77514-1a12-3afc-9097-5e26981e5794",
+      :enabled? true,
+      :effects
+      [{:id #uuid "a73a2ba1-4da4-3950-9b85-975c85dc9444",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "73a5defd-ffb6-3a1d-99c2-cce3a944ca9a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "5d11f380-e065-3741-96ad-b1240c40a2c6",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "9ec9a385-0887-38f6-8aed-49c7e9c0a919",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "363f0585-bcf1-35a4-9b7d-39581eab2546",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "69cf4140-c2bd-3c50-9796-1ac5b351f9b5",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "a3f85a69053c63858ed69badebc33bf60a54e7437829e3b0e28b7dadc3881e30",
+          :name "Spoke Cirs Cross.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "dd007166-3bf2-3239-9fa8-5fe75d9bc783",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4039b937-8d06-35d8-a981-9cbf19f09720",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 2 of 2 (mirrored)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "9d260f08-e48d-388d-8668-a18d907c1689",
+        :enabled? true,
+        :effects
+        [{:id #uuid "7104a6dc-2150-3297-9a84-990663462d63",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "be7498be-8657-3b3f-95f1-8cce859f6258",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "119f4a6c-13d5-3025-970f-3557a196dedf",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "74545ef1-b76b-3aa0-9a58-1884058d5324",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "531b1c95-4401-347e-aa2e-202934501cf1",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "a3f85a69053c63858ed69badebc33bf60a54e7437829e3b0e28b7dadc3881e30",
+          :name "Spoke Cirs Cross.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Spoke Cirs Cross"},
+   #uuid "63756500-0000-0000-0000-000000000fa3"
+   {:items
+    [{:id #uuid "45d07757-cd8d-326a-95b9-794e6d6e63e3",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d77ab570-a358-3b63-bba7-4e994170c566",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "e232dd84-6215-349e-b5ed-8fe6ed8d3a92",
+        :enabled? true,
+        :effects
+        [{:id #uuid "63dc9e44-2ae5-31d9-860e-03dbef9f6cc2",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale
+           {:type :sawtooth,
+            :min 1.7,
+            :max 0.1,
+            :period 1.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y-scale
+           {:type :sawtooth,
+            :min 1.7,
+            :max 0.1,
+            :period 1.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "e65c3014-0933-35b5-a3bd-39460a93daa9",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "b37287f5128746661012f3ce3cb14d14e9272eb1df14d79e36a0275590a22036",
+          :name "Spoke and Dots.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "b6d1ec4f-749c-308a-a1e4-fac560c743ea",
+        :enabled? true,
+        :effects
+        [{:id #uuid "bc5da67b-9b39-38ea-88d8-fd0cea937b91",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale
+           {:type :sawtooth,
+            :min 1.7,
+            :max 0.1,
+            :period 1.0,
+            :phase 0.25,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y-scale
+           {:type :sawtooth,
+            :min 1.7,
+            :max 0.1,
+            :period 1.0,
+            :phase 0.25,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "9b522455-8e2a-39bb-a620-39a5e1362e72",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "e629fcfb4d64abebad71d83f48f3b6a9ef4bd29ae290cab8f2b7649acdda5f61",
+          :name "8 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "e2752ac5-2af7-387d-9119-a30e043aef1f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "2b22aee5-6a03-3c22-ba96-a37adf12da5f",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 2 of 2 (turned -45°, delayed)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "ff3da6d8-6777-3309-8c67-ed90cdeef3f0",
+        :enabled? true,
+        :effects
+        [{:id #uuid "e8ef6342-dd7e-3d9e-8473-7677f3c93229",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale
+           {:type :sawtooth,
+            :min 1.7,
+            :max 0.1,
+            :period 1.0,
+            :phase 0.5,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y-scale
+           {:type :sawtooth,
+            :min 1.7,
+            :max 0.1,
+            :period 1.0,
+            :phase 0.5,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "6aab77a2-b6fc-3ad1-a383-0cf332cbc30a",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "b37287f5128746661012f3ce3cb14d14e9272eb1df14d79e36a0275590a22036",
+          :name "Spoke and Dots.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}
+       {:id #uuid "60486ab7-1154-3f44-93dd-d0fefc6f237b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "cd2012ba-33ad-33bd-8526-5fd88c0c00bf",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale
+           {:type :sawtooth,
+            :min 1.7,
+            :max 0.1,
+            :period 1.0,
+            :phase 0.75,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y-scale
+           {:type :sawtooth,
+            :min 1.7,
+            :max 0.1,
+            :period 1.0,
+            :phase 0.75,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "956563e8-b1ec-3999-a310-08417afeb36a",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "e629fcfb4d64abebad71d83f48f3b6a9ef4bd29ae290cab8f2b7649acdda5f61",
+          :name "8 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Spoke and Dots"},
+   #uuid "63756500-0000-0000-0000-000000001388"
+   {:items
+    [{:id #uuid "29c12ca5-541d-3023-939f-bd44fa7480c4",
+      :enabled? true,
+      :effects
+      [{:id #uuid "13a6556d-0ee2-3ead-8c58-c3aa45535899",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.04195, :y -0.027967}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "56594b87-fb57-3943-baf2-0b71ca91d51d",
+        :enabled? true,
+        :effects
+        [{:id #uuid "b51ef5e3-644f-32fd-bf03-4252cc4d9c3d",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sawtooth,
+            :min -1.5,
+            :max 1.5,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "92e8703e-03f4-338a-82ec-5743e6f33138",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sawtooth,
+            :min -1.0,
+            :max 1.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "a9c323d0-d129-3a05-9a9c-dacee96d2b1e",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "7ad4437189e5e6735bb2bed6c8a178a5d20bdbff55cf1478f140cfad8d23486e",
+          :name "Cue 64.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "efb2cfcb-671a-30a8-834a-45283f1609cf",
+      :enabled? true,
+      :effects
+      [{:id #uuid "86135f7b-46d2-3799-a62a-dd642d8e0af7",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.04195, :y -0.027967}}],
+      :name "Part 2 of 2 (mirrored)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "b834a98a-56da-3e46-a5a1-ac0c674b7e75",
+        :enabled? true,
+        :effects
+        [{:id #uuid "69158cac-ebfb-3737-8822-012a80a93b97",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sawtooth,
+            :min -1.5,
+            :max 1.5,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "45f3af0b-fe26-3125-96e4-6050722c3cd5",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sawtooth,
+            :min -1.0,
+            :max 1.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "d42c183d-4984-3875-a6e1-4e4de9765fff",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "f77e284a-92a1-3d62-a7df-58cad6cbc705",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "7ad4437189e5e6735bb2bed6c8a178a5d20bdbff55cf1478f140cfad8d23486e",
+          :name "Cue 64.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Cue 64"},
+   #uuid "63756500-0000-0000-0000-0000000003e9"
+   {:items
+    [{:id #uuid "a358c76b-855c-34e6-93f0-2a4859ce7734",
+      :enabled? true,
+      :effects
+      [{:id #uuid "6ea2f877-53f6-3f4a-aaee-78db31654ac5",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.607521, :y 0.0}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "8ca4a428-2a54-3ed6-ab8a-b6407e0db73e",
+        :enabled? true,
+        :effects
+        [{:id #uuid "440ac1cb-fef3-3262-b23d-781c581e3ef8",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sawtooth,
+            :min -1.25,
+            :max 0.0,
+            :period 1.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "a6744eb27ffedda66a59bec2c763ccca819d9d6f9a6bcde316e79aa2f071236f",
+          :name "Spoke Lines Pan Out.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "701bc1ff-4553-3149-8f4d-4c0fc58c5f7f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "95a6dd5e-019d-3236-ba3d-7553c31de6bf",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.607521, :y 0.0}}],
+      :name "Part 2 of 2 (moves differently)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "3c7af944-dec4-39c8-b213-6fb0a5ab5886",
+        :enabled? true,
+        :effects
+        [{:id #uuid "aafd9083-24df-3566-89fb-69b1045538dd",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sawtooth,
+            :min 1.25,
+            :max 0.0,
+            :period 1.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "a6744eb27ffedda66a59bec2c763ccca819d9d6f9a6bcde316e79aa2f071236f",
+          :name "Spoke Lines Pan Out.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Spoke Lines Pan Out"},
+   #uuid "63756500-0000-0000-0000-00000000138a"
+   {:items
+    [{:id #uuid "000ad22a-ffbd-3116-84b9-f75b7d54044a",
+      :enabled? true,
+      :effects
+      [{:id #uuid "eb63bc34-5ef6-332a-a6d6-802e41d37008",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 2.94E-4, :y 4.42E-4}}],
+      :name "Part 1 of 4",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "8be82333-21a0-3313-8bf1-007439bfbc27",
+        :enabled? true,
+        :effects
+        [{:id #uuid "8ca6acaf-2f7a-320a-a315-fb6d64825847",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "f9042737-8523-34ce-a765-f11d91e26ba6",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "d951b3bc-25fc-3cc0-bf98-4f1eed25efb4",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "38663f54742eb89a0e27ed2efa13e8274d9997f419f268ea5aba7ed439481a87",
+          :name "Cue 88.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "79a77fe6-16e6-38ab-bee7-25ee83fb8d51",
+      :enabled? true,
+      :effects
+      [{:id #uuid "30922ede-e006-38c4-bdc0-34ce5abefe6c",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -4.42E-4, :y 2.94E-4}}],
+      :name "Part 2 of 4 (turned 90°)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "1472031e-0cd3-3827-9f15-95147ebc962b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "e9e2a5e4-bd22-3de0-bd3b-09d5b5ed73b7",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "8b3cf1f4-9971-3fa3-b8ef-c1248224332d",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "b3ab557e-af25-3a36-a36d-a120621881ec",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "7243fe7d-0e73-312f-b815-274c3722f707",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "38663f54742eb89a0e27ed2efa13e8274d9997f419f268ea5aba7ed439481a87",
+          :name "Cue 88.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "3441b060-a10f-3e96-946b-7eb9efa1aaca",
+      :enabled? true,
+      :effects
+      [{:id #uuid "628b8e17-3206-3bf9-bac6-294bedc95195",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -2.94E-4, :y -4.42E-4}}],
+      :name "Part 3 of 4 (turned -180°)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "7087261c-3450-362c-9d40-dfb4235bc488",
+        :enabled? true,
+        :effects
+        [{:id #uuid "618199b8-5d5e-3482-9803-9c323ece1e0f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "af9b5433-99de-32c4-8ada-a4447d8f8216",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "f0e62862-4b7e-3afe-86ed-23829ef98ff7",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "2a95088c-45bc-36e4-b359-b4a9568edb82",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 180.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "38663f54742eb89a0e27ed2efa13e8274d9997f419f268ea5aba7ed439481a87",
+          :name "Cue 88.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "55c272d8-c81e-3eb4-aac5-3c2fcd3f920b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "c3830c8a-d8e6-3aed-b395-546c2bc37291",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 4.42E-4, :y -2.94E-4}}],
+      :name "Part 4 of 4 (turned -90°)",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "1910b704-e6f7-32d1-9293-4ffbdcb1e1f4",
+        :enabled? true,
+        :effects
+        [{:id #uuid "179d81e6-a337-3d95-8c2c-47a18bd13022",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "9d8cddbf-8f9d-3617-9c5b-b266472f7a27",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "e76b805d-cda7-3a35-a87d-45aa513139f6",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "843fac61-3638-3f1e-824e-fb77ecf9cc36",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 270.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "38663f54742eb89a0e27ed2efa13e8274d9997f419f268ea5aba7ed439481a87",
+          :name "Cue 88.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Cue 88"},
+   #uuid "63756500-0000-0000-0000-0000000007d4"
+   {:items
+    [{:id #uuid "10b830a4-e835-33aa-b53e-16bcdf83d05f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "edef747b-300f-3268-97f8-f85a78c4e0fa",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "5624c556-1412-3c20-9d1e-248804db6055",
+        :enabled? true,
+        :effects
+        [{:id #uuid "1c6fddd9-b055-38c7-b23e-6f0637095ae4",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 90.0}}
+         {:id #uuid "5aa753ae-d0da-3557-a1df-b8e636b05d59",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :triangle,
+            :min -0.95,
+            :max 0.95,
+            :period 8.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "fd1e5633bce2231099d152af8af78874c9db4f41f075f0a5b90bfb2cb2e325e3",
+          :name "Cue 87.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "ec6da8f3-872c-3c68-a09e-1b9e29bf509d",
+      :enabled? true,
+      :effects
+      [{:id #uuid "16b0d181-8217-3d8e-85ef-1c0d1999179c",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 2 of 2 (mirrored)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "d880ac7a-4e87-3143-9fdd-2307c496fad0",
+        :enabled? true,
+        :effects
+        [{:id #uuid "b3540974-4cf4-3a68-8d1e-3e31f219fdb0",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 90.0}}
+         {:id #uuid "e7a6ce18-c5bd-345b-8585-920f7b18523d",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :triangle,
+            :min -0.95,
+            :max 0.95,
+            :period 8.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "e5d306cd-38fb-3899-a6aa-64292b581729",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "fd1e5633bce2231099d152af8af78874c9db4f41f075f0a5b90bfb2cb2e325e3",
+          :name "Cue 87.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Cue 87"},
+   #uuid "63756500-0000-0000-0000-000000000bba"
+   {:items
+    [{:id #uuid "0a4a3687-4864-3830-9717-42d32a233090",
+      :enabled? true,
+      :effects
+      [{:id #uuid "3df5a0f3-62e4-367e-998f-dce68c830600",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.037211, :y 0.0}}],
+      :name "Part 1 of 3",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "63a8ba40-2242-3445-b0a4-519c80c2d646",
+        :enabled? true,
+        :effects
+        [{:id #uuid "86f904f2-ccc9-3739-951f-17c8d6342b1a",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.9, :y-scale 0.9, :uniform? false, :smart? false}}
+         {:id #uuid "8b2af979-50ad-3998-b9d2-e4e117ae9d37",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "8df61607-8011-3ed3-8273-09bc4e3dc2a4",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sawtooth,
+            :min 1.33,
+            :max -1.33,
+            :period 1.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "f82448d96f58ee62d85dff41918041bc9a5fdd07a7cf97d5c2b4400df68ca602",
+          :name "Rolling Spoke cirs.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "cd9f9fcf-785f-319a-9b23-e8e2c4964951",
+      :enabled? true,
+      :effects
+      [{:id #uuid "5f53679b-ee97-3b20-bb50-639d85efe301",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.037834, :y 0.0}}],
+      :name "Part 2 of 3 (moves differently)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "f80ed7ed-791b-3283-ae4b-1f63e0140d3f",
+        :enabled? true,
+        :effects
+        [{:id #uuid "da2c1d86-b278-3ad0-b4d4-2c9ac098a5dc",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.9, :y-scale 0.9, :uniform? false, :smart? false}}
+         {:id #uuid "f317961d-e18c-3e02-a357-f0a6e626bb41",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "0f0219e4-9975-317b-8719-0dadd29ff39d",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sawtooth,
+            :min 1.33,
+            :max -1.33,
+            :period 1.0,
+            :phase 0.33299999237060546,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "f82448d96f58ee62d85dff41918041bc9a5fdd07a7cf97d5c2b4400df68ca602",
+          :name "Rolling Spoke cirs.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "5505092a-d318-39c7-8ecb-b0ce2260e6d0",
+      :enabled? true,
+      :effects
+      [{:id #uuid "40a66ee1-f95f-3d1b-b4ea-b405afce43b0",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.03924, :y 0.0}}],
+      :name "Part 3 of 3 (moves differently)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "c2385f4b-55d1-3ade-80c6-e44b85858deb",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f57f1bd2-9fba-3870-9270-1ced393c5557",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.9, :y-scale 0.9, :uniform? false, :smart? false}}
+         {:id #uuid "b52ee506-4b22-3f66-b050-e3e85e673603",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 0.0,
+            :max 360.0,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "8ca89bc2-4e6b-35ed-a1cb-6b643f543880",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sawtooth,
+            :min 1.33,
+            :max -1.33,
+            :period 1.0,
+            :phase 0.6659999847412109,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true},
+           :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "f82448d96f58ee62d85dff41918041bc9a5fdd07a7cf97d5c2b4400df68ca602",
+          :name "Rolling Spoke cirs.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Rolling Spoke cirs"},
+   #uuid "63756500-0000-0000-0000-000000001b5b"
+   {:items
+    [{:id #uuid "83d0d263-af15-3de9-96aa-75fa82c06e34",
+      :enabled? true,
+      :effects
+      [{:id #uuid "1e014087-5f21-3001-b1fd-e8ee6faf41a6",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.09}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "670994aa-b620-3e1e-8646-44271243dd6b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "1d8cb39b-3102-309a-b505-772719a5b489",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:active? true,
+            :min -0.5541999816894532,
+            :loop-mode :loop,
+            :across :points,
+            :spread 1.0,
+            :time-unit :seconds,
+            :phase 0.0,
+            :type :sine,
+            :max 0.5541999816894532,
+            :period 1.591549407203019}}}
+         {:id #uuid "3b113aa1-d9a0-3db7-898d-ff563b87d0c1",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.09}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "af774719f09c7b709b78bad55b1f7a001d35b24ca6581a41aedb2da6992a9bf9",
+          :name "20 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "7acd73a6-a276-3694-b546-0c2a409d9079",
+      :enabled? true,
+      :effects
+      [{:id #uuid "31183484-b6b2-34be-b431-0cf9092169f9",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 2 of 2",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "bec6d3a2-9e8c-390f-a843-3ddbc637ebca",
+        :enabled? true,
+        :effects
+        [{:id #uuid "982e382e-5f89-3c1a-af5c-798447428762",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:active? true,
+            :min -0.5541999816894532,
+            :loop-mode :loop,
+            :across :points,
+            :spread 1.0,
+            :time-unit :seconds,
+            :phase 0.0,
+            :type :sine,
+            :max 0.5541999816894532,
+            :period 1.591549407203019}}}
+         {:id #uuid "9f4e480c-4111-3f94-be4b-71e4f8263eec",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "af774719f09c7b709b78bad55b1f7a001d35b24ca6581a41aedb2da6992a9bf9",
+          :name "20 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Cue"},
+   #uuid "63756500-0000-0000-0000-000000000bbc"
+   {:items
+    [{:id #uuid "9f534a10-1ede-398f-b681-3ad5bf4d2f8f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "5dd6eacb-0b6d-3dfa-b13f-4916c2f3e995",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.8, :y 0.0}}],
+      :name "Part 1 of 5 (moves differently)",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "dce7b011-0573-3f4d-8c9d-ef1ab5f3a07c",
+        :enabled? true,
+        :effects
+        [{:id #uuid "fbf3649a-7a9f-398b-8946-8295c5e2bf3b",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 1.0,
+            :max -1.0,
+            :period 4.0,
+            :phase 0.1,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "f4a53be4-373c-3609-b9a5-f5d9f08e95ab",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.8, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "d208278d000d49bf180195c2b5b7093db25094c48e9f0c220936c537f102b389",
+          :name "Line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "3f101fca-ec5a-308b-b50b-13099647918f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "033e50a2-fc88-3a5c-8be0-565dc9ab9252",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.4, :y 0.0}}],
+      :name "Part 2 of 5 (moves differently)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "d936a48b-f25f-3526-aefc-23e8207663e6",
+        :enabled? true,
+        :effects
+        [{:id #uuid "caf44a34-f860-3540-bae1-8291ac2c724c",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 1.0,
+            :max -1.0,
+            :period 4.0,
+            :phase 0.2,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "993762eb-5362-37b4-99b4-bb063c9b3ed0",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.4, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "d208278d000d49bf180195c2b5b7093db25094c48e9f0c220936c537f102b389",
+          :name "Line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "937be1b3-0e39-387b-8ff2-7fb1d23035d1",
+      :enabled? true,
+      :effects
+      [{:id #uuid "c3a920ec-3d08-3569-9e20-8eab6d44aff8",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 3 of 5",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "fabe11cb-e257-38c5-9223-e4049a7d8396",
+        :enabled? true,
+        :effects
+        [{:id #uuid "74ba8dde-e72f-303d-90dc-e5ece0dfe826",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 1.0,
+            :max -1.0,
+            :period 4.0,
+            :phase 0.3,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "d208278d000d49bf180195c2b5b7093db25094c48e9f0c220936c537f102b389",
+          :name "Line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "66b6e5ac-c9f4-3941-aaad-335f39a52463",
+      :enabled? true,
+      :effects
+      [{:id #uuid "1cd2a0d8-1004-3111-867b-33f32eae736e",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.4, :y 0.0}}],
+      :name "Part 4 of 5 (moves differently)",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "babd6f95-e085-3a86-9c6a-a8bf8178ce61",
+        :enabled? true,
+        :effects
+        [{:id #uuid "fc11121e-86f1-3d93-9e17-4717d183a16d",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 1.0,
+            :max -1.0,
+            :period 4.0,
+            :phase 0.4,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "a9134afc-3b5d-3d70-9a10-1499afbfec0c",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "d208278d000d49bf180195c2b5b7093db25094c48e9f0c220936c537f102b389",
+          :name "Line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "2c55a27c-87a5-3241-9592-acd58df385f1",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d8fa7a95-1c54-35ed-a27f-04795e3e6ca2",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.8, :y 0.0}}],
+      :name "Part 5 of 5 (moves differently)",
+      :target :beyond-zone-5,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "9a606112-3a26-3b59-9fbd-9b6227c31380",
+        :enabled? true,
+        :effects
+        [{:id #uuid "603864dd-5830-339e-9d8a-edda3b21bc91",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 1.0,
+            :max -1.0,
+            :period 4.0,
+            :phase 0.5,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}
+         {:id #uuid "3b5de6ec-5845-3a7b-b0cc-1d24b92599c4",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.8, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "d208278d000d49bf180195c2b5b7093db25094c48e9f0c220936c537f102b389",
+          :name "Line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Waving Spoke Lines "}},
+  :shows {},
+  :effect-chains {},
+  :projector-effects {}}}

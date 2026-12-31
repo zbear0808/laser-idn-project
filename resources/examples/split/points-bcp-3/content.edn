@@ -1,0 +1,339 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {#uuid "63756500-0000-0000-0000-000000000000"
+   {:items
+    [{:id #uuid "eebc2643-7376-3aef-b47d-6da7f259d908",
+      :enabled? true,
+      :effects
+      [{:id #uuid "866c6d85-3d9b-3f98-a150-97600ff0af81",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.014049, :y -0.003504}}],
+      :name "Part 1 of 3",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "3bfbc1f0-5406-344f-bb05-15a6798ff94f",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f29db8f3-7058-39e8-be4e-ded64a7558cb",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.48, :y 0.0}}
+         {:id #uuid "fb2a11b8-c480-3436-8865-16139c02b9da",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5de6a461f563e34b5ba0c4a5df0d9ef3a0aa838c9e0566aa0c522d91033ef3dc",
+          :name "6 beams on a line.ild",
+          :frames 9},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "793a84c6-70be-3150-ae3e-5e5599ed5fb1",
+      :enabled? true,
+      :effects
+      [{:id #uuid "0ac88ac3-82c7-3c6e-8a76-31364a1d9319",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.003437, :y 0.002632}}],
+      :name "Part 2 of 3 (turned 120°)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "d5863fd1-cb3d-31a0-8f32-1c0385cc746d",
+        :enabled? true,
+        :effects
+        [{:id #uuid "66d41926-60b2-3ad9-b5d0-451e5ae9edba",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.48, :y 0.0}}
+         {:id #uuid "165c0739-1ee0-3f60-a80c-7291df1a794b",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 120.0}}
+         {:id #uuid "03829454-6e7d-3516-86b2-7a553e17697f",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5de6a461f563e34b5ba0c4a5df0d9ef3a0aa838c9e0566aa0c522d91033ef3dc",
+          :name "6 beams on a line.ild",
+          :frames 9},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "8c52d500-3156-3939-8a0e-f96fca2034f7",
+      :enabled? true,
+      :effects
+      [{:id #uuid "5dec8ce2-5ab3-3fac-a200-2b93a0bff687",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.003834, :y 0.017014}}],
+      :name "Part 3 of 3 (turned -120°)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "a63ddcad-1133-31e1-9153-0703b58e5356",
+        :enabled? true,
+        :effects
+        [{:id #uuid "ebb18335-385f-3a83-8cce-69ca9c77216c",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.48, :y 0.0}}
+         {:id #uuid "03155a7a-458d-38a3-8f43-dbffb3536948",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 240.0}}
+         {:id #uuid "a416e09a-79f4-3af7-9ac7-6132f09e7c23",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5de6a461f563e34b5ba0c4a5df0d9ef3a0aa838c9e0566aa0c522d91033ef3dc",
+          :name "6 beams on a line.ild",
+          :frames 9},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Tri Line Dots"},
+   #uuid "63756500-0000-0000-0000-000000001388"
+   {:items
+    [{:id #uuid "19924ec6-de5b-3e53-8890-ae97dd06e49c",
+      :enabled? true,
+      :effects
+      [{:id #uuid "e57c8c74-e0b5-37dc-af61-00d42fab2e7e",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 1 of 3",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "f81c9794-2f48-3926-8fe2-75a7c891ff27",
+        :enabled? true,
+        :effects
+        [{:id #uuid "2e7d95fd-3d26-3e2a-baec-94e9709d2aae",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "9791b2af-15f9-32e3-9aa8-abae6afb21cb",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "93f49c9d981b09a47c2e6e4805aff8216a0dc444e1764429af4e43857192bba1",
+          :name "6 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "3152d9af-0e0b-32e5-8662-a286e4b347d7",
+      :enabled? true,
+      :effects
+      [{:id #uuid "7e159747-0c6f-360f-9665-3dd915675b70",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 2 of 3 (turned 60°)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "cc083cd0-9330-3e33-8578-7e94b5b6e5bd",
+        :enabled? true,
+        :effects
+        [{:id #uuid "af08ed65-8164-3b87-8138-a6adce3139e5",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "733836b1-91e4-3e49-9e12-525de45b4e6d",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 60.0}}
+         {:id #uuid "d4f58807-91ff-3b30-88ca-4fd81575ae22",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "93f49c9d981b09a47c2e6e4805aff8216a0dc444e1764429af4e43857192bba1",
+          :name "6 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "3a0651d3-e3fe-3604-8af1-e703d1f63c8f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "c377f461-95f0-3b3f-a1e6-5733aa5857c8",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 3 of 3 (turned 120°)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "de3f2305-9a47-3ee9-8793-90012f112797",
+        :enabled? true,
+        :effects
+        [{:id #uuid "73162ed6-043d-3777-b755-00016b688229",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "f7a8861b-f3c9-30fd-8aa8-4ff130140c9c",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 120.0}}
+         {:id #uuid "3f08458f-567b-3956-9677-7fb3ecf67dbc",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sawtooth,
+            :min 360.0,
+            :max 0.0,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :seconds,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "93f49c9d981b09a47c2e6e4805aff8216a0dc444e1764429af4e43857192bba1",
+          :name "6 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Dot Snowflake"}},
+  :shows {},
+  :effect-chains {},
+  :projector-effects {}}}
