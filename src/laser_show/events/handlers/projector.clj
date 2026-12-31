@@ -344,6 +344,11 @@
   [{:keys [key value state]}]
   {:state (assoc-in state (into manual-dialog-path [:driver-config key]) value)})
 
+(defn- typed-service
+  [service-id]
+  (when-not (= stream/DEFAULT_SERVICE_ID service-id)
+    service-id))
+
 (defn- manual-form-add
   [state {:keys [driver name driver-config] :as form}]
   (let [name (when-not (str/blank? (str name)) name)]
@@ -351,7 +356,9 @@
       (let [{specs :fields :as descriptor} (descriptor-of state :idn)
             {:keys [config errors]} (driver/coerce-config specs driver-config)]
         (when (and descriptor (empty? errors))
-          (assoc config :name name)))
+          (-> config
+              (assoc :name name)
+              (update :service-id typed-service))))
       {:driver driver
        :name name
        :driver-config (or driver-config {})})))
@@ -496,8 +503,13 @@
       (or (nil? result) (contains? result :error))
       {:state state}
 
+      (and (rig/idn? p) (= ok (get p key)))
+      {:state state}
+
       (rig/idn? p)
-      (handle-projectors-update-settings {:projector-id projector-id :updates {key ok} :state state})
+      (handle-projectors-update-settings {:projector-id projector-id
+                                          :updates {key (cond-> ok (= :service-id key) typed-service)}
+                                          :state state})
 
       (or (not= config new-config) (and (some? stored) (not (map? stored))))
       {:state (assoc-in state [:projectors projector-id :driver-config] new-config)}

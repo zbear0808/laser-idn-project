@@ -63,3 +63,16 @@ The integrator overrode § 7 while the lane ran, and the plan's rows are correct
 ## Left for the integrator
 
 The output walk at 200 seeds (AGENTS.md § Testing), and the full suites. No safety-stage fn was edited.
+
+## Fix round (on `34fdfe6dc`)
+
+Both findings of `review-errors.md` hold.
+
+| Finding | What was done |
+|---|---|
+| 1. A typed Service `0` got a second card | IDN-Stream § 2.2 has service ID 0 connect to the default service, and IDN-Hello lists outputs 1–255 ("a value of 0 is not valid"), so 0 is never an output of its own. `typed-service` (`events/handlers/projector.clj`) reads a typed 0 as a blank, on the card and in Add Manual. `rig/match-discovered` is unchanged. A 0 a scan gave stays, with its unit's identity, also when 0 is typed over it |
+| 2. Two tests deleted | A slip: my script cut from `file-error-text-test` to the end of the file. `error-text-test` and `maps-or-nil?-test` are back as they were |
+
+- **Red first:** 7 failures: `["0" 1]`'s scan rows and the `"0"` rows of `a-lasers-service-can-be-changed-test`, and Add Manual's typed 0. § 7's row and the Add Manual test are corrected.
+- **Green, fresh JVM:** `projector-handlers`, `util`, `subs.projectors`, `applied-controls`, `docs`, `or-defaults`; UI `setup-dialogs` and `projector-drivers` (17 tests). kondo is clean.
+- **Red, not from this lane:** `comments-test/short-docstrings`, on six docstrings of lane `inputs`: `events/handlers/input.clj:2`, `events/handlers/timecode.clj:2`, `input/devices.clj:2` and `:369`, `state/core.clj:143`, `state/domains.clj:545`. A warm JVM can miss it.
