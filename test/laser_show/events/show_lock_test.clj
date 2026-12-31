@@ -734,21 +734,33 @@
             scale {:id :scale :effect-id :scale :enabled? true :params {}}
             group {:id :g :type :group :enabled? true :collapsed? false :items [in-group]}
             items [rr scale group]
-            s1 (-> (starter) (tg/with-fx [4 2] {:active? true :items items}) (history/mark-clean))
-            set-items (fn [items] {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 4 2) :items items})
+            list-id [:effect-chain 4 2]
+            address {:component-id list-id
+                     :items-path [:chains :effect-chains (tg/fid 4 2) :items]
+                     :on-change-event :chain/set-items
+                     :on-change-params {:domain :effect-chains :entity-key (tg/fid 4 2)}}
+            s1 (-> (starter)
+                   (tg/with-fx [4 2] {:active? true :items items})
+                   (assoc-in [:ui :clipboard] {:type :item-effects :effects [rr] :copied-at 1})
+                   (history/mark-clean))
+            on-list (fn [type & {:as more}] (merge {:event/type type} address more))
+            enable (fn [id enabled?] (on-list :list/set-enabled :item-id id :enabled? enabled?))
             add (fn [id] {:event/type :effect-chain/add-effect-from-bank :cell-key (tg/fk 4 2) :item-id id})]
-        (doseq [[what event refused?] [["delete a Reroute" (set-items [scale group]) true]
-                                       ["delete its group" (set-items [rr scale]) true]
-                                       ["paste one" (set-items (conj items (assoc rr :id :pasted))) true]
-                                       ["switch one off" (set-items [(assoc rr :enabled? false) scale group]) true]
-                                       ["switch its group off" (set-items [rr scale (assoc group :enabled? false)]) true]
-                                       ["add one from the bank" (add :reroute) true]
-                                       ["collapse the group" (set-items [rr scale (assoc group :collapsed? true)]) false]
-                                       ["delete another effect" (set-items [rr group]) false]
-                                       ["switch another effect off" (set-items [rr (assoc scale :enabled? false) group]) false]
-                                       ["add another from the bank" (add :scale) false]]]
+        (doseq [[what selected event refused?] [["delete a Reroute" :rr (on-list :list/delete-selected) true]
+                                                ["delete its group" :g (on-list :list/delete-selected) true]
+                                                ["cut a Reroute" :rr (on-list :list/cut-selected) true]
+                                                ["paste one" :scale (on-list :list/paste-items) true]
+                                                ["switch one off" :rr (enable :rr false) true]
+                                                ["switch its group off" :rr (enable :g false) true]
+                                                ["add one from the bank" :rr (add :reroute) true]
+                                                ["collapse the group" :rr (on-list :list/toggle-collapse :item-id :g) false]
+                                                ["delete another effect" :scale (on-list :list/delete-selected) false]
+                                                ["cut another effect" :scale (on-list :list/cut-selected) false]
+                                                ["switch another effect off" :rr (enable :scale false) false]
+                                                ["add another from the bank" :rr (add :scale) false]]]
           (testing what
-            (let [s (run (lock s1) event)]
+            (let [locked (lock (assoc-in s1 [:list-ui list-id] {:selected-ids #{selected} :last-selected-id selected}))
+                  s (run locked event)]
               (is (= (when refused? "Reroute edit refused") (get-in s [:ui :show-lock-notice :text])))
               (is (= refused? (= (:chains s1) (:chains s)))))))))
     (testing "switching a Reroute cell on is a performer's"
