@@ -72,6 +72,8 @@ From `review-inputs.md` (`835d313d8`, `b5d4ada1a`) and `review-structure.md` (`3
 | structure 7 | `:timing/choose-tempo-source {:source :fx/event}` for both cards' boxes; the toolbar's toggle stays |
 | structure 9 | Dropped: `open-and-new-stop-the-test-pattern-test`, `session-reset-clears-vibe-runtime-test`, the search test but for "never set", and the New and Open lines of a vibes, a projector, a problems and two recording tests. Kept: `dark_contract_test`'s R16, the show lock's, and the learn, trigger and notice tests, which go through the handlers |
 
-**Red first**, with the fix taken out: the OSC test (threads left, sockets open), the LTC test (46 opens in 0.6 s, a report each), `input-settings-contract-test` (unknown keys, then the switches), the MIDI list test (4 log lines for 1). Link's switch: its test was in the same red run, but the output was cut before it, so its red is *unverified*.
+**Red first**, with the fix taken out: the OSC test (threads left, sockets open), the LTC test (46 opens in 0.6 s, a report each), `input-settings-contract-test` (unknown keys, then the switches), the MIDI list test (4 log lines for 1). Link's switch (`subs/input-test`, with the derived value merged first again).
+
+**On the merge with integration (`4671bc3db`):** 861 focused unit tests, 0 failures; `comments-test`, `docs-test`, `or-defaults-test` and four of the lane's namespaces in a fresh JVM, 101 tests, 0 failures; the six UI namespaces, 59 tests, 0 failures; kondo clean, reflection at its baseline. The merge had no conflict.
 
 **Known limits.** An input that reads for over a second and then dies, again and again, is still opened and told each time. The reader thread's own "stopped reading" warning is logged for the first death only, which no test counts.
