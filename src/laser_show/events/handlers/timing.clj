@@ -97,9 +97,7 @@
   (follow-link-tempo (assoc-in state [:backend :link] link-state) (:link-bpm link-state)))
 
 (defn- set-link-setting [state k v]
-  (-> state
-      (assoc-in [:backend :link k] v)
-      (assoc-in [:config :link k] v)))
+  (assoc-in state [:config :link k] v))
 
 (defn- set-link-bpm-sync [state enabled?]
   (let [state (set-link-setting state :sync-enabled? enabled?)]
@@ -171,7 +169,7 @@
 
 (defn- handle-timing-toggle-link-sync
   [{:keys [state]}]
-  {:state (set-link-bpm-sync state (not (get-in state [:backend :link :sync-enabled?])))})
+  {:state (set-link-bpm-sync state (not (get-in state [:config :link :sync-enabled?])))})
 
 (defn- handle-timing-link-bpm-changed
   [{:keys [state bpm]}]
@@ -298,7 +296,7 @@
 
 (defn- handle-timing-carabiner-auto-connect
   [{:keys [state]}]
-  (if (get-in state [:backend :link :auto-connect?])
+  (if (get-in state [:config :link :auto-connect?])
     {:state (assoc-in state [:backend :link :connecting] :auto)
      :link/connect {}}
     {}))

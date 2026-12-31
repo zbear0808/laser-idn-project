@@ -14,6 +14,7 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
+            [laser-show.input.status :as status]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.walk :as walk])
@@ -294,7 +295,7 @@
                           (is (answered?)))]
             (handle! {:event/type :input/osc-start-server})
             (is (= {:server-running? true :enabled? true :port 9000}
-                   (select-keys (get-in (state/get-raw-state) [:backend :input :osc]) [:server-running? :enabled? :port])))
+                   (select-keys (status/osc-state (state/get-raw-state)) [:server-running? :enabled? :port])))
             (testing "Start twice: one server"
               (handle! {:event/type :input/osc-start-server})
               (is (= [9000] @opened))
@@ -303,12 +304,12 @@
               (handle! {:event/type :input/osc-stop-server} {:event/type :input/osc-stop-server})
               (is (= [9000] @closed))
               (is (false? (input-state :osc :server-running?)))
-              (is (false? (input-state :osc :enabled?))))
+              (is (false? (:enabled? (status/osc-state (state/get-raw-state))))))
             (testing "the port set when Start is handled, not the one the button was drawn with"
               (handle! {:event/type :input/osc-set-port :port 9100}
                        {:event/type :input/osc-start-server :port 9000})
               (is (= [9000 9100] @opened))
-              (is (= 9100 (input-state :osc :port))))
+              (is (= 9100 (:port (status/osc-state (state/get-raw-state))))))
             (testing "a server on another port is stopped first"
               (handle! {:event/type :input/osc-set-port :port 9200}
                        {:event/type :input/osc-start-server})
@@ -327,7 +328,7 @@
           (is (= {:text "Could not listen for OSC on port 9000: another program is using it. Pick another port in Settings" :level :error}
                  (dissoc (get-in (state/get-raw-state) [:ui :notice]) :id)))
           (is (= {:server-running? false :enabled? false}
-                 (select-keys (get-in (state/get-raw-state) [:backend :input :osc]) [:server-running? :enabled?])))
+                 (select-keys (status/osc-state (state/get-raw-state)) [:server-running? :enabled?])))
           (is (= [] @opened))
           (is (= {:midi #{} :osc nil} (devices/open-ports))))))))
 

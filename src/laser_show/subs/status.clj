@@ -29,7 +29,7 @@
 
 (defn- select-midi
   [state]
-  (select-keys (get-in state (input-status/midi-path)) [:enabled? :pulled-devices]))
+  (select-keys (input-status/midi-state state) [:enabled? :pulled-devices]))
 
 (defn- select-djlink
   [state]

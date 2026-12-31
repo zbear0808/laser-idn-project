@@ -39,7 +39,7 @@
         event (input-events/trigger :keyboard id phase)
         holder (get @held id)
         owner (when-not (and (= :passing holder) (= :pressed phase)) holder)
-        enabled? (get-in s [:backend :input :keyboard :enabled?] true)
+        enabled? (get-in s [:config :keyboard :enabled?] true)
         typing? (keys/typing-target? e)
         mods (modifiers e)
         window-key (get window-keys id)

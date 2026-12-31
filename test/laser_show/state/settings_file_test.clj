@@ -96,28 +96,42 @@
 
 (defn- sf-live
   [doc]
-  (let [{:keys [link input]} (:backend (persistent/apply-settings (domains/build-initial-state) doc))]
-    {:link (select-keys link [:auto-connect? :sync-enabled? :beat-sync? :latency-ms])
-     :gamepad (:gamepad input)
-     :keyboard (:keyboard input)}))
+  (:config (persistent/apply-settings (domains/build-initial-state) doc)))
 
-(deftest link-gamepad-and-keyboard-settings-contract-test
+(def ^:private sf-switches [:link :gamepad :keyboard])
+
+(deftest input-settings-contract-test
   (let [defaults {:link {:auto-connect? true :sync-enabled? false :beat-sync? true :latency-ms 0}
                   :gamepad {:enabled? true}
                   :keyboard {:enabled? true}}
-        saved (select-keys sf-doc [:link :gamepad :keyboard])]
-    (is (= defaults (select-keys (persistent/settings-document (domains/build-initial-state)) [:link :gamepad :keyboard]))
+        saved (select-keys sf-doc sf-switches)
+        read #(select-keys (sf-live %) sf-switches)]
+    (is (= defaults (select-keys (persistent/settings-document (domains/build-initial-state)) sf-switches))
         "what a new computer's settings.edn says")
-    (is (= saved (sf-live sf-doc)) "the saved values are the live ones")
-    (is (= defaults (sf-live {})))
-    (is (= (assoc-in defaults [:link :beat-sync?] false) (sf-live {:link {:beat-sync? false}})) "a missing key is its default")
+    (is (= saved (read sf-doc)))
+    (is (= defaults (read {})))
+    (is (= (assoc-in defaults [:link :beat-sync?] false) (read {:link {:beat-sync? false}})) "a missing key is its default")
     (testing "bad values"
       (doseq [bad [##NaN ##Inf ##-Inf "7" nil :x]]
         (is (= 0 (get-in (sf-live {:link {:latency-ms bad}}) [:link :latency-ms])) (pr-str bad)))
       (is (= [500 -500 12] (map #(get-in (sf-live {:link {:latency-ms %}}) [:link :latency-ms]) [1e300 -501 12.7])))
-      (is (= defaults (sf-live {:link {:auto-connect? "false" :sync-enabled? 1 :beat-sync? nil}
-                                :gamepad {:enabled? "no"} :keyboard {:enabled? nil}})))
-      (is (= defaults (sf-live {:link 5 :gamepad [false] :keyboard "off"}))))
+      (is (= defaults (read {:link {:auto-connect? "false" :sync-enabled? 1 :beat-sync? nil}
+                             :gamepad {:enabled? "no"} :keyboard {:enabled? nil}})))
+      (is (= defaults (read {:link 5 :gamepad [false] :keyboard "off"})))
+      (doseq [[midi osc] [[{:enabled? "yes" :devices 5 :channel-filter #{99}} {:enabled? 1 :port ##NaN :address-mappings []}]
+                          [{:enabled? nil :devices ["Pad" 7] :channel-filter "1"} {:enabled? "true" :port 70000 :address-mappings "x"}]
+                          [{:channel-filter [##Inf]} {:port "9000"}]]]
+        (is (= (select-keys (sf-live {}) [:midi :osc]) (select-keys (sf-live {:midi midi :osc osc}) [:midi :osc])) (pr-str midi osc))))
+    (testing "MIDI's and OSC's: a channel list is a set, and a mapping that isn't one is dropped, the others kept"
+      (is (= #{1 2} (get-in (sf-live {:midi {:channel-filter [1 2]}}) [:midi :channel-filter])))
+      (is (= {:enabled? true :port 9100 :address-mappings {"/fader1" {:type :control-change :control 1}}}
+             (:osc (sf-live {:osc {:enabled? true :port 9100
+                                   :address-mappings {"/fader1" {:type :control-change :control 1}
+                                                      "/bad" {:type :explode} 7 {:type :note :note 1} "/x" 5
+                                                      "/nan" {:type :control-change :control ##NaN}
+                                                      "/y" {:type :control-change :control 1 :second-control 200}
+                                                      "/n" {:type :note :note "1"} "/t" {:type :trigger}
+                                                      "/odd" '(1 2 3) "/even" '(:type :note :note 1)}}})))))
     (testing "Auto-connect saved off: the start connects nothing"
       (let [auto-connect #(timing-handlers/handle {:event/type :timing/carabiner-auto-connect
                                                    :state (persistent/apply-settings (domains/build-initial-state) %)})]

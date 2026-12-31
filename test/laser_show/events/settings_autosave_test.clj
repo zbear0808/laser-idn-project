@@ -45,17 +45,16 @@
           (is (false? (get-in effects [:state :project :dirty?])) (str (:event/type event))))))))
 
 (deftest link-gamepad-and-keyboard-switches-are-saved-test
-  (doseq [[event path live value] [[{:event/type :timing/link-set-auto-connect :fx/event false} [:link :auto-connect?] [:link :auto-connect?] false]
-                                   [{:event/type :timing/link-set-sync-enabled :fx/event true} [:link :sync-enabled?] [:link :sync-enabled?] true]
-                                   [{:event/type :timing/toggle-link-sync} [:link :sync-enabled?] [:link :sync-enabled?] true]
-                                   [{:event/type :timing/link-set-beat-sync :fx/event false} [:link :beat-sync?] [:link :beat-sync?] false]
-                                   [{:event/type :timing/link-set-latency :fx/event 40} [:link :latency-ms] [:link :latency-ms] 40]
-                                   [{:event/type :input/gamepad-disable} [:gamepad :enabled?] [:input :gamepad :enabled?] false]
-                                   [{:event/type :input/keyboard-disable} [:keyboard :enabled?] [:input :keyboard :enabled?] false]]]
+  (doseq [[event path value] [[{:event/type :timing/link-set-auto-connect :fx/event false} [:link :auto-connect?] false]
+                              [{:event/type :timing/link-set-sync-enabled :fx/event true} [:link :sync-enabled?] true]
+                              [{:event/type :timing/toggle-link-sync} [:link :sync-enabled?] true]
+                              [{:event/type :timing/link-set-beat-sync :fx/event false} [:link :beat-sync?] false]
+                              [{:event/type :timing/link-set-latency :fx/event 40} [:link :latency-ms] 40]
+                              [{:event/type :input/gamepad-disable} [:gamepad :enabled?] false]
+                              [{:event/type :input/keyboard-disable} [:keyboard :enabled?] false]]]
     (testing (pr-str event)
       (let [effects (pipeline/event-effects (sa-state) event)]
-        (is (= value (get-in effects (into [:settings/write :doc] path))) "saved")
-        (is (= value (get-in effects (into [:state :backend] live))) "and live")
+        (is (= value (get-in effects (into [:settings/write :doc] path))))
         (is (false? (get-in effects [:state :project :dirty?]))))))
   (testing "Follow MIDI Clock turns Link sync off, saved too"
     (let [synced (:state (pipeline/event-effects (sa-state) {:event/type :timing/link-set-sync-enabled :fx/event true}))
@@ -64,7 +63,7 @@
   (testing "a bad latency is the default"
     (doseq [bad [nil ##NaN "7"]]
       (is (= 0 (get-in (pipeline/event-effects (sa-state) {:event/type :timing/link-set-latency :fx/event bad})
-                       [:state :backend :link :latency-ms]))
+                       [:state :config :link :latency-ms]))
           (pr-str bad)))))
 
 (deftest show-edit-writes-nothing-test

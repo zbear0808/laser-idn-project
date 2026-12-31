@@ -296,7 +296,7 @@
   (input-mapper/start-mapper!)
 
   (gamepad/start! router/dispatch!
-                  #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?] true))
+                  #(get-in (state/get-raw-state) [:config :gamepad :enabled?] true))
 
   (process-priority/real-time-after! (warm-up/start! (state/get-raw-state)))
 

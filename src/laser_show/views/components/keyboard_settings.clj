@@ -23,7 +23,7 @@
             description))))
 
 (defn keyboard-settings-section [{:keys [fx/context]}]
-  (let [enabled? (fx/sub-val context get-in [:backend :input :keyboard :enabled?])
+  (let [enabled? (fx/sub-val context get-in [:config :keyboard :enabled?])
         overrides (fx/sub-ctx context overridden-shortcuts)]
     {:fx/type :v-box
      :id "keyboard-settings"
@@ -37,7 +37,7 @@
                             {:fx/type :region :h-box/hgrow :always}
                             {:fx/type applied-value/applied-control
                              :property :selected
-                             :address [:backend :input :keyboard :enabled?]
+                             :address [:config :keyboard :enabled?]
                              :value (boolean enabled?)
                              :on-change (fn [on?] {:event/type (if on? :input/keyboard-enable :input/keyboard-disable)})
                              :desc {:fx/type :check-box

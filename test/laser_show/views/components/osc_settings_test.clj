@@ -10,7 +10,9 @@
 (defn- card
   [osc]
   (osc-settings/osc-settings-section
-   {:fx/context (fx/create-context (update-in (domains/build-initial-state) [:backend :input :osc] merge osc))}))
+   {:fx/context (fx/create-context (-> (domains/build-initial-state)
+                                       (update-in [:config :osc] merge (select-keys osc [:enabled? :port]))
+                                       (update-in [:backend :input :osc] merge (dissoc osc :enabled? :port))))}))
 
 (defn- node
   [desc id]

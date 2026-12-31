@@ -309,7 +309,7 @@
 
 (deftest disabling-keyboard-triggers-restores-the-command-test
   (let [robot (main-robot!)
-        enabled? #(at :backend :input :keyboard :enabled?)]
+        enabled? #(at :config :keyboard :enabled?)]
     (bind! :space {:type :trigger-cue :target (tg/ck 0 0)})
     (events/dispatch! {:event/type :input/keyboard-disable})
     (ui/wait-for! #(false? (enabled?)))
@@ -332,7 +332,7 @@
                      (ui/wait-for! #(some? (cue [0 0])))
                      (ui/focus! robot "#bpm-input")
                      (events/dispatch! {:event/type :input/keyboard-disable})
-                     (ui/wait-for! #(false? (at :backend :input :keyboard :enabled?)))))
+                     (ui/wait-for! #(false? (at :config :keyboard :enabled?)))))
       (ui/wait-for! #(nil? (cue [0 0]))))
     (is (= [[:h :pressed] [:h :released]] @*key-edges*))))
 

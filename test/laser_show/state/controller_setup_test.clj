@@ -23,25 +23,12 @@
 (defn- in-use
   []
   (-> (domains/build-initial-state)
-      (update-in [:backend :input :midi] assoc
-                 :enabled? true :channel-filter #{0} :connected-devices #{"APC40"}
-                 :available-devices ["APC40"])
-      (update-in [:backend :input :osc] assoc
-                 :enabled? true :server-running? true :listening-port 9000 :port 9000
-                 :address-mappings osc/default-mappings)
+      (update-in [:backend :input :midi] assoc :connected-devices #{"APC40"} :available-devices ["APC40"])
+      (update-in [:backend :input :osc] assoc :server-running? true :listening-port 9000)
       (assoc-in [:config :midi] {:enabled? true :devices #{"APC40"} :channel-filter #{0}})
       (assoc-in [:config :osc] {:enabled? true :port 9000 :address-mappings osc/default-mappings})
       (update-in [:config :window] assoc :width 1440.0 :height 900.0)
       (history/mark-clean)))
-
-(def ^:private setup-keys
-  {:midi [:enabled? :channel-filter :connected-devices]
-   :osc [:enabled? :server-running? :listening-port :port :address-mappings]})
-
-(defn- setup
-  [state]
-  {:midi (select-keys (get-in state [:backend :input :midi]) (:midi setup-keys))
-   :osc (select-keys (get-in state [:backend :input :osc]) (:osc setup-keys))})
 
 (def ^:private theirs
   {:osc {:enabled? true :port 9001 :address-mappings {}}
@@ -115,11 +102,11 @@
          (select-keys (get effects effect-key) [:save?])
          status))
 
-(deftest settings-changes-are-kept-live-and-saved-test
+(deftest settings-changes-are-kept-test
   (let [s0 (domains/build-initial-state)
         saved #(get-in %1 [:config %2])
         after (fn [state & events] (reduce #(:state (handle %1 %2)) state events))]
-    (testing "the switch, the channel filter, the port and the mappings: live and saved at once"
+    (testing "the switch, the channel filter, the port and the mappings"
       (let [s (after s0
                      {:event/type :input/midi-disable}
                      {:event/type :input/midi-set-channel-filter :channels [0 9]}
@@ -127,12 +114,8 @@
                      {:event/type :input/osc-load-default-mappings}
                      {:event/type :input/osc-remove-address-mapping :address "/play"})]
         (is (= {:enabled? false :channel-filter #{0 9}} (select-keys (saved s :midi) [:enabled? :channel-filter])))
-        (is (= {:enabled? false :channel-filter #{0 9}}
-               (select-keys (get-in s [:backend :input :midi]) [:enabled? :channel-filter])))
-        (is (= 9123 (:port (saved s :osc)) (get-in s [:backend :input :osc :port])))
-        (is (= (dissoc osc/default-mappings "/play")
-               (:address-mappings (saved s :osc))
-               (get-in s [:backend :input :osc :address-mappings])))))
+        (is (= {:port 9123 :address-mappings (dissoc osc/default-mappings "/play")}
+               (select-keys (saved s :osc) [:port :address-mappings])))))
     (testing "the inputs connected after the operator's Connect, Auto-Connect or Disconnect"
       (let [c (handle s0 {:event/type :input/midi-connect-device :device-name "pa"})
             connected (:state (handle (:state c) (answer c :input/midi-connect :input/midi-connected :connected-devices #{"Pad"})))
@@ -192,17 +175,12 @@
             {:enabled? false :channel-filter #{1} :devices #{"Pad" "APC40"}}
             {:enabled? true :port 9123 :address-mappings {"/fader1" {:type :control-change :control 1}}})
         {:keys [state] :as effects} (handle s {:event/type :input/sync})]
-    (is (= {:enabled? false :channel-filter #{1}}
-           (select-keys (get-in state [:backend :input :midi]) [:enabled? :channel-filter])))
-    (is (= {:port 9123 :address-mappings {"/fader1" {:type :control-change :control 1}}}
-           (select-keys (get-in state [:backend :input :osc]) [:port :address-mappings])))
     (is (= {:request-id (get-in state [:backend :input :midi :requests :connections])
             :device-names ["APC40" "Pad"]}
            (:input/midi-connect effects))
         "the saved inputs not connected yet")
     (is (= {:request-id (get-in state [:backend :input :osc :requests :server]) :port 9123}
            (:input/osc-start effects)))
-    (is (= {:event/type :trigger/retire :source :midi} (:dispatch effects)) "MIDI went off")
     (testing "its results save nothing: an input missing at start-up stays saved"
       (let [after (:state (handle state (answer effects :input/midi-connect :input/midi-connected
                                                 :connected-devices #{"Pad"} :error "MIDI input APC40 not found")))]
@@ -214,8 +192,8 @@
   (testing "saved settings with no inputs and OSC off, while a controller and the server run"
     (let [{:keys [state] :as effects} (handle (with-saved (in-use) {:devices #{}} {:enabled? false}) {:event/type :input/sync})]
       (is (= #{"APC40"} (get-in state [:backend :input :midi :connected-devices])) "the input stays connected")
-      (is (= {:enabled? true :server-running? true :listening-port 9000}
-             (select-keys (get-in state [:backend :input :osc]) [:enabled? :server-running? :listening-port]))
+      (is (= {:server-running? true :listening-port 9000}
+             (select-keys (get-in state [:backend :input :osc]) [:server-running? :listening-port]))
           "the server keeps listening")
       (is (empty? (dissoc effects :state)) "nothing is disconnected, stopped or retired")))
   (testing "saved settings naming another input: that one connects, and the one in use stays"
@@ -224,25 +202,6 @@
              (:input/midi-connect effects)))
       (is (nil? (:input/midi-disconnect effects)))
       (is (nil? (:dispatch effects))))))
-
-(deftest sync-leaves-out-a-saved-value-settings-couldnt-make-test
-  (doseq [[midi osc] [[{:enabled? "yes" :devices 5 :channel-filter #{99}} {:enabled? 1 :port ##NaN :address-mappings []}]
-                      [{:enabled? nil :devices ["Pad" 7] :channel-filter "1"} {:enabled? "true" :port 70000 :address-mappings "x"}]
-                      [{:channel-filter [##Inf]} {:port "9000"}]]]
-    (let [before (in-use)
-          {:keys [state] :as effects} (handle (with-saved before midi osc) {:event/type :input/sync})]
-      (is (= (setup before) (setup state)) (pr-str midi osc))
-      (is (empty? (dissoc effects :state)) (pr-str midi osc))))
-  (testing "a mapping that isn't one is dropped, the others kept"
-    (let [{:keys [state]} (handle (with-saved (domains/build-initial-state) {}
-                                    {:address-mappings {"/fader1" {:type :control-change :control 1}
-                                                        "/bad" {:type :explode} 7 {:type :note :note 1} "/x" 5
-                                                        "/nan" {:type :control-change :control ##NaN}
-                                                        "/y" {:type :control-change :control 1 :second-control 200}
-                                                        "/n" {:type :note :note "1"} "/t" {:type :trigger}
-                                                        "/odd" '(1 2 3) "/even" '(:type :note :note 1)}})
-                                  {:event/type :input/sync})]
-      (is (= {"/fader1" {:type :control-change :control 1}} (get-in state [:backend :input :osc :address-mappings]))))))
 
 (deftest settings-come-back-at-the-next-start-test
   (test-files/with-temp-dir "controller-setup-test"

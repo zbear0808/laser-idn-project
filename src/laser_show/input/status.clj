@@ -1,8 +1,7 @@
 (ns laser-show.input.status
-  "MIDI's and OSC's status in app state as plain data ([:backend :input
-   :midi], [:backend :input :osc]); pure, so views and subs read it without
-   the device code. Also the one reader of the saved LTC line and of Link's
-   latency."
+  "The input settings and the devices' status in app state, as plain data: [:config] holds
+   what the operator chose (clean-settings keeps a bad saved value out), [:backend :input] what
+   the devices report. Pure, so views and subs read both without the device code."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (defn midi-path
@@ -15,9 +14,22 @@
   [& keys]
   (into [:backend :input :osc] keys))
 
+(defn midi-state
+  "MIDI as its handlers and its card read it: what the worker reports, with
+   the settings' :enabled? and :channel-filter."
+  [state]
+  (merge (get-in state (midi-path))
+         (select-keys (get-in state [:config :midi]) [:enabled? :channel-filter])))
+
+(defn osc-state
+  "OSC as its handler and its card read it: what the worker reports, with
+   the settings' :enabled?, :port and :address-mappings."
+  [state]
+  (merge (get-in state (osc-path))
+         (select-keys (get-in state [:config :osc]) [:enabled? :port :address-mappings])))
+
 (defn midi-enabled?
-  "Is MIDI input on in midi-state, the map at (midi-path)? On until a
-   switch says otherwise."
+  "Is MIDI input on in midi-state's map? On until a switch says otherwise."
   [midi-state]
   (:enabled? midi-state true))
 
@@ -69,3 +81,52 @@
   "Is x a saved choice of one input, a name, or nil for any?"
   [x]
   (or (nil? x) (string? x)))
+
+(defn port?
+  "Is port one OSC can listen on?"
+  [port]
+  (and (int? port) (<= 1 port 65535)))
+
+(defn- channel?
+  [c]
+  (and (int? c) (<= 0 c 15)))
+
+(defn- midi-number?
+  [n]
+  (and (int? n) (<= 0 n 127)))
+
+(defn- mapping-fields?
+  [{:keys [type control second-control note id]}]
+  (case type
+    :control-change (and (midi-number? control) (or (nil? second-control) (midi-number? second-control)))
+    :note (midi-number? note)
+    :trigger (keyword? id)
+    false))
+
+(defn- mapping?
+  [[address mapping]]
+  (and (string? address) (map? mapping) (mapping-fields? mapping)))
+
+(defn- channel-filter?
+  [saved]
+  (or (nil? saved) (and (coll? saved) (every? channel? saved))))
+
+(def ^:private switches
+  [[:midi :enabled?] [:osc :enabled?] [:gamepad :enabled?] [:keyboard :enabled?]
+   [:link :auto-connect?] [:link :sync-enabled?] [:link :beat-sync?]])
+
+(defn clean-settings
+  "config ([:config]) with each input setting Settings couldn't have made at its value in
+   defaults, an OSC mapping that isn't one dropped, and Link's latency in its range."
+  [config defaults]
+  (let [checked (fn [config path valid?]
+                  (cond-> config
+                    (not (valid? (get-in config path))) (assoc-in path (get-in defaults path))))]
+    (-> (reduce #(checked %1 %2 boolean?) config switches)
+        (update-in [:midi :devices] saved-midi-inputs)
+        (checked [:midi :channel-filter] channel-filter?)
+        (update-in [:midi :channel-filter] #(some-> % set))
+        (checked [:osc :port] port?)
+        (checked [:osc :address-mappings] map?)
+        (update-in [:osc :address-mappings] #(into {} (filter mapping?) %))
+        (update-in [:link :latency-ms] link-latency))))

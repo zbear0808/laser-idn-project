@@ -92,11 +92,11 @@
 (defn aligning?
   "Does the app keep its beats on Link's now: Carabiner connected, Link
    enabled with its tempo followed, and Align beats with Link on
-   ([:backend :link :beat-sync?], on unless set off)?"
+   ([:config :link :beat-sync?], on unless set off)?"
   [state]
   (and (true? (get-in state [:backend :link :carabiner-connected?]))
        (boolean (ex/link-sync-enabled? state))
-       (not (false? (get-in state [:backend :link :beat-sync?])))))
+       (not (false? (get-in state [:config :link :beat-sync?])))))
 
 (defonce ^{:private true}
   !connection
@@ -207,7 +207,7 @@
    on, so the app's late output lands on Link's beat. nil while not aligning."
   [state now-ns]
   (when (aligning? state)
-    (+ (timing/nanos->micros now-ns) (* 1000 (long (get-in state [:backend :link :latency-ms]))))))
+    (+ (timing/nanos->micros now-ns) (* 1000 (long (get-in state [:config :link :latency-ms]))))))
 
 (defn beat-offset
   "The beat correction to dispatch: link-phase at phase-query's instant

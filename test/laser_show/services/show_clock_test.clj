@@ -820,7 +820,9 @@
         (is (zero? @sent)))
       (testing "nothing is sent for a tempo the app doesn't follow"
         (doseq [[what change] [["Follow MIDI Clock off" #(assoc-in % [:config :midi :clock-follow?] false)]
-                               ["Link sync on" #(update-in % [:backend :link] assoc :link-enabled? true :sync-enabled? true)]]]
+                               ["Link sync on" #(-> %
+                                                  (assoc-in [:backend :link :link-enabled?] true)
+                                                  (assoc-in [:config :link :sync-enabled?] true))]]]
           (tick-at 3000)
           (let [before (state/get-raw-state)]
             (state/swap-state! (comp change #(assoc-in % [:timing :bpm] 120.0)))
@@ -899,7 +901,8 @@
       (doseq [[what change] [["the switch off" identity]
                              ["Link sync on" #(-> %
                                                   (assoc-in [:config :midi :clock-follow?] true)
-                                                  (update-in [:backend :link] assoc :link-enabled? true :sync-enabled? true))]]]
+                                                  (assoc-in [:backend :link :link-enabled?] true)
+                                                  (assoc-in [:config :link :sync-enabled?] true))]]]
         (init! {})
         (state/swap-state! change)
         (let [{:keys [send! play!]} (clock-player 100.0)]

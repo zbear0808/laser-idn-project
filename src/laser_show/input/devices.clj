@@ -71,7 +71,7 @@
 (defn- input-handlers
   [input-name token]
   (let [midi-state #(let [state (state/get-raw-state)]
-                      (assoc (get-in state (status/midi-path))
+                      (assoc (status/midi-state state)
                              :connected-devices (if (registered? input-name token) #{input-name} #{})
                              :mtc-input (get-in state [:config :timecode :mtc-input])
                              :clock-input (get-in state [:config :midi :clock-input])
@@ -174,7 +174,7 @@
 
 (defn- osc-state
   []
-  (get-in (state/get-raw-state) (status/osc-path)))
+  (status/osc-state (state/get-raw-state)))
 
 (defn- start-server!
   [{:keys [port]} generation]

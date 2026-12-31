@@ -73,7 +73,7 @@
     (settings-card/card {} "MIDI Configuration"
      [{:fx/type applied-value/applied-control
        :property :selected
-       :address [:backend :input :midi :enabled?]
+       :address [:config :midi :enabled?]
        :value (boolean enabled?)
        :on-change (fn [on?] {:event/type (if on? :input/midi-enable :input/midi-disable)})
        :desc {:fx/type :check-box

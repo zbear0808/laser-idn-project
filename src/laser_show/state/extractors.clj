@@ -161,8 +161,8 @@
   "Is Link currently allowed to set the app tempo? The BPM-sync preference
    is kept when Link itself is turned off."
   [state]
-  (let [{:keys [link-enabled? sync-enabled?]} (link-data state)]
-    (and link-enabled? sync-enabled?)))
+  (and (:link-enabled? (link-data state))
+       (get-in state [:config :link :sync-enabled?])))
 
 (defn following-midi-clock?
   "Is the BPM following an incoming MIDI Clock ([:config :midi

@@ -4,7 +4,9 @@
 
 (deftest buttons-send-their-own-events-test
   (let [sends (fn [state id] (:on-action (desc/by-id (desc/main-window state :settings) id)))
-        state (update-in (desc/starter-state) [:backend :input :osc] assoc :enabled? true :server-running? true)
+        state (-> (desc/starter-state)
+                  (assoc-in [:backend :input :osc :server-running?] true)
+                  (assoc-in [:config :osc :enabled?] true))
         waiting (assoc-in state [:ui :input-learn :active]
                           {:learn-id #uuid "00000000-0000-0000-0000-0000000024c3" :owner :settings :capture :observe :source :osc})]
     (is (= {:event/type :input/osc-start-learn} (sends state "osc-identify-button")))

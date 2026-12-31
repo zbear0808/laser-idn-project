@@ -18,7 +18,7 @@
                             {:fx/type :region :h-box/hgrow :always}
                             {:fx/type applied-value/applied-control
                              :property :selected
-                             :address [:backend :input :gamepad :enabled?]
+                             :address [:config :gamepad :enabled?]
                              :value (boolean enabled?)
                              :on-change (fn [on?] {:event/type (if on? :input/gamepad-enable :input/gamepad-disable)})
                              :desc {:fx/type :check-box

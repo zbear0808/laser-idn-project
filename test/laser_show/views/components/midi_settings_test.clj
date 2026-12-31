@@ -14,8 +14,8 @@
   ([midi saved]
    (midi-settings/midi-settings-section
     {:fx/context (desc/context (-> (domains/build-initial-state)
-                                   (update-in [:backend :input :midi] merge midi)
-                                   (assoc-in [:config :midi :devices] saved)))})))
+                                   (update-in [:backend :input :midi] merge (dissoc midi :channel-filter))
+                                   (update-in [:config :midi] assoc :devices saved :channel-filter (:channel-filter midi))))})))
 
 (defn- field
   [tree]

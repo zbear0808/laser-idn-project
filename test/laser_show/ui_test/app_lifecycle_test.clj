@@ -88,7 +88,6 @@
                   (is (events/flush!)))))
       (let [link-state (get-in (state/get-raw-state) [:backend :link])]
         (is (true? (:carabiner-connected? link-state)) "the event's write-back didn't take the connection away")
-        (is (true? (:auto-connect? link-state)) "the other link keys are kept")
         (is (not (contains? link-state :listener)) "the status listener is the Link owner's, not app state")
         (is (link/holds-connection?))
         (is (= {:connect 1 :add-closed-listener 1 :add-listener 1} (frequencies (:calls @carabiner))))))))

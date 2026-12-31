@@ -10,6 +10,7 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
+            [laser-show.input.status :as status]
             [laser-show.state.core :as state]
             [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -50,13 +51,13 @@
 (defn- button-text [selector]
   (ui/on-fx-thread #(.getText ^Button (first (ui/query-all selector)))))
 
-(defn- osc [] (get-in (state/get-raw-state) [:backend :input :osc]))
+(defn- osc [] (status/osc-state (state/get-raw-state)))
 
 (deftest keyboard-card-has-its-switch-test
   (open-settings!)
   (let [robot (ui/robot)
         switch "#keyboard-enabled"
-        enabled? #(get-in (state/get-raw-state) [:backend :input :keyboard :enabled?])]
+        enabled? #(get-in (state/get-raw-state) [:config :keyboard :enabled?])]
     (is (every? (texts) ["Ableton Link" "MIDI Configuration" "OSC Configuration" "Keyboard" "Gamepad"]))
     (ui/assert-text! "#keyboard-reserved" "Escape is reserved for BLACKOUT.")
     (ui/assert-selected! switch)

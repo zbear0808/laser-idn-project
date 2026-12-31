@@ -24,6 +24,12 @@
       (tg/with-fx [0 3] {:items [{:effect-id :scale}] :active? false})
       (tg/with-fx [1 3] {:items [{:effect-id :hue-shift}] :active? false})))
 
+(defn- link-followed
+  [state]
+  (-> state
+      (assoc-in [:backend :link :link-enabled?] true)
+      (assoc-in [:config :link :sync-enabled?] true)))
+
 (defn- with-vibe
   [state id m]
   (update-in state [:config :vibes :library id] merge m))
@@ -80,7 +86,7 @@
     (testing "no tap without the setting, nor while Link sync is on (V3)"
       (is (nil? (:dispatch (engine/press (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] false)
                                          {:role :hit :time 1000}))))
-      (is (nil? (:dispatch (engine/press (update-in (starter) [:backend :link] assoc :link-enabled? true :sync-enabled? true)
+      (is (nil? (:dispatch (engine/press (link-followed (starter))
                                          {:role :hit :time 1000})))))
     (testing "the input's own time, and a pad's press says so"
       (let [s (:state (engine/press (starter) {:role :hit :time 5000 :input-time 1000 :src :pad}))]
@@ -822,7 +828,7 @@
       (is (= {:id 1 :held? false} (pulse (release (press none :accent 1000) :accent 1100) :accent))))))
 
 (deftest hit-skips-the-tap-while-link-sync-is-on-test
-  (let [linked (update-in (starter) [:backend :link] assoc :link-enabled? true :sync-enabled? true)
+  (let [linked (link-followed (starter))
         {:keys [state dispatch]} (engine/press linked {:role :hit :time 1000})
         button (fn [s t] (:state (handlers/handle-event {:event/type :timing/tap-tempo :time t :state s})))]
     (is (nil? dispatch) "with Link sync on the tempo is Link's, not the hits'")

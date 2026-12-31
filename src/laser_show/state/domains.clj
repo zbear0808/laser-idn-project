@@ -237,18 +237,18 @@
                        :show-labels? true}
              :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration. The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
    :osc {:default {:enabled? false :port default-osc-port :address-mappings {}}
-         :doc "The OSC setup: :enabled?, start the server; :port; :address-mappings, as Settings' Load defaults and Remove left them (input.osc/default-mappings). Settings writes it with the live status ([:backend :input :osc]), and :input/sync applies it at start-up (events/handlers/input.clj): the server starts when :enabled?, and a running one is never stopped. This machine's settings.edn, never a show's: Open and New keep it"}
+         :doc "The OSC setup: :enabled?, start the server; :port; :address-mappings, as Settings' Load defaults and Remove left them (input.osc/default-mappings). The server itself is [:backend :input :osc]'s; :input/sync starts it at start-up when :enabled? (events/handlers/input.clj). This machine's settings.edn, never a show's: Open and New keep it"}
    :midi {:default {:enabled? true :devices #{} :channel-filter nil
                     :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
-          :doc "The MIDI setup: :enabled?, the switch; :devices, the names of the inputs to connect at start: each one the operator connected (Connect, Auto-Connect), there or not, until its Disconnect or Disconnect All; :channel-filter, nil or #{channel 0-15}; the MIDI Clock switches (events/handlers/timing.clj :timing/midi-clock-sync): :clock-follow?, the BPM follows the incoming clock (it and Link sync exclude each other), :clock-transport?, Start and Continue play and Stop stops, :mmc?, MMC Play plays and Stop and Pause stop; :mmc-device-id, the MMC device ID 0-126 this app answers besides the all-call 7F, nil for none (input.midi/mmc-device-id reads it); :clock-input, the one input MIDI Clock and MMC are taken from, nil for any. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. This machine's settings.edn, never a show's: Open and New keep it"}
+          :doc "The MIDI setup: :enabled?, the switch; :devices, the names of the inputs to connect at start: each one the operator connected (Connect, Auto-Connect), there or not, until its Disconnect or Disconnect All; :channel-filter, nil or #{channel 0-15}; the MIDI Clock switches (events/handlers/timing.clj :timing/midi-clock-sync): :clock-follow?, the BPM follows the incoming clock (it and Link sync exclude each other), :clock-transport?, Start and Continue play and Stop stops, :mmc?, MMC Play plays and Stop and Pause stop; :mmc-device-id, the MMC device ID 0-126 this app answers besides the all-call 7F, nil for none (input.midi/mmc-device-id reads it); :clock-input, the one input MIDI Clock and MMC are taken from, nil for any. What is connected is [:backend :input :midi]'s; :input/sync connects the inputs named at start-up (events/handlers/input.clj). This machine's settings.edn, never a show's: Open and New keep it"}
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up); :latency-ms, added to a deck's position when a show follows it (-500 to 500). This machine's settings.edn, never a show's: Open and New keep it"}
    :link {:default {:auto-connect? true :sync-enabled? false :beat-sync? true :latency-ms 0}
-          :doc "Ableton Link's settings: :auto-connect?, connect to Carabiner at start; :sync-enabled?, Link's tempo sets the BPM once Link is on; :beat-sync?, the beats line up with Link's; :latency-ms, how far they run ahead (-500 to 500, input.status/link-latency). Settings writes them with the live copy ([:backend :link]), and the start applies them (persistent/apply-settings). This machine's settings.edn, never a show's: Open and New keep it"}
+          :doc "Ableton Link's settings: :auto-connect?, connect to Carabiner at start; :sync-enabled?, Link's tempo sets the BPM once Link is on; :beat-sync?, the beats line up with Link's; :latency-ms, how far they run ahead (-500 to 500, input.status/link-latency). This machine's settings.edn, never a show's: Open and New keep it"}
    :gamepad {:default {:enabled? true}
-             :doc "The gamepad switch, written with the live copy ([:backend :input :gamepad]) and applied at start (persistent/apply-settings). This machine's settings.edn, never a show's"}
+             :doc "The gamepad switch. This machine's settings.edn, never a show's"}
    :keyboard {:default {:enabled? true}
-              :doc "The keyboard triggers' switch, written with the live copy ([:backend :input :keyboard]) and applied at start (persistent/apply-settings). This machine's settings.edn, never a show's"}
+              :doc "The keyboard triggers' switch. This machine's settings.edn, never a show's"}
    :timecode {:default {:source :mtc :offset-ms 0 :freewheel-ms 500 :ltc {:device nil :channel 0} :mtc-input nil}
               :doc "Where a show following timecode (:timeline/chase :mtc) takes it from: :source :mtc (MIDI timecode), :ltc (SMPTE LTC audio) or :artnet (Art-Net ArtTimeCode); :offset-ms, added to the timecode (-500 to 500, + runs the show earlier); :freewheel-ms, how long a lost signal is extrapolated before the show goes dark (500 to 5000); :ltc {:device :channel}, the audio input LTC is read from and its channel (0-based); :mtc-input, the MIDI input MTC is taken from, nil for any. input.timecode-hub/resolve-position reads it each tick. This machine's settings.edn, never a show's: Open and New keep it"}
    :output {:default {:lead-ms nil :lead-test nil}
@@ -382,36 +382,25 @@
    :registries {:default {:effects {}
                           :modulators {}}
                 :doc "The effect and modulator registries (laser-show.animation.registries), as pure data: :effects {id descriptor}, :modulators {type descriptor}, each a registration without its functions. Written by :registries/published at startup and after a code reload; the effect banks and the tap reactions' selectors read them. Never saved, never undone (the registries themselves live in their namespaces)"}
-   :input {:default {:midi {:enabled? true
-                            :available-devices []
+   :input {:default {:midi {:available-devices []
                             :connected-devices #{}
                             :pulled-devices #{}
                             :requests {}
-                            :channel-filter nil
                             :clock {:state :stopped :bpm nil :command nil}}
-                     :osc {:enabled? false
-                           :server-running? false
+                     :osc {:server-running? false
                            :listening-port nil
-                           :port default-osc-port
-                           :requests {}
-                           :address-mappings {}}
+                           :requests {}}
                      :ltc {:devices [] :open nil :requests {} :error nil}
-                     :gamepad {:enabled? true}
-                     :keyboard {:enabled? true}
                      :values {}}
-           :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result). MIDI's, OSC's, the gamepad's and the keyboard's settings here are the live copy of [:config :midi], [:config :osc], [:config :gamepad] and [:config :keyboard]; [:midi :pulled-devices], the names of the connected inputs that were pulled out and connect again once back (Disconnect stops the wait); [:ltc] is the LTC audio input (events/handlers/timecode.clj: :devices [{:name :channels}] listed, :open {:device :channel} or nil, :requests, :error); [:midi :clock] is the incoming MIDI Clock from the show clock's status (input.midi-clock/mirror-status: :state, :bpm, :command [n kind]); never saved"}
+           :doc "What the input devices report; what the operator chose is in [:config]. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result). [:midi :pulled-devices], the names of the connected inputs that were pulled out and connect again once back (Disconnect stops the wait); [:ltc] is the LTC audio input (events/handlers/timecode.clj: :devices [{:name :channels}] listed, :open {:device :channel} or nil, :requests, :error); [:midi :clock] is the incoming MIDI Clock from the show clock's status (input.midi-clock/mirror-status: :state, :bpm, :command [n kind]); never saved"}
    :timecode {:default {:source :mtc :state :stopped :fps nil :text nil :level nil}
               :doc "The timecode readout, from the show clock's status (input.timecode-hub/mirror-status): :source, the one Settings picks; :state :running, :freewheel or :stopped; :fps; :text, the timecode shown, nil when stopped; :level, LTC's signal (:none :low :ok :clip), nil for the other sources; :at-ms, when it was written. Never saved"}
    :link {:default {:carabiner-connected? false
                     :link-enabled? false
-                    :sync-enabled? false
-                    :beat-sync? true
-                    :auto-connect? true
-                    :latency-ms 0
                     :link-bpm nil
                     :link-peers 0
                     :connecting nil}
-          :doc "Ableton Link state. :auto-connect? :sync-enabled? :beat-sync? and :latency-ms are the live copy of [:config :link]; the rest is the session's. Button toggles Link sync mode. Plain data: the connection and its status listener belong to their owner (laser-show.input.link), which reports their status back as events"}
+          :doc "Ableton Link's connection, for the session; its settings are [:config :link]. Plain data: the connection and its status listener belong to their owner (laser-show.input.link), which reports their status back as events"}
    :djlink {:default {:state :offline
                       :error nil
                       :warning nil

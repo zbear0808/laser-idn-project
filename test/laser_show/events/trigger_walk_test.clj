@@ -17,6 +17,7 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
+            [laser-show.input.status :as status]
             [laser-show.input.store :as store]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
@@ -130,9 +131,8 @@
         (assoc-in [:chains :shows c-show-id] (assoc (model/convert-to-timeline c-shape {}) :name "Walk"))
         (assoc-in [:config :input :trigger-map] c-bindings)
         (assoc-in [:grid :one-at-a-time] c-one-at-a-time)
-        (update-in [:backend :input :midi] assoc :enabled? true :connected-devices #{c-device c-device-2})
-        (update-in [:backend :input :osc] assoc :enabled? true :server-running? true :listening-port c-osc-port
-                   :address-mappings {"/1/fader1" {:type :control-change :control 1}})
+        (assoc-in [:backend :input :midi :connected-devices] #{c-device c-device-2})
+        (update-in [:backend :input :osc] assoc :server-running? true :listening-port c-osc-port)
         (update-in [:config :midi] assoc :enabled? true :devices #{c-device c-device-2})
         (update-in [:config :osc] assoc :enabled? true :port c-osc-port
                    :address-mappings {"/1/fader1" {:type :control-change :control 1}})
@@ -258,11 +258,11 @@
 
 (defn- c-midi!
   [state device msg]
-  ((midi/create-midi-handler device router/dispatch! (constantly (get-in state [:backend :input :midi]))) msg))
+  ((midi/create-midi-handler device router/dispatch! (constantly (status/midi-state state))) msg))
 
 (defn- c-osc
   [world {:keys [path args] :as msg}]
-  (let [osc-state (get-in (:state world) [:backend :input :osc])
+  (let [osc-state (status/osc-state (:state world))
         {:keys [!state handler levels faders]} (:osc world)
         value (first args)
         presses? (or (nil? value)
@@ -278,7 +278,7 @@
 
 (defn- c-pad-sample
   [world]
-  (if (get-in (:state world) [:backend :input :gamepad :enabled?] true)
+  (if (get-in (:state world) [:config :gamepad :enabled?] true)
     {0 {:buttons {:a (boolean (get-in world [:controls :pad-a :down?]))
                   :x (boolean (get-in world [:controls :pad-x :down?]))
                   :y (boolean (get-in world [:controls :pad-y :down?]))}
@@ -301,7 +301,7 @@
     (cond
       (not down?) (do (when (= :binding owner) (router/dispatch! event))
                       (update world :kb-held dissoc id))
-      (or owner (false? (get-in state [:backend :input :keyboard :enabled?])) (= :continuous learning)) world
+      (or owner (false? (get-in state [:config :keyboard :enabled?])) (= :continuous learning)) world
       (= :press learning) (do (router/dispatch! (assoc event :learn-only? true))
                               (assoc-in world [:kb-held id] :learn))
       (bindings/bound? state event) (do (router/dispatch! event)
@@ -768,12 +768,12 @@
 
 (defn- c-off?
   [state]
-  (let [{midi-on? :enabled? :keys [connected-devices channel-filter]} (get-in state [:backend :input :midi])
-        {osc-on? :enabled? :keys [server-running? listening-port]} (get-in state [:backend :input :osc])]
+  (let [{midi-on? :enabled? :keys [connected-devices channel-filter]} (status/midi-state state)
+        {osc-on? :enabled? :keys [server-running? listening-port]} (status/osc-state state)]
     (not (and midi-on? (contains? connected-devices c-device) (nil? channel-filter)
               osc-on? server-running? (= c-osc-port listening-port)
-              (not (false? (get-in state [:backend :input :gamepad :enabled?])))
-              (not (false? (get-in state [:backend :input :keyboard :enabled?])))))))
+              (not (false? (get-in state [:config :gamepad :enabled?])))
+              (not (false? (get-in state [:config :keyboard :enabled?])))))))
 
 (def ^:private c-long-ticks
   (long (Math/ceil (/ (+ c-hold-limit-ms 500.0) c-tick-ms))))
