@@ -10,6 +10,7 @@
    [laser-show.state.history :as history]
    [laser-show.state.core :as state]
    [laser-show.subs :as subs]
+   [laser-show.events.handlers :as handlers]
    [laser-show.events.handlers.grid :as grid]
    [laser-show.state.domains :refer [build-initial-state]]))
 
@@ -338,15 +339,20 @@
         (is (= "Tunnel.edn isn't a cue." (get-in result [:state :ui :notice :text])))))))
 
 (deftest svg-drop-loads-a-clip-test
-  (doseq [kind [:svg :ilda]]
-    (let [asked (grid/handle {:event/type :grid/drop-file :kind kind :path "/logos/club.svg" :col 2 :row 1 :state saved-show})]
-      (is (= {:event/type :ilda/chosen :file-path "/logos/club.svg"
-              :then {:event/type :grid/ilda-dropped :col 2 :row 1 :document-id doc-id}}
-             (:dispatch asked))
-          (str kind))))
-  (let [file {:sha "9f2c" :name "club.svg" :frames 1}
-        after (:state (grid/handle {:event/type :grid/ilda-dropped :col 2 :row 1 :document-id doc-id
-                                    :item-id :ilda :params {:file file} :state saved-show}))
-        item (get-in (tg/cue-at after [2 1]) [:items 0])]
-    (is (= [:ilda file] [(:preset-id item) (get-in item [:params :file])]))
-    (is (true? (history/undoable-changed? (history/extract-document-state saved-show) (history/extract-document-state after))))))
+  (let [send-event (fn [state event] (handlers/handle-event (assoc event :state state)))
+        file {:sha "9f2c" :name "club.svg" :frames 1}
+        read-file {:file file :projector 0 :skipped-projectors #{} :notes []}
+        other (assoc-in saved-show [:project :document-id] (random-uuid))]
+    (doseq [kind [:svg :ilda]]
+      (testing (str kind ": the drop, the read it asks for and the file's answer")
+        (let [chosen (:dispatch (send-event saved-show {:event/type :grid/drop-file :kind kind :path "/logos/club.svg" :col 2 :row 1}))
+              {:keys [path on-result]} (:ilda/read (send-event saved-show chosen))
+              answered (merge on-result read-file)
+              after (when on-result
+                      (:state (send-event saved-show (:dispatch (send-event saved-show answered)))))
+              item (some-> after (tg/cue-at [2 1]) (get-in [:items 0]))]
+          (is (= "/logos/club.svg" path))
+          (is (= [:ilda file] [(:preset-id item) (get-in item [:params :file])]))
+          (is (true? (some->> after history/extract-document-state (history/undoable-changed? (history/extract-document-state saved-show)))))
+          (when on-result
+            (is (= {} (send-event other answered)) "the show was replaced while it read: nothing")))))))
