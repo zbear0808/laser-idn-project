@@ -764,9 +764,9 @@
       (ui/click! robot "#grid-cell-2-0")
       (ui/wait-for! #(and (one-at-a-time-lit? "#grid-cell-2-0") (one-at-a-time-lit? "#grid-cell-2-1"))))))
 
-(defn- double-click-cell! [^FxRobotInterface robot selector]
+(defn- double-click-cell! [selector]
   (ui/assert-visible! selector)
-  (.doubleClickOn robot ^Node (ui/first-node selector) (into-array MouseButton [MouseButton/PRIMARY]))
+  (ui/fire-double-click! (ui/first-node selector))
   (ui/sync-fx!))
 
 (defn- editor-open? [dialog-id]
@@ -779,15 +779,14 @@
   (true? (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) slot :active?))))
 
 (deftest double-click-on-a-filled-cell-is-one-click-test
-  (let [robot (ui/robot)]
-    (testing "a cue plays from the first click, and the second neither stops it nor opens its editor"
-      (double-click-cell! robot "#grid-cell-0-0")
-      (ui/wait-for! #(cue-playing? [0 0]))
-      (is (ui/holds-for! 700 #(and (cue-playing? [0 0]) (not (editor-open? :cue-chain-editor))))))
-    (testing "an empty cell's still opens the editor on a new cue"
-      (double-click-cell! robot "#grid-cell-0-1")
-      (ui/wait-for! #(and (editor-open? :cue-chain-editor)
-                          (= [0 1] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor]))))))))
+  (testing "a cue plays from the first click, and the second neither stops it nor opens its editor"
+    (double-click-cell! "#grid-cell-0-0")
+    (ui/wait-for! #(cue-playing? [0 0]))
+    (is (ui/holds-for! 700 #(and (cue-playing? [0 0]) (not (editor-open? :cue-chain-editor))))))
+  (testing "an empty cell's still opens the editor on a new cue"
+    (double-click-cell! "#grid-cell-0-1")
+    (ui/wait-for! #(and (editor-open? :cue-chain-editor)
+                        (= [0 1] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor])))))))
 
 (deftest ^:os-specific alt-click-edits-a-filled-cell-without-playing-it-test
   (let [robot (ui/robot)

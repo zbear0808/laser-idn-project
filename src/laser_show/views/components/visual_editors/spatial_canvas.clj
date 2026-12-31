@@ -1,29 +1,38 @@
 (ns laser-show.views.components.visual-editors.spatial-canvas
   "A 2D canvas of points to drag (or a polygon to drag inside), on a grid with axes, in
-   world coordinates; arrow keys nudge."
+   world coordinates, its bounds a handle's width inside its edge; arrow keys nudge."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input MouseButton KeyCode]
-           [javafx.scene.text Font FontWeight]))
+           [javafx.scene.text Font FontWeight TextAlignment]))
 
-(defn- world-to-canvas
+(def ^:private edge-inset 12.0)
+
+(defn- inner [side] (- side (* 2 edge-inset)))
+
+(defn world-to-canvas
+  "The pixel [x y] of world point x y on a width × height canvas of bounds."
   [x y width height {:keys [x-min x-max y-min y-max]}]
-  (let [canvas-x (* (/ (- x x-min) (- x-max x-min)) width)
-        canvas-y (* (/ (- y-max y) (- y-max y-min)) height)]
+  (let [canvas-x (+ edge-inset (* (/ (- x x-min) (- x-max x-min)) (inner width)))
+        canvas-y (+ edge-inset (* (/ (- y-max y) (- y-max y-min)) (inner height)))]
     [canvas-x canvas-y]))
 
 (defn- canvas-to-world
   [canvas-x canvas-y width height {:keys [x-min x-max y-min y-max]}]
-  (let [x (+ x-min (* (/ canvas-x width) (- x-max x-min)))
-        y (- y-max (* (/ canvas-y height) (- y-max y-min)))]
+  (let [x (+ x-min (* (/ (- canvas-x edge-inset) (inner width)) (- x-max x-min)))
+        y (- y-max (* (/ (- canvas-y edge-inset) (inner height)) (- y-max y-min)))]
     [x y]))
 
 (defn- clamp-to-bounds
   [x y {:keys [x-min x-max y-min y-max]}]
   [(u/clamp x x-min x-max)
    (u/clamp y y-min y-max)])
+
+(defn- held-delta
+  [delta values lo hi]
+  (u/clamp delta (min 0.0 (- lo (reduce min values))) (max 0.0 (- hi (reduce max values)))))
 
 (defn- draw-grid
   [^GraphicsContext gc width height bounds]
@@ -94,15 +103,19 @@
         (.strokeRect gc x0 y0 w h)))))
 
 (defn- draw-point
-  [^GraphicsContext gc x y radius color label hover? keyboard-selected?]
-  (let [actual-radius (if hover? (+ radius 2) radius)]
+  [^GraphicsContext gc width x y radius color label hover? keyboard-selected?]
+  (let [actual-radius (if hover? (+ radius 2) radius)
+        offset (+ actual-radius 5)
+        room? (< (+ x offset (* 8 (count label))) width)]
     (ci/draw-handle! gc x y actual-radius (when (or hover? keyboard-selected?) (cc/color color 0.3)) (cc/color color)
                      (if keyboard-selected? cc/ve-key-selected-ring cc/ve-handle-ring)
                      (if keyboard-selected? 2.5 1.5))
     (when label
       (.setFill gc cc/ve-point-label)
       (.setFont gc (Font/font "System" FontWeight/BOLD 10.0))
-      (.fillText gc label (+ x actual-radius 5) (- y actual-radius)))))
+      (.setTextAlign gc (if room? TextAlignment/LEFT TextAlignment/RIGHT))
+      (.fillText gc label (if room? (+ x offset) (- x offset)) (max 10.0 (- y actual-radius)))
+      (.setTextAlign gc TextAlignment/LEFT))))
 
 (defn- find-closest-point
   [mx my points width height bounds threshold]
@@ -193,7 +206,7 @@
           (let [[cx cy] (world-to-canvas x y width height bounds)
                 hover? (= id (:hover-id drag-info))
                 keyboard-selected? (= id (:keyboard-selected-id drag-info))]
-            (draw-point gc cx cy 6 color label hover? keyboard-selected?)))))
+            (draw-point gc width cx cy 6 color label hover? keyboard-selected?)))))
 
     :on-press
     (fn [mx my button points _drag-info]
@@ -238,10 +251,11 @@
 
           :polygon
           (let [[start-wx start-wy] (:drag-start-world drag-info)
-                dx (- wx start-wx)
-                dy (- wy start-wy)
                 initial-points (:initial-points drag-info)
                 polygon-point-ids (:points polygon)
+                moving (keep initial-points polygon-point-ids)
+                dx (held-delta (- wx start-wx) (map :x moving) (:x-min bounds) (:x-max bounds))
+                dy (held-delta (- wy start-wy) (map :y moving) (:y-min bounds) (:y-max bounds))
 
                 updates-map (into {}
                                   (for [point-id polygon-point-ids

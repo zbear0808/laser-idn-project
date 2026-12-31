@@ -11,7 +11,8 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Control Labeled ScrollPane]
            [javafx.scene.input MouseEvent]
@@ -140,16 +141,24 @@
   [x y]
   [(/ (+ 58.0 (* x compact-warp-unit)) 116.0) (/ (- 52.0 (* y compact-warp-unit)) 116.0)])
 
+(defn- compact-spatial-at
+  [x y]
+  (mapv #(/ % 116.0)
+        (spatial-canvas/world-to-canvas x y 116.0 116.0 {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0})))
+
+(def ^:private compact-strip-share
+  (/ 210.0 264.0))
+
 (deftest compact-editors-keep-their-main-gesture-test
   (let [[show-id track-id] (open-show-with-track!)
         cases [[:set-hue [0.5 0.2] [0.75 0.2] #(near? 270.0 (:hue %))]
-               [:hue-shift [0.5 0.5] [0.25 0.5] #(near? 90.0 (:degrees %))]
+               [:hue-shift [0.5 0.5] [(- 0.5 (* 0.25 compact-strip-share)) 0.5] #(near? 90.0 (:degrees %))]
                [:rotation [0.5 0.5] [0.5 0.25] #(near? 90.0 (:angle %))]
-               [:translate [0.5 0.5] [0.75 0.5] #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]
+               [:translate (compact-spatial-at 0.0 0.0) (compact-spatial-at 1.0 0.0) #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]
                [:scale [full-scale-r-handle 0.5] [0.75 0.5] full-scale-at-three-quarters?]
                [:warp (compact-warp-at (/ 1.0 3.0) (/ -1.0 3.0)) (compact-warp-at 0.75 0.0)
                 #(and (near? 0.75 (:x-2-1 %)) (near? 0.0 (:y-2-1 %)) (near? (/ 1.0 3.0) (:x-2-2 %)))]
-               [:clip [0.75 0.25] [0.625 0.375] #(and (near? 0.5 (:x-max %)) (near? 0.5 (:y-max %)) (near? -1.0 (:x-min %)))]]]
+               [:clip (compact-spatial-at 1.0 1.0) (compact-spatial-at 0.5 0.5) #(and (near? 0.5 (:x-max %)) (near? 0.5 (:y-max %)) (near? -1.0 (:x-min %)))]]]
     (doseq [[id from to ok?] cases
             :let [e (effects/get-effect id)]]
       (testing (:name e)

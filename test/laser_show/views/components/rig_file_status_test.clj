@@ -27,7 +27,7 @@
   (is (= {:text "Rig saves automatically" :tone :muted} (line (assoc saved :status :missing :written-at nil)))
       "nothing written yet")
   (testing "read only: the banner instead"
-    (is (= {:text "This rig is open in another Laser Show window. Changes here aren't saved." :tone :warning :banner? true}
+    (is (= {:text "This rig is open in another Laser Show window. Changes to the rig and to this computer's settings aren't saved here." :tone :warning :banner? true}
            (line (assoc saved :status :locked :read-only? true)))))
   (is (nil? (line (assoc saved :path nil))) "no rig file (tests, the REPL): nothing"))
 

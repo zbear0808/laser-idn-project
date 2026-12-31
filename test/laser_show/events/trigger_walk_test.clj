@@ -2,8 +2,8 @@
   "A seeded walk of every action type on every source. I-1 a held cell or show has a key, a click or a vibe voice holding it;
    I-2 no activation outlives its source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds;
    I-4 an unbound input changes only :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
-   on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned; I-7 no While-held activation
-   outlives the hold limit on the show clock. TRIGGER_FUZZ_SEED(S)."
+   on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned; I-7 no activation of a While-held cue or show, or of HIT,
+   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue another key or a held role still holds. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -105,6 +105,7 @@
      (k :m64) {:type :toggle-show :target c-show :behavior :momentary}
      (k :hit) {:type :vibe :role :hit}
      (k :m36) {:type :vibe :role :accent}
+     (k :m48) {:type :vibe :role :accent}
      (k :pad-a) {:type :vibe :role :flash}
      (k :key-v) {:type :vibe :role :vibe}
      (k :m44) {:type :vibe :role :blackout}
@@ -121,7 +122,8 @@
         (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000c0de")
         (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
         (assoc-in [:config :vibes :settings :max-hold-secs] (quot c-hold-limit-ms 1000))
-        (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)])
+        (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0) (tg/ck 0 1)])
+        (assoc-in [:config :vibes :library :vibe-1 :accent :cells] [(tg/ck 4 1)])
         (tg/with-cues (zipmap (conj c-held-cues [2 1]) (repeat c-shape)))
         (tg/with-fx [1 3] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
         (tg/with-fx [2 3] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
@@ -382,21 +384,36 @@
        :osc (c-osc world (input-fixtures/osc-msg "/1/fader1" (float value)))
        :axis (c-poll (assoc world :axis value))))))
 
+(defn- c-limited?
+  [{:keys [type role behavior]}]
+  (case type
+    :vibe (contains? #{:hit :accent :flash} role)
+    (:trigger-cue :toggle-show) (= :momentary behavior)
+    false))
+
 (defn- c-see-holds
   [{:keys [state show-ms] :as world}]
   (update world :seen (fn [seen]
                         (into {}
-                              (keep (fn [[k {:keys [at]}]]
-                                      (when at [k (let [was (get seen k)] (if (= at (:at was)) was {:at at :ms show-ms}))])))
+                              (keep (fn [[k {:keys [at] :as action}]]
+                                      (when (c-limited? action) [k (let [was (get seen k)] (if (and was (= at (:at was))) was {:at at :ms show-ms}))])))
                               (get-in state [:trigger-runtime :activations])))))
 
 (defn- c-check-limit
   [{:keys [state show-ms seen]}]
-  (for [[k {:keys [at]}] (get-in state [:trigger-runtime :activations])
+  (for [[k {:keys [at] :as action}] (get-in state [:trigger-runtime :activations])
         :let [limit-ms (* 1000.0 (get-in state [:config :vibes :settings :max-hold-secs]))
               {seen-at :at :keys [ms]} (get seen k)]
-        :when (and at (= at seen-at) (> (- show-ms ms) (+ limit-ms (* 3 c-tick-ms))))]
+        :when (and (c-limited? action) ms (= at seen-at) (> (- show-ms ms) (+ limit-ms (* 3 c-tick-ms))))]
     (str "I-7: " (pr-str k) " has held for " (- show-ms ms) " ms")))
+
+(defn- c-check-roles
+  [{:keys [state]}]
+  (for [role [:hit :accent :flash]
+        :when (and (or (= :input (get-in state [:vibe-runtime :held role :src]))
+                       (= :input (get-in state [:playback :pulses role :src])))
+                   (not-any? #(= [:vibe role] ((juxt :type :role) %)) (vals (get-in state [:trigger-runtime :activations]))))]
+    (str "I-7: the keys hold " role " and no key of it is down")))
 
 (defn- c-tick
   [world n]
@@ -561,6 +578,12 @@
                (and (true? held?) (= :input src))))
     :else false))
 
+(defn- c-without-ended-role
+  [presses before {:keys [type role]}]
+  (if (and (= :vibe type) (#{:hit :accent :flash} role) (not (c-still-held? before {:role role})))
+    (into {} (remove #(= {:role role} (val %))) presses)
+    presses))
+
 (defn- c-follow-presses
   [presses trace counts]
   (reduce
@@ -579,7 +602,9 @@
          (= :trigger/expire type)
          (if (get-in after [:trigger-runtime :activations (:key event)])
            [presses problems counts]
-           [(dissoc presses (:key event)) problems (cond-> counts (:dispatch effects) (update :expired (fnil inc 0)))])
+           [(dissoc presses (:key event)) problems
+            (cond-> counts
+              (:dispatch effects) (update (if (= :vibe/release (:event/type (:dispatch effects))) :role-expired :expired) (fnil inc 0)))])
 
          (and (= :vibe/release type) (= :watchdog reason))
          [presses problems (cond-> counts
@@ -598,7 +623,7 @@
                bound (get-in before [:config :input :trigger-map k])
                activation (get-in before [:trigger-runtime :activations k])
                activation' (get-in after [:trigger-runtime :activations k])
-               played #(dissoc % :at :run)
+               played #(dissoc % :at :run :switched?)
                sent (:dispatch effects)]
            (cond
              (and held (c-still-held? before held))
@@ -610,7 +635,7 @@
               (update counts :dropped (fnil inc 0))]
 
              bound
-             [(assoc presses k (c-held-by sent))
+             [(assoc (c-without-ended-role presses before bound) k (c-held-by sent))
               (cond-> problems
                 (not (= bound (played (:source-trigger sent)) (played activation')))
                 (conj (str "I-3: a press of " (pr-str k) " didn't play its binding " (pr-str bound)
@@ -652,6 +677,31 @@
         (seq changed) (conj (str "I-4: an unbound input changed " (vec (sort changed))))
         (not (identical? (get-in before [:trigger-runtime :activations]) (get-in after [:trigger-runtime :activations])))
         (conj "I-4: an unbound input changed the activations")))))
+
+(defn- c-held-runs
+  [state]
+  (concat (for [{:keys [type target run]} (vals (get-in state [:trigger-runtime :activations])) :when (= :trigger-cue type)]
+            [target run])
+          (for [role [:hit :accent :flash]
+                :let [{:keys [cell run]} (get-in state [:vibe-runtime :voices role])]
+                :when (get-in state [:vibe-runtime :held role])]
+            [cell run])))
+
+(defn- c-releases
+  [trace]
+  (for [{:keys [event before effects]} trace
+        :let [after (:state effects)]
+        :when (and after (contains? #{:grid/release-key :vibe/release} (:event/type event)))
+        :let [held-after (set (c-held-runs after))]
+        [cell run :as hold] (distinct (c-held-runs before))
+        :when (and run (= run (get-in before [:playback :active-cues cell :run])) (contains? held-after hold))]
+    {:event event :cell cell :on? (c-playing? after cell)}))
+
+(defn- c-check-releases
+  [trace]
+  (for [{:keys [event cell on?]} (c-releases trace) :when (not on?)]
+    (str "I-8: " (:event/type event) " of " (pr-str (or (:key event) (:role event))) " ended " (pr-str cell)
+         ", which another press still holds")))
 
 (defn- c-pressed-key
   [before {:keys [event/type col row key]}]
@@ -728,6 +778,20 @@
 (def ^:private c-long-ticks
   (long (Math/ceil (/ (+ c-hold-limit-ms 500.0) c-tick-ms))))
 
+(defn- c-in-turn
+  [steps]
+  (reduce #(assoc %2 :next %1) (reverse steps)))
+
+(defn- c-tapped-over
+  [rng]
+  (let [[lost tapped] (c-one-of rng [[:m36 :m48] [:m48 :m36]])
+        taps 4]
+    (c-in-turn (concat [{:kind :control :id lost :edge :press}
+                        {:kind :control :id lost :edge :release :lose? true}]
+                       (mapcat identity (repeat taps [{:kind :control :id tapped :edge :press}
+                                                      {:kind :control :id tapped :edge :release}
+                                                      {:kind :tick :ticks (quot c-long-ticks (dec taps))}]))))))
+
 (defn- c-stuck
   [rng]
   (let [id (c-one-of rng [:m36 :m60 :m64 :c60 :push1 :push3])]
@@ -757,7 +821,7 @@
                      :lose? (< (.nextInt rng 10) 2)}
           (< r 530) {:kind :cc :what (c-one-of rng [:midi :osc :axis]) :value (/ (.nextInt rng 101) 100.0)}
           (< r 640) {:kind :tick :ticks (inc (.nextInt rng 60))}
-          (< r 655) (c-stuck rng)
+          (< r 655) (if (< (.nextInt rng 3) 1) (c-tapped-over rng) (c-stuck rng))
           (< r 705) {:kind :click :grid :cue :cell (if (< (.nextInt rng 10) 8) (c-one-of rng c-held-cues) (c-one-of rng [[2 1] [0 0]]))}
           (< r 730) {:kind :click :grid :fx :cell (c-one-of rng [[1 3] [1 3] [2 3]])}
           (< r 765) {:kind :pad :role (c-one-of rng c-roles)}
@@ -787,11 +851,15 @@
           after (:state world)
           [presses press-problems counts] (c-follow-presses (:presses world) (:trace world) (:counts world))]
       [(assoc world :next (:next step) :presses presses
-              :counts (update counts :swapped (fnil + 0) (c-swaps (:trace world))))
+              :counts (-> counts
+                          (update :swapped (fnil + 0) (c-swaps (:trace world)))
+                          (update :kept (fnil + 0) (count (filter :on? (c-releases (:trace world)))))))
        (concat (c-check-held world)
                (c-check-retires (:trace world) after)
+               (c-check-roles world)
                press-problems
                (c-check-one-at-a-time (:trace world))
+               (c-check-releases (:trace world))
                (c-check-osc-presses before world)
                (c-check-activations presses after)
                (when (= :tick (:kind step)) (c-check-limit world))
@@ -859,6 +927,8 @@
                            [:replayed "presses that played after the hold of their last press had ended"]
                            [:let-go "holds the watchdog let go of"]
                            [:expired "While-held cells switched off at the limit"]
+                           [:role-expired "roles let go of at a lost key's limit under another's taps"]
+                           [:kept "releases that left a cue another press holds"]
                            [:swapped "presses that swapped a one-at-a-time column's cue"]]]
            (is (pos? (get counts k 0)) (str "the default seeds reach no " what))))))))
 

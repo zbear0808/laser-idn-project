@@ -11,7 +11,7 @@
            [java.util Locale]))
 
 (def ^:private locked-banner
-  "This rig is open in another Laser Show window. Changes here aren't saved.")
+  "This rig is open in another Laser Show window. Changes to the rig and to this computer's settings aren't saved here.")
 
 (defn- saved-text
   [ms now ^ZoneId zone]

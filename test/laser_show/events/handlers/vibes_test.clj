@@ -2,10 +2,12 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers :as handlers]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.vibe-starter :as vibe-starter]
+            [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.rotation :as rotation]
             [laser-show.test-support.pipeline :as pipeline])
@@ -835,18 +837,45 @@
     (is (= [true false] [(saved-on undone cell-a) (saved-on undone cell-b)]) "Save: A's on, the vibe's off")
     (is (= #{cell-a} (switched-on (next-vibe undone))) "the next vibe switches B off and leaves A on")))
 
-(deftest a-key-holding-an-effect-cell-lets-go-of-it-where-it-went-test
-  (let [k {:source :midi :channel 0 :note 40}
-        key (fn [type t] {:event/type :trigger/input
-                          :input-event (assoc k :type type :velocity (if (= :note-on type) 1.0 0.0) :timestamp t)})
-        s0 (-> (starter)
-               (tg/with-fx cell-a scale-cell)
-               (assoc-in [:config :input :trigger-map k] {:type :trigger-effect :target (tg/fxk cell-a) :behavior :momentary})
-               (history/mark-clean))
-        held (pipeline/run-event s0 (key :note-on 1000))
-        moved (pipeline/run-event held (move cell-a cell-b))]
-    (is (= [#{cell-a} #{cell-b}] [(switched-on held) (switched-on moved)]) "the key holds A on, then B")
-    (is (= #{} (switched-on (pipeline/run-event moved (key :note-off 2000)))) "its release switches it off where it went")))
+(def ^:private held-key {:source :midi :channel 0 :note 40})
+
+(defn- key-edge
+  [state type t]
+  (pipeline/run-event state {:event/type :trigger/input
+                             :input-event (assoc held-key :type type :velocity (if (= :note-on type) 1.0 0.0) :timestamp t)}))
+
+(defn- key-on-cell
+  [state cell]
+  (-> state
+      (assoc-in [:config :input :trigger-map held-key] {:type :trigger-effect :target (tg/fxk cell) :behavior :momentary})
+      (history/mark-clean)))
+
+(deftest a-held-key-switches-off-only-the-cell-its-press-switched-on-test
+  (let [with-a (fn [on?] (key-on-cell (tg/with-fx (starter) cell-a (assoc scale-cell :active? on?)) cell-a))
+        down #(key-edge % :note-on 1000)
+        up #(key-edge % :note-off 2000)]
+    (testing "the cell was off: the key's, wherever it went, and saved off"
+      (let [held (down (with-a false))
+            moved (pipeline/run-event held (move cell-a cell-b))]
+        (is (= [#{cell-a} #{}] (map switched-on [held (up held)])))
+        (is (false? (saved-on held cell-a)))
+        (is (= [#{cell-b} #{}] (map switched-on [moved (up moved)])) "its release switches it off where it went")))
+    (testing "on by a click: it stays on"
+      (let [held (down (with-a true))]
+        (is (= [#{cell-a} #{cell-a}] (map switched-on [held (up held)])))
+        (is (true? (saved-on held cell-a)))
+        (is (= #{cell-a} (switched-on (-> (tg/with-fx held cell-b hue-cell)
+                                          (history/mark-clean)
+                                          (pipeline/run-event (move cell-b cell-a))
+                                          (up)
+                                          (pipeline/run-event {:event/type :edit/undo}))))
+            "another cell moved onto it while held, let go, undone")))
+    (testing "a Master that is on: it stays on, so nothing gets brighter"
+      (let [s (faders/add-master (starter))
+            master (faders/master-at s)
+            released (up (down (key-on-cell s (tg/->slot master))))]
+        (is (true? (:active? (grid/chain s master))))
+        (is (true? (:active? (grid/chain released master))))))))
 
 (deftest an-operator-press-writes-the-look-touch-test
   (testing "a FLASH or VIBE press, from a pad or an input, and a select hand a playing show's look back; HIT and ACCENT don't"

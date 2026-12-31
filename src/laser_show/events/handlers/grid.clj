@@ -14,6 +14,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.bindings :as bindings]
+            [laser-show.triggers.holds :as holds]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.pointer :as pointer]
             [laser-show.vibes.groups :as groups]
@@ -46,14 +47,15 @@
 (defn- activate-key
   [state k run]
   (if (and (grid/cue-key? k) (cue-content? state k))
-    (playback/press-cue (selected state k) k (assoc (ex/start-opts state) :run run))
+    (cond-> (playback/press-cue (selected state k) k (assoc (ex/start-opts state) :run run))
+      run (holds/pass-on k (holds/run-of state k)))
     state))
 
 (defn- release-key
   [state k]
-  (if (contains? (get-in state [:playback :active-cues]) k)
-    (update state :playback cue-timing/deactivate-cue k)
-    state))
+  (if (holds/held? state k)
+    state
+    (update state :playback cue-timing/deactivate-cue k)))
 
 (defn- handle-grid-trigger-cell
   [{:keys [col row state]}]
