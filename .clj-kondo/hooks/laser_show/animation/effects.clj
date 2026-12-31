@@ -20,3 +20,15 @@
                       (concat (mapcat (fn [sym] [sym (api/token-node 0.0)]) points)
                               (mapcat (fn [sym] [sym (api/list-node [(api/token-node 'do) idx sym])]) ats)))
                      body))])}))
+
+(defn xy-kernel [{:keys [node]}]
+  (let [[_ point opts body] (:children node)
+        idx (api/token-node 0)]
+    {:node (api/list-node
+            [(api/token-node 'let)
+             (api/vector-node
+              (concat (mapcat (fn [sym] [sym (api/token-node 0.0)]) (:children point))
+                      (mapcat (fn [sym] [sym (api/list-node [(api/token-node 'do) idx sym])])
+                              (some-> (option opts :at) :children))))
+             (option opts :clamp?)
+             body])}))

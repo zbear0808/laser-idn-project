@@ -1,6 +1,6 @@
 (ns laser-show.animation.effects-bits-test
   "Every point effect, chain, laser frame and calibrated laser frame, run on a
-   Frame, comes out as effects_bits_frames.edn recorded it, bit for bit (each
+   Frame, and every shape preset's frame, comes out as effects_bits_frames.edn recorded it, bit for bit (each
    Double by Double/doubleToLongBits), with the failures each run reported."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -16,6 +16,7 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.presets :as presets]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.routing.rig :as rig]
@@ -307,27 +308,47 @@
     [[:calibration label] [zi mode]
      (bits-projector-run {:items items :zone zone :calibrating calibrating :frame frame})]))
 
+(defn- bits-preset-params
+  [{:keys [parameters]}]
+  (concat [{} {:red 1.5 :green -0.2 :blue 0.3} {:num-points 1} {:num-points 2} {:num-points 7}]
+          (for [{:keys [key type min max]} parameters
+                :when (#{:float :int} type)
+                :let [lo (double min) hi (double max) mid (+ lo (* 0.37 (- hi lo)))]
+                v (if (= :int type) [(long lo) (Math/round mid) (long hi)] [lo mid hi])]
+            {key v})))
+
+(defn- bits-preset-cases
+  []
+  (for [{:keys [id] :as preset} presets/all-presets
+        :when (not (#{:ilda :text} id))
+        params (bits-preset-params preset)
+        ctx [{:time-ms 0.0 :effective-beats 0.0} {:time-ms 609.0 :effective-beats 1.31}]]
+    [[:preset id] [params ctx]
+     (bits-frame (presets/generate-frame-with-params id params ctx))]))
+
 (def ^:private bits-frames-golden-file "test/laser_show/animation/effects_bits_frames.edn")
 
 (defn- bits-cases
   []
   {:effects (doall (bits-case-digests))
-   :calibration (doall (bits-calibration-cases))})
+   :calibration (doall (bits-calibration-cases))
+   :presets (doall (bits-preset-cases))})
 
 (defn record-frames-golden!
-  "Write effects_bits_frames.edn from today's effects, chains and
-   calibration: only when an effect is added or meant to draw otherwise,
+  "Write effects_bits_frames.edn from today's effects, chains, calibration
+   and presets: only when an effect is added or meant to draw otherwise,
    and then only its lines may change."
   []
   (output-errors/clear!)
-  (let [{:keys [effects calibration]} (bits-cases)]
+  (let [{:keys [effects calibration presets]} (bits-cases)]
     (with-open [w (io/writer bits-frames-golden-file)]
       (binding [*out* w
                 *print-namespace-maps* false]
-        (println ";; {group [cases hash]} of effect, chain and calibration cases run on a Frame (laser-show.animation.effects-bits-test).")
+        (println ";; {group [cases hash]} of effect, chain and calibration cases run on a Frame, and of presets (laser-show.animation.effects-bits-test).")
         (pprint/pprint {:arch (System/getProperty "os.arch")
                         :effects (bits-group-hashes effects)
-                        :calibration (bits-group-hashes calibration)})))))
+                        :calibration (bits-group-hashes calibration)
+                        :presets (bits-group-hashes presets)})))))
 
 (defn- bits-golden [file]
   (edn/read-string (slurp (io/resource (str "laser_show/animation/" file)))))
@@ -337,7 +358,7 @@
   (let [frames-golden (bits-golden "effects_bits_frames.edn")]
     (if (= (:arch frames-golden) (System/getProperty "os.arch"))
       (let [cases (bits-cases)]
-        (doseq [k [:effects :calibration]
+        (doseq [k [:effects :calibration :presets]
                 :let [now (bits-group-hashes (get cases k))]]
           (is (= (set (keys (get frames-golden k))) (set (keys now))) "the same groups")
           (doseq [[group v] (get frames-golden k)]
