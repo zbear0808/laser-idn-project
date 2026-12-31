@@ -44,7 +44,6 @@ As the plan's § 2. Start Server on a busy port saves OSC on, and the button rea
 ## Left
 
 - Integrator: `LTC_LINE_FUZZ_SEEDS=200` on `ltc-lifecycle-walk-test` (it has a `:check` step now), and the trigger walk's sweep.
-- `midi/list-devices` logs an ERROR at each listing that fails, so a MIDI system that can't list at all logs every 3 s while an input is named, as it did while one was connected.
 - *Unverified*: the cost of listing audio inputs every 3 s while LTC's is missing (H31 step 8).
 
 ## A slip with git stash
@@ -55,3 +54,24 @@ As the plan's § 2. Start Server on a busy port saves OSC on, and the button rea
 - No commit here, nor the worktree, touches `points`' files (`animation/effects.clj`, `effects/points.clj`, its tests, the scorecard). The one file under an `animation/` folder is `test/.../show_time_test.clj`, this lane's own path change (P1, P2).
 
 The lane used no stash after that: P5's red run put the old files back from `git show` and the new ones from copies.
+
+## Fix round
+
+From `review-inputs.md` (`835d313d8`, `b5d4ada1a`) and `review-structure.md` (`314c55db8`). Each finding held.
+
+| Finding | What was done |
+|---|---|
+| inputs 1: a busy OSC port leaks | `open-server!` binds and closes a plain socket first, so a busy port starts no thread. It then makes osc-clj's peer and binds it itself, not through `osc-server`. **A port taken between the two is cleaned up, not only bounded:** the peer is stopped, bound to any free port so its listening thread ends, joined and closed. Its sending thread, which osc-clj polls every 10 s, ends within that: at most 4 at a 3 s try |
+| inputs 2: LTC that stops at once | A reader that ends before 200 chunks (about 1 s) is a failure, told once. The wait grows: 2, 4, 8, then 10 checks (30 s). "Works again" is told once it has read 200 chunks. A line opened again keeps the position heard before (`ltc/reopened!`) |
+| inputs 3: Link's switch | The derived value is merged last. `clean-settings` drops the keys the defaults don't have, for the five inputs, the CDJ network and timecode |
+| inputs 4: a MIDI list that fails | `list-devices` throws: the check logs it once until it works. Refresh and Connect log it and get an answer |
+| docstrings | The six are within the cap, checked in a fresh JVM |
+| structure 1 | `:clock-transport?` and `:mmc?`, and also `[:djlink :enabled?]`, `[:midi :clock-input]` and `[:timecode :mtc-input]`, which it missed too |
+| structure 3 | `:input/check-devices` is in the effects table |
+| structure 5 | The second defaults go, with `midi-enabled?`; `clean-settings` alone checks the saved MIDI names |
+| structure 7 | `:timing/choose-tempo-source {:source :fx/event}` for both cards' boxes; the toolbar's toggle stays |
+| structure 9 | Dropped: `open-and-new-stop-the-test-pattern-test`, `session-reset-clears-vibe-runtime-test`, the search test but for "never set", and the New and Open lines of a vibes, a projector, a problems and two recording tests. Kept: `dark_contract_test`'s R16, the show lock's, and the learn, trigger and notice tests, which go through the handlers |
+
+**Red first**, with the fix taken out: the OSC test (threads left, sockets open), the LTC test (46 opens in 0.6 s, a report each), `input-settings-contract-test` (unknown keys, then the switches), the MIDI list test (4 log lines for 1). Link's switch: its test was in the same red run, but the output was cut before it, so its red is *unverified*.
+
+**Known limits.** An input that reads for over a second and then dies, again and again, is still opened and told each time. The reader thread's own "stopped reading" warning is logged for the first death only, which no test counts.
