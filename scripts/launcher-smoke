@@ -87,4 +87,4 @@ if ! grep -qF "$expect" "$log"; then
   echo "launcher-smoke: the log never said \"$expect\"" >&2
   exit 1
 fi
-echo "launcher-smoke: started"
+echo "launcher-smoke: started${expect:+, and the log said \"$expect\"}"
