@@ -43,6 +43,7 @@
     {:state (update-in state [:ui :dialogs :cue-chain-editor] merge
                        {:open? true
                         :cue (grid/key-id k)
+                        :opened-empty? (grid/empty-chain? (grid/chain state k))
                         :col col
                         :row row
                         :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
