@@ -229,7 +229,7 @@
   (is (dac/quiet? *dac* 300)))
 
 (deftest host-edit-restarts-the-engine-test
-  (let [other (dac/start!)]
+  (let [other (fake-dac/start!)]
     (try
       (init-with-projectors! {:a (projector 1 true) :b (projector 2 true)})
       (dispatch! {:event/type :idn/start-multi-streaming})
@@ -351,7 +351,7 @@
         (is (= @current (:status (peek @sent))) "a change is")))))
 
 (deftest load-rounds-only-finite-numbers-test
-  (testing "review 02 B5: a fit record's number that isn't finite is nil, not 0 or Long/MAX_VALUE"
+  (testing "a fit record's number that isn't finite is nil, not 0 or Long/MAX_VALUE"
     (is (= {:points-in nil :points 1800 :budget nil :min-fps 20 :scan-rate 25000 :est-fps nil :guard-fps nil
             :reduced-pct 40 :dim-pct nil :regions 0}
            (#'output-runtime/load-of {:points-in ##NaN :points 1804 :budget nil :min-fps 20.4 :scan-rate 25000

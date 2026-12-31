@@ -324,7 +324,8 @@
         (is (some? (active (:state asked))) "until the worker says so")
         (is (nil? (active (:state gone))))
         (is (= {:event/type :trigger/retire :source :midi} (:dispatch gone)) "and its keys still let go")))
-    (testing "OSC stopping ends OSC's only"
+    (testing "OSC stopping, or MIDI going, ends its own only"
+      (is (= :osc (:source (active (piped osc {:event/type :input/midi-disable})))))
       (is (nil? (active (piped osc {:event/type :input/osc-stop-server}))))
       (is (= :midi (:source (active (piped midi {:event/type :input/osc-stop-server}))))))
     (testing "another tab change, or the device lists, leave it waiting"

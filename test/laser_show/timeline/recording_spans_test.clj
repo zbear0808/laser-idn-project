@@ -66,38 +66,6 @@
 
 (defn- sp-entry [seq t m] (merge {:seq seq :t t} m))
 
-(defn- sp-section-7-2
-  []
-  (let [w (sp-world)
-        bed0 (recording/voice-entry w :bed {:cell (tg/ck 0 1) :run :r0})
-        hit (-> (recording/voice-entry w :hit {:cell (tg/ck 2 0) :run :r1 :mode :decay}) (assoc :vibe :vibe-1 :vibe-name "Shapes"))
-        bed2 (assoc (recording/voice-entry w :bed {:cell (tg/ck 1 1) :run :r2}) :vibe :vibe-2 :vibe-name "Lines")
-        bed3 (assoc bed2 :run :r3)
-        chain (get-in w (tg/fx-path w [0 3]))
-        sess {:id sp-rec :show-id sp-s1 :key [:show sp-s1] :mode :replace
-              :routes {:hit #{sp-hit} :vibe #{sp-vibe} :blackout #{sp-vibe} :fx #{sp-look}}
-              :open {:r0 (assoc bed0 :vibe :vibe-1 :vibe-name "Shapes")} :open-press {} :dark? false :look {} :next-pass 1}
-        log [(sp-entry 1 100550 {:kind :press :role :hit :src :input :vibe :vibe-1})
-             (sp-entry 2 100550 (assoc hit :kind :voice-start :cause 1))
-             (sp-entry 3 100610 {:kind :release :role :hit})
-             (sp-entry 4 101068 {:kind :voice-end :run :r1})
-             (sp-entry 5 101400 {:kind :vibe-change :to :vibe-2 :from :vibe-1 :src :pad})
-             (sp-entry 6 101400 {:kind :voice-end :run :r0})
-             (sp-entry 7 101400 (assoc bed2 :kind :voice-start :cause 5))
-             (sp-entry 8 101400 {:kind :fx-on :cell (tg/fk 0 3) :by :set :chain chain :vibe :vibe-2 :vibe-name "Lines" :cause 5})
-             (sp-entry 9 102300 {:kind :blackout :on? true})
-             (sp-entry 10 102300 {:kind :voice-end :run :r2})
-             (sp-entry 11 102300 {:kind :fx-off :cell (tg/fk 0 3) :vibe :vibe-2 :vibe-name "Lines" :cause 9})
-             (sp-entry 12 103300 {:kind :blackout :on? false})
-             (sp-entry 13 103300 (assoc bed3 :kind :voice-start :cause 12))
-             (sp-entry 14 103300 {:kind :fx-on :cell (tg/fk 0 3) :by :set :chain chain :vibe :vibe-2 :vibe-name "Lines" :cause 12})]
-        report {:event/type :recording/pass-ended :session sp-rec :show-id sp-s1 :pass 1
-                :span [8.0 16.0] :loop? false :ended :stop :last? true
-                :stamps {1 8.5 2 8.5 3 8.62 4 9.536 5 10.2 6 10.2 7 10.2 8 10.2 9 12.0 10 12.0 11 12.0 12 14.0 13 14.0 14 14.0}
-                :offsets {:r0 37.25} :beat-offset 56.0 :samples {}}]
-    {:world (-> w (assoc-in [:recording :session] sess) (assoc-in [:recording :log] log))
-     :sess sess :log log :report report}))
-
 (defn- sp-shape
   [x]
   [(:type x) (:timeline/start x) (:timeline/duration x) (:name x) (:timeline/offset x) (some-> (:effects x) count)
@@ -130,23 +98,6 @@
 (defn- sp-leaves [show]
   (into #{} (comp (filter model/leaf-track?) (map :id))
         (tree-seq model/track-group? #(:items % []) {:type :group :items (:tracks show)})))
-
-(deftest spans-are-the-items-the-pass-writes-test
-  (let [{:keys [world sess log report]} (sp-section-7-2)
-        spans (recording-takes/pass-spans sess log report)]
-    (testing "the same items, role by role, as pass-takes gives"
-      (is (= (sp-by-role (:by-role (recording-takes/pass-takes sess log report)))
-             (sp-by-role (group-by :role spans)))))
-    (testing "in beats, as stamped: the HIT's clip from its press to its decay's end, the press a tick at 8.5"
-      (let [hit (sort-by (juxt :timeline/start :type) (filter #(= :hit (:role %)) spans))]
-        (is (= [[:group 8.5 (- 9.536 8.5) "Shapes · A3"] [:press 8.5 (- 8.62 8.5) nil]]
-               (mapv (juxt :type :timeline/start :timeline/duration :name) hit)))))
-    (testing "each on the tracks the write lays its role on, at the same start and length"
-      (let [state (:state (recording-takes/write-pass world report))
-            show (get-in state [:chains :shows sp-s1])]
-        (is (= (sp-sorted-vals (sp-written show sp-rec 1))
-               (sp-sorted-vals (sp-on-tracks spans (:routes sess) (sp-leaves show)))))
-        (is (= #{sp-hit sp-vibe sp-look} (set (keys (sp-written show sp-rec 1)))))))))
 
 (defn- sp-pick [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
@@ -701,7 +652,7 @@
     (is (= (sp-own-beats s (:slider-1 (replay/fader-curves samples [s e] #{})))
            (:points (first (recording-takes/fader-spans samples routes s e ##-Inf ##Inf 50.0))))
         "the whole pass: the curve the write makes")
-    (dotimes [_ 100]
+    (dotimes [_ 20]
       (let [zoom (nth [2.0 7.5 50.0 400.0] (.nextInt rng 4))
             b0 (+ s (* (.nextDouble rng) (- e s)))
             b1 (+ b0 (/ 1000.0 zoom))

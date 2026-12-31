@@ -1,7 +1,8 @@
 (ns test-pyramid-test
   "Tests for scripts/test_pyramid.clj on the fixture project in
   test-resources/test-pyramid-fixture. Run: clj -X:test-pyramid test-pyramid-test/run"
-  (:require [clojure.test :as test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :as test :refer [deftest is testing]]
             [test-pyramid :as tp]))
 
 (def ^:private fixture-root "test-resources/test-pyramid-fixture")
@@ -60,7 +61,13 @@
     (is (= "^:timing" (:dont-flag (second rows))))
     (testing "a namespace's metadata marks its tests, and a mark doesn't hide a row"
       (is (= {:mark "^:os-specific" :dont-flag nil}
-             (select-keys (first (filter #(= 'fx.os-test/os-clock-test (:test %)) rows)) [:mark :dont-flag]))))))
+             (select-keys (first (filter #(= 'fx.os-test/os-clock-test (:test %)) rows)) [:mark :dont-flag]))))
+    (testing "a :test-files pattern flags each test of a file whose whole path it matches"
+      (doseq [[pattern reason] {"test/(.*/)?os_[^/]*" "safety stage" "os_test.clj" nil}
+              :let [config (assoc-in (:config @fixture) [:dont-flag :test-files] {pattern "safety stage"})]]
+        (is (= {'fx.os-test/os-clock-test reason}
+               (select-keys (into {} (map (juxt :test :dont-flag)) (:tests (tp/model fixture-root config {})))
+                            '[fx.os-test/os-clock-test])))))))
 
 (deftest impure-fns-rank-by-logic-per-marker-and-slow-cover
   (let [rows (tp/impure-rows @fixture)]
@@ -86,6 +93,11 @@
   (testing "a test without machinery covers what it calls and :unit-depth calls on, not further"
     (is (contains? (:unit-reach @fixture) 'fx.core/deep-b))
     (is (not (contains? (:unit-reach @fixture) 'fx.core/deep-c)))))
+
+(deftest the-safety-tests-are-those-check-trailers-names
+  (let [patterns (get-in (tp/read-config "scripts/test_pyramid.edn") [:dont-flag :test-files])
+        trailers (slurp "scripts/check-trailers")]
+    (is (some #(str/includes? trailers %) (keys patterns)))))
 
 (defn run
   "Runs these tests, and exits 0 when they pass."

@@ -23,7 +23,7 @@ All *Read* at the commit above; nothing was run.
 - **A click on a clip's body** starts `:clip-time-select` (`tl/gesture.clj:212`, `:260`). On release (`:560`), Ctrl replaces the selection and Shift extends a time selection. On the title strip, Ctrl toggles and Shift adds.
 
 **Where the report is off**
-- "Can only be deleted" is too strong. Cut, copy, duplicate, quantize, split, deactivate, nudge and a move in time already act on every selected clip. What's missing is their settings, trims, effects and tracks.
+- "Can only be deleted" is too strong. Quantize, split, deactivate, nudge and a move in time already act on every selected clip. Cut, copy, duplicate and Alt-drag did too, but also on every other clip in the rectangle around them, until `tech-debt-sweep` item 1.1 made them take the selected clips alone. What's missing is their settings, trims, effects and tracks.
 - A shared colour wouldn't have helped E1: its clips were grid cues, which have no colour of their own. Length and trimming would.
 
 **One fact that shapes phase 4.** In First Light all 20 "Spinning spiral" clips carry the same rotation effect, equal but for its id, including the 8 that E5 had to slow down. Sharing equal effects is enough for that job.
@@ -183,7 +183,7 @@ Every phase updates the README's timeline section in the same commit. No phase c
 - **Swapping what clips draw**, and what a look dropped on a clip does: `2026-12-29-replace-clip-content`. It also needs `:highlight-clips` and the selection passed to `tl/drop.clj`; whichever lands second uses the first one's.
 - **Right-click selection and menus:** `2026-12-29-time-commands-menu`. **Typing in Period:** `2026-12-29-keyframe-period`. **Keys after typing a Length:** `2026-12-29-editor-keyboard-focus`.
 - **Colouring what's inside a grid cue:** one clip can't do it either.
-- **Alt-drag of several clips to other tracks:** it copies whole time regions (`handle-copy-move-clips`, `events/handlers/timeline/region.clj`), so it keeps its tracks. Copy, then drag.
+- **Alt-drag of several clips to other tracks:** it copies through the region code, row by row (`handle-copy-move-clips`, `events/handlers/timeline/region.clj`), so it keeps its tracks. Copy, then drag.
 - **Selecting by time range:** the panel follows selected clips, not a time selection.
 - **Same-named settings across different presets** (Size on squares and stars): ranges differ, so only colour is shared.
 - **Editing effects that differ:** rejected for now. Keyframe and curve edits go by index, so on effects of different shapes one edit could mean two things.

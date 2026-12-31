@@ -50,6 +50,10 @@
    :id "scroll-canvas" :cursor "default" :width 200 :height 100 :value 3
    :render! (fn [_canvas _value _drag])})
 
+(defn- mouse
+  ^MouseEvent [type x y]
+  (MouseEvent. type x y x y MouseButton/PRIMARY 1 false false false false true false false true false false nil))
+
 (deftest keys-reach-the-canvas-and-the-wheel-its-parent-test
   (let [sent (atom [])
         passed-up (atom 0)]
@@ -57,21 +61,31 @@
       (with-canvas
         (assoc canvas-desc
                :on-key (fn [code _shift? value _drag]
-                         {:dispatch {:event/type :test/key :code code :value value}}))
+                         (if (= KeyCode/TAB code)
+                           {:drag-updates {:selected :next} :consumed? true}
+                           {:dispatch {:event/type :test/key :code code :value value}})))
         passed-up
         (fn [^Canvas canvas]
           (testing "its keys reach :on-key"
             (ui/on-fx-thread #(Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/LEFT false false false false)))
-            (is (= [{:event/type :test/key :code KeyCode/LEFT :value 3}] @sent)))
+            (is (= [{:event/type :test/key :code KeyCode/LEFT :value 3}] (map #(dissoc % :history/coalesce-key) @sent))))
+          (testing "a plain arrow's edit joins the undo step of the one before, until Tab or a press; with Alt it is its own"
+            (reset! sent [])
+            (let [key-event (fn [code shift? alt?] (KeyEvent. KeyEvent/KEY_PRESSED "" "" code shift? false alt? false))
+                  held [(key-event KeyCode/LEFT false false) (key-event KeyCode/LEFT true false)]]
+              (ui/on-fx-thread #(doseq [^Event e (concat held
+                                                         [(key-event KeyCode/TAB false false)] held
+                                                         [(mouse MouseEvent/MOUSE_PRESSED 5.0 5.0) (mouse MouseEvent/MOUSE_RELEASED 5.0 5.0)] held
+                                                         [(key-event KeyCode/LEFT false true)])]
+                                  (Event/fireEvent canvas e))))
+            (let [steps (partition-by identity (map :history/coalesce-key @sent))]
+              (is (= [2 2 2 1] (map count steps)) "held; after Tab; after a press; with Alt")
+              (is (= [true true true false] (map (comp some? first) steps)))))
           (testing "a wheel turn over it goes on to its parent"
             (reset! sent [])
             (ui/on-fx-thread #(Event/fireEvent canvas (wheel 150.0 100.0 -40.0)))
             (is (= 1 @passed-up))
             (is (= [] @sent))))))))
-
-(defn- mouse
-  ^MouseEvent [type x y]
-  (MouseEvent. type x y x y MouseButton/PRIMARY 1 false false false false true false false true false false nil))
 
 (defn- fire! [^Canvas canvas ^Event e]
   (ui/on-fx-thread #(Event/fireEvent canvas e)))
@@ -325,6 +339,8 @@
       (is (<= @writes 3) "the release's edit and its commit")
       (finally (remove-watch (state/get-context-atom) ::writes)))))
 
+(defn- with-a-short-settle [f] (with-redefs-fn {#'ci/settle-ns 100000000} f))
+
 (deftest esc-reverts-the-laser-test
   (let [dial (open-dial!)
         steps (fixtures/undo-depth)]
@@ -338,15 +354,17 @@
     (is (= steps (fixtures/undo-depth)))))
 
 (deftest closing-mid-drag-leaves-no-live-edit-test
-  (let [dial (open-dial!)]
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 30.0))
-    (ui/wait-for! #(some? (live-entry)))
-    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
-    (ui/wait-for! #(nil? (the-dial)))
-    (ui/wait-for! #(empty? (live-edits/entries)))
-    (ui/wait-for! #(zero? (ci/running-pumps)))
-    (is (< (Math/abs (- 30.0 (angle))) 1e-3) "the value it showed is committed, as a lost release commits it")))
+  (with-a-short-settle
+   (fn []
+     (let [dial (open-dial!)]
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 30.0))
+       (ui/wait-for! #(some? (live-entry)))
+       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
+       (ui/wait-for! #(nil? (the-dial)))
+       (ui/wait-for! #(empty? (live-edits/entries)))
+       (ui/wait-for! #(zero? (ci/running-pumps)))
+       (is (< (Math/abs (- 30.0 (angle))) 1e-3) "the value it showed is committed, as a lost release commits it")))))
 
 (defn- angle-readout
   []
@@ -395,7 +413,9 @@
         (fire! (mouse MouseEvent/MOUSE_RELEASED 40.0 5.0))
         (dotimes [_ 5] (pulse!))
         (is (not-any? #{0} @draws) "before the commit lands the canvas keeps the value it showed, not the props' 0")
-        (is (= 1 (ci/running-pumps)) "and settles until app state brings it")))))
+        (is (= 1 (ci/running-pumps)) "and settles until app state brings it")
+        (fire! (mouse MouseEvent/MOUSE_PRESSED 40.0 5.0) (key-press KeyCode/ESCAPE))
+        (is (zero? (ci/running-pumps)))))))
 
 (deftest settling-ends-when-props-bring-the-value-test
   (let [draws (atom [])
@@ -408,8 +428,9 @@
                                 (Event/fireEvent canvas (mouse MouseEvent/MOUSE_DRAGGED 40.0 5.0))))
           (reset! draws [])
           (fire-on! canvas (mouse MouseEvent/MOUSE_RELEASED 40.0 5.0))
+          (is (= 1 (ci/running-pumps)))
           (advance! (desc 40))
-          (ui/wait-for! #(zero? (ci/running-pumps)))
+          (is (zero? (ci/running-pumps)) "at once, not at its timeout")
           (is (not-any? #{0} @draws) "from release until the props bring 40, never the old value"))))))
 
 (def ^:private formatted (atom 0))
@@ -464,16 +485,18 @@
     (is (empty? (live-edits/entries)))))
 
 (deftest a-press-before-the-commit-leaves-no-entry-test
-  (let [dial (open-dial!)]
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 20.0))
-    (ui/wait-for! #(some? (live-entry)))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 20.0))
-    (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
-    (ui/wait-for! #(empty? (live-edits/entries)))
-    (ui/wait-for! #(zero? (ci/running-pumps)))
-    (is (< (Math/abs (- 20.0 (angle))) 1e-3))))
+  (with-a-short-settle
+   (fn []
+     (let [dial (open-dial!)]
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 20.0))
+       (ui/wait-for! #(some? (live-entry)))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 20.0))
+       (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
+       (ui/wait-for! #(empty? (live-edits/entries)))
+       (ui/wait-for! #(zero? (ci/running-pumps)))
+       (is (< (Math/abs (- 20.0 (angle))) 1e-3))))))
 
 (deftest release-puts-the-newest-live-value-in-the-store-test
   (let [live-drag (fn [x _y _value _drag]

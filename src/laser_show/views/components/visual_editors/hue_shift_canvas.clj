@@ -1,6 +1,6 @@
 (ns laser-show.views.components.visual-editors.hue-shift-canvas
-  "Two hue strips, input over the shifted output, dragged left or right (looping), arrow
-   keys ±1° (±10° with Shift)."
+  "Two hue strips, input over the shifted output, dragged left or right, arrow
+   keys ±1° (±10° with Shift); the shift wraps at ±180°."
   (:require [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache]
@@ -9,13 +9,18 @@
            [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.text Font]))
 
+(def ^:private labels-width 54.0)
+
+(defn- strip-width-of
+  [width]
+  (- (double width) labels-width))
+
 (defn- draw-hue-shift-strips!
   [^Canvas canvas width height shift-degrees gradient-key]
   (let [gc (.getGraphicsContext2D canvas)
         w (double width)
         h (double height)
-        label-width 50.0
-        strip-width (- w label-width 4)
+        strip-width (strip-width-of w)
         strip-height (/ (- h 30) 2.0)
         gap 6.0
         input-top 0.0
@@ -47,9 +52,7 @@
 
     (.setFill gc cc/ve-ink)
     (.setFont gc (Font. "Monospace" 11))
-    (let [display-degrees (let [normalized (mod (+ shift-degrees 180.0 36000.0) 360.0)]
-                            (- normalized 180.0))
-          label-text (format "Shift: %+.0f°" display-degrees)
+    (let [label-text (format "Shift: %+.0f°" (double (ci/half-turn shift-degrees)))
           text-width (* (count label-text) 7)]
       (.fillText gc label-text (- (/ strip-width 2) (/ text-width 2)) label-y))))
 
@@ -81,8 +84,8 @@
       (fn [mx _my value drag-info]
         (when on-degrees-change
           (let [dx (- mx (:last-x drag-info))
-                degree-delta (- (* (/ dx (double width)) 360.0))
-                new-degrees (+ value degree-delta)]
+                degree-delta (- (* (/ dx (strip-width-of width)) 360.0))
+                new-degrees (ci/half-turn (+ value degree-delta))]
             {:preview-value new-degrees
              :dispatch (assoc on-degrees-change
                               :param-key :degrees
@@ -96,7 +99,7 @@
             (when (or (= key-code KeyCode/LEFT)
                       (= key-code KeyCode/RIGHT))
               (let [delta (if (= key-code KeyCode/RIGHT) step (- step))
-                    new-degrees (+ value delta)]
+                    new-degrees (ci/half-turn (+ value delta))]
                 {:dispatch (assoc on-degrees-change
                                   :param-key :degrees
                                   :value new-degrees)

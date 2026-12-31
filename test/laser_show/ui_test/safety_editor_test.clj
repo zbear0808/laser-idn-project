@@ -95,6 +95,7 @@
   (ui/wait-for! #(= 0.8 (get-in (zone) [:limit 2])))
   (is (not (ui/on-fx-thread #(keys/claims? (ui/query "#safety-canvas") :escape))) "no drag left to cancel")
   (fire-canvas! MouseEvent/MOUSE_RELEASED (- (px 0.8) 40.0) (py 0.0))
+  (is (events/flush!))
   (is (= [-0.8 -0.8 0.8 0.8] (:limit (zone))) "the zone from before the drag, and the release changes nothing")
   (is (not (get-in (app-state) [:ui :dialogs :confirm :open?])) "it didn't ask"))
 

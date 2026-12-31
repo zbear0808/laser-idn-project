@@ -120,7 +120,18 @@
           n2 {:id (java.util.UUID/randomUUID) :name "N2"}
           result (item-tree/insert-after-id flat-tree id-a [n1 n2])]
       (is (= 5 (count result)))
-      (is (= ["A" "N1" "N2" "B" "C"] (mapv :name result))))))
+      (is (= ["A" "N1" "N2" "B" "C"] (mapv :name result)))))
+
+  (testing "after an item that is gone, or none: once, at the end, in no group"
+    (doseq [target [id-b nil]]
+      (is (= (conj nested-tree {:name "NEW"})
+             (item-tree/insert-after-id nested-tree target [{:name "NEW"}]))))))
+
+(deftest live-selection-test
+  (is (= {:selected-ids #{id-a id-d} :last-selected-id nil :renaming-id id-a}
+         (item-tree/live-selection {:selected-ids #{id-a id-b id-d} :last-selected-id id-b :renaming-id id-a} nested-tree))
+      "an item in a group stays, one that is gone goes, the rest is as it was")
+  (is (= {:selected-ids #{} :last-selected-id nil} (item-tree/live-selection nil nil)) "a list never shown"))
 
 (deftest insert-before-id-test
   (testing "insert before first item"

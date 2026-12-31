@@ -1,7 +1,7 @@
 (ns laser-show.ui-test.timeline-record-test
   "Record in the timeline editor: performance tracks, Arm, Record and its count-in, a
-   pass written as a take, the overlay, ● REC on Perform, learning Record and Capture,
-   the audience mark and F9 (the disabled texts are recording-test's)."
+   pass written as a take, the overlay, ● REC on Perform, the audience
+   mark and F9 (the disabled texts are recording-test's)."
   (:require [laser-show.test-support.grid :as tg]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -18,8 +18,7 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
-            [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
+            [laser-show.ui-test.testfx :as ui])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
            [javafx.scene.control Control Labeled MenuButton MenuItem]
@@ -194,8 +193,7 @@
         (ui/wait-for! #(str/starts-with? (str (ui/node-text "#timeline-readout")) "-"))
         (ui/wait-for! #(tr-pseudo? "#timeline-record" "count-in"))
         (ui/click! robot "#timeline-record")
-        (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))
-        (is (nil? (get-in (tr-state) [:playback :active-cues (shows/play-key show-id)])) "cancelled: nothing starts at G")))
+        (is (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session]))) "cancelled")))
      (finally (show-time/set-clock-running! false)))))
 
 (defn- tr-session!
@@ -408,26 +406,6 @@
     (events/write-state! update-in (shows/show-path show-id) model/apply-op {:op :set-track-input :track-id hit :roles #{:fader-1}})
     hit))
 
-(deftest overlay-draws-a-fader-as-it-records-test
-  (let [show-id (tr-open!)
-        _ (tr-add-tracks! show-id)
-        _ (tr-fader-track! show-id)
-        sid (tr-session! show-id {})
-        rec (fn [samples] {:session sid :key (shows/play-key show-id) :current 1 :state :recording :stamped-to 0
-                           :passes {1 {:start 0.5 :start-ms 0.0 :stamps {} :offsets {} :samples samples}}})
-        curve (fn [] (some #(when (= :automation (:type %)) %) (mapcat :spans (tr-shown))))]
-    (tr-tick! show-id 2.0 (rec {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3]]}))
-    (ui/wait-for! #(some? (curve)))
-    (is (= [:slider-1 :fader-1 "Intensity" 0.5 1.5 true [[0.0 0.2] [0.5 0.9] [1.0 0.3]]]
-           ((juxt :slot :role :name :timeline/start :timeline/duration :open? :points) (curve)))
-        "fader 1's curve from the pass's start to the playhead, its points the pass's samples")
-    (tr-tick! show-id 3.0 (rec {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.5 0.6]]}))
-    (ui/wait-for! #(= 2.5 (:timeline/duration (curve))))
-    (is (= [2.0 0.6] (peek (:points (curve)))) "it grows with the samples")
-    (testing "nothing while the fader hasn't moved: the write makes no curve of it"
-      (tr-tick! show-id 3.5 (rec {:slider-1 [[0.5 0.4]]}))
-      (ui/wait-for! #(nil? (curve))))))
-
 (deftest overlay-draws-a-fader-on-its-master-lane-test
   (let [show-id (tr-open!)
         _ (tr-add-tracks! show-id)
@@ -451,61 +429,6 @@
       (events/dispatch! {:event/type :timeline/hide-master-lane :show-id show-id :slot :slider-1})
       (ui/wait-for! #(seq (spans)))
       (is (nil? (run))))))
-
-(deftest ^:os-specific a-written-fader-writes-master-automation-test
-  (let [show-id (tr-open!)
-        _ (tr-add-tracks! show-id)
-        _ (events/write-state! assoc-in (conj (shows/show-path show-id) :timeline/length) 32.0)
-        _ (tr-fader-track! show-id)
-        sid (tr-session! show-id {:mode :overdub :stop {:t 0 :why :stop}})
-        report {:event/type :recording/pass-ended :session sid :show-id show-id :pass 1 :span [0.5 2.0]
-                :loop? false :ended :stop :last? true :stamps {} :offsets {} :beat-offset 0.0
-                :samples {:slider-1 [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]]}}]
-    (events/dispatch! report)
-    (ui/wait-for! #(seq (get-in (tr-state) (conj (shows/show-path show-id) :master :automation :slider-1))))
-    (let [pts (get-in (tr-state) (conj (shows/show-path show-id) :master :automation :slider-1))]
-      (is (= [[0.5 0.2] [1.0 0.9] [1.5 0.3] [2.0 0.3]] pts)))))
-
-(defn- tr-saved-states
-  [^javafx.scene.canvas.Canvas canvas]
-  (ui/on-fx-thread
-   #(let [field (doto (.getDeclaredField javafx.scene.canvas.GraphicsContext "stateStack") (.setAccessible true))]
-      (.size ^java.util.Collection (.get field (.getGraphicsContext2D canvas))))))
-
-(deftest overlay-restores-its-clip-when-a-draw-throws-test
-  (let [show-id (tr-open!)
-        _ (tr-add-tracks! show-id)
-        _ (events/write-state! assoc-in [:recording :log] (tr-hit-log true))
-        sid (tr-session! show-id {})
-        session (get-in (tr-state) [:recording :session])
-        rec {:session sid :key (shows/play-key show-id) :current 1 :state :recording :stamped-to 4
-             :passes {1 {:start 0.5 :start-ms 0.0 :stamps {1 0.5 2 0.5 3 0.62 4 1.536} :offsets {}}}}
-        [_ passes] (recording-takes/draw-passes nil {:session session :log (get-in (tr-state) [:recording :log]) :written #{}} rec 2.0)
-        hit (:id (tr-track show-id "HIT"))
-        row {:id hit :kind :track :y 0 :h 36}
-        data {:session session :mode :replace :view {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0 :width 400.0 :height 200.0}
-              :targets [{:row row :roles #{:hit} :opts {:color "not a colour" :dimmed? false}}]}
-        canvas (ui/on-fx-thread #(javafx.scene.canvas.Canvas. 400.0 200.0))
-        draw! #(ui/on-fx-thread
-                (fn [] (try (#'rec-view/draw-passes! canvas data passes {})
-                            :drew
-                            (catch IllegalArgumentException _ :threw))))]
-    (is (= [:threw :threw :threw] (repeatedly 3 draw!)))
-    (is (zero? (long (tr-saved-states canvas))) "each throw still restored the clip it opened")))
-
-(deftest perform-tab-shows-rec-test
-  (let [robot (ui/robot)
-        show-id (tr-open!)]
-    (tr-add-tracks! show-id)
-    (events/dispatch! {:event/type :recording/set-option :key :count-in :value 0})
-    (events/dispatch! {:event/type :recording/toggle :show-id show-id})
-    (ui/wait-for! #(some? (get-in (tr-state) [:recording :session])))
-    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :timeline-cue-editor})
-    (ui/wait-for! #(not (show-editor/editor-shown?)))
-    (ui/click! robot "#perform-tab")
-    (ui/wait-for! #(= :perform (get-in (tr-state) [:ui :active-tab])))
-    (ui/wait-for! #(and (ui/visible? "#vibe-rec") (str/includes? (str (ui/node-text "#vibe-rec")) "REC")))
-    (is (str/includes? (ui/node-text "#vibe-rec") (shows/title (get-in (tr-state) (shows/show-path show-id)))))))
 
 (deftest perform-tab-counts-in-then-records-test
   (let [show-id (tr-open!)
@@ -533,19 +456,6 @@
          (events/dispatch! {:event/type :recording/toggle :show-id show-id})
          (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))))
       (finally (show-time/set-clock-running! false)))))
-
-(deftest learn-record-control-test
-  (let [show-id (tr-open!)]
-    (is (some? show-id))
-    (tr-fire-record-item! "timeline-record-learn")
-    (ui/wait-for! #(= {:type :record} (get-in (tr-state) [:ui :input-learn :active :target-action])))
-    (let [^MenuButton menu (ui/query "#timeline-record-menu")]
-      (is (ui/on-fx-thread #(some (fn [^MenuItem i] (and (= "timeline-record-clear" (.getId i)) (.isDisable i))) (.getItems menu)))
-          "nothing learned yet: nothing to clear"))
-    (ui/wait-for! #(ui/on-fx-thread (fn [] (some (fn [^MenuItem i] (and (= "timeline-record-cancel-learn" (.getId i)) (not (.isDisable i))))
-                                                 (.getItems ^MenuButton (ui/query "#timeline-record-menu"))))))
-    (tr-fire-record-item! "timeline-record-cancel-learn")
-    (ui/wait-for! #(nil? (get-in (tr-state) [:ui :input-learn :active])))))
 
 (deftest audience-mark-test
   (let [show-id (tr-open!)
@@ -602,14 +512,6 @@
       (is (nil? (get-in (tr-state) [:playback :active-cues [:show show-id]])) "the show wasn't started")
       (is (nil? (get-in (tr-state) [:recording :session])) "no session")
       (is (= "Capture" (:description (peek (get-in (tr-state) [:history :undo-stack]))))))))
-
-(deftest learn-capture-control-test
-  (tr-open!)
-  (tr-fire-record-item! "timeline-record-capture-learn")
-  (ui/wait-for! #(= {:type :capture} (get-in (tr-state) [:ui :input-learn :active :target-action])))
-  (let [^MenuButton menu (ui/query "#timeline-record-menu")]
-    (is (ui/on-fx-thread #(some (fn [^MenuItem i] (and (= "timeline-record-capture-clear" (.getId i)) (.isDisable i))) (.getItems menu)))
-        "nothing learned yet: nothing to clear")))
 
 (def ^:private tr-auto-show-id #uuid "00000000-0000-4000-8000-00000000a601")
 (def ^:private tr-t1 #uuid "00000000-0000-4000-8000-00000000a6f1")

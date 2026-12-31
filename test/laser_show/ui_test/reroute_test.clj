@@ -35,30 +35,15 @@
 (defn- effects-cell [col row] (tg/fx-at (state/get-raw-state) [col row]))
 
 (deftest effects-zone-tab-lists-the-reroute-test
-  (let [robot (ui/robot)]
-    (testing "the effects grid's editor: Reroute, and the order Reroutes run in"
-      (events/dispatch! {:event/type :effect-chain/open-editor :col 1 :row 0})
-      (ui/wait-for! #(seq (ui/query-all "#zone-tab")))
-      (ui/click! robot "#zone-tab")
-      (ui/wait-for! #(some #{"Reroute"} (ui/texts ".bank-item-btn")))
-      (is (= #{"Reroute"} (set (ui/texts ".bank-item-btn"))))
-      (ui/assert-text! "#effect-bank-hint" "Reroutes run after each cue's own Reroute, cell by cell, row by row, left to right.")
-      (ui/click-node! robot (ui/bank-button "Reroute"))
-      (ui/wait-for! #(= :reroute (get-in (effects-cell 1 0) [:items 0 :effect-id])))
-      (ui/wait-for! #(some? (ui/query "#reroute-visual")))
-      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
-      (ui/wait-for! #(nil? (ui/query "#reroute-visual"))))
-    (testing "an empty cell's menu: New Reroute cell makes the cell a Reroute, off, and opens it"
-      (ui/click! robot "#effects-tab")
-      (ui/wait-for! #(some? (ui/query "#effects-cell-3-1")))
-      (let [items (ui/on-fx-thread #(vec (.getItems (.getContextMenu (cell-holder 3 1)))))
-            item (some #(when (= "new-reroute-cell" (.getId ^MenuItem %)) %) items)]
-        (is (= "New Reroute cell" (ui/on-fx-thread #(.getText ^MenuItem item))))
-        (ui/on-fx-thread #(.fire ^MenuItem item)))
-      (ui/wait-for! #(= :reroute (get-in (effects-cell 3 1) [:items 0 :effect-id])))
-      (is (false? (:active? (effects-cell 3 1))))
-      (ui/wait-for! #(some? (ui/query "#reroute-visual")))
-      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor}))))
+  (events/dispatch! {:event/type :effect-chain/open-editor :col 1 :row 0})
+  (ui/wait-for! #(seq (ui/query-all "#zone-tab")))
+  (ui/click! (ui/robot) "#zone-tab")
+  (ui/wait-for! #(some #{"Reroute"} (ui/texts ".bank-item-btn")))
+  (is (= #{"Reroute"} (set (ui/texts ".bank-item-btn"))))
+  (ui/assert-text! "#effect-bank-hint" "Reroutes run after each cue's own Reroute, cell by cell, row by row, left to right.")
+  (ui/click-node! (ui/robot) (ui/bank-button "Reroute"))
+  (ui/wait-for! #(= :reroute (get-in (effects-cell 1 0) [:items 0 :effect-id])))
+  (is (ui/wait-for! #(some? (ui/query "#reroute-visual")))))
 
 (defn- cell-tooltip [col row]
   (ui/on-fx-thread #(some-> (cell-holder col row) .getTooltip .getText)))

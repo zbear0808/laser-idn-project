@@ -26,9 +26,7 @@
 (defn- isolate!
   ^java.io.File []
   (let [dir (.toFile (Files/createTempDirectory "laser-show-jar-smoke" (make-array FileAttribute 0)))]
-    (System/setProperty "laser-show.rig-file" (str (io/file dir "rig.edn")))
-    (System/setProperty "laser-show.addons-dir" (str (io/file dir "addons")))
-    (System/setProperty "laser-show.recent-file" (str (io/file dir "recent.edn")))
+    (System/setProperty "laser-show.app-dir" (str dir))
     dir))
 
 (defn- on-fx-thread
@@ -168,7 +166,7 @@
         (println "  Its version is" built-version "and it logged to" log-path)
         (println "  It started on the default show, from" (str show))
         (println "  Its" example-count "examples read from the jar")
-        (println "  The rig file and the add-ons folder were in" (str dir)))
+        (println "  The app folder was" (str dir)))
       0
       (catch Throwable t
         (binding [*out* *err*]

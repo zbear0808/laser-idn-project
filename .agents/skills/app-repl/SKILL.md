@@ -30,7 +30,7 @@ Pick the platform alias for this machine: `mac-arm` (Apple Silicon Mac), `mac` (
 - Headless, with no windows (the default for agents): `clj -M:<platform>:dev:laser-show:repl:test-ui-headless`
 - Visible, when the owner wants to watch: `clj -M:<platform>:dev:laser-show:repl`
 
-Always point the JVM properties `laser-show.rig-file` and `laser-show.addons-dir` at a temp folder, as below, so nothing reaches the owner's `~/LaserShowProjects/rig.edn` or add-ons, even by a mistaken `start!`.
+Always point the JVM property `laser-show.app-dir` at a temp folder, as below. The rig, recent shows, settings, add-ons and logs all live in the app folder, so nothing reads or writes the owner's, even by a mistaken `start!` (which still scans the network and opens devices).
 
 On macOS, from the repo root:
 
@@ -39,9 +39,8 @@ On macOS, from the repo root:
    ```sh
    mkdir -p debug-output
    export LASER_SHOW_TMP="$(mktemp -d)"
-   mkdir -p "$LASER_SHOW_TMP/addons"
    echo "$LASER_SHOW_TMP" > debug-output/repl.tmp
-   sh -c 'echo $$ > debug-output/repl.pid; exec clj -J-Dlaser-show.rig-file="$LASER_SHOW_TMP/rig.edn" -J-Dlaser-show.addons-dir="$LASER_SHOW_TMP/addons" -M:mac-arm:dev:laser-show:repl:test-ui-headless' > debug-output/repl.log 2>&1
+   sh -c 'echo $$ > debug-output/repl.pid; exec clj -J-Dlaser-show.app-dir="$LASER_SHOW_TMP/app" -M:mac-arm:dev:laser-show:repl:test-ui-headless' > debug-output/repl.log 2>&1
    ```
 
 2. Wait up to two minutes for the port file, then run the check above. If the port never appears, read `debug-output/repl.log`:
@@ -85,7 +84,7 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is eno
    clj -M:win:dev:test-ui-headless:probe debug-output/probe-zone-labels.clj
    ```
 
-- `laser-show.probe` (`dev/laser_show/probe.clj`) points the rig file and the add-ons folder at temp folders itself (`laser-show.test-support.isolation`), unless `-J-Dlaser-show.rig-file=…` or `-J-Dlaser-show.addons-dir=…` says otherwise. It starts the app with `start-test!` (see "Run the app"): no scan, devices, inputs or show clock.
+- `laser-show.probe` (`dev/laser_show/probe.clj`) points the app folder at a temp folder itself (`laser-show.test-support.isolation`), unless `-J-Dlaser-show.app-dir=…` says otherwise. It starts the app with `start-test!` (see "Run the app"): no scan, devices, inputs or show clock.
 - It prints the script's output and the app's log, stops the app and exits 0, or 1 with the stack trace. Don't call `stop!` or `System/exit`.
 - `(laser-show.probe/shot! "name")` saves the main window, and `(laser-show.probe/shot! target "name")` a window, node or selector, as a PNG in the probe's temp folder. Each prints its path for the `read` tool.
 - Each probe starts a JVM and loads the app, so put everything you want to see in one script.
@@ -134,6 +133,7 @@ Run it in test mode:
 ```clojure
 (require 'laser-show.app)      ; a fresh REPL hasn't loaded it yet
 (laser-show.app/start-test!)   ; stops any running app, then mounts the UI from starter state
+(laser-show.app/running?)      ; true: an app is mounted, by start! or start-test!
 (laser-show.app/test-mode?)    ; true: start-test! mounted the app running now
 (laser-show.app/stop!)         ; unmounts the UI and stops what the app started; safe to call any time
 ```
@@ -146,11 +146,7 @@ Loading `laser-show.app` prints a `Reflection warning` from `cljfx/coerce.clj`. 
 
 `(start)` from `dev/user.clj` calls `start!`, which scans for projectors, connects to Link (Carabiner) and starts MIDI, OSC and gamepad input. Ask the owner before that, and before anything else that connects hardware, sends laser output (streaming to a real projector; `watch!` is loopback only) or writes project files.
 
-Traps:
-
-- `(stop)` from `dev/user.clj` only stops an app started with `(start)`. After `start-test!` it prints "Stopped." and leaves the window open. Use `(laser-show.app/stop!)`.
-- `reload-styles!` and `watch-styles!` check the same flag, so they refuse after `start-test!`. Call `(require 'laser-show.css.reload)` and then `(laser-show.css.reload/reload-all-styles!)` directly. On success it dispatches `:dev/reloaded`; `events/flush!` waits for the event. To verify the stylesheet reached a scene, inspect that scene after the render.
-- `start!` does not stop an app that is already mounted. Call `(laser-show.app/stop!)` before `start!`.
+In `user`, `(stop)`, `(reload-styles!)`, `(watch-styles!)` and `(save-state-debug!)` work on whichever app is running, `start-test!`'s too; `(start)` refuses while one is, though `start!` itself stops it first. `(reload-styles!)` reloads the stylesheets in dependency order, so one call after a colour change is enough; it dispatches `:dev/reloaded`, and `events/flush!` waits for that event. To verify the stylesheet reached a scene, inspect that scene after the render.
 
 ## Watch what a projector is sent
 

@@ -12,13 +12,17 @@
   [^TextField field]
   (.put (.getProperties field) ::done true))
 
+(defn- finish!
+  [^TextField field]
+  (done! field)
+  (let [{:keys [value on-commit on-cancel]} (.getUserData field)
+        text (.getText field)]
+    (events/dispatch! (if (= text (or value "")) on-cancel (assoc on-commit :name text)))))
+
 (defn- on-blur!
   [^TextField field]
   (when-not (.get (.getProperties field) ::done)
-    (done! field)
-    (let [{:keys [value on-commit on-cancel]} (.getUserData field)
-          text (.getText field)]
-      (events/dispatch! (if (= text (or value "")) on-cancel (assoc on-commit :name text))))))
+    (finish! field)))
 
 (defn- rename-text-field
   [{:keys [id value placeholder on-commit on-cancel]}]
@@ -40,9 +44,7 @@
           :style-class "dialog-name-field"
           :user-data {:value value :on-commit on-commit :on-cancel on-cancel}
           :on-action (fn [^javafx.event.ActionEvent e]
-                       (let [^TextField field (.getSource e)]
-                         (done! field)
-                         (events/dispatch! (assoc (:on-commit (.getUserData field)) :name (.getText field)))))
+                       (finish! (.getSource e)))
           :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
                             (when (= (.getCode e) KeyCode/ESCAPE)
                               (let [^TextField field (.getSource e)]

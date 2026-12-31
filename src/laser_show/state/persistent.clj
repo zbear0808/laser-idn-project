@@ -25,7 +25,8 @@
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser]
             [laser-show.timeline.model :as model]
-            [laser-show.vibes.library :as library])
+            [laser-show.vibes.library :as library]
+            [laser-show.vibes.refs :as refs])
   (:import [java.nio.file CopyOption Files Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]))
 
@@ -34,14 +35,9 @@
   (app-dirs/shows-dir))
 
 (defn default-rig-file
-  "This machine's rig file: the JVM property laser-show.rig-file when set
-   (the test runner points it at a temp folder), else rig.edn in the app
-   folder (app-dirs/app-dir)."
+  "This machine's rig file: rig.edn in the app folder (app-dirs/app-dir)."
   []
-  (let [property (System/getProperty "laser-show.rig-file")]
-    (if (str/blank? property)
-      (app-dirs/app-file "rig.edn")
-      property)))
+  (app-dirs/app-file "rig.edn"))
 
 (def zip-filenames
   "Filenames used inside the project zip file."
@@ -179,7 +175,7 @@
     {}
     path-specs))
 
-(defn- vibe-switches-off
+(defn- held-switches-off
   [state]
   (let [{:keys [fx-on voices]} (:vibe-runtime state)]
     (reduce (fn [s k]
@@ -187,14 +183,14 @@
                 (grid/chain s k)
                 (assoc-in (grid/path k :active?) false)))
             state
-            (concat fx-on (get-in voices [:flash :fx-on])))))
+            (concat fx-on (get-in voices [:flash :fx-on]) (vals (refs/key-lit-cells state))))))
 
 (defn project-files
   "Build the {filename data} map written into the project zip from state.
-   Effect cells vibe mode switched on are written off (vibe-switches-off);
+   Effect cells vibe mode or a held key switched on are written off (held-switches-off);
    a cell holding nothing that nothing names isn't written (grid/prune-empty)."
   [state]
-  (let [state (grid/prune-empty (vibe-switches-off state))]
+  (let [state (grid/prune-empty (held-switches-off state))]
     (into {}
           (keep (fn [[file-key filename]]
                   (when-let [{:keys [paths]} (get persistent-state-mapping file-key)]

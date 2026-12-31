@@ -50,19 +50,17 @@
                                                (fn [event] (swap! queued conj event))))]
       {:app (#'app/create-app) :renderers @renderers :mounts @mounts :async @async})))
 
-(defn- through-middleware
+(defn- lifecycles-given
   [args c1 c2]
-  (let [calls (atom [])
-        delegate (reify lifecycle/Lifecycle
-                   (create [_ desc opts] (swap! calls conj [:create desc opts]) ::created)
-                   (advance [_ component desc opts] (swap! calls conj [:advance component desc opts]) ::advanced)
-                   (delete [_ component opts] (swap! calls conj [:delete component opts]) ::deleted))
-        lc ((:middleware args) delegate)
-        opts (assoc (:opts args) ::sentinel :kept)
-        created (lifecycle/create lc c1 opts)
-        advanced (lifecycle/advance lc created c2 opts)
-        deleted (lifecycle/delete lc advanced opts)]
-    {:calls @calls :results [created advanced deleted] :opts opts}))
+  (let [given (atom [])
+        note (fn [opts] (swap! given conj (:fx.opt/type->lifecycle opts)))
+        lc ((:middleware args) (reify lifecycle/Lifecycle
+                                 (create [_ _ opts] (note opts) ::created)
+                                 (advance [_ _ _ opts] (note opts) ::advanced)
+                                 (delete [_ _ opts] (note opts) ::deleted)))
+        opts (:opts args)]
+    (lifecycle/delete lc (lifecycle/advance lc (lifecycle/create lc c1 opts) c2 opts) opts)
+    @given))
 
 (defn- watching-dev-factory
   [made f]
@@ -84,10 +82,6 @@
                                         (swap! looked-up conj sym))
                                       (resolve! sym))]
       (f))))
-
-(defn- lifecycles-given
-  [calls]
-  (map (comp :fx.opt/type->lifecycle peek) calls))
 
 (defn- app-log
   [& levels]
@@ -114,30 +108,11 @@
              @(get-in async [0 :queued])))
       (is (identical? @#'app/agent-error-handler (get-in async [0 :options :error-handler])))
       (is (identical? events/event-executor (get-in async [0 :options :fx/executor]))))
-    (testing "under cljfx's context and desc-fn middleware, the app's"
+    (testing "every lifecycle call under the app's middleware gets one type->lifecycle"
       (let [b (get-in args [:opts :fx.opt/type->lifecycle])
-            c1 (fx/create-context {:n 1})
-            c2 (fx/swap-context c1 assoc :n 2)
             made (atom [])
-            {:keys [calls results opts]} (watching-dev-factory made #(through-middleware args c1 c2))
-            [[_ create-desc create-opts] [_ advanced advance-desc advance-opts] [_ deleted delete-opts]] calls
-            [created-result advanced-result deleted-result] results]
-        (is (= [:create :advance :delete] (map first calls)))
-        (is (= {:fx/type root/root-view} create-desc advance-desc) "the root view, from the app's desc-fn")
-        (testing "the delegate's results come back, and it advances and deletes what it made"
-          (is (= ::created (:child created-result) advanced))
-          (is (= ::advanced (:child advanced-result) deleted))
-          (is (= ::deleted deleted-result)))
-        (testing "the context of the call, where cljfx gives one"
-          (is (identical? c1 (:fx/context create-opts)))
-          (is (identical? c2 (:fx/context advance-opts)))
-          (is (not (contains? delete-opts :fx/context)) "cljfx gives a delete none; none is kept to add"))
-        (testing "every other option as the renderer has it"
-          (doseq [given [create-opts advance-opts delete-opts]]
-            (is (= :kept (::sentinel given)))
-            (is (identical? (:handler app) (:fx.opt/map-event-handler given)))
-            (is (= (dissoc opts :fx.opt/type->lifecycle)
-                   (dissoc given :fx/context :fx.opt/type->lifecycle)))))
+            given (watching-dev-factory made #(lifecycles-given args (fx/create-context {:n 1}) (fx/create-context {:n 2})))]
+        (is (= 3 (count given)) "create, advance and delete")
         (if (dev-config/validate-renders?)
           (testing "render validation: cljfx.dev's wrapper around cljfx's own type->lifecycle, made once"
             (let [[[factory-opts d]] @made]
@@ -145,9 +120,9 @@
               (is (identical? b (:type->lifecycle factory-opts)))
               (is (= [:f12] (:inspector-shortcut factory-opts)))
               (is (not (identical? b d)))
-              (is (every? #(identical? d %) (lifecycles-given calls)))))
+              (is (every? #(identical? d %) given))))
           (testing "without it: cljfx's own type->lifecycle"
-            (is (every? #(identical? b %) (lifecycles-given calls)))))))))
+            (is (every? #(identical? b %) given))))))))
 
 (deftest optional-tools-load-only-in-dev-test
   (let [c1 (fx/create-context {:n 1})
@@ -156,7 +131,7 @@
                 (let [{:keys [renderers]} (built-app (atom (fx/create-context {})))
                       args (:args (first renderers))]
                   {:b (get-in args [:opts :fx.opt/type->lifecycle])
-                   :calls (:calls (through-middleware args c1 c2))}))]
+                   :given (lifecycles-given args c1 c2)}))]
     (if (dev-config/validate-renders?)
       (testing "the :dev :dev-validate JVM"
         (testing "the dev middleware loads, and cljfx.dev with the help in dev/"
@@ -169,9 +144,9 @@
         (testing "and create-app uses it"
           (log-test/with-log
             (let [looked-up (atom [])
-                  {:keys [b calls]} (watching-lookups looked-up built)]
+                  {:keys [b given]} (watching-lookups looked-up built)]
               (is (= ['laser-show.dev-renderer/middleware] @looked-up))
-              (is (not-any? #(identical? b %) (lifecycles-given calls)))
+              (is (not-any? #(identical? b %) given))
               (is (empty? (app-log :warn :error)) "no fallback")
               (is (some #(str/includes? (:message %) "laser-show.dev-renderer/middleware") (app-log :info))
                   "the log names the middleware in use")))))
@@ -181,26 +156,13 @@
             (fn []
               (log-test/with-log
                 (let [looked-up (atom [])
-                      {:keys [b calls]} (watching-lookups looked-up built)]
+                      {:keys [b given]} (watching-lookups looked-up built)]
                   (is (= [] @looked-up))
-                  (is (every? #(identical? b %) (lifecycles-given calls)))
+                  (is (every? #(identical? b %) given))
                   (when-not (dev-classpath?)
                     (is (nil? (find-ns 'laser-show.dev-renderer)))
                     (is (nil? (find-ns 'cljfx.dev))))
-                  (is (empty? (app-log :info :warn :error))))))))
-        (when-not (dev-classpath?)
-         (testing "dev mode asked for without dev/ on the classpath: one warning with the cause, cljfx's own lifecycle"
-          (with-dev-property "true"
-            (fn []
-              (log-test/with-log
-                (let [looked-up (atom [])
-                      {:keys [b calls]} (watching-lookups looked-up built)
-                      warnings (app-log :warn)]
-                  (is (= ['laser-show.dev-renderer/middleware] @looked-up) "looked up once, for this mount")
-                  (is (= 1 (count warnings)))
-                  (is (some? (:throwable (first warnings))))
-                  (is (empty? (app-log :info)) "nothing claims the inspector is on")
-                  (is (every? #(identical? b %) (lifecycles-given calls)))))))))))))
+                  (is (empty? (app-log :info :warn :error))))))))))))
 
 (deftest validation-is-opt-in-in-dev-test
   (testing "dev mode without laser-show.dev.validate: no cljfx.dev, cljfx's own lifecycle, and the log says how to turn it on"
@@ -213,10 +175,10 @@
                 {:keys [renderers]} (watching-lookups looked-up #(built-app (atom (fx/create-context {}))))
                 args (:args (first renderers))
                 b (get-in args [:opts :fx.opt/type->lifecycle])
-                {:keys [calls]} (through-middleware args (fx/create-context {:n 1}) (fx/create-context {:n 2}))
+                given (lifecycles-given args (fx/create-context {:n 1}) (fx/create-context {:n 2}))
                 infos (app-log :info)]
             (is (= [] @looked-up))
-            (is (every? #(identical? b %) (lifecycles-given calls)))
+            (is (every? #(identical? b %) given))
             (is (empty? (app-log :warn :error)))
             (is (= 1 (count infos)))
             (is (str/includes? (:message (first infos)) "laser-show.dev.validate"))

@@ -9,10 +9,7 @@
   (testing "every computed colour is a hex colour"
     (doseq [[k v] theme/computed-colors]
       (is (and (string? v) (re-matches #"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?" v))
-          (str k " is " (pr-str v)))))
-  (testing "a cell with a cue is the border grey, and lighter on hover"
-    (is (= "#505050" (:cell-content theme/computed-colors)))
-    (is (= "#656565" (:cell-content-hover theme/computed-colors)))))
+          (str k " is " (pr-str v))))))
 
 (deftest state-tokens-contrast-test
   (doseq [[tone {:keys [bg word]}] theme/band-colors

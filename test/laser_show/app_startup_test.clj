@@ -57,21 +57,11 @@
           (is (= 97.0 (get-in state [:timing :bpm])))
           (is (= (get-in saved [:chains :cue-chains]) (get-in state [:chains :cue-chains])))
           (is (= recent (get-in state [:recent :path])))
+          (is (= [false []] [(get-in state [:project :dirty?]) (get-in state [:history :undo-stack])]) "nothing to save or undo")
+          (is (uuid? (get-in state [:project :document-id])) "a document of its own")
           (testing "the rig report, as Open sets it up"
             (is (= "club set.zip" (get-in state [:ui :dialogs :rig-report :file])))
             (is (map? (get-in state [:ui :dialogs :rig-report :hardware])))))))))
-
-(deftest reopened-show-is-clean-test
-  (test-files/with-temp-dir "app-startup-test"
-    (fn [^File dir]
-      (let [recent (str (io/file dir "recent.edn"))
-            show (str (io/file dir "show.zip"))]
-        (saved-show show)
-        (recent-file/write! recent [show])
-        (let [{:keys [state]} (app/startup-show (default-show) recent)]
-          (is (false? (get-in state [:project :dirty?])))
-          (is (= [] (get-in state [:history :undo-stack])))
-          (is (uuid? (get-in state [:project :document-id])) "a document of its own"))))))
 
 (deftest reopened-show-names-unknown-effects-test
   (test-files/with-temp-dir "app-startup-test"

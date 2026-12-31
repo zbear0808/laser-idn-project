@@ -3,7 +3,9 @@
    max-brightness and else as the chain drew it, a show as its chain drew it, either dark when one
    of the chain's effects fails. CEILING_FUZZ_SEED=<seed> for one seed, CEILING_FUZZ_SEEDS=<n> for
    1 to n. A safety test: when it fails, fix the code or stop and report."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.string :as str]
+            [clojure.test :as test :refer [deftest is testing use-fixtures]]
+            [clojure.walk :refer [postwalk]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
@@ -20,7 +22,7 @@
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.walk :as walk])
-  (:import [java.util SplittableRandom UUID]
+  (:import [java.util IdentityHashMap SplittableRandom UUID]
            [laser_show.animation.kernel PointKernel]))
 
 (def ^:private ceiling-seeds (walk/seeds "CEILING_FUZZ" [20261223 7 4242]))
@@ -170,17 +172,58 @@
   (let [rng (SplittableRandom. (long seed))]
     (some (fn [trial]
             (let [{:keys [zone brightness items] :as tried} (random-case rng)]
-              (when (problem zone brightness items) (assoc tried :trial trial))))
+              (when-let [failure (problem zone brightness items)]
+                (assoc tried :trial trial :problem (:problem failure)))))
           (range ceiling-trials))))
+
+(defn- replayed
+  [problem {:keys [zone brightness items]}]
+  (try
+    (let [{:keys [steps failure]} (walk/shrink items #(problem zone brightness (postwalk identity %)))]
+      (if failure
+        (str "shrunk: " (:problem failure) ", chain " (pr-str steps))
+        "it didn't fail again when replayed"))
+    (catch Throwable t
+      (str "its replay threw: " t))))
 
 (defn- check-cases
   [problem]
   (doseq [seed ceiling-seeds]
-    (when-let [{:keys [zone brightness items trial]} (first-failing-case problem seed)]
-      (let [{:keys [steps failure]} (walk/shrink items #(problem zone brightness %))]
-        (is (nil? failure)
-            (str "CEILING_FUZZ_SEED=" seed ", trial " trial ", brightness " brightness ", zone " (pr-str zone)
-                 ", chain " (pr-str steps)))))))
+    (when-let [{:keys [zone brightness items trial] found :problem :as failing} (first-failing-case problem seed)]
+      (is false
+          (str "CEILING_FUZZ_SEED=" seed ", trial " trial ": " found
+               "\nbrightness " brightness ", zone " (pr-str zone) ", chain " (pr-str items)
+               "\n" (replayed problem failing))))))
+
+(deftest a-failure-fails-the-walk-whatever-its-replay-does-test
+  (let [reported (fn [problem]
+                   (let [reports (atom [])]
+                     (binding [test/report #(swap! reports conj %)]
+                       (check-cases problem))
+                     @reports))
+        on-first-call (fn [then]
+                        (let [calls (atom 0)]
+                          (fn [_ _ _]
+                            (case (long (swap! calls inc))
+                              1 {:problem "the first problem"}
+                              2 (then)
+                              nil))))
+        on-new-instances (fn []
+                           (let [seen (IdentityHashMap.)]
+                             (fn [_ _ items]
+                               (when (seq (remove #(.containsKey seen %) items))
+                                 (run! #(.put seen % true) items)
+                                 {:problem "the first problem"}))))]
+    (doseq [[label problem fails detail]
+            [["passes" (on-first-call (constantly nil)) 1 "it didn't fail again when replayed"]
+             ["throws" (on-first-call #(throw (ex-info "thrown by the replay" {}))) 1 "thrown by the replay"]
+             ["fails, as an effect's params aren't remembered yet" (on-new-instances) (count ceiling-seeds) "shrunk: the first problem"]]
+            :let [reports (reported problem)
+                  message (str (:message (first reports)))]]
+      (testing (str "the replay " label)
+        (is (= (repeat fails :fail) (map :type reports)))
+        (doseq [part [(str "CEILING_FUZZ_SEED=" (first ceiling-seeds)) "the first problem" ", chain [" detail]]
+          (is (str/includes? message part)))))))
 
 (deftest the-failing-effect-of-the-chains-fails-at-a-point-test
   (let [{:keys [id] :as fails} (item 2 :test-point-throws {})]

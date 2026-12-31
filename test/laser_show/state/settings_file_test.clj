@@ -35,11 +35,9 @@
 (defn- sf-names [^File dir] (set (map #(.getName ^File %) (.listFiles dir))))
 
 (deftest default-path-test
-  (isolation/with-system-properties {"laser-show.settings-file" "/elsewhere/settings.edn"}
-    #(is (= "/elsewhere/settings.edn" (settings-file/default-path)) "the JVM property wins"))
   (let [app (str (test-files/temp-dir! "settings-file-app"))]
-    (isolation/with-system-properties {"laser-show.settings-file" nil "laser-show.app-dir" app}
-      #(is (= (str (io/file app "settings.edn")) (settings-file/default-path)) "else settings.edn in the app folder"))))
+    (isolation/with-system-properties {"laser-show.app-dir" app}
+      #(is (= (str (io/file app "settings.edn")) (settings-file/default-path))))))
 
 (deftest round-trip-test
   (test-files/with-temp-dir "settings-file-test"

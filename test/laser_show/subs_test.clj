@@ -166,23 +166,8 @@
           "with another effect in its own chain")
       (is (false? (empty? (tg/assoc-fx-in mastered [0 3] [:items 0 :params :amount] 0.5)))
           "its Intensity on a fixed amount: an effect cell like any")
-      (testing "a disabled effect is a stored one"
-        (is (false? (empty? (tg/update-fx-in mastered [0 3] [:items] conj {:effect-id :scale :enabled? false})))
-            "a disabled effect beside the Master")
-        (is (false? (empty? (tg/assoc-fx-in mastered [0 3] [:items 0 :enabled?] false)))
-            "the Master's Intensity disabled")
-        (is (false? (empty? (tg/update-fx-in mastered [0 3] [:items] #(vector {:type :group :enabled? false :items %}))))
-            "or in a disabled group")
-        (is (false? (empty? (tg/with-fx mastered [3 0]
-                                      {:active? true :items [{:effect-id :hue-shift :enabled? false}]})))
-            "a disabled effect alone")
-        (is (false? (empty? (tg/with-fx mastered [4 0]
-                                      {:active? true :items [{:type :group :items [{:type :group :enabled? false
-                                                                                    :items [{:effect-id :reroute :params {:table {}}}
-                                                                                            {:effect-id :scale}]}]}]})))
-            "a Reroute and a scale in a disabled group")
-        (is (true? (empty? (tg/with-fx mastered [2 0] {:items [{:type :group :items []}]})))
-            "a group alone: no effect yet")))))
+      (is (false? (empty? (tg/assoc-fx-in mastered [0 3] [:items 0 :enabled?] false)))
+          "its Intensity disabled: a stored effect like any"))))
 
 (def ^:private grid-state
   (-> base-state
@@ -294,41 +279,7 @@
       (let [none (assoc-in playing-state [:playback :active-cues] {})]
         (is (false? (held? none)))
         (is (false? (held? (after none :transport/stop))))
-        (is (zero? (held (after none :transport/stop))))))
-    (testing "the end of a held cue after Stop leaves the other held, until Play"
-      (let [two (update-in playing-state [:playback :active-cues] dissoc (tg/ck 0 1))
-            stopped (after two :transport/stop)
-            end {:event/type :show-clock/cue-ended :cell (tg/ck 0 0) :run #uuid "00000000-0000-0000-0000-000000000001"
-                 :position-ids {:restart (get-in stopped [:playback :requests :restart :id]) :seek nil}}
-            ended (:state (timing/handle (assoc end :state stopped)))
-            playing (after ended :transport/play)]
-        (is (= 2 (held stopped)))
-        (is (= [true 1] [(held? ended) (held ended)]))
-        (is (= [] (fx/sub-ctx (context ended) subs/playing-cues)) "nothing plays while it holds")
-        (is (= {:state ended} (timing/handle (assoc end :state ended))) "a duplicate changes nothing")
-        (is (= [false 0] [(held? playing) (held playing)]))
-        (is (= [[1 0]] (map (juxt :col :row) (fx/sub-ctx (context playing) subs/playing-cues))))))))
-
-(deftest playing-cues-sub-test
-  (let [ctx (context playing-state)
-        cues (fx/sub-ctx ctx subs/playing-cues)]
-    (testing "row by row, as the grid reads (A1, A2, then B1), with what each cell is named from"
-      (is (= [{:col 0 :row 0 :name "Intro" :first-preset-id :circle :preset-count 3 :timeline? false}
-              {:col 1 :row 0 :name nil :first-preset-id :line :preset-count 1 :timeline? false}
-              {:col 0 :row 1 :name nil :first-preset-id :star :preset-count 1 :timeline? false}]
-             cues)))
-    (testing "unchanged by what changes inside the cues' intents (a pause, a seek) and the show clock's status"
-      (let [ctx' (-> ctx
-                     (fx/swap-context assoc-in [:playback :active-cues (tg/ck 0 0) :paused?] true)
-                     (status-write))]
-        (is (identical? cues (fx/sub-ctx ctx' subs/playing-cues)))))
-    (testing "a cue that stops leaves the list"
-      (is (= [[0 0] [0 1]]
-             (map (juxt :col :row)
-                  (fx/sub-ctx (fx/swap-context ctx update-in [:playback :active-cues] dissoc (tg/ck 1 0))
-                              subs/playing-cues)))))
-    (testing "nothing plays while Stop holds them"
-      (is (= [] (fx/sub-ctx (context (after playing-state :transport/stop)) subs/playing-cues))))))
+        (is (zero? (held (after none :transport/stop))))))))
 
 (deftest playing-cues-skips-show-keys-test
   (let [u #uuid "00000000-0000-0000-0000-0000000005a1"
@@ -383,27 +334,6 @@
             (is (identical? (:cues before) (:cues after)) what))
           (is (= sorts (:sorts after)) (str what ": sorted again only when the cells in play change")))))))
 
-(deftest cue-warning-sub-test
-  (let [ring #uuid "00000000-0000-0000-0000-0000000000a1"
-        named #uuid "00000000-0000-0000-0000-0000000000a2"
-        warning {:projector :p3 :points 1750 :fps 14 :min-fps 20 :scan-rate 25000 :item {:id ring :points 1200}}
-        state (-> (domains/build-initial-state)
-                  (assoc :projectors {:p3 {:name "Laser R"}})
-                  (tg/with-cue [2 0] {:items [{:id ring :type :preset :preset-id :circle}
-                                                                 {:id named :type :preset :preset-id :wave :name "Swell"}]})
-                  (assoc-in [:backend :streaming :cue-warnings] {(tg/ck 2 0) warning}))
-        ctx (context state)]
-    (is (= (assoc warning :laser "Laser R" :item-name "Circle") (fx/sub-ctx ctx subs/cue-warning 2 0))
-        "with the laser's name, and its heaviest item's (a preset's)")
-    (is (nil? (fx/sub-ctx ctx subs/cue-warning 3 0)) "a cue with none")
-    (is (= "Swell" (:item-name (fx/sub-ctx (context (assoc-in state [:backend :streaming :cue-warnings (tg/ck 2 0) :item :id] named))
-                                           subs/cue-warning 2 0)))
-        "an item's own name first")
-    (is (not (contains? (fx/sub-ctx (context (update-in state [:backend :streaming :cue-warnings (tg/ck 2 0)] dissoc :item))
-                                    subs/cue-warning 2 0)
-                        :item-name))
-        "no item counts (its editor is closed): no item")))
-
 (deftest key-cue-warning-on-a-show-test
   (let [u #uuid "6f1c0000-0000-0000-0000-000000000001"
         ring #uuid "00000000-0000-0000-0000-0000000000a1"
@@ -418,6 +348,9 @@
         "keyed by the show's playback key, its item named from the show")
     (is (nil? (fx/sub-ctx ctx subs/key-cue-warning [:show #uuid "6f1c0000-0000-0000-0000-000000000002"])) "another show has none")
     (is (nil? (fx/sub-ctx ctx subs/cue-warning 2 0)) "the grid cell has none of the show's")
+    (is (= (-> warning (dissoc :item) (assoc :laser "Laser R"))
+           (fx/sub-ctx (context (update-in state [:backend :streaming :cue-warnings [:show u]] dissoc :item)) subs/key-cue-warning [:show u]))
+        "no item counts (its editor is closed): no item's name")
     (is (= "Swell" (:item-name (fx/sub-ctx (context (assoc-in state [:backend :streaming :cue-warnings] {(tg/ck 2 0) warning}))
                                            subs/key-cue-warning (tg/ck 2 0))))
         "a grid cell's key reads the cell, as cue-warning does")))

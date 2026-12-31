@@ -293,6 +293,17 @@
         (ask! :rig-report {:event/type :rig/open-report} "friday.zip on this rig")
         (ui/press! robot k)
         (is (closed? :rig-report "friday.zip on this rig") (str k))))
+    (testing "About: Enter and Escape both close it"
+      (doseq [k [KeyCode/ENTER KeyCode/ESCAPE]]
+        (ask! :about {:event/type :help/about} "About Laser Show")
+        (ui/press! robot k)
+        (is (closed? :about "About Laser Show") (str k))))
+    (testing "the recovery question: Escape is Don't restore"
+      (ask! :recovery-offer #(events/write-state! assoc-in [:ui :dialogs :recovery-offer]
+                                                  {:open? true :source nil :written-at 1000000})
+            "Recover unsaved work")
+      (ui/press! robot KeyCode/ESCAPE)
+      (is (closed? :recovery-offer "Recover unsaved work")))
     (testing "unsaved changes: Escape cancels, Enter saves"
       (let [file (File/createTempFile "dialogs-test" ".zip")
             path (.getPath file)]
@@ -407,7 +418,7 @@
     :name show-name
     :away (fn [robot stage] (focus-node! robot (in-stage stage "#timeline-readout")))}])
 
-(defn- sr-name-field!
+(defn- sr-untouched-name-field!
   [robot {:keys [prefix dialog-id title open]}]
   (open)
   (ui/wait-for! #(some? (ui/stage-titled title)))
@@ -417,20 +428,34 @@
     (ui/wait-for! #(some? (in-stage stage (str "#" prefix "-name-field"))))
     (let [^TextField field (in-stage stage (str "#" prefix "-name-field"))]
       (focus-node! robot field)
-      (ui/on-fx-thread #(.setText field "Closer"))
       [stage field])))
+
+(defn- sr-name-field!
+  [robot dialog]
+  (let [[_ ^TextField field :as opened] (sr-untouched-name-field! robot dialog)]
+    (ui/on-fx-thread #(.setText field "Closer"))
+    opened))
 
 (deftest enter-renames-a-chain-once-test
   (let [robot (ui/robot)
         {:keys [prefix name] :as d} (first sr-name-dialogs)
-        [stage ^TextField field] (sr-name-field! robot d)
-        before (sr-undo-count)]
-    (ui/press! robot KeyCode/ENTER)
-    (ui/wait-for! #(= "Closer" (name)))
-    (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
-    (events/flush!)
-    (is (= (inc before) (sr-undo-count)) "one undo step: the blur after Enter sends nothing more")
-    (is (not (ui/on-fx-thread #(.isFocused field))))))
+        enter! (fn [stage]
+                 (ui/press! robot KeyCode/ENTER)
+                 (ui/wait-for! #(nil? (in-stage stage (str "#" prefix "-name-field"))))
+                 (events/flush!))]
+    (testing "a blank name left as it was: the cell stays empty, with no undo step"
+      (let [[stage _] (sr-untouched-name-field! robot (assoc d :open #(events/dispatch! {:event/type :cue-chain/open-editor :col 5 :row 3})))
+            before (sr-undo-count)]
+        (enter! stage)
+        (is (= {:items []} (tg/cue-at (state/get-raw-state) [5 3])))
+        (is (= before (sr-undo-count)))))
+    (testing "a typed name"
+      (let [[stage ^TextField field] (sr-name-field! robot d)
+            before (sr-undo-count)]
+        (enter! stage)
+        (ui/wait-for! #(= "Closer" (name)))
+        (is (= (inc before) (sr-undo-count)) "one undo step: the blur after Enter sends nothing more")
+        (is (not (ui/on-fx-thread #(.isFocused field))))))))
 
 (deftest escape-keeps-a-chains-old-name-test
   (let [robot (ui/robot)

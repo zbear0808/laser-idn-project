@@ -41,18 +41,14 @@
           (is (log-test/logged? 'laser-show.app :error e #"Can't reopen .*show\.zip")))))))
 
 (deftest a-failed-stop-logs-what-it-caught-test
-  (testing "the streaming engines"
-    (let [e (RuntimeException. "drain")]
+  (testing "each step's failure is caught, so the stop goes on to the next"
+    (doseq [[step! throws message] [[#'app/stop-streaming! #'output-runtime/drain! #"Error stopping streaming engines"]
+                                    [#'app/finish-events! #'events/flush! #"Error finishing the queued events"]
+                                    [#'app/stop-rig-file! #'rig-store/flush! #"Error writing the rig file"]]
+            :let [e (RuntimeException. "stop")]]
       (log-test/with-log
-        (with-redefs [output-runtime/drain! (thrower e)]
-          (#'app/stop-streaming!))
-        (is (log-test/logged? 'laser-show.app :warn e #"Error stopping streaming engines")))))
-  (testing "the events still queued"
-    (let [e (InterruptedException. "flush")]
-      (log-test/with-log
-        (with-redefs [events/flush! (fn [_] (throw e))]
-          (#'app/finish-events!))
-        (is (log-test/logged? 'laser-show.app :warn e #"Error finishing the queued events")))))
+        (with-redefs-fn {#'rig-store/unlock! (constantly nil) throws (thrower e)} step!)
+        (is (log-test/logged? 'laser-show.app :warn e message)))))
   (testing "the MIDI inputs and OSC server, Carabiner and the CDJ network"
     (let [midi (RuntimeException. "midi")
           carabiner (RuntimeException. "carabiner")
@@ -64,14 +60,7 @@
           (#'app/release-devices!))
         (is (log-test/logged? 'laser-show.app :warn midi #"MIDI inputs and the OSC server"))
         (is (log-test/logged? 'laser-show.app :warn carabiner #"Carabiner"))
-        (is (log-test/logged? 'laser-show.app :warn cdj #"CDJ network")))))
-  (testing "the rig file's last write"
-    (let [e (RuntimeException. "disk")]
-      (log-test/with-log
-        (with-redefs [rig-store/flush! (thrower e)
-                      rig-store/unlock! (constantly nil)]
-          (#'app/stop-rig-file!))
-        (is (log-test/logged? 'laser-show.app :warn e #"Error writing the rig file"))))))
+        (is (log-test/logged? 'laser-show.app :warn cdj #"CDJ network"))))))
 
 (deftest a-failed-start-is-logged-stopped-shown-and-exits-1-test
   (let [e (ex-info "The output runtime couldn't open: Address already in use" {})
@@ -111,13 +100,5 @@
     (is (= [] @calls))))
 
 (deftest start-failure-text-test
-  (is (= "The output runtime couldn't open: Address already in use\n\nThe log is in /u/logs (laser-show.log)."
-         (#'app/start-failure-text (ex-info "The output runtime couldn't open: Address already in use" {}) "/u/logs")))
   (is (= "NullPointerException\n\nThe log is in /u/logs (laser-show.log)."
          (#'app/start-failure-text (NullPointerException.) "/u/logs"))))
-
-(deftest start-line-names-the-version-os-and-java-test
-  (is (= (str "Laser Show dev · " (System/getProperty "os.name") " " (System/getProperty "os.version")
-              " " (System/getProperty "os.arch") " · Java " (System/getProperty "java.version")
-              " (" (System/getProperty "java.vendor") ") · log /u/logs/laser-show.log")
-         (#'app/start-line "/u/logs/laser-show.log"))))

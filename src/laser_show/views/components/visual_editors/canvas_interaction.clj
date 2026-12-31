@@ -19,6 +19,13 @@
            [javafx.scene.control ContextMenu Menu MenuItem SeparatorMenuItem]
            [javafx.scene.input ContextMenuEvent DragEvent KeyEvent KeyCode MouseEvent TransferMode]))
 
+(defn half-turn
+  "degrees as the same direction within -180 to 180; itself when it already is."
+  [degrees]
+  (if (<= -180.0 degrees 180.0)
+    degrees
+    (- (mod (+ degrees 180.0) 360.0) 180.0)))
+
 (defn draw-background!
   "The whole canvas, width × height, filled with fill."
   [^GraphicsContext gc width height ^Paint fill]
@@ -75,6 +82,16 @@
   ([dispatch-value interaction-type gesture-id]
    (run! events/dispatch! (tagged dispatch-value interaction-type gesture-id))))
 
+(def ^:private arrow-keys #{KeyCode/LEFT KeyCode/RIGHT KeyCode/UP KeyCode/DOWN})
+
+(defn- plain-arrow?
+  [key-code {:keys [shortcut? alt?]}]
+  (and (contains? arrow-keys key-code) (not (or shortcut? alt?))))
+
+(defn- with-coalesce-key
+  [dispatch-value nudge-run]
+  (mapv #(assoc % :history/coalesce-key [:canvas-nudge nudge-run]) (tagged dispatch-value nil nil)))
+
 (defn- interaction-atom
   [^Canvas canvas]
   (:interaction (.getUserData canvas)))
@@ -124,8 +141,12 @@
   (when-let [a (interaction-atom canvas)]
     (swap! a merge updates)))
 
+(defn- new-nudge-run!
+  [^Canvas canvas]
+  (update-drag-state! canvas {:nudge-run (random-uuid)}))
+
 (def ^:private unpainted-keys
-  [:mouse-over? :modifiers :pump :held])
+  [:mouse-over? :modifiers :pump :held :nudge-run])
 
 (defn- settling?
   [drag-state]
@@ -413,7 +434,8 @@
                                                                       :mouse-over?   false
                                                                       :drag-id       nil
                                                                       :preview-value nil
-                                                                      :gesture-id    nil}
+                                                                      :gesture-id    nil
+                                                                      :nudge-run     (random-uuid)}
                                                                      initial-drag-state))})
                      (draw-interactive-canvas! canvas paint-props)))
      :on-deleted (fn [^Canvas canvas] (end-press! canvas :dispose))
@@ -432,7 +454,8 @@
                     (draw-interactive-canvas! canvas paint-props))
 
             :on-mouse-pressed
-            (fn [e]
+            (fn [^MouseEvent e]
+              (new-nudge-run! (.getSource e))
               (let [{:keys [canvas drag-state x y button modifiers]} (extract-event-info e)]
                 (when (.isFocusTraversable canvas)
                   (.requestFocus canvas)
@@ -521,10 +544,12 @@
                   (when (and (:dispatch result) (not (:cancel-drag? result)))
                     (send-final! canvas))
                   (when (:drag-updates result)
-                    (update-drag-state! canvas (:drag-updates result)))
+                    (update-drag-state! canvas (:drag-updates result))
+                    (new-nudge-run! canvas))
                   (when (:cancel-drag? result)
                     (end-press! canvas :abort))
-                  (dispatch-result! (:dispatch result))
+                  (dispatch-result! (cond-> (:dispatch result)
+                                      (plain-arrow? key-code modifiers) (with-coalesce-key (:nudge-run drag-state))))
                   (paint! canvas paint-props (get-drag-state canvas))
                   (when (:consumed? result)
                     (.consume e)))))}

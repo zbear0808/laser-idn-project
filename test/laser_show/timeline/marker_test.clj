@@ -2,6 +2,9 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.effects.zone]
+            [laser-show.animation.keyframes :as kf]
+            [laser-show.animation.modulators]
             [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.marker :as marker]))
@@ -33,6 +36,24 @@
     (is (< (abs (- 2.0 (:x-scale (marker/values-at cue :e2 4.0)))) 1e-9) "a track's effect, in show beats")
     (is (= {} (marker/values-at (automation/override-on-edit cue :e1 [:x]) :e1 10.0)) "an overridden curve isn't shown")
     (is (= {} (marker/values-at cue :gone 10.0)))))
+
+(deftest a-new-curve-starts-at-what-plays-there-test
+  (let [at (fn [fx k own]
+             (let [e (assoc fx :id :e1 :enabled? true)]
+               (curves/scaled (marker/value-now (assoc-in cue [:items 0 :effects] [e]) :e1 k own 120.0)
+                              (get (effects/automatable-specs (:effect-id fx)) k))))
+        keyed (fn [settings] {:effect-id :scale :params {}
+                              :keyframe-modulator (merge kf/default-config {:enabled? true :loop-mode :once} settings)})
+        ramp (fn [k to] [{:position 0.0 :params {k 0.0}} {:position 1.0 :params {k to}}])]
+    (doseq [on? [true false] k [:uniform? :smart?]]
+      (is (= on? (at {:effect-id :scale :params {k on?}} k 1.0)) (str k)))
+    (doseq [mode [:inside :outside]]
+      (is (= mode (at {:effect-id :clip :params {:mode mode}} :mode 1.0))))
+    (doseq [[why fx own expected] [["a wave where it is: its low end, half a period on"
+                                    {:effect-id :scale :params {:x-scale {:type :sine :active? true :min 0.5 :max 2.0 :period 2.0}}} 1.0 0.5]
+                                   ["keyframes in beats" (keyed {:period 4.0 :keyframes (ramp :x-scale 5.0)}) 2.0 2.5]
+                                   ["in seconds" (keyed {:time-unit :seconds :period 1.0 :keyframes (ramp :x-scale 2.0)}) 1.0 1.0]]]
+      (is (< (abs (- (double expected) (double (at fx :x-scale own)))) 1e-9) why))))
 
 (deftest written-test
   (testing "each parameter moved gets a point, a new curve too, and the params stay"

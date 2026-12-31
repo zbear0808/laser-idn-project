@@ -101,14 +101,6 @@
     (is (= #{} (cues-using {[9 9] (get-in state [:chains :cue-chains [9 9]])} :balcony))
         "the preview names :balcony, but no cue does")))
 
-(deftest replace-refs-rewrites-a-cells-target-test
-  (let [state (assoc-in (show-state) [:config :preview :grid-cells] [{:target nil} {:target :balcony} {:target :right}])]
-    (is (= [{:target nil} {:target :left} {:target :right}]
-           (get-in (refs/replace-refs state {:balcony :left}) [:config :preview :grid-cells])))
-    (is (= {:target nil} (get-in (refs/replace-refs state {:balcony nil}) [:config :preview :grid-cells 1]))
-        "cleared: the master view")
-    (is (identical? state (refs/replace-refs state {:graphics :left})) "nothing it names: the same state")))
-
 (defn- z4-state []
   {:chains {:cue-chains {[0 0] {:target [:balcony :auto/left] :items [(preset "p")]}
                          [1 0] {:items [(preset "p" :target :balcony)

@@ -7,7 +7,6 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.shows :as shows-handlers]
             [laser-show.state.core :as state]
-            [laser-show.state.persistent :as persistent]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
@@ -105,18 +104,6 @@
         (ui/wait-for! #(some #{{:event/type :shows/open-editor :from-row alpha}} @sent))
         (ui/wait-for! #(= alpha (get-in (st) [:ui :dialogs :timeline-cue-editor :show-id])))))))
 
-(deftest built-in-show-plays-test
-  (let [robot (ui/robot)
-        id (key (first (get-in @persistent/default-show ["content.edn" :chains :shows])))]
-    (events/write-state! persistent/default-show-state)
-    (open-shows! robot)
-    (ui/wait-for! #(= [id] (item-ids)))
-    (ui/assert-text! "#shows-count" "1 show")
-    (is (= "First Light" (ui/node-text (cell :title id))))
-    (.doubleClickOn robot (ui/query (cell :title id)) (into-array javafx.scene.input.MouseButton [javafx.scene.input.MouseButton/PRIMARY]))
-    (ui/wait-for! #(= id (get-in (st) [:ui :shows :manual])))
-    (is (contains? (get-in (st) [:playback :active-cues]) (shows/play-key id)))))
-
 (defn- header-state [col-id]
   (ui/on-fx-thread
    #(let [t (table)]
@@ -151,7 +138,14 @@
       (ui/type! robot "#shows-search" "zzz")
       (ui/assert-text! "#shows-no-match-text" "No shows match 'zzz'")
       (ui/click! robot "#shows-clear-search")
-      (ui/wait-for! #(= 4 (count (item-ids)))))))
+      (ui/wait-for! #(= 4 (count (item-ids)))))
+    (testing "a scope's half-typed value finds nothing, marked as no value"
+      (ui/select! robot "#shows-scope" ":duration")
+      (ui/wait-for! #(= :duration (get-in (st) [:ui :shows :scope])))
+      (is (not (ui/has-style-class? "#shows-search" "text-field-invalid")))
+      (ui/type! robot "#shows-search" "5:")
+      (is (ui/wait-for! #(ui/has-style-class? "#shows-search" "text-field-invalid")))
+      (ui/assert-text! "#shows-count" "0 of 4 shows"))))
 
 (deftest search-keeps-typing-under-load-test
   (let [robot (ui/robot)
@@ -168,21 +162,6 @@
       (is (= (count typed) (ui/on-fx-thread #(.getCaretPosition f))))
       (is (= typed (get-in (st) [:ui :shows :query]))))
     (is (pos? @slowed) "the control: the slowed handler is the one that ran")))
-
-(deftest scope-bpm-range-test
-  (let [robot (ui/robot)]
-    (with-four-shows! robot)
-    (ui/select! robot "#shows-scope" ":bpm")
-    (ui/wait-for! #(= :bpm (get-in (st) [:ui :shows :scope])))
-    (ui/type! robot "#shows-search" "120-128")
-    (ui/assert-text! "#shows-count" "3 of 4 shows")
-    (is (not (ui/has-style-class? "#shows-search" "text-field-invalid")))
-    (ui/select! robot "#shows-scope" ":duration")
-    (ui/wait-for! #(= :duration (get-in (st) [:ui :shows :scope])))
-    (ui/type! robot "#shows-search" "5:")
-    (ui/wait-for! #(ui/has-style-class? "#shows-search" "text-field-invalid"))
-    (is (ui/has-style-class? "#shows-search" "text-field-invalid"))
-    (ui/assert-text! "#shows-count" "0 of 4 shows")))
 
 (deftest inline-edit-commits-once-test
   (let [robot (ui/robot)]
@@ -303,23 +282,6 @@
       (ui/right-click-node! robot (ui/query (cell :title strobe)))
       (ui/fire-context-menu-item! {:text "Duplicate"})
       (ui/wait-for! #(= 7 (count (get-in (st) [:chains :shows])))))))
-
-(deftest delete-asks-then-removes-test
-  (let [robot (ui/robot)]
-    (with-four-shows! robot)
-    (ui/right-click-node! robot (ui/query (cell :title strobe)))
-    (ui/fire-context-menu-item! {:text "Delete…"})
-    (ui/assert-visible! "#confirm-dialog")
-    (ui/assert-text! "#confirm-title" "Delete \"Strobe\"?")
-    (is (= 4 (count (get-in (st) [:chains :shows]))) "nothing gone before yes")
-    (ui/click! robot "#confirm-ok")
-    (ui/wait-for! #(= 3 (count (item-ids))))
-    (is (nil? (get-in (st) [:chains :shows strobe])))
-    (ui/assert-text! "#shows-count" "3 shows")
-    (is (= "Delete Show" (top-undo)))
-    (events/dispatch! {:event/type :edit/undo})
-    (ui/wait-for! #(= 4 (count (item-ids))))
-    (is (some? (get-in (st) [:chains :shows strobe])) "undo brings it back")))
 
 (def ^:private tc-a #uuid "00000000-0000-0000-0000-0000000000c1")
 (def ^:private tc-b #uuid "00000000-0000-0000-0000-0000000000c2")

@@ -291,6 +291,8 @@
         "written before the app goes")
     (is (= {:system/exit true} (pipe (assoc-in s [:settings-file :path] nil) {:event/type :file/exit}))
         "no settings file: nothing written")
+    (is (= {:system/exit true} (pipe (assoc-in s [:rig-file :read-only?] true) {:event/type :file/exit}))
+        "another window has the rig: its settings stay")
     (is (not (contains? (get-in (persistent/project-files s) ["project-metadata.edn" :config]) :window))
         "Save writes no window")))
 

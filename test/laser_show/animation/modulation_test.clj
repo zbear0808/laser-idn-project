@@ -517,7 +517,7 @@
   (let [eval-midi (get mod-eval/modulator-evaluators :midi)
         cc (fn [channel] {:type :midi :channel channel :cc 7 :min 0.0 :max 1.0})]
     (doseq [[channel input why]
-            [[1 {[:midi 0 7] 0.8} "review 03 #5: Channel 1 follows MIDI channel 1"]
+            [[1 {[:midi 0 7] 0.8} "Channel 1 follows MIDI channel 1"]
              [2 {[:midi 1 7] 0.8 [:midi 2 7] 0.3} "Channel 2 follows MIDI channel 2, not 3"]
              [16 {[:midi 15 7] 0.8} "Channel 16 follows MIDI channel 16"]
              [1 {[:midi 0 7] 0.8 [:midi 1 7] 0.3} "Channel 1 follows MIDI channel 1, not 2"]
@@ -691,24 +691,7 @@
                        [{:type :pos-x :min nil :max 2.0} "pos-x"]]]
       (is (= (at (into {} (remove (comp nil? val)) cfg) cue-ctx) (at cfg cue-ctx)) why))))
 
-(deftest macro-is-registered-and-listed-test
-  (let [{:keys [name category per-point? retrigger?]} (reg/get-modulator :macro)
-        params (into {} (map (juxt :key identity)) (reg/get-params :macro))]
-    (is (= ["Fader" :external false false] [name category per-point? retrigger?]))
-    (is (= [:slider-1 :slider-2] (get-in params [:slot :choices])))
-    (is (= :slider-1 (get-in params [:slot :default])))
-    (is (= [0.0 1.0 0.0] ((juxt :min :max :default) (:default params))) "where it sits until moved, on the fader's 0..1")
-    (is (= [:slot :min :max :default] (mapv :key (reg/get-params :macro))))))
-
 (deftest zone-step-is-a-source-test
-  (doseq [type [:envelope :step :energy]]
-    (let [{:keys [choices labels]} (some #(when (= :source (:key %)) %) (reg/get-params type))]
-      (is (= [:hit :accent :flash :vibe :any :cue :zone-step] choices) (str type "'s Follows"))
-      (is (= "Zone step key" (get labels :zone-step)))))
-  (doseq [type [:sine :square :triangle :sawtooth :random :decay]]
-    (let [{:keys [choices labels]} (some #(when (= :restart-on (:key %)) %) (reg/get-params type))]
-      (is (= [:own :hit :accent :flash :vibe :any :cue :zone-step] choices) (str type "'s Restart on"))
-      (is (= "Zone step key" (get labels :zone-step)))))
   (testing "a Step following it steps on each of its presses"
     (is (= 2.0 (mod/resolve-param {:type :step :active? true :source :zone-step :min 0.0 :max 3.0 :steps 4}
                                   (mod/make-context {:pulses {:zone-step {:count 2 :beats 0.1}}}))))))

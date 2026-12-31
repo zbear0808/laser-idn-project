@@ -1,8 +1,9 @@
 name: Nightly
 
 # What's too slow or too noisy for a push: every seeded walk at 200 seeds,
-# which fails the run on a bad seed and prints it, and the timing tests,
-# which only report. On Linux, on master, at 07:17 UTC, and on demand on any
+# which fails the run on a bad seed and prints it; the UI gallery, which
+# fails it on a scene that throws or breaks cljfx.dev's specs; and the
+# timing tests, which only report. On Linux, on master, at 07:17 UTC, and on demand on any
 # branch: gh workflow run nightly.yml --ref <branch>. A workflow of its own,
 # so scripts/ci-failures never reads it as a push's result; to read one, give
 # that script its run id (gh run list --workflow nightly.yml).
@@ -69,8 +70,8 @@ jobs:
       with:
         cli: '1.12.4.1582'
 
-    # One key for every job here: :test and :test-timing resolve the same
-    # dependencies.
+    # One key for the sweeps and the timing tests: :test and :test-timing
+    # resolve the same dependencies.
     - name: Cache Maven dependencies
       uses: actions/cache@v6
       with:
@@ -91,6 +92,53 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: test-results-sweep-${{ matrix.part }}
+        path: test-results/
+        if-no-files-found: ignore
+        retention-days: 14
+
+  # Every tab, menu and dialog, drawn with cljfx.dev's specs on: the only run
+  # that checks every dialog against them.
+  gallery:
+    name: UI gallery
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.skip != 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '27'
+
+    - name: Setup Clojure
+      uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
+      with:
+        cli: '1.12.4.1582'
+
+    # A key of its own: :dev adds dependencies the other jobs don't have.
+    - name: Cache Maven dependencies
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.gitlibs
+        key: ${{ runner.os }}-clojure-nightly-dev-${{ hashFiles('**/deps.edn') }}
+        restore-keys: |
+          ${{ runner.os }}-clojure-nightly-
+
+    - name: Take every scene
+      run: clojure -M:dev:dev-validate:linux:test:test-ui-headless -n laser-show.ui-gallery-test
+
+    - name: Upload the log and the times
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-results-gallery
         path: test-results/
         if-no-files-found: ignore
         retention-days: 14

@@ -192,9 +192,9 @@
    :name "IDN (ILDA Digital Network)"
    :short-name "IDN"
    :transport :network
-   :fields [{:key :host :label "Host" :type :host :required? true}
-            (assoc fields/port :default stream/IDN_PORT)
-            {:key :service-id :label "Service" :type :int :min 0 :max 255 :default 0}]
+   :fields [{:key :host :label "Host" :type :host :required? true :hint "192.168.1.100"}
+            (assoc fields/port :default stream/IDN_PORT :hint (str stream/IDN_PORT))
+            {:key :service-id :label "Service" :type :int :min 0 :max 255 :hint "The unit's default output"}]
    :capabilities {:scan-rate stream/scan-rate-capabilities
                   :max-points-per-frame nil}
    :open (fn [config ctx] (open config ctx))

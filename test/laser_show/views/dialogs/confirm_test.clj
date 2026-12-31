@@ -1,6 +1,8 @@
 (ns laser-show.views.dialogs.confirm-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.views.dialogs.confirm :as confirm]))
+            [laser-show.test-support.desc :as desc]
+            [laser-show.views.dialogs.confirm :as confirm]
+            [laser-show.views.dialogs.unsaved-confirm :as unsaved-confirm]))
 
 (defn- confirm-lane-keys
   [desc]
@@ -34,3 +36,12 @@
     (let [[cancel ok] (confirm/buttons {:safety? true :safety-review {:id 7}})]
       (is (= {:event/type :ui/close-dialog :dialog-id :confirm :review-id 7} (:on-action cancel)))
       (is (= {:event/type :ui/confirm :review-id 7} (:on-action ok))))))
+
+(deftest a-rig-not-saved-is-said-with-its-reason-test
+  (let [tree (-> (desc/starter-state)
+                 (assoc-in [:ui :dialogs :unsaved-confirm] {:open? true :reason :rig :error "No space left on device"})
+                 desc/context
+                 (desc/render {:fx/type unsaved-confirm/unsaved-confirm-dialog}))]
+    (is (= "Your last rig changes couldn't be saved: No space left on device." (:text (desc/by-id tree "unsaved-message"))))
+    (is (= [["Try again" {:event/type :file/confirm-retry}] ["Quit anyway" {:event/type :file/confirm-discard}]]
+           (map #((juxt :text :on-action) (desc/by-id tree %)) ["unsaved-retry" "unsaved-discard"])))))

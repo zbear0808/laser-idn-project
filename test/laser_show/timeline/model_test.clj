@@ -88,7 +88,6 @@
     (is (= ["Change Clip Target" "Change Track Target"]
            [(model/op-label {:op :set-clip-target :clip-ids #{:c}}) (model/op-label {:op :set-track-target})]))
     (is (every? model/op-types [:set-clip-target :set-track-target]))
-    (is (not-any? model/op-types [:set-clip-zone :set-track-zone]) "the zone ops are gone")
     (testing "a new track or folder takes a target"
       (is (= :auto/center (:target (model/create-track {:target :auto/center}))))
       (is (not (contains? (model/create-track {}) :target))))))
@@ -322,7 +321,12 @@
                                :items [{:id :t1 :type :track}
                                        {:id :g :type :group :items [{:id :t2} {:id :t3 :type :track}]}]}
                               {:id :t4 :type :track}])))
-  (is (= #{:t4} (model/muted-track-ids [{:id :t4 :type :track :muted? true}]))))
+  (is (= #{:t4} (model/muted-track-ids [{:id :t4 :type :track :muted? true}])))
+  (testing "a solo mutes every other track; one of a track that's gone mutes nothing"
+    (let [tracks [{:id :t1 :type :track} {:id :f :type :group :items [{:id :t2 :type :track}]}]]
+      (is (= #{:t2} (model/effective-muted-track-ids tracks #{:t1})))
+      (is (= #{:t1} (model/effective-muted-track-ids tracks #{:f})) "a folder's: its tracks play")
+      (is (= #{} (model/effective-muted-track-ids tracks #{:gone}))))))
 
 (deftest active-at?-is-the-item-window-test
   (doseq [[item active] [[{} #{0.0 1.9 2.0 3.0 4.999 5.0 100.0}]
@@ -994,7 +998,8 @@
       (let [cue {:editor-type :timeline :tracks [{:id :t1 :type :track} {:id :t2 :type :track} {:id :t3 :type :track}]
                  :items [{:id :fx :type :fx :track-id :t2} {:id :other :type :preset :track-id :t2} {:id :clip :type :preset :track-id :t1}
                          {:id :bed :type :group :track-id :t2 :recorded {:voice :bed}} {:id :bk :type :blackout :track-id :t3}]}]
-        (is (= [:other] (ids cue {:pass {:tracks #{:t1} :fx? true :bed? true :blackout? true}})))))
+        (is (= [:other] (ids cue {:pass {:tracks #{:t1} :fx? true :bed? true :blackout? true}})))
+        (is (= [:fx :other] (ids cue {:pass {:tracks #{:t1} :bed? true :blackout? true}})) "a pass that keeps no looks leaves them playing")))
     (testing "nothing left out: (:items cue) itself"
       (let [old {:editor-type :timeline :tracks [{:id :t :type :track}] :items [{:id :a :track-id :t}]}]
         (is (identical? (:items old) (model/playing-items old {})))
@@ -1390,13 +1395,3 @@
               :items []})]
     (is (= [[0.0 0.5]] (get-in cue [:tracks 0 :effects 0 :automation :amount]))
         "normal form doesn't read the effect registry to drop it")))
-
-(deftest clip-modulation-op-test
-  (let [cue (model/apply-op (pa-show) {:op :set-clip-modulation
-                                        :clip-id pa-c1
-                                        :effect-instance-id pa-e1
-                                        :param-key :x-scale
-                                        :edit :add
-                                        :point [2.0 0.75]})
-        fx (some #(when (= pa-e1 (:id %)) %) (:effects (some #(when (= pa-c1 (:id %)) %) (:items cue))))]
-    (is (= [[2.0 0.75]] (get-in fx [:modulation :x-scale])))))
